@@ -280,24 +280,6 @@ pub(super) fn placement_hint_text(locale: crate::editor::cli::Locale) -> &'stati
     )
 }
 
-/// Pantalla HUD activa a poblar en la caché al cargar el proyecto, si
-/// procede: sin play en curso y sin una edición HUD ya abierta (en ese
-/// caso `begin_edit` ya pidió la lista y el probe la cerraría).
-pub(super) fn hud_probe_screen_id(
-    ui_screens: &crate::editor::ui_screens::UiScreenLists,
-    hud_editor: &crate::editor::hud_editor::HudEditorState,
-    preview_playing: bool,
-) -> Option<String> {
-    if preview_playing || hud_editor.engine_edit_active {
-        return None;
-    }
-    ui_screens
-        .player
-        .iter()
-        .find(|screen| screen.active)
-        .map(|screen| screen.id.clone())
-}
-
 /// Asignación de `playing_animation_name` desde un evento de estado del
 /// motor: `Some(valor)` solo si el evento es de la entidad del inspector
 /// (`None` = no tocar el estado, p. ej. otra entidad).

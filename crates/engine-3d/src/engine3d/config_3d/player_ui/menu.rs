@@ -48,7 +48,7 @@ impl State {
             self.player_ui_menu_screen_open_keys
                 .insert(screen.id.clone(), open_key);
             self.player_ui_menu_screen_enabled
-                .insert(screen.id.clone(), screen.enabled);
+                .insert(screen.id.clone(), true);
         }
 
         let Some(active) = old_active else {
@@ -91,8 +91,6 @@ impl State {
             .map(|screen| PlayerUiScreenInfo {
                 id: screen.id.clone(),
                 name: screen.name.clone(),
-                active: screen.active,
-                enabled: screen.enabled,
                 script_rhai: screen.script_rhai.clone(),
                 open_key: screen.open_key.clone(),
                 scene_id: screen.scene_id,
@@ -131,7 +129,10 @@ impl State {
             .player_ui_menu_screen_names
             .iter()
             .filter(|(id, name)| {
-                rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen(id, name)
+                self.ui_scopes.current.inventory.as_ref() == Some(id)
+                    && rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen(
+                        id, name,
+                    )
             })
             .map(|(id, _)| id.clone())
             .collect();
@@ -684,20 +685,6 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn menu_screen_save_without_enabled_loads_as_enabled() {
-        // Transición: saves anteriores a `enabled` cargan habilitadas.
-        let snap: SaveUiScreenSnapshot = serde_json::from_value(serde_json::json!({
-            "id": "menu-inventory",
-            "name": "Inventory",
-            "active": false,
-            "scriptRhai": "",
-            "openKey": "TAB"
-        }))
-        .expect("save sin campo enabled");
-        assert!(snap.enabled);
-    }
 
     #[test]
     fn tab_open_key_migrates_to_esc_except_on_inventory_screens() {

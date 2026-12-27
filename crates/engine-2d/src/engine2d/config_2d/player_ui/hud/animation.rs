@@ -22,6 +22,7 @@ impl State {
         let active_player = self.player_ui_play_screen_id();
         let active_menu = self.player_ui_active_menu_screen_id.clone();
         let menu_open = active_menu.is_some();
+        let overlays = self.ui_scopes.overlay_keys();
         let mut screens: std::collections::BTreeSet<String> = self
             .player_ui_active_layers()
             .into_iter()
@@ -39,6 +40,7 @@ impl State {
             let layer_active = match scope {
                 "player" => active_player.as_deref() == Some(id),
                 "menu" => active_menu.as_deref() == Some(id),
+                "belt" | "life" => overlays.contains(&screen),
                 _ => false,
             };
             if let Some(list) = self.player_ui_text_boxes.get(&screen) {

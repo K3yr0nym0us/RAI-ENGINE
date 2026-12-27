@@ -28,25 +28,37 @@ impl State {
     /// Pantallas realmente activas (edición: la editada; play: jugador activo
     /// + menú abierto). No incluye capas en salida.
     pub(crate) fn player_ui_active_layers(&self) -> Vec<(String, bool)> {
+        let overlays = || {
+            self.ui_scopes
+                .overlay_keys()
+                .into_iter()
+                .map(|key| (key, false))
+        };
         if self.player_ui_edit_active {
-            return self
-                .player_ui_screen_key()
-                .map(|key| vec![(key, false)])
-                .unwrap_or_default();
-        }
-        if self.preview_playing
-            && let Some(id) = self.player_ui_active_menu_screen_id.as_ref()
-        {
-            let mut layers = Vec::with_capacity(2);
-            if let Some(screen_id) = self.player_ui_play_screen_id() {
-                layers.push((format!("player:{screen_id}"), false));
-            }
-            layers.push((format!("menu:{id}"), true));
+            let Some(key) = self.player_ui_screen_key() else {
+                return Vec::new();
+            };
+            // The active belt and life bar show behind the HUD being edited.
+            let mut layers: Vec<(String, bool)> = if key.starts_with("player:") {
+                overlays().collect()
+            } else {
+                Vec::new()
+            };
+            layers.push((key, false));
             return layers;
         }
-        self.player_ui_screen_key()
-            .map(|key| vec![(key, false)])
-            .unwrap_or_default()
+        if !self.preview_playing {
+            return Vec::new();
+        }
+        let mut layers = Vec::with_capacity(4);
+        if let Some(screen_id) = self.player_ui_play_screen_id() {
+            layers.push((format!("player:{screen_id}"), false));
+        }
+        layers.extend(overlays());
+        if let Some(id) = self.player_ui_active_menu_screen_id.as_ref() {
+            layers.push((format!("menu:{id}"), true));
+        }
+        layers
     }
 
     /// Pantallas a componer en render: activas + capas con animación de
@@ -70,18 +82,16 @@ impl State {
                 extra_player.insert(screen.clone());
             }
         }
-        let active_player = active
+        let shown: Vec<(String, bool)> = active
             .iter()
-            .find(|(key, _)| key.starts_with("player:"))
-            .cloned();
+            .filter(|(key, _)| !key.starts_with("menu:"))
+            .cloned()
+            .collect();
         let active_menu = active
             .iter()
             .find(|(key, _)| key.starts_with("menu:"))
             .cloned();
-        let mut layers = Vec::new();
-        if let Some(player) = active_player {
-            layers.push(player);
-        }
+        let mut layers = shown;
         for key in extra_player {
             layers.push((key, false));
         }

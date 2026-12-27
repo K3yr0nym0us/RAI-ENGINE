@@ -1,10 +1,8 @@
-use std::collections::HashMap;
-
 use rai_engine_core::i18n::TextValue;
 use rai_engine_core::player_ui::HudElementAnimation;
 
-use crate::editor::app::EditorApp;
 use crate::editor::ui::components::NumberDraft;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum HudElementKind {
@@ -109,10 +107,6 @@ pub struct HudElement {
     pub exit_animation_loop: bool,
     pub life_show_text: bool,
     pub transparency_fill: f32,
-    /// Visibilidad en play del elemento (botones y comunes la persisten; los
-    /// tipos sin flag en el motor parsean como `true`). En edici�n todo se
-    /// muestra igual.
-    pub visible: bool,
 }
 
 /// Submodal abierto sobre el editor de HUD.
@@ -185,54 +179,4 @@ pub struct HudElements {
     pub scope: String,
     pub screen_id: String,
     pub items: Vec<HudElement>,
-}
-
-/// Cach� de listas del motor por pantalla (`(scope, screen_id)`): cada
-/// emisi�n reemplaza SOLO el slot de su pantalla (la lista del motor es
-/// autoritativa por pantalla, sin fusionar). As�, emitir la lista de un
-/// men� en edici�n no expulsa la de la pantalla Player activa, que es la
-/// que leen los subs �Belt�/�Life� del sidebar.
-pub type HudElementsByScreen = HashMap<(String, String), HudElements>;
-
-/// Guarda una emisi�n en su slot por pantalla. Sin scope/screen_id no hay
-/// clave fiable (la �ltima emisi�n sigue en `hud_elements` para los
-/// consumidores de la pantalla en edici�n, que toleran el vac�o).
-pub fn store_hud_elements(by_screen: &mut HudElementsByScreen, elements: &HudElements) {
-    if elements.scope.is_empty() || elements.screen_id.is_empty() {
-        return;
-    }
-    by_screen.insert(
-        (elements.scope.clone(), elements.screen_id.clone()),
-        elements.clone(),
-    );
-}
-
-/// Entrada de la pantalla Player activa para �Belt�/�Life�: la �ltima
-/// emisi�n si es justo esa pantalla; si no, su slot en la cach� por
-/// pantalla (p. ej. mientras se edita un men�). `None` si la activa a�n
-/// no tiene lista (caption honesto de mismatch en el sidebar).
-pub fn resolve_active_player_hud_elements<'a>(
-    ui_screens: &crate::editor::ui_screens::UiScreenLists,
-    latest: &'a HudElements,
-    by_screen: &'a HudElementsByScreen,
-) -> Option<&'a HudElements> {
-    let active_id = ui_screens
-        .player
-        .iter()
-        .find(|screen| screen.active)
-        .map(|screen| screen.id.as_str())?;
-    if latest.scope == "player" && latest.screen_id == active_id {
-        return Some(latest);
-    }
-    by_screen.get(&(String::from("player"), active_id.to_string()))
-}
-
-/// Atajo sobre el estado de la app: lista cacheada de la pantalla Player
-/// activa (ver [`resolve_active_player_hud_elements`]).
-pub fn active_player_hud_elements(app: &EditorApp) -> Option<&HudElements> {
-    resolve_active_player_hud_elements(
-        &app.shown_ui_screens(),
-        &app.hud_elements,
-        &app.hud_elements_by_screen,
-    )
 }

@@ -1015,9 +1015,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
     // The User Interface lives in memory across scene switches; only a project
     // load reads it.
     if forced_scene.is_none() {
-        state
-            .ui_scopes
-            .reset(view.sceneId, &project.player_ui_element_scopes);
+        state.ui_scopes.reset(view.sceneId, &project.ui_selections);
         state.import_player_ui_text_boxes_from_save(&project.player_ui_text_boxes);
         state.import_player_ui_buttons_from_save(&project.player_ui_buttons);
         state.import_player_ui_images_from_save(&project.player_ui_images);
@@ -1027,12 +1025,10 @@ pub fn apply_loaded_proyect_3d_with_scene(
         state.import_player_ui_selects_from_save(&project.player_ui_selects);
         state.import_player_ui_radios_from_save(&project.player_ui_radios);
         state.import_player_ui_life_bars_from_save(&project.player_ui_life_bars);
-        let initial_screen = project
-            .playerUiScreens
-            .iter()
-            .find(|screen| screen.active)
-            .or_else(|| project.playerUiScreens.first())
-            .map(|screen| screen.id.as_str());
+        let active_hud = state.ui_scopes.current.hud.clone();
+        let initial_screen = active_hud
+            .as_deref()
+            .or_else(|| project.playerUiScreens.first().map(|s| s.id.as_str()));
         state.load_player_life(
             project.player_life,
             initial_screen,
@@ -1047,14 +1043,19 @@ pub fn apply_loaded_proyect_3d_with_scene(
             .map(|s| crate::engine3d::ipc::PlayerUiScreenInfo {
                 id: s.id.clone(),
                 name: s.name.clone(),
-                active: s.active,
-                enabled: s.enabled,
                 script_rhai: s.script_rhai.clone(),
                 open_key: s.open_key.clone(),
                 scene_id: s.scene_id,
             })
             .collect();
         state.set_ui_screen_catalog("player", &player_screens);
+        for (kind, list) in [
+            ("belt", &project.beltUiScreens),
+            ("life", &project.lifeUiScreens),
+        ] {
+            let screens = state.ui_menu_catalog(list);
+            state.set_ui_screen_catalog(kind, &screens);
+        }
     }
     restore_entity_sockets_after_scene_load(state, &view);
     restore_entity_bone_physics_after_scene_load(state, &view);

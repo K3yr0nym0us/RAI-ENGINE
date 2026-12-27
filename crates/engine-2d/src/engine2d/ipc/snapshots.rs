@@ -121,12 +121,6 @@ pub struct SaveAssetRefSnapshot {
 pub struct SaveUiScreenSnapshot {
     pub id: String,
     pub name: String,
-    #[serde(default)]
-    pub active: bool,
-    /// Habilitada para abrirse en play. Transición: saves sin el campo
-    /// cargan como habilitada; al serializar siempre se escribe.
-    #[serde(default = "default_true")]
-    pub enabled: bool,
     #[serde(default, alias = "scriptRhai")]
     pub script_rhai: String,
     #[serde(default, alias = "openKey")]
@@ -514,8 +508,6 @@ pub struct SaveSceneSnapshotPayload {
     pub player_ui_selects: Vec<SavePlayerUiSelectSnapshot>,
     pub player_ui_radios: Vec<SavePlayerUiRadioGroupSnapshot>,
     pub player_ui_life_bars: Vec<SavePlayerUiLifeBarSnapshot>,
-    #[serde(default)]
-    pub player_ui_element_scopes: Vec<rai_engine_core::player_ui::scope::UiElementScope>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub player_life: Option<rai_engine_core::player_ui::PlayerLifeSnapshot>,
     /// Manifest-shaped content of the non-active editor scenes (export only).

@@ -69,7 +69,6 @@ pub struct SidebarLeftState {
     /// A figure was picked or an entity menu opened: the host moves the cursor
     /// to the viewport centre once.
     pub(crate) viewport_cursor_warp: bool,
-    pub(crate) active_ui_screen: Option<String>,
     /// Globalización pendiente: la modal nativa confirma antes de enviar el comando.
     pub(crate) globalize_model: Option<GlobalizeModelDraft>,
     /// Scope change of a User Interface row awaiting confirmation.

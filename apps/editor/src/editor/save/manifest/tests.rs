@@ -43,6 +43,9 @@ fn state() -> ProjectState {
         backgrounds: Vec::new(),
         player_ui_screens: vec![json!({ "id": "main", "name": "Main" })],
         menu_ui_screens: Vec::new(),
+        belt_ui_screens: Vec::new(),
+        life_ui_screens: Vec::new(),
+        ui_selections: Vec::new(),
         interaction_tooltips: Vec::new(),
         worldgen_biome_textures: std::array::from_fn(|_| None),
         worldgen_biome_scatter: None,
@@ -950,16 +953,4 @@ fn template_entities_and_tooltips_are_saved_as_edited() {
     assert_eq!(tooltips[0]["name"], json!("Edited"));
     let emitters = &manifest["scenes"][0]["world"]["particles"]["emitters"];
     assert_eq!(emitters.as_array().unwrap().len(), 1);
-}
-
-#[test]
-fn element_scopes_reach_the_manifest() {
-    let scopes = json!([{ "id": 4, "scene_id": 2 }, { "id": 5, "scene_id": null }]);
-    let manifest = build_manifest(&ManifestInput {
-        engine_scene: &json!({ "player_ui_element_scopes": scopes }),
-        state: &ProjectState::default(),
-        project_type: "3D",
-        game_style: "first-person",
-    });
-    assert_eq!(manifest["playerUiElementScopes"], scopes);
 }

@@ -131,6 +131,7 @@ impl State {
                         &mut self.player_ui_text_boxes,
                         &mut self.player_ui_images,
                     );
+                    self.restore_ui_selection();
                 }
                 self.script_engine.reset_game_state();
                 self.reset_player_life();

@@ -32,6 +32,7 @@ impl State {
 
         let key = format!("player:{DEFAULT_3D_PLAYER_UI_SCREEN_ID}");
         if !self.player_ui_player_screen_names.is_empty() {
+            self.ui_scopes.current.hud = self.player_ui_active_player_screen_id.clone();
             return;
         }
         self.player_ui_player_screen_names.insert(
@@ -88,8 +89,7 @@ impl State {
         self.player_ui_text_next_id = self
             .player_ui_text_next_id
             .max(DEFAULT_CROSSHAIR_V_OBJECT_ID.saturating_add(1));
-        self.seed_default_life_bar(&key);
-        self.seed_default_belt(&key);
+        self.seed_default_overlays();
         self.seed_default_inventory_menu();
     }
 

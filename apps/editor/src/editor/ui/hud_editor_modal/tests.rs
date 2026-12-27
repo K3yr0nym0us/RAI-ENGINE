@@ -98,7 +98,6 @@ fn texture_picker_preserves_the_elements_current_texture() {
         selected_index: 0,
         texture_path: Some("textures/current.png".to_owned()),
         life_show_text: false,
-        visible: true,
         transparency_fill: 1.0,
     };
 
@@ -184,7 +183,6 @@ fn big_modal_does_not_list_created_elements() {
             selected_index: 0,
             texture_path: None,
             life_show_text: false,
-            visible: true,
             transparency_fill: 1.0,
         })
         .collect();
@@ -328,7 +326,6 @@ fn font_picker_preserves_the_elements_current_font() {
         selected_index: 0,
         texture_path: None,
         life_show_text: false,
-        visible: true,
         transparency_fill: 1.0,
     };
 
@@ -400,7 +397,6 @@ fn hud_element_for_pending(kind: HudElementKind, id: u32) -> HudElement {
         selected_index: 0,
         texture_path: None,
         life_show_text: false,
-        visible: true,
         transparency_fill: 1.0,
     }
 }

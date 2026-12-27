@@ -1,4 +1,5 @@
-//! Engine side of the scene scope: moves elements in and out of the live maps.
+//! Engine side of the scene scope: moves content in and out of the live maps and
+//! applies what the scene has active.
 
 /// Generates the scope `impl State` of an engine.
 ///
@@ -53,46 +54,84 @@ macro_rules! player_ui_scope_impl {
                 self.ui_scopes.all(&self.ui_live())
             }
 
-            pub(crate) fn emit_player_ui_element_scopes(&self) {
-                $ipc::send_event(&$ipc::EngineEvent::PlayerUiElementScopes {
-                    scopes: self.ui_scopes.export(&self.ui_all_elements()),
-                });
-            }
-
-            /// Redistributes the elements after a scene, catalog or HUD change.
+            /// Redistributes the content after a scene or catalog change.
             pub(crate) fn ui_arrange(&mut self) {
-                let hud = self
-                    .player_ui_active_player_screen_id
-                    .as_ref()
-                    .map(|id| format!("player:{id}"));
                 let mut live = self.ui_take_live();
-                self.ui_scopes.arrange(&mut live, hud.as_deref());
+                self.ui_scopes.arrange(&mut live);
                 self.ui_put_live(live);
                 self.rebuild_player_ui_overlay();
                 self.emit_player_ui_text_boxes_list();
-                self.emit_player_ui_element_scopes();
             }
 
             fn ui_apply_catalog(&mut self, kind: &str) {
-                let scene = self.ui_scopes.scene;
-                let catalog = if kind == "menu" {
-                    self.ui_scopes.menu.as_deref()
-                } else {
-                    self.ui_scopes.player.as_deref()
-                };
-                let Some(shown) =
-                    catalog.map(|all| $crate::player_ui::scope::visible_screens(all, scene))
-                else {
+                let Some(all) = self.ui_scopes.catalog.get(kind) else {
                     return;
                 };
-                if kind == "menu" {
-                    self.sync_ui_menus(&shown);
-                } else {
-                    self.sync_player_ui_screens(&shown);
+                let shown = $crate::player_ui::scope::visible_screens(all, self.ui_scopes.scene);
+                match kind {
+                    "player" => self.sync_player_ui_screens(&shown),
+                    "menu" => self.sync_ui_menus(&shown),
+                    _ => {}
                 }
             }
 
-            /// Takes the editor's catalog of one kind (`player` or `menu`).
+            /// Belt and life bar of a new project, active from the start.
+            pub(crate) fn seed_default_overlays(&mut self) {
+                use $crate::player_ui::scope::{DEFAULT_BELT_ID, DEFAULT_LIFE_ID};
+                self.seed_default_belt(&format!("belt:{DEFAULT_BELT_ID}"));
+                self.seed_default_life_bar(&format!("life:{DEFAULT_LIFE_ID}"));
+                self.ui_scopes.current.belt = Some(DEFAULT_BELT_ID.to_string());
+                self.ui_scopes.current.life = Some(DEFAULT_LIFE_ID.to_string());
+                self.ui_scopes.current.inventory = Some(
+                    $crate::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID
+                        .to_string(),
+                );
+            }
+
+            /// Runs a script HUD change on what is active only, so the other
+            /// belts and life bars keep their contents.
+            pub(crate) fn ui_with_active<R>(&mut self, change: impl FnOnce(&mut Self) -> R) -> R {
+                let mut live = self.ui_take_live();
+                let inactive = self
+                    .ui_scopes
+                    .inactive_keys(live.buttons.keys().chain(live.life_bars.keys()));
+                let aside = live.take_keys(|key| inactive.contains(key));
+                self.ui_put_live(live);
+                let out = change(self);
+                let mut live = self.ui_take_live();
+                live.extend(&aside);
+                self.ui_put_live(live);
+                out
+            }
+
+            /// Puts the active HUD and inventory into effect.
+            pub(crate) fn ui_apply_selection(&mut self) {
+                use $crate::editor_defaults::player_ui::is_inventory_menu_screen;
+                let hud = self
+                    .ui_scopes
+                    .current
+                    .hud
+                    .clone()
+                    .filter(|id| self.player_ui_player_screen_names.contains_key(id));
+                self.player_ui_active_player_screen_id = hud;
+                let active = self.ui_scopes.current.inventory.clone();
+                let inventories: Vec<String> = self
+                    .player_ui_menu_screen_names
+                    .iter()
+                    .filter(|(id, name)| is_inventory_menu_screen(id, name))
+                    .map(|(id, _)| id.clone())
+                    .collect();
+                for id in inventories {
+                    let enabled = active.as_ref() == Some(&id);
+                    if !enabled && self.player_ui_active_menu_screen_id.as_ref() == Some(&id) {
+                        self.close_ui_menu();
+                    }
+                    self.player_ui_menu_screen_enabled.insert(id, enabled);
+                }
+                self.rebuild_player_ui_overlay();
+            }
+
+            /// Takes the editor's catalog of one kind.
             pub(crate) fn set_ui_screen_catalog(
                 &mut self,
                 kind: &str,
@@ -103,14 +142,26 @@ macro_rules! player_ui_scope_impl {
                 self.ui_put_live(live);
                 self.ui_apply_catalog(kind);
                 self.ui_arrange();
+                self.ui_apply_selection();
+            }
+
+            /// Takes the editor's choice of active elements per scene.
+            pub(crate) fn set_ui_selections(
+                &mut self,
+                selections: &[$crate::player_ui::scope::UiSceneSelection],
+            ) {
+                self.ui_scopes.selections = selections.to_vec();
+                self.ui_scopes.restore_selection();
+                self.ui_apply_selection();
             }
 
             pub(crate) fn set_ui_scene(&mut self, scene: u32) {
-                self.ui_scopes.scene = scene;
+                self.ui_scopes.set_scene(scene);
                 self.player_ui_marked_elements.clear();
                 self.ui_apply_catalog("menu");
                 self.ui_apply_catalog("player");
                 self.ui_arrange();
+                self.ui_apply_selection();
             }
 
             pub(crate) fn drop_ui_scene(&mut self, scene: u32) {
@@ -120,35 +171,35 @@ macro_rules! player_ui_scope_impl {
                 self.ui_apply_catalog("menu");
                 self.ui_apply_catalog("player");
                 self.ui_arrange();
+                self.ui_apply_selection();
             }
 
-            pub(crate) fn set_player_ui_element_scope(
+            /// Back to what the scene has active (play start and stop).
+            pub(crate) fn restore_ui_selection(&mut self) {
+                self.ui_scopes.restore_selection();
+                self.ui_apply_selection();
+            }
+
+            /// Runtime switch from a script; an empty name leaves none active.
+            pub(crate) fn activate_ui_by_name(
                 &mut self,
-                target: &str,
-                id: Option<u32>,
-                global: bool,
-            ) {
-                let live = self.ui_live();
-                let ids = match (target, id) {
-                    ("belt", _) => self
-                        .player_ui_active_player_screen_id
-                        .as_ref()
-                        .map(|id| live.belt_ids(&format!("player:{id}")))
-                        .unwrap_or_default(),
-                    ("life_bar", Some(id)) => vec![id],
-                    _ => Vec::new(),
+                kind: &str,
+                name: &str,
+            ) -> Result<(), String> {
+                let slot = $crate::player_ui::scope::UiSlot::parse(kind)
+                    .ok_or_else(|| format!("tipo de interfaz desconocido: {kind}"))?;
+                let id = if name.is_empty() {
+                    None
+                } else {
+                    Some(
+                        self.ui_scopes
+                            .find_by_name(slot, name)
+                            .ok_or_else(|| format!("{kind} '{name}' no encontrado"))?,
+                    )
                 };
-                self.ui_scopes.set_global(&ids, global, &live);
-                self.ui_arrange();
-            }
-
-            /// Keeps elements just added to a project screen in this scene.
-            pub(crate) fn ui_keep_in_scene(&mut self, ids: &[u32]) {
-                let Some(key) = self.player_ui_screen_key() else {
-                    return;
-                };
-                self.ui_scopes.keep_in_scene(&key, ids);
-                self.emit_player_ui_element_scopes();
+                self.ui_scopes.current.set(slot, id);
+                self.ui_apply_selection();
+                Ok(())
             }
 
             fn ui_push_copy(&mut self, copy: $crate::player_ui::scope::UiCopy) {
@@ -165,59 +216,17 @@ macro_rules! player_ui_scope_impl {
                 source: &str,
                 screen: $crate::ipc::PlayerUiScreenInfo,
             ) {
-                let live = self.ui_live();
-                let elements = self.ui_scopes.copy_screen(
-                    &live,
+                let all = self.ui_all_elements();
+                let elements = $crate::player_ui::scope::copy_content(
+                    &all,
                     &format!("{kind}:{source}"),
                     &format!("{kind}:{}", screen.id),
                     &mut self.player_ui_text_next_id,
                 );
-                let copy = $crate::player_ui::scope::UiCopy {
-                    screen: Some((kind.to_string(), screen)),
-                    elements,
-                    scopes: Vec::new(),
-                    present: false,
-                };
-                let copy = self.toggle_ui_copy(copy);
-                self.ui_push_copy(copy);
-            }
-
-            pub(crate) fn duplicate_player_ui_life_bar(&mut self, id: u32, wanted: &str) {
-                let Some((key, mut bar)) =
-                    self.player_ui_life_bars.iter().find_map(|(key, bars)| {
-                        bars.iter()
-                            .find(|bar| bar.id == id)
-                            .map(|bar| (key.clone(), bar.clone()))
-                    })
-                else {
-                    return;
-                };
-                let all = self.ui_all_elements();
-                let taken = all
-                    .life_bars
-                    .values()
-                    .flatten()
-                    .map(|bar| bar.key.clone())
-                    .collect();
-                bar.id = self.player_ui_text_next_id;
-                self.player_ui_text_next_id = self.player_ui_text_next_id.saturating_add(1);
-                bar.key = $crate::player_ui::scope::unique_key(wanted, &taken);
-                bar.center_y -= $crate::player_ui::BOX_STACK_GAP;
-                bar.z_index = bar.z_index.saturating_add(1);
-                let scopes = if self.ui_scopes.screen_scope(&key).is_none() {
-                    vec![$crate::player_ui::scope::UiElementScope {
-                        id: bar.id,
-                        scene_id: Some(self.ui_scopes.scene),
-                    }]
-                } else {
-                    Vec::new()
-                };
-                let mut elements = $crate::player_ui::scope::UiElements::default();
-                elements.life_bars.insert(key, vec![bar]);
                 let copy = self.toggle_ui_copy($crate::player_ui::scope::UiCopy {
-                    screen: None,
+                    kind: kind.to_string(),
+                    screen,
                     elements,
-                    scopes,
                     present: false,
                 });
                 self.ui_push_copy(copy);
@@ -228,43 +237,30 @@ macro_rules! player_ui_scope_impl {
                 &mut self,
                 mut copy: $crate::player_ui::scope::UiCopy,
             ) -> $crate::player_ui::scope::UiCopy {
+                let key = format!("{}:{}", copy.kind, copy.screen.id);
                 let mut live = self.ui_take_live();
                 if copy.present {
                     // Keep the edits made to the copy for a later redo.
-                    let ids = copy.elements.ids();
-                    let mut current = self.ui_scopes.all(&live);
-                    let others = current.ids().difference(&ids).copied().collect();
-                    current.remove_ids(&others);
-                    copy.scopes = self.ui_scopes.export(&current);
-                    copy.elements = current;
-                    self.ui_scopes.remove_ids(&ids, &mut live);
+                    copy.elements = self.ui_scopes.all(&live).take_keys(|k| k == key);
+                    self.ui_scopes.drop_content(&key, &mut live);
                 } else {
                     live.extend(&copy.elements);
-                    for scope in &copy.scopes {
-                        self.ui_scopes.elements.insert(scope.id, scope.scene_id);
-                    }
                 }
                 self.ui_put_live(live);
                 copy.present = !copy.present;
-                if let Some((kind, screen)) = copy.screen.clone() {
-                    let list = if kind == "menu" {
-                        &mut self.ui_scopes.menu
-                    } else {
-                        &mut self.ui_scopes.player
-                    };
-                    let list = list.get_or_insert_default();
-                    list.retain(|s| s.id != screen.id);
-                    if copy.present {
-                        list.push(screen.clone());
-                    }
-                    self.ui_apply_catalog(&kind);
-                    $ipc::send_event(&$ipc::EngineEvent::PlayerUiScreenCopyChanged {
-                        kind,
-                        screen_id: screen.id.clone(),
-                        screen: copy.present.then_some(screen),
-                    });
+                let list = self.ui_scopes.catalog.entry(copy.kind.clone()).or_default();
+                list.retain(|s| s.id != copy.screen.id);
+                if copy.present {
+                    list.push(copy.screen.clone());
                 }
+                self.ui_apply_catalog(&copy.kind);
+                $ipc::send_event(&$ipc::EngineEvent::PlayerUiScreenCopyChanged {
+                    kind: copy.kind.clone(),
+                    screen_id: copy.screen.id.clone(),
+                    screen: copy.present.then(|| copy.screen.clone()),
+                });
                 self.ui_arrange();
+                self.ui_apply_selection();
                 copy
             }
         }

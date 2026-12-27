@@ -326,11 +326,7 @@ pub(crate) fn delete_element(app: &mut EditorApp, kind: HudElementKind, element_
 /// evento con scope/screen_id; si no los incluye, se muestra la lista
 /// completa (comportamiento del sidebar React).
 pub(super) fn screen_elements(app: &EditorApp) -> Vec<HudElement> {
-    let editor_scope = if app.hud_editor.scope == "menu" {
-        "menu"
-    } else {
-        "player"
-    };
+    let editor_scope = app.hud_editor.scope.as_str();
     let matches_screen = (app.hud_elements.scope.is_empty()
         || app.hud_elements.scope == editor_scope)
         && (app.hud_elements.screen_id.is_empty()

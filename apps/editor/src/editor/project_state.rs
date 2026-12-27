@@ -26,6 +26,9 @@ pub struct ProjectState {
     pub backgrounds: Vec<Value>,
     pub player_ui_screens: Vec<Value>,
     pub menu_ui_screens: Vec<Value>,
+    pub belt_ui_screens: Vec<Value>,
+    pub life_ui_screens: Vec<Value>,
+    pub ui_selections: Vec<Value>,
     /// Tooltips de interacción creados en el SidebarLeft (`interactionTooltips`).
     pub interaction_tooltips: Vec<Value>,
     /// Overrides de textura por bioma del WorldGen (rutas locales, por indice de bioma).
@@ -70,6 +73,9 @@ impl ProjectState {
             backgrounds: array_field(value, "backgrounds"),
             player_ui_screens: array_field(value, "playerUiScreens"),
             menu_ui_screens: array_field(value, "menuUiScreens"),
+            belt_ui_screens: array_field(value, "beltUiScreens"),
+            life_ui_screens: array_field(value, "lifeUiScreens"),
+            ui_selections: array_field(value, "uiSelections"),
             interaction_tooltips: array_field(value, "interactionTooltips"),
             worldgen_biome_textures: worldgen_biome_textures_field(value),
             worldgen_biome_scatter: worldgen_biome_scatter_field(value),

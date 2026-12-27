@@ -14,6 +14,12 @@ fn font_selector_preselects_asset_in_current_hud() {
     app.hud_editor.screen_id = "hud-current".to_owned();
     app.hud_editor.font_draft = "old.ttf".to_owned();
 
+    app.activate_ui(
+        rai_engine_core::player_ui::scope::UiSlot::Hud,
+        Some("hud-active"),
+    );
+    app.pending_engine.borrow_mut().clear();
+
     assert!(open_add_text_with_font(&mut app, "fonts/project.ttf"));
 
     assert_eq!(app.hud_editor.screen_id, "hud-current");
@@ -34,8 +40,6 @@ fn font_selector_opens_active_hud_when_editor_is_closed() {
         UiScreenEntry {
             id: "hud-first".to_owned(),
             name: "First".to_owned(),
-            active: false,
-            enabled: true,
             script_rhai: String::new(),
             open_key: String::new(),
             scene_id: None,
@@ -43,13 +47,17 @@ fn font_selector_opens_active_hud_when_editor_is_closed() {
         UiScreenEntry {
             id: "hud-active".to_owned(),
             name: "Active HUD".to_owned(),
-            active: true,
-            enabled: true,
             script_rhai: String::new(),
             open_key: String::new(),
             scene_id: None,
         },
     ];
+
+    app.activate_ui(
+        rai_engine_core::player_ui::scope::UiSlot::Hud,
+        Some("hud-active"),
+    );
+    app.pending_engine.borrow_mut().clear();
 
     assert!(open_add_text_with_font(&mut app, "fonts/project.ttf"));
 
@@ -154,7 +162,6 @@ fn resolve_creation_opens_the_mini_only_with_a_new_id() {
         selected_index: 0,
         texture_path: None,
         life_show_text: false,
-        visible: true,
         transparency_fill: 1.0,
     }];
 
@@ -310,43 +317,6 @@ fn engine_edit_mirror_survives_window_close_and_falls_on_end_edit_and_resets() {
 }
 
 #[test]
-fn end_edit_reprobes_the_active_hud_list() {
-    let mut app = EditorApp::new(crate::editor::cli::Cli::default());
-    let active_id = app
-        .ui_screens
-        .player
-        .iter()
-        .find(|screen| screen.active)
-        .expect("la app siembra una pantalla HUD activa")
-        .id
-        .clone();
-
-    // Edición de un menú: la caché de elementos queda con esa
-    // pantalla, que no es la activa de jugador de los subs.
-    begin_edit(
-        &mut app,
-        "menu",
-        rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_ID,
-    );
-    app.pending_engine.borrow_mut().clear();
-
-    end_edit(&mut app);
-
-    // Al salir se repide la lista de la pantalla activa (probe).
-    assert!(!app.hud_editor.engine_edit_active);
-    let pending = app.pending_engine.borrow();
-    assert!(
-        pending.iter().any(|cmd| {
-            cmd["cmd"] == "set_player_ui_edit_mode"
-                && cmd["active"] == true
-                && cmd["scope"] == "player"
-                && cmd["screen_id"] == active_id
-        }),
-        "pending: {pending:?}"
-    );
-}
-
-#[test]
 fn begin_edit_uses_the_menu_scope_and_name() {
     let mut app = EditorApp::new(crate::editor::cli::Cli::default());
     let id = rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_ID;
@@ -483,7 +453,6 @@ fn hud_props_preserve_localized_text_and_wrap_plain_text_for_literals() {
         selected_index: 0,
         texture_path: None,
         life_show_text: false,
-        visible: true,
         transparency_fill: 1.0,
     };
     let localized = json!({

@@ -7,7 +7,7 @@ use crate::editor::app::EditorApp;
 use crate::editor::entity_properties::ConvertBlueprintDraft;
 use crate::editor::ui::convert_blueprint_modal::{blueprint_category, convert_to_blueprint};
 use crate::editor::ui::sidebar_left::{TooltipDraft, sync_command};
-use crate::editor::ui_screens::UiScreenEntry;
+use rai_engine_core::player_ui::scope::{UI_KINDS, UiSlot};
 
 pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Value, String> {
     let args = args
@@ -16,7 +16,7 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
     let allowed: &[&str] = match action {
         "list_screens" | "end_edit_screen" | "list_blueprints" | "list_tooltips" => &[],
         "create_screen" => &["scope", "name"],
-        "update_screen" => &["id", "name", "active", "script", "open_key", "enabled"],
+        "update_screen" => &["id", "name", "active", "script", "open_key"],
         "delete_screen" | "duplicate_screen" | "edit_screen" | "delete_blueprint"
         | "delete_tooltip" => &["id"],
         "set_screen_scope" => &["id", "global"],
@@ -66,7 +66,7 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
                 return Err("no active scene".into());
             }
             let draft = crate::editor::ui_scope::UiScopeDraft {
-                target: crate::editor::ui_scope::UiTarget::Screen(id.clone()),
+                id: id.clone(),
                 name: id.clone(),
                 global,
             };
@@ -155,19 +155,25 @@ fn numbers<const N: usize>(
 // ---- UI screens ----
 
 fn list_screens(app: &EditorApp) -> Value {
-    let list = |screens: &[UiScreenEntry]| -> Vec<Value> {
-        screens
+    let list = |kind: &str| -> Vec<Value> {
+        app.ui_screens
+            .list(kind)
             .iter()
             .map(|s| {
+                let active = UiSlot::of(kind, &s.id, &s.name)
+                    .is_some_and(|slot| app.ui_active(slot).as_ref() == Some(&s.id));
                 json!({
-                    "id": s.id, "name": s.name, "active": s.active, "enabled": s.enabled,
+                    "id": s.id, "name": s.name, "active": active,
                     "script": s.script_rhai, "open_key": s.open_key,
                     "scene_id": s.scene_id,
                 })
             })
             .collect()
     };
-    json!({ "player": list(&app.ui_screens.player), "menu": list(&app.ui_screens.menu) })
+    json!({
+        "player": list("player"), "menu": list("menu"),
+        "belt": list("belt"), "life": list("life"),
+    })
 }
 
 fn find_screen(
@@ -175,47 +181,38 @@ fn find_screen(
     args: &Map<String, Value>,
 ) -> Result<(&'static str, String), String> {
     let id = required_str(args, "id")?;
-    if app.ui_screens.player.iter().any(|s| s.id == id) {
-        Ok(("player", id.to_string()))
-    } else if app.ui_screens.menu.iter().any(|s| s.id == id) {
-        Ok(("menu", id.to_string()))
-    } else {
-        Err(format!("unknown screen id: {id}"))
-    }
+    app.ui_screens
+        .find(id)
+        .map(|(kind, _)| (kind, id.to_string()))
+        .ok_or_else(|| format!("unknown screen id: {id}"))
 }
 
 fn create_screen(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value, String> {
     let scope = required_str(args, "scope")?;
-    if !matches!(scope, "player" | "menu") {
-        return Err("args.scope must be player or menu".into());
+    if !UI_KINDS.contains(&scope) {
+        return Err("args.scope must be player, menu, belt or life".into());
     }
     let name = required_str(args, "name")?;
-    let id = crate::editor::hud_editor::create_screen(app, scope, name);
+    let id = match scope {
+        "belt" | "life" => crate::editor::hud_editor::create_overlay(app, scope, name),
+        _ => crate::editor::hud_editor::create_screen(app, scope, name),
+    };
     Ok(json!({ "ok": true, "id": id, "scope": scope }))
 }
 
 fn update_screen(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value, String> {
-    let (scope, id) = find_screen(app, args)?;
+    let (kind, id) = find_screen(app, args)?;
     let name = optional_str(args, "name")?.map(str::trim);
     let script = optional_str(args, "script")?;
     let open_key = optional_str(args, "open_key")?;
-    let enabled = optional_bool(args, "enabled")?;
     let active = optional_bool(args, "active")?;
     if name == Some("") {
         return Err("args.name must not be empty".into());
     }
-    if scope == "player" && (script.is_some() || open_key.is_some() || enabled.is_some()) {
-        return Err("script, open_key and enabled only apply to menu screens".into());
+    if kind != "menu" && (script.is_some() || open_key.is_some()) {
+        return Err("script and open_key only apply to menu screens".into());
     }
-    if scope == "menu" && active.is_some() {
-        return Err("active only applies to player screens".into());
-    }
-    let screens = if scope == "menu" {
-        &mut app.ui_screens.menu
-    } else {
-        &mut app.ui_screens.player
-    };
-    for screen in screens.iter_mut() {
+    for screen in app.ui_screens.list_mut(kind) {
         if screen.id != id {
             continue;
         }
@@ -228,24 +225,18 @@ fn update_screen(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value
         if let Some(open_key) = open_key {
             screen.open_key = open_key.trim().to_uppercase();
         }
-        screen.enabled = enabled.unwrap_or(screen.enabled);
-        if active == Some(false) {
-            screen.active = false;
-        }
     }
-    // One HUD is shown per scene; other scenes keep their own choice.
-    if active == Some(true) {
-        app.set_active_hud(Some(&id));
-    }
-    if scope == "menu" {
-        app.sync_ui_menus();
-    } else {
-        app.sync_player_ui_screens();
-        if let Some(active) = active {
-            app.send_engine(json!({
-                "cmd": "set_active_player_ui_screen",
-                "screen_id": if active { json!(id) } else { Value::Null },
-            }));
+    app.sync_ui_kind(kind);
+    if let Some(active) = active {
+        let slot = app
+            .ui_screens
+            .find(&id)
+            .and_then(|(kind, s)| UiSlot::of(kind, &s.id, &s.name))
+            .ok_or("menus opened by their key have no active one")?;
+        if active {
+            app.activate_ui(slot, Some(&id));
+        } else if app.ui_active(slot).as_ref() == Some(&id) {
+            app.activate_ui(slot, None);
         }
     }
     Ok(json!({ "ok": true, "id": id }))

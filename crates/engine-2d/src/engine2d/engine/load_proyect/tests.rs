@@ -358,7 +358,6 @@ fn scene_snapshot_roundtrip_preserves_player() {
         player_ui_selects: vec![],
         player_ui_radios: vec![],
         player_ui_life_bars: vec![],
-        player_ui_element_scopes: vec![],
         player_life: None,
     };
 

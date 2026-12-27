@@ -29,15 +29,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     );
     let ui_screens = app.shown_ui_screens();
     let game_language = app.project_state.i18n.default_language.clone();
-    let hud_elements = app.hud_elements.clone();
-    let hud_elements_by_screen = app.hud_elements_by_screen.clone();
-    // HUD elements that belong to this scene only (their rows offer the globe).
-    let local_elements: std::collections::HashSet<u32> =
-        crate::editor::hud_editor::active_player_hud_elements(app)
-            .into_iter()
-            .flat_map(|elements| elements.items.iter().map(|element| element.id))
-            .filter(|id| !app.ui_element_is_global(*id))
-            .collect();
+    let ui_scene = app.ui_scene().unwrap_or(1);
     let quick_build_active = app.quick_build_active.clone();
     let controls = app.player_controls.clone();
     let player_max_life = app.player_max_life;
@@ -146,12 +138,10 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 ui,
                                 state,
                                 &ui_screens,
+                                ui_scene,
                                 locale,
                                 &mut actions,
-                                &hud_elements,
-                                &hud_elements_by_screen,
                                 (player_max_life, preview_playing),
-                                &local_elements,
                             )
                         },
                     );

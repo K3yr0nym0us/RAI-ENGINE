@@ -17,49 +17,90 @@ fn entry(id: &str, name: &str, scene_id: Option<u32>) -> UiScreenEntry {
     UiScreenEntry {
         id: id.into(),
         name: name.into(),
-        enabled: true,
         scene_id,
         ..UiScreenEntry::default()
     }
 }
 
-#[test]
-fn a_local_screen_is_listed_only_in_its_scene_until_globalized() {
-    let mut app = app_in_scene(1);
-    app.ui_screens.menu = vec![entry("ui_1", "Pause", Some(1))];
-    app.scenes.active_scene_id = 2;
-    assert!(app.shown_ui_screens().menu.is_empty());
-
-    app.scenes.active_scene_id = 1;
-    set_scope(
-        &mut app,
-        &UiScopeDraft {
-            target: UiTarget::Screen("ui_1".into()),
-            name: "Pause".into(),
-            global: true,
-        },
-    );
-    app.scenes.active_scene_id = 2;
-    assert_eq!(app.shown_ui_screens().menu.len(), 1);
-
-    set_scope(
-        &mut app,
-        &UiScopeDraft {
-            target: UiTarget::Screen("ui_1".into()),
-            name: "Pause".into(),
-            global: false,
-        },
-    );
-    assert_eq!(app.ui_screens.menu[0].scene_id, Some(2));
+fn draft(global: bool) -> UiScopeDraft {
+    UiScopeDraft {
+        id: "ui_1".into(),
+        name: "Combat".into(),
+        global,
+    }
 }
 
 #[test]
-fn a_duplicate_is_local_unnamed_key_free_and_independent() {
+fn a_local_entry_is_listed_only_in_its_scene_until_globalized() {
+    let mut app = app_in_scene(1);
+    app.ui_screens.belt = vec![entry("ui_1", "Combat", Some(1))];
+    app.scenes.active_scene_id = 2;
+    assert!(app.shown_ui_screens().belt.is_empty());
+
+    app.scenes.active_scene_id = 1;
+    set_scope(&mut app, &draft(true));
+    app.activate_ui(UiSlot::Belt, Some("ui_1"));
+    app.scenes.active_scene_id = 2;
+    assert_eq!(app.shown_ui_screens().belt.len(), 1);
+    app.activate_ui(UiSlot::Belt, Some("ui_1"));
+
+    set_scope(&mut app, &draft(false));
+    assert_eq!(app.ui_screens.belt[0].scene_id, Some(2));
+    assert_eq!(app.ui_active(UiSlot::Belt).as_deref(), Some("ui_1"));
+    app.scenes.active_scene_id = 1;
+    assert_eq!(app.ui_active(UiSlot::Belt), None);
+}
+
+#[test]
+fn activating_one_element_deactivates_the_other_of_its_type() {
+    let mut app = app_in_scene(1);
+    app.ui_screens.belt = vec![entry("ui_1", "A", None), entry("ui_2", "B", None)];
+    app.ui_screens.life = vec![entry("ui_3", "Bar", None)];
+
+    app.activate_ui(UiSlot::Belt, Some("ui_1"));
+    app.activate_ui(UiSlot::Life, Some("ui_3"));
+    app.activate_ui(UiSlot::Belt, Some("ui_2"));
+
+    assert_eq!(app.ui_active(UiSlot::Belt).as_deref(), Some("ui_2"));
+    assert_eq!(app.ui_active(UiSlot::Life).as_deref(), Some("ui_3"));
+}
+
+#[test]
+fn deleting_the_active_element_leaves_none_active() {
+    let mut app = app_in_scene(1);
+    app.ui_screens.belt = vec![entry("ui_1", "A", None), entry("ui_2", "B", None)];
+    app.activate_ui(UiSlot::Belt, Some("ui_1"));
+
+    crate::editor::hud_editor::delete_screen(&mut app, "belt", "ui_1");
+    app.prune_ui_screens();
+
+    assert_eq!(app.ui_screens.belt.len(), 1);
+    assert_eq!(app.ui_active(UiSlot::Belt), None);
+}
+
+#[test]
+fn a_new_scene_starts_with_the_project_wide_choices() {
+    let mut app = app_in_scene(1);
+    app.ui_screens.belt = vec![entry("ui_1", "Shared", None)];
+    app.ui_screens.life = vec![entry("ui_2", "Local", Some(1))];
+    app.activate_ui(UiSlot::Belt, Some("ui_1"));
+    app.activate_ui(UiSlot::Life, Some("ui_2"));
+
+    app.prune_ui_screens();
+    app.scenes.active_scene_id = 2;
+
+    assert_eq!(app.ui_active(UiSlot::Belt).as_deref(), Some("ui_1"));
+    assert_eq!(app.ui_active(UiSlot::Life), None);
+}
+
+#[test]
+fn a_duplicate_is_local_inactive_key_free_and_independent() {
     let mut app = app_in_scene(2);
     let mut bag = entry("ui_1", "Inventory", None);
     bag.open_key = "TAB".into();
     bag.script_rhai = "fn on_ui_start() {}".into();
     app.ui_screens.menu = vec![bag.clone()];
+    app.activate_ui(UiSlot::Inventory, Some("ui_1"));
 
     let first = duplicate_screen(&mut app, "ui_1").unwrap();
     let second = duplicate_screen(&mut app, "ui_1").unwrap();
@@ -72,10 +113,11 @@ fn a_duplicate_is_local_unnamed_key_free_and_independent() {
     assert_eq!(copy.scene_id, Some(2));
     assert!(copy.open_key.is_empty());
     assert_eq!(copy.script_rhai, bag.script_rhai);
+    assert_eq!(app.ui_active(UiSlot::Inventory).as_deref(), Some("ui_1"));
 }
 
 #[test]
-fn a_deleted_scene_takes_its_screens_with_it() {
+fn a_deleted_scene_takes_its_entries_with_it() {
     let mut app = app_in_scene(1);
     app.ui_screens.player = vec![entry("ui_1", "HUD", None), entry("ui_2", "Cave", Some(2))];
     app.scenes.apply_event(&json!({
@@ -91,12 +133,10 @@ fn a_deleted_scene_takes_its_screens_with_it() {
 #[test]
 fn undoing_a_duplicate_removes_its_entry() {
     let mut app = app_in_scene(1);
-    let id = {
-        app.ui_screens.player = vec![entry("ui_1", "HUD", None)];
-        duplicate_screen(&mut app, "ui_1").unwrap()
-    };
+    app.ui_screens.belt = vec![entry("ui_1", "A", None)];
+    let id = duplicate_screen(&mut app, "ui_1").unwrap();
 
-    apply_screen_copy_changed(&mut app, &json!({ "kind": "player", "screen_id": id }));
+    apply_screen_copy_changed(&mut app, &json!({ "kind": "belt", "screen_id": id }));
 
-    assert_eq!(app.ui_screens.player.len(), 1);
+    assert_eq!(app.ui_screens.belt.len(), 1);
 }

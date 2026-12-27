@@ -81,4 +81,27 @@ impl EditorApp {
         let screens = crate::editor::ui_scope::infos(&self.ui_screens.menu);
         self.send_engine(json!({ "cmd": "sync_ui_menus", "screens": screens }));
     }
+
+    /// Sincroniza el cat�logo de cinturones (`belt`) o barras de vida (`life`).
+    pub fn sync_ui_overlays(&self, kind: &str) {
+        let screens = crate::editor::ui_scope::infos(self.ui_screens.list(kind));
+        self.send_engine(json!({ "cmd": "sync_ui_overlays", "kind": kind, "screens": screens }));
+    }
+
+    /// Elementos activos de cada escena.
+    pub fn sync_ui_selection(&self) {
+        self.send_engine(json!({
+            "cmd": "sync_ui_selection",
+            "scenes": self.ui_screens.selections,
+        }));
+    }
+
+    /// Sincroniza las pantallas de un tipo.
+    pub fn sync_ui_kind(&self, kind: &str) {
+        match kind {
+            "player" => self.sync_player_ui_screens(),
+            "menu" => self.sync_ui_menus(),
+            _ => self.sync_ui_overlays(kind),
+        }
+    }
 }

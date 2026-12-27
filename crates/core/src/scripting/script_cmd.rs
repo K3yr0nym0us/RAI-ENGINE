@@ -111,6 +111,12 @@ pub enum ScriptCmd {
         screen_id: String,
     },
     ClearActivePlayerUiScreen,
+    /// Picks the active hud, inventory, elt or life bar by name; an
+    /// empty name leaves none.
+    ActivateUi {
+        kind: String,
+        name: String,
+    },
     SetActivePlayerUiScreenByName {
         name: String,
     },

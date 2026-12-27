@@ -7218,6 +7218,26 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Create a new belt with 9 slots"
+      },
+      "source": "Create a new belt with 9 slots",
+      "template": {
+        "text": "Criar um cinto novo com 9 espaços"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a new life bar"
+      },
+      "source": "Create a new life bar",
+      "template": {
+        "text": "Criar uma barra de vida nova"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "New life bar"
       },
       "source": "New life bar",

@@ -40,6 +40,4 @@ pub(crate) use interaction_tooltips::{
 };
 
 pub(in crate::editor::ui::sidebar_left) use self::actions::LeftAction;
-pub(in crate::editor::ui::sidebar_left) use self::helpers::{
-    belt_group_active, belt_slot_number, sub, sub_at,
-};
+pub(in crate::editor::ui::sidebar_left) use self::helpers::{sub, sub_at};

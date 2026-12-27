@@ -46,6 +46,7 @@ let engine = #{
     ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
     ui_remove_element: |key| { __engine_ui_remove_element(key); },
     set_belt_active: |active| { __engine_set_belt_active(active); },
+    activate_ui: |kind, name| { __engine_activate_ui(kind, name); },
     set_inventory_active: |active| { __engine_set_inventory_active(active); },
 };
 "#;
@@ -107,6 +108,7 @@ let engine = #{
     ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
     ui_remove_element: |key| { __engine_ui_remove_element(key); },
     set_belt_active: |active| { __engine_set_belt_active(active); },
+    activate_ui: |kind, name| { __engine_activate_ui(kind, name); },
     set_inventory_active: |active| { __engine_set_inventory_active(active); },
     play_aim_dir_x: || { __engine_play_aim_dir_x() },
     play_aim_dir_y: || { __engine_play_aim_dir_y() },
@@ -156,6 +158,7 @@ let engine = #{
     ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
     ui_remove_element: |key| { __engine_ui_remove_element(key); },
     set_belt_active: |active| { __engine_set_belt_active(active); },
+    activate_ui: |kind, name| { __engine_activate_ui(kind, name); },
     set_inventory_active: |active| { __engine_set_inventory_active(active); },
 };
 "#;
@@ -193,6 +196,7 @@ let engine = #{
     ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
     ui_remove_element: |key| { __engine_ui_remove_element(key); },
     set_belt_active: |active| { __engine_set_belt_active(active); },
+    activate_ui: |kind, name| { __engine_activate_ui(kind, name); },
     set_inventory_active: |active| { __engine_set_inventory_active(active); },
 };
 "#;

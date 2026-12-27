@@ -79,9 +79,13 @@ pub(in crate::engine2d::engine) struct ProjectSaveData {
     pub(in crate::engine2d::engine) player_ui_radios: Vec<SavePlayerUiRadioGroupSnapshot>,
     #[serde(default, rename = "playerUiLifeBars")]
     pub(in crate::engine2d::engine) player_ui_life_bars: Vec<SavePlayerUiLifeBarSnapshot>,
-    #[serde(default, rename = "playerUiElementScopes")]
-    pub(in crate::engine2d::engine) player_ui_element_scopes:
-        Vec<rai_engine_core::player_ui::scope::UiElementScope>,
+    #[serde(default, rename = "uiSelections")]
+    pub(in crate::engine2d::engine) ui_selections:
+        Vec<rai_engine_core::player_ui::scope::UiSceneSelection>,
+    #[serde(default)]
+    pub(in crate::engine2d::engine) beltUiScreens: Vec<SaveUiScreenSnapshot>,
+    #[serde(default)]
+    pub(in crate::engine2d::engine) lifeUiScreens: Vec<SaveUiScreenSnapshot>,
     #[serde(default, rename = "playerLife")]
     pub(in crate::engine2d::engine) player_life:
         Option<rai_engine_core::player_ui::PlayerLifeSnapshot>,

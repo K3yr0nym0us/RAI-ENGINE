@@ -182,7 +182,6 @@ impl State {
             player_ui_selects: self.export_player_ui_selects_snapshot(),
             player_ui_radios: self.export_player_ui_radios_snapshot(),
             player_ui_life_bars: self.export_player_ui_life_bars_snapshot(),
-            player_ui_element_scopes: self.ui_scopes.export(&self.ui_all_elements()),
             player_life: Some(self.player_life.snapshot()),
             world_gen_3d: self.build_world_gen_3d_snapshot(),
         }

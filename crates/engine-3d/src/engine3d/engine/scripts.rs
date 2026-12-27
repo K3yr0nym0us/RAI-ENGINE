@@ -526,17 +526,22 @@ impl State {
                     self.set_camera_filters_runtime(filters);
                 }
                 ScriptCmd::SetActivePlayerUiScreen { screen_id } => {
-                    if let Err(e) = self.set_active_player_ui_screen(&screen_id) {
-                        log::warn!("[script] set_active_player_ui: {e}");
-                    }
+                    self.ui_scopes.current.hud = Some(screen_id);
+                    self.ui_apply_selection();
                 }
                 ScriptCmd::SetActivePlayerUiScreenByName { name } => {
-                    if let Err(e) = self.set_active_player_ui_screen_by_name(&name) {
+                    if let Err(e) = self.activate_ui_by_name("hud", &name) {
                         log::warn!("[script] set_active_player_ui_by_name: {e}");
                     }
                 }
                 ScriptCmd::ClearActivePlayerUiScreen => {
-                    self.clear_active_player_ui_screen();
+                    self.ui_scopes.current.hud = None;
+                    self.ui_apply_selection();
+                }
+                ScriptCmd::ActivateUi { kind, name } => {
+                    if let Err(e) = self.activate_ui_by_name(&kind, &name) {
+                        log::warn!("[script] activate_ui: {e}");
+                    }
                 }
                 ScriptCmd::SetGraphicsTextureTier { tier } => {
                     if let Some(t) =
@@ -582,32 +587,39 @@ impl State {
                     }
                 }
                 ScriptCmd::ShowInventory { labels } => {
-                    if self.preview_playing && show_inventory(&mut self.player_ui_buttons, &labels)
+                    if self.preview_playing
+                        && self.ui_with_active(|state| {
+                            show_inventory(&mut state.player_ui_buttons, &labels)
+                        })
                     {
                         self.rebuild_player_ui_overlay();
                     }
                 }
                 ScriptCmd::HudSetText { target, text } => {
                     if self.preview_playing
-                        && self.script_hud.set_text(
-                            &mut self.player_ui_buttons,
-                            &mut self.player_ui_text_boxes,
-                            &target,
-                            &text,
-                        )
+                        && self.ui_with_active(|state| {
+                            state.script_hud.set_text(
+                                &mut state.player_ui_buttons,
+                                &mut state.player_ui_text_boxes,
+                                &target,
+                                &text,
+                            )
+                        })
                     {
                         self.rebuild_player_ui_overlay();
                     }
                 }
                 ScriptCmd::HudSetVisible { target, visible } => {
                     if self.preview_playing
-                        && self.script_hud.set_visible(
-                            &mut self.player_ui_buttons,
-                            &mut self.player_ui_text_boxes,
-                            &mut self.player_ui_images,
-                            &target,
-                            visible,
-                        )
+                        && self.ui_with_active(|state| {
+                            state.script_hud.set_visible(
+                                &mut state.player_ui_buttons,
+                                &mut state.player_ui_text_boxes,
+                                &mut state.player_ui_images,
+                                &target,
+                                visible,
+                            )
+                        })
                     {
                         self.rebuild_player_ui_overlay();
                     }

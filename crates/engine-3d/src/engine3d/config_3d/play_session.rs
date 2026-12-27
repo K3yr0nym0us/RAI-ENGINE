@@ -296,6 +296,8 @@ impl State {
         self.player_ui_life_bars = saved.life_bars;
         self.player_ui_menu_screen_enabled = saved.menu_enabled;
         self.player_ui_active_player_screen_id = saved.active_screen;
+        // A script may have switched the active belt, life bar or inventory.
+        self.ui_scopes.restore_selection();
         self.player_ui_text_next_id = saved.next_id;
         self.player_ui_pending_remove.clear();
         self.rebuild_player_ui_overlay();

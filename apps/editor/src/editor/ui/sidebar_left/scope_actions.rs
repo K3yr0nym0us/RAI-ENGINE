@@ -1,7 +1,6 @@
 //! Globe and copy buttons shared by the rows of the User Interface accordion.
 
 use super::*;
-use crate::editor::ui_scope::UiTarget;
 
 /// Width the two buttons take in a row.
 pub(super) const WIDTH: f32 = 52.0;
@@ -9,7 +8,7 @@ pub(super) const WIDTH: f32 = 52.0;
 /// Draws the globe: share a local element, or keep a global one in this scene.
 pub(super) fn globe(
     ui: &mut egui::Ui,
-    target: UiTarget,
+    id: &str,
     name: &str,
     global: bool,
     locale: Locale,
@@ -22,7 +21,7 @@ pub(super) fn globe(
     };
     if widgets::icon_action(ui, icon, 18.0, color, crate::editor::i18n::tr(locale, hint)) {
         actions.push(LeftAction::SetUiScope {
-            target,
+            id: id.to_string(),
             name: name.to_string(),
             global: !global,
         });

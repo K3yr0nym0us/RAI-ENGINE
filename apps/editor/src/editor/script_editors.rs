@@ -265,20 +265,16 @@ fn save_ui_screen(app: &mut EditorApp) -> Option<String> {
             "source": source,
         }));
     } else {
-        let screens = if scope == "menu" {
-            &mut app.ui_screens.menu
-        } else {
-            &mut app.ui_screens.player
-        };
-        if let Some(screen) = screens.iter_mut().find(|screen| screen.id == id) {
+        if let Some(screen) = app
+            .ui_screens
+            .list_mut(&scope)
+            .iter_mut()
+            .find(|screen| screen.id == id)
+        {
             screen.script_rhai = source.clone();
             screen.open_key = open_key;
         }
-        if scope == "menu" {
-            app.sync_ui_menus();
-        } else {
-            app.sync_player_ui_screens();
-        }
+        app.sync_ui_kind(&scope);
     }
     app.push_log("[UI Menu] Script guardado", false);
     Some(source)

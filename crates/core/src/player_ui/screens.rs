@@ -21,11 +21,6 @@ pub fn screens_catalog_matches(
         .all(|s| names.get(&s.id).is_some_and(|name| name == &s.name))
 }
 
-/// Primera pantalla marcada como activa en la lista recibida.
-pub fn active_screen_from_list(screens: &[PlayerUiScreenInfo]) -> Option<String> {
-    screens.iter().find(|s| s.active).map(|s| s.id.clone())
-}
-
 /// ¿Tiene la pantalla algún elemento HUD?
 pub fn screen_has_hud_content(
     key: &str,
@@ -49,7 +44,7 @@ pub fn screen_has_hud_content(
 macro_rules! player_ui_screens_impl {
     ($state:ty, $ipc:ident $(,)?) => {
         impl $state {
-            fn player_ui_screens_catalog_matches(
+            fn player_ui_player_screen_names_match(
                 &self,
                 screens: &[$crate::ipc::PlayerUiScreenInfo],
             ) -> bool {
@@ -59,106 +54,18 @@ macro_rules! player_ui_screens_impl {
                 )
             }
 
-            fn player_ui_active_screen_from_list(
-                screens: &[$crate::ipc::PlayerUiScreenInfo],
-            ) -> Option<String> {
-                $crate::player_ui::screens::active_screen_from_list(screens)
-            }
-
-            fn player_ui_active_screen_matches(
-                &self,
-                screens: &[$crate::ipc::PlayerUiScreenInfo],
-            ) -> bool {
-                Self::player_ui_active_screen_from_list(screens)
-                    == self.player_ui_active_player_screen_id
-            }
-
             pub(crate) fn sync_player_ui_screens(
                 &mut self,
                 screens: &[$crate::ipc::PlayerUiScreenInfo],
             ) {
-                let catalog_same = self.player_ui_screens_catalog_matches(screens);
-                let active_same = self.player_ui_active_screen_matches(screens);
-                if catalog_same && active_same {
+                if self.player_ui_player_screen_names_match(screens) {
                     return;
                 }
-
-                let prev_len = self.player_ui_player_screen_names.len();
-                let prev_active = self.player_ui_active_player_screen_id.clone();
-                let prev_ids: std::collections::HashSet<String> =
-                    self.player_ui_player_screen_names.keys().cloned().collect();
-
                 self.player_ui_player_screen_names.clear();
                 for s in screens {
                     self.player_ui_player_screen_names
                         .insert(s.id.clone(), s.name.clone());
                 }
-
-                self.player_ui_active_player_screen_id =
-                    Self::player_ui_active_screen_from_list(screens);
-
-                self.ui_arrange();
-
-                if self.preview_playing {
-                    let structure_changed = screens.len() != prev_len
-                        || screens.iter().any(|s| !prev_ids.contains(&s.id));
-                    let active_changed = self.player_ui_active_player_screen_id != prev_active;
-                    if active_changed || structure_changed {
-                        self.rebuild_player_ui_overlay();
-                    }
-                }
-            }
-
-            pub(crate) fn clear_active_player_ui_screen(&mut self) {
-                if self.player_ui_active_player_screen_id.is_none() {
-                    return;
-                }
-                self.player_ui_active_player_screen_id = None;
-                self.ui_arrange();
-                if self.preview_playing {
-                    self.rebuild_player_ui_overlay();
-                }
-                $ipc::send_event(&$ipc::EngineEvent::PlayerUiActiveScreenChanged {
-                    screen_id: None,
-                });
-                log::info!("[player-ui] ninguna pantalla activa para play");
-            }
-
-            pub(crate) fn set_active_player_ui_screen(
-                &mut self,
-                screen_id: &str,
-            ) -> Result<(), String> {
-                if !self.player_ui_player_screen_names.contains_key(screen_id) {
-                    return Err(format!("pantalla Player UI desconocida: {screen_id}"));
-                }
-                if self.player_ui_active_player_screen_id.as_deref() == Some(screen_id) {
-                    return Ok(());
-                }
-                self.player_ui_active_player_screen_id = Some(screen_id.to_string());
-                self.ui_arrange();
-                if self.preview_playing {
-                    self.rebuild_player_ui_overlay();
-                }
-                $ipc::send_event(&$ipc::EngineEvent::PlayerUiActiveScreenChanged {
-                    screen_id: Some(screen_id.to_string()),
-                });
-                log::info!("[player-ui] pantalla activa: {screen_id}");
-                Ok(())
-            }
-
-            pub(crate) fn set_active_player_ui_screen_by_name(
-                &mut self,
-                name: &str,
-            ) -> Result<(), String> {
-                let id = self
-                    .player_ui_player_screen_names
-                    .iter()
-                    .find(|(_, n)| n.as_str() == name)
-                    .map(|(id, _)| id.clone())
-                    .ok_or_else(|| {
-                        format!("pantalla Player UI con nombre '{name}' no encontrada")
-                    })?;
-                self.set_active_player_ui_screen(&id)
             }
 
             pub(crate) fn player_ui_play_screen_id(&self) -> Option<String> {

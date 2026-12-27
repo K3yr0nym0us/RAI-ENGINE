@@ -27,15 +27,6 @@ fn bool_value(value: Option<&Value>) -> bool {
     value.and_then(Value::as_bool).unwrap_or(false)
 }
 
-/// Visibilidad persistida del elemento (los list-items de bot�n/comunes/barra
-/// la emiten siempre; ausente = visible, como en el motor).
-fn visible_value(entry: &Value) -> bool {
-    entry
-        .get("visible")
-        .and_then(Value::as_bool)
-        .unwrap_or(true)
-}
-
 /// Campo num�rico obligatorio de la lista HUD: el motor del mismo build lo
 /// emite siempre; su ausencia es un defecto del contrato, no un caso a rescatar.
 fn float_required(value: Option<&Value>) -> f32 {
@@ -170,7 +161,6 @@ fn parse_text_inputs(entries: &[Value]) -> Vec<HudElement> {
                 selected_index: 0,
                 texture_path: None,
                 life_show_text: false,
-                visible: visible_value(entry),
                 transparency_fill: 1.0,
             }
         })
@@ -232,7 +222,6 @@ fn parse_ranges(entries: &[Value]) -> Vec<HudElement> {
             selected_index: 0,
             texture_path: None,
             life_show_text: false,
-            visible: visible_value(entry),
             transparency_fill: 1.0,
         })
         .collect()
@@ -298,7 +287,6 @@ fn parse_selects(entries: &[Value]) -> Vec<HudElement> {
                 selected_index: number(entry.get("selected")) as usize,
                 texture_path: None,
                 life_show_text: false,
-                visible: visible_value(entry),
                 transparency_fill: 1.0,
             }
         })
@@ -365,7 +353,6 @@ fn parse_radios(entries: &[Value]) -> Vec<HudElement> {
                 selected_index: number(entry.get("selected")) as usize,
                 texture_path: None,
                 life_show_text: false,
-                visible: visible_value(entry),
                 transparency_fill: 1.0,
             }
         })
@@ -428,7 +415,6 @@ fn parse_life_bars(entries: &[Value]) -> Vec<HudElement> {
             texture_path: None,
             life_show_text: bool_value(entry.get("show_text")),
             transparency_fill: float_required(entry.get("transparency_fill")),
-            visible: visible_value(entry),
         })
         .collect()
 }
@@ -502,7 +488,6 @@ impl HudElements {
                 selected_index: 0,
                 texture_path: None,
                 life_show_text: false,
-                visible: visible_value(&entry),
                 transparency_fill: 1.0,
             });
         }
@@ -567,7 +552,6 @@ impl HudElements {
                     .filter(|path| !path.is_empty())
                     .map(str::to_string),
                 life_show_text: false,
-                visible: true,
                 transparency_fill: 1.0,
             });
         }
@@ -624,7 +608,6 @@ impl HudElements {
                 selected_index: 0,
                 texture_path: None,
                 life_show_text: false,
-                visible: true,
                 transparency_fill: 1.0,
             });
         }
@@ -694,7 +677,6 @@ impl HudElements {
                     .filter(|path| !path.is_empty())
                     .map(str::to_string),
                 life_show_text: false,
-                visible: visible_value(&entry),
                 transparency_fill: 1.0,
             });
         }

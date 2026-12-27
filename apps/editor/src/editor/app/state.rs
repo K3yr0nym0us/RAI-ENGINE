@@ -101,12 +101,6 @@ pub struct EditorApp {
     pub hud_editor: crate::editor::hud_editor::HudEditorState,
     /// Elementos del HUD que envía el motor (última emisión).
     pub hud_elements: crate::editor::hud_editor::HudElements,
-    /// Última lista del motor por pantalla (`(scope, screen_id)`): los
-    /// subs «Belt»/«Life» leen de aquí la de la pantalla Player activa,
-    /// para que editar otra pantalla (p. ej. un menú) no los vacíe.
-    pub hud_elements_by_screen: crate::editor::hud_editor::HudElementsByScreen,
-    /// Scope overrides of HUD elements, as the engine reports them.
-    pub ui_element_scopes: Vec<rai_engine_core::player_ui::scope::UiElementScope>,
     /// Alto real del contenido de la ventana de definición de tooltip
     /// (recto del Frame en su `show_in_window`; sistema dinámico).
     pub tooltip_content_height: f32,
@@ -188,6 +182,31 @@ pub struct EditorApp {
     pub monitor_max_fps: u32,
 }
 
+fn seed_default_overlays(screens: &mut UiScreenLists) {
+    use rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID;
+    use rai_engine_core::player_ui::scope::{DEFAULT_BELT_ID, DEFAULT_LIFE_ID, UiSlot, activate};
+
+    for (kind, id, name) in [
+        ("belt", DEFAULT_BELT_ID, "Belt"),
+        ("life", DEFAULT_LIFE_ID, "Life bar"),
+    ] {
+        screens.list_mut(kind).push(UiScreenEntry {
+            id: id.to_string(),
+            name: name.to_string(),
+            ..UiScreenEntry::default()
+        });
+    }
+    let hud = screens.player.first().map(|screen| screen.id.clone());
+    for (slot, id) in [
+        (UiSlot::Hud, hud.as_deref()),
+        (UiSlot::Inventory, Some(DEFAULT_INVENTORY_MENU_SCREEN_ID)),
+        (UiSlot::Belt, Some(DEFAULT_BELT_ID)),
+        (UiSlot::Life, Some(DEFAULT_LIFE_ID)),
+    ] {
+        activate(&mut screens.selections, 1, slot, id);
+    }
+}
+
 impl EditorApp {
     pub fn new(cli: Cli) -> Self {
         let loaded_state = cli
@@ -227,8 +246,6 @@ impl EditorApp {
             ui_screens.player.push(UiScreenEntry {
                 id: id.to_string(),
                 name: name.to_string(),
-                active: true,
-                enabled: true,
                 script_rhai: String::new(),
                 open_key: String::new(),
                 scene_id: None,
@@ -242,8 +259,6 @@ impl EditorApp {
                     .to_string(),
                 name: rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_NAME
                     .to_string(),
-                active: false,
-                enabled: true,
                 script_rhai: crate::editor::ui_screens::DEMO_SETTINGS_MENU_SCRIPT.to_string(),
                 open_key: "ESC".to_string(),
                 scene_id: None,
@@ -256,13 +271,16 @@ impl EditorApp {
                 name:
                     rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_NAME
                         .to_string(),
-                active: false,
-                enabled: true,
                 script_rhai: String::new(),
                 open_key: rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_OPEN_KEY
                     .to_string(),
                 scene_id: None,
             });
+        }
+        // New template: the engine seeds a belt and a life bar with their
+        // content, all four active in the first scene.
+        if new_project {
+            seed_default_overlays(&mut ui_screens);
         }
         let scene_scripts: std::collections::BTreeMap<u64, String> = project_state
             .scenes
@@ -339,8 +357,6 @@ impl EditorApp {
             assistant: crate::editor::assistant::AssistantState::default(),
             hud_editor: crate::editor::hud_editor::HudEditorState::default(),
             hud_elements: crate::editor::hud_editor::HudElements::default(),
-            hud_elements_by_screen: std::collections::HashMap::default(),
-            ui_element_scopes: Vec::new(),
             tooltip_content_height: 0.0,
             assets: AssetLists::default(),
             ui_screens,

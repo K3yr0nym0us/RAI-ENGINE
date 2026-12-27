@@ -138,12 +138,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         app.hud_editor.editing_name = false;
                     } else if cancel_name {
                         // Esc restaura el nombre persistido y bloquea.
-                        let screens = if app.hud_editor.scope == "menu" {
-                            &app.ui_screens.menu
-                        } else {
-                            &app.ui_screens.player
-                        };
-                        app.hud_editor.name_draft = screens
+                        app.hud_editor.name_draft = app
+                            .ui_screens
+                            .list(&app.hud_editor.scope)
                             .iter()
                             .find(|screen| screen.id == app.hud_editor.screen_id)
                             .map(|screen| screen.name.clone())

@@ -1,4 +1,5 @@
 use super::*;
+use rai_engine_core::player_ui::scope::UiSlot;
 use serde_json::json;
 
 fn test_app() -> EditorApp {
@@ -42,6 +43,16 @@ fn new_project_with_a_session_directory_uses_the_editor_language() {
 }
 
 #[test]
+fn a_new_project_starts_with_one_active_element_of_each_type() {
+    let app = test_app();
+    for slot in UiSlot::ALL {
+        assert!(app.ui_active(slot).is_some(), "{slot:?}");
+    }
+    assert_eq!(app.ui_screens.belt.len(), 1);
+    assert_eq!(app.ui_screens.life.len(), 1);
+}
+
+#[test]
 fn new_3d_project_seeds_default_crosshair_hud_screen() {
     let app = test_app();
     assert_eq!(app.ui_screens.player.len(), 1);
@@ -53,7 +64,10 @@ fn new_3d_project_seeds_default_crosshair_hud_screen() {
         app.ui_screens.player[0].name,
         rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_PLAYER_UI_SCREEN_NAME
     );
-    assert!(app.ui_screens.player[0].active);
+    assert_eq!(
+        app.ui_active(UiSlot::Hud).as_deref(),
+        Some(app.ui_screens.player[0].id.as_str())
+    );
 }
 
 #[test]
@@ -68,7 +82,6 @@ fn new_3d_project_seeds_settings_menu_screen() {
         app.ui_screens.menu[0].name,
         rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_NAME
     );
-    assert!(!app.ui_screens.menu[0].active);
     assert_eq!(app.ui_screens.menu[0].open_key, "ESC");
     assert!(!app.ui_screens.menu[0].script_rhai.is_empty());
     assert!(app.ui_screens.menu[0].script_rhai.contains("on_ui_click"));
@@ -81,7 +94,6 @@ fn new_3d_project_seeds_settings_menu_screen() {
         app.ui_screens.menu[1].name,
         rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_NAME
     );
-    assert!(!app.ui_screens.menu[1].active);
     assert_eq!(app.ui_screens.menu[1].open_key, "TAB");
     assert!(app.ui_screens.menu[1].script_rhai.is_empty());
 }
@@ -98,7 +110,10 @@ fn new_2d_project_seeds_default_hud_screen() {
         app.ui_screens.player[0].id,
         rai_engine_core::editor_defaults::player_ui::DEFAULT_2D_PLAYER_UI_SCREEN_ID
     );
-    assert!(app.ui_screens.player[0].active);
+    assert_eq!(
+        app.ui_active(UiSlot::Hud).as_deref(),
+        Some(app.ui_screens.player[0].id.as_str())
+    );
     // Sin menú demo en 2D, pero con la pantalla de inventario por defecto.
     assert_eq!(app.ui_screens.menu.len(), 1);
     assert_eq!(

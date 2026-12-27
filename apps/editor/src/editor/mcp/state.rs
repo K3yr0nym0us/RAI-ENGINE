@@ -209,7 +209,7 @@ fn ui_section(app: &EditorApp) -> Value {
             .iter()
             .map(|s| {
                 json!({
-                    "id": s.id, "name": s.name, "active": s.active, "enabled": s.enabled, "sceneId": s.scene_id,
+                    "id": s.id, "name": s.name, "sceneId": s.scene_id,
                     "scriptRhai": s.script_rhai, "openKey": s.open_key,
                 })
             })
@@ -218,6 +218,9 @@ fn ui_section(app: &EditorApp) -> Value {
     json!({
         "playerScreens": map_screens(&app.ui_screens.player),
         "menuScreens": map_screens(&app.ui_screens.menu),
+        "belts": map_screens(&app.ui_screens.belt),
+        "lifeBars": map_screens(&app.ui_screens.life),
+        "activePerScene": app.ui_screens.selections,
         "hudEditor": {
             "open": app.hud_editor.open,
             "scope": app.hud_editor.scope,

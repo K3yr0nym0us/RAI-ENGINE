@@ -2,8 +2,8 @@ use super::super::*;
 use super::animation_send_draft_matches;
 use super::sync::send_animation_play_state_query;
 use super::types::{
-    DebugMetrics, PlayView, SelectedEntity, hud_element_kind, hud_probe_screen_id,
-    placement_hint_text, play_state_assignment,
+    DebugMetrics, PlayView, SelectedEntity, hud_element_kind, placement_hint_text,
+    play_state_assignment,
 };
 
 use rai_engine_3d::water::WaterLimit;
@@ -16,30 +16,6 @@ const WATER_LIMITS: [WaterLimit; 4] = [
 ];
 
 impl EditorApp {
-    /// Pobla la caché de elementos HUD (slot de la pantalla activa en
-    /// `hud_elements_by_screen`, la que leen los subs «Life»/«Belt»)
-    /// sin dejar la edición abierta: reusa el comando
-    /// que emite la lista en `begin_edit` (`set_player_ui_edit_mode`),
-    /// entrando y saliendo en la misma cola. No toca el estado del editor
-    /// HUD (`open`, borradores…): eso sigue siendo solo de `begin_edit`.
-    pub(crate) fn request_active_hud_elements_list(&mut self) {
-        let Some(screen_id) =
-            hud_probe_screen_id(&self.ui_screens, &self.hud_editor, self.preview_playing)
-        else {
-            return;
-        };
-        self.send_engine(json!({
-            "cmd": "set_player_ui_edit_mode",
-            "active": true,
-            "scope": "player",
-            "screen_id": screen_id,
-        }));
-        self.send_engine(json!({
-            "cmd": "set_player_ui_edit_mode",
-            "active": false,
-        }));
-    }
-
     /// Reaplica el script Rhai de la escena activa al motor. Se usa al cargar
     /// proyecto y al cambiar de escena para que el motor no quede sin el script
     /// guardado en el manifest (solo se enviaba al guardar desde la modal).
@@ -135,7 +111,6 @@ impl EditorApp {
         match event.get("event").and_then(Value::as_str) {
             Some("editor_scene_switched") => {
                 // Each scene shows its own elements: stale lists must not linger.
-                self.hud_elements_by_screen.clear();
                 self.hud_elements = Default::default();
                 let shown = self.shown_ui_screens();
                 if !shown
@@ -150,12 +125,6 @@ impl EditorApp {
                 self.prune_ui_screens();
             }
             Some("editor_scenes_updated") => self.prune_ui_screens(),
-            Some("player_ui_element_scopes") => {
-                self.ui_element_scopes = event
-                    .get("scopes")
-                    .and_then(|scopes| serde_json::from_value(scopes.clone()).ok())
-                    .unwrap_or_default();
-            }
             Some("player_ui_screen_copy_changed") => {
                 crate::editor::ui_scope::apply_screen_copy_changed(self, event);
             }
@@ -186,13 +155,6 @@ impl EditorApp {
         }
         if name == "player_ui_text_boxes_list" {
             let elements = crate::editor::hud_editor::HudElements::from_event(event);
-            // Además de la última emisión (pantalla en edición), la lista
-            // queda en el slot de SU pantalla: editar un menú ya no
-            // expulsa la de la Player activa que leen «Belt»/«Life».
-            crate::editor::hud_editor::store_hud_elements(
-                &mut self.hud_elements_by_screen,
-                &elements,
-            );
             self.hud_elements = elements;
         }
 
@@ -201,7 +163,7 @@ impl EditorApp {
                 self.status = EditorStatus::Ready;
                 self.preview_playing = false;
                 self.snap_hint_visible = false;
-                self.sync_ui_menus();
+                self.sync_ui_catalogs();
             }
             // Once ready, engine errors are rejected requests (already logged);
             // demoting the editor would block saving until it is restarted.
@@ -752,7 +714,7 @@ impl EditorApp {
                 if let Some(world) = event.get("world") {
                     self.world.apply_loaded_world(world);
                 }
-                self.sync_ui_menus();
+                self.sync_ui_catalogs();
                 // Carga de proyecto: el motor resetea la escena y sale de
                 // la edición HUD; el espejo cae con el resto del estado.
                 self.hud_editor.engine_edit_active = false;
@@ -977,38 +939,7 @@ impl EditorApp {
                     false,
                 );
             }
-            "player_ui_active_screen_changed" => {
-                let screen_id = event
-                    .get("screen_id")
-                    .and_then(Value::as_str)
-                    .map(str::to_string);
-                // El motor confirma el cambio de pantalla activa (acción
-                // del editor o script Rhai): el catálogo del editor la
-                // espeja y la caché de elementos se repide para la nueva
-                // activa, o los subs «Life»/«Belt» quedan listando la
-                // pantalla anterior (mismatch permanente).
-                self.set_active_hud(screen_id.as_deref());
-                self.left_sidebar.active_ui_screen = screen_id;
-                self.request_active_hud_elements_list();
-            }
             _ => {}
-        }
-
-        // Al cargar el proyecto (arranque de plantilla o `.save` ya
-        // cargado, con sus defaults garantizados por el motor) o al
-        // cambiar de escena, los subs «Life»/«Belt» deben listar la
-        // pantalla activa sin editarla. Tras el match: sus brazos apagan
-        // el espejo de edición HUD, y el probe debe verlo ya apagado.
-        if matches!(
-            name,
-            "ready"
-                | "project_loaded_3d"
-                | "project_loaded_2d"
-                | "project_load_2d_complete"
-                | "project_load_3d_complete"
-                | "editor_scene_switched"
-        ) {
-            self.request_active_hud_elements_list();
         }
     }
 }

@@ -63,8 +63,12 @@ pub struct ProjectSaveData {
     pub player_ui_radios: Vec<crate::engine3d::ipc::SavePlayerUiRadioGroupSnapshot>,
     #[serde(default, rename = "playerUiLifeBars")]
     pub player_ui_life_bars: Vec<crate::engine3d::ipc::SavePlayerUiLifeBarSnapshot>,
-    #[serde(default, rename = "playerUiElementScopes")]
-    pub player_ui_element_scopes: Vec<rai_engine_core::player_ui::scope::UiElementScope>,
+    #[serde(default, rename = "uiSelections")]
+    pub ui_selections: Vec<rai_engine_core::player_ui::scope::UiSceneSelection>,
+    #[serde(default)]
+    pub beltUiScreens: Vec<crate::engine3d::ipc::SaveUiScreenSnapshot>,
+    #[serde(default)]
+    pub lifeUiScreens: Vec<crate::engine3d::ipc::SaveUiScreenSnapshot>,
     #[serde(default, rename = "playerLife")]
     pub player_life: Option<rai_engine_core::player_ui::PlayerLifeSnapshot>,
     #[serde(default, rename = "hudImages")]

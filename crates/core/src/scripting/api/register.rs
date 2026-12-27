@@ -554,6 +554,11 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
             c.push(ScriptCmd::ClearActivePlayerUiScreen);
         });
 
+        let c = ctx.clone();
+        engine.register_fn("__engine_activate_ui", move |kind: String, name: String| {
+            c.push(ScriptCmd::ActivateUi { kind, name });
+        });
+
         let screen_ctx = ctx.player_ui_active_screen.clone();
         engine.register_fn("__engine_get_active_player_ui", move || {
             screen_ctx

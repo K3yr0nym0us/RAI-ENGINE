@@ -199,8 +199,6 @@ fn send_project_loaded_2d_for_store(
                 .map(|s| PlayerUiScreenInfo {
                     id: s.id.clone(),
                     name: s.name.clone(),
-                    active: s.active,
-                    enabled: s.enabled,
                     script_rhai: s.script_rhai.clone(),
                     open_key: s.open_key.clone(),
                     scene_id: s.scene_id,

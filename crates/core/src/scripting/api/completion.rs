@@ -230,8 +230,8 @@ mod completion_catalog_tests {
     #[test]
     fn catalog_matches_preamble_members_without_invented_names() {
         for (profile, expected_members) in [
-            (ScriptEngineProfile::Engine2d, 53usize),
-            (ScriptEngineProfile::Engine3d, 86usize),
+            (ScriptEngineProfile::Engine2d, 54usize),
+            (ScriptEngineProfile::Engine3d, 87usize),
         ] {
             let catalog = console_completion_candidates(profile);
             // Namespace `engine` primero y sin paréntesis.
@@ -261,6 +261,7 @@ mod completion_catalog_tests {
                 "engine.life",
                 "engine.set_max_life",
                 "engine.set_belt_active",
+                "engine.activate_ui",
                 "engine.set_inventory_active",
             ] {
                 assert!(find(&catalog, label).is_some(), "missing {label}");

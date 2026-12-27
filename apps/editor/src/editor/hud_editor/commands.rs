@@ -1,23 +1,26 @@
 use rai_engine_core::i18n::TextValue;
 use serde_json::{Value, json};
 
+use rai_engine_core::player_ui::scope::{self, UI_KINDS, UiSlot};
+
 use crate::editor::app::EditorApp;
 
 use super::types::{HudElement, HudElementKind, HudNested};
 
 /// Entra en modo edici�n de la pantalla (avisa al motor).
 pub fn begin_edit(app: &mut EditorApp, scope: &str, screen_id: &str) {
-    let scope = if scope == "menu" { "menu" } else { "player" };
+    let scope = if UI_KINDS.contains(&scope) {
+        scope
+    } else {
+        "player"
+    };
     app.hud_editor.engine_edit_active = true;
     app.hud_editor.open = true;
     app.hud_editor.scope = scope.to_string();
     app.hud_editor.screen_id = screen_id.to_string();
-    let screens = if scope == "menu" {
-        &app.ui_screens.menu
-    } else {
-        &app.ui_screens.player
-    };
-    app.hud_editor.name_draft = screens
+    app.hud_editor.name_draft = app
+        .ui_screens
+        .list(scope)
         .iter()
         .find(|screen| screen.id == screen_id)
         .map(|screen| screen.name.clone())
@@ -52,15 +55,13 @@ pub fn new_text_screen(app: &EditorApp) -> Option<&str> {
         return Some(&app.hud_editor.screen_id);
     }
     let shown = app.shown_ui_screens().player;
-    let id = &shown
-        .iter()
-        .find(|screen| screen.active)
-        .or_else(|| shown.first())?
-        .id;
+    let id = app
+        .ui_active(UiSlot::Hud)
+        .or_else(|| shown.first().map(|screen| screen.id.clone()))?;
     app.ui_screens
         .player
         .iter()
-        .find(|screen| &screen.id == id)
+        .find(|screen| screen.id == id)
         .map(|screen| screen.id.as_str())
 }
 
@@ -106,10 +107,6 @@ pub fn end_edit(app: &mut EditorApp) {
         "active": false,
     }));
     app.send_engine(json!({ "cmd": "set_player_ui_object_draw", "active": false }));
-    // La cach� puede guardar la pantalla reci�n editada (un men� o una
-    // pantalla de jugador no activa): se repide la lista de la activa
-    // para que los subs �Life�/�Belt� vuelvan a listar sin recargar.
-    app.request_active_hud_elements_list();
 }
 
 /// `true` cuando el motor est� en edici�n HUD: ESPEJO del flag del motor
@@ -220,11 +217,7 @@ pub fn resolve_creation(app: &mut EditorApp) {
 /// otra pantalla: la poda de la mini solo act�a con lista autoritativa (una
 /// lista vac�a de ESTA pantalla s� poda; una de otra, nunca).
 fn screen_elements_for_resolve(app: &EditorApp) -> Option<Vec<HudElement>> {
-    let editor_scope = if app.hud_editor.scope == "menu" {
-        "menu"
-    } else {
-        "player"
-    };
+    let editor_scope = app.hud_editor.scope.as_str();
     let matches_screen = (app.hud_elements.scope.is_empty()
         || app.hud_elements.scope == editor_scope)
         && (app.hud_elements.screen_id.is_empty()
@@ -236,29 +229,21 @@ fn screen_elements_for_resolve(app: &EditorApp) -> Option<Vec<HudElement>> {
     }
 }
 
-/// Registers a new HUD (`player`) or UI Menu (`menu`) screen and syncs the engine.
+/// Registers a new HUD, menu, belt or life bar in the current scene and syncs
+/// the engine. It becomes the active one when its type has none.
 pub fn create_screen(app: &mut EditorApp, scope: &str, name: &str) -> String {
     let id = app.ui_screens.next_id();
     let scene_id = app.ui_scene();
-    let list = if scope == "player" {
-        &mut app.ui_screens.player
-    } else {
-        &mut app.ui_screens.menu
-    };
-    list.push(crate::editor::ui_screens::UiScreenEntry {
-        id: id.clone(),
-        name: name.to_string(),
-        active: false,
-        enabled: true,
-        script_rhai: String::new(),
-        open_key: String::new(),
-        scene_id,
-    });
-    if scope == "player" {
-        app.sync_player_ui_screens();
-    } else {
-        app.sync_ui_menus();
-    }
+    app.ui_screens
+        .list_mut(scope)
+        .push(crate::editor::ui_screens::UiScreenEntry {
+            id: id.clone(),
+            name: name.to_string(),
+            scene_id,
+            ..Default::default()
+        });
+    app.sync_ui_kind(scope);
+    app.activate_ui_if_free(&id);
     app.push_log(
         format!("[Interfaz de usuario] Pantalla «{name}» creada"),
         false,
@@ -266,29 +251,28 @@ pub fn create_screen(app: &mut EditorApp, scope: &str, name: &str) -> String {
     id
 }
 
-/// Removes a screen from the catalog, its cached elements and the engine.
-pub fn delete_screen(app: &mut EditorApp, scope: &str, id: &str) {
-    let list = if scope == "menu" {
-        &mut app.ui_screens.menu
+/// Creates a belt or a life bar with its default content and opens its editor.
+pub fn create_overlay(app: &mut EditorApp, kind: &str, name: &str) -> String {
+    let id = create_screen(app, kind, name);
+    begin_edit(app, kind, &id);
+    if kind == "life" {
+        app.hud_editor.pending_creation = Some((HudElementKind::LifeBar, None));
+        app.send_engine(json!({ "cmd": "add_player_ui_life_bar" }));
     } else {
-        &mut app.ui_screens.player
-    };
-    list.retain(|screen| screen.id != id);
-    // Su slot en la caché por pantalla muere con ella (la resolución
-    // de «Belt»/«Life» tampoco la volvería a encontrar ya activa).
-    app.hud_elements_by_screen
-        .remove(&(scope.to_string(), id.to_string()));
-    if scope == "player" {
-        app.sync_player_ui_screens();
-        if !app.ui_screens.player.iter().any(|screen| screen.active) {
-            app.send_engine(json!({
-                "cmd": "set_active_player_ui_screen",
-                "screen_id": Value::Null,
-            }));
-        }
-    } else {
-        app.sync_ui_menus();
+        app.send_engine(json!({ "cmd": "add_player_ui_template", "template": "belt" }));
     }
+    id
+}
+
+/// Removes an entry from the catalog, its cached elements and the engine; its
+/// type is left with none active where it was the active one.
+pub fn delete_screen(app: &mut EditorApp, scope: &str, id: &str) {
+    app.ui_screens
+        .list_mut(scope)
+        .retain(|screen| screen.id != id);
+    app.sync_ui_kind(scope);
+    scope::deactivate_elsewhere(&mut app.ui_screens.selections, id, None);
+    app.sync_ui_selection();
 }
 
 pub fn rename(app: &mut EditorApp, name: &str) {
@@ -296,23 +280,18 @@ pub fn rename(app: &mut EditorApp, name: &str) {
     if trimmed.is_empty() {
         return;
     }
-    let screens = if app.hud_editor.scope == "menu" {
-        &mut app.ui_screens.menu
-    } else {
-        &mut app.ui_screens.player
-    };
-    if let Some(screen) = screens
+    let kind = app.hud_editor.scope.clone();
+    let screen_id = app.hud_editor.screen_id.clone();
+    if let Some(screen) = app
+        .ui_screens
+        .list_mut(&kind)
         .iter_mut()
-        .find(|screen| screen.id == app.hud_editor.screen_id)
+        .find(|screen| screen.id == screen_id)
     {
         screen.name = trimmed.to_string();
     }
     app.hud_editor.name_draft = trimmed.to_string();
-    if app.hud_editor.scope == "menu" {
-        app.sync_ui_menus();
-    } else {
-        app.sync_player_ui_screens();
-    }
+    app.sync_ui_kind(&kind);
 }
 
 /// Texto del hint inferior del viewport mientras se dibuja un objeto HUD.

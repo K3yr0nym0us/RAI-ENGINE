@@ -75,7 +75,7 @@ pub fn default_life_bar(id: u32, z_index: i32, key: &str) -> PlayerUiLifeBar {
 macro_rules! impl_player_ui_default_hud {
     ($state:ty, $id_floor:expr) => {
         impl $state {
-            fn seed_default_life_bar(&mut self, key: &str) {
+            pub(crate) fn seed_default_life_bar(&mut self, key: &str) {
                 let z_index = super::hud_layers::next_z_index_for_screen(
                     self.player_ui_text_boxes.get(key).map(|v| v.as_slice()),
                     self.player_ui_buttons.get(key).map(|v| v.as_slice()),
@@ -89,7 +89,7 @@ macro_rules! impl_player_ui_default_hud {
                 }
             }
 
-            fn seed_default_belt(&mut self, key: &str) {
+            pub(crate) fn seed_default_belt(&mut self, key: &str) {
                 let has_belt = self.player_ui_buttons.get(key).is_some_and(|buttons| {
                     buttons
                         .iter()
@@ -112,16 +112,17 @@ macro_rules! impl_player_ui_default_hud {
                     .extend(texts);
             }
 
-            /// Activa/desactiva el grupo Belt de la pantalla de jugador activa
+            /// Muestra u oculta las casillas del cintur�n activo
             /// (`engine.set_belt_active`): casillas `belt_*` v�a `visible` y sus
             /// textos-n�mero v�a alfa, en una sola operaci�n (helper puro en core).
             /// Invisible = no se pinta ni recibe clicks, como cualquier elemento.
             pub fn set_belt_active(&mut self, active: bool) {
                 let Some(key) = self
-                    .player_ui_active_player_screen_id
+                    .ui_scopes
+                    .current
+                    .belt
                     .as_ref()
-                    .map(|id| format!("player:{id}"))
-                    .or_else(|| self.player_ui_screen_key())
+                    .map(|id| format!("belt:{id}"))
                 else {
                     return;
                 };
@@ -245,17 +246,13 @@ mod inventory_seed_tests {
                 pub player_ui_objects: HashMap<String, Vec<PlayerUiObject>>,
                 pub player_ui_life_bars: HashMap<String, Vec<PlayerUiLifeBar>>,
                 pub player_ui_text_next_id: u32,
-                pub player_ui_active_player_screen_id: Option<String>,
+                pub ui_scopes: crate::player_ui::scope::UiScopes,
                 pub player_ui_menu_screen_names: HashMap<String, String>,
                 pub player_ui_menu_screen_scripts: HashMap<String, String>,
                 pub player_ui_menu_screen_open_keys: HashMap<String, String>,
             }
 
             impl State {
-                fn player_ui_screen_key(&self) -> Option<String> {
-                    None
-                }
-
                 fn rebuild_player_ui_overlay(&mut self) {}
 
                 pub fn seed_inventory(&mut self) {
@@ -311,13 +308,11 @@ mod inventory_seed_tests {
 
     #[test]
     fn the_rest_of_the_default_hud_leaves_the_inventory_alone() {
-        let mut state = State {
-            player_ui_active_player_screen_id: Some("hud".to_string()),
-            ..State::default()
-        };
-        state.seed_hud("player:hud");
+        let mut state = State { ..State::default() };
+        state.seed_hud("belt:main");
+        state.ui_scopes.current.belt = Some("main".to_string());
         state.set_belt_active(false);
-        assert!(!state.player_ui_buttons["player:hud"][0].visible);
+        assert!(!state.player_ui_buttons["belt:main"][0].visible);
         assert!(!state.player_ui_buttons.contains_key(KEY));
     }
 }
