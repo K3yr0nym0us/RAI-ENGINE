@@ -155,18 +155,26 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                             }
                             ui.fonts_mut(|fonts| fonts.layout_job(job))
                         };
-                    ui.add(
-                        egui::TextEdit::multiline(&mut view)
-                            .id_salt("editor_log_text")
-                            .font(egui::TextStyle::Monospace)
-                            .text_color(crate::editor::theme::SUCCESS)
-                            .frame(egui::Frame::NONE)
-                            .background_color(egui::Color32::TRANSPARENT)
-                            .desired_width(ui.available_width())
-                            .desired_rows(app.log.len().min(200))
-                            .min_size(egui::vec2(ui.available_width(), fill_height))
-                            .layouter(&mut layouter),
-                    );
+                    let output = egui::TextEdit::multiline(&mut view)
+                        .id_salt("editor_log_text")
+                        .font(egui::TextStyle::Monospace)
+                        .text_color(crate::editor::theme::SUCCESS)
+                        .frame(egui::Frame::NONE)
+                        .background_color(egui::Color32::TRANSPARENT)
+                        .desired_width(ui.available_width())
+                        .desired_rows(app.log.len().min(200))
+                        .min_size(egui::vec2(ui.available_width(), fill_height))
+                        .layouter(&mut layouter)
+                        .show(ui);
+                    // Focused without a selection, Ctrl+C copies the whole log; with
+                    // one, the `TextEdit` copies it. Unfocused, the key is the engine's.
+                    let has_selection = output.cursor_range.is_some_and(|range| !range.is_empty());
+                    if output.response.has_focus()
+                        && !has_selection
+                        && ui.input(|input| input.events.contains(&egui::Event::Copy))
+                    {
+                        ui.ctx().copy_text(full.clone());
+                    }
                 });
         });
 
