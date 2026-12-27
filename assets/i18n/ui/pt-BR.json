@@ -9444,6 +9444,56 @@
       "template": {
         "text": "Idioma em que o jogo inicia. O idioma do editor é escolhido no rodapé da barra lateral."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stop Play mode before saving."
+      },
+      "source": "Stop Play mode before saving.",
+      "template": {
+        "text": "Pare o modo Play antes de salvar."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The engine is not ready yet."
+      },
+      "source": "The engine is not ready yet.",
+      "template": {
+        "text": "O motor ainda não está pronto."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The project could not be saved:"
+      },
+      "source": "The project could not be saved:",
+      "template": {
+        "text": "Não foi possível salvar o projeto:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reading the scene from the engine..."
+      },
+      "source": "Reading the scene from the engine...",
+      "template": {
+        "text": "Lendo a cena do motor..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Writing the project file..."
+      },
+      "source": "Writing the project file...",
+      "template": {
+        "text": "Gravando o arquivo do projeto..."
+      }
     }
   ]
 }

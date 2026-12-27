@@ -95,38 +95,24 @@ impl EditorApplication {
     /// Aplica la acción de salida de la modal nativa o del puente de mensajes.
     /// Devuelve `true` si el host debe terminar el proceso ahora.
     pub(super) fn apply_exit_action(&mut self, action: ExitAction) -> bool {
-        self.exit_request_pending = false;
-        match action {
-            ExitAction::Cancel => {
-                if let Some(editor) = self.editor.as_mut() {
-                    editor.app.exit_confirm_open = false;
-                    editor.paused = false;
-                    editor.window.request_redraw();
-                }
-                false
-            }
-            ExitAction::Save => {
-                if let Some(editor) = self.editor.as_mut() {
-                    editor.app.exit_confirm_open = false;
-                    editor.paused = false;
-                    if editor.app.can_save() {
-                        if editor.app.begin_save(false).is_some() {
-                            self.exit_after_save = true;
-                        }
-                    } else {
-                        return true;
-                    }
-                    editor.window.request_redraw();
-                }
-                false
-            }
-            ExitAction::Discard => {
-                if let Some(editor) = self.editor.as_mut() {
-                    editor.app.exit_confirm_open = false;
-                }
-                true
-            }
+        let Some(editor) = self.editor.as_mut() else {
+            return false;
+        };
+        // The file dialog must not end up under the always-on-top confirmation.
+        let picks_path = action == ExitAction::Save && editor.app.save_path.is_none();
+        if picks_path && let Some(modal) = editor.modal_window.as_ref() {
+            modal.set_on_top(false);
         }
+        let exit = editor.app.choose_exit(action);
+        if picks_path && let Some(modal) = editor.modal_window.as_ref() {
+            modal.set_on_top(true);
+        }
+        if !exit {
+            editor.paused = false;
+            editor.window.request_redraw();
+        }
+        self.exit_request_pending = editor.app.exit_confirm_open;
+        exit
     }
 
     pub(super) fn handle_message(&mut self, message: Value) -> bool {
@@ -295,14 +281,18 @@ impl EditorApplication {
         let spawned = std::thread::Builder::new()
             .name("save-writer".into())
             .spawn(move || {
-                let result = crate::editor::save::write_save(
-                    &engine_scene,
-                    &state,
-                    &project_type,
-                    &game_style,
-                    &save_path,
-                    extract_dir.as_deref(),
-                );
+                // A panic must still finish the save, or the editor could never close.
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    crate::editor::save::write_save(
+                        &engine_scene,
+                        &state,
+                        &project_type,
+                        &game_style,
+                        &save_path,
+                        extract_dir.as_deref(),
+                    )
+                }))
+                .unwrap_or_else(|_| Err("el hilo de guardado fallo".to_string()));
                 let _ = proxy.send_event(UserEvent::SaveFinished(result));
             });
 

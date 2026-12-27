@@ -7,6 +7,9 @@ impl EditorApplication {
             return;
         };
         let kind = editor.modal_window.as_ref().map(ModalWindow::kind);
+        if kind == Some(NativeModal::ExitConfirm) && editor.app.saving {
+            return;
+        }
         editor.modal_window = None;
         match kind {
             Some(NativeModal::ExitConfirm) => {

@@ -480,7 +480,6 @@ pub(super) struct EditorApplication {
     next_aux_frame_at: Instant,
     target_fps: u64,
     /// Tras guardar desde la modal de salida, cerrar el editor.
-    exit_after_save: bool,
     /// Hay una confirmación de salida abierta.
     exit_request_pending: bool,
     /// Logs recibidos antes de que exista la ventana (arranque del editor).
@@ -613,7 +612,6 @@ pub fn run() {
         next_frame_at: Instant::now(),
         next_aux_frame_at: Instant::now(),
         target_fps: 0,
-        exit_after_save: false,
         exit_request_pending: false,
         pending_logs: Vec::new(),
     };

@@ -9694,6 +9694,56 @@
       "template": {
         "text": "Language the game starts in. The editor language is chosen in the sidebar footer."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stop Play mode before saving."
+      },
+      "source": "Stop Play mode before saving.",
+      "template": {
+        "text": "Stop Play mode before saving."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The engine is not ready yet."
+      },
+      "source": "The engine is not ready yet.",
+      "template": {
+        "text": "The engine is not ready yet."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The project could not be saved:"
+      },
+      "source": "The project could not be saved:",
+      "template": {
+        "text": "The project could not be saved:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reading the scene from the engine..."
+      },
+      "source": "Reading the scene from the engine...",
+      "template": {
+        "text": "Reading the scene from the engine..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Writing the project file..."
+      },
+      "source": "Writing the project file...",
+      "template": {
+        "text": "Writing the project file..."
+      }
     }
   ]
 }

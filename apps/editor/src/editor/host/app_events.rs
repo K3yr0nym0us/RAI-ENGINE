@@ -146,7 +146,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                     "error": error,
                     "path": path,
                 }));
-                let success = ok;
+                let mut exit = false;
                 if let Some(editor) = self.editor.as_mut() {
                     let previous_path = editor.app.save_path.clone();
                     editor.app.complete_save(result);
@@ -156,20 +156,22 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                             editor.app.save_path.as_deref(),
                         ));
                     }
+                    exit = editor.app.finish_exit_save(error);
                     editor.window.request_redraw();
                 }
-                if self.exit_after_save {
-                    if success {
-                        exit_editor_now(self.cli.temp_extract_dir.as_deref());
-                    } else {
-                        self.exit_after_save = false;
-                    }
+                if exit {
+                    exit_editor_now(self.cli.temp_extract_dir.as_deref());
                 }
             }
             UserEvent::SaveTimeout(id) => {
-                self.exit_after_save = false;
                 if let Some(editor) = self.editor.as_mut() {
+                    let was_saving = editor.app.saving;
                     editor.app.timeout_save(id);
+                    // A timeout that arrives after the write started changes nothing.
+                    if was_saving && !editor.app.saving {
+                        let error = editor.app.text().save_timeout.to_string();
+                        editor.app.finish_exit_save(Some(error));
+                    }
                     editor.window.request_redraw();
                 }
             }
@@ -379,22 +381,20 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         }
 
         if matches!(event, WindowEvent::CloseRequested) {
-            if !self.cli.confirm_exit {
+            let confirm = self.cli.confirm_exit;
+            let Some(editor) = self.editor.as_mut() else {
+                exit_editor_now(self.cli.temp_extract_dir.as_deref());
+            };
+            if editor.app.request_close(confirm) {
                 exit_editor_now(self.cli.temp_extract_dir.as_deref());
             }
-            if self.exit_request_pending {
-                return;
-            }
             self.exit_request_pending = true;
-            if let Some(editor) = self.editor.as_mut() {
-                // La modal nativa se dibuja en el propio editor: no lo pausamos
-                // (pausado no se producen frames y no se podría interactuar).
-                if let Some(engine) = editor.engine.as_mut() {
-                    engine.release_cursor();
-                }
-                editor.app.exit_confirm_open = true;
-                editor.window.request_redraw();
+            // La modal nativa se dibuja en el propio editor: no lo pausamos
+            // (pausado no se producen frames y no se podría interactuar).
+            if let Some(engine) = editor.engine.as_mut() {
+                engine.release_cursor();
             }
+            editor.window.request_redraw();
             return;
         }
 

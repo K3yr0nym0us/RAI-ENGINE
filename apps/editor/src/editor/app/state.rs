@@ -132,6 +132,10 @@ pub struct EditorApp {
     pub(crate) exit_confirm_open: bool,
     /// Acción de salida pendiente de aplicar por el host.
     pub(crate) pending_exit_action: Option<ExitAction>,
+    /// Exit as soon as the running save succeeds.
+    pub(crate) exit_after_save: bool,
+    /// Why the exit confirmation could not save and leave.
+    pub(crate) exit_blocked_reason: Option<String>,
     pub request_seq: u64,
     pub pending_save: Option<PendingSave>,
     /// Build de juego confirmado, esperando el empaquetado intermedio.
@@ -361,6 +365,8 @@ impl EditorApp {
             pending_properties: None,
             exit_confirm_open: false,
             pending_exit_action: None,
+            exit_after_save: false,
+            exit_blocked_reason: None,
             request_seq: 0,
             pending_save: None,
             pending_build: None,

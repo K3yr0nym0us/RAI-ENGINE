@@ -328,6 +328,14 @@ impl ModalWindow {
         self.window.focus_window();
     }
 
+    pub(crate) fn set_on_top(&self, on_top: bool) {
+        self.window.set_window_level(if on_top {
+            winit::window::WindowLevel::AlwaysOnTop
+        } else {
+            winit::window::WindowLevel::Normal
+        });
+    }
+
     pub(crate) fn kind(&self) -> NativeModal {
         self.kind
     }

@@ -9444,6 +9444,56 @@
       "template": {
         "text": "游戏启动时使用的语言。编辑器语言在侧边栏底部选择。"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stop Play mode before saving."
+      },
+      "source": "Stop Play mode before saving.",
+      "template": {
+        "text": "请先停止播放模式再保存。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The engine is not ready yet."
+      },
+      "source": "The engine is not ready yet.",
+      "template": {
+        "text": "引擎尚未就绪。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The project could not be saved:"
+      },
+      "source": "The project could not be saved:",
+      "template": {
+        "text": "无法保存项目:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reading the scene from the engine..."
+      },
+      "source": "Reading the scene from the engine...",
+      "template": {
+        "text": "正在从引擎读取场景..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Writing the project file..."
+      },
+      "source": "Writing the project file...",
+      "template": {
+        "text": "正在写入项目文件..."
+      }
     }
   ]
 }
