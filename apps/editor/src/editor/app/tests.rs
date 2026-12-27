@@ -789,8 +789,8 @@ fn reopening_a_project_seeds_no_screens_or_tooltips() {
             "rai_engine_editor",
             "--project-type",
             project_type,
-            "--save-path",
-            "C:/does-not-exist/project.raisave",
+            "--project",
+            "C:/does-not-exist/project",
         ]));
         assert!(app.ui_screens.player.is_empty());
         assert!(app.ui_screens.menu.is_empty());

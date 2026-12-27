@@ -239,3 +239,72 @@ fn lists_only_project_folders() {
         [("alpha".into(), "3D".into()), ("Beta".into(), "3D".into())]
     );
 }
+
+fn round_trip(tag: &str, document: &Value) -> Value {
+    let temp = Temp::new(tag);
+    let staging = temp.0.join("staging");
+    stage(&staging, document, None);
+    let project = temp.dir("project");
+    write_project(&staging, &project, None).unwrap();
+    read_project(&project, &temp.dir("session")).unwrap()
+}
+
+#[test]
+fn interface_scope_survives_the_round_trip() {
+    let mut document = manifest("fn a() {}");
+    document["playerUiScreens"] = json!([{ "id": "hud", "scene_id": 2 }, { "id": "shared" }]);
+    document["menuUiScreens"] = json!([{ "id": "pause", "scene_id": 1 }]);
+    document["playerUiElementScopes"] = json!([{ "id": 4, "scene_id": 2 }, { "id": 5 }]);
+    let loaded = round_trip("scope", &document);
+    for key in ["playerUiScreens", "menuUiScreens", "playerUiElementScopes"] {
+        assert_eq!(loaded[key], document[key], "{key}");
+    }
+}
+
+#[test]
+fn deleted_content_stays_deleted_after_reopening() {
+    let temp = Temp::new("deleted");
+    let staging = temp.0.join("staging");
+    let project = temp.dir("project");
+    let session = temp.dir("session");
+    let mut document = manifest("fn a() {}");
+    document["menuUiScreens"] = json!([{ "id": "pause" }]);
+    document["interactionTooltips"] = json!([{ "id": "tip", "script": "fn t() {}" }]);
+    stage(&staging, &document, Some(b"sound"));
+    write_project(&staging, &project, Some(&session)).unwrap();
+
+    for key in [
+        "menuUiScreens",
+        "interactionTooltips",
+        "blueprints",
+        "playerUiButtons",
+    ] {
+        document[key] = json!([]);
+    }
+    document["scenes"][0]["entities"] = json!([]);
+    stage(&staging, &document, None);
+    write_project(&staging, &project, Some(&session)).unwrap();
+
+    let loaded = read_project(&project, &temp.dir("reopened")).unwrap();
+    for key in [
+        "menuUiScreens",
+        "interactionTooltips",
+        "blueprints",
+        "playerUiButtons",
+    ] {
+        assert_eq!(loaded[key], json!([]), "{key}");
+    }
+    assert_eq!(loaded["scenes"][0]["entities"], json!([]));
+    let files: Vec<String> = snapshot(&project)
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect();
+    assert!(
+        !files.iter().any(|path| path.ends_with(".rhai")),
+        "{files:?}"
+    );
+    assert!(
+        !files.iter().any(|path| path.ends_with("hit.wav")),
+        "{files:?}"
+    );
+}
