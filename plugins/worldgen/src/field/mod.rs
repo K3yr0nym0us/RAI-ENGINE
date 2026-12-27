@@ -501,7 +501,15 @@ impl DensityField {
         if y > self.world_max_y {
             return -1.0;
         }
-        let surface = self.terrain.height_at(x, z);
+        self.density_with_surface(x, y, z, self.terrain.height_at(x, z))
+    }
+
+    /// [`Self::density_at`] con la altura de la columna `(x, z)` ya evaluada.
+    #[inline]
+    pub(crate) fn density_with_surface(&self, x: f32, y: f32, z: f32, surface: f32) -> f32 {
+        if y > self.world_max_y {
+            return -1.0;
+        }
         let mut d = surface - y;
         // Carving reductivo (máximo de influencias) y aditivo (roca).
         d -= self.carve.carve_at(x, y, z, surface);

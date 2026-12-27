@@ -19,6 +19,7 @@ use crate::biomes::{Biome, BiomeMap};
 use crate::chunks::CHUNK_SIZE;
 use crate::field::spatial::SiteIndex;
 use crate::field::{DensityField, smoothstep};
+use crate::parallel::fill_rows;
 use crate::planner::{FeatureKind, RiverPath};
 
 /// Resolución del splat por chunk (texels por lado, lod 0).
@@ -250,21 +251,22 @@ pub fn chunk_splat(
     let origin_z = chunk_z as f32 * cell;
     let step = cell / dim as f32;
 
-    let mut splat = Vec::with_capacity((dim * dim * 4) as usize);
-    let mut albedo = Vec::with_capacity((dim * dim * 4) as usize);
+    let side = dim as usize;
+    let mut texels = vec![([0u8; 4], [0u8; 4]); side * side];
 
-    for tz in 0..dim {
+    fill_rows(&mut texels, side, |tz, row| {
         let z = origin_z + (tz as f32 + 0.5) * step;
-        for tx in 0..dim {
+        for (tx, texel) in row.iter_mut().enumerate() {
             let x = origin_x + (tx as f32 + 0.5) * step;
             let y = field.height_at(x, z);
             let slope = ctx.slope_deg(x, z);
             let w = ctx.weights_with_slope(x, z, y, slope);
-            splat.extend_from_slice(&w.to_rgba());
             let rgb = SplatContext::albedo_from_weights(w);
-            albedo.extend_from_slice(&[rgb[0], rgb[1], rgb[2], w.forest]);
+            *texel = (w.to_rgba(), [rgb[0], rgb[1], rgb[2], w.forest]);
         }
-    }
+    });
+    let splat = texels.iter().flat_map(|texel| texel.0).collect();
+    let albedo = texels.iter().flat_map(|texel| texel.1).collect();
     (splat, albedo, dim)
 }
 

@@ -23,6 +23,7 @@ pub mod config;
 pub mod field;
 pub mod mesher;
 pub mod noise;
+mod parallel;
 pub mod planner;
 pub mod plugin_ffi;
 pub mod scale;

@@ -85,9 +85,14 @@ pesos RGBA). Capa 0 del array = checker del editor; Grass no puede usarla.
    (`SCAN_COLUMNS_PER_FRAME` entre eventos `phase: scan`) y meshea
    (`wg_mesh_chunk` / `wg_chunk_textures`). El hilo de render no espera
    ese CPU.
-2. `worldgen_tick` drena CPU y sube como máximo 2 mallas/frame
-   (`CHUNKS_PER_FRAME`), progreso `phase: mesh`. Tras completar, el scatter
-   spawnea como máximo `PLACEMENTS_PER_FRAME` instancias/frame.
+2. `worldgen_tick` drena CPU y sube mallas con presupuesto por frame (mínimo
+   `CHUNKS_PER_FRAME`, hasta `MAX_CHUNKS_PER_FRAME` mientras quede
+   `CHUNK_UPLOAD_BUDGET`), progreso `phase: mesh`. Tras completar, el scatter
+   coloca primero lo cercano a la cámara, con el mismo esquema
+   (`PLACEMENTS_PER_FRAME` mínimo, `PLACEMENT_BUDGET`). Los modelos de scatter
+   se importan mientras se genera el terreno. Dentro de la biblioteca, el
+   muestreo de densidad y el splat se reparten por filas entre hilos de la
+   propia llamada (salida idéntica con cualquier número de hilos).
 3. Recorte rectangular a los límites visibles; UVs de splat acotadas a
    `[0, 1]`.
 4. **Seguimiento automático**: si el plugin ya generó el mundo y se mueve una

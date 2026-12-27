@@ -10,6 +10,7 @@ use glam::Vec3;
 use crate::config::WorldGenConfig;
 use crate::field::DensityField;
 use crate::mesher::DensityGrid;
+use crate::parallel::fill_rows;
 
 /// Voxels de un chunk por eje (excluye padding de puntos de grid).
 pub const CHUNK_SIZE: u32 = 32;
@@ -126,20 +127,26 @@ pub fn sample_chunk_grid_lod(
     let base_voxel = config.resolution.voxel_size;
     let voxel = base_voxel * (1u32 << lod) as f32;
     let dim = (CHUNK_SIZE >> lod) + 1 + 2 * GRID_PAD;
-    let mut data = Vec::with_capacity((dim * dim * dim) as usize);
+    let side = dim as usize;
+    let mut data = vec![0.0; side * side * side];
     // El chunk cubre la misma área; con voxels más gruesos el padding crece.
     let origin = chunk.origin(base_voxel) - Vec3::splat(GRID_PAD as f32 * voxel);
 
-    for pz in 0..dim {
+    // Una fila por capa Z; la altura depende solo de la columna XZ, así que se
+    // evalúa una vez por columna y no una vez por voxel.
+    fill_rows(&mut data, side * side, |pz, slice| {
         let z = origin.z + pz as f32 * voxel;
-        for py in 0..dim {
+        let surface: Vec<f32> = (0..side)
+            .map(|px| field.height_at(origin.x + px as f32 * voxel, z))
+            .collect();
+        for (py, row) in slice.chunks_mut(side).enumerate() {
             let y = origin.y + py as f32 * voxel;
-            for px in 0..dim {
+            for (px, value) in row.iter_mut().enumerate() {
                 let x = origin.x + px as f32 * voxel;
-                data.push(field.density_at(x, y, z));
+                *value = field.density_with_surface(x, y, z, surface[px]);
             }
         }
-    }
+    });
 
     DensityGrid {
         dim,
