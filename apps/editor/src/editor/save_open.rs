@@ -53,7 +53,11 @@ fn peek_magic(save_path: &Path) -> Result<[u8; 4], String> {
     }
 }
 
-fn extract_dir() -> Result<PathBuf, String> {
+/// Creates an empty temporary project directory owned by this process. An
+/// opened save is extracted into one; a new project uses one as the home of
+/// its imported assets until they are packed by a save. The name carries the
+/// pid, so [`sweep_orphan_extract_dirs`] reclaims it after a crash.
+pub(crate) fn extract_dir() -> Result<PathBuf, String> {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_nanos())

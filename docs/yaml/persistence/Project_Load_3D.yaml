@@ -32,6 +32,9 @@ startup:
   extract_dir: |
     `resolve_loaded_paths` y la carga usan `startup_config::extract_dir()` (configuración
     explícita primero, fallback legacy de solo lectura; sin `set_var`/`remove_var`).
+    Un proyecto nuevo también tiene carpeta: `Cli::resolve_save` crea una temporal
+    `rai-save-open-<pid>-*` para los assets importados antes del primer guardado; cada
+    guardado/build los empaqueta desde ahí y se borra al salir (o en el barrido de arranque).
   ready: Motor emite ready tras escena vacía; burst continúa en segundo plano
   overlay: El editor nativo muestra loader hasta project_load_3d_complete
 

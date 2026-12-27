@@ -582,6 +582,46 @@ fn packs_relative_shape_texture_from_extract_dir() {
     let _ = fs::remove_dir_all(&tmp);
 }
 
+#[test]
+fn library_texture_of_a_new_project_is_packed_by_every_save() {
+    let tmp = tempfile_dir("library_pack");
+    let session = tmp.join("session");
+    let shapes = session.join("textures").join("shapes");
+    fs::create_dir_all(&shapes).unwrap();
+    let files = [
+        "lib_brick_pbr.raiasset",
+        "lib_brick_pbr_t512.raiasset",
+        "lib_brick_pbr_t1024.raiasset",
+    ];
+    for name in files {
+        fs::write(shapes.join(name), b"cooked").unwrap();
+    }
+    let rel = "textures/shapes/lib_brick_pbr.raiasset";
+
+    // Save and save-as both start from the session directory.
+    for save in ["first", "save_as"] {
+        let staging = tmp.join(save);
+        fs::create_dir_all(&staging).unwrap();
+        let mut manifest = json!({
+            "entities": [{ "name": "Box", "box_shape": { "texture_path": rel } }]
+        });
+
+        pack_into_staging(&mut manifest, Some(&session), &staging).unwrap();
+
+        for name in files {
+            assert!(
+                staging.join("textures/shapes").join(name).is_file(),
+                "{save}: {name}"
+            );
+        }
+        assert_eq!(
+            manifest["entities"][0]["box_shape"]["texture_path"].as_str(),
+            Some(rel)
+        );
+    }
+    let _ = fs::remove_dir_all(&tmp);
+}
+
 fn write_test_png(path: &Path) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).unwrap();

@@ -188,12 +188,13 @@ pub struct EditorApp {
 
 impl EditorApp {
     pub fn new(cli: Cli) -> Self {
-        let mut project_state = cli
+        let loaded_state = cli
             .extract_dir
             .as_deref()
             .map(Path::new)
-            .and_then(ProjectState::from_manifest_dir)
-            .unwrap_or_default();
+            .and_then(ProjectState::from_manifest_dir);
+        let has_manifest = loaded_state.is_some();
+        let mut project_state = loaded_state.unwrap_or_default();
         // Plantilla 3D nueva: los tooltips de la fila demo ya están creados y
         // se pueden editar/borrar desde el accordion del SidebarLeft.
         // El launcher no pasa `--extract-dir` (sesión nueva), así que el
@@ -206,7 +207,7 @@ impl EditorApp {
         }
         // A new project starts in the editor's language; saved ones keep theirs.
         if cli.save_path.is_none()
-            && cli.extract_dir.is_none()
+            && !has_manifest
             && let Ok(language) = cli.locale.as_str().parse()
         {
             project_state.i18n.default_language = language;

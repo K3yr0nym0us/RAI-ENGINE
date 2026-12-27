@@ -31,6 +31,17 @@ fn new_3d_project_seeds_demo_tooltips_even_with_session_extract_dir() {
 }
 
 #[test]
+fn new_project_with_a_session_directory_uses_the_editor_language() {
+    let app = EditorApp::new(Cli {
+        extract_dir: Some("C:/does-not-exist/rai-session".to_string()),
+        locale: crate::editor::cli::Locale::parse("es"),
+        ..Default::default()
+    });
+
+    assert_eq!(app.project_state.i18n.default_language.to_string(), "es");
+}
+
+#[test]
 fn new_3d_project_seeds_default_crosshair_hud_screen() {
     let app = test_app();
     assert_eq!(app.ui_screens.player.len(), 1);

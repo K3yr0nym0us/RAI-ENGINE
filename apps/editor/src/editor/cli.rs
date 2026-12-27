@@ -140,13 +140,18 @@ impl Cli {
     ///
     /// Los proyectos nuevos siguen pasando `--project-type` y no llegan aquí.
     pub fn resolve_save(&mut self) -> Result<(), String> {
-        let Some(save_path) = self.save_path.clone() else {
-            return Ok(());
-        };
         if self.extract_dir.is_some() {
             // El llamador ya extrajo el save; respetar la carpeta.
             return Ok(());
         }
+        let Some(save_path) = self.save_path.clone() else {
+            // A new project needs a directory for imported assets before its
+            // first save; it is removed on exit like an extracted save.
+            let dir = crate::editor::save_open::extract_dir()?;
+            self.extract_dir = Some(dir.to_string_lossy().into_owned());
+            self.temp_extract_dir = Some(dir);
+            return Ok(());
+        };
         let opened = crate::editor::save_open::open_save(std::path::Path::new(&save_path))?;
         let game_style = opened.game_style.map(|style| style.as_str().to_string());
         self.context = ProjectContext::new(opened.project_type, game_style.as_deref());
@@ -319,6 +324,37 @@ mod tests {
         let command = saved_scene_command(&cli).expect("debe montar la escena guardada");
         assert_eq!(command["cmd"], "set_scene");
         assert_eq!(command["scene"], "2D");
+    }
+
+    #[test]
+    fn a_new_project_gets_a_temporary_project_directory() {
+        let mut cli = Cli::parse_from(["rai_engine_editor", "--project-type", "3D"]);
+
+        cli.resolve_save().unwrap();
+
+        let dir = cli.temp_extract_dir.clone().expect("removed on exit");
+        assert!(dir.is_dir());
+        assert_eq!(
+            cli.extract_dir.as_deref(),
+            Some(&*dir.to_string_lossy()),
+            "the engine imports assets there"
+        );
+        assert!(saved_scene_command(&cli).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_external_project_directory_is_never_removed() {
+        let mut cli = Cli::parse_from([
+            "rai_engine_editor",
+            "--extract-dir",
+            "C:/tmp/external-project",
+        ]);
+
+        cli.resolve_save().unwrap();
+
+        assert_eq!(cli.extract_dir.as_deref(), Some("C:/tmp/external-project"));
+        assert!(cli.temp_extract_dir.is_none());
     }
 
     #[test]
