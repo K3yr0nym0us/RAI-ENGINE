@@ -9,12 +9,12 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme;
 
-const LOGO_SIZE: f32 = 56.0;
+const LOGO_SIZE: f32 = 128.0;
 const FONT_SIZE: f32 = 20.0;
 /// Distance from the centre of the area up to the logo centre.
-const LOGO_RISE: f32 = 24.0;
+const LOGO_RISE: f32 = 48.0;
 /// Distance from the centre of the area down to the text centre.
-const TEXT_DROP: f32 = 28.0;
+const TEXT_DROP: f32 = 72.0;
 /// Seconds per logo turn.
 const SPIN_PERIOD: f64 = 2.0;
 /// Seconds per bob of a letter.
@@ -163,5 +163,17 @@ mod tests {
         assert!((logo.center() - above).length() < 0.5);
         assert!((letters.center().x - area.center().x).abs() < 1.0);
         assert!(logo.bottom() < letters.top());
+    }
+
+    #[test]
+    fn the_turning_logo_clears_the_text_and_fits_the_smallest_window() {
+        // Viewport height left by the top bar and the console at 600 points.
+        let height = theme::MIN_WINDOW_HEIGHT - theme::TOP_BAR_HEIGHT - 180.0;
+        // Half diagonal: how far a corner of the turning logo reaches.
+        let reach = LOGO_SIZE * std::f32::consts::FRAC_1_SQRT_2;
+        let text_half = FONT_SIZE * 0.75 + WAVE_AMPLITUDE;
+        assert!(LOGO_RISE + reach <= height / 2.0);
+        assert!(TEXT_DROP + text_half <= height / 2.0);
+        assert!(TEXT_DROP - FONT_SIZE * 0.6 - WAVE_AMPLITUDE > reach - LOGO_RISE);
     }
 }

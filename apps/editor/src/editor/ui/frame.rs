@@ -16,7 +16,7 @@ use egui_phosphor::regular as icons;
 use super::{bottom_bar, sidebar_left, sidebar_right, top_bar, widgets};
 
 /// Side of the uploaded logo, enough for the loading indicator on HiDPI.
-const LOADING_LOGO_PIXELS: u32 = 128;
+const LOADING_LOGO_PIXELS: u32 = 256;
 
 /// App icon as a texture. The bytes are embedded and checked by a test, so a
 /// decode failure only leaves a blank square.
