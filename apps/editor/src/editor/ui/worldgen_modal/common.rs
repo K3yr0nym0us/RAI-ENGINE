@@ -200,7 +200,14 @@ pub(super) fn localize_toast(locale: crate::editor::cli::Locale, message: &str) 
     match message {
         "World ready" => t(locale, "World ready"),
         "World generation failed" => t(locale, "World generation failed"),
-        other => other.to_string(),
+        "Worldgen plugin not installed" => t(locale, "Worldgen plugin not installed"),
+        "Importing world models before placing them." => {
+            t(locale, "Importing world models before placing them.")
+        }
+        other => match other.strip_prefix("Model import failed: ") {
+            Some(names) => format!("{} {names}", t(locale, "Model import failed:")),
+            None => other.to_string(),
+        },
     }
 }
 
@@ -279,9 +286,17 @@ pub(super) fn uint_field_with_icon(
         } else {
             format!("{icon}  {label}")
         };
-        ui.add_sized(
+        // Not `add_sized`: its justified layout letter-spaces wrapped text.
+        ui.allocate_ui_with_layout(
             egui::vec2(width, FIELD_LABEL_HEIGHT),
-            egui::Label::new(RichText::new(text).size(12.0).color(theme::TEXT_MUTED)).wrap(),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_min_size(egui::vec2(width, FIELD_LABEL_HEIGHT));
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(12.0).color(theme::TEXT_MUTED))
+                        .wrap(),
+                );
+            },
         );
         ui.add_sized(
             egui::vec2(width, 24.0),

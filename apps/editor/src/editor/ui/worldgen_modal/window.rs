@@ -11,9 +11,25 @@ use super::blueprints::distribute_blueprints;
 use super::common::{
     Btn, DANGER_BG, DANGER_TEXT, bootstrap_button, generation_progress, localize_toast, t,
 };
-use super::terrain::terrain_configuration;
+use super::terrain::{terrain_configuration, terrain_min_width};
 
-pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
+/// Width of the "distribute across the world" panel.
+const SCATTER_PANEL_WIDTH: f32 = 320.0;
+/// Margin of the window around its content.
+const WINDOW_MARGIN: i8 = 12;
+
+/// Sizes reported by a frame of the window.
+pub(crate) struct WorldGenWindowSize {
+    /// Inner size the content asks for.
+    pub window: egui::Vec2,
+    /// Width the two panels were laid out in.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub layout_width: f32,
+    /// Width they really took; wider than `layout_width` means an overflow.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub content_width: f32,
+}
+pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) -> WorldGenWindowSize {
     // Sync overrides desde proyecto cargado (persistencia).
     if !app.worldgen.biome_textures_synced {
         app.worldgen.panel.biome_texture_overrides =
@@ -59,13 +75,22 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     ui.spacing_mut().interact_size.y = 26.0;
     ui.spacing_mut().slider_rail_height = 6.0;
 
+    let mut layout_width = 0.0;
+    let mut natural_width = 0.0;
+    let mut content_size = egui::Vec2::ZERO;
     egui::Frame::new()
         .fill(theme::PANEL_BG)
-        .inner_margin(egui::Margin::same(12))
+        .inner_margin(egui::Margin::same(WINDOW_MARGIN))
         .show(ui, |ui| {
-            egui::ScrollArea::vertical()
+            // Both axes: scrolls only when the screen cannot hold the content.
+            let scroll = egui::ScrollArea::both()
                 .id_salt("worldgen_scroll")
+                .auto_shrink([false, false])
                 .show(ui, |ui| {
+                    let gap = ui.spacing().item_spacing.x;
+                    natural_width = terrain_min_width(ui, locale) + gap + SCATTER_PANEL_WIDTH;
+                    layout_width = natural_width.max(ui.available_width());
+                    ui.set_width(layout_width);
                     if app.worldgen.library_path.is_none() {
                         egui::Frame::new()
                             .fill(DANGER_BG)
@@ -80,16 +105,14 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     // Los dos paneles van en la misma fila, como en el diseño
                     // original: terreno a la izquierda, blueprints a la derecha.
                     widgets::top_row(ui, |ui| {
-                        let gap = ui.spacing().item_spacing.x;
-                        let total = ui.available_width() - gap - 12.0;
+                        let terrain_width = layout_width - gap - SCATTER_PANEL_WIDTH;
                         ui.allocate_ui_with_layout(
-                            egui::vec2(total * 0.694, 0.0),
+                            egui::vec2(terrain_width, 0.0),
                             egui::Layout::top_down(egui::Align::Min),
                             |ui| terrain_configuration(ui, app),
                         );
-                        ui.add_space(gap);
                         ui.allocate_ui_with_layout(
-                            egui::vec2(total * 0.306, 0.0),
+                            egui::vec2(SCATTER_PANEL_WIDTH, 0.0),
                             egui::Layout::top_down(egui::Align::Min),
                             |ui| distribute_blueprints(ui, app),
                         );
@@ -175,6 +198,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         }
                     });
                 });
+            content_size = scroll.content_size;
         });
 
     let toast_expired = if let Some(toast) = app.worldgen.toast.as_mut() {
@@ -193,4 +217,18 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     }
 
     worldgen::flush_commands(app);
+
+    let margins = f32::from(WINDOW_MARGIN) * 2.0;
+    let scroll_bar = ui.spacing().scroll.allocated_width();
+    WorldGenWindowSize {
+        window: egui::vec2(
+            natural_width + margins + scroll_bar,
+            content_size.y + margins,
+        ),
+        layout_width,
+        content_width: content_size.x,
+    }
 }
+
+#[cfg(test)]
+mod tests;

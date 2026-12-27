@@ -1,0 +1,245 @@
+//! Native window with the scatter rules of one model of one biome.
+
+use egui_phosphor::regular as icons;
+
+use crate::editor::app::EditorApp;
+use crate::editor::cli::Locale;
+use crate::editor::i18n::tr;
+use crate::editor::worldgen;
+
+use super::super::number_draft::NumberDraft;
+use super::super::widgets::{self, ModalButtonStyle};
+use super::textures::sync_biome_scatter_to_project;
+
+/// Width of the footer button.
+const DONE_WIDTH: f32 = 110.0;
+
+/// Window title: the action plus the translated model name.
+pub(crate) fn scatter_editor_title(app: &EditorApp) -> String {
+    let locale = app.cli.locale;
+    let name = app
+        .worldgen
+        .scatter_editor
+        .as_ref()
+        .and_then(|editor| app.worldgen.panel.biome_scatter_entries[editor.biome].get(editor.index))
+        .map(|entry| model_label(locale, &entry.model_id))
+        .unwrap_or_default();
+    format!("{}: {name}", tr(locale, "Edit model"))
+}
+
+/// Translated name of a bundled model, or its id when it is unknown.
+pub(super) fn model_label(locale: Locale, model_id: &str) -> String {
+    worldgen::worldgen_env_model(model_id).map_or_else(
+        || model_id.to_string(),
+        |model| tr(locale, model.name).to_string(),
+    )
+}
+
+fn field(
+    ui: &mut egui::Ui,
+    label: &str,
+    draft: &mut NumberDraft,
+    value: f32,
+    (min, max, step): (f32, f32, f32),
+    salt: &str,
+) -> Option<f32> {
+    widgets::caption(ui, label);
+    ui.add_space(4.0);
+    let width = ui.available_width();
+    let next = widgets::number_input_stepper(ui, width, draft, value, min, max, step, salt);
+    ui.add_space(8.0);
+    next
+}
+
+/// Body of the window. Edits apply to the entry as they are confirmed.
+pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
+    let locale = app.cli.locale;
+    let worldgen::WorldGenState {
+        panel,
+        scatter_editor,
+        ..
+    } = &mut app.worldgen;
+    let Some(editor) = scatter_editor.as_mut() else {
+        return;
+    };
+    let biome = editor.biome;
+    let Some(entry) = panel.biome_scatter_entries[biome].get_mut(editor.index) else {
+        *scatter_editor = None;
+        return;
+    };
+    let mut changed = false;
+    let mut done = false;
+
+    widgets::modal_panel(ui, |ui| {
+        let ids = worldgen::worldgen_env_models_for_biome(biome);
+        let names: Vec<String> = ids.iter().map(|id| model_label(locale, id)).collect();
+        let mut selected = ids
+            .iter()
+            .position(|id| *id == entry.model_id)
+            .unwrap_or_default();
+        widgets::caption(ui, tr(locale, "Model"));
+        ui.add_space(4.0);
+        let width = ui.available_width();
+        if widgets::select_index(ui, "worldgen_scatter_model", width, &names, &mut selected)
+            && let Some(id) = ids.get(selected)
+            && *id != entry.model_id
+        {
+            entry.model_id = (*id).to_string();
+            entry.rules = worldgen::model_scatter_rules(id, biome);
+            changed = true;
+        }
+        ui.add_space(10.0);
+
+        let rules = &mut entry.rules;
+        let [
+            instances,
+            distance,
+            density,
+            slope,
+            low,
+            high,
+            small,
+            big,
+            cluster,
+        ] = &mut editor.drafts;
+        ui.columns(2, |columns| {
+            let ui = &mut columns[0];
+            if let Some(value) = field(
+                ui,
+                tr(locale, "Max instances"),
+                instances,
+                rules.max_instances as f32,
+                (0.0, 1_000_000.0, 1.0),
+                "scatter_instances",
+            ) {
+                rules.max_instances = value.round() as u32;
+                changed = true;
+            }
+            if let Some(value) = field(
+                ui,
+                tr(locale, "Density %"),
+                density,
+                rules.density as f32,
+                (0.0, 100.0, 1.0),
+                "scatter_density",
+            ) {
+                rules.density = value.round() as u32;
+                changed = true;
+            }
+            if let Some(value) = field(
+                ui,
+                tr(locale, "Min altitude (m)"),
+                low,
+                rules.altitude_min,
+                (-1000.0, 10_000.0, 1.0),
+                "scatter_altitude_min",
+            ) {
+                rules.altitude_min = value;
+                changed = true;
+            }
+            if let Some(value) = field(
+                ui,
+                tr(locale, "Min scale %"),
+                small,
+                rules.scale_min as f32,
+                (0.0, 1000.0, 5.0),
+                "scatter_scale_min",
+            ) {
+                rules.scale_min = value.round() as u32;
+                changed = true;
+            }
+
+            let ui = &mut columns[1];
+            if let Some(value) = field(
+                ui,
+                tr(locale, "Min distance (m)"),
+                distance,
+                rules.min_distance,
+                (0.0, 1000.0, 0.5),
+                "scatter_distance",
+            ) {
+                rules.min_distance = value;
+                changed = true;
+            }
+            if let Some(value) = field(
+                ui,
+                tr(locale, "Max slope (°)"),
+                slope,
+                rules.max_slope_deg,
+                (0.0, 90.0, 1.0),
+                "scatter_slope",
+            ) {
+                rules.max_slope_deg = value;
+                changed = true;
+            }
+            if let Some(value) = field(
+                ui,
+                tr(locale, "Max altitude (m)"),
+                high,
+                rules.altitude_max,
+                (-1000.0, 10_000.0, 1.0),
+                "scatter_altitude_max",
+            ) {
+                rules.altitude_max = value;
+                changed = true;
+            }
+            if let Some(value) = field(
+                ui,
+                tr(locale, "Max scale %"),
+                big,
+                rules.scale_max as f32,
+                (0.0, 1000.0, 5.0),
+                "scatter_scale_max",
+            ) {
+                rules.scale_max = value.round() as u32;
+                changed = true;
+            }
+        });
+
+        ui.horizontal(|ui| {
+            changed |= widgets::switch_value(ui, &mut rules.random_rotation, "");
+            widgets::body_text(ui, tr(locale, "Random rotation"));
+        });
+        ui.horizontal(|ui| {
+            changed |= widgets::switch_value(ui, &mut rules.cluster_enabled, "");
+            widgets::body_text(ui, tr(locale, "Clusters"));
+        });
+        if rules.cluster_enabled {
+            ui.add_space(8.0);
+            if let Some(value) = field(
+                ui,
+                tr(locale, "Cluster size"),
+                cluster,
+                rules.cluster_size as f32,
+                (2.0, 1000.0, 1.0),
+                "scatter_cluster_size",
+            ) {
+                rules.cluster_size = value.round() as u32;
+                changed = true;
+            }
+        }
+
+        ui.add_space(10.0);
+        ui.separator();
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                done = widgets::modal_button(
+                    ui,
+                    icons::CHECK,
+                    tr(locale, "Done"),
+                    ModalButtonStyle::Primary,
+                    DONE_WIDTH,
+                    true,
+                );
+            });
+        });
+    });
+
+    if done {
+        app.worldgen.scatter_editor = None;
+    }
+    if changed {
+        sync_biome_scatter_to_project(app);
+    }
+}

@@ -9894,6 +9894,446 @@
       "template": {
         "text": "Durchsuchen…"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add an environment model to this biome"
+      },
+      "source": "Add an environment model to this biome",
+      "template": {
+        "text": "Diesem Biom ein Umgebungsmodell hinzufügen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assign or restore a texture to enable this biome"
+      },
+      "source": "Assign or restore a texture to enable this biome",
+      "template": {
+        "text": "Textur zuweisen oder wiederherstellen, um dieses Biom zu aktivieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Boulder"
+      },
+      "source": "Boulder",
+      "template": {
+        "text": "Felsblock"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to preview texture"
+      },
+      "source": "Click to preview texture",
+      "template": {
+        "text": "Klicken für Texturvorschau"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to upload texture"
+      },
+      "source": "Click to upload texture",
+      "template": {
+        "text": "Klicken, um eine Textur hochzuladen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dandelions"
+      },
+      "source": "Dandelions",
+      "template": {
+        "text": "Löwenzahn"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dead Quiver Trunk"
+      },
+      "source": "Dead Quiver Trunk",
+      "template": {
+        "text": "Toter Köcherbaumstamm"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distribute across the world"
+      },
+      "source": "Distribute across the world",
+      "template": {
+        "text": "In der Welt verteilen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distributing blueprints."
+      },
+      "source": "Distributing blueprints.",
+      "template": {
+        "text": "Blueprints werden verteilt."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Done"
+      },
+      "source": "Done",
+      "template": {
+        "text": "Fertig"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dry Branches"
+      },
+      "source": "Dry Branches",
+      "template": {
+        "text": "Trockene Äste"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dry Grass"
+      },
+      "source": "Dry Grass",
+      "template": {
+        "text": "Trockenes Gras"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit model"
+      },
+      "source": "Edit model",
+      "template": {
+        "text": "Modell bearbeiten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable a biome to distribute environment models"
+      },
+      "source": "Enable a biome to distribute environment models",
+      "template": {
+        "text": "Aktiviere ein Biom, um Umgebungsmodelle zu verteilen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fallen Log"
+      },
+      "source": "Fallen Log",
+      "template": {
+        "text": "Umgestürzter Baumstamm"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fallen Trunk"
+      },
+      "source": "Fallen Trunk",
+      "template": {
+        "text": "Umgestürzter Stamm"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fern"
+      },
+      "source": "Fern",
+      "template": {
+        "text": "Farn"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fir Tree"
+      },
+      "source": "Fir Tree",
+      "template": {
+        "text": "Tanne"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generating world."
+      },
+      "source": "Generating world.",
+      "template": {
+        "text": "Welt wird erzeugt."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass Vegetation Mix"
+      },
+      "source": "Grass Vegetation Mix",
+      "template": {
+        "text": "Gras- und Pflanzenmix"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Importing world models before placing them."
+      },
+      "source": "Importing world models before placing them.",
+      "template": {
+        "text": "Weltmodelle werden vor dem Platzieren importiert."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Jacaranda Tree"
+      },
+      "source": "Jacaranda Tree",
+      "template": {
+        "text": "Jacaranda-Baum"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Leafy Shrub"
+      },
+      "source": "Leafy Shrub",
+      "template": {
+        "text": "Belaubter Strauch"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading texture..."
+      },
+      "source": "Loading texture...",
+      "template": {
+        "text": "Textur wird geladen..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Low Shrub"
+      },
+      "source": "Low Shrub",
+      "template": {
+        "text": "Niedriger Strauch"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Meadow Grass"
+      },
+      "source": "Meadow Grass",
+      "template": {
+        "text": "Wiesengras"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model"
+      },
+      "source": "Model",
+      "template": {
+        "text": "Modell"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model import failed:"
+      },
+      "source": "Model import failed:",
+      "template": {
+        "text": "Modellimport fehlgeschlagen:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mossy Rock"
+      },
+      "source": "Mossy Rock",
+      "template": {
+        "text": "Moosiger Fels"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No environment models available for this biome"
+      },
+      "source": "No environment models available for this biome",
+      "template": {
+        "text": "Keine Umgebungsmodelle für dieses Biom verfügbar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No texture assigned."
+      },
+      "source": "No texture assigned.",
+      "template": {
+        "text": "Keine Textur zugewiesen."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Old Tree Stump"
+      },
+      "source": "Old Tree Stump",
+      "template": {
+        "text": "Alter Baumstumpf"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Roots"
+      },
+      "source": "Pine Roots",
+      "template": {
+        "text": "Kiefernwurzeln"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Sapling"
+      },
+      "source": "Pine Sapling",
+      "template": {
+        "text": "Junge Kiefer"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Tree"
+      },
+      "source": "Pine Tree",
+      "template": {
+        "text": "Kiefer"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove texture"
+      },
+      "source": "Remove texture",
+      "template": {
+        "text": "Textur entfernen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove this model from the biome?"
+      },
+      "source": "Remove this model from the biome?",
+      "template": {
+        "text": "Dieses Modell aus dem Biom entfernen?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Restore default texture"
+      },
+      "source": "Restore default texture",
+      "template": {
+        "text": "Standardtextur wiederherstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scanning columns."
+      },
+      "source": "Scanning columns.",
+      "template": {
+        "text": "Spalten werden abgetastet."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Small Tree"
+      },
+      "source": "Small Tree",
+      "template": {
+        "text": "Kleiner Baum"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sorrel"
+      },
+      "source": "Sorrel",
+      "template": {
+        "text": "Sauerampfer"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Succulent"
+      },
+      "source": "Succulent",
+      "template": {
+        "text": "Sukkulente"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tree Stump"
+      },
+      "source": "Tree Stump",
+      "template": {
+        "text": "Baumstumpf"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Worldgen plugin not installed"
+      },
+      "source": "Worldgen plugin not installed",
+      "template": {
+        "text": "Weltgenerator-Plugin nicht installiert"
+      }
     }
   ]
 }

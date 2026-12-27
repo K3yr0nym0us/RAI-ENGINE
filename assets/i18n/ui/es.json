@@ -10144,6 +10144,446 @@
       "template": {
         "text": "Examinar…"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add an environment model to this biome"
+      },
+      "source": "Add an environment model to this biome",
+      "template": {
+        "text": "Añadir un modelo de entorno a este bioma"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assign or restore a texture to enable this biome"
+      },
+      "source": "Assign or restore a texture to enable this biome",
+      "template": {
+        "text": "Asigna o restaura una textura para activar este bioma"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Boulder"
+      },
+      "source": "Boulder",
+      "template": {
+        "text": "Peñasco"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to preview texture"
+      },
+      "source": "Click to preview texture",
+      "template": {
+        "text": "Clic para previsualizar la textura"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to upload texture"
+      },
+      "source": "Click to upload texture",
+      "template": {
+        "text": "Clic para subir una textura"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dandelions"
+      },
+      "source": "Dandelions",
+      "template": {
+        "text": "Dientes de león"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dead Quiver Trunk"
+      },
+      "source": "Dead Quiver Trunk",
+      "template": {
+        "text": "Tronco muerto de aloe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distribute across the world"
+      },
+      "source": "Distribute across the world",
+      "template": {
+        "text": "Distribuir por el mundo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distributing blueprints."
+      },
+      "source": "Distributing blueprints.",
+      "template": {
+        "text": "Distribuyendo blueprints."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Done"
+      },
+      "source": "Done",
+      "template": {
+        "text": "Listo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dry Branches"
+      },
+      "source": "Dry Branches",
+      "template": {
+        "text": "Ramas secas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dry Grass"
+      },
+      "source": "Dry Grass",
+      "template": {
+        "text": "Hierba seca"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit model"
+      },
+      "source": "Edit model",
+      "template": {
+        "text": "Editar modelo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable a biome to distribute environment models"
+      },
+      "source": "Enable a biome to distribute environment models",
+      "template": {
+        "text": "Activa un bioma para distribuir modelos de entorno"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fallen Log"
+      },
+      "source": "Fallen Log",
+      "template": {
+        "text": "Leño caído"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fallen Trunk"
+      },
+      "source": "Fallen Trunk",
+      "template": {
+        "text": "Tronco caído"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fern"
+      },
+      "source": "Fern",
+      "template": {
+        "text": "Helecho"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fir Tree"
+      },
+      "source": "Fir Tree",
+      "template": {
+        "text": "Abeto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generating world."
+      },
+      "source": "Generating world.",
+      "template": {
+        "text": "Generando mundo."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass Vegetation Mix"
+      },
+      "source": "Grass Vegetation Mix",
+      "template": {
+        "text": "Mezcla de hierba y vegetación"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Importing world models before placing them."
+      },
+      "source": "Importing world models before placing them.",
+      "template": {
+        "text": "Importando los modelos del mundo antes de colocarlos."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Jacaranda Tree"
+      },
+      "source": "Jacaranda Tree",
+      "template": {
+        "text": "Jacarandá"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Leafy Shrub"
+      },
+      "source": "Leafy Shrub",
+      "template": {
+        "text": "Arbusto frondoso"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading texture..."
+      },
+      "source": "Loading texture...",
+      "template": {
+        "text": "Cargando textura..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Low Shrub"
+      },
+      "source": "Low Shrub",
+      "template": {
+        "text": "Arbusto bajo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Meadow Grass"
+      },
+      "source": "Meadow Grass",
+      "template": {
+        "text": "Hierba de pradera"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model"
+      },
+      "source": "Model",
+      "template": {
+        "text": "Modelo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model import failed:"
+      },
+      "source": "Model import failed:",
+      "template": {
+        "text": "Error al importar modelos:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mossy Rock"
+      },
+      "source": "Mossy Rock",
+      "template": {
+        "text": "Roca musgosa"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No environment models available for this biome"
+      },
+      "source": "No environment models available for this biome",
+      "template": {
+        "text": "No hay modelos de entorno para este bioma"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No texture assigned."
+      },
+      "source": "No texture assigned.",
+      "template": {
+        "text": "No hay textura asignada."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Old Tree Stump"
+      },
+      "source": "Old Tree Stump",
+      "template": {
+        "text": "Tocón viejo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Roots"
+      },
+      "source": "Pine Roots",
+      "template": {
+        "text": "Raíces de pino"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Sapling"
+      },
+      "source": "Pine Sapling",
+      "template": {
+        "text": "Pino joven"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Tree"
+      },
+      "source": "Pine Tree",
+      "template": {
+        "text": "Pino"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove texture"
+      },
+      "source": "Remove texture",
+      "template": {
+        "text": "Quitar textura"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove this model from the biome?"
+      },
+      "source": "Remove this model from the biome?",
+      "template": {
+        "text": "¿Quitar este modelo del bioma?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Restore default texture"
+      },
+      "source": "Restore default texture",
+      "template": {
+        "text": "Restaurar textura por defecto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scanning columns."
+      },
+      "source": "Scanning columns.",
+      "template": {
+        "text": "Analizando columnas."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Small Tree"
+      },
+      "source": "Small Tree",
+      "template": {
+        "text": "Árbol pequeño"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sorrel"
+      },
+      "source": "Sorrel",
+      "template": {
+        "text": "Acedera"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Succulent"
+      },
+      "source": "Succulent",
+      "template": {
+        "text": "Suculenta"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tree Stump"
+      },
+      "source": "Tree Stump",
+      "template": {
+        "text": "Tocón"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Worldgen plugin not installed"
+      },
+      "source": "Worldgen plugin not installed",
+      "template": {
+        "text": "El plugin de generación de mundo no está instalado"
+      }
     }
   ]
 }

@@ -9894,6 +9894,446 @@
       "template": {
         "text": "参照…"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add an environment model to this biome"
+      },
+      "source": "Add an environment model to this biome",
+      "template": {
+        "text": "このバイオームに環境モデルを追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assign or restore a texture to enable this biome"
+      },
+      "source": "Assign or restore a texture to enable this biome",
+      "template": {
+        "text": "このバイオームを有効にするにはテクスチャを割り当てるか復元してください"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Boulder"
+      },
+      "source": "Boulder",
+      "template": {
+        "text": "大岩"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to preview texture"
+      },
+      "source": "Click to preview texture",
+      "template": {
+        "text": "クリックしてテクスチャをプレビュー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to upload texture"
+      },
+      "source": "Click to upload texture",
+      "template": {
+        "text": "クリックしてテクスチャをアップロード"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dandelions"
+      },
+      "source": "Dandelions",
+      "template": {
+        "text": "タンポポ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dead Quiver Trunk"
+      },
+      "source": "Dead Quiver Trunk",
+      "template": {
+        "text": "枯れたアロエの幹"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distribute across the world"
+      },
+      "source": "Distribute across the world",
+      "template": {
+        "text": "ワールドに配置"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distributing blueprints."
+      },
+      "source": "Distributing blueprints.",
+      "template": {
+        "text": "ブループリントを配置中。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Done"
+      },
+      "source": "Done",
+      "template": {
+        "text": "完了"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dry Branches"
+      },
+      "source": "Dry Branches",
+      "template": {
+        "text": "枯れ枝"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dry Grass"
+      },
+      "source": "Dry Grass",
+      "template": {
+        "text": "枯れ草"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit model"
+      },
+      "source": "Edit model",
+      "template": {
+        "text": "モデルを編集"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable a biome to distribute environment models"
+      },
+      "source": "Enable a biome to distribute environment models",
+      "template": {
+        "text": "環境モデルを配置するにはバイオームを有効にしてください"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fallen Log"
+      },
+      "source": "Fallen Log",
+      "template": {
+        "text": "倒れた丸太"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fallen Trunk"
+      },
+      "source": "Fallen Trunk",
+      "template": {
+        "text": "倒木"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fern"
+      },
+      "source": "Fern",
+      "template": {
+        "text": "シダ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fir Tree"
+      },
+      "source": "Fir Tree",
+      "template": {
+        "text": "モミの木"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generating world."
+      },
+      "source": "Generating world.",
+      "template": {
+        "text": "ワールドを生成中。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass Vegetation Mix"
+      },
+      "source": "Grass Vegetation Mix",
+      "template": {
+        "text": "草と植物のミックス"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Importing world models before placing them."
+      },
+      "source": "Importing world models before placing them.",
+      "template": {
+        "text": "配置の前にワールドのモデルを読み込んでいます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Jacaranda Tree"
+      },
+      "source": "Jacaranda Tree",
+      "template": {
+        "text": "ジャカランダの木"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Leafy Shrub"
+      },
+      "source": "Leafy Shrub",
+      "template": {
+        "text": "葉の茂った低木"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading texture..."
+      },
+      "source": "Loading texture...",
+      "template": {
+        "text": "テクスチャを読み込み中..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Low Shrub"
+      },
+      "source": "Low Shrub",
+      "template": {
+        "text": "背の低い低木"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Meadow Grass"
+      },
+      "source": "Meadow Grass",
+      "template": {
+        "text": "草原の草"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model"
+      },
+      "source": "Model",
+      "template": {
+        "text": "モデル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model import failed:"
+      },
+      "source": "Model import failed:",
+      "template": {
+        "text": "モデルの読み込みに失敗しました："
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mossy Rock"
+      },
+      "source": "Mossy Rock",
+      "template": {
+        "text": "苔むした岩"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No environment models available for this biome"
+      },
+      "source": "No environment models available for this biome",
+      "template": {
+        "text": "このバイオームで使える環境モデルはありません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No texture assigned."
+      },
+      "source": "No texture assigned.",
+      "template": {
+        "text": "テクスチャが割り当てられていません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Old Tree Stump"
+      },
+      "source": "Old Tree Stump",
+      "template": {
+        "text": "古い切り株"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Roots"
+      },
+      "source": "Pine Roots",
+      "template": {
+        "text": "松の根"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Sapling"
+      },
+      "source": "Pine Sapling",
+      "template": {
+        "text": "松の若木"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Tree"
+      },
+      "source": "Pine Tree",
+      "template": {
+        "text": "松の木"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove texture"
+      },
+      "source": "Remove texture",
+      "template": {
+        "text": "テクスチャを削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove this model from the biome?"
+      },
+      "source": "Remove this model from the biome?",
+      "template": {
+        "text": "このモデルをバイオームから削除しますか？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Restore default texture"
+      },
+      "source": "Restore default texture",
+      "template": {
+        "text": "既定のテクスチャに戻す"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scanning columns."
+      },
+      "source": "Scanning columns.",
+      "template": {
+        "text": "列をスキャン中。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Small Tree"
+      },
+      "source": "Small Tree",
+      "template": {
+        "text": "小さな木"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sorrel"
+      },
+      "source": "Sorrel",
+      "template": {
+        "text": "スイバ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Succulent"
+      },
+      "source": "Succulent",
+      "template": {
+        "text": "多肉植物"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tree Stump"
+      },
+      "source": "Tree Stump",
+      "template": {
+        "text": "切り株"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Worldgen plugin not installed"
+      },
+      "source": "Worldgen plugin not installed",
+      "template": {
+        "text": "ワールド生成プラグインがインストールされていません"
+      }
     }
   ]
 }

@@ -223,6 +223,17 @@ pub(super) fn sync_biome_scatter_to_project(app: &mut EditorApp) {
     );
 }
 
+/// Removes one model entry of a biome.
+pub(crate) fn remove_scatter_model(app: &mut EditorApp, biome: usize, index: usize) {
+    let Some(entries) = app.worldgen.panel.biome_scatter_entries.get_mut(biome) else {
+        return;
+    };
+    if index < entries.len() {
+        entries.remove(index);
+        sync_biome_scatter_to_project(app);
+    }
+}
+
 #[derive(Clone)]
 pub(super) enum BiomeTextureAction {
     Preview(usize),

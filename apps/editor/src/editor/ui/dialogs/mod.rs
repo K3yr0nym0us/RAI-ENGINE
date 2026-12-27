@@ -36,6 +36,8 @@ fn pending_form(app: &EditorApp) -> Option<FormDialog> {
     let hud_open = app.hud_editor.open || app.hud_editor.mini_element.is_some();
     if app.left_sidebar.load_from_scene_open {
         Some(FormDialog::LoadFromScene)
+    } else if app.worldgen.open && app.worldgen.scatter_editor.is_some() {
+        Some(FormDialog::ScatterModel)
     } else if app.left_sidebar.font_details.is_some() {
         Some(FormDialog::FontDetails)
     } else if app.right_sidebar.particles.modal.is_some() {
@@ -73,6 +75,9 @@ pub(crate) fn title(app: &EditorApp, kind: NativeModal) -> String {
             tr(locale, "Load from another scene").to_string()
         }
         NativeModal::Form(FormDialog::FontDetails) => tr(locale, "Font details").to_string(),
+        NativeModal::Form(FormDialog::ScatterModel) => {
+            crate::editor::ui::worldgen_modal::scatter_editor_title(app)
+        }
         NativeModal::Form(FormDialog::ParticleEmitter) => {
             tr(locale, "Particle emitter editor").to_string()
         }
@@ -101,6 +106,9 @@ pub(crate) fn show_in_window(
         NativeModal::Confirm(source) => return confirm::show(ui, app, source),
         NativeModal::Form(FormDialog::LoadFromScene) => {
             crate::editor::ui::load_from_scene_modal::show_in_window(ui, app)
+        }
+        NativeModal::Form(FormDialog::ScatterModel) => {
+            crate::editor::ui::worldgen_modal::show_scatter_editor(ui, app)
         }
         NativeModal::Form(FormDialog::FontDetails) => {
             crate::editor::ui::font_details_modal::show_in_window(ui, app)
@@ -150,6 +158,7 @@ fn cancel_form(app: &mut EditorApp, form: FormDialog) {
             script_editors::request_close(app, ScriptKind::Entity);
         }
         FormDialog::HudPicker => app.hud_editor.nested = None,
+        FormDialog::ScatterModel => app.worldgen.scatter_editor = None,
     }
 }
 
@@ -162,6 +171,7 @@ pub(crate) fn width(kind: NativeModal) -> f64 {
         NativeModal::Form(FormDialog::ControlScript) => 748.0,
         NativeModal::Form(FormDialog::EntityEditor) => 464.0,
         NativeModal::Form(FormDialog::HudPicker) => 352.0,
+        NativeModal::Form(FormDialog::ScatterModel) => 420.0,
         _ => 412.0,
     }
 }
@@ -171,6 +181,7 @@ pub(crate) fn min_height(kind: NativeModal) -> f64 {
     match kind {
         NativeModal::Form(FormDialog::ParticleEmitter) => 340.0,
         NativeModal::Form(FormDialog::HudPicker) => 300.0,
+        NativeModal::Form(FormDialog::ScatterModel) => 460.0,
         _ => 0.0,
     }
 }

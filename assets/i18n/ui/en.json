@@ -10144,6 +10144,446 @@
       "template": {
         "text": "Browse…"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add an environment model to this biome"
+      },
+      "source": "Add an environment model to this biome",
+      "template": {
+        "text": "Add an environment model to this biome"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assign or restore a texture to enable this biome"
+      },
+      "source": "Assign or restore a texture to enable this biome",
+      "template": {
+        "text": "Assign or restore a texture to enable this biome"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Boulder"
+      },
+      "source": "Boulder",
+      "template": {
+        "text": "Boulder"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to preview texture"
+      },
+      "source": "Click to preview texture",
+      "template": {
+        "text": "Click to preview texture"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to upload texture"
+      },
+      "source": "Click to upload texture",
+      "template": {
+        "text": "Click to upload texture"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dandelions"
+      },
+      "source": "Dandelions",
+      "template": {
+        "text": "Dandelions"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dead Quiver Trunk"
+      },
+      "source": "Dead Quiver Trunk",
+      "template": {
+        "text": "Dead Quiver Trunk"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distribute across the world"
+      },
+      "source": "Distribute across the world",
+      "template": {
+        "text": "Distribute across the world"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distributing blueprints."
+      },
+      "source": "Distributing blueprints.",
+      "template": {
+        "text": "Distributing blueprints."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Done"
+      },
+      "source": "Done",
+      "template": {
+        "text": "Done"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dry Branches"
+      },
+      "source": "Dry Branches",
+      "template": {
+        "text": "Dry Branches"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dry Grass"
+      },
+      "source": "Dry Grass",
+      "template": {
+        "text": "Dry Grass"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit model"
+      },
+      "source": "Edit model",
+      "template": {
+        "text": "Edit model"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable a biome to distribute environment models"
+      },
+      "source": "Enable a biome to distribute environment models",
+      "template": {
+        "text": "Enable a biome to distribute environment models"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fallen Log"
+      },
+      "source": "Fallen Log",
+      "template": {
+        "text": "Fallen Log"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fallen Trunk"
+      },
+      "source": "Fallen Trunk",
+      "template": {
+        "text": "Fallen Trunk"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fern"
+      },
+      "source": "Fern",
+      "template": {
+        "text": "Fern"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fir Tree"
+      },
+      "source": "Fir Tree",
+      "template": {
+        "text": "Fir Tree"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generating world."
+      },
+      "source": "Generating world.",
+      "template": {
+        "text": "Generating world."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass Vegetation Mix"
+      },
+      "source": "Grass Vegetation Mix",
+      "template": {
+        "text": "Grass Vegetation Mix"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Importing world models before placing them."
+      },
+      "source": "Importing world models before placing them.",
+      "template": {
+        "text": "Importing world models before placing them."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Jacaranda Tree"
+      },
+      "source": "Jacaranda Tree",
+      "template": {
+        "text": "Jacaranda Tree"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Leafy Shrub"
+      },
+      "source": "Leafy Shrub",
+      "template": {
+        "text": "Leafy Shrub"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading texture..."
+      },
+      "source": "Loading texture...",
+      "template": {
+        "text": "Loading texture..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Low Shrub"
+      },
+      "source": "Low Shrub",
+      "template": {
+        "text": "Low Shrub"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Meadow Grass"
+      },
+      "source": "Meadow Grass",
+      "template": {
+        "text": "Meadow Grass"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model"
+      },
+      "source": "Model",
+      "template": {
+        "text": "Model"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model import failed:"
+      },
+      "source": "Model import failed:",
+      "template": {
+        "text": "Model import failed:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mossy Rock"
+      },
+      "source": "Mossy Rock",
+      "template": {
+        "text": "Mossy Rock"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No environment models available for this biome"
+      },
+      "source": "No environment models available for this biome",
+      "template": {
+        "text": "No environment models available for this biome"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No texture assigned."
+      },
+      "source": "No texture assigned.",
+      "template": {
+        "text": "No texture assigned."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Old Tree Stump"
+      },
+      "source": "Old Tree Stump",
+      "template": {
+        "text": "Old Tree Stump"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Roots"
+      },
+      "source": "Pine Roots",
+      "template": {
+        "text": "Pine Roots"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Sapling"
+      },
+      "source": "Pine Sapling",
+      "template": {
+        "text": "Pine Sapling"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Tree"
+      },
+      "source": "Pine Tree",
+      "template": {
+        "text": "Pine Tree"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove texture"
+      },
+      "source": "Remove texture",
+      "template": {
+        "text": "Remove texture"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove this model from the biome?"
+      },
+      "source": "Remove this model from the biome?",
+      "template": {
+        "text": "Remove this model from the biome?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Restore default texture"
+      },
+      "source": "Restore default texture",
+      "template": {
+        "text": "Restore default texture"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scanning columns."
+      },
+      "source": "Scanning columns.",
+      "template": {
+        "text": "Scanning columns."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Small Tree"
+      },
+      "source": "Small Tree",
+      "template": {
+        "text": "Small Tree"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sorrel"
+      },
+      "source": "Sorrel",
+      "template": {
+        "text": "Sorrel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Succulent"
+      },
+      "source": "Succulent",
+      "template": {
+        "text": "Succulent"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tree Stump"
+      },
+      "source": "Tree Stump",
+      "template": {
+        "text": "Tree Stump"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Worldgen plugin not installed"
+      },
+      "source": "Worldgen plugin not installed",
+      "template": {
+        "text": "Worldgen plugin not installed"
+      }
     }
   ]
 }

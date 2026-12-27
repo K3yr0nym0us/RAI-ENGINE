@@ -10,8 +10,39 @@ use super::common::{
     FIELDSET_PAIR_MIN_HEIGHT, SIDE_PANEL_MIN_HEIGHT, fieldset, slider, t, uint_field_with_icon,
 };
 use super::textures::{
-    BIOME_PREVIEW_SIZE, BiomeTextureAction, biome_texture_preview, set_biome_texture_override,
+    BIOME_PREVIEW_SIZE, BiomeTextureAction, biome_texture_name, biome_texture_preview,
+    set_biome_texture_override,
 };
+
+/// Width the panel was designed for.
+const TERRAIN_MIN_WIDTH: f32 = 760.0;
+/// Margin and stroke of its fieldset frame, both sides.
+const FIELDSET_INSET: f32 = 18.0;
+const BIOME_NAME_SIZE: f32 = 14.0;
+const SWITCH_WIDTH: f32 = 32.0;
+/// Share slider plus its percentage.
+const MIN_SHARE_ROW_WIDTH: f32 = 96.0;
+
+/// Narrowest width at which the panel holds its content with the current
+/// translations: the five biome columns (preview, switch and name) in a row.
+pub(super) fn terrain_min_width(ui: &egui::Ui, locale: crate::editor::cli::Locale) -> f32 {
+    let gap = ui.spacing().item_spacing.x;
+    let name = (0..5)
+        .map(|index| {
+            ui.painter()
+                .layout_no_wrap(
+                    biome_texture_name(index, locale),
+                    egui::FontId::proportional(BIOME_NAME_SIZE),
+                    theme::TEXT,
+                )
+                .size()
+                .x
+        })
+        .fold(0.0, f32::max);
+    let controls = (SWITCH_WIDTH + gap + name).max(MIN_SHARE_ROW_WIDTH);
+    let column = BIOME_PREVIEW_SIZE + gap + controls;
+    (column * 5.0 + gap * 4.0 + FIELDSET_INSET).max(TERRAIN_MIN_WIDTH)
+}
 
 pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
@@ -94,7 +125,6 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                             );
                         },
                     );
-                    ui.add_space(gap);
                     ui.allocate_ui_with_layout(
                         egui::vec2(half, 0.0),
                         egui::Layout::top_down(egui::Align::Min),
@@ -295,7 +325,7 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                                     }
                                                     ui.label(
                                                         RichText::new(&names[index])
-                                                            .size(14.0)
+                                                            .size(BIOME_NAME_SIZE)
                                                             .color(theme::TEXT),
                                                     );
                                                 });

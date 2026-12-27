@@ -9894,6 +9894,446 @@
       "template": {
         "text": "浏览…"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add an environment model to this biome"
+      },
+      "source": "Add an environment model to this biome",
+      "template": {
+        "text": "向此生物群系添加环境模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assign or restore a texture to enable this biome"
+      },
+      "source": "Assign or restore a texture to enable this biome",
+      "template": {
+        "text": "指定或恢复纹理以启用此生物群系"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Boulder"
+      },
+      "source": "Boulder",
+      "template": {
+        "text": "巨石"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to preview texture"
+      },
+      "source": "Click to preview texture",
+      "template": {
+        "text": "点击预览纹理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to upload texture"
+      },
+      "source": "Click to upload texture",
+      "template": {
+        "text": "点击上传纹理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dandelions"
+      },
+      "source": "Dandelions",
+      "template": {
+        "text": "蒲公英"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dead Quiver Trunk"
+      },
+      "source": "Dead Quiver Trunk",
+      "template": {
+        "text": "枯死箭袋树干"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distribute across the world"
+      },
+      "source": "Distribute across the world",
+      "template": {
+        "text": "分布到世界中"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distributing blueprints."
+      },
+      "source": "Distributing blueprints.",
+      "template": {
+        "text": "正在分布蓝图。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Done"
+      },
+      "source": "Done",
+      "template": {
+        "text": "完成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dry Branches"
+      },
+      "source": "Dry Branches",
+      "template": {
+        "text": "干树枝"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dry Grass"
+      },
+      "source": "Dry Grass",
+      "template": {
+        "text": "干草"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit model"
+      },
+      "source": "Edit model",
+      "template": {
+        "text": "编辑模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable a biome to distribute environment models"
+      },
+      "source": "Enable a biome to distribute environment models",
+      "template": {
+        "text": "启用生物群系以分布环境模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fallen Log"
+      },
+      "source": "Fallen Log",
+      "template": {
+        "text": "倒木段"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fallen Trunk"
+      },
+      "source": "Fallen Trunk",
+      "template": {
+        "text": "倒下的树干"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fern"
+      },
+      "source": "Fern",
+      "template": {
+        "text": "蕨类"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fir Tree"
+      },
+      "source": "Fir Tree",
+      "template": {
+        "text": "冷杉"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generating world."
+      },
+      "source": "Generating world.",
+      "template": {
+        "text": "正在生成世界。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass Vegetation Mix"
+      },
+      "source": "Grass Vegetation Mix",
+      "template": {
+        "text": "草丛植被组合"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Importing world models before placing them."
+      },
+      "source": "Importing world models before placing them.",
+      "template": {
+        "text": "放置前正在导入世界模型。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Jacaranda Tree"
+      },
+      "source": "Jacaranda Tree",
+      "template": {
+        "text": "蓝花楹"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Leafy Shrub"
+      },
+      "source": "Leafy Shrub",
+      "template": {
+        "text": "茂叶灌木"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading texture..."
+      },
+      "source": "Loading texture...",
+      "template": {
+        "text": "正在加载纹理..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Low Shrub"
+      },
+      "source": "Low Shrub",
+      "template": {
+        "text": "矮灌木"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Meadow Grass"
+      },
+      "source": "Meadow Grass",
+      "template": {
+        "text": "草甸草"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model"
+      },
+      "source": "Model",
+      "template": {
+        "text": "模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model import failed:"
+      },
+      "source": "Model import failed:",
+      "template": {
+        "text": "模型导入失败："
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mossy Rock"
+      },
+      "source": "Mossy Rock",
+      "template": {
+        "text": "苔藓岩石"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No environment models available for this biome"
+      },
+      "source": "No environment models available for this biome",
+      "template": {
+        "text": "此生物群系没有可用的环境模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No texture assigned."
+      },
+      "source": "No texture assigned.",
+      "template": {
+        "text": "未指定纹理。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Old Tree Stump"
+      },
+      "source": "Old Tree Stump",
+      "template": {
+        "text": "老树桩"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Roots"
+      },
+      "source": "Pine Roots",
+      "template": {
+        "text": "松树根"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Sapling"
+      },
+      "source": "Pine Sapling",
+      "template": {
+        "text": "松树苗"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pine Tree"
+      },
+      "source": "Pine Tree",
+      "template": {
+        "text": "松树"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove texture"
+      },
+      "source": "Remove texture",
+      "template": {
+        "text": "移除纹理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove this model from the biome?"
+      },
+      "source": "Remove this model from the biome?",
+      "template": {
+        "text": "从该生物群系中移除此模型？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Restore default texture"
+      },
+      "source": "Restore default texture",
+      "template": {
+        "text": "恢复默认纹理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scanning columns."
+      },
+      "source": "Scanning columns.",
+      "template": {
+        "text": "正在扫描列。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Small Tree"
+      },
+      "source": "Small Tree",
+      "template": {
+        "text": "小树"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sorrel"
+      },
+      "source": "Sorrel",
+      "template": {
+        "text": "酸模"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Succulent"
+      },
+      "source": "Succulent",
+      "template": {
+        "text": "多肉植物"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tree Stump"
+      },
+      "source": "Tree Stump",
+      "template": {
+        "text": "树桩"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Worldgen plugin not installed"
+      },
+      "source": "Worldgen plugin not installed",
+      "template": {
+        "text": "未安装世界生成插件"
+      }
     }
   ]
 }

@@ -43,6 +43,8 @@ pub(super) fn native_window_resizable(kind: NativeModal) -> bool {
             | NativeModal::TextureUpscaleProgress
             | NativeModal::PluginUi
             | NativeModal::AssistantSettings
+            // Sized from its content; fixed windows ignore the request.
+            | NativeModal::WorldGen
             // Windows ignores `request_inner_size` on fixed windows.
             | NativeModal::Confirm(_)
             | NativeModal::Form(_)

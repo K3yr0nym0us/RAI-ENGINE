@@ -80,6 +80,8 @@ pub(super) fn pending(app: &EditorApp) -> Option<ConfirmSource> {
         Some(ConfirmSource::TooltipDelete)
     } else if app.worldgen.open && app.worldgen.biome_texture_remove_confirm.is_some() {
         Some(ConfirmSource::BiomeTexture)
+    } else if app.worldgen.open && app.worldgen.scatter_remove_confirm.is_some() {
+        Some(ConfirmSource::ScatterModel)
     } else if hud_open && matches!(app.hud_editor.nested, Some(HudNested::ConfirmDelete(..))) {
         Some(ConfirmSource::HudElement)
     } else if sidebar.quick_build_open && sidebar.quick_build_delete.is_some() {
@@ -254,6 +256,28 @@ pub(super) fn content(app: &EditorApp, source: ConfirmSource) -> Option<Content>
                             index, locale,
                         ),
                     ),
+                ],
+                vec![
+                    accept(icons::TRASH, "Remove", ModalButtonStyle::Danger),
+                    cancel(),
+                ],
+            )
+        }
+        ConfirmSource::ScatterModel => {
+            let (biome, index) = app.worldgen.scatter_remove_confirm?;
+            let entry = app
+                .worldgen
+                .panel
+                .biome_scatter_entries
+                .get(biome)?
+                .get(index)?;
+            let name = crate::editor::worldgen::worldgen_env_model(&entry.model_id)
+                .map_or_else(|| entry.model_id.clone(), |model| t(model.name));
+            content(
+                t("Remove model"),
+                vec![
+                    Line::Body(t("Remove this model from the biome?")),
+                    Line::Subject(name),
                 ],
                 vec![
                     accept(icons::TRASH, "Remove", ModalButtonStyle::Danger),
@@ -500,6 +524,13 @@ pub(super) fn apply(app: &mut EditorApp, source: ConfirmSource, choice: Choice) 
                 && accepted
             {
                 crate::editor::ui::worldgen_modal::remove_biome_texture(app, index);
+            }
+        }
+        ConfirmSource::ScatterModel => {
+            if let Some((biome, index)) = app.worldgen.scatter_remove_confirm.take()
+                && accepted
+            {
+                crate::editor::ui::worldgen_modal::remove_scatter_model(app, biome, index);
             }
         }
         ConfirmSource::HudElement => {

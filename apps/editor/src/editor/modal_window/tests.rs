@@ -1,5 +1,6 @@
 use super::kinds::*;
 use super::layout::*;
+use super::work_area::{content_window_size, keep_inside};
 use winit::window::WindowButtons;
 
 #[test]
@@ -223,4 +224,21 @@ fn corner_windows_open_at_the_editor_corner_and_stay_on_the_monitor() {
     // Editor hanging off either side.
     assert_eq!(at((-500, 10)), (-8, 10));
     assert_eq!(at((1800, 10)), (1528, 10));
+}
+
+#[test]
+fn a_content_sized_window_is_capped_to_the_screen_and_kept_inside_it() {
+    assert_eq!(
+        content_window_size((1111.2, 700.4), (1920.0, 1040.0)),
+        (1112.0, 701.0)
+    );
+    // 150 % scaling on a 1366 px laptop: capped, the content scrolls.
+    assert_eq!(
+        content_window_size((1112.0, 700.0), (910.0, 480.0)),
+        (910.0, 480.0)
+    );
+    assert_eq!(
+        keep_inside((900, -40), (1112, 700), (0, 0), (1920, 1040)),
+        (808, 0)
+    );
 }

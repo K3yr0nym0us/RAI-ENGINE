@@ -19,6 +19,7 @@ use super::super::ui::dialogs::{self, Choice};
 
 use super::kinds::*;
 use super::layout::*;
+use super::work_area::{content_window_size, keep_inside, work_area};
 
 pub(crate) struct ModalWindow {
     egui_renderer: Option<OverlayRenderer>,
@@ -31,6 +32,8 @@ pub(crate) struct ModalWindow {
     parent_pos: Option<PhysicalPosition<i32>>,
     parent_outer: PhysicalSize<u32>,
     fitted: bool,
+    /// Size last derived from the content by [`Self::fit_work_area`].
+    content_size: Option<(f64, f64)>,
     /// Las confirmaciones se ajustan al contenido; el resto usa tamaño fijo.
     fit_to_content: bool,
     /// Las ventanas dinámicas se reajustan cada frame a medida que crece su contenido.
@@ -291,11 +294,11 @@ impl ModalWindow {
             parent_pos,
             parent_outer,
             fitted: false,
+            content_size: None,
             fit_to_content: matches!(
                 kind,
-                // Plugins y WorldGen se ajustan al alto de su contenido.
+                // Plugins se ajusta al alto de su contenido.
                 NativeModal::Plugins
-                    | NativeModal::WorldGen
                     | NativeModal::RemoveAsset
                     | NativeModal::ExitConfirm
                     | NativeModal::DeleteScene
@@ -444,6 +447,7 @@ impl ModalWindow {
             None
         };
         let mut content_height: Option<f32> = None;
+        let mut world_gen_size: Option<egui::Vec2> = None;
         let mut choice = None;
         let mut full_output = self.egui_ctx.run_ui(raw_input, |ui| {
             // Read before the body draws: an open combo takes Esc for itself.
@@ -497,7 +501,10 @@ impl ModalWindow {
                 NativeModal::ControlBindings => {
                     crate::editor::ui::control_bindings_modal::show_in_window(ui, app)
                 }
-                NativeModal::WorldGen => crate::editor::ui::worldgen_modal::show_in_window(ui, app),
+                NativeModal::WorldGen => {
+                    let size = crate::editor::ui::worldgen_modal::show_in_window(ui, app);
+                    world_gen_size = Some(size.window);
+                }
                 NativeModal::WorldGenBiomeTexturePreview => {
                     crate::editor::ui::worldgen_modal::show_texture_preview_in_window(ui, app)
                 }
@@ -601,7 +608,10 @@ impl ModalWindow {
         let texture_frees = std::mem::take(&mut full_output.textures_delta.free);
         self.egui_state
             .handle_platform_output(self.window.as_ref(), full_output.platform_output);
-        self.fit_to_content(app, content_height);
+        match world_gen_size {
+            Some(size) => self.fit_work_area(size),
+            None => self.fit_to_content(app, content_height),
+        }
 
         let mut primitives = self
             .egui_ctx
@@ -690,6 +700,71 @@ impl ModalWindow {
         Ok(())
     }
 
+    /// Sizes the window (and its minimum) from the content, capped to the
+    /// monitor work area. Acts only when that size changes, so a manual resize
+    /// to something larger is kept.
+    fn fit_work_area(&mut self, content: egui::Vec2) {
+        if self.window.is_maximized() {
+            return;
+        }
+        let scale = self.window.scale_factor();
+        let inner = self.window.inner_size();
+        let outer = self.window.outer_size();
+        let decoration = (
+            outer.width.saturating_sub(inner.width),
+            outer.height.saturating_sub(inner.height),
+        );
+        let Some((origin, area)) = work_area(&self.window) else {
+            return;
+        };
+        let max_inner = (
+            f64::from(area.width.saturating_sub(decoration.0)) / scale,
+            f64::from(area.height.saturating_sub(decoration.1)) / scale,
+        );
+        let size = content_window_size((f64::from(content.x), f64::from(content.y)), max_inner);
+        if self.content_size == Some(size) {
+            return;
+        }
+        let first_fit = self.content_size.replace(size).is_none();
+        self.window
+            .set_min_inner_size(Some(LogicalSize::new(size.0, size.1)));
+        let (width, height) = if first_fit {
+            size
+        } else {
+            (
+                size.0.max(f64::from(inner.width) / scale),
+                size.1.max(f64::from(inner.height) / scale),
+            )
+        };
+        let logical = LogicalSize::new(width, height);
+        let applied = self
+            .window
+            .request_inner_size(logical)
+            .unwrap_or_else(|| logical.to_physical(scale));
+        let child = (
+            (applied.width + decoration.0) as i32,
+            (applied.height + decoration.1) as i32,
+        );
+        // Opened centred over the editor; later growth only pushes it back in.
+        let wanted = match (first_fit, self.parent_pos) {
+            (true, Some(parent)) => (
+                parent.x + (self.parent_outer.width as i32 - child.0) / 2,
+                parent.y + (self.parent_outer.height as i32 - child.1) / 2,
+            ),
+            _ => match self.window.outer_position() {
+                Ok(position) => (position.x, position.y),
+                Err(_) => return,
+            },
+        };
+        let (x, y) = keep_inside(
+            wanted,
+            child,
+            (origin.x, origin.y),
+            (area.width as i32, area.height as i32),
+        );
+        self.window.set_outer_position(PhysicalPosition::new(x, y));
+    }
+
     /// Ajusta la ventana al contenido y la centra sobre el editor solo en el
     /// primer ajuste. Las ventanas dinámicas (sockets) se reajustan cada frame
     /// sin recentrarse; las demás solo una vez. EntityProperties se reajusta
@@ -741,15 +816,7 @@ impl ModalWindow {
             } else {
                 INNER_WIDTH
             };
-            // WorldGen conserva el ancho `lg` para el que está diseñado
-            // (3×3 campos / 5 biomas); solo se ajusta la altura al contenido.
-            // Medir también el ancho puede encoger la ventana y apretar esas
-            // rejillas. (Plugins ya quedó arriba: su ancho es derivado.)
-            let width = if self.kind == NativeModal::WorldGen {
-                self.base_width
-            } else {
-                f64::from(used.width()).max(min_width)
-            };
+            let width = f64::from(used.width()).max(min_width);
             (width, f64::from(used.height()).ceil().max(MIN_INNER_HEIGHT))
         };
         let editor_height = f64::from(self.parent_outer.height) / scale;

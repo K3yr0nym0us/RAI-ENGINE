@@ -95,6 +95,7 @@ pub(crate) enum ConfirmSource {
     HudElement,
     Blueprint,
     CloseScript,
+    ScatterModel,
 }
 
 /// Forms of the dialog slot.
@@ -106,6 +107,7 @@ pub(crate) enum FormDialog {
     ControlScript,
     EntityEditor,
     HudPicker,
+    ScatterModel,
 }
 
 impl NativeModal {

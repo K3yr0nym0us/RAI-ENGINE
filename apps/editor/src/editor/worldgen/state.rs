@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 
 use crate::editor::app::EditorApp;
 use crate::editor::assets::AssetEntry;
+use crate::editor::ui::components::NumberDraft;
 
 use super::biomes::{BIOME_IDS, resolve_worldgen_env_model_path};
 use super::catalog::worldgen_env_model;
@@ -111,6 +112,15 @@ fn scatter_commands(scatter: &PendingWorldgenScatter) -> [Value; 2] {
     ]
 }
 
+/// Model entry open in its own editor window.
+#[derive(Debug, Clone, Default)]
+pub struct ScatterEditor {
+    pub biome: usize,
+    pub index: usize,
+    /// Typed text of the nine numeric fields.
+    pub drafts: [NumberDraft; 9],
+}
+
 /// Estado completo de la ventana nativa.
 #[derive(Debug, Clone, Default)]
 pub struct WorldGenState {
@@ -133,6 +143,10 @@ pub struct WorldGenState {
     pub biome_textures_synced: bool,
     /// Acordeón de scatter abierto (índice de bioma).
     pub open_scatter_biome: Option<usize>,
+    /// Model entry being edited in its own window.
+    pub scatter_editor: Option<ScatterEditor>,
+    /// `(biome, entry)` waiting for the removal to be confirmed.
+    pub scatter_remove_confirm: Option<(usize, usize)>,
     /// Distribución pendiente de arrancar cuando la lista de modelos esté disponible.
     pub(super) needs_distribution: bool,
     /// Scatters esperando a que su modelo termine de importarse.
@@ -142,6 +156,13 @@ pub struct WorldGenState {
 }
 
 impl WorldGenState {
+    pub fn edit_scatter(&mut self, biome: usize, index: usize) {
+        self.scatter_editor = Some(ScatterEditor {
+            biome,
+            index,
+            drafts: Default::default(),
+        });
+    }
     pub fn inputs_locked(&self) -> bool {
         self.generation.is_some() || self.distributing
     }

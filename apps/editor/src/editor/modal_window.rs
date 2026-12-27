@@ -9,6 +9,7 @@
 mod kinds;
 mod layout;
 mod window;
+mod work_area;
 
 pub(crate) use kinds::{ConfirmSource, FormDialog, NativeModal};
 pub(crate) use layout::tooltip_slot_kind;

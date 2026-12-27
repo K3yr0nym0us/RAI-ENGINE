@@ -39,6 +39,7 @@
 //! | Marco de modal nativa | [`modal_panel`] | `Frame` con colores inventados |
 //! | Pestaña de modal | [`modal_tab`] | `egui::Button` subrayado a mano |
 //! | Acordeón de sidebar | [`accordion_item`] + [`accordion_header`] | `CollapsingHeader` |
+//! | Fila de lista (nombre + acciones de icono) | [`list_row`] | `Frame` con borde a mano |
 //! | Fila de tarjetas de distinta altura | [`top_row`] | `ui.horizontal` (escalera) |
 //! | Tarjeta de herramienta | [`tool_card_click`] | `egui::Button` grande |
 //! | Aviso sobre el viewport | [`viewport_notification`] | una ventana flotante de egui |
