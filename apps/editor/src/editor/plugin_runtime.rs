@@ -5,6 +5,7 @@
 //! through `UserEvent::PluginProgress` / `UserEvent::PluginFinished`.
 
 mod child_guard;
+mod child_output;
 mod install;
 mod paths;
 mod process;

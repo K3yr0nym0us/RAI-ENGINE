@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use super::super::process::apply_no_window;
 use super::ASSISTANT_ID;
 use super::child_guard::{ProcessTreeGuard, spawn_tied};
+use super::child_output;
 use super::install::activate_assistant;
 use super::paths::{assistant_bin_dir, opencode_exe, workspace_dir, xdg_dir};
 use super::process::{
@@ -145,7 +146,8 @@ fn start_server_inner() -> Result<(), String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let (child, guard) = spawn_tied(&mut command).map_err(|error| error.to_string())?;
+    let (mut child, guard) = spawn_tied(&mut command).map_err(|error| error.to_string())?;
+    child_output::drain(&mut child);
     let child_pid = child.id();
     register_server(child_pid, &exe, port);
     runtime.child = Some(child);
