@@ -371,6 +371,21 @@ fn equal_scenes_give_equal_water() {
 }
 
 #[test]
+fn water_solved_before_the_colliders_arrive_is_computed_again() {
+    let mut scene = Scene::new();
+    // On bare ground both pools touch and become one body.
+    scene.pour(1, [0.75, 0.5, 2.0], 2.0);
+    scene.pour(2, [3.25, 0.5, 2.0], 2.0);
+    assert_eq!(scene.water.body_count(), 1);
+    // The late geometry: a basin split in two by a wall.
+    scene.basin(0.0, 8);
+    scene.boxed([2.0, 1.0, 2.0], [0.25, 1.0, 2.5]);
+    scene.water.resettle();
+    scene.settle();
+    assert_eq!(scene.water.body_count(), 2);
+}
+
+#[test]
 fn sources_survive_save_and_load() {
     let mut water = WaterSystem::default();
     water.add_liquid_source(

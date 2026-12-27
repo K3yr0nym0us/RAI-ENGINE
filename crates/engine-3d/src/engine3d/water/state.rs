@@ -54,6 +54,14 @@ impl crate::engine3d::engine::State {
         self.water_report_limits();
     }
 
+    /// Computes all the water again, once the geometry it rests on is complete.
+    pub fn water_resettle(&mut self) {
+        if !self.water.is_empty() {
+            self.water.resettle();
+            self.water_step_once();
+        }
+    }
+
     fn water_report_limits(&mut self) {
         for limit in self.water.take_limits() {
             log::warn!("[agua] {}", limit.message());

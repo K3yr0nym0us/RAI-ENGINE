@@ -11,7 +11,7 @@ use super::constants::{
     MAX_BODY_COLUMNS, MAX_TOTAL_COLUMNS, REACH_PER_CUBE, TICK_INTERVAL,
 };
 use super::floors::{Column, FloorSource, PhysicsFloors};
-use super::model::{WaterLimit, WaterSource};
+use super::model::{Body, WaterLimit, WaterSource};
 use super::solver::{Amount, Pending, Pool, Request, flood};
 use super::system::WaterSystem;
 
@@ -63,6 +63,24 @@ impl WaterSystem {
         let stale = changed || self.dirty;
         self.dirty = false;
         stale
+    }
+
+    /// Forgets where the water rests and computes it again from the sources.
+    /// Bodies never split on their own, so water solved while the scene was
+    /// still incomplete must not be kept.
+    pub(super) fn resettle(&mut self) {
+        self.bodies = self
+            .sources
+            .iter()
+            .map(|source| Body {
+                sources: vec![source.id],
+                dirty: true,
+                ..Body::default()
+            })
+            .collect();
+        self.floors.clear();
+        self.refresh_surface();
+        self.dirty = true;
     }
 
     /// Compares the static geometry with the last one seen, forgets the floors

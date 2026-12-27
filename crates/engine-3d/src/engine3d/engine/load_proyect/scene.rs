@@ -1129,7 +1129,8 @@ pub fn apply_loaded_proyect_3d_with_scene(
         view.entities.len()
     );
     let elapsed_ms = load_started_at.elapsed().as_millis() as u64;
-    state.when_scene_ready(move |_| {
+    state.when_scene_ready(move |state| {
+        state.water_resettle();
         log::info!("[load-pack] {done_msg}");
         send_load_progress(&done_msg, None, Some(elapsed_ms));
     });
