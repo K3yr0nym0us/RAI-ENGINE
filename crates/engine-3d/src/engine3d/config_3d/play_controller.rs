@@ -134,6 +134,27 @@ impl State {
             velocity.y = 0.0;
         }
 
+        let swim = self
+            .water
+            .surface_at(feet.x, feet.z)
+            .and_then(|(level, floor)| {
+                let input = SwimInput {
+                    up: jump_held_now,
+                    down: pressed_inputs.contains("CTRL") || pressed_inputs.contains("C"),
+                    jump_speed: self.play_controller_jump_speed(),
+                };
+                let height = 2.0 * (half_height + radius);
+                (feet.y >= floor - 0.5).then(|| swim_motion(feet.y, height, level, &input))?
+            });
+        if let Some(swim) = swim {
+            // Water drags the vertical speed towards the swim speed.
+            let previous = self.play_controller_velocity.y;
+            velocity.y = match swim.vertical {
+                Some(target) => previous + (target - previous) * (dt * 6.0).min(1.0),
+                None => velocity.y,
+            };
+        }
+
         let (sy, cy) = self.camera.yaw.sin_cos();
         let forward = Vec3::new(-cy, 0.0, -sy).normalize_or_zero();
         let right = forward.cross(Vec3::Y).normalize_or_zero();
@@ -155,8 +176,9 @@ impl State {
         if wish.length_squared() > f32::EPSILON {
             wish = wish.normalize() * move_speed;
         }
-        velocity.x = wish.x;
-        velocity.z = wish.z;
+        let drag = swim.map_or(1.0, |s| s.speed);
+        velocity.x = wish.x * drag;
+        velocity.z = wish.z * drag;
 
         if let Some((delta, _)) = root_motion {
             velocity.x += delta.x / dt;
@@ -189,9 +211,76 @@ impl State {
     }
 }
 
+/// Water deeper than this share of the player floats them.
+const FLOAT_DEPTH: f32 = 0.75;
+
+pub(crate) struct SwimInput {
+    pub up: bool,
+    pub down: bool,
+    pub jump_speed: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Swim {
+    /// Horizontal speed multiplier.
+    pub speed: f32,
+    /// Vertical speed to approach; `None` = only wading, gravity rules.
+    pub vertical: Option<f32>,
+}
+
+/// Swimming and buoyancy of a capsule standing at `feet_y`. `None` = dry.
+pub(crate) fn swim_motion(feet_y: f32, height: f32, level: f32, input: &SwimInput) -> Option<Swim> {
+    let depth = level - feet_y;
+    if depth <= 0.0 {
+        return None;
+    }
+    let float = height * FLOAT_DEPTH;
+    if depth < float * 0.8 {
+        let speed = 1.0 - 0.4 * (depth / float);
+        return Some(Swim {
+            speed,
+            vertical: None,
+        });
+    }
+    let vertical = if input.down {
+        -2.0
+    } else if input.up {
+        // Near the surface the swim up becomes a hop out of the water.
+        if depth < float * 1.1 {
+            input.jump_speed
+        } else {
+            2.5
+        }
+    } else {
+        ((depth - float) * 2.0).clamp(-1.0, 1.5)
+    };
+    Some(Swim {
+        speed: 0.6,
+        vertical: Some(vertical),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn swimming_floats_dives_and_wades() {
+        let input = |up, down| SwimInput {
+            up,
+            down,
+            jump_speed: 5.0,
+        };
+        assert!(swim_motion(1.0, 1.8, 0.5, &input(false, false)).is_none());
+        let wading = swim_motion(0.0, 1.8, 0.4, &input(false, false)).unwrap();
+        assert!(wading.vertical.is_none() && wading.speed < 1.0);
+        let deep = |i| swim_motion(0.0, 1.8, 5.0, &i).unwrap().vertical.unwrap();
+        assert!(deep(input(false, false)) > 0.0, "buoyancy");
+        assert!(deep(input(false, true)) < 0.0, "dive");
+        assert_eq!(deep(input(true, false)), 2.5);
+        let surface = swim_motion(0.0, 1.8, 1.4, &input(true, false)).unwrap();
+        assert_eq!(surface.vertical, Some(5.0));
+    }
     use crate::engine3d::config_3d::physics_3d::PhysicsWorld;
     use crate::engine3d::config_3d::world_bounds::WorldBounds3D;
     use crate::engine3d::ecs::World;
