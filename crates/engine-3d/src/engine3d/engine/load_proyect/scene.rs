@@ -1015,7 +1015,9 @@ pub fn apply_loaded_proyect_3d_with_scene(
     // The User Interface lives in memory across scene switches; only a project
     // load reads it.
     if forced_scene.is_none() {
-        state.ui_scopes.reset(view.sceneId, &[]);
+        state
+            .ui_scopes
+            .reset(view.sceneId, &project.player_ui_element_scopes);
         state.import_player_ui_text_boxes_from_save(&project.player_ui_text_boxes);
         state.import_player_ui_buttons_from_save(&project.player_ui_buttons);
         state.import_player_ui_images_from_save(&project.player_ui_images);

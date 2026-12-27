@@ -951,3 +951,15 @@ fn template_entities_and_tooltips_are_saved_as_edited() {
     let emitters = &manifest["scenes"][0]["world"]["particles"]["emitters"];
     assert_eq!(emitters.as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn element_scopes_reach_the_manifest() {
+    let scopes = json!([{ "id": 4, "scene_id": 2 }, { "id": 5, "scene_id": null }]);
+    let manifest = build_manifest(&ManifestInput {
+        engine_scene: &json!({ "player_ui_element_scopes": scopes }),
+        state: &ProjectState::default(),
+        project_type: "3D",
+        game_style: "first-person",
+    });
+    assert_eq!(manifest["playerUiElementScopes"], scopes);
+}

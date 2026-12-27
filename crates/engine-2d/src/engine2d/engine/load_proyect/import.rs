@@ -377,7 +377,9 @@ pub(in crate::engine2d::engine) fn import_player_ui_from_project(
     project: &ProjectSaveData,
     scene_id: u32,
 ) {
-    state.ui_scopes.reset(scene_id, &[]);
+    state
+        .ui_scopes
+        .reset(scene_id, &project.player_ui_element_scopes);
     state.import_player_ui_text_boxes_from_save(&project.player_ui_text_boxes);
     state.import_player_ui_buttons_from_save(&project.player_ui_buttons);
     state.import_player_ui_images_from_save(&project.player_ui_images);

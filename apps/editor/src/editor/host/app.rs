@@ -251,38 +251,14 @@ impl EditorApplication {
             return;
         };
         // Las pantallas UI las gestiona el editor nativo, no el snapshot de React.
-        state.player_ui_screens = editor
-            .app
-            .ui_screens
-            .player
-            .iter()
-            .map(|screen| {
-                json!({
-                    "id": screen.id,
-                    "name": screen.name,
-                    "active": screen.active,
-                    "enabled": screen.enabled,
-                    "script_rhai": screen.script_rhai,
-                    "open_key": screen.open_key,
-                })
-            })
-            .collect();
-        state.menu_ui_screens = editor
-            .app
-            .ui_screens
-            .menu
-            .iter()
-            .map(|screen| {
-                json!({
-                    "id": screen.id,
-                    "name": screen.name,
-                    "active": screen.active,
-                    "enabled": screen.enabled,
-                    "script_rhai": screen.script_rhai,
-                    "open_key": screen.open_key,
-                })
-            })
-            .collect();
+        let screens = |list: &[crate::editor::ui_screens::UiScreenEntry]| {
+            crate::editor::ui_scope::infos(list)
+                .iter()
+                .map(|screen| json!(screen))
+                .collect()
+        };
+        state.player_ui_screens = screens(&editor.app.ui_screens.player);
+        state.menu_ui_screens = screens(&editor.app.ui_screens.menu);
         // Los scripts Rhai también viven en el editor desde su ventana nativa.
         for scene in state.scenes.iter_mut() {
             if let Some(id) = scene.get("id").and_then(Value::as_u64)

@@ -282,7 +282,11 @@ manifest_layers:
     3D: [sounds, fonts, backgrounds, models, hudImages]
   global_editor:
     description: "Metadatos y plantillas no ligados a una escena concreta."
-    fields: [blueprints, i18n, playerUiScreens, menuUiScreens]
+    fields: [blueprints, i18n, playerUiScreens, menuUiScreens, playerUi*, playerUiElementScopes]
+    interface_scope: |
+      Each screen entry carries an optional scene_id (absent = every scene).
+      playerUiElementScopes holds [{ id, scene_id? }] overrides of elements
+      (see docs/yaml/editor/Player_UI_Model.yaml, scene_scope).
   scene_content:
     description: "Contenido del nivel; vive en scenes[] cuando hay multi-escena."
     fields: |

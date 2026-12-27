@@ -255,7 +255,10 @@ fn parse_screens(value: Option<&Value>) -> Vec<UiScreenEntry> {
                             .and_then(Value::as_str)
                             .unwrap_or_default()
                             .to_string(),
-                        scene_id: None,
+                        scene_id: screen
+                            .get("scene_id")
+                            .and_then(Value::as_u64)
+                            .and_then(|id| u32::try_from(id).ok()),
                         open_key: screen
                             .get("open_key")
                             .or_else(|| screen.get("openKey"))
@@ -316,6 +319,16 @@ mod tests {
                 DEMO_SETTINGS_MENU_SCRIPT,
             )
             .expect("demo settings script must compile");
+    }
+
+    #[test]
+    fn screen_scope_is_read_back_from_the_project() {
+        let mut lists = UiScreenLists::default();
+        lists.apply_sync(&json!({
+            "player": [{ "id": "ui_1", "scene_id": 2 }, { "id": "ui_2" }]
+        }));
+        assert_eq!(lists.player[0].scene_id, Some(2));
+        assert_eq!(lists.player[1].scene_id, None);
     }
 
     #[test]

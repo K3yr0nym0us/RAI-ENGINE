@@ -208,6 +208,12 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
         "player_ui_life_bars",
         "playerUiLifeBars",
     );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_element_scopes",
+        "playerUiElementScopes",
+    );
 
     if let Some(life) = engine_scene
         .get("player_life")
