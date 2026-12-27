@@ -1069,11 +1069,7 @@ impl State {
         let label = self
             .resolve_entity_display_name(name, rai_engine_core::editor_defaults::entity_label::BOX);
         let box_shape = if let Some(mut shape) = box_shape {
-            if let Some(path) = shape.texture_path.clone()
-                && let Some(imported) = self.import_box_shape_texture_if_external(&path)
-            {
-                shape.texture_path = Some(imported);
-            }
+            self.resolve_box_shape_texture(&mut shape);
             Some(shape)
         } else {
             None
@@ -1233,6 +1229,59 @@ impl State {
         None
     }
 
+    /// Turns a picked texture (library reference or external image) into a
+    /// project-relative copy. A library reference with the default `[1, 1]`
+    /// repeat also gets the tiling of the material's real-world size.
+    pub(crate) fn resolve_box_shape_texture(
+        &self,
+        shape: &mut crate::engine3d::ipc::BoxShapeSnapshot,
+    ) {
+        let Some(path) = shape.texture_path.clone() else {
+            return;
+        };
+        if let Some(id) = path
+            .trim()
+            .strip_prefix(rai_engine_core::texture_library::REFERENCE_PREFIX)
+        {
+            if let Some(material) = rai_engine_core::texture_library::material_for_reference(&path)
+                && shape.texture_repeat == [1.0, 1.0]
+            {
+                shape.texture_repeat = rai_engine_core::texture_library::default_repeat(
+                    &shape.shape,
+                    [shape.width, shape.height, shape.depth],
+                    material.tile_meters,
+                );
+            }
+            shape.texture_path = Self::import_library_texture(&path);
+            if shape.texture_path.is_none() {
+                log::warn!("Textura de librería no disponible: {id}");
+            }
+        } else if let Some(imported) = self.import_box_shape_texture_if_external(&path) {
+            shape.texture_path = Some(imported);
+        }
+    }
+
+    /// Project-relative copy of a library material, imported only once.
+    fn import_library_texture(reference: &str) -> Option<String> {
+        let material = rai_engine_core::texture_library::material_for_reference(reference)?;
+        let extract = Self::shape_texture_project_dir()?;
+        crate::engine3d::assets::shape_texture::import_library_texture(material, &extract)
+            .map_err(|err| log::warn!("Textura {}: {err}", material.id))
+            .ok()
+    }
+
+    fn shape_texture_project_dir() -> Option<std::path::PathBuf> {
+        rai_engine_core::startup_config::extract_dir()
+            .or_else(|| {
+                rai_engine_core::startup_config::save_path().and_then(|p| {
+                    std::path::Path::new(&p)
+                        .parent()
+                        .map(|d| d.to_string_lossy().into_owned())
+                })
+            })
+            .map(std::path::PathBuf::from)
+    }
+
     /// Imports an external absolute image into the project as a tiered shape texture.
     /// Returns the imported project-relative path when import happened.
     pub fn import_box_shape_texture_if_external(&self, path: &str) -> Option<String> {
@@ -1248,14 +1297,7 @@ impl State {
         if ext == "raiasset" {
             return None;
         }
-        let extract_dir = rai_engine_core::startup_config::extract_dir().or_else(|| {
-            rai_engine_core::startup_config::save_path().and_then(|p| {
-                std::path::Path::new(&p)
-                    .parent()
-                    .map(|d| d.to_string_lossy().into_owned())
-            })
-        })?;
-        let extract = std::path::PathBuf::from(extract_dir);
+        let extract = Self::shape_texture_project_dir()?;
         if raw.starts_with(&extract) {
             return None;
         }
@@ -1382,11 +1424,7 @@ impl State {
         shape.texture_repeat[1] = shape.texture_repeat[1].abs().max(0.01);
         shape.steps = shape.steps.clamp(1, 64);
 
-        if let Some(path) = shape.texture_path.clone()
-            && let Some(imported) = self.import_box_shape_texture_if_external(&path)
-        {
-            shape.texture_path = Some(imported);
-        }
+        self.resolve_box_shape_texture(&mut shape);
         let (mesh_idx, tex_idx) = self.ensure_box_shape_gpu_assets(&shape);
         if let Some(mesh) = self
             .world

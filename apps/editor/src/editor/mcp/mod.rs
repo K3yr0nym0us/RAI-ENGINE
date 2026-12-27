@@ -12,6 +12,7 @@ pub(crate) mod server;
 pub(crate) mod state;
 #[cfg(test)]
 mod tests;
+mod textures;
 pub(crate) mod validate;
 
 use serde_json::Value;

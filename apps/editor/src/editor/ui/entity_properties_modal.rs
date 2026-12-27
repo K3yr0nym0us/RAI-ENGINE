@@ -11,6 +11,7 @@ mod nested;
 mod projectile;
 mod scripting_tooltips;
 mod tab_views;
+mod texture_picker;
 mod window;
 
 #[cfg(test)]

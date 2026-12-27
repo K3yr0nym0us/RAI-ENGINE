@@ -44,7 +44,7 @@ Workflow:
 4. Use rai_engine_screenshot for visual verification when the model can read images; otherwise rely on rai_engine_list_entities and rai_engine_logs.
 
 Building a 3D game (short workflow):
-1. Clarify the goal and required assets. Models, sounds, textures, images, audio, fonts, and other external content must come from the user; ask for files/paths and never invent or download them.
+1. Clarify the goal and required assets. Figures can use the built-in textures: `list_textures` (filter by `category` or `name`), then send the returned `texture_path` (`library:<id>`) to `spawn_editor_box`, or to `set_box_shape` inside the complete shape payload; omit `texture_repeat` to tile at real size. All other models, sounds, textures, images, audio, fonts, and external content must come from the user; ask for files/paths and never invent or download them.
 2. Inspect with rai_engine_state, rai_engine_list_entities, and rai_engine_list_asset_files (when assets are involved).
 3. Plan small steps. For each step: act (rai_engine_engine_command / rai_engine_editor_action / rai_engine_eval_rhai), then verify (rai_engine_list_entities, rai_engine_logs, rai_engine_screenshot when readable).
 4. Fix issues from logs/state/entities before moving on. If an order is ambiguous or the engine cannot do something, ask or report it honestly.

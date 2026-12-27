@@ -1,0 +1,366 @@
+{
+  "source": "https://ambientcg.com",
+  "license": "CC0-1.0",
+  "materials": [
+    {
+      "id": "oak_wood",
+      "name": "Oak wood",
+      "category": "wood",
+      "asset": "Wood049",
+      "tileMeters": 0.8,
+      "url": "https://ambientcg.com/get?file=Wood049_4K-JPG.zip",
+      "color": {
+        "entry": "Wood049_4K-JPG_Color.jpg",
+        "size": 12731610,
+        "sha256": "71801c66c1ddbff5e38046f368c6e837ec2161c5c14b5c43542b5d6b0acc2d4b"
+      },
+      "thumb": {
+        "entry": "Wood049.png",
+        "size": 294018,
+        "sha256": "0da3942730e92eafc63c97c20d860038273e816460aff2403385d23e0dbbf644"
+      }
+    },
+    {
+      "id": "wood_planks",
+      "name": "Wooden planks",
+      "category": "wood",
+      "asset": "Planks012",
+      "tileMeters": 2.0,
+      "url": "https://ambientcg.com/get?file=Planks012_4K-JPG.zip",
+      "color": {
+        "entry": "Planks012_4K-JPG_Color.jpg",
+        "size": 19222634,
+        "sha256": "21268696457dc1d5238fccc545ab2283a935d0c1b3bf9659d2725b341f708fba"
+      },
+      "thumb": {
+        "entry": "Planks012.png",
+        "size": 304346,
+        "sha256": "523e8210b701752ceb5083d66bf2730480e4ab5d3dee6974ee079a1e887954da"
+      }
+    },
+    {
+      "id": "rock",
+      "name": "Rock",
+      "category": "stone",
+      "asset": "Rock051",
+      "tileMeters": 2.0,
+      "url": "https://ambientcg.com/get?file=Rock051_4K-JPG.zip",
+      "color": {
+        "entry": "Rock051_4K-JPG_Color.jpg",
+        "size": 25221157,
+        "sha256": "19264618c7f1ff02105de579b6bf8ac70dd5e7983ee5292cc52de57bd506849a"
+      },
+      "thumb": {
+        "entry": "Rock051.png",
+        "size": 462708,
+        "sha256": "bd1dc60f1819b7bf959bad47ee1f21e613aab0b32ad29977d5929bba314d80cf"
+      }
+    },
+    {
+      "id": "brick",
+      "name": "Red brick",
+      "category": "masonry",
+      "asset": "Bricks059",
+      "tileMeters": 1.05,
+      "url": "https://ambientcg.com/get?file=Bricks059_4K-JPG.zip",
+      "color": {
+        "entry": "Bricks059_4K-JPG_Color.jpg",
+        "size": 23407549,
+        "sha256": "91361d5f09af2e3caa4afb2f2d973b32c147e8a6aa138a8d7b56b6173857edcb"
+      },
+      "thumb": {
+        "entry": "Bricks059.png",
+        "size": 391908,
+        "sha256": "05d71a7af206d8e11555f2c5bd187a1851a4fb16ff5ab60d4cb5d60231f13efc"
+      }
+    },
+    {
+      "id": "concrete",
+      "name": "Concrete",
+      "category": "masonry",
+      "asset": "Concrete042A",
+      "tileMeters": 2.0,
+      "url": "https://ambientcg.com/get?file=Concrete042A_4K-JPG.zip",
+      "color": {
+        "entry": "Concrete042A_4K-JPG_Color.jpg",
+        "size": 14865459,
+        "sha256": "f6354cecd59a2f23ac34257cee974550ece1dbf196c16c61b561d92d9cc4e374"
+      },
+      "thumb": {
+        "entry": "Concrete042A.png",
+        "size": 316483,
+        "sha256": "b586c243649ddc625dc7d0bfa41a60356f369d33660820872d7d80618ed62bc1"
+      }
+    },
+    {
+      "id": "plaster",
+      "name": "Plaster",
+      "category": "masonry",
+      "asset": "Plaster001",
+      "tileMeters": 2.0,
+      "url": "https://ambientcg.com/get?file=Plaster001_4K-JPG.zip",
+      "color": {
+        "entry": "Plaster001_4K-JPG_Color.jpg",
+        "size": 11244634,
+        "sha256": "17be1787a36c98845ecec3da8512a20d7015fbf341e92542bc46e7fdd20a93d5"
+      },
+      "thumb": {
+        "entry": "Plaster001.png",
+        "size": 329146,
+        "sha256": "d9676ddccd68d0acd7ff314d0b974d50556378b140a429c96c6376038861f638"
+      }
+    },
+    {
+      "id": "floor_tiles",
+      "name": "Floor tiles",
+      "category": "masonry",
+      "asset": "Tiles141",
+      "tileMeters": 2.0,
+      "url": "https://ambientcg.com/get?file=Tiles141_4K-JPG.zip",
+      "color": {
+        "entry": "Tiles141_4K-JPG_Color.jpg",
+        "size": 19910777,
+        "sha256": "aac39f8a734b1e6ca1e333ebab349b346b3fa1d96f64999c1d471ee4b6c4d2e6"
+      },
+      "thumb": {
+        "entry": "Tiles141.png",
+        "size": 279185,
+        "sha256": "d5d9cc19ac2b328aa2e8f67793ebce82e7b1bf8094e36ee2a10fb7b2ba696b42"
+      }
+    },
+    {
+      "id": "marble",
+      "name": "Marble",
+      "category": "stone",
+      "asset": "Marble012",
+      "tileMeters": 1.5,
+      "url": "https://ambientcg.com/get?file=Marble012_4K-JPG.zip",
+      "color": {
+        "entry": "Marble012_4K-JPG_Color.jpg",
+        "size": 21486048,
+        "sha256": "c529c3d930a56961608f7d2e2470fb13f74d22a372a347bfcd14a1960adaf10b"
+      },
+      "thumb": {
+        "entry": "Marble012.png",
+        "size": 332034,
+        "sha256": "1786e5bf4904c009001d8f58627e3463b14c6bdf63b8e924c03259207d702bd2"
+      }
+    },
+    {
+      "id": "roof_tiles",
+      "name": "Roof tiles",
+      "category": "masonry",
+      "asset": "RoofingTiles006",
+      "tileMeters": 3.2,
+      "url": "https://ambientcg.com/get?file=RoofingTiles006_4K-JPG.zip",
+      "color": {
+        "entry": "RoofingTiles006_4K-JPG_Color.jpg",
+        "size": 7672662,
+        "sha256": "cfb3d804e5b1881727651deaaf1923640a7f49534f1bb36066d58dfae0984e40"
+      },
+      "thumb": {
+        "entry": "RoofingTiles006.png",
+        "size": 204072,
+        "sha256": "f8ce697cb601886d01f1bc5ff388776c7b5d27c3f475fb23258f7b69bc8e1570"
+      }
+    },
+    {
+      "id": "metal",
+      "name": "Brushed metal",
+      "category": "metal",
+      "asset": "Metal009",
+      "tileMeters": 1.0,
+      "url": "https://ambientcg.com/get?file=Metal009_4K-JPG.zip",
+      "color": {
+        "entry": "Metal009_4K-JPG_Color.jpg",
+        "size": 9536319,
+        "sha256": "3f6c8c6ca8289db1f14d0cb35c7c98e303b614328e56d7cb1fceb02c81e2a743"
+      },
+      "thumb": {
+        "entry": "Metal009.png",
+        "size": 213941,
+        "sha256": "4b179c01eeac995dc5593b180302fbae4af1220959b129d6d277f1449037b10d"
+      }
+    },
+    {
+      "id": "rusty_metal",
+      "name": "Rusty metal",
+      "category": "metal",
+      "asset": "Rust009",
+      "tileMeters": 1.0,
+      "url": "https://ambientcg.com/get?file=Rust009_4K-JPG.zip",
+      "color": {
+        "entry": "Rust009_4K-JPG_Color.jpg",
+        "size": 21153240,
+        "sha256": "e2d9ea9fc71ffb693e8ffede1da87c0b790379886f8ad7e6412b5e3c9b170a43"
+      },
+      "thumb": {
+        "entry": "Rust009.png",
+        "size": 389760,
+        "sha256": "288c036ab4e8be620bb8d05f35d8ab9d5ce0380f71290a8578c760b8879e7a72"
+      }
+    },
+    {
+      "id": "dirt",
+      "name": "Dirt",
+      "category": "ground",
+      "asset": "Ground106",
+      "tileMeters": 2.5,
+      "url": "https://ambientcg.com/get?file=Ground106_4K-JPG.zip",
+      "color": {
+        "entry": "Ground106_4K-JPG_Color.jpg",
+        "size": 25083127,
+        "sha256": "32e17cce69d405ade04d1a7f0f191800f03367a9051b0af88e308cb9a6a5a4d7"
+      },
+      "thumb": {
+        "entry": "Ground106.png",
+        "size": 466740,
+        "sha256": "b531e0d004cade2b387b2b582c78017c70f315fe385a579f36afd38dca074b8e"
+      }
+    },
+    {
+      "id": "sand",
+      "name": "Sand",
+      "category": "ground",
+      "asset": "Ground080",
+      "tileMeters": 2.0,
+      "url": "https://ambientcg.com/get?file=Ground080_4K-JPG.zip",
+      "color": {
+        "entry": "Ground080_4K-JPG_Color.jpg",
+        "size": 20140484,
+        "sha256": "e6fa02729a0d5a64b6854781d3ef05a56196e17da39ec54f4bdee1b9b1e1bc5b"
+      },
+      "thumb": {
+        "entry": "Ground080.png",
+        "size": 346102,
+        "sha256": "1302b0c3623d24acf64100d29b60b353e8a943c41149f5715495f79dc5a49828"
+      }
+    },
+    {
+      "id": "grass",
+      "name": "Grass",
+      "category": "ground",
+      "asset": "Grass004",
+      "tileMeters": 1.4,
+      "url": "https://ambientcg.com/get?file=Grass004_4K-JPG.zip",
+      "color": {
+        "entry": "Grass004_4K-JPG_Color.jpg",
+        "size": 28149083,
+        "sha256": "2494e4ea560c093d07b45835c5f9fb36c53de9ac8aff7bfc763da79702ff19fc"
+      },
+      "thumb": {
+        "entry": "Grass004.png",
+        "size": 546989,
+        "sha256": "51d6670492f11df271a4746ab80a047f01ed229bbd25bbe1da938e79db7e5a4c"
+      }
+    },
+    {
+      "id": "gravel",
+      "name": "Gravel",
+      "category": "ground",
+      "asset": "Gravel041",
+      "tileMeters": 1.6,
+      "url": "https://ambientcg.com/get?file=Gravel041_4K-JPG.zip",
+      "color": {
+        "entry": "Gravel041_4K-JPG_Color.jpg",
+        "size": 22107725,
+        "sha256": "f8a823874fb28505d3b87085f39511e5e0487679cb7b969e8f8c485341e8d403"
+      },
+      "thumb": {
+        "entry": "Gravel041.png",
+        "size": 554705,
+        "sha256": "83f352e575b0378c38f86ff87c1872808bbe8d86f2313b1c468a66b9f60435b0"
+      }
+    },
+    {
+      "id": "asphalt",
+      "name": "Asphalt",
+      "category": "ground",
+      "asset": "Asphalt031",
+      "tileMeters": 2.5,
+      "url": "https://ambientcg.com/get?file=Asphalt031_4K-JPG.zip",
+      "color": {
+        "entry": "Asphalt031_4K-JPG_Color.jpg",
+        "size": 13432879,
+        "sha256": "c48d9700ae2c5880d1ad6fc7ffe15a88688d31ef07f920d547289a57a277e49b"
+      },
+      "thumb": {
+        "entry": "Asphalt031.png",
+        "size": 413063,
+        "sha256": "1ab97dd163e785823128b93f062dfbf90325a89627b3257436d4cef4a56961d6"
+      }
+    },
+    {
+      "id": "snow",
+      "name": "Snow",
+      "category": "ground",
+      "asset": "Snow010A",
+      "tileMeters": 2.0,
+      "url": "https://ambientcg.com/get?file=Snow010A_4K-JPG.zip",
+      "color": {
+        "entry": "Snow010A_4K-JPG_Color.jpg",
+        "size": 23132096,
+        "sha256": "8ba369b835703b3e99773ea0f30c4bb23052c12d2f71817c408d131bfb98bb4b"
+      },
+      "thumb": {
+        "entry": "Snow010A.png",
+        "size": 236582,
+        "sha256": "892851e852f8606445298b55932c67a4e1b50206b9b2a1b656d39cadc3cd6573"
+      }
+    },
+    {
+      "id": "bark",
+      "name": "Tree bark",
+      "category": "organic",
+      "asset": "Bark012",
+      "tileMeters": 1.0,
+      "url": "https://ambientcg.com/get?file=Bark012_4K-JPG.zip",
+      "color": {
+        "entry": "Bark012_4K-JPG_Color.jpg",
+        "size": 21967178,
+        "sha256": "8d30f355b2c1a31be38474ea377ff349e3ccaf176d67d9f868ac6e2475f59dc1"
+      },
+      "thumb": {
+        "entry": "Bark012.png",
+        "size": 528450,
+        "sha256": "1f829607d5da815ba3e994644cc033dc05da5b53c9337960e93e824fbbe9a296"
+      }
+    },
+    {
+      "id": "fabric",
+      "name": "Fabric",
+      "category": "organic",
+      "asset": "Fabric062",
+      "tileMeters": 0.4,
+      "url": "https://ambientcg.com/get?file=Fabric062_4K-JPG.zip",
+      "color": {
+        "entry": "Fabric062_4K-JPG_Color.jpg",
+        "size": 16101383,
+        "sha256": "c151d36014c71f2759d96b47a56f0f9df982f3863e55f54f6bd209655ca2c1b6"
+      },
+      "thumb": {
+        "entry": "Fabric062.png",
+        "size": 381343,
+        "sha256": "8db4ab3ff84dc668fcc201ca5de3450ddf13a4af9477c58ed114a2289a385b21"
+      }
+    },
+    {
+      "id": "leather",
+      "name": "Leather",
+      "category": "organic",
+      "asset": "Leather030",
+      "tileMeters": 0.45,
+      "url": "https://ambientcg.com/get?file=Leather030_4K-JPG.zip",
+      "color": {
+        "entry": "Leather030_4K-JPG_Color.jpg",
+        "size": 23111637,
+        "sha256": "f540231d15dad469d6aeb9fc86e8a0afb4001914325874f9e78a032286a17690"
+      },
+      "thumb": {
+        "entry": "Leather030.png",
+        "size": 278852,
+        "sha256": "a1a641627b94e89900543685611250e0cc48ea7e08b8b614cef459f663b4b9d2"
+      }
+    }
+  ]
+}

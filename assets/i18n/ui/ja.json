@@ -8864,6 +8864,216 @@
       "template": {
         "text": "向きを変更"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture library"
+      },
+      "source": "Texture library",
+      "template": {
+        "text": "テクスチャライブラリ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Library textures are not downloaded yet"
+      },
+      "source": "Library textures are not downloaded yet",
+      "template": {
+        "text": "ライブラリのテクスチャはまだダウンロードされていません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Oak wood"
+      },
+      "source": "Oak wood",
+      "template": {
+        "text": "オーク材"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Wooden planks"
+      },
+      "source": "Wooden planks",
+      "template": {
+        "text": "木の板"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rock"
+      },
+      "source": "Rock",
+      "template": {
+        "text": "岩"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Red brick"
+      },
+      "source": "Red brick",
+      "template": {
+        "text": "赤レンガ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Concrete"
+      },
+      "source": "Concrete",
+      "template": {
+        "text": "コンクリート"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Plaster"
+      },
+      "source": "Plaster",
+      "template": {
+        "text": "漆喰"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Floor tiles"
+      },
+      "source": "Floor tiles",
+      "template": {
+        "text": "床タイル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Marble"
+      },
+      "source": "Marble",
+      "template": {
+        "text": "大理石"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Roof tiles"
+      },
+      "source": "Roof tiles",
+      "template": {
+        "text": "屋根瓦"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Brushed metal"
+      },
+      "source": "Brushed metal",
+      "template": {
+        "text": "ヘアライン金属"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rusty metal"
+      },
+      "source": "Rusty metal",
+      "template": {
+        "text": "錆びた金属"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dirt"
+      },
+      "source": "Dirt",
+      "template": {
+        "text": "土"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sand"
+      },
+      "source": "Sand",
+      "template": {
+        "text": "砂"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass"
+      },
+      "source": "Grass",
+      "template": {
+        "text": "草"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Gravel"
+      },
+      "source": "Gravel",
+      "template": {
+        "text": "砂利"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Asphalt"
+      },
+      "source": "Asphalt",
+      "template": {
+        "text": "アスファルト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tree bark"
+      },
+      "source": "Tree bark",
+      "template": {
+        "text": "樹皮"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fabric"
+      },
+      "source": "Fabric",
+      "template": {
+        "text": "布"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Leather"
+      },
+      "source": "Leather",
+      "template": {
+        "text": "革"
+      }
     }
   ]
 }

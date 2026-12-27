@@ -199,6 +199,12 @@ fn rewrite_box_shape_texture_path(
 }
 
 fn resolve_shape_texture_source(path: &Path, extract_dir: Option<&Path>) -> Option<PathBuf> {
+    if let Some(material) = path
+        .to_str()
+        .and_then(rai_engine_core::texture_library::material_for_reference)
+    {
+        return material.color_path();
+    }
     if path.is_absolute() {
         return path.is_file().then(|| path.to_path_buf());
     }

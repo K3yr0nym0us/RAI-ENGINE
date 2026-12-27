@@ -138,7 +138,10 @@ fn specs() -> &'static [CommandSpec] {
                 ),
                 f("rotation", "Quaternion [x,y,z,w]."),
                 f("color", "RGBA 0..1 skin color."),
-                f("texture_path", "Image texture path for skin."),
+                f(
+                    "texture_path",
+                    "Image file, or library:<id> from list_textures.",
+                ),
                 f("texture_repeat", "UV tiling/repeat [u,v]."),
                 f("steps", "Stairs step count."),
                 f("collision", "Collision enabled (default true)."),
@@ -166,7 +169,7 @@ fn specs() -> &'static [CommandSpec] {
                 f("id", "Entity id."),
                 f(
                     "shape",
-                    "BoxShapeSnapshot payload (shape,width,height,depth,color,texture_path,texture_repeat,steps,collision).",
+                    "BoxShapeSnapshot payload (shape,width,height,depth,color,texture_path,texture_repeat,steps,collision). Send it complete: missing fields take defaults. texture_path accepts library:<id> from list_textures.",
                 ),
             ],
             example: || json!({"cmd":"set_box_shape","id":1,"shape":{"shape":"cube","width":1.0,"height":1.0,"depth":1.0,"color":[0.8,0.8,0.8,1.0],"texture_path":null,"texture_repeat":[1.0,1.0],"steps":6,"collision":true}}),

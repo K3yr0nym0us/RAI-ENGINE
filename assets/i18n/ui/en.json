@@ -9114,6 +9114,216 @@
       "template": {
         "text": "Change orientation"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture library"
+      },
+      "source": "Texture library",
+      "template": {
+        "text": "Texture library"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Library textures are not downloaded yet"
+      },
+      "source": "Library textures are not downloaded yet",
+      "template": {
+        "text": "Library textures are not downloaded yet"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Oak wood"
+      },
+      "source": "Oak wood",
+      "template": {
+        "text": "Oak wood"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Wooden planks"
+      },
+      "source": "Wooden planks",
+      "template": {
+        "text": "Wooden planks"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rock"
+      },
+      "source": "Rock",
+      "template": {
+        "text": "Rock"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Red brick"
+      },
+      "source": "Red brick",
+      "template": {
+        "text": "Red brick"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Concrete"
+      },
+      "source": "Concrete",
+      "template": {
+        "text": "Concrete"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Plaster"
+      },
+      "source": "Plaster",
+      "template": {
+        "text": "Plaster"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Floor tiles"
+      },
+      "source": "Floor tiles",
+      "template": {
+        "text": "Floor tiles"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Marble"
+      },
+      "source": "Marble",
+      "template": {
+        "text": "Marble"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Roof tiles"
+      },
+      "source": "Roof tiles",
+      "template": {
+        "text": "Roof tiles"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Brushed metal"
+      },
+      "source": "Brushed metal",
+      "template": {
+        "text": "Brushed metal"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rusty metal"
+      },
+      "source": "Rusty metal",
+      "template": {
+        "text": "Rusty metal"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dirt"
+      },
+      "source": "Dirt",
+      "template": {
+        "text": "Dirt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sand"
+      },
+      "source": "Sand",
+      "template": {
+        "text": "Sand"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass"
+      },
+      "source": "Grass",
+      "template": {
+        "text": "Grass"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Gravel"
+      },
+      "source": "Gravel",
+      "template": {
+        "text": "Gravel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Asphalt"
+      },
+      "source": "Asphalt",
+      "template": {
+        "text": "Asphalt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tree bark"
+      },
+      "source": "Tree bark",
+      "template": {
+        "text": "Tree bark"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fabric"
+      },
+      "source": "Fabric",
+      "template": {
+        "text": "Fabric"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Leather"
+      },
+      "source": "Leather",
+      "template": {
+        "text": "Leather"
+      }
     }
   ]
 }

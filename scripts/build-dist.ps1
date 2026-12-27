@@ -2,7 +2,9 @@ param(
     [string]$Version = "",
     [switch]$SkipPack,
     # Velopack channel: stable (win) or beta (win-beta). See docs/RELEASE.md.
-    [string]$Channel = "stable"
+    [string]$Channel = "stable",
+    # Ship the CC0 figure textures inside the package (adds about 370 MiB).
+    [switch]$IncludeTextures
 )
 
 $ErrorActionPreference = "Stop"
@@ -72,6 +74,11 @@ Copy-Item (Join-Path $releaseDir "rai_engine_mcp.exe") $dist
 Copy-Item (Join-Path $root "assets\Models") (Join-Path $dist "Models") -Recurse
 Copy-Item (Join-Path $root "assets\Brick_Wall_BaseColor.jpg") (Join-Path $dist "assets")
 Copy-Item (Join-Path $root "assets\FootBall_BaseColor.jpg") (Join-Path $dist "assets")
+
+if ($IncludeTextures) {
+    & node (Join-Path $root "scripts\fetch-textures.mjs") (Join-Path $dist "texture-library")
+    if ($LASTEXITCODE -ne 0) { throw "[build-dist] no se pudieron descargar las texturas" }
+}
 
 # The assistant docs ship next to the editor exe: the packaged editor reads
 # docs/ai from its own directory (see docs_ai_source in plugin_runtime.rs).

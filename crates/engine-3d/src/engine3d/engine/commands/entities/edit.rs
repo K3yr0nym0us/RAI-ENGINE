@@ -13,16 +13,7 @@ impl State {
                 );
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SetBoxShape { id, mut shape }) => {
-                if let Some(path) = shape
-                    .texture_path
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|p| !p.is_empty())
-                    .map(str::to_owned)
-                    && let Some(imported) = self.import_box_shape_texture_if_external(&path)
-                {
-                    shape.texture_path = Some(imported);
-                }
+                self.resolve_box_shape_texture(&mut shape);
                 if let Some((before, before_scale)) = self.capture_box_shape_undo_snapshot(id) {
                     if !self.is_applying_undo {
                         self.redo_stack.clear();

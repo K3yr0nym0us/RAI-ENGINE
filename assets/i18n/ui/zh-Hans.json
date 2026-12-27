@@ -8864,6 +8864,216 @@
       "template": {
         "text": "切换方向"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture library"
+      },
+      "source": "Texture library",
+      "template": {
+        "text": "纹理库"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Library textures are not downloaded yet"
+      },
+      "source": "Library textures are not downloaded yet",
+      "template": {
+        "text": "纹理库的纹理尚未下载"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Oak wood"
+      },
+      "source": "Oak wood",
+      "template": {
+        "text": "橡木"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Wooden planks"
+      },
+      "source": "Wooden planks",
+      "template": {
+        "text": "木板"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rock"
+      },
+      "source": "Rock",
+      "template": {
+        "text": "岩石"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Red brick"
+      },
+      "source": "Red brick",
+      "template": {
+        "text": "红砖"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Concrete"
+      },
+      "source": "Concrete",
+      "template": {
+        "text": "混凝土"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Plaster"
+      },
+      "source": "Plaster",
+      "template": {
+        "text": "灰泥"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Floor tiles"
+      },
+      "source": "Floor tiles",
+      "template": {
+        "text": "地砖"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Marble"
+      },
+      "source": "Marble",
+      "template": {
+        "text": "大理石"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Roof tiles"
+      },
+      "source": "Roof tiles",
+      "template": {
+        "text": "屋顶瓦片"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Brushed metal"
+      },
+      "source": "Brushed metal",
+      "template": {
+        "text": "拉丝金属"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rusty metal"
+      },
+      "source": "Rusty metal",
+      "template": {
+        "text": "生锈金属"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dirt"
+      },
+      "source": "Dirt",
+      "template": {
+        "text": "泥土"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sand"
+      },
+      "source": "Sand",
+      "template": {
+        "text": "沙地"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass"
+      },
+      "source": "Grass",
+      "template": {
+        "text": "草地"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Gravel"
+      },
+      "source": "Gravel",
+      "template": {
+        "text": "碎石"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Asphalt"
+      },
+      "source": "Asphalt",
+      "template": {
+        "text": "沥青"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tree bark"
+      },
+      "source": "Tree bark",
+      "template": {
+        "text": "树皮"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fabric"
+      },
+      "source": "Fabric",
+      "template": {
+        "text": "布料"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Leather"
+      },
+      "source": "Leather",
+      "template": {
+        "text": "皮革"
+      }
     }
   ]
 }

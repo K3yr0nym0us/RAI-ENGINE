@@ -8864,6 +8864,216 @@
       "template": {
         "text": "Mudar orientação"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture library"
+      },
+      "source": "Texture library",
+      "template": {
+        "text": "Biblioteca de texturas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Library textures are not downloaded yet"
+      },
+      "source": "Library textures are not downloaded yet",
+      "template": {
+        "text": "As texturas da biblioteca ainda não foram baixadas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Oak wood"
+      },
+      "source": "Oak wood",
+      "template": {
+        "text": "Madeira de carvalho"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Wooden planks"
+      },
+      "source": "Wooden planks",
+      "template": {
+        "text": "Tábuas de madeira"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rock"
+      },
+      "source": "Rock",
+      "template": {
+        "text": "Rocha"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Red brick"
+      },
+      "source": "Red brick",
+      "template": {
+        "text": "Tijolo vermelho"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Concrete"
+      },
+      "source": "Concrete",
+      "template": {
+        "text": "Concreto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Plaster"
+      },
+      "source": "Plaster",
+      "template": {
+        "text": "Reboco"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Floor tiles"
+      },
+      "source": "Floor tiles",
+      "template": {
+        "text": "Ladrilhos"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Marble"
+      },
+      "source": "Marble",
+      "template": {
+        "text": "Mármore"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Roof tiles"
+      },
+      "source": "Roof tiles",
+      "template": {
+        "text": "Telhas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Brushed metal"
+      },
+      "source": "Brushed metal",
+      "template": {
+        "text": "Metal escovado"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rusty metal"
+      },
+      "source": "Rusty metal",
+      "template": {
+        "text": "Metal enferrujado"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dirt"
+      },
+      "source": "Dirt",
+      "template": {
+        "text": "Terra"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sand"
+      },
+      "source": "Sand",
+      "template": {
+        "text": "Areia"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass"
+      },
+      "source": "Grass",
+      "template": {
+        "text": "Grama"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Gravel"
+      },
+      "source": "Gravel",
+      "template": {
+        "text": "Cascalho"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Asphalt"
+      },
+      "source": "Asphalt",
+      "template": {
+        "text": "Asfalto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tree bark"
+      },
+      "source": "Tree bark",
+      "template": {
+        "text": "Casca de árvore"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fabric"
+      },
+      "source": "Fabric",
+      "template": {
+        "text": "Tecido"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Leather"
+      },
+      "source": "Leather",
+      "template": {
+        "text": "Couro"
+      }
     }
   ]
 }

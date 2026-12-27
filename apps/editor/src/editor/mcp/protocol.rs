@@ -121,7 +121,7 @@ fn handle_initialize(params: &Value) -> Value {
             "name": "rai-engine",
             "version": env!("CARGO_PKG_VERSION")
         },
-        "instructions": "RAI-ENGINE MCP server. Use state to inspect the running editor/engine, engine_command to send raw validated 2D/3D IPC commands, engine_events to read recent events, logs to read recent engine/editor logs, describe_command for command fields/examples, list_entities/screenshot for 3D observation, list_asset_files to browse assets, eval_rhai to run Rhai in the live engine, editor_action for editor UI actions, and engine_catalog to list supported engine commands."
+        "instructions": "RAI-ENGINE MCP server. Use state to inspect the running editor/engine, engine_command to send raw validated 2D/3D IPC commands, engine_events to read recent events, logs to read recent engine/editor logs, describe_command for command fields/examples, list_entities/screenshot for 3D observation, list_asset_files to browse assets, list_textures for built-in figure textures, eval_rhai to run Rhai in the live engine, editor_action for editor UI actions, and engine_catalog to list supported engine commands."
     })
 }
 
@@ -178,6 +178,14 @@ where
         "engine_catalog" => {
             let category = args.get("category").and_then(Value::as_str);
             Ok(tool_ok(catalog::engine_catalog(category), false))
+        }
+        "list_textures" => {
+            let category = args.get("category").and_then(Value::as_str);
+            let name = args.get("name").and_then(Value::as_str);
+            Ok(tool_ok(
+                super::textures::list_textures(category, name),
+                false,
+            ))
         }
         "list_asset_files" => {
             let dir = args.get("dir").and_then(Value::as_str).unwrap_or("");

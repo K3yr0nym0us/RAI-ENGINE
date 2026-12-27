@@ -26,6 +26,7 @@ pub mod range_slider;
 pub mod select;
 pub mod text;
 pub mod text_field;
+pub mod texture_tile;
 pub mod toggle;
 pub mod tool_card;
 
@@ -47,5 +48,6 @@ pub use range_slider::*;
 pub use select::*;
 pub use text::*;
 pub use text_field::*;
+pub use texture_tile::*;
 pub use toggle::*;
 pub use tool_card::*;

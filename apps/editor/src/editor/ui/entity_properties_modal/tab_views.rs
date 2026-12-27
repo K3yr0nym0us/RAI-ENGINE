@@ -17,6 +17,7 @@ use super::animations::{animations_tab, shortest_delta};
 use super::common::*;
 use super::projectile::projectile_tab;
 use super::scripting_tooltips::{bones_tab, scripting_tab, tooltips_tab};
+use super::texture_picker::{selected_material, texture_picker};
 
 pub(super) fn physics(
     ui: &mut egui::Ui,
@@ -829,15 +830,28 @@ pub(super) fn shape_tab(
     }
 
     ui.add_space(10.0);
+    section_label(ui, &t(locale, "Texture library"));
+    ui.add_space(4.0);
+    if texture_picker(ui, locale, &mut shape) {
+        // The steppers must show the new tiling.
+        state.shape_drafts[3] = Default::default();
+        state.shape_drafts[4] = Default::default();
+        changed = true;
+    }
+
+    ui.add_space(10.0);
     section_label(ui, &t(locale, "Texture image (optional)"));
     ui.add_space(4.0);
-    let tex_label = shape
-        .texture_path
-        .as_deref()
-        .filter(|p| !p.trim().is_empty())
-        .and_then(|p| p.rsplit(['/', '\\']).next())
-        .unwrap_or(&t(locale, "Choose image"))
-        .to_string();
+    let tex_label = match selected_material(shape.texture_path.as_deref()) {
+        Some(material) => t(locale, &material.name).to_string(),
+        None => shape
+            .texture_path
+            .as_deref()
+            .filter(|p| !p.trim().is_empty())
+            .and_then(|p| p.rsplit(['/', '\\']).next())
+            .unwrap_or(&t(locale, "Choose image"))
+            .to_string(),
+    };
     if widgets::wide_button_click_sized(
         ui,
         w,

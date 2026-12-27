@@ -30,6 +30,7 @@ import { pipeline } from 'node:stream/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { seedTextureLibrary } from './fetch-textures.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const manifest = path.join(root, 'Cargo.toml')
@@ -625,6 +626,16 @@ seedWorldgenDevInstall()
 seedTextureUpscaleDevInstall()
 await seedRealEsrganBundle()
 if (seedOnly) process.exit(0)
+
+// Built-in CC0 textures (assets/texture-library.json). Offline or partial
+// downloads only leave materials out of the picker: `yarn dev` continues.
+if (process.env.RAI_SKIP_TEXTURE_LIBRARY !== '1') {
+  try {
+    await seedTextureLibrary(path.join(userDataDir(), 'texture-library'))
+  } catch (error) {
+    console.warn(`[run] texture library not seeded (${error.message})`)
+  }
+}
 
 await ensureOpenCodeNextToEditor()
 

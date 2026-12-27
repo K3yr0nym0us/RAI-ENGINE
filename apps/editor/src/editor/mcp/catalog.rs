@@ -62,6 +62,18 @@ pub(crate) fn tools() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "list_textures",
+            "description": "List the built-in CC0 textures for figures (name, category, real-world tile size, downloaded or not). Apply one by passing its `texture_path` value (library:<id>) to spawn_editor_box, or to set_box_shape inside the figure's full shape payload. Omit texture_repeat (or send [1,1]) to tile it at its real size.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "category": {"type": "string"},
+                    "name": {"type": "string", "description": "Case-insensitive match on id or name."}
+                },
+                "additionalProperties": false
+            }
+        }),
+        json!({
             "name": "describe_command",
             "description": "Describe an engine IPC command for the active engine: fields, types, required/optional and an example. Use before engine_command.",
             "inputSchema": {

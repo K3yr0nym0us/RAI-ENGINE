@@ -276,12 +276,8 @@ impl State {
                                 steps: box_steps.unwrap_or(6).clamp(1, 64),
                                 collision: box_collision.unwrap_or(true),
                             };
-                            if let Some(path) = shape.texture_path.clone()
-                                && let Some(imported) =
-                                    self.import_box_shape_texture_if_external(&path)
-                            {
-                                shape.texture_path = Some(imported);
-                            }
+                            self.resolve_box_shape_texture(&mut shape);
+
                             self.pending_box_shape_name = preview_name.unwrap_or_default();
                             let rot =
                                 box_rotation_deg.unwrap_or([0.0, box_yaw_deg.unwrap_or(0.0), 0.0]);
