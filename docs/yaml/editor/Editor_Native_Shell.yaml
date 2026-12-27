@@ -315,10 +315,9 @@ sidebar_native:
       file: apps/editor/src/editor/ui/dialogs/confirm.rs
       engine: native window (ui/dialogs)
       trigger: |
-        User interface > globe button of a screen, belt or life bar row
+        User interface > globe button of a HUD, menu, inventory, belt or life bar row
         (`SidebarLeftState::ui_scope`). A local row offers "Globalize", a global
-        one "Make local". The copy button next to it duplicates at once
-        (the belt has none).
+        one "Make local". The copy button next to it duplicates at once; the check`n          activates the entry and deactivates the other of its type.
       confirm: ui_scope::set_scope; Esc or close cancels.
     load_from_scene:      file: apps/editor/src/editor/ui/load_from_scene_modal.rs
       engine: ventana nativa (ui/dialogs)

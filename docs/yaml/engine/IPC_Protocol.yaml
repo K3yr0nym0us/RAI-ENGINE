@@ -224,11 +224,10 @@ command_categories:
     - remove_player_ui_*
     - set_player_ui_hud_element_props
     - sync_player_ui_screens
-    - set_active_player_ui_screen
+    - sync_ui_overlays # { kind: belt|life, screens }
+    - sync_ui_selection # { scenes: [{ scene_id, hud?, inventory?, belt?, life? }] }
     - sync_ui_menus # screens carry optional scene_id (absent = every scene)
-    - set_player_ui_element_scope # { target: belt|life_bar, id?, global }
     - duplicate_player_ui_screen # { kind, source, screen }
-    - duplicate_player_ui_life_bar # { id, key }
   play_preview:
     - set_preview_playing
     - set_control_bindings
@@ -306,13 +305,11 @@ event_categories:
     - editor_scenes_updated
   player_ui:
     - player_ui_text_box_added | updated | removed
-    - player_ui_element_scopes # { scopes: [{ id, scene_id? }] }
     - player_ui_screen_copy_changed # { kind, screen_id, screen? } after undo/redo of a duplicate
     - player_ui_button_added | removed
     - player_ui_image_added | removed
     - player_ui_object_added | removed
     - player_ui_text_boxes_list
-    - player_ui_active_screen_changed
   textures_3d:
     - entity_textures_ready
   reflections_3d:

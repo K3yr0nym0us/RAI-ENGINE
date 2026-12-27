@@ -34,34 +34,36 @@ screens:
 
 scene_scope:
   rules: core/src/player_ui/scope.rs (engine side: scope_state.rs; editor: editor/ui_scope.rs)
-  screens: |
-    `scene_id` on the catalog entry; absent = every scene (seeded defaults).
-    New screens belong to the active scene. Elements inherit their screen's scope.
-  element_overrides: |
-    `{ id, scene_id? }`: local to one scene on a project screen, or (scene_id
-    absent) pinned to the project and drawn on the HUD each scene shows. New
-    belts and life bars start local, with their own globe button.
+  entries: |
+    HUDs (`player`), menus (`menu`), belts (`belt`) and life bars (`life`) are
+    catalog entries with their own content under "<kind>:<id>". `scene_id` on
+    the entry; absent = every scene. New entries belong to the active scene.
+  active: |
+    Each scene activates at most one HUD, one inventory, one belt and one life
+    bar; activating one deactivates the previous one. The active ones are drawn
+    in Play, built games and behind the HUD being edited. Other menus are not
+    single-instance: each opens by its own key.
+    Persisted as uiSelections [{ scene_id, hud?, inventory?, belt?, life? }].
+  new_scene: |
+    Starts with the choices of the first scene that are project-wide. A new
+    project has one entry of each type, all active.
   shadowing: |
-    In a scene, a local screen hides a project screen of the same name and takes
-    over its open_key; a local element hides a project one with the same key on
-    the shown screen; a local belt hides the whole project belt.
-  active_hud: the scene's own active screen, else the active project screen
+    In a scene, a local entry hides a project entry of the same name and takes
+    over its open_key.
   runtime: |
-    The engine keeps only what the scene shows in its live maps; the rest is
-    parked and still exported. Belt, inventory contents and life survive scene
-    changes in Play.
+    Contents are kept per belt. Scripts address the active belt and life bar;
+    `engine.activate_ui(kind, name)` switches during Play and stopping restores
+    the scene's choice.
   delete: |
-    Deleting a global element deletes it everywhere; deleting a scene deletes
-    its local screens and elements. Making a screen local also removes what
-    other scenes added to it.
+    Deleting the active entry leaves its type with none active; nothing is
+    re-created. Deleting a global entry deletes it everywhere; deleting a scene
+    deletes its local entries. Making an entry local deactivates it elsewhere.
   duplicate: |
-    Screens (with content, scripts and styles) and life bars: fresh ids,
-    "(copy)" name, no open_key, local to the current scene, one undo step.
-    A HUD holds one belt (keys belt_1..belt_9), so the belt has no duplicate:
-    duplicate its HUD screen.
+    Any entry (content, scripts and styles): fresh ids, "(copy)" name, no
+    open_key, inactive, local to the current scene, one undo step.
 
 native_sidebar:  source_of_truth: editor nativo (editor/ui_screens.rs); sin puente React -> main
-  commands: sync_player_ui_screens / set_active_player_ui_screen enviados por Rust
+  commands: sync_player_ui_screens / sync_ui_overlays / sync_ui_selection enviados por Rust
   player:
     - Nuevo HUD (create_ui_screen_modal.rs; modal nativa Rust)
     - Lista con switch de activo (acción Rust), editar (ventana nativa HUD) y eliminar
@@ -195,7 +197,6 @@ events:
   - player_ui_button_added | removed
   - player_ui_image_added | removed
   - player_ui_object_added | removed | draw_ended
-  - player_ui_active_screen_changed
 
 key_files:
   motor_3d: crates/engine-3d/src/engine3d/config_3d/player_ui/

@@ -455,10 +455,16 @@ engine_3d_only:
     - function: engine.life()
       description: |
         Vida global actual (una clave pasada se ignora). Ejemplo: `engine.life();`
+    - function: engine.activate_ui(kind, name)
+      description: |
+        Elige el elemento activo de un tipo ("hud", "inventory", "belt" o
+        "life") por nombre; el anterior queda desactivado. Con nombre vac�o no
+        queda ninguno. Cada cintur�n conserva su contenido. Ejemplo:
+        `engine.activate_ui("belt", "Combat");`. Al cambiar de nivel vale la elección de esa escena.
     - function: engine.set_belt_active(active)
       description: |
         Activa o desactiva el grupo Belt (casillas `belt_*` y sus textos-número)
-        de la pantalla de jugador activa, visible al instante en play. Ejemplo:
+        del cintur�n activo, visible al instante en play. Ejemplo:
         `engine.set_belt_active(false);`
     - function: engine.set_inventory_active(active)
       description: |
