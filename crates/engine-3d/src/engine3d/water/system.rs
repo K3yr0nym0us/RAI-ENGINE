@@ -63,6 +63,17 @@ impl WaterSystem {
         &self.sources
     }
 
+    /// Id for a source added without one: above every default id in use, so it
+    /// never replaces a saved source.
+    pub fn next_source_id(&self) -> u64 {
+        const BASE: u64 = 0x7000_0000_0000_0000;
+        self.sources
+            .iter()
+            .filter(|source| source.id >= BASE)
+            .map(|source| source.id.saturating_add(1))
+            .fold(BASE, u64::max)
+    }
+
     pub fn clock(&self) -> f32 {
         self.clock
     }

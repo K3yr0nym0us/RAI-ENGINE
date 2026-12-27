@@ -204,3 +204,28 @@ fn liquid_cube_command_clamps_cell_size() {
         Some(field_ranges("liquid_cube").cell_size.max as f64)
     );
 }
+
+#[test]
+fn new_ids_stay_above_the_loaded_emitters_and_water() {
+    const BASE: u64 = 0x6000_0000_0000_0000;
+    let saved = |id: u64, material: &str| serde_json::json!({ "id": id, "material": material });
+    let mut state = super::state::ParticlesUiState::default();
+    state.apply_snapshot(&serde_json::json!({ "emitters": [
+        saved(BASE, "fire"),
+        saved(BASE + 3, "liquid_cube"),
+        // Default water and automatic ids are outside the UI range.
+        saved(0x7000_0000_0000_0009, "liquid_cube"),
+        saved(12, "smoke"),
+    ] }));
+    let loaded: Vec<u64> = state.emitters.iter().map(|row| row.id).collect();
+    assert_eq!(super::next_ui_id(&mut state), BASE + 4);
+    assert_eq!(super::next_ui_id(&mut state), BASE + 5);
+    assert_eq!(
+        state.emitters.iter().map(|row| row.id).collect::<Vec<_>>(),
+        loaded
+    );
+
+    // Switching to a scene with lower ids never goes back.
+    state.apply_snapshot(&serde_json::json!({ "emitters": [saved(BASE, "fire")] }));
+    assert_eq!(super::next_ui_id(&mut state), BASE + 6);
+}

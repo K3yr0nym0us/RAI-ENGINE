@@ -8,6 +8,8 @@ use super::config::{
 /// Base de ids asignados por la UI: altos para no chocar con los autom�ticos del
 /// motor (0, 1, 2.) ni con el id reservado del clima (u64::MAX).
 const UI_ID_BASE: u64 = 0x6000_0000_0000_0000;
+/// Size of the UI range: it ends where the default water source ids start.
+const UI_ID_SPAN: u64 = 0x1000_0000_0000_0000;
 
 /// Fila de un emisor de escena y borrador de la modal (una sola estructura: la modal
 /// edita un clon y al confirmar reemplaza la fila). Los `NumberDraft` son la fuente
@@ -415,7 +417,14 @@ impl ParticlesUiState {
 
 /// Asigna el siguiente id de UI al confirmar una alta nueva (la modal lo invoca).
 pub(crate) fn next_ui_id(state: &mut ParticlesUiState) -> u64 {
-    let id = UI_ID_BASE + state.next_ui_id;
-    state.next_ui_id += 1;
-    id
+    // The counter starts over each session: stay above the loaded rows too.
+    let offset = state
+        .emitters
+        .iter()
+        .filter_map(|row| row.id.checked_sub(UI_ID_BASE))
+        .filter(|offset| *offset < UI_ID_SPAN)
+        .map(|offset| offset + 1)
+        .fold(state.next_ui_id, u64::max);
+    state.next_ui_id = offset + 1;
+    UI_ID_BASE + offset
 }

@@ -85,8 +85,7 @@ impl State {
                 cohesion,
                 id,
             }) => {
-                let id =
-                    id.unwrap_or_else(|| 0x7000_0000_0000_0000 + self.water.sources().len() as u64);
+                let id = id.unwrap_or_else(|| self.water.next_source_id());
                 let source = crate::engine3d::water::WaterSource {
                     id,
                     position,

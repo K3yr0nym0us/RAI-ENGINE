@@ -539,3 +539,22 @@ fn export_keeps_the_original_max_particles_after_a_trimmed_batch() {
     assert_eq!(saved.emitters[0].max_particles, 800);
     assert_eq!(saved.emitters[1].max_particles, 800);
 }
+
+#[test]
+fn automatic_ids_never_replace_or_shadow_saved_emitters() {
+    let saved = |id| crate::engine3d::ipc::SaveParticleEmitterSnapshot {
+        id,
+        material: "fire".to_string(),
+        ..Default::default()
+    };
+    let mut system = ParticleSystem::new();
+    system.restore(&crate::engine3d::ipc::SaveParticlesSnapshot {
+        weather: None,
+        emitters: vec![saved(0), saved(0x6000_0000_0000_0001)],
+    });
+    let auto = system.add(EmitterConfig::fire_demo());
+    assert_eq!(auto, 1, "stays below the range the UI hands out");
+    system.add_or_with_id(Some(0x6000_0000_0000_0002), EmitterConfig::fire_demo());
+    assert_eq!(system.add(EmitterConfig::fire_demo()), 2);
+    assert_eq!(system.len(), 5);
+}

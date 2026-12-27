@@ -473,3 +473,19 @@ fn large_volume_scaling() {
         );
     }
 }
+
+#[test]
+fn a_source_added_without_id_keeps_the_saved_ones() {
+    let mut water = WaterSystem::default();
+    for x in [0.0, 4.0] {
+        let id = water.next_source_id();
+        water.add_source(id, [x, 0.0, 0.0], CS);
+    }
+    let first = water.sources()[0].id;
+    let kept = water.sources()[1].id;
+    water.remove_source(first);
+    let id = water.next_source_id();
+    water.add_source(id, [8.0, 0.0, 0.0], CS);
+    assert_ne!(id, kept);
+    assert_eq!(water.sources().len(), 2);
+}

@@ -139,6 +139,10 @@ pub(super) const WEATHER_ID: u64 = u64::MAX;
 /// Queda fuera del rango de la UI (`0x6000…`) y del de la demo (`0x00D0…`).
 pub const SUN_EMITTER_ID: u64 = 0x7000_0000_0000_0000;
 
+/// From here up ids are chosen by the caller (UI emitters, water, sun): the
+/// automatic allocator stays below, so it never takes one the UI hands out.
+const EXTERNAL_ID_BASE: u64 = 0x6000_0000_0000_0000;
+
 pub struct ParticleSystem {
     pub(super) emitters: Vec<Emitter>,
     next_id: u64,
@@ -174,10 +178,20 @@ impl ParticleSystem {
 
     /// Crea un emisor y devuelve su id.
     pub fn add(&mut self, config: EmitterConfig) -> u64 {
+        while self.contains(self.next_id) {
+            self.next_id += 1;
+        }
         let id = self.next_id;
         self.next_id += 1;
         self.emitters.push(Emitter::new(id, config));
         id
+    }
+
+    /// Moves the automatic ids past `id`, which is now taken.
+    fn skip_id(&mut self, id: u64) {
+        if id < EXTERNAL_ID_BASE {
+            self.next_id = self.next_id.max(id + 1);
+        }
     }
 
     /// Fuego, humo, arena, agua y niebla en x=14.5, de z=-14.5 a z=6.
@@ -220,7 +234,7 @@ impl ParticleSystem {
                     existing.burst_done = false;
                     return id;
                 }
-                self.next_id = self.next_id.max(id + 1);
+                self.skip_id(id);
                 self.emitters.push(Emitter::new(id, config));
                 id
             }
@@ -375,7 +389,7 @@ impl ParticleSystem {
             // El pool GPU puede conservar emisores de la escena anterior con estos ids.
             emitter.reset = true;
             self.emitters.push(emitter);
-            self.next_id = self.next_id.max(saved.id + 1);
+            self.skip_id(saved.id);
         }
     }
 
