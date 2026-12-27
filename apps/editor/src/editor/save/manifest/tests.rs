@@ -954,3 +954,20 @@ fn template_entities_and_tooltips_are_saved_as_edited() {
     let emitters = &manifest["scenes"][0]["world"]["particles"]["emitters"];
     assert_eq!(emitters.as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn belts_life_bars_and_active_choices_reach_the_manifest() {
+    let state = ProjectState {
+        belt_ui_screens: vec![json!({ "id": "belt-01" })],
+        ui_selections: vec![json!({ "scene_id": 1, "belt": "belt-01" })],
+        ..ProjectState::default()
+    };
+    let manifest = build_manifest(&ManifestInput {
+        engine_scene: &json!({}),
+        state: &state,
+        project_type: "3D",
+        game_style: "first-person",
+    });
+    assert_eq!(manifest["beltUiScreens"][0]["id"], "belt-01");
+    assert_eq!(manifest["uiSelections"][0]["belt"], "belt-01");
+}

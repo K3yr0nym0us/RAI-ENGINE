@@ -149,6 +149,13 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
         "menuUiScreens".into(),
         Value::Array(state.menu_ui_screens.clone()),
     );
+    for (key, list) in [
+        ("beltUiScreens", &state.belt_ui_screens),
+        ("lifeUiScreens", &state.life_ui_screens),
+        ("uiSelections", &state.ui_selections),
+    ] {
+        root.insert(key.into(), Value::Array(list.clone()));
+    }
     root.insert(
         "interactionTooltips".into(),
         Value::Array(state.interaction_tooltips.clone()),
@@ -207,12 +214,6 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
         engine_scene,
         "player_ui_life_bars",
         "playerUiLifeBars",
-    );
-    copy_engine_list(
-        &mut root,
-        engine_scene,
-        "player_ui_element_scopes",
-        "playerUiElementScopes",
     );
 
     if let Some(life) = engine_scene

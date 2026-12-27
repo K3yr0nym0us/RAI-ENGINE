@@ -259,6 +259,15 @@ impl EditorApplication {
         };
         state.player_ui_screens = screens(&editor.app.ui_screens.player);
         state.menu_ui_screens = screens(&editor.app.ui_screens.menu);
+        state.belt_ui_screens = screens(&editor.app.ui_screens.belt);
+        state.life_ui_screens = screens(&editor.app.ui_screens.life);
+        state.ui_selections = editor
+            .app
+            .ui_screens
+            .selections
+            .iter()
+            .map(|selection| json!(selection))
+            .collect();
         // Los scripts Rhai también viven en el editor desde su ventana nativa.
         for scene in state.scenes.iter_mut() {
             if let Some(id) = scene.get("id").and_then(Value::as_u64)
