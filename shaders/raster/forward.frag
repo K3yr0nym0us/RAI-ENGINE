@@ -154,13 +154,37 @@ float shadow_pcf(vec3 world, vec3 n) {
 //
 // `textureGrad` con derivadas solo de UV: si el LOD ve el índice de capa, Grass
 // (primera foto, junto al checker) se mezcla con la capa 0 y se ve a cuadros.
-vec3 sample_array_layer(vec2 uv, float layer) {
+vec4 sample_array_layer(vec2 uv, float layer) {
     float L = floor(layer + 0.5);
-    return textureGrad(albedo_tex, vec3(uv, L), dFdx(uv), dFdy(uv)).rgb;
+    return textureGrad(albedo_tex, vec3(uv, L), dFdx(uv), dFdy(uv));
 }
 
-vec3 terrain_layer(vec2 tuv, float layer, vec3 tint) {
-    return mix(tint, sample_array_layer(tuv, layer), 0.62);
+// rgb = color de la capa, a = rugosidad.
+vec4 terrain_layer(vec2 tuv, float layer, vec3 tint) {
+    vec4 s = sample_array_layer(tuv, layer);
+    return vec4(mix(tint, s.rgb, 0.62), s.a);
+}
+
+// Pendiente del normal de una capa, ya ponderada. Las capas sin peso no se
+// muestrean; las derivadas llegan de fuera porque la llamada es condicional.
+vec2 terrain_normal(vec2 xz, vec2 dx, vec2 dy, float tile, float layer, float weight) {
+    if (weight < 0.01) {
+        return vec2(0.0);
+    }
+    vec3 uv = vec3(xz / tile, layer);
+    return (textureGrad(albedo_tex, uv, dx / tile, dy / tile).rg * 2.0 - 1.0) * weight;
+}
+
+// Proyección plana en XZ, como el color: +U = +X y "arriba" de la imagen = -Z.
+// El relieve se apaga en paredes, donde la textura se estira, y a lo lejos.
+vec3 apply_terrain_relief(vec3 n, vec2 slope, float detail) {
+    float strength = detail * smoothstep(0.15, 0.5, abs(n.y));
+    vec3 t = vec3(1.0, 0.0, 0.0) - n * n.x;
+    vec3 b = vec3(0.0, 0.0, -1.0) + n * n.z;
+    vec3 bent = t * inversesqrt(max(dot(t, t), 1e-4)) * slope.x
+        + b * inversesqrt(max(dot(b, b), 1e-4)) * slope.y;
+    float nz = sqrt(max(1.0 - dot(slope, slope), 0.04));
+    return normalize(n * nz + bent * strength);
 }
 
 // `v_material_maps` codifica en cada componente el array y la capa del mapa
@@ -243,7 +267,13 @@ float value_noise(vec2 p) {
     return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
 }
 
-vec3 terrain_materials(vec3 n) {
+struct TerrainSurface {
+    vec3 albedo;
+    float roughness;
+    vec3 normal;
+};
+
+TerrainSurface terrain_materials(vec3 n) {
     // Atlas de splats: la capa del array estándar se parte en 16×16 tiles y el
     // lado del tile sigue al de la capa (64 px con el array a 1024, 32 px con el
     // de 512 del tier Low): `textureSize` da el lado vivo, así que el mismo
@@ -274,7 +304,10 @@ vec3 terrain_materials(vec3 n) {
     float forest_w = textureLod(albedo_tex, vec3(forest_splat_uv, splat_layer), 0.0).r;
     // El uniforme manda. `v_tex.w` se queda en 0 cuando el IOR del terreno pisa
     // la capa, y base 0 es el checker del editor: solo Grass (base+0) se ve a cuadros.
-    float base = floor(u.depth_plane.w + 0.5);
+    // `depth_plane.w` = capa base de color + 256 * capa base de normales.
+    float code = floor(u.depth_plane.w + 0.5);
+    float normal_base = floor(code / 256.0);
+    float base = code - normal_base * 256.0;
     if (base < 0.5) {
         base = floor(v_tex.w + 0.5);
     }
@@ -286,29 +319,60 @@ vec3 terrain_materials(vec3 n) {
     // Each layer repeats at the real size of its library material
     // (`tileMeters`).
     vec2 ground_xz = v_world.xz;
-    vec3 grass = terrain_layer(ground_xz / 1.4, base + 0.0, vec3(0.31, 0.52, 0.24));
-    vec3 dirt = terrain_layer(ground_xz / 2.5, base + 1.0, vec3(0.47, 0.33, 0.18));
-    vec3 clay = terrain_layer(ground_xz / 2.0, base + 2.0, vec3(0.62, 0.40, 0.26));
-    vec3 sand = terrain_layer(ground_xz / 2.0, base + 3.0, vec3(0.77, 0.68, 0.45));
-    vec3 stone = terrain_layer(ground_xz / 2.0, base + 4.0, vec3(0.48, 0.46, 0.44));
-    vec3 snow = terrain_layer(ground_xz / 2.0, base + 5.0, vec3(0.90, 0.92, 0.94));
-    vec3 mud = terrain_layer(ground_xz / 2.0, base + 6.0, vec3(0.10, 0.08, 0.06));
-    vec3 forest = terrain_layer(ground_xz / 2.0, base + 7.0, vec3(0.20, 0.36, 0.17));
-    if (cave_rock) {
-        return stone;
-    }
-
+    vec4 grass = terrain_layer(ground_xz / 1.4, base + 0.0, vec3(0.31, 0.52, 0.24));
+    vec4 dirt = terrain_layer(ground_xz / 2.5, base + 1.0, vec3(0.47, 0.33, 0.18));
+    vec4 clay = terrain_layer(ground_xz / 2.0, base + 2.0, vec3(0.62, 0.40, 0.26));
+    vec4 sand = terrain_layer(ground_xz / 2.0, base + 3.0, vec3(0.77, 0.68, 0.45));
+    vec4 stone = terrain_layer(ground_xz / 2.0, base + 4.0, vec3(0.48, 0.46, 0.44));
+    vec4 snow = terrain_layer(ground_xz / 2.0, base + 5.0, vec3(0.90, 0.92, 0.94));
+    vec4 mud = terrain_layer(ground_xz / 2.0, base + 6.0, vec3(0.10, 0.08, 0.06));
+    vec4 forest = terrain_layer(ground_xz / 2.0, base + 7.0, vec3(0.20, 0.36, 0.17));
     float slope = clamp(1.0 - n.y, 0.0, 1.0);
     float dirt_k = smoothstep(0.12, 0.38, slope);
     vec2 clay_p = v_world.xz * 0.04;
     float clay_n = value_noise(clay_p) * 0.65 + value_noise(clay_p * 2.7 + 17.0) * 0.35;
     float clay_k = (1.0 - dirt_k) * smoothstep(0.60, 0.78, clay_n);
-    vec3 ground = mix(mix(grass, clay, clay_k), dirt, dirt_k);
     float covered = w.r + w.g + w.b + w.a + forest_w;
     float mud_w = max(1.0 - covered, 0.0);
     float sum = max(covered + mud_w, 0.001);
-    vec3 rgb = (ground * w.r + stone * w.g + sand * w.b + snow * w.a + forest * forest_w + mud * mud_w) / sum;
-    return rgb;
+    float ground_w = w.r / sum;
+    // Pesos por capa, en el orden de `TERRAIN_LAYERS`.
+    float k[8] = float[8](
+        ground_w * (1.0 - clay_k) * (1.0 - dirt_k),
+        ground_w * dirt_k,
+        ground_w * clay_k * (1.0 - dirt_k),
+        w.b / sum,
+        w.g / sum,
+        w.a / sum,
+        mud_w / sum,
+        forest_w / sum);
+    if (cave_rock) {
+        k = float[8](0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0);
+    }
+    vec4 mixed = grass * k[0] + dirt * k[1] + clay * k[2] + sand * k[3] + stone * k[4]
+        + snow * k[5] + mud * k[6] + forest * k[7];
+
+    // A lo lejos el relieve desaparece y la rugosidad sube, sin destellos.
+    float far_k = smoothstep(30.0, 90.0, distance(v_world, u.cam_pos.xyz));
+    TerrainSurface surface;
+    surface.albedo = mixed.rgb;
+    surface.roughness = clamp(mix(mixed.a, max(mixed.a, 0.45), far_k), 0.08, 1.0);
+    surface.normal = n;
+    // Las derivadas van fuera de la rama: su flujo de control es uniforme.
+    vec2 dx = dFdx(ground_xz);
+    vec2 dy = dFdy(ground_xz);
+    if (normal_base > 0.5 && far_k < 1.0) {
+        vec2 bump = terrain_normal(ground_xz, dx, dy, 1.4, normal_base + 0.0, k[0])
+            + terrain_normal(ground_xz, dx, dy, 2.5, normal_base + 1.0, k[1])
+            + terrain_normal(ground_xz, dx, dy, 2.0, normal_base + 2.0, k[2])
+            + terrain_normal(ground_xz, dx, dy, 2.0, normal_base + 3.0, k[3])
+            + terrain_normal(ground_xz, dx, dy, 2.0, normal_base + 4.0, k[4])
+            + terrain_normal(ground_xz, dx, dy, 2.0, normal_base + 5.0, k[5])
+            + terrain_normal(ground_xz, dx, dy, 2.0, normal_base + 6.0, k[6])
+            + terrain_normal(ground_xz, dx, dy, 2.0, normal_base + 7.0, k[7]);
+        surface.normal = apply_terrain_relief(n, bump, 1.0 - far_k);
+    }
+    return surface;
 }
 
 void main() {
@@ -341,6 +405,9 @@ void main() {
     vec3 albedo;
     float ao = 1.0;
     vec3 emissive = vec3(0.0);
+    // Las sombras usan la normal de la malla: la de detalle daría acné.
+    vec3 shadow_n = n;
+    float terrain_roughness = 1.0;
     if (terrain) {
         // Cara vista desde dentro (aleros, bordes recortados): la normal se
         // orienta hacia la cámara antes de medir la pendiente y la luz.
@@ -348,7 +415,11 @@ void main() {
         if (dot(n, to_eye) < 0.0) {
             n = -n;
         }
-        albedo = terrain_materials(n);
+        TerrainSurface surface = terrain_materials(n);
+        shadow_n = n;
+        n = surface.normal;
+        terrain_roughness = surface.roughness;
+        albedo = surface.albedo;
         albedo_s = vec4(albedo, 1.0);
     } else {
         float layer = max(v_tex.x, 0.0);
@@ -389,6 +460,11 @@ void main() {
         n = normalize(n - vec3(slope.x, 0.0, slope.y));
     }
     float roughness = clamp(v_flag.w < 0.0 ? 0.5 : v_flag.w, 0.04, 1.0);
+    if (terrain) {
+        roughness = terrain_roughness;
+    } else {
+        shadow_n = n;
+    }
     float metallic = terrain ? 0.0 : clamp(v_tex.y, 0.0, 1.0);
     if (!terrain && has_material_map(v_material_maps.x)) {
         vec4 mr = sample_material_map(v_material_maps.x, v_uv);
@@ -403,7 +479,7 @@ void main() {
     float ndotv = max(dot(n, v), 0.001);
     float ndoth = max(dot(n, h), 0.0);
     float vdotH = clamp(dot(v, h), 0.0, 1.0);
-    float shadow = shadow_pcf(v_world, n);
+    float shadow = shadow_pcf(v_world, shadow_n);
     float ambient = clamp(u.light_dir.w, 0.0, 1.0);
     // `light_params.y` es la oscuridad de sombra (0 = sin oscurecer, 1 = negro).
     // En zona iluminada shadow=1 -> factor 1; en zona oculta shadow=0 -> 1 - darkness.
@@ -437,7 +513,8 @@ void main() {
     vec3 kD = (vec3(1.0) - kS) * (1.0 - metallic);
 
     vec3 radiance = u.light_color.rgb * u.light_params.x;
-    vec3 direct_spec = rt_mode ? vec3(0.0) : specular * radiance * ndotl * shadow_factor;
+    // El composite RT no refleja el terreno seco: conserva el brillo del sol.
+    vec3 direct_spec = rt_mode && !terrain ? vec3(0.0) : specular * radiance * ndotl * shadow_factor;
     // Difuso Lambert (sin 1/pi) para conservar calibración de luz existente.
     vec3 direct_diffuse = kD * albedo * radiance * ndotl * shadow_factor;
     // Ambiente difuso simple (sin IBL difusa separada todavía); mantiene legibilidad.
@@ -468,6 +545,11 @@ void main() {
     }
     if (!terrain) {
         lit += emissive;
+    } else if (!rt_mode) {
+        // Brillo rasante del cielo en suelo mojado (el terreno no tiene sondas).
+        float wet = 1.0 - smoothstep(0.15, 0.45, roughness);
+        float sky = 0.04 + 0.96 * pow(1.0 - ndotv, 5.0);
+        lit += radiance * ambient * sky * wet * 0.5;
     }
     float flag = v_flag.x;
     float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5);
@@ -541,6 +623,10 @@ void main() {
     // para que composite module la fuerza del reflejo. El gate >= 0.5 de SSR/RT sigue pasando.
     if (reflective > 0.5 && alpha < 0.98) {
         reflective = mix(0.55, 1.0, fresnel);
+    }
+    // Los charcos entran en SSR y RT; el terreno seco sigue fuera.
+    if (terrain && refl_mode > 0 && roughness <= 0.3) {
+        reflective = 1.0;
     }
     out_albedo = vec4(albedo, reflective);
     out_world = vec4(v_world, metallic);

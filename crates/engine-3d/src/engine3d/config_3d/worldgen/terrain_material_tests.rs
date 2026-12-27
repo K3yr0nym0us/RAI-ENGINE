@@ -1,29 +1,42 @@
 use rai_engine_core::texture_library::TERRAIN_LAYERS;
 
 use super::{prepare_terrain_layer, terrain_prep_pending, terrain_prep_should_launch};
+use super::{terrain_layer_code, terrain_normals_enabled};
+use crate::engine3d::config_3d::texture_graphics::TextureGraphicsTier;
 
 #[test]
 fn every_layer_repeats_at_the_real_size_of_its_material() {
     let shader = include_str!("../../../../../../shaders/raster/forward.frag");
     for (index, layer) in TERRAIN_LAYERS.iter().enumerate() {
         let tile = layer.library_material().expect("material").tile_meters;
-        let call = format!("terrain_layer(ground_xz / {tile:.1}, base + {index}.0,");
-        assert!(shader.contains(&call), "{}: missing {call}", layer.name);
+        for call in [
+            format!("terrain_layer(ground_xz / {tile:.1}, base + {index}.0,"),
+            format!("dy, {tile:.1}, normal_base + {index}.0, k[{index}])"),
+        ] {
+            assert!(shader.contains(&call), "{}: missing {call}", layer.name);
+        }
     }
 }
 
 #[test]
 fn a_prepared_layer_is_a_full_mip_chain_graded_to_its_colour() {
     for layer in &TERRAIN_LAYERS {
-        let chain = prepare_terrain_layer(layer, 64, 64).expect(layer.name);
+        let prepared = prepare_terrain_layer(layer, 64, 64, true).expect(layer.name);
+        let normal = prepared.normal.expect("normal");
+        let chain = prepared.colour;
         let sides = [64usize, 32, 16, 8, 4, 2, 1];
-        assert_eq!(chain.len(), sides.len());
-        for (mip, side) in chain.iter().zip(sides) {
-            assert_eq!(mip.len(), side * side * 4, "{}", layer.name);
+        for chain in [&chain, &normal] {
+            assert_eq!(chain.len(), sides.len());
+            for (mip, side) in chain.iter().zip(sides) {
+                assert_eq!(mip.len(), side * side * 4, "{}", layer.name);
+            }
+            assert!(crate::engine3d::texture::layer_mip_chain_valid_for_array(
+                chain
+            ));
         }
-        assert!(crate::engine3d::texture::layer_mip_chain_valid_for_array(
-            &chain
-        ));
+        // Roughness travels in alpha; normals point out of the ground.
+        assert!(chain[0].as_chunks::<4>().0.iter().any(|p| p[3] < 255));
+        assert!(normal[0].as_chunks::<4>().0.iter().all(|p| p[2] > 127));
         for (channel, target) in layer.mean.iter().flatten().enumerate() {
             let sum: u64 = chain[0]
                 .as_chunks::<4>()
@@ -39,6 +52,18 @@ fn a_prepared_layer_is_a_full_mip_chain_graded_to_its_colour() {
             );
         }
     }
+}
+
+#[test]
+fn only_the_light_tier_drops_relief() {
+    assert!(!terrain_normals_enabled(TextureGraphicsTier::Low));
+    assert!(terrain_normals_enabled(TextureGraphicsTier::Medium));
+    let without = prepare_terrain_layer(&TERRAIN_LAYERS[6], 16, 16, false).expect("mud");
+    assert!(without.normal.is_none());
+    // The shader splits the code back into both base layers.
+    assert_eq!(terrain_layer_code(Some(3), Some(200)), 3.0 + 256.0 * 200.0);
+    assert_eq!(terrain_layer_code(Some(3), None), 3.0);
+    assert_eq!(terrain_layer_code(None, Some(9)), 0.0);
 }
 
 #[test]

@@ -102,7 +102,15 @@ impl State {
                 },
                 // La capa de Grass va en el uniforme: `tex_layer_pad.w` tambi├®n es el IOR
                 // y, si queda en 0, el shader lee el checker del editor.
-                self.worldgen.material_base.unwrap_or(0) as f32,
+                // Lleva además la capa base de normales cuando el tier usa relieve.
+                crate::engine3d::config_3d::worldgen::terrain_layer_code(
+                    self.worldgen.material_base,
+                    self.worldgen.normal_base.filter(|_| {
+                        crate::engine3d::config_3d::worldgen::terrain_normals_enabled(
+                            self.graphics_texture_tier,
+                        )
+                    }),
+                ),
             ],
             shadow_bias: self.scene_shadow_bias(),
             aura_color: {

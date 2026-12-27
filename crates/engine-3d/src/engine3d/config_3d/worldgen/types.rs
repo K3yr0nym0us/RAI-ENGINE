@@ -272,7 +272,10 @@ impl WorldgenStatus {
 /// Resultado del hilo `rai-terrain-prep`: token de la preparación y las 7
 /// capas de terreno ya reducidas al lado del array, cada una con su cadena
 /// de mips completa (mip 0 → 1×1), o el motivo del fallo.
-pub type TerrainPrepResult = (u64, Result<Vec<Vec<Vec<u8>>>, String>);
+pub(crate) type TerrainPrepResult = (
+    u64,
+    Result<Vec<super::terrain_prep::TerrainLayerChains>, String>,
+);
 
 /// Estado completo del generador dentro del `State` del engine.
 pub struct WorldgenState {
@@ -315,10 +318,12 @@ pub struct WorldgenState {
     /// Capa GPU de la hierba de terreno. Las seis siguientes, en orden, son
     /// Dirt, Clay, Sand, Stone, Snow y Mud.
     pub material_base: Option<u32>,
+    /// Primera de las ocho capas de normales del terreno, si se han reservado.
+    pub normal_base: Option<u32>,
     /// Canal del hilo `rai-terrain-prep`: capas de terreno ya decodificadas
     /// y reducidas al lado del array, listas para subir a GPU. `Some`
     /// mientras la preparación sigue en curso.
-    pub terrain_prep_rx: Option<Receiver<TerrainPrepResult>>,
+    pub(crate) terrain_prep_rx: Option<Receiver<TerrainPrepResult>>,
     /// Token de la preparación vigente; al cambiar la ruta de la DLL se
     /// incrementa y el resultado en vuelo se descarta.
     pub terrain_prep_token: u64,
@@ -382,6 +387,7 @@ impl Default for WorldgenState {
             splat_atlas: SplatAtlas::default(),
             entity_splat_tile: HashMap::new(),
             material_base: None,
+            normal_base: None,
             terrain_prep_rx: None,
             terrain_prep_token: 0,
             fallback_tex_idx: None,

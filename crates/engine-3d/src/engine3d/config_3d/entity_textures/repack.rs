@@ -398,10 +398,9 @@ impl State {
         if !job.terrain_queue.is_done() {
             if !job.terrain_queue.is_armed() {
                 match self.launch_terrain_tier_prep() {
-                    Some(rx) => {
+                    Some((rx, count)) => {
                         job.terrain_rx = Some(rx);
-                        job.terrain_queue
-                            .arm(rai_engine_core::texture_library::TERRAIN_LAYERS.len());
+                        job.terrain_queue.arm(count);
                     }
                     None => job.terrain_queue.skip(),
                 }

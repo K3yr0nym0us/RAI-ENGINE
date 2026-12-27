@@ -14,13 +14,14 @@ impl crate::engine3d::engine::State {
         }
         let cap = self.texture_source_cap();
         let side = self.texture_array.side();
+        let normals = terrain_normals_enabled(self.graphics_texture_tier);
         self.worldgen.terrain_prep_token = self.worldgen.terrain_prep_token.wrapping_add(1);
         let token = self.worldgen.terrain_prep_token;
         let (tx, rx) = std::sync::mpsc::channel();
         let spawned = std::thread::Builder::new()
             .name("rai-terrain-prep".into())
             .spawn(move || {
-                let result = decode_terrain_layers(cap, side);
+                let result = decode_terrain_layers(cap, side, normals);
                 let _ = tx.send((token, result));
             });
         match spawned {
@@ -57,6 +58,13 @@ impl crate::engine3d::engine::State {
                     return;
                 }
                 match result {
+                    // El tier subió mientras se preparaban: faltan los normales.
+                    Ok(layers)
+                        if terrain_normals_enabled(self.graphics_texture_tier)
+                            && layers.iter().any(|layer| layer.normal.is_none()) =>
+                    {
+                        self.worldgen_launch_terrain_prep();
+                    }
                     Ok(layers) => self.pack_terrain_material_layers(layers),
                     Err(message) => log::warn!("[worldgen] {message}"),
                 }
@@ -73,7 +81,9 @@ impl crate::engine3d::engine::State {
     /// en fondo, en ese orden y en un solo tick (las capas deben quedar
     /// seguidas: entre la de aislamiento y Forest no puede empaquetar nada más).
     /// El 4K ya se descartó al preparar: de lejos el GPU usa un mip pequeño.
-    fn pack_terrain_material_layers(&mut self, layers: Vec<Vec<Vec<u8>>>) {
+    /// Cada capa de color lleva la rugosidad en alfa. Los normales, si el tier
+    /// los pide, ocupan otras ocho capas seguidas (`normal_base`).
+    fn pack_terrain_material_layers(&mut self, layers: Vec<TerrainLayerChains>) {
         if self.worldgen.material_base.is_some() || layers.len() != TERRAIN_LAYERS.len() {
             return;
         }
@@ -87,7 +97,7 @@ impl crate::engine3d::engine::State {
             let name = TERRAIN_LAYERS[index].name;
             let Ok(layer) = self
                 .texture_array
-                .pack_prepared_mips(&self.vulkan, prepared)
+                .pack_prepared_mips(&self.vulkan, &prepared.colour)
             else {
                 log::warn!("[worldgen] no se pudo subir {name}");
                 return;
@@ -108,33 +118,84 @@ impl crate::engine3d::engine::State {
             return;
         }
         self.worldgen.material_base = Some(base_layers[0]);
+        if layers.iter().all(|layer| layer.normal.is_some()) && self.reserve_terrain_normal_layers()
+        {
+            for (index, prepared) in layers.iter().enumerate() {
+                if let Some(mips) = &prepared.normal {
+                    self.reupload_terrain_normal(index, mips);
+                }
+            }
+        }
+    }
+
+    /// Reserva ocho capas seguidas para los normales, planas hasta recibir su
+    /// mapa. `false` si el array no las puede dar: el terreno queda sin relieve.
+    fn reserve_terrain_normal_layers(&mut self) -> bool {
+        if self.worldgen.normal_base.is_some() {
+            return true;
+        }
+        const FLAT: [u8; 4] = [128, 128, 255, 255];
+        let mut first = None;
+        for index in 0..TERRAIN_LAYERS.len() as u32 {
+            match self.texture_array.pack(&self.vulkan, &FLAT, 1, 1) {
+                Ok(layer) if layer != 0 && layer == *first.get_or_insert(layer) + index => {}
+                _ => {
+                    log::warn!("[worldgen] sin capas para el relieve del terreno");
+                    return false;
+                }
+            }
+        }
+        self.worldgen.normal_base = first;
+        true
+    }
+
+    fn reupload_terrain_normal(&mut self, index: usize, mips: &[Vec<u8>]) {
+        let Some(base) = self.worldgen.normal_base else {
+            return;
+        };
+        if let Err(error) =
+            self.texture_array
+                .reupload_chain(&self.vulkan, base + index as u32, mips)
+        {
+            log::warn!("[worldgen] no se pudo subir un normal del terreno: {error}");
+        }
     }
 
     /// Lanza el hilo que prepara las fotos de terreno capa a capa para
     /// re-aplicar el tier: decodifica y reduce cada foto en fondo y entrega
     /// los resultados por un canal acotado (1) para que el hilo principal
-    /// suba **una** capa por paso del job, sin decodificar las 7 en el frame.
+    /// suba **una** capa por paso del job. Devuelve también cuántas entregas
+    /// esperar (color y, si el tier los pide, normales).
     /// `None` si no hay base empaquetada
     /// (el terreno sigue como está, igual que antes).
     pub fn launch_terrain_tier_prep(
         &mut self,
-    ) -> Option<std::sync::mpsc::Receiver<PreparedTerrainTierLayer>> {
+    ) -> Option<(std::sync::mpsc::Receiver<PreparedTerrainTierLayer>, usize)> {
         self.worldgen.material_base?;
         let cap = self.texture_source_cap();
         let side = self.texture_array.side();
+        let normals = terrain_normals_enabled(self.graphics_texture_tier)
+            && self.reserve_terrain_normal_layers();
+        let count = TERRAIN_LAYERS.len() * if normals { 2 } else { 1 };
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         let spawned = std::thread::Builder::new()
             .name("rai-terrain-tier-prep".to_string())
             .spawn(move || {
                 for (index, layer) in TERRAIN_LAYERS.iter().enumerate() {
-                    let mips = prepare_terrain_layer(layer, cap, side);
-                    if tx.send(PreparedTerrainTierLayer { index, mips }).is_err() {
-                        break;
+                    let (colour, normal) = match prepare_terrain_layer(layer, cap, side, normals) {
+                        Ok(chains) => (Ok(chains.colour), chains.normal.map(Ok)),
+                        Err(error) => (Err(error.clone()), normals.then_some(Err(error))),
+                    };
+                    let normal = normal.map(|mips| (index + TERRAIN_LAYERS.len(), mips));
+                    for (index, mips) in std::iter::once((index, colour)).chain(normal) {
+                        if tx.send(PreparedTerrainTierLayer { index, mips }).is_err() {
+                            return;
+                        }
                     }
                 }
             });
         match spawned {
-            Ok(_) => Some(rx),
+            Ok(_) => Some((rx, count)),
             Err(error) => {
                 log::warn!(
                     "[worldgen] no se pudo lanzar el hilo de preparación de terreno del tier: {error}"
@@ -155,9 +216,11 @@ impl crate::engine3d::engine::State {
         let Some(base) = self.worldgen.material_base else {
             return;
         };
-        let Some(name) = TERRAIN_LAYERS.get(prepared.index).map(|layer| layer.name) else {
+        let layers = TERRAIN_LAYERS.len();
+        if prepared.index >= layers * 2 {
             return;
-        };
+        }
+        let name = TERRAIN_LAYERS[prepared.index % layers].name;
         let mips = match prepared.mips {
             Ok(mips) => mips,
             Err(message) => {
@@ -165,7 +228,9 @@ impl crate::engine3d::engine::State {
                 return;
             }
         };
-        if let Err(error) =
+        if prepared.index >= layers {
+            self.reupload_terrain_normal(prepared.index - layers, &mips);
+        } else if let Err(error) =
             self.texture_array
                 .reupload_chain(&self.vulkan, base + prepared.index as u32, &mips)
         {
@@ -205,8 +270,8 @@ impl crate::engine3d::engine::State {
 }
 
 /// Una foto de terreno preparada en fondo para re-aplicar el tier: su
-/// índice en `TERRAIN_LAYERS` y su cadena de mips completa
-/// (mip 0 → 1×1), lista para subir (o el motivo del fallo de esa capa).
+/// índice en `TERRAIN_LAYERS` (los normales van a continuación de los
+/// colores) y su cadena de mips completa (mip 0 → 1×1), lista para subir (o el motivo del fallo de esa capa).
 pub struct PreparedTerrainTierLayer {
     pub index: usize,
     pub mips: Result<Vec<Vec<u8>>, String>,
@@ -226,45 +291,58 @@ pub(super) fn terrain_prep_pending(material_base: Option<u32>, loading: bool) ->
     material_base.is_none() && loading
 }
 
-/// Deja una foto preparada como **cadena de mips completa** de `side`×`side`
-/// hasta 1×1, graduada al color de la capa: réplica del trabajo CPU de
-/// `TextureArray::pack` para el mip 0 (tope del tier + resize Triangle al lado
-/// del array) más los niveles generados aquí, en fondo, con el mismo generador
-/// 2×2 (`generate_mip_chain_owned`) que usa el camino comprimido. La cadena
-/// completa es lo que el validador de `pack_prepared_mips` acepta sin entrar
-/// en su rama de error; la subida regenera la cadena en GPU desde el mip 0.
-pub(super) fn build_terrain_chain(
-    image: &image::RgbaImage,
-    layer: &TerrainLayer,
-    cap: u32,
-    side: u32,
-) -> Vec<Vec<u8>> {
+/// Cadenas de mips completas (mip 0 → 1×1) de una capa de terreno.
+pub(crate) struct TerrainLayerChains {
+    /// RGB: color de la capa; alfa: rugosidad.
+    pub colour: Vec<Vec<u8>>,
+    /// Normal tangente (OpenGL); `None` si el tier no usa relieve.
+    pub normal: Option<Vec<Vec<u8>>>,
+}
+
+/// El relieve es lo único que el nivel ligero (textura `Low` o Android) deja
+/// fuera: la rugosidad viaja en el alfa del color y no cuesta memoria.
+pub(crate) const fn terrain_normals_enabled(
+    tier: crate::engine3d::config_3d::texture_graphics::TextureGraphicsTier,
+) -> bool {
+    !cfg!(target_os = "android")
+        && !matches!(
+            tier,
+            crate::engine3d::config_3d::texture_graphics::TextureGraphicsTier::Low
+        )
+}
+
+/// Capas base de color y de normales en un solo `f32` para `depth_plane.w`
+/// (`color + 256 * normal`; las capas del array no pasan de 255). `forward.frag`
+/// lo separa; normal 0 = sin relieve.
+pub(crate) fn terrain_layer_code(colour: Option<u32>, normal: Option<u32>) -> f32 {
+    match colour {
+        Some(colour) => (colour + 256 * normal.unwrap_or(0)) as f32,
+        None => 0.0,
+    }
+}
+
+/// Lleva una imagen al lado del array: tope del tier y resize Triangle, igual
+/// que `TextureArray::pack`.
+fn fit_to_layer(image: image::RgbaImage, cap: u32, side: u32) -> Vec<u8> {
     let (width, height) = image.dimensions();
     let (clamped, clamped_w, clamped_h) = crate::engine3d::texture::clamp_rgba_to_max_source_dim(
-        image.as_raw().clone(),
+        image.into_raw(),
         width,
         height,
         cap,
     );
-    let mut base = if clamped_w == side && clamped_h == side {
+    if clamped_w == side && clamped_h == side {
         clamped
     } else if let Some(img) = image::RgbaImage::from_raw(clamped_w, clamped_h, clamped) {
         image::imageops::resize(&img, side, side, image::imageops::FilterType::Triangle).into_raw()
     } else {
         vec![255; (side * side * 4) as usize]
-    };
-    layer.grade(&mut base);
-    crate::engine3d::texture::generate_mip_chain_owned(base, side, side)
+    }
 }
 
-/// Colour map of a layer's library material, ready to resize.
-pub(super) fn decode_library_colour(layer: &TerrainLayer) -> Result<image::RgbaImage, String> {
-    let path = layer
-        .library_material()
-        .and_then(|material| material.color_path())
-        .ok_or_else(|| format!("falta la textura de librería {}", layer.material))?;
-    crate::engine3d::assets::image_decode::decode_image_file(&path)
-        .map(|image| image.to_rgba8())
+fn decode_map(path: &std::path::Path) -> Result<image::RgbaImage, String> {
+    crate::engine3d::assets::image_decode::decode_image_file(path)
+        .map(|image| image.into_rgba8())
         .ok_or_else(|| {
             format!(
                 "no se pudo abrir {}: imagen inválida o fuera de los límites de decodificación",
@@ -273,53 +351,61 @@ pub(super) fn decode_library_colour(layer: &TerrainLayer) -> Result<image::RgbaI
         })
 }
 
+/// Decodifica y reduce los mapas de una capa, uno cada vez para acotar la
+/// memoria. Los mips se generan aquí, en fondo, con el generador 2×2 del camino
+/// comprimido; la cadena completa es lo que `pack_prepared_mips` acepta sin
+/// entrar en su rama de error.
 pub(super) fn prepare_terrain_layer(
     layer: &TerrainLayer,
     cap: u32,
     side: u32,
-) -> Result<Vec<Vec<u8>>, String> {
-    Ok(build_terrain_chain(
-        &decode_library_colour(layer)?,
-        layer,
-        cap,
-        side,
-    ))
+    normals: bool,
+) -> Result<TerrainLayerChains, String> {
+    let sources = layer
+        .library_material()
+        .and_then(|material| material.sources())
+        .ok_or_else(|| format!("falta la textura de librería {}", layer.material))?;
+    let chain = |base| crate::engine3d::texture::generate_mip_chain_owned(base, side, side);
+    let mut colour = fit_to_layer(decode_map(&sources.color)?, cap, side);
+    layer.grade(&mut colour);
+    let roughness = fit_to_layer(decode_map(&sources.roughness)?, cap, side);
+    for (pixel, rough) in colour
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(roughness.as_chunks::<4>().0)
+    {
+        pixel[3] = rough[0];
+    }
+    let normal = match normals {
+        true => Some(chain(fit_to_layer(decode_map(&sources.normal)?, cap, side))),
+        false => None,
+    };
+    Ok(TerrainLayerChains {
+        colour: chain(colour),
+        normal,
+    })
 }
 
-/// Las capas de terreno en el orden de `TERRAIN_LAYERS`. Corre en el hilo
-/// `rai-terrain-prep`: cada material se decodifica una vez (en paralelo) y
-/// las capas que lo comparten se preparan también en paralelo.
-pub(crate) fn decode_terrain_layers(cap: u32, side: u32) -> Result<Vec<Vec<Vec<u8>>>, String> {
-    fn join<T>(handle: std::thread::ScopedJoinHandle<'_, Result<T, String>>) -> Result<T, String> {
-        handle
-            .join()
-            .unwrap_or_else(|_| Err("pánico al decodificar el terreno".to_string()))
-    }
-    let images = std::thread::scope(|scope| {
-        let mut sources = std::collections::HashMap::new();
-        for layer in &TERRAIN_LAYERS {
-            sources
-                .entry(layer.material)
-                .or_insert_with(|| scope.spawn(move || decode_library_colour(layer)));
-        }
-        sources
-            .into_iter()
-            .map(|(material, handle)| Ok((material, join(handle)?)))
-            .collect::<Result<std::collections::HashMap<_, _>, String>>()
-    })?;
-    let images = &images;
+/// Las capas de terreno en el orden de `TERRAIN_LAYERS`, preparadas en
+/// paralelo. Corre en el hilo `rai-terrain-prep`.
+pub(crate) fn decode_terrain_layers(
+    cap: u32,
+    side: u32,
+    normals: bool,
+) -> Result<Vec<TerrainLayerChains>, String> {
     std::thread::scope(|scope| {
         let handles: Vec<_> = TERRAIN_LAYERS
             .iter()
-            .map(|layer| {
-                scope.spawn(move || {
-                    let image = images
-                        .get(layer.material)
-                        .ok_or("material de terreno sin decodificar")?;
-                    Ok(build_terrain_chain(image, layer, cap, side))
-                })
-            })
+            .map(|layer| scope.spawn(move || prepare_terrain_layer(layer, cap, side, normals)))
             .collect();
-        handles.into_iter().map(join).collect()
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|_| Err("pánico al decodificar el terreno".to_string()))
+            })
+            .collect()
     })
 }

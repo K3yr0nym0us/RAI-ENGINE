@@ -98,6 +98,7 @@ impl State {
         self.hi_res_tex_indices.clear();
         self.mid_res_tex_indices.clear();
         self.worldgen.material_base = None;
+        self.worldgen.normal_base = None;
         self.worldgen.fallback_tex_idx = None;
         self.worldgen.columns.clear();
         self.worldgen.entity_splat_tile.clear();

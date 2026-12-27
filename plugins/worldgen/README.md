@@ -75,8 +75,9 @@ la librería de texturas del engine (`assets/texture-library`): el plugin no
 trae texturas. La tabla está en
 `crates/core/src/texture_library/terrain.rs`; cada capa se repite al tamaño
 real del material y se gradúa a su color, salvo arcilla, barro y suelo de
-bosque, que conservan el de su textura. Solo se usa el mapa de color:
-el shader de terreno no muestrea normal ni rugosidad. El vaso de un lago usa
+bosque, que conservan el de su textura. La rugosidad viaja en el alfa de cada
+capa de color; los normales ocupan otras ocho capas, salvo con texturas en Low o
+en Android. El relieve se desvanece entre 30 y 90 m. El vaso de un lago usa
 Mud (resto de los pesos RGBA). Capa 0 del array = checker del editor; Grass no
 puede usarla.
 
