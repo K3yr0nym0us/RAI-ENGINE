@@ -28,7 +28,7 @@ pub const ISO_LEVEL: f32 = 0.0;
 /// Ranura todavía no asignada en la tabla de vértices compartidos.
 const NULL_SLOT: u32 = u32::MAX;
 /// Offset de UV.x que marca un vértice de interior de cueva. El shader
-/// (`forward.frag`) trata `uv.x >= 1.5` como `Stone.jpg`. La boca y el
+/// (`forward.frag`) trata `uv.x >= 1.5` como la capa Stone. La boca y el
 /// túnel visto desde fuera se quedan en `[0, 1]` y usan el splat de superficie.
 pub const CAVE_INTERIOR_UV_OFFSET: f32 = 2.0;
 

@@ -2,13 +2,13 @@
 //! preview por chunk.
 //!
 //! - **Splat RGBA8** (R=pradera, G=roca, B=arena, A=nieve): pesos por texel que
-//!   el shader de terreno mezcla con Grass, Stone, Sand y Snow.
+//!   el shader de terreno mezcla con las capas Grass, Stone, Sand y Snow.
 //!   Tierra y arcilla salen de la pradera según la pendiente y parches.
 //!   El bosque usa un peso secundario (R del buffer de bosque) y su propia textura.
 //!   El vaso de un lago y el cauce de un río dejan el resto
-//!   (`1 - pradera-roca-arena-nieve-bosque`) para `Mud.jpg`. El interior de una
+//!   (`1 - pradera-roca-arena-nieve-bosque`) para la capa Mud. El interior de una
 //!   cueva no se pinta aquí (el splat es 2D por columna): el mesher marca esos
-//!   vértices y el shader usa `Stone.jpg`.
+//!   vértices y el shader usa la capa Stone.
 //! - **Albedo de preview** (RGBA): color plano sintetizado de los pesos con la
 //!   paleta; el alpha lleva el peso de bosque para que el engine lo suba como
 //!   splat secundario.

@@ -70,11 +70,15 @@ compartidas con modelos): las columnas van a un **atlas** (16×16 tiles de
 64 px por página). Si el array GPU se llena, el chunk nuevo usa fallback;
 **no** se pisa el splat de una columna ya en escena.
 
-Fotos de suelo (Grass, Dirt, Clay, Sand, Stone, Snow, Mud) en
-`worldgen/assets/terrain/`. Viajan en el ZIP del plugin (`terrain/` al lado
-de la biblioteca nativa). El engine solo las sube a GPU; el shader `forward.frag`
-mezcla esas capas con el splat. El vaso de un lago usa `Mud.jpg` (resto de los
-pesos RGBA). Capa 0 del array = checker del editor; Grass no puede usarla.
+Las capas de suelo (Grass, Dirt, Clay, Sand, Stone, Snow, Mud, Forest) salen de
+la librería de texturas del engine (`assets/texture-library`): el plugin no
+trae texturas. La tabla está en
+`crates/core/src/texture_library/terrain.rs`; cada capa se gradúa a su color y
+se repite al tamaño real del material. Arcilla, barro y suelo de bosque no
+tienen material propio y usan la tierra graduada. Solo se usa el mapa de color:
+el shader de terreno no muestrea normal ni rugosidad. El vaso de un lago usa
+Mud (resto de los pesos RGBA). Capa 0 del array = checker del editor; Grass no
+puede usarla.
 
 ## Modelos de entorno
 
@@ -117,7 +121,7 @@ Instalación local:
 - Linux: `$XDG_CONFIG_HOME/RAI-ENGINE/plugins/world-gen\` (o
   `~/.config/RAI-ENGINE/plugins/world-gen\`) con `librai_worldgen.so`.
 
-Ambas incluyen la carpeta `terrain/`. Para uso local, compila y copia manualmente:
+Para uso local, compila y copia manualmente:
 
 ```bash
 cargo build --manifest-path Cargo.toml --release -p rai-worldgen
@@ -127,7 +131,6 @@ copy target-release\release\rai_worldgen.dll %APPDATA%\RAI-ENGINE\plugins\world-
 cp target-release/release/librai_worldgen.so ~/.config/RAI-ENGINE/plugins/world-gen/
 ```
 
-Copia también `plugins/worldgen/assets/terrain/*.jpg` en la carpeta `terrain/`.
 El editor no debe tener la biblioteca cargada durante la copia. Un cambio de
 shader/host GPU pide reiniciar el editor. No reinstalar el plugin desde el
 catálogo para una biblioteca local.
@@ -187,6 +190,6 @@ node ./scripts/publish-worldgen.mjs 1.0.0
 
 El script cross-platform genera `rai-worldgen-<versión>-win-x64.zip` con
 `rai_worldgen.dll` o `rai-worldgen-<versión>-linux-x64.zip` con
-`librai_worldgen.so`, más `terrain/*.jpg`, e imprime el SHA-256. Ese valor se
+`librai_worldgen.so`, e imprime el SHA-256. Ese valor se
 configura en `apps/editor/src/editor/plugin_runtime.rs`; el artefacto Linux sigue
 pendiente de publicación y no se instala on-demand hasta tener hash verificado.

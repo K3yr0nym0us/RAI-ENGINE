@@ -11,8 +11,7 @@
 # copiar el SHA-256 al campo `artifact.sha256` del catálogo.
 
 param(
-    [string]$Version = "0.0.1",
-    [switch]$IncludeTerrain
+    [string]$Version = "0.0.1"
 )
 
 $ErrorActionPreference = "Stop"
@@ -36,18 +35,13 @@ if (-not (Test-Path $dllPath)) { throw "No se encontró la DLL: $dllPath" }
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 
-# El catálogo espera `rai_worldgen.dll`, `terrain/*.jpg` y `models/` dentro del ZIP.
-$terrainSrc = Join-Path $engineDir "plugins\worldgen\assets\terrain"
+# El catálogo espera `rai_worldgen.dll` y `models/` dentro del ZIP. Las texturas
+# de terreno son las de la librería que ya incluye el engine.
 $modelsSrc = Join-Path $engineDir "plugins\worldgen\assets\models"
 $stage = Join-Path $outDir "stage"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item $dllPath (Join-Path $stage "rai_worldgen.dll")
-if ($IncludeTerrain) {
-    $terrainDst = Join-Path $stage "terrain"
-    New-Item -ItemType Directory -Force -Path $terrainDst | Out-Null
-    Copy-Item (Join-Path $terrainSrc "*.jpg") $terrainDst
-}
 if (Test-Path $modelsSrc) {
     Copy-Item $modelsSrc (Join-Path $stage "models") -Recurse
 }

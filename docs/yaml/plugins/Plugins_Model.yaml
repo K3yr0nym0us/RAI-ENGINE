@@ -49,7 +49,7 @@ catalog:
       radio del mundo. Generación en CPU; GPU pinta. No reinstalar el catálogo
       para una biblioteca local de desarrollo. Compila `rai-worldgen` en release y
       copia `rai_worldgen.dll` (Windows) o `librai_worldgen.so` (Linux) a install_dir
-      junto con `terrain/`. La publicación on-demand Linux queda
+     . La publicación on-demand Linux queda
       pendiente hasta disponer de artefacto y SHA-256 verificados.
 
 ffi_contract:

@@ -12,6 +12,9 @@ use std::sync::OnceLock;
 
 use serde::Deserialize;
 
+mod terrain;
+pub use terrain::{TERRAIN_LAYERS, TerrainLayer};
+
 /// Prefix of a texture path that names a library material.
 pub const REFERENCE_PREFIX: &str = "library:";
 

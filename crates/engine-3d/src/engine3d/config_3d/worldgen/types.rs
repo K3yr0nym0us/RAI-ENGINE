@@ -312,7 +312,7 @@ pub struct WorldgenState {
     pub splat_atlas: SplatAtlas,
     /// Tiles de splat por entidad de chunk (primario, bosque) para el instance buffer.
     pub entity_splat_tile: HashMap<crate::engine3d::ecs::EntityId, (u32, u32)>,
-    /// Capa GPU de `Grass.jpg` del plugin. Las seis siguientes, en orden, son
+    /// Capa GPU de la hierba de terreno. Las seis siguientes, en orden, son
     /// Dirt, Clay, Sand, Stone, Snow y Mud.
     pub material_base: Option<u32>,
     /// Canal del hilo `rai-terrain-prep`: capas de terreno ya decodificadas

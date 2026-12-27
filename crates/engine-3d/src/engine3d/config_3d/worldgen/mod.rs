@@ -39,7 +39,6 @@ pub use bounds::dedupe_pending;
 pub use lod::finalize_pending;
 pub use lod::{TERRAIN_LOD1_MIN_DISTANCE_M, TERRAIN_LOD2_MIN_DISTANCE_M, terrain_lod_for_distance};
 pub use terrain_prep::PreparedTerrainTierLayer;
-pub(crate) use terrain_prep::TERRAIN_MATERIAL_FILES;
 #[cfg(test)]
 pub(crate) use terrain_prep::decode_terrain_layers;
 
@@ -56,9 +55,7 @@ use lod::chunk_vertex_aabb;
 #[cfg(test)]
 use splat::{clamp_chunk_uvs, splat_tile_xy};
 #[cfg(test)]
-use terrain_prep::{
-    decode_terrain_layer, terrain_material_dir, terrain_prep_pending, terrain_prep_should_launch,
-};
+use terrain_prep::{prepare_terrain_layer, terrain_prep_pending, terrain_prep_should_launch};
 #[cfg(test)]
 pub(super) use types::{GenerationArea, PendingChunk};
 #[cfg(test)]

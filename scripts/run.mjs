@@ -300,8 +300,7 @@ async function ensureOpenCodeNextToEditor() {
 
 // World Generator se siembra como instalación local de dev en cada arranque
 // (restauración del histórico `install-worldgen-dev.mjs`, borrado al crear
-// este run.mjs): compila `rai-worldgen`, copia la biblioteca (+ texturas de
-// terreno si cambiaron) a `{userData}/plugins/world-gen/` y deja
+// este run.mjs): compila `rai-worldgen`, copia la biblioteca a `{userData}/plugins/world-gen/` y deja
 // `state.json` con installed+enabled, igual que `install_archive`. Así la
 // modal lo muestra instalado/activado sin descarga. Omitir con
 // RAI_SKIP_WORLDGEN_INSTALL=1 (alias legado RER_SKIP_WORLDGEN_INSTALL=1).
@@ -390,21 +389,6 @@ function seedWorldgenDevInstall() {
   const libraryDest = path.join(destDir, WORLDGEN_LIBRARY_NAME)
   mkdirSync(destDir, { recursive: true })
   copyReplace(librarySrc, libraryDest)
-
-  // Texturas de terreno junto a la DLL (las usa el engine en paquetes sin
-  // checkout). Copia solo si falta o cambió el tamaño: son ~99 MB en total.
-  const terrainSrc = path.join(root, 'plugins', 'worldgen', 'assets', 'terrain')
-  if (existsSync(terrainSrc)) {
-    const terrainDest = path.join(destDir, 'terrain')
-    for (const name of readdirSync(terrainSrc)) {
-      if (!name.toLowerCase().endsWith('.jpg')) continue
-      const src = path.join(terrainSrc, name)
-      const dest = path.join(terrainDest, name)
-      if (existsSync(dest) && statSync(dest).size === statSync(src).size) continue
-      mkdirSync(terrainDest, { recursive: true })
-      copyReplace(src, dest)
-    }
-  }
 
   // Modelos de entorno del worldgen (bundled, no importables por el usuario).
   const modelsSrc = path.join(root, 'plugins', 'worldgen', 'assets', 'models')

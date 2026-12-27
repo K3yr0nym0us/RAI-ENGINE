@@ -400,9 +400,8 @@ impl State {
                 match self.launch_terrain_tier_prep() {
                     Some(rx) => {
                         job.terrain_rx = Some(rx);
-                        job.terrain_queue.arm(
-                            crate::engine3d::config_3d::worldgen::TERRAIN_MATERIAL_FILES.len(),
-                        );
+                        job.terrain_queue
+                            .arm(rai_engine_core::texture_library::TERRAIN_LAYERS.len());
                     }
                     None => job.terrain_queue.skip(),
                 }

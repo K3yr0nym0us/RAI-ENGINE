@@ -146,11 +146,6 @@ float shadow_pcf(vec3 world, vec3 n) {
     return sum / used;
 }
 
-// Un tile de material cubre 12.5 m (igual que la referencia). La cadena de mips
-// del array elige sola el nivel según cuántos píxeles ocupa el tile: de lejos
-// no se muestra el 1024.
-const float TERRAIN_TEXTURE_SCALE = 0.08;
-
 // Las fotos (sobre todo Stone) ya vienen oscuras. `pow(sRGB, 2.2)` las deja
 // negras y la nieve, con el IBL del cielo, revienta en cian. El terreno NO
 // decodifica sRGB (los modelos sí, en el bloque de materiales más abajo):
@@ -288,15 +283,17 @@ vec3 terrain_materials(vec3 n) {
     if (base < 0.5) {
         base = 1.0;
     }
-    vec2 tuv = v_world.xz * TERRAIN_TEXTURE_SCALE;
-    vec3 grass = terrain_layer(tuv, base + 0.0, vec3(0.31, 0.52, 0.24));
-    vec3 dirt = terrain_layer(tuv, base + 1.0, vec3(0.47, 0.33, 0.18));
-    vec3 clay = terrain_layer(tuv, base + 2.0, vec3(0.62, 0.40, 0.26));
-    vec3 sand = terrain_layer(tuv, base + 3.0, vec3(0.77, 0.68, 0.45));
-    vec3 stone = terrain_layer(tuv, base + 4.0, vec3(0.48, 0.46, 0.44));
-    vec3 snow = terrain_layer(tuv, base + 5.0, vec3(0.90, 0.92, 0.94));
-    vec3 mud = terrain_layer(tuv, base + 6.0, vec3(0.10, 0.08, 0.06));
-    vec3 forest = terrain_layer(tuv, base + 7.0, vec3(0.20, 0.36, 0.17));
+    // Each layer repeats at the real size of its library material
+    // (`tileMeters`); clay, mud and forest floor are graded dirt.
+    vec2 ground_xz = v_world.xz;
+    vec3 grass = terrain_layer(ground_xz / 1.4, base + 0.0, vec3(0.31, 0.52, 0.24));
+    vec3 dirt = terrain_layer(ground_xz / 2.5, base + 1.0, vec3(0.47, 0.33, 0.18));
+    vec3 clay = terrain_layer(ground_xz / 2.5, base + 2.0, vec3(0.62, 0.40, 0.26));
+    vec3 sand = terrain_layer(ground_xz / 2.0, base + 3.0, vec3(0.77, 0.68, 0.45));
+    vec3 stone = terrain_layer(ground_xz / 2.0, base + 4.0, vec3(0.48, 0.46, 0.44));
+    vec3 snow = terrain_layer(ground_xz / 2.0, base + 5.0, vec3(0.90, 0.92, 0.94));
+    vec3 mud = terrain_layer(ground_xz / 2.5, base + 6.0, vec3(0.10, 0.08, 0.06));
+    vec3 forest = terrain_layer(ground_xz / 2.5, base + 7.0, vec3(0.20, 0.36, 0.17));
     if (cave_rock) {
         return stone;
     }

@@ -1,5 +1,6 @@
 use egui::Color32;
 use egui_phosphor::regular as icons;
+use rai_engine_core::texture_library::TERRAIN_LAYERS;
 
 use crate::editor::app::EditorApp;
 use crate::editor::theme;
@@ -7,12 +8,19 @@ use crate::editor::worldgen;
 
 use super::super::widgets;
 
-const BIOME_TEXTURE_FILES: [&str; 5] = [
+/// Terrain layer shown for each biome, in biome order (grassland, forest,
+/// snow, desert, volcanic).
+const BIOME_LAYERS: [&str; 5] = ["Grass", "Forest", "Snow", "Sand", "Stone"];
+/// Photos the plugin used to ship; a saved override may still point at one.
+const RETIRED_TERRAIN_FILES: [&str; 8] = [
     "Grass.jpg",
-    "Forest_BaseColor.jpg",
-    "Snow.jpg",
+    "Dirt.jpg",
+    "Clay.jpg",
     "Sand.jpg",
     "Stone.jpg",
+    "Snow.jpg",
+    "Mud.jpg",
+    "Forest_BaseColor.jpg",
 ];
 pub(super) const BIOME_PREVIEW_SIZE: f32 = 52.0;
 const BIOME_PREVIEW_THUMBNAIL_PX: u32 = 64;
@@ -34,7 +42,8 @@ enum PendingBiomeTexture {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum BiomeTextureSource {
-    Default(String),
+    /// Name of a terrain layer.
+    Default(&'static str),
     Custom(std::path::PathBuf),
 }
 
@@ -42,13 +51,23 @@ fn biome_texture_source(
     panel: &worldgen::PanelState,
     biome_index: usize,
 ) -> Option<BiomeTextureSource> {
+    let layer = BIOME_LAYERS.get(biome_index).copied();
     match panel.biome_texture_overrides.get(biome_index) {
         Some(Some(path)) if path.is_empty() => None,
-        Some(Some(path)) => Some(BiomeTextureSource::Custom(std::path::PathBuf::from(path))),
-        _ => BIOME_TEXTURE_FILES
-            .get(biome_index)
-            .map(|file| BiomeTextureSource::Default((*file).to_owned())),
+        Some(Some(path)) if !is_retired_terrain_photo(std::path::Path::new(path)) => {
+            Some(BiomeTextureSource::Custom(std::path::PathBuf::from(path)))
+        }
+        _ => layer.map(BiomeTextureSource::Default),
     }
+}
+
+/// A missing copy of one of the plugin's own photos: the default replaces it.
+fn is_retired_terrain_photo(path: &std::path::Path) -> bool {
+    !path.is_file()
+        && path.parent().is_some_and(|dir| dir.ends_with("terrain"))
+        && path
+            .file_name()
+            .is_some_and(|name| RETIRED_TERRAIN_FILES.iter().any(|file| name == *file))
 }
 
 enum BiomeTextureStatus {
@@ -63,7 +82,7 @@ fn biome_texture(
     source: &BiomeTextureSource,
 ) -> BiomeTextureStatus {
     let key = match source {
-        BiomeTextureSource::Default(file) => format!("default:{file}"),
+        BiomeTextureSource::Default(layer) => format!("default:{layer}"),
         BiomeTextureSource::Custom(path) => format!("custom:{}", path.display()),
     };
     let id = egui::Id::new(("worldgen_biome_texture", biome_index, key.clone()));
@@ -130,59 +149,32 @@ fn start_biome_texture_load(source: BiomeTextureSource) -> BiomeTextureSlot {
 }
 
 fn load_biome_texture_image(source: &BiomeTextureSource) -> Option<egui::ColorImage> {
-    let bytes = match source {
-        BiomeTextureSource::Default(file) => {
-            let path = resolve_biome_texture_path(file)?;
-            std::fs::read(path).ok()?
-        }
-        BiomeTextureSource::Custom(path) => std::fs::read(path).ok()?,
-    };
-    let image = image::load_from_memory(&bytes).ok()?;
-    let thumb = image.thumbnail(BIOME_PREVIEW_THUMBNAIL_PX, BIOME_PREVIEW_THUMBNAIL_PX);
-    let rgba = thumb.to_rgba8();
-    let (width, height) = rgba.dimensions();
-    Some(egui::ColorImage::from_rgba_unmultiplied(
-        [width as usize, height as usize],
-        rgba.as_raw(),
-    ))
+    load_biome_texture_at(source, BIOME_PREVIEW_THUMBNAIL_PX)
 }
 
 fn load_biome_texture_image_large(source: &BiomeTextureSource) -> Option<egui::ColorImage> {
-    let bytes = match source {
-        BiomeTextureSource::Default(file) => {
-            let path = resolve_biome_texture_path(file)?;
-            std::fs::read(path).ok()?
+    load_biome_texture_at(source, BIOME_PREVIEW_LARGE_PX)
+}
+
+/// The default is the library colour map graded as the terrain shows it.
+fn load_biome_texture_at(source: &BiomeTextureSource, side: u32) -> Option<egui::ColorImage> {
+    let (path, layer) = match source {
+        BiomeTextureSource::Default(name) => {
+            let layer = TERRAIN_LAYERS.iter().find(|layer| layer.name == *name)?;
+            (layer.library_material()?.color_path()?, Some(layer))
         }
-        BiomeTextureSource::Custom(path) => std::fs::read(path).ok()?,
+        BiomeTextureSource::Custom(path) => (path.clone(), None),
     };
-    let image = image::load_from_memory(&bytes).ok()?;
-    let thumb = image.thumbnail(BIOME_PREVIEW_LARGE_PX, BIOME_PREVIEW_LARGE_PX);
-    let rgba = thumb.to_rgba8();
+    let image = rai_engine_core::assets::image_decode::decode_image_file(&path)?;
+    let mut rgba = image.thumbnail(side, side).to_rgba8();
+    if let Some(layer) = layer {
+        layer.grade(&mut rgba);
+    }
     let (width, height) = rgba.dimensions();
     Some(egui::ColorImage::from_rgba_unmultiplied(
         [width as usize, height as usize],
         rgba.as_raw(),
     ))
-}
-
-fn resolve_biome_texture_path(file: &str) -> Option<std::path::PathBuf> {
-    let rel = std::path::Path::new("plugins/worldgen/assets/terrain").join(file);
-    let candidates = [
-        std::env::current_dir().ok().map(|dir| dir.join(&rel)),
-        Some(
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../")
-                .join(&rel),
-        ),
-        Some(
-            std::env::current_exe()
-                .ok()
-                .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf))
-                .unwrap_or_else(|| std::path::PathBuf::from("."))
-                .join(&rel),
-        ),
-    ];
-    candidates.into_iter().flatten().find(|path| path.is_file())
 }
 
 fn pick_biome_texture_file(locale: crate::editor::cli::Locale) -> Option<std::path::PathBuf> {
@@ -440,7 +432,7 @@ pub(crate) fn show_texture_preview_in_window(ui: &mut egui::Ui, app: &mut Editor
             };
 
             let key = match &source {
-                BiomeTextureSource::Default(file) => format!("default:{file}"),
+                BiomeTextureSource::Default(layer) => format!("default:{layer}"),
                 BiomeTextureSource::Custom(path) => format!("custom:{}", path.display()),
             };
             let id = egui::Id::new(("worldgen_biome_texture_large", index, key.clone()));

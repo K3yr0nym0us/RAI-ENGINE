@@ -88,10 +88,8 @@ fn worldgen_default_models_cpu_cost() {
 }
 
 #[test]
-#[ignore = "manual benchmark over the plugin terrain photos"]
+#[ignore = "manual benchmark over the terrain layers"]
 fn worldgen_terrain_photos_cpu_cost() {
-    let dir =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/worldgen/assets/terrain");
     let side: u32 = std::env::var("RAI_WG_BENCH_TIER")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -99,7 +97,7 @@ fn worldgen_terrain_photos_cpu_cost() {
     let mut best = f64::MAX;
     for _ in 0..3 {
         let started = Instant::now();
-        let layers = crate::engine3d::config_3d::worldgen::decode_terrain_layers(&dir, side, side)
+        let layers = crate::engine3d::config_3d::worldgen::decode_terrain_layers(side, side)
             .expect("terrain photos");
         best = best.min(ms(started));
         drop(layers);
