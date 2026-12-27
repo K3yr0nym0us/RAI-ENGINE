@@ -83,6 +83,19 @@ mod tests {
     }
 
     #[test]
+    fn accepts_plane_area_and_rejects_misspelled_field() {
+        let mut cmd = json!({"cmd":"spawn_plane_area","kind":"wall","position":[0.0,0.0,0.0],"size":[2.0,3.0],"yaw_degrees":45.0});
+        assert!(validate_engine_command(true, &cmd).is_ok());
+        assert!(validate_engine_command(false, &cmd).is_err());
+        cmd["yaw_degres"] = json!(45.0);
+        assert!(
+            validate_engine_command(true, &cmd)
+                .unwrap_err()
+                .contains("yaw_degres")
+        );
+    }
+
+    #[test]
     fn rejects_missing_cmd() {
         let err = validate_engine_command(true, &json!({"id":1})).unwrap_err();
         assert!(err.contains("cmd"));

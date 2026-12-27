@@ -724,6 +724,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn deserialize_spawn_plane_area_command() {
+        let json = r#"{"cmd":"spawn_plane_area","kind":"trigger","position":[1.0,2.0,3.0],"size":[4.0,5.0],"yaw_degrees":90.0,"rotation":[0.0,1.0,0.0,0.0],"name":"Exit"}"#;
+        let cmd: EngineCommand = serde_json::from_str(json).expect("spawn_plane_area IPC");
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::SpawnPlaneArea {
+                kind,
+                position,
+                size,
+                yaw_degrees,
+                rotation,
+                name,
+            }) => {
+                assert_eq!(kind, "trigger");
+                assert_eq!(position, [1.0, 2.0, 3.0]);
+                assert_eq!(size, [4.0, 5.0]);
+                assert_eq!(yaw_degrees, 90.0);
+                assert_eq!(rotation, Some([0.0, 1.0, 0.0, 0.0]));
+                assert_eq!(name.as_deref(), Some("Exit"));
+            }
+            other => panic!("expected Only3d SpawnPlaneArea, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn deserialize_set_reflection_tier_command() {
         let json = r#"{"cmd":"set_reflection_tier","tier":"medium"}"#;
         let cmd: EngineCommand = serde_json::from_str(json).expect("set_reflection_tier IPC");
