@@ -33,8 +33,11 @@ impl State {
             EngineCommand::Only3d(EngineCommand3dOnly::CreateEditorScene { name }) => {
                 self.handle_create_editor_scene(&name);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SwitchEditorScene { scene_id }) => {
-                self.handle_switch_editor_scene(scene_id);
+            EngineCommand::Only3d(EngineCommand3dOnly::SwitchEditorScene {
+                scene_id,
+                discard_changes,
+            }) => {
+                self.handle_switch_editor_scene(scene_id, discard_changes);
             }
             EngineCommand::Only3d(EngineCommand3dOnly::DeleteEditorScene { scene_id }) => {
                 self.handle_delete_editor_scene(scene_id);

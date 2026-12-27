@@ -9404,6 +9404,26 @@
       "template": {
         "text": "Clique esquerdo aplica · Clique direito inverte · Roda redimensiona · Q/E intensidade · Esc sai"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Don't save"
+      },
+      "source": "Don't save",
+      "template": {
+        "text": "Não salvar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Don't save switches scenes and discards the changes of the current one."
+      },
+      "source": "Don't save switches scenes and discards the changes of the current one.",
+      "template": {
+        "text": "“Não salvar” troca de cena e descarta as alterações da atual."
+      }
     }
   ]
 }

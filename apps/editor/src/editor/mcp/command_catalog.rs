@@ -305,7 +305,10 @@ fn specs() -> &'static [CommandSpec] {
             cmd: "switch_editor_scene",
             scope: "3d",
             summary: "Switch active editor scene (3D).",
-            fields: &[f("scene_id", "Target scene id.")],
+            fields: &[
+                f("scene_id", "Target scene id."),
+                f("discard_changes", "Optional: drop unsaved changes of the active scene."),
+            ],
             example: || json!({"cmd":"switch_editor_scene","scene_id":1}),
         },
         CommandSpec {

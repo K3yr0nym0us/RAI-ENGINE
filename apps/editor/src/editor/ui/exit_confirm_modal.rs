@@ -43,7 +43,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         ui.separator();
         ui.add_space(8.0);
 
-        // Igual que la modal React: tres botones apilados a lo ancho.
+        // Three stacked full-width buttons.
         let width = ui.available_width();
         if ui_kit::modal_button(
             ui,
@@ -65,6 +65,17 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             true,
         ) {
             action = Some(ExitAction::Discard);
+        }
+        ui.add_space(6.0);
+        if ui_kit::modal_button(
+            ui,
+            icons::X,
+            tr(locale, "Cancel"),
+            ModalButtonStyle::Secondary,
+            width,
+            true,
+        ) {
+            action = Some(ExitAction::Cancel);
         }
     });
 

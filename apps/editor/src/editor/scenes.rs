@@ -18,6 +18,8 @@ pub struct SceneList {
     /// Cambio de escena bloqueado por cambios sin guardar: la modal de
     /// escenas lo muestra (guardar/cancelar) y lo limpia al cerrar.
     pub switch_blocked_notice: bool,
+    /// Scene the blocked switch was heading to.
+    pub switch_blocked_target: Option<u64>,
     /// Elementos DEMO (`[EditorBox]`) de la escena activa: el sidebar muestra
     /// «Limpiar escena» solo mientras queden.
     pub demo_entities: u32,
@@ -35,6 +37,7 @@ impl SceneList {
                 self.loading = false;
                 self.switching_to = None;
                 self.switch_blocked_notice = true;
+                self.switch_blocked_target = event.get("target_scene_id").and_then(Value::as_u64);
             }
             "project_loaded_2d"
             | "project_load_2d_complete"
@@ -155,6 +158,7 @@ mod tests {
         assert!(!list.loading);
         assert_eq!(list.switching_to, None);
         assert!(list.switch_blocked_notice);
+        assert_eq!(list.switch_blocked_target, Some(3));
     }
 
     #[test]

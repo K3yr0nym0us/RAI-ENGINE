@@ -330,6 +330,9 @@ pub enum EngineCommand3dOnly {
     },
     SwitchEditorScene {
         scene_id: u32,
+        /// Leaves the active scene without keeping its unsaved changes.
+        #[serde(default)]
+        discard_changes: bool,
     },
     DeleteEditorScene {
         scene_id: u32,

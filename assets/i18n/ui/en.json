@@ -9654,6 +9654,26 @@
       "template": {
         "text": "Left click apply · Right click invert · Wheel resize · Q/E strength · Esc exit"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Don't save"
+      },
+      "source": "Don't save",
+      "template": {
+        "text": "Don't save"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Don't save switches scenes and discards the changes of the current one."
+      },
+      "source": "Don't save switches scenes and discards the changes of the current one.",
+      "template": {
+        "text": "Don't save switches scenes and discards the changes of the current one."
+      }
     }
   ]
 }

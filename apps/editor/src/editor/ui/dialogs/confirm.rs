@@ -138,7 +138,22 @@ pub(super) fn content(app: &EditorApp, source: ConfirmSource) -> Option<Content>
                 ModalButtonStyle::Primary,
             );
             save.enabled = app.can_save();
-            content(t("Cannot switch scene"), lines, vec![save, cancel()])
+            let mut buttons = vec![save];
+            if app.scenes.switch_blocked_target.is_some() {
+                lines.push(Line::Note(t(
+                    "Don't save switches scenes and discards the changes of the current one.",
+                )));
+                let mut discard = button(
+                    Choice::Alternative,
+                    icons::ARROW_RIGHT,
+                    t("Don't save"),
+                    ModalButtonStyle::Danger,
+                );
+                discard.enabled = !app.preview_playing && !app.saving;
+                buttons.push(discard);
+            }
+            buttons.push(cancel());
+            content(t("Cannot switch scene"), lines, buttons)
         }
         ConfirmSource::SwitchScene => {
             let draft = app.left_sidebar.pending_scene_switch.as_ref()?;
@@ -389,8 +404,18 @@ pub(super) fn apply(app: &mut EditorApp, source: ConfirmSource, choice: Choice) 
         ConfirmSource::VulkanRestart => app.vulkan_restart_notice = false,
         ConfirmSource::SwitchBlocked => {
             app.scenes.switch_blocked_notice = false;
+            let target = app.scenes.switch_blocked_target.take();
             if accepted {
                 app.begin_save(false);
+            } else if choice == Choice::Alternative
+                && let Some(id) = target
+            {
+                app.scenes.begin_switch(id);
+                app.send_engine(json!({
+                    "cmd": "switch_editor_scene",
+                    "scene_id": id,
+                    "discard_changes": true,
+                }));
             }
         }
         ConfirmSource::SwitchScene => {

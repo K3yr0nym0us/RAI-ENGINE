@@ -9404,6 +9404,26 @@
       "template": {
         "text": "Linksklick anwenden · Rechtsklick umkehren · Mausrad Größe · Q/E Stärke · Esc beenden"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Don't save"
+      },
+      "source": "Don't save",
+      "template": {
+        "text": "Nicht speichern"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Don't save switches scenes and discards the changes of the current one."
+      },
+      "source": "Don't save switches scenes and discards the changes of the current one.",
+      "template": {
+        "text": "„Nicht speichern“ wechselt die Szene und verwirft die Änderungen der aktuellen."
+      }
     }
   ]
 }

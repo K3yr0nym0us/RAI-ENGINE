@@ -9654,6 +9654,26 @@
       "template": {
         "text": "Clic izquierdo aplica · Clic derecho invierte · Rueda cambia tamaño · Q/E intensidad · Esc salir"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Don't save"
+      },
+      "source": "Don't save",
+      "template": {
+        "text": "No guardar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Don't save switches scenes and discards the changes of the current one."
+      },
+      "source": "Don't save switches scenes and discards the changes of the current one.",
+      "template": {
+        "text": "«No guardar» cambia de escena y descarta los cambios de la actual."
+      }
     }
   ]
 }

@@ -155,6 +155,7 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
                 // Cambios sin guardar: aviso de error (guardar/cancelar) sin
                 // pasar por la confirmación de cambio.
                 app.scenes.switch_blocked_notice = true;
+                app.scenes.switch_blocked_target = Some(id);
             } else {
                 // La modal confirma antes de cargar la escena.
                 app.left_sidebar.pending_scene_switch = Some(SceneSwitchDraft {

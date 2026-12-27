@@ -273,11 +273,12 @@ impl State {
         }
     }
 
-    pub fn handle_switch_editor_scene(&mut self, target_id: u32) {
-        self.switch_editor_scene_to(target_id, false);
+    pub fn handle_switch_editor_scene(&mut self, target_id: u32, discard_changes: bool) {
+        self.switch_editor_scene_to(target_id, discard_changes);
     }
 
-    fn switch_editor_scene_to(&mut self, target_id: u32, skip_dirty_check: bool) {
+    /// With `discard_changes` the active scene keeps its last committed state.
+    fn switch_editor_scene_to(&mut self, target_id: u32, discard_changes: bool) {
         if target_id == self.editor_scenes.active_scene_id {
             return;
         }
@@ -295,7 +296,7 @@ impl State {
 
         let current_id = self.editor_scenes.active_scene_id;
 
-        if !skip_dirty_check && !self.undo_stack.is_empty() {
+        if !discard_changes && !self.undo_stack.is_empty() {
             send_event(&EngineEvent::EditorSceneSwitchBlocked {
                 reason: "unsaved_changes".to_string(),
                 active_scene_id: current_id,
@@ -306,11 +307,12 @@ impl State {
 
         // La escena actual puede haber sido eliminada (borrar la activa): en ese
         // caso no hay snapshot que capturar, solo aplicamos la escena destino.
-        if let Some(current_name) = self
-            .editor_scenes
-            .records
-            .get(&current_id)
-            .map(|record| record.name.clone())
+        if !discard_changes
+            && let Some(current_name) = self
+                .editor_scenes
+                .records
+                .get(&current_id)
+                .map(|record| record.name.clone())
         {
             let snapshot = self.build_save_scene_snapshot();
             let current_scene = load_proyect::saved_scene_from_snapshot_payload(
@@ -394,12 +396,17 @@ impl State {
                 self.editor_scenes.project_saved_once = true;
                 self.editor_scenes.cached_project = Some(project.clone());
                 self.editor_scenes.game_style = project.gameStyle.clone();
+                let active_id = self.editor_scenes.active_scene_id;
                 for scene in &project.scenes {
-                    let committed = self
-                        .editor_scenes
-                        .records
-                        .get(&scene.id)
-                        .and_then(|r| r.committed.clone());
+                    // Discarding returns to what was just saved.
+                    let committed = if scene.id == active_id {
+                        Some(scene.clone())
+                    } else {
+                        self.editor_scenes
+                            .records
+                            .get(&scene.id)
+                            .and_then(|r| r.committed.clone())
+                    };
                     self.editor_scenes.records.insert(
                         scene.id,
                         EditorSceneRecord {

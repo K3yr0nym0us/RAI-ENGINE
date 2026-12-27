@@ -9404,6 +9404,26 @@
       "template": {
         "text": "左クリックで適用 · 右クリックで反転 · ホイールでサイズ · Q/Eで強さ · Escで終了"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Don't save"
+      },
+      "source": "Don't save",
+      "template": {
+        "text": "保存しない"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Don't save switches scenes and discards the changes of the current one."
+      },
+      "source": "Don't save switches scenes and discards the changes of the current one.",
+      "template": {
+        "text": "「保存しない」はシーンを切り替え、現在のシーンの変更を破棄します。"
+      }
     }
   ]
 }
