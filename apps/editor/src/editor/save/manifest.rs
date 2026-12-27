@@ -1,4 +1,4 @@
-//! Ensamblado del `manifest.json` de un `.save`.
+//! Ensamblado del `manifest.json` de un proyecto.
 //!
 //! Es el port de `buildProjectSaveFromEngineSnapshot` (`src/renderer`): combina
 //! el snapshot de la escena activa que exporta el motor con el estado de editor

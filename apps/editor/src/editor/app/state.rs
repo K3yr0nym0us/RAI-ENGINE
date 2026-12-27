@@ -17,6 +17,7 @@ pub struct EditorApp {
     pub project_dir: Option<PathBuf>,
     /// Ventana que pide el nombre antes del primer guardado.
     pub(crate) project_name: Option<super::project_name::ProjectNameDraft>,
+    pub(crate) git: crate::editor::git::GitPanel,
     pub extract_dir: Option<PathBuf>,
     pub save_error: Option<String>,
     /// Vista filtrada que pinta la consola.
@@ -377,6 +378,7 @@ impl EditorApp {
             script_guard: Default::default(),
             exit_after_save: false,
             project_name: None,
+            git: Default::default(),
             exit_blocked_reason: None,
             request_seq: 0,
             pending_save: None,

@@ -44,7 +44,7 @@ overview: |
      consume el resto del desplazamiento del frame; Stop despawnea.
      Todo impacto (también Ignore) emite `projectile_hit`.
   7. Despawn: por Stop o por lifetime cumplido. Los clones en vuelo no se
-     guardan en el `.save` (el snapshot los excluye por id runtime).
+     guardan en el proyecto (el snapshot los excluye por id runtime).
 
 hardness_rules: |
   `resolve_hardness_hit(projectile_hardness, entity_hardness, bounces_left,
@@ -71,7 +71,7 @@ projectile_config:
     vacío/None se resuelve al disparar como el nombre "muzzle" (ver spawn).
     Todo valor entrante (IPC, restore, lectura) pasa por `clamped()`.
   persist: |
-    Campo opcional `projectile` en la entidad 3D del `.save`, solo cuando
+    Campo opcional `projectile` en la entidad 3D del proyecto, solo cuando
     category == "projectile" (build_entity_3d_snapshot). Restore
     (restore_entity_projectile_config_after_scene_load): si la categoría es
     projectile, restaura la config guardada o la default si falta el objeto,

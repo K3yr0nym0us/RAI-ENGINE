@@ -7,6 +7,7 @@ use crate::editor::ui::widgets;
 use super::actions::apply_action;
 use super::camera::*;
 use super::controls::*;
+use super::git::git_body;
 use super::helpers::{footer, section};
 use super::interface::*;
 use super::resources::*;
@@ -35,6 +36,9 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let player_max_life = app.player_max_life;
     let preview_playing = app.preview_playing;
     let mut actions = Vec::new();
+    // Also collects finished work while the accordion is closed.
+    app.git.sync(app.project_dir.as_deref());
+    let saving = app.saving;
 
     let mut next_locale = None;
     egui::Panel::bottom("editor_left_sidebar_footer")
@@ -172,6 +176,16 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         crate::editor::i18n::tr(locale, "Controls"),
                         enabled,
                         |ui, _state| controls_body(ui, locale, controls.as_ref(), &mut actions),
+                    );
+                    let git = &mut app.git;
+                    section(
+                        ui,
+                        state,
+                        Section::Git,
+                        icons::GIT_BRANCH,
+                        crate::editor::i18n::tr(locale, "Git status"),
+                        enabled,
+                        |ui, _state| git_body(ui, git, saving, locale),
                     );
                 });
         });

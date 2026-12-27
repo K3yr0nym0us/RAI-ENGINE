@@ -210,7 +210,7 @@ pub(super) fn initial_viewport_size(window: &Window) -> PhysicalSize<u32> {
 /// Cierra el proceso de inmediato tras liberar el cursor y vaciar stdout.
 ///
 /// El `Drop` del `State`/Vulkan tarda ~3 s (debug) en destruir cientos de recursos;
-/// tras confirmar la salida o escribir el `.save` no hay nada pendiente que perder.
+/// tras confirmar la salida o escribir el proyecto no hay nada pendiente que perder.
 pub(super) fn exit_editor_now(temp_extract_dir: Option<&std::path::Path>) -> ! {
     // process::exit runs no Drop: stop this session's MCP/OpenCode servers first.
     crate::editor::mcp::shutdown_for_exit();

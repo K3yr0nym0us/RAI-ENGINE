@@ -23,7 +23,7 @@ principle:
     (mismo `sky_color` que el raygen); no se despacha compute ni se sube el BVH. El resto
     del frame queda en SSR + composite.
   toggle: |
-    `ReflectionMode::Rt` (editor: check RTX / .save reflectionMode = rt). SSR y RTX son mutuamente
+    `ReflectionMode::Rt` (editor: check RTX / proyecto reflectionMode = rt). SSR y RTX son mutuamente
     excluyentes: con mode=rt NO se ejecuta el pase SSR. `reflection_raytracing_enabled` queda como
     espejo del modo por compatibilidad. `record()` ejecuta `reflection_pass` cuando raytracing.
   extension_gate: |

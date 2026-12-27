@@ -21,13 +21,13 @@ impl State {
                     "2D" => {
                         self.setup_2d_platformer();
                         if let Some(path) = save_path.filter(|p| !p.trim().is_empty()) {
-                            self.load_proyect_from_save_path(&path);
+                            self.load_proyect_from_dir(&path);
                         } else {
                             // Proyecto nuevo: plantilla 2D embebida en el binario.
                             match crate::engine2d::bundled_demo::ensure_bundled_demo_2d_extract_dir(
                             ) {
                                 Ok(dir) => {
-                                    self.load_proyect_from_save_path(&dir.to_string_lossy());
+                                    self.load_proyect_from_dir(&dir.to_string_lossy());
                                     self.seed_default_player_ui();
                                 }
                                 Err(err) => {

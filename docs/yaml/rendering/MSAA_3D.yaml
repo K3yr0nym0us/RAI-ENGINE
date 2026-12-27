@@ -85,7 +85,7 @@ events:
     payload: { tier: string, sample_count: u32 }
 
 persistence:
-  save_field: msaaTier en world del .save
+  save_field: msaaTier en world del proyecto
   default: low
 
 ui:

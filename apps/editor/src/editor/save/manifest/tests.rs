@@ -673,7 +673,7 @@ fn resources_route_models_per_scene_and_promote_shared() {
 
 #[test]
 fn resources_keep_single_scene_project_global() {
-    // Proyecto de una sola escena: todo global (compatible con saves antiguos).
+    // Proyecto de una sola escena: todo global.
     let scenes = vec![json!({
         "id": 1,
         "entities": [{ "model_id": "model_hero" }],

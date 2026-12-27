@@ -68,6 +68,7 @@ pub fn panel_title(key: &str, locale: Locale) -> &'static str {
         "controles" => tr(locale, "Controls"),
         "camera" => tr(locale, "Camera"),
         "mundo" => tr(locale, "World settings"),
+        "git" => tr(locale, "Git status"),
         _ => tr(locale, "Unknown panel"),
     }
 }

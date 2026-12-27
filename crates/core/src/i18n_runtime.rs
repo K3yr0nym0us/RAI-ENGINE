@@ -374,20 +374,9 @@ fn font_path_key(path: &str) -> String {
         .unwrap_or_else(|_| path.to_owned())
 }
 
-/// Valida el contrato raíz compartido por los proyectos 2D y 3D.
-///
-/// El runtime no conserva compatibilidad con manifiestos versionados: `i18n` es
-/// obligatorio y los antiguos `version`/`language` se rechazan antes de cargar
-/// cualquier escena o recurso.
+/// Valida el contrato raíz compartido por los proyectos 2D y 3D: `i18n` es
+/// obligatorio.
 pub fn validate_project_manifest(manifest: &serde_json::Value) -> Result<(), String> {
-    if manifest.get("version").is_some() {
-        return Err("manifest.json inválido: el campo version legacy no está permitido".to_owned());
-    }
-    if manifest.get("language").is_some() {
-        return Err(
-            "manifest.json inválido: el campo language legacy no está permitido".to_owned(),
-        );
-    }
     let i18n = manifest
         .get("i18n")
         .ok_or_else(|| "manifest.json inválido: falta la sección i18n".to_owned())?;

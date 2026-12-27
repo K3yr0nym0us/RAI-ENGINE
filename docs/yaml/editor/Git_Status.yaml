@@ -1,0 +1,24 @@
+# Built-in Git of a project folder («Git status» accordion, left sidebar).
+# Code: apps/editor/src/editor/git/ (mod.rs, repo.rs, command.rs),
+#       ui/sidebar_left/git.rs, ui/git_remote_modal.rs, ui/git_text.rs
+project_git:
+  repository:
+    created: "When a project folder is opened or first saved and it has no .git."
+    existing: "Never re-initialised or altered."
+    inside_another_repository: "Nothing is created and Git actions are disabled."
+  accordion:
+    content: "Branch, changed files (A/M/D/!) with checkboxes and select all, commit message, Commit and Push."
+    refresh: "Every 3 s while open, and after each action."
+    selection: "Everything is ticked by default; Commit takes exactly the ticked files."
+    large_files: "Ticked files of 50 MB or more are listed as a warning."
+  remote:
+    missing: "Push without a remote opens a native window; it adds `origin` and pushes."
+    credentials: "Handled by the system (credential manager, SSH agent). Never stored or logged; URLs with secrets are rejected."
+    force: "Never. The push uses an explicit non-forcing refspec."
+  execution:
+    binary: "System git, arguments only (no shell), on a worker thread, with timeouts and no terminal prompts."
+    ssh: "BatchMode: a key with passphrase must be loaded in an agent."
+  untrusted_repositories:
+    disabled: [hooks, fsmonitor, pager, external diff, ext protocol, submodule recursion]
+    refused: "Local or worktree settings that run programs: filter.*, credential.*, gpg.*, include*, core.sshCommand, core.askPass, core.gitProxy, core.worktree, *.receivepack, *.uploadpack, *.mirror, *.vcs, *.program, *.helper, *.driver."
+    note: "This includes repositories set up with `git lfs install --local`."

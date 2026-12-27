@@ -126,7 +126,7 @@ events:
     payload: { tier: string }
 
 persistence:
-  save_field: shadowTier en world del .save
+  save_field: shadowTier en world del proyecto
   default: low
 
 scripting:
@@ -165,7 +165,7 @@ volumetric_shadows:
     `ensure` recrea los volúmenes y devuelve el estado viejo; el llamador reescribe las vistas
     de partículas/escena y lo suelta después, siempre ANTES de `particle_pool.sim`.
   quality_shared_with_tier:
-    # Mismo accordion; sin botones ni campos nuevos en WorldSettings / IPC / .save.
+    # Mismo accordion; sin botones ni campos nuevos en WorldSettings / IPC / proyecto.
     off:    { resolution: 0,  steps: 0,  blend: 0.00 }
     low:    { resolution: 32, steps: 8,  blend: 0.25 }
     medium: { resolution: 48, steps: 12, blend: 0.20 }
@@ -251,7 +251,7 @@ camera_dependent_caster_culling:
     recorta emisiones por extensión de rejilla, no selecciona casters geométricos. Son
     subsistemas distintos y comparten solo el interruptor del `ShadowTier`.
   config: |
-    Sin controles nuevos en UI/IPC/.save: `State.shadow_caster_culling_enabled` (default
+    Sin controles nuevos en UI/IPC/proyecto: `State.shadow_caster_culling_enabled` (default
     `true`) y `State.shadow_caster_margin_override_m` (`None` = automático), con setters
     en `config_3d/shadow_settings.rs`. Con `false` se recupera el comportamiento heredado.
   tests: |

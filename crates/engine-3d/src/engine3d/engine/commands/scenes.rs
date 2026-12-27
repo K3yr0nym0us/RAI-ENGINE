@@ -8,7 +8,7 @@ impl State {
                     "3D" | "first-person" | "second-person" | "third-person" => {
                         if let Some(path) = save_path.filter(|p| !p.trim().is_empty()) {
                             if std::path::Path::new(&path).is_dir() {
-                                self.load_proyect_from_save_path(&path);
+                                self.load_proyect_from_dir(&path);
                             } else {
                                 log::warn!(
                                     "[SetScene] se esperaba directorio extraído, no archivo: {path}"

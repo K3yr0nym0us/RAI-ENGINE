@@ -82,7 +82,7 @@ ipc_entity_physics:
   set_entity_colision:   # solo 3D
     params: { id, colision }
     description: |
-      Flag persistido en .save (campo colision). Activa/desactiva colisión de
+      Flag persistido en el proyecto (campo colision). Activa/desactiva colisión de
       malla del último modelo cargado. Independiente del selector body_type en UI,
       pero al cargar reconcile_entity_physics_with_mesh lo respeta.
     effect: |
@@ -200,7 +200,7 @@ engine_3d:
   plane_walls: sync_plane_wall_physics para muros draw_collider 3D
 
 # ---------------------------------------------------------------------------
-# Persistencia en .save
+# Persistencia en el proyecto
 # ---------------------------------------------------------------------------
 
 persistence:
@@ -262,6 +262,6 @@ key_files:
 
 do_not:
   - Implementar detección de colisiones solo en TypeScript durante play
-  - Asumir que colision y physics_type son el mismo campo en el .save
+  - Asumir que colision y physics_type son el mismo campo en el proyecto
   - Activar física Rapier en Ground, Sun o jugador 3D como en un objeto dynamic
   - Usar gravedad del script Rhai ignorando set_gravity del mundo en 2D kinematic

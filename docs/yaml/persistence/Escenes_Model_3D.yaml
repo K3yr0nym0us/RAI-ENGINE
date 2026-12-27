@@ -8,7 +8,7 @@
 #
 # Relacionado con:
 #   - docs/yaml/gameplay/Entities_Model_3D.yaml  (formato de entidades en escena)
-#   - manifest.json del .save       (persistencia multi-escena)
+#   - manifest.json de sesión        (persistencia multi-escena)
 
 principle:
   owner: motor_3d
@@ -20,7 +20,7 @@ baseline_kinds:
   fp_placeholder:
     description: "Escena creada desde el acordeón Scenes; suelo + sol + jugador play character (apply_fp_placeholder_sun_and_player)."
   saved_manifest:
-    description: "Copia de la escena en manifest.json (apertura .save o tras notify_project_saved)."
+    description: "Copia de la escena en manifest.json (apertura del proyecto o tras notify_project_saved)."
 
 dirty_check:
   when: "Al ejecutar switch_editor_scene, antes de cambiar el mundo activo."
@@ -42,7 +42,7 @@ dirty_check:
 
 clear_undo_redo:
   when:
-    - "Tras cargar .save (motor en load + clear_editor_undo_redo al final de project_load_3d_complete en 3D)."
+    - "Tras cargar un proyecto (motor en load + clear_editor_undo_redo al final de project_load_3d_complete en 3D)."
     - "Tras plantilla boot 3D (editor_scenes_init_from_boot)."
     - "Tras switch de escena limpio."
     - "Tras notify_project_saved."
@@ -86,7 +86,7 @@ events_motor_out:
   console_logs:
     note: "El renderer formatea estos eventos como [Escenas] … en el panel de logs (no JSON)."
   project_loaded_3d:
-    note: "Primera apertura .save: scenes[] desde manifest. Tras switch limpio: scenes[] = registro del editor (send_project_loaded_3d_with_editor_scenes)."
+    note: "Primera apertura del proyecto: scenes[] desde manifest. Tras switch limpio: scenes[] = registro del editor (send_project_loaded_3d_with_editor_scenes)."
   project_load_3d_complete:
     note: "Fin de carga de escena o proyecto; renderer cierra overlay y, en 3D, send clear_editor_undo_redo."
 
@@ -100,7 +100,7 @@ ui_scenes_accordion:
     cuando: "switchingToSceneId != null"
     muestra: "Spinner en la fila destino (sin icono cargar); crear / editar / eliminar deshabilitados."
   overlay_viewport:
-    note: "SceneImportLoadingOverlay («Loading scene…») durante sceneImportLoading (apertura .save y switch)."
+    note: "SceneImportLoadingOverlay («Loading scene…») durante sceneImportLoading (apertura del proyecto y switch)."
 
 modales_cambio_escena:
   registro: "editor/ui/dialogs/confirm.rs (ventana nativa de confirmación); el bloqueo por cambios sin guardar muestra la modal de guardar (ConfirmSource::SwitchBlocked) y no escribe en la consola (editor_scene_switch_blocked)"
@@ -121,7 +121,7 @@ flow_switch_scene:
   - "Tras confirmar (solo si limpio): setSwitchingToSceneId, beginSceneImportLoading, send switch_editor_scene."
   - "Motor: si undo_stack no vacía → editor_scene_switch_blocked (sin cambiar mundo)."
   - "Si limpio: guarda committed, apply_editor_scene_switch, project_loaded_3d + project_load_3d_complete, clear undo, editor_scene_switched."
-  - "Editor egui: lista vía editor_scene_*; project_loaded_3d solo hidrata el estado nativo en la primera apertura del .save (no en switches posteriores)."
+  - "Editor egui: lista vía editor_scene_*; project_loaded_3d solo hidrata el estado nativo en la primera apertura del proyecto (no en switches posteriores)."
 
 flow_open_save:
   - "ready + engineLoads3dSave → sceneImportLoading; acordeón Scenes en modo «Cargando escenas…»."
@@ -135,14 +135,14 @@ flow_create_scene:
   - "Usuario activa la nueva escena → flujo modales + switch_editor_scene."
 
 flow_save:
-  - "El editor nativo guarda el .save (editor/save: build_manifest + pack_and_write)."
+  - "El editor nativo guarda el proyecto (editor/save: build_manifest + pack_and_write_project)."
   - "El editor mantiene la carpeta de sesión extraída y envía notify_project_saved { extract_dir }."
   - "Motor: actualiza baselines desde manifest; clear undo; editor_scenes_updated (project_saved)."
 
 historico_electron:
   nota: "Ayudantes del main de Electron y del renderer, eliminados con el shell (c4377ed)."
   get_project_extract_dir: "Sustituido por `EditorApp::extract_dir` (lo fija editor/save_open.rs)."
-  sync_after_save: "Sustituido por editor/save: el editor escribe el .save desde su carpeta de sesión."
+  sync_after_save: "Sustituido por editor/save: el editor escribe el proyecto desde su carpeta de sesión."
   modal_window_icon: "Sustituido por app_window_icon() (crates/core/src/platform.rs) en la ventana del editor y en modal_window.rs."
 
 archivos_clave:

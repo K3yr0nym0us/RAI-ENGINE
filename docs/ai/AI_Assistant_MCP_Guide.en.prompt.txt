@@ -68,8 +68,8 @@ Examples:
 - Evaluate Rhai:
   rai_engine_eval_rhai {"source":"engine.log(\"hello\")","timeout_ms":5000}
 
-- Save project (path optional when project already saved; first save requires path):
-  rai_engine_editor_action {"action":"save_project","args":{"path":"C:/path/to/Project.raisave"},"wait_for":"editor_save_finished","timeout_ms":10000}
+- Save project (path = absolute project folder, new or empty; optional once saved):
+  rai_engine_editor_action {"action":"save_project","args":{"path":"C:/path/to/Projects/MyGame"},"wait_for":"editor_save_finished","timeout_ms":10000}
 
 - Open panel:
   rai_engine_editor_action {"action":"open_panel","args":{"key":"resources"}}

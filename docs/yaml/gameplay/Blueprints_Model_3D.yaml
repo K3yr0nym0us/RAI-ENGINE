@@ -1,13 +1,13 @@
 # Blueprints 3D (prefabs / plantillas reutilizables)
 #
 # Contrato de blueprints en proyectos `rai_engine_3d`: creación, construcción rápida,
-# propagación a instancias, persistencia en `.save` y resolución de `model_id` (.raiasset).
+# propagación a instancias, persistencia en el proyecto y resolución de `model_id` (.raiasset).
 #
 # Relacionado con:
 #   - docs/yaml/gameplay/Entities_Model_3D.yaml      (tipos de entidad, blueprint_id en instancias)
 #   - docs/yaml/persistence/Save_Proyect_Model.yaml     (project.blueprints[], resources.models[])
 #   - docs/yaml/assets/Raiasset_Format.yaml        (model_id → .raiasset en GPU)
-#   - docs/yaml/persistence/Project_Load_3D.yaml        (herencia blueprint al abrir .save)
+#   - docs/yaml/persistence/Project_Load_3D.yaml        (herencia blueprint al abrir el proyecto)
 #   - docs/yaml/gameplay/Physics_Model.yaml          (setEntityPhysics + propagación)
 #   - docs/yaml/gameplay/Animation_Model.yaml        (animaciones + propagación)
 #   - docs/yaml/editor/Entity_Properties_Modal.yaml (convertToBlueprint, replaceModel)
@@ -33,7 +33,7 @@ overview: |
 
 schema:
   Blueprint3D:
-    id: string                    # Obligatorio; estable entre sesiones (.save)
+    id: string                    # Obligatorio; estable entre sesiones
     name: string                  # Plantilla editable (p. ej. Environment_03)
     sourceEntityId: number        # Entidad padre que se convirtió; recibe los cambios del blueprint
     category: environment | object | character | weapon | projectile | animal | creature
@@ -58,7 +58,7 @@ schema:
                                   # Campos que la instancia fijó por su cuenta
     position: per_instance        # Siempre de la entidad en escena; nunca se hereda
     rotation_scale: from_template # Heredados si la instancia no tiene override de ese campo
-    model_model_id: from_blueprint # Al cargar .save el motor resuelve visual desde blueprint
+    model_model_id: from_blueprint # Al cargar el proyecto el motor resuelve visual desde blueprint
 
   entity_meta_editor:
     blueprintId: string
@@ -258,7 +258,7 @@ delete:
   source_note: El padre también queda desvinculado si se conserva como entidad independiente.
 
 # ---------------------------------------------------------------------------
-# Persistencia `.save`
+# Persistencia en el proyecto
 # ---------------------------------------------------------------------------
 
 persistence:

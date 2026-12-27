@@ -35,6 +35,8 @@ pub(crate) mod exit_confirm_modal;
 /// Detalle ligero de una fuente del proyecto y su uso en el HUD.
 pub(crate) mod font_details_modal;
 mod frame;
+pub(crate) mod git_remote_modal;
+pub(crate) mod git_text;
 /// Cuerpo de la ventana nativa del editor de HUD.
 pub(crate) mod hud_editor_modal;
 pub(crate) mod interaction_tooltip_modal;

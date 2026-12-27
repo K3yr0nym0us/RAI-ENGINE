@@ -45,7 +45,7 @@ pub use self::snapshot::{
 };
 impl State {
     /// Carga proyecto 3D desde la carpeta ya extraída por el editor (manifest + assets).
-    pub fn load_proyect_from_save_path(&mut self, extract_path: &str) {
+    pub fn load_proyect_from_dir(&mut self, extract_path: &str) {
         let path = if extract_path.trim().is_empty() {
             rai_engine_core::startup_config::extract_dir().unwrap_or_default()
         } else {
@@ -110,7 +110,7 @@ impl State {
             return false;
         };
         self.setup_empty_3d();
-        self.load_proyect_from_save_path(&root.to_string_lossy());
+        self.load_proyect_from_dir(&root.to_string_lossy());
         self.load_play_scene_script(self.editor_scenes.active_scene_id);
         self.game_menu.attach_store(&root);
         true

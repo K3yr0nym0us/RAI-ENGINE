@@ -47,7 +47,7 @@ overview: |
      consume el resto del desplazamiento del frame; Stop despawnea.
      Todo impacto (también Ignore) emite `projectile_hit`.
   7. Despawn: por Stop o por lifetime cumplido. Los clones en vuelo no se
-     guardan en el `.save` (ver persistencia).
+     guardan en el proyecto (ver persistencia).
 
 hardness_rules: |
   `resolve_hardness_hit(projectile_hardness, entity_hardness, bounces_left,
@@ -73,7 +73,7 @@ projectile_config:
     campos sí tienen default de serde. Todo valor entrante (IPC, restore,
     lectura) pasa por `clamped()`.
   persist: |
-    Campo opcional `projectile` en la entidad 2D del `.save`, solo cuando
+    Campo opcional `projectile` en la entidad 2D del proyecto, solo cuando
     meta.kind == "projectile" (save_snapshot). Restore (import_scene): crea
     la plantilla con su id guardado vía insert_projectile_at y, si hay config
     guardada, la restaura clampada; sin config queda la default recién creada.

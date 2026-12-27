@@ -7,7 +7,7 @@ updated: 2026-06-04
 summary: |
   El editor de nodos compila grafos visuales a scripts Rhai que el motor ejecuta en play.
   Hay dos contextos: lógica de escena (Level Blueprint) y lógica de entidad.
-  El grafo JSON es la fuente de verdad en el .save; el Rhai compilado se cachea en
+  El grafo JSON es la fuente de verdad en el proyecto; el Rhai compilado se cachea en
   visualScriptRhai y se envía al motor al guardar / cambiar escena / play.
 
 # ── Dónde abrir el editor ─────────────────────────────────────────────────────
@@ -58,7 +58,7 @@ editor_nodos:
     - savedPlayer (jugador FP va aparte de entities en SavedScene)
     - animaciones desde meta o entidad guardada
 
-# ── Persistencia en .save ─────────────────────────────────────────────────────
+# ── Persistencia en el proyecto ─────────────────────────────────────────────────────
 
 persistence:
   scene:
@@ -260,7 +260,7 @@ rhai_runtime:
     let WALK_SPEED = 4 work without casting.
   demo_saves:
     crates/engine-2d/src/engine2d/assets/DEMO_2d.zip (embedded): scripting/**/*.rhai (side-scroller controls with move_control)
-    DEMO_3d_FIRST_PERSON.save: demo 3D con cámara play character — scripting/**/*.rhai (WASD walk speed, SHIFT sprint, SPACE jump)
+    demo 3D en primera persona con cámara play character — scripting/**/*.rhai (WASD walk speed, SHIFT sprint, SPACE jump)
 
 # ── Relación con docs/yaml/scripting/RHAI_API.yaml ────────────────────────────────────────────────
 

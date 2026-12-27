@@ -6,7 +6,7 @@
 //! ejecutan lo mismo que los botones; Ctrl+S guarda incluso tecleando en un
 //! campo, el resto se ignora con el foco en un texto.
 //! Guardar/Auto se ejecutan también en Rust: el editor mantiene el estado del
-//! proyecto y escribe el `.raisave` (manifiesto + assets en contenedor RAIS).
+//! proyecto y escribe la carpeta del proyecto.
 
 use egui::{Align, Color32, Layout, RichText};
 use egui_phosphor::regular as icons;

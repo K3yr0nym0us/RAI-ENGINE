@@ -1,7 +1,6 @@
 //! Project-as-folder format.
 //!
-//! A project folder is the on-disk form of the same content a `.raisave`
-//! container holds, laid out so it diffs well:
+//! A project folder holds the whole project, laid out so it diffs well:
 //!
 //! ```text
 //! project.rai.json      marker, project settings and the list of managed files

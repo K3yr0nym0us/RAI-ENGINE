@@ -32,7 +32,7 @@ Además, es un motor **potenciado por IA de forma técnica**: el editor integra 
 * **Gráficos Modernos con Vulkan:** Renderizado acelerado por hardware mediante `Ash` y shaders compilados a SPIR-V.
 * **Scripting Integrado:** Lógica de juego rápida y segura con **Rhai** y soporte para flujo visual por nodos.
 * **Asistente de IA Integrado:** **RAI-AGENT** integra **OpenCode** como runtime local listo al abrir el editor, con acceso aislado a `docs/ai` y un servidor MCP `rai_engine` (`rai_engine_*`) para consultar estado, controlar el editor/motor y validar eventos.
-* **Proyectos Portables:** Empaquetado en archivos `.raisave` autocontenidos con escenas, recursos, audio y scripts listos para mover entre equipos.
+* **Proyectos como carpeta:** Cada proyecto es una carpeta autocontenida (escenas en JSON, scripts `.rhai` editables, assets como archivos sueltos), cómoda para git y para mover entre equipos.
 * **Auto-actualización Nativa:** **Velopack** descarga las nuevas versiones desde GitHub Releases en segundo plano y las aplica al reiniciar.
 
 ---

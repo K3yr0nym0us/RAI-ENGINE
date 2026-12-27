@@ -61,10 +61,12 @@ assistant:
 
 projects:
   save_open: |
-    Saving always writes a .raisave project (the first time you choose
-    where the file goes). Opening a .raisave is the normal thing. If you open
-    an old .save project, it opens once and, when you save again,
-    it becomes a .raisave with the same name.
+    A project is a folder. The first manual save asks for a project name and
+    creates that folder inside the projects directory (Documents/RAI-ENGINE/Projects
+    by default). Autosave does nothing until the project has been saved once.
+    To open one, use "Existing project" in the launcher, which lists the projects
+    and lets you change the projects directory. Scripts in the folder can be
+    edited with any editor.
 
 models_import:
   steps: |

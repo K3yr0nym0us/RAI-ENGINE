@@ -21,7 +21,7 @@ editor_window:
     hay ventana overlay ni host de modales aparte.
   spawn_args: |
     rai_engine_editor --project-type <2D|3D> [--game-style <estilo>]
-      [--save-path <ruta>] [--extract-dir <ruta>] [--locale <BCP-47>] [--confirm-exit]
+      [--project <carpeta>] [--extract-dir <ruta>] [--locale <BCP-47>] [--confirm-exit]
   locale: |
     `--locale <BCP-47>` selecciona el idioma de la interfaz del editor (en, es, de,
     pt-BR, zh-Hans, ja) y se envía al motor como `set_language` al adjuntarlo. Los
@@ -94,15 +94,14 @@ game_build_intro:
   not_for:
     - rai_engine_editor / yarn dev / yarn start
     - instalador Velopack (scripts/build-dist.ps1 / scripts/build-dist.sh)
-    - splash propio del proyecto .save
+    - splash propio del proyecto
 
 startup_config:
   api: |
-    `rai_engine_core::startup_config` expone `StartupConfig { extract_dir, save_path,
+    `rai_engine_core::startup_config` expone `StartupConfig { extract_dir,
     start_from_save, build_dir }` tras un `RwLock`. El editor y los hosts instalan la
     configuración explícita (`configure`) antes de lanzar los hilos del motor; las variables
-    de entorno legacy (`RAI_PROJECT_EXTRACT_DIR`, `RAI_PROJECT_SAVE_PATH`,
-    `RAI_3D_START_FROM_SAVE`, `RAI_BUILD_DIR`) se leen solo como fallback de lanzamientos
+    de entorno legacy (`RAI_PROJECT_EXTRACT_DIR`, `RAI_3D_START_FROM_SAVE`, `RAI_BUILD_DIR`) se leen solo como fallback de lanzamientos
     externos. No hay `std::env::set_var`/`remove_var` en runtime; en tests se usa
     `configure_scoped` con un mutex. Única excepción: las variables de display/backend de
     Linux (`WAYLAND_DISPLAY`, `GDK_BACKEND`, `GTK_THEME`, `_GTK_THEME_VARIANT`) en

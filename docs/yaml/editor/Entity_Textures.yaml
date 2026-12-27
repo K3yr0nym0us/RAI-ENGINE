@@ -15,7 +15,7 @@ status: |
   Desactualizado parcialmente y marcado como tal: el panel de UI (`EntityTexturesPanel.tsx`,
   `showTexturesTab`) y los comandos `list_entity_textures` / `set_entity_texture_*` ya NO existen
   en el repo (ni en `core/src/ipc` ni en el renderer). Lo que sobrevive es el mecanismo de
-  calidad gráfica por mundo (`graphics_texture_tier` en el world del .save, con hot-apply async
+  calidad gráfica por mundo (`graphics_texture_tier` en el world del proyecto, con hot-apply async
   a los modelos en uso) y el snapshot persistido por entidad
   (`SaveEntityTextureLodSnapshot` en crates/engine-3d/src/engine3d/ipc/types/world_snapshots.rs), usado al restaurar
   modelos GLB/GLTF. El resto de este documento describe el diseño original.
@@ -43,7 +43,7 @@ graphics_tiers:
     tier elige el array/mip en carga (`select_mip_for_cap` sobre la cadena de
     mips del `.raiasset`).
   hot_apply: |
-    Cambiar el tier en caliente (comando `set_graphics_texture_tier` o el `.save`)
+    Cambiar el tier en caliente (comando `set_graphics_texture_tier` o el proyecto)
     re-aplica las texturas ya cargadas sin reiniciar:
       1. `apply_texture_source_cap` fija el tope en todos los arrays (estándar 1K,
          principal del tier e intermedio 2K) y ajusta sus lados.
@@ -64,7 +64,7 @@ graphics_tiers:
     (2026-12-07): solo refrescaba entidades con animation bindings y, para modelos
     importados, el tope de distancia se ignoraba porque la re-subida usa siempre el
     tope GLOBAL del tier. El campo `textureDetailDistance` sigue persistiendo en el
-    .save y el comando `set_texture_detail_distance` sigue existiendo en el motor
+    proyecto y el comando `set_texture_detail_distance` sigue existiendo en el motor
     (se aplica a `texture_detail_near_m`, usado por el cap por distancia de modelos
     directos GLB), pero ya no tiene control de UI.
   tiers:
@@ -122,7 +122,7 @@ events:
           previewTier: string
 
 persistence:
-  save_field: texture_lod en entidad del .save (SaveMaterialTextureLod[])
+  save_field: texture_lod en entidad del proyecto (SaveMaterialTextureLod[])
   restore: snapshot de textura LOD en crates/engine-3d/src/engine3d/engine/load_proyect/snapshot.rs (campo texture_lod; sin función dedicada apply_entity_texture_lod_snapshot)
   snapshot_fields:
     - active_material_index

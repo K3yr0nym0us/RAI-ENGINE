@@ -141,7 +141,7 @@ impl Default for WorldSettings {
 }
 
 impl WorldSettings {
-    /// Recalcula las caras desde ancho/largo/centro (carga de `.save`).
+    /// Recalcula las caras desde ancho/largo/centro (carga del proyecto).
     pub fn sync_faces_from_box(&mut self) {
         let min_face = rai_engine_3d::MIN_WORLD_FACE_3D;
         let max_face = rai_engine_3d::MAX_WORLD_FACE_3D;

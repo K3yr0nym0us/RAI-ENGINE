@@ -12,7 +12,7 @@ pub const MAX_PROMPT_CHARS: usize = 8_000;
 ///
 /// `tools`/`controls` and `accordion-<key>` spellings are aliases normalized by
 /// [`canonical_panel_key`]; they never reach the catalog as raw values.
-pub const PANEL_KEYS: [&str; 8] = [
+pub const PANEL_KEYS: [&str; 9] = [
     "scenes",
     "resources",
     "entities",
@@ -21,6 +21,7 @@ pub const PANEL_KEYS: [&str; 8] = [
     "controles",
     "camera",
     "mundo",
+    "git",
 ];
 
 /// Who wrote a chat bubble.

@@ -291,7 +291,7 @@ texture_compression_seam:
 
 standalone_loading:
   resolution_order:
-    1_explicit_path: "ruta que llega a `load_proyect_from_save_path` (SetScene save_path o RAI_PROJECT_EXTRACT_DIR)"
+    1_explicit_path: "ruta que llega a `load_proyect_from_dir` (SetScene save_path o RAI_PROJECT_EXTRACT_DIR)"
     2_build_unwrap: "si la raíz trae `build.json` válido, la raíz efectiva es `<raíz>/<payload>`"
     3_auto_start: |
       Solo en el binario standalone y sin `RAI_PROJECT_EXTRACT_DIR`: busca

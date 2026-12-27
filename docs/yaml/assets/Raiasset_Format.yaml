@@ -271,9 +271,9 @@ tier_bake:
     `pick_tier_asset` resuelve exacto → el menor por encima (sus mips ya cubren el
     tier) → el mayor por debajo (el array escala) → la cadena completa sin sufijo.
   save: |
-    El `.save` empaqueta **todos** los tiers horneados, para no rehornear al abrir.
+    El proyecto incluye **todos** los tiers horneados, para no rehornear al abrir.
     `copy_raiasset_models` descubre los `<id>_t*.raiasset` en la carpeta del
-    manifiesto, en las carpetas de escena del `.save`, en su `imported/models` y en
+    manifiesto, en las carpetas de escena del proyecto, en su `imported/models` y en
     la temporal de la sesión.
   measured: |
     fsb_operator, debug, 13 materiales / 34 texturas (medido con el bake BC,
@@ -353,7 +353,7 @@ manifest_reference:
     assets .raiasset; importer_version pertenece a cada asset, no al proyecto.
     Con assets por tier, el manifiesto apunta al archivo real que el motor publicó
     (por ejemplo `_t1024`); el resto de tiers del modelo viajan igualmente en el
-    `.save`.
+    proyecto.
   resources:
     models:
       - id: model_fsb_operator_a1b2c3

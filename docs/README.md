@@ -16,7 +16,7 @@ Historial de revisiones: [CHANGELOG_DOCS.md](./CHANGELOG_DOCS.md).
 ## Estructura
 
 - `yaml/engine/`: runtime, contexto del editor, IPC y política de plataforma.
-- `yaml/persistence/`: `.raisave` (importa `.save` ZIP legacy), carga de proyecto y multi-escena.
+- `yaml/persistence/`: proyecto en carpeta, carga de proyecto y multi-escena.
 - `yaml/assets/`: formato `.raiasset`.
 - `yaml/rendering/`: reflejos, RT, sondas, TAA, MSAA, sombras y array de texturas.
 - `yaml/gameplay/`: entidades, blueprints, física, animación, controles y proyectiles.
@@ -26,7 +26,7 @@ Historial de revisiones: [CHANGELOG_DOCS.md](./CHANGELOG_DOCS.md).
 - `yaml/mcp/`: servidor MCP para control del editor/motor.
 - `ai/`: asistente RAI-AGENT (OpenCode) y prompts de contexto.
 - `I18N_AND_TEXT.md`: contrato transversal de idiomas, catálogos, HUD y `cosmic-text`.
-- `ENGINE_LIMITS.md`: límites aceptados (horneado por tier, atlas de splats, UV en `f16`, decode `.raiasset`/imágenes/Rhai/FFI) y notas de mantenimiento (`.save` obsoletos, skinning del jugador, convención de logs, `.spv`).
+- `ENGINE_LIMITS.md`: límites aceptados (horneado por tier, atlas de splats, UV en `f16`, decode `.raiasset`/imágenes/Rhai/FFI) y notas de mantenimiento (skinning del jugador, convención de logs, `.spv`).
 - `RELEASE.md`: flujo de release y auto-actualizaciones Velopack (versión, build/update por GitHub Releases, canales estable/beta, integridad, rollback).
 - Los documentos de calidad (`.md`) quedan en la raíz de `docs/`, incluido `RUST_QUALITY.md` (reglas extendidas de memoria/lifetimes, FFI y entorno).
 
@@ -36,7 +36,7 @@ Historial de revisiones: [CHANGELOG_DOCS.md](./CHANGELOG_DOCS.md).
 
 [I18N_AND_TEXT.md](./I18N_AND_TEXT.md) resume el contrato implementado: manifiesto raíz `i18n`, catálogos JSON por locale/namespace, catálogos de UI embebidos en `assets/i18n/ui/` para editor y launcher, `TextValue` en HUD, `cosmic-text` con fallback Inter/Noto Arabic/Hebrew/SC/JP/Fira, cambio de idioma con invalidación del HUD, API Rhai y eventos IPC.
 
-El alcance actual es el editor y el preview de juego; guardar `.raisave` no equivale a exportar un juego final.
+El alcance actual es el editor y el preview de juego; guardar el proyecto no equivale a exportar un juego final.
 
 ---
 
@@ -54,8 +54,8 @@ El alcance actual es el editor y el preview de juego; guardar `.raisave` no equi
 
 | Documento | Contenido |
 |-----------|-----------|
-| [Save_Proyect_Model.yaml](./yaml/persistence/Save_Proyect_Model.yaml) | Contenedor `.raisave` (RAIS; importa `.save` ZIP legacy), Resources, manifiesto raíz sin `version`/`language`, `i18n`, guardar/cargar |
-| [Project_Load_3D.yaml](./yaml/persistence/Project_Load_3D.yaml) | Carga de proyecto 3D (.raisave; importa .save ZIP legacy): `.raiasset`, burst, i18n y eventos `project_loaded_3d`/`locale_changed` |
+| [Save_Proyect_Model.yaml](./yaml/persistence/Save_Proyect_Model.yaml) | Proyecto en carpeta, Resources, manifiesto raíz, `i18n`, guardar/cargar |
+| [Project_Load_3D.yaml](./yaml/persistence/Project_Load_3D.yaml) | Carga de proyecto 3D: `.raiasset`, burst, i18n y eventos `project_loaded_3d`/`locale_changed` |
 | [Escenes_Model_3D.yaml](./yaml/persistence/Escenes_Model_3D.yaml) | Multi-escena editor 3D, dirty, `switch_editor_scene` |
 
 ---
@@ -91,9 +91,9 @@ El alcance actual es el editor y el preview de juego; guardar `.raisave` no equi
 | Documento | Contenido |
 |-----------|-----------|
 | [Entities_Model_2D.yaml](./yaml/gameplay/Entities_Model_2D.yaml) | Tipos 2D, entidades, sprites |
-| [Blueprints_Model_2D.yaml](./yaml/gameplay/Blueprints_Model_2D.yaml) | Blueprints 2D, quick build, snap, propagación, `.raisave` |
+| [Blueprints_Model_2D.yaml](./yaml/gameplay/Blueprints_Model_2D.yaml) | Blueprints 2D, quick build, snap, propagación, persistencia |
 | [Entities_Model_3D.yaml](./yaml/gameplay/Entities_Model_3D.yaml) | Tipos 3D, entidades, modelos GLB/GLTF |
-| [Blueprints_Model_3D.yaml](./yaml/gameplay/Blueprints_Model_3D.yaml) | Blueprints 3D, model_id, quick build, propagación, `.raisave` |
+| [Blueprints_Model_3D.yaml](./yaml/gameplay/Blueprints_Model_3D.yaml) | Blueprints 3D, model_id, quick build, propagación, persistencia |
 | [Object_Sculpt_3D.yaml](./yaml/editor/Object_Sculpt_3D.yaml) | Esculpido 3D de figuras y entidades fusionadas: pinceles, comandos MCP, persistencia y límites |
 | [Entity_Merge_Clipboard.yaml](./yaml/editor/Entity_Merge_Clipboard.yaml) | Menú de clic derecho 3D: fusionar, copiar, pegar y eliminar entidades |
 | [Entities_Model_3D_extras.yaml](./yaml/gameplay/Entities_Model_3D_extras.yaml) | Cámara play character, colisión por tipo, orientación GLB jugador |
@@ -119,6 +119,7 @@ El alcance actual es el editor y el preview de juego; guardar `.raisave` no equi
 | Documento | Contenido |
 |-----------|-----------|
 | [Editor_Modals.yaml](./yaml/editor/Editor_Modals.yaml) | Ventanas modales nativas winit (propiedades, blueprint, player UI, scripting) |
+| [Git_Status.yaml](./yaml/editor/Git_Status.yaml) | Git integrado del proyecto: acordeón «Estado de GIT», commit, push y repositorios no fiables |
 | [Editor_Native_Shell.yaml](./yaml/editor/Editor_Native_Shell.yaml) | Ventana nativa, foco, cursor en play, arranque y depuración |
 | [Entity_Properties_Modal.yaml](./yaml/editor/Entity_Properties_Modal.yaml) | Modal propiedades entidad (transform, animaciones, texturas, blueprint) |
 | [Sockets_3D.yaml](./yaml/editor/Sockets_3D.yaml) | Sockets en huesos skinned, vínculos objeto↔socket, modal Configuración de sockets |

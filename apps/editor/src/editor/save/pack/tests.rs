@@ -181,7 +181,7 @@ fn copies_every_baked_tier_and_the_legacy_asset() {
             "falta {name}"
         );
     }
-    // La ruta del motor (`_t1024`) se respeta: es un archivo real del .save.
+    // La ruta del motor (`_t1024`) se respeta: es un archivo real del proyecto.
     assert_eq!(
         manifest["resources"]["models"][0]["asset"],
         json!(format!("imported/models/{id}_t1024.raiasset"))
@@ -233,7 +233,7 @@ fn routes_manifest_to_a_real_tier_when_asset_is_missing() {
 
 #[test]
 fn finds_tiers_of_a_session_without_save() {
-    // Sin `.save` los imports nuevos viven en la carpeta temporal del motor.
+    // Sin proyecto guardado los imports nuevos viven en la carpeta temporal del motor.
     let temp_models = std::env::temp_dir()
         .join("rai-engine-imported")
         .join("models");
@@ -304,7 +304,7 @@ fn model_raiasset_files_falls_back_to_global_library() {
         fs::write(path, b"raiasset").unwrap();
     }
 
-    // El manifiesto enruta por escena, pero el `.save` solo tiene la
+    // El manifiesto enruta por escena, pero el proyecto solo tiene la
     // biblioteca global: se encuentran todos sus tiers.
     let mut found = model_raiasset_files(
         Some(&extract),

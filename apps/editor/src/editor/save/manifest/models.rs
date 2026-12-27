@@ -101,7 +101,7 @@ fn imported_model_asset_path(model_id: &str, asset: Option<&str>) -> String {
         .unwrap_or_else(|| format!("imported/models/{model_id}.raiasset"))
 }
 
-/// Ruta relativa de un recurso por escena dentro del `.save`.
+/// Ruta relativa de un recurso por escena dentro del proyecto.
 fn scene_model_asset_path(scene_id: u64, model_id: &str) -> String {
     format!("scene-{scene_id}/assets/{model_id}.raiasset")
 }

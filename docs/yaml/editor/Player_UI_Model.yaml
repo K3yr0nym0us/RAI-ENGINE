@@ -188,7 +188,7 @@ persistence:
   pack: |
     Solo paths de fonts e imágenes HUD; los polígonos referencian hudImages[]
     sin empaquetar geometría aparte. Ver docs/yaml/persistence/Save_Proyect_Model.yaml.
-  load: import_player_ui_* con paths resueltos tras extraer .save
+  load: import_player_ui_* con paths resueltos tras abrir el proyecto
   undo: push_undo_player_ui_hud en motor 3D (afecta dirty de escena)
 
 events:

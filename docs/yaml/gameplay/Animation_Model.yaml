@@ -323,7 +323,7 @@ runtime_3d:
     El frame de costura de un clip en bucle no aplica delta.
 
 # ---------------------------------------------------------------------------
-# Persistencia en .save
+# Persistencia en el proyecto
 # ---------------------------------------------------------------------------
 
 persistence:

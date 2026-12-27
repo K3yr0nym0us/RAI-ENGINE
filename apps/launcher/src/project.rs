@@ -46,7 +46,7 @@ mod tests {
     use super::{LaunchRequest, ProjectType};
 
     #[test]
-    fn new_projects_do_not_carry_a_save_path() {
+    fn new_projects_do_not_carry_a_folder() {
         let request = LaunchRequest::new_project(ProjectType::TwoD);
         assert_eq!(request.project_type.as_str(), "2D");
         assert!(request.project_dir.is_none());

@@ -513,13 +513,10 @@ fn demo_save_rhai_sources_compile() {
     }
 
     let workspace_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let repo = workspace_root.clone();
     let mut sources: Vec<(ScriptEngineProfile, PathBuf, String)> = Vec::new();
 
     let save_2d = workspace_root.join("crates/engine-2d/src/engine2d/assets/DEMO_2d.zip");
-    let save_3d = repo.join("DEMO_3d_FIRST_PERSON.save");
-    let tmp_2d = repo.join(".tmp_demo2d");
-    let tmp_3d = repo.join(".tmp_demo3d");
+    let tmp_2d = workspace_root.join(".tmp_demo2d");
 
     let mut from_2d = Vec::new();
     if tmp_2d.is_dir() {
@@ -530,16 +527,6 @@ fn demo_save_rhai_sources_compile() {
     let from_2d_count = from_2d.len();
     for (path, source) in from_2d {
         sources.push((ScriptEngineProfile::Engine2d, path, source));
-    }
-
-    let mut from_3d = Vec::new();
-    if tmp_3d.is_dir() {
-        collect_rhai_dir(&tmp_3d, &mut from_3d);
-    } else if save_3d.is_file() {
-        collect_rhai_zip(&save_3d, &mut from_3d);
-    }
-    for (path, source) in from_3d {
-        sources.push((ScriptEngineProfile::Engine3d, path, source));
     }
 
     assert!(

@@ -9,7 +9,7 @@ use rai_engine_core::bundled_models::{
 };
 use serde_json::Value;
 
-/// Copia los `.raiasset` de `resources.models` al `.save`.
+/// Copia los `.raiasset` de `resources.models` al proyecto.
 ///
 /// Un modelo importado tiene un asset por tier en `imported/models/`
 /// (`<id>_t512.raiasset`, `<id>_t1024.raiasset`, …) y los empaquetados o
@@ -55,7 +55,7 @@ pub(super) fn copy_raiasset_models_with_bundled_dir(
             continue;
         };
         if is_bundled_demo_model_id(&id) {
-            log::info!("[save] modelo demo bundled omitido del .save: {id}");
+            log::info!("[save] modelo demo bundled omitido del proyecto: {id}");
             bundled_demo_ids.insert(id);
             continue;
         }
@@ -124,7 +124,7 @@ pub(super) fn copy_raiasset_models_with_bundled_dir(
 /// `.raiasset` de `model_id` que existen en disco, sin repetir nombre: todos los
 /// assets por tier y, si está, el legado/empaquetado `<id>.raiasset`. La
 /// carpeta de la ruta del manifiesto manda; luego las carpetas de escena del
-/// `.save` extraído, la biblioteca global y la temporal de la sesión. Para el
+/// proyecto abierto, la biblioteca global y la temporal de la sesión. Para el
 /// jugador por defecto el directorio `Models` del motor es el último recurso.
 #[cfg(test)]
 pub(super) fn model_raiasset_files(
@@ -305,7 +305,7 @@ pub(super) fn primary_raiasset_name(model_id: &str, names: &[String]) -> String 
         .unwrap_or(legacy)
 }
 
-/// Carpetas `scene-{id}/assets` del `.save` extraído.
+/// Carpetas `scene-{id}/assets` del proyecto abierto.
 pub(super) fn scene_asset_dirs(extract_dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(extract_dir) else {
         return Vec::new();

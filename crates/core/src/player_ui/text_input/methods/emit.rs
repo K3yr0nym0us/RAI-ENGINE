@@ -1,4 +1,4 @@
-//! Emisión de listas/estado y restauración desde `.save`.
+//! Emisión de listas/estado y restauración desde el proyecto.
 //!
 //! Expande los métodos de este grupo dentro del `impl State` del motor.
 

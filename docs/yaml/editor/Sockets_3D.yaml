@@ -90,7 +90,7 @@ ipc_events:
   - entity_attachment_restored  # undo / detach; incluye attach_socket_* si aplica
 
 persistence:
-  file: .save (escena 3D; ver docs/yaml/persistence/Save_Proyect_Model.yaml / docs/yaml/persistence/Project_Load_3D.yaml)
+  file: scenes/scene-<id>.json (escena 3D; ver docs/yaml/persistence/Save_Proyect_Model.yaml / docs/yaml/persistence/Project_Load_3D.yaml)
   host_fields:
     sockets:
       - name

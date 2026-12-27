@@ -105,7 +105,7 @@ import_scene:
   file: crates/engine-2d/src/engine2d/engine/import_scene.rs
   purpose: |
     Un solo IPC carga la escena entera (sprites, background, entidades + restores).
-    Sustituye ráfagas de spawn/restore en el front al abrir .save o cambiar escena.
+    Sustituye ráfagas de spawn/restore en el front al abrir un proyecto o cambiar escena.
   event: scene_imported
   renderer: |
     createEngineEventHandler sincroniza React; sin pendingRestoresRef en carga principal.

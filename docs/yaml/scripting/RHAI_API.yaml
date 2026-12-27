@@ -57,7 +57,7 @@ other_callbacks:
     when: |
       Se pulsa la tecla de interacción (E por defecto) mirando una entidad interactuable (3D).
       `target` es la entidad mirada, `actor` quien interactúa (jugador). Requiere que la
-      entidad tenga `interactable.enabled = true` en el `.save` / pestaña Interacción.
+      entidad tenga `interactable.enabled = true` en el proyecto / pestaña Interacción.
 
 scene_callbacks:
   description: Scripts de escena (Level Blueprint / nodos visuales)

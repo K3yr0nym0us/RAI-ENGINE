@@ -38,7 +38,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # User folders (Documents) for the default projects directory.
 dirs = "6"
-# Documento del `.save` (manifest): MessagePack auto-descriptivo, ver
+# Documento manifiesto del proyecto: MessagePack auto-descriptivo, ver
 # `rai_engine_core::save_format`. bincode no sirve: no puede deserializar
 # `serde_json::Value` (no es auto-descriptivo) y el editor guarda el manifest así.
 rmp-serde = "1"

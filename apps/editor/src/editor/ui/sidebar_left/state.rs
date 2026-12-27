@@ -11,6 +11,7 @@ pub(super) enum Section {
     UserInterface,
     Tools,
     Controls,
+    Git,
 }
 
 impl Section {
@@ -22,6 +23,7 @@ impl Section {
             Self::UserInterface => "ui",
             Self::Tools => "tools",
             Self::Controls => "controls",
+            Self::Git => "git",
         }
     }
 
@@ -34,6 +36,7 @@ impl Section {
             "ui" => Some(Self::UserInterface),
             "herramientas" | "tools" => Some(Self::Tools),
             "controles" | "controls" => Some(Self::Controls),
+            "git" => Some(Self::Git),
             _ => None,
         }
     }

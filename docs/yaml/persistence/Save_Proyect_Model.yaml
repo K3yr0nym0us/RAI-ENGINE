@@ -1,17 +1,18 @@
-# Modelo de recursos y empaquetado del .raisave
+# Modelo de recursos y formato de proyecto (carpeta)
 #
 # Principio: el acordeón **Resources** del sidebar es la puerta de entrada de
-# todos los archivos externos del proyecto. En disco (.raisave) cada archivo es
-# una entrada del contenedor binario; en runtime un path lógico comparte import
-# CPU y cachés GPU. El editor Rust construye el manifiesto, abre el diálogo del
-# sistema y escribe/lee el contenedor. No hay shell Electron.
+# todos los archivos externos del proyecto. Un proyecto es una carpeta donde
+# cada asset es un archivo propio; en runtime un path lógico comparte import
+# CPU y cachés GPU. El editor Rust construye el manifiesto y lee/escribe la
+# carpeta.
 #
 # Relacionado con:
 #   - docs/I18N_AND_TEXT.md
-#   - crates/core/src/save_container.rs (contenedor .raisave: magic RAIS, índice, LZ4 por entrada)
-#   - crates/core/src/save_format.rs    (documento manifiesto: magic RAISAVE\0 + MessagePack)
-#   - apps/editor/src/editor/save/     (build_manifest + pack_and_write)
-#   - apps/editor/src/editor/save_open.rs (lee el .raisave, importa .save ZIP legacy y decide 2D/3D)
+#   - crates/core/src/project_folder/  (formato de carpeta: lectura, escritura, scripts)
+#   - crates/core/src/save_format.rs   (documento manifiesto de sesión: magic RAISAVE\0 + MessagePack)
+#   - apps/editor/src/editor/save/     (build_manifest + pack)
+#   - apps/editor/src/editor/save_open.rs (abre la carpeta en un directorio temporal y decide 2D/3D)
+#   - apps/editor/src/editor/app/save.rs + app/project_name.rs (guardado, autoguardado, nombre)
 #   - crates/engine-2d/src/engine2d/.../load_proyect.rs y crates/engine-3d/src/engine3d/.../load_proyect.rs (carga en stores del motor)
 
 principle:
@@ -20,18 +21,17 @@ principle:
   owner_save: editor Rust (editor/save)
   rule: |
     1. El usuario importa un archivo desde Resources → el motor lo registra en su
-       store en memoria (path absoluto en disco mientras no hay .save).
+       store en memoria (path absoluto en disco hasta que el proyecto se guarda).
     2. El resto del editor (entidades, HUD, animaciones) **referencia** esos paths;
        no vuelve a importar el archivo ni lo duplica en el manifest como asset propio.
-    3. Al guardar .raisave, el editor Rust construye manifest.json, copia cada archivo
+    3. Al guardar, el editor Rust construye el manifiesto, copia cada archivo
        **una sola vez** a carpetas por categoría (staging), reescribe rutas relativas
-       y escribe el contenedor binario RAIS con el manifiesto como una entrada más.
-    4. Al abrir, Rust detecta la firma del archivo: `RAIS` → contenedor .raisave
-       (lee el manifiesto por índice y extrae las entradas); `PK` → .save ZIP
-       anterior, que se importa una vez y al guardar pasa a .raisave. Después
-       decide 2D/3D y resuelve las rutas relativas → extract_dir antes de
-       registrarlas en los stores del motor. La ruta llega desde el diálogo
-       nativo del editor o desde `--save-path`.
+       y actualiza la carpeta del proyecto, sin reescribir lo que no cambió.
+    4. Al abrir, Rust materializa la carpeta en un directorio temporal de sesión
+       (assets + `manifest.json` binario), decide 2D/3D y resuelve las rutas
+       relativas → extract_dir antes de registrarlas en los stores del motor. La
+       carpeta llega desde la ventana «Existing project» del launcher o desde
+       `--project <carpeta>`.
 
 # ---------------------------------------------------------------------------
 # Bibliotecas (Resources accordion ↔ manifest ↔ store del motor)
@@ -146,7 +146,7 @@ references:
     note: "Scripts Rhai embebidos o @file:scripting/... en manifest; ver save_flow.pack_layout."
 
 # ---------------------------------------------------------------------------
-# Flujo en sesión de edición (antes del .save)
+# Flujo en sesión de edición (antes de guardar)
 # ---------------------------------------------------------------------------
 
 session_flow:
@@ -163,7 +163,7 @@ session_flow:
     - "GPU: static_model_cache por path; model_assets para skinned (precarga character en biblioteca)."
 
 # ---------------------------------------------------------------------------
-# Cachés de runtime (no van en el .save; viven en la sesión del motor)
+# Cachés de runtime (no van en el proyecto; viven en la sesión del motor)
 # ---------------------------------------------------------------------------
 
 runtime_caches:
@@ -184,11 +184,25 @@ runtime_caches:
     para variantes editor vs play_character (geometría distinta, texturas compartidas).
 
 # ---------------------------------------------------------------------------
-# Guardar .save (editor Rust: apps/editor/src/editor/save/)
+# Guardar (editor Rust: apps/editor/src/editor/save/)
 # ---------------------------------------------------------------------------
 
 save_flow:
   owner: editor Rust (apps/editor/src/editor/save/)
+  trigger:
+    file: apps/editor/src/editor/app/save.rs
+    rules: |
+      El botón «Save project» / Ctrl+S guarda en la carpeta del proyecto. Sin
+      carpeta todavía, abre la ventana nativa de nombre (app/project_name.rs): el
+      nombre se valida (project_folder::validate_project_name) y se crea dentro de
+      la carpeta de proyectos (`projectsDirectory` en settings.json; por defecto
+      Documents/RAI-ENGINE/Projects). Una carpeta con otro contenido se rechaza y
+      sustituir un proyecto existente pide una segunda confirmación.
+      El autoguardado (`autosave_tick`) no hace nada si el proyecto nunca se ha
+      guardado. MCP `save_project` recibe la carpeta absoluta del proyecto (nueva o
+      vacía; opcional una vez guardado). No se puede guardar durante el play preview.
+      El editor pide el snapshot al motor (`export_save_snapshot`) y escribe en un
+      hilo aparte; al terminar envía `notify_project_saved { extract_dir }`.
   steps:
     1_build_manifest:
       file: apps/editor/src/editor/save/manifest.rs
@@ -197,25 +211,22 @@ save_flow:
         build_manifest. La raíz incluye type/gameStyle, scenes[], activeSceneId,
         bibliotecas, playerUiScreens/menuUiScreens y i18n. Con scenes[] los datos de
         escena no se duplican en la raíz (entities/player/config_* vacíos o null).
-        La raíz no contiene version ni language; debe contener i18n con
-        defaultLanguage, fallbackLanguage y catalogPaths.
+        La raíz debe contener i18n con defaultLanguage, fallbackLanguage y catalogPaths.
+        El documento se valida con validate_manifest del motor: un guardado que no se
+        podría reabrir falla en lugar de sustituir uno bueno.
     2_validate_and_stage:
       file: apps/editor/src/editor/save/pack.rs
       action: |
-        validate_pack_manifest rechaza manifiestos legacy con version/language y valida
-        I18nConfig. pack_into_staging copia y remapea assets; copy_catalogs copia los JSON
-        a i18n/ con nombres seguros/únicos y rewrite_catalog_paths deja rutas relativas.
-        copy_raiasset_models copia los assets importados referenciados por resources.models[].
-    3_write_container:
-      file: apps/editor/src/editor/save/pack.rs (+ crates/core/src/save_container.rs)
-      output: "*.raisave (contenedor RAIS: cabecera 128 B + directorio de entradas + blob de nombres + datos alineados a 8 B)"
-      codec_policy: |
-        Por tipo de entrada (classify_entry en pack.rs): manifiesto/catálogos/scripts/assets
-        intentan LZ4 (con fallback a stored si no reduce); modelos .raiasset siempre stored
-        (ya vienen horneados/comprimidos). El writer lee el staging entrada a entrada.
-      index: |
-        El directorio (64 B por entrada: nombre, tipo, códec, tamaños raw/stored, offset)
-        permite abrir solo el manifiesto sin inflar el proyecto entero.
+        validate_pack_manifest valida I18nConfig. pack_into_staging copia y remapea
+        assets; copy_catalogs copia los JSON a i18n/ con nombres seguros/únicos y
+        rewrite_catalog_paths deja rutas relativas. copy_raiasset_models copia los
+        assets importados referenciados por resources.models[]. El staging es un
+        directorio temporal (rai-save-write-*) que se borra al terminar.
+    3_write_project:
+      file: crates/core/src/project_folder/write.rs
+      action: |
+        write_project reparte el manifiesto en project.rai.json, scenes/ y scripts/,
+        y añade los assets del staging como archivos sueltos.
   pack_layout:
     "assets/": "sprites, fondos genéricos y frames de animación"
     imported/models/: .raiasset
@@ -228,30 +239,43 @@ save_flow:
     scripting/: scripts Rhai extraídos de entity.controls (@file:scripting/...)
   dedup: "Cada asset se copia una vez; los nombres de catálogo repetidos se hacen únicos."
   scope: |
-    El .raisave es un paquete de proyecto editable. No es un exportador de juego final,
-    no genera un ejecutable y no promete renderer runtime de menús.
+    El proyecto es editable. No es un exportador de juego final; para eso está el
+    build (docs/yaml/build/Game_Build.yaml).
 
-container:
-  file: crates/core/src/save_container.rs
-  magic: "RAIS + versión u16 LE (formato 1) — capa distinta del manifiesto RAISAVE\\0"
-  header: "128 B: magic, versión, tamaño de cabecera, nº de entradas, offsets de directorio/nombres/datos (alineados a 8 B)"
-  entries: "manifest.json (documento save_format) + assets por carpeta de pack_layout; nombres relativos con /, sin .. ni absolutos"
-  legacy_policy: |
-    Un .save anterior es un ZIP (firma PK). save_open.rs lo importa una sola vez
-    (extracción clásica); al guardar, el destino cambia la extensión a .raisave
-    (misma ruta/raíz) y se escribe el contenedor — nunca bytes RAIS en un *.save.
-    Cualquier otro archivo
-    se rechaza: el error de contenedor dice «contenedor .raisave»/RAIS y el del
-    manifiesto dice «manifiesto»/RAISAVE, para no confundirlos.
-  pending: "Asociación de archivo del SO / doble clic (registro del instalador); el diálogo del launcher ya acepta .raisave y .save."
+project_folder:
+  files: crates/core/src/project_folder/
+  layout:
+    project.rai.json: "marcador: format, lista ordenada `files`, `scenes` (rutas) y `project` (ajustes del proyecto, sin escenas)"
+    scenes/scene-<id>.json: "una escena por archivo"
+    "scripts/**/*.rhai": "fuentes de script, editables con cualquier editor; el JSON las referencia con `<clave>File`"
+    assets: "cada asset es un archivo propio en las carpetas de pack_layout"
+    .rai/: "estado local de la transacción; se ignora a sí misma en git"
+  determinism: "JSON con formato legible y claves ordenadas; un archivo sin cambios no se reescribe."
+  atomicity: |
+    Los archivos cambiados se preparan en .rai/pending y el guardado se confirma con
+    un registro (.rai/commit.json). Tras un fallo, la siguiente lectura o escritura
+    termina el guardado confirmado o descarta el que no lo estaba (recover_pending).
+    No se guardan copias de seguridad.
+  external_edits: |
+    Se guarda una línea base de la sesión. Un archivo editado fuera del editor se
+    respeta si el editor no lo cambió; si cambiaron ambos, el guardado falla entero
+    y hay que volver a abrir el proyecto.
+  git: "`.gitignore` y `.gitattributes` se escriben solo si no existen."
+  safety: |
+    El proyecto es entrada no confiable: cada ruta listada se valida (sin rutas
+    absolutas, `..`, `.git`, `.rai` ni enlaces simbólicos) y los textos tienen un
+    límite de 64 MiB.
 
 root_manifest:
   encoding: |
-    manifest.json no es JSON: es el documento serde del .save con cabecera
+    El `manifest.json` del directorio de sesión (y del payload de un build) no es
+    JSON: es el documento serde del proyecto con cabecera
     `RAISAVE\0` + versión u16 LE + payload MessagePack (rmp-serde), ver
     crates/core/src/save_format.rs. El editor lo manipula como serde_json::Value
-    y los motores lo deserializan a su schema tipado. Un .save anterior (manifest
-    JSON plano) se rechaza entero con error visible, nunca carga a medias.
+    y los motores lo deserializan a su schema tipado. Cualquier otro contenido se
+    rechaza entero con error visible, nunca carga a medias. En la carpeta del
+    proyecto ese mismo documento se guarda como JSON legible (project.rai.json +
+    scenes/).
   required:
     - "type, gameStyle, scenes[], activeSceneId"
     - "i18n: { defaultLanguage, fallbackLanguage, catalogPaths }"
@@ -261,15 +285,11 @@ root_manifest:
   i18n: |
     defaultLanguage es el idioma inicial de catálogos; fallbackLanguage se consulta
     por mensaje; catalogPaths referencia JSON de locale/namespace. Al guardar, los
-    catálogos se copian a i18n/ y las rutas se reescriben relativas al .save.
+    catálogos se copian a i18n/ y las rutas se reescriben relativas al proyecto.
     El esquema completo está en docs/I18N_AND_TEXT.md.
-  compatibility: |
-    Un manifiesto raíz con version o language es legacy y se rechaza al abrir/guardar.
-    resources.models[].importer_version sí es válido: pertenece al formato binario
-    .raiasset y no versiona el proyecto ni el manifiesto.
-  project_versioning: |
-    No usar numeraciones de manifiesto para representar versiones del proyecto. La
-    compatibilidad de modelos antiguos se maneja por rutas/IDs de asset.
+  versioning: |
+    El único número de formato es `format` en project.rai.json.
+    resources.models[].importer_version pertenece al formato binario .raiasset.
 
 # ---------------------------------------------------------------------------
 # Capas del manifest (no confundir biblioteca vs contenido de escena)
@@ -277,7 +297,7 @@ root_manifest:
 
 manifest_layers:
   global_libraries:
-    description: "Resources accordion — registradas al abrir .save (todas las escenas)."
+    description: "Resources accordion — registradas al abrir el proyecto (todas las escenas)."
     2D: [sounds, fonts, backgrounds]
     3D: [sounds, fonts, backgrounds, models, hudImages]
   global_editor:
@@ -319,7 +339,7 @@ manifest_layers:
     status: implementado
     description: |
       Recursos 3D con alcance por escena + carga lazy al abrir/cambiar escena.
-      Los recursos viven SIEMPRE en resources.models[] (integridad del .save);
+      Los recursos viven SIEMPRE en resources.models[] (integridad del proyecto);
       el enrutado en disco depende del uso del modelo.
     routing: |
       Uso detectado de entities[].model_id + player.model_id por escena:
@@ -327,8 +347,7 @@ manifest_layers:
       - Usado por blueprint → GLOBAL aunque solo lo referencie una escena.
       - Exclusivo de 1 escena en proyecto multi-escena → scene-{id}/assets/{id}.raiasset
         con campo scene_id (entero).
-      - Proyecto de una sola escena → todo global (compatible con saves antiguos).
-      - Repack de .save viejo: fallback a imported/models/{id}.raiasset en pack.rs.
+      - Proyecto de una sola escena → todo global.
     lazy_load: |
       Al abrir/cambiar de escena (load_proyect/scene.rs) solo se escanean en disco
       los .raiasset globales + los de la escena activa; los caches GPU
@@ -367,12 +386,12 @@ manifest_layers:
       (state.model_scene_ids); aparecen en la lista tras guardar.
 
 # ---------------------------------------------------------------------------
-# Cargar .save
+# Cargar un proyecto
 # ---------------------------------------------------------------------------
 
 load_flow:
   contract:
-    paths: "Solo rutas relativas al extract_dir del .save (forward slashes en JSON)."
+    paths: "Solo rutas relativas al extract_dir (forward slashes en JSON)."
     multi_scene: |
       scenes[] contiene world/entities/player/config_camera/config_editor_camera/camera2d/
       sprites/backgroundPath por escena (2D y 3D).
@@ -381,17 +400,18 @@ load_flow:
       playerUi*.font_path / texture_path / image_path deben coincidir exactamente con
       el path relativo del ítem en fonts[] / hudImages[] (misma cadena tras remap).
   launcher:
-    file: apps/editor/src/bin/rai_engine_editor.rs
+    file: apps/launcher/src/projects.rs
     steps:
-      - showOpenDialog → filePath (no abre ni parsea el .save)
-      - 'set-game-style con projectType save y save_path'
+      - ventana «Existing project»: lista las carpetas con project.rai.json dentro de la carpeta de proyectos (se puede cambiar)
+      - 'arranca el editor con `--project <carpeta> --confirm-exit` (apps/launcher/src/editor.rs)'
   editor_rust:
     file: apps/editor/src/editor/save_open.rs
     steps:
-      - open_save: detecta la firma (RAIS = .raisave por índice; PK = .save ZIP legacy importado una vez; otro = error claro de contenedor)
-      - en .raisave lee manifest.json selectivamente desde el índice y extrae el resto de entradas a un directorio temporal
-      - lee type / gameStyle / i18n del manifest.json y decide el motor
-      - RAI_PROJECT_EXTRACT_DIR / RAI_PROJECT_SAVE_PATH al arrancar el motor in-process
+      - open_project: acepta la carpeta o su project.rai.json
+      - project_folder::read_project recupera un guardado pendiente, copia los assets a un directorio temporal (rai-save-open-*) y escribe allí manifest.json
+      - valida i18n, lee type / gameStyle y decide el motor
+      - StartupConfig.extract_dir al arrancar el motor in-process y set_scene { save_path: extract_dir }
+      - al arrancar, barre los temporales huérfanos de procesos muertos
   motor_3d:
     file: crates/engine-3d/src/engine3d/.../load_proyect.rs
     detail: docs/yaml/persistence/Project_Load_3D.yaml
@@ -441,15 +461,15 @@ compliance:
     - "Scripts Rhai en scripting/ al guardar; controles referencian @file:scripting/... relativo."
     - "import_gltf cache evita doble decode/resize/mip al reutilizar el mismo GLB en la sesión."
     - "Personaje en Resources: precarga CPU incluye skinned (load_skinned_asset) además de variantes editor/play."
-    - "Models 3D: .raiasset en imported/, model_id en entidades, carga lazy al abrir .save."
-    - "Manifiesto raíz sin version/language; i18n obligatorio con catálogos JSON empaquetados."
+    - "Models 3D: .raiasset en imported/, model_id en entidades, carga lazy al abrir el proyecto."
+    - "i18n obligatorio en el manifiesto raíz, con catálogos JSON empaquetados."
     - "Catálogos copiados a i18n/ con nombres seguros/únicos y catalogPaths relativo."
     - "Import pipeline: bake atómico, importer_version 17 (actual) del .raiasset con skeleton + anim clips."
-    - "Contenedor .raisave (RAIS, versión 1): índice de entradas, alineación 8 B, LZ4 por tipo (modelos stored); el .save ZIP anterior se importa una vez al abrir."
+    - "Proyecto en carpeta: guardado atómico, archivos sin cambios intactos y ediciones externas respetadas."
   notes:
     - "frames de animación y algunos assets de entidad se empaquetan desde sus referencias porque no son fila en Resources."
     - "entity.model/path se empaqueta junto a models[] sin duplicar el archivo en disco."
     - "sprites 2D viven en scene.sprites (por escena), no en un array global del manifest."
     - "sounds/backgrounds salen del estado del editor; fonts/hudImages/models se fusionan también con el snapshot del motor."
-    - "Al abrir .save, models[] no dispara LoadModelAsset; la GPU se llena vía precarga/ensure_model_cached."
+    - "Al abrir el proyecto, models[] no dispara LoadModelAsset; la GPU se llena vía precarga/ensure_model_cached."
     - "Logs de diagnóstico 3D: [GLTF_IMPORT], [LOAD_GLTF_CPU], [LOAD_GLTF_SKINNED], [MODEL_BIND] (ver runtime_caches)."

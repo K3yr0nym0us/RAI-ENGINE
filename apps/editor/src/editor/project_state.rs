@@ -1,6 +1,6 @@
 //! Estado de proyecto que el editor necesita para guardar.
 //!
-//! El editor es la fuente de verdad: al abrir un `.save` lee su `manifest.json`
+//! El editor es la fuente de verdad: al abrir un proyecto lee su `manifest.json`
 //! extraído y construye este estado en Rust, sin pedir snapshots a React.
 
 use std::{collections::BTreeMap, path::Path};
@@ -87,7 +87,7 @@ impl ProjectState {
         self.entity_meta.get(&entity_id.to_string())
     }
 
-    /// Construye el estado desde el `manifest.json` de un `.save` extraído.
+    /// Construye el estado desde el `manifest.json` de un proyecto abierto.
     pub fn from_manifest_dir(extract_dir: &Path) -> Option<Self> {
         let raw = std::fs::read(extract_dir.join("manifest.json")).ok()?;
         let manifest: Value = rai_engine_core::save_format::decode_value(&raw).ok()?;

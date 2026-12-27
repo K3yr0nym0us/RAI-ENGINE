@@ -71,7 +71,7 @@ pub(super) fn catalog_source(path: &Path, extract_dir: Option<&Path>) -> Result<
         .map_err(|error| format!("catálogo no encontrado: {}: {error}", path.display()))?;
     if !source.starts_with(&root) {
         return Err(format!(
-            "la ruta del catálogo sale del .save: {}",
+            "la ruta del catálogo sale del proyecto: {}",
             path.display()
         ));
     }

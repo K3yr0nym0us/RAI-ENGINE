@@ -10854,6 +10854,296 @@
       "template": {
         "text": "Could not change the projects folder:"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Git status"
+      },
+      "source": "Git status",
+      "template": {
+        "text": "Git status"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Refresh"
+      },
+      "source": "Refresh",
+      "template": {
+        "text": "Refresh"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reading the repository…"
+      },
+      "source": "Reading the repository…",
+      "template": {
+        "text": "Reading the repository…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save the project to use Git."
+      },
+      "source": "Save the project to use Git.",
+      "template": {
+        "text": "Save the project to use Git."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Branch"
+      },
+      "source": "Branch",
+      "template": {
+        "text": "Branch"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No changes."
+      },
+      "source": "No changes.",
+      "template": {
+        "text": "No changes."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Very large files: hosting services may reject them."
+      },
+      "source": "Very large files: hosting services may reject them.",
+      "template": {
+        "text": "Very large files: hosting services may reject them."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Commit message"
+      },
+      "source": "Commit message",
+      "template": {
+        "text": "Commit message"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Commit"
+      },
+      "source": "Commit",
+      "template": {
+        "text": "Commit"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Working…"
+      },
+      "source": "Working…",
+      "template": {
+        "text": "Working…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Commit created."
+      },
+      "source": "Commit created.",
+      "template": {
+        "text": "Commit created."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Changes pushed."
+      },
+      "source": "Changes pushed.",
+      "template": {
+        "text": "Changes pushed."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select all"
+      },
+      "source": "Select all",
+      "template": {
+        "text": "Select all"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Added"
+      },
+      "source": "Added",
+      "template": {
+        "text": "Added"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Modified"
+      },
+      "source": "Modified",
+      "template": {
+        "text": "Modified"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Deleted"
+      },
+      "source": "Deleted",
+      "template": {
+        "text": "Deleted"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Conflict"
+      },
+      "source": "Conflict",
+      "template": {
+        "text": "Conflict"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Git is not installed. Install it and reopen the editor."
+      },
+      "source": "Git is not installed. Install it and reopen the editor.",
+      "template": {
+        "text": "Git is not installed. Install it and reopen the editor."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This folder is inside another Git repository, so Git actions are disabled here."
+      },
+      "source": "This folder is inside another Git repository, so Git actions are disabled here.",
+      "template": {
+        "text": "This folder is inside another Git repository, so Git actions are disabled here."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This repository's settings would run external programs, so Git actions are disabled:"
+      },
+      "source": "This repository's settings would run external programs, so Git actions are disabled:",
+      "template": {
+        "text": "This repository's settings would run external programs, so Git actions are disabled:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Git does not know who you are. Run these commands once:"
+      },
+      "source": "Git does not know who you are. Run these commands once:",
+      "template": {
+        "text": "Git does not know who you are. Run these commands once:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This project has no remote repository."
+      },
+      "source": "This project has no remote repository.",
+      "template": {
+        "text": "This project has no remote repository."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "There is no current branch to push."
+      },
+      "source": "There is no current branch to push.",
+      "template": {
+        "text": "There is no current branch to push."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Git took too long and was stopped."
+      },
+      "source": "Git took too long and was stopped.",
+      "template": {
+        "text": "Git took too long and was stopped."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Git failed:"
+      },
+      "source": "Git failed:",
+      "template": {
+        "text": "Git failed:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remote repository URL"
+      },
+      "source": "Remote repository URL",
+      "template": {
+        "text": "Remote repository URL"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create an empty repository on your hosting service and paste its address."
+      },
+      "source": "Create an empty repository on your hosting service and paste its address.",
+      "template": {
+        "text": "Create an empty repository on your hosting service and paste its address."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Do not put passwords or tokens in the address."
+      },
+      "source": "Do not put passwords or tokens in the address.",
+      "template": {
+        "text": "Do not put passwords or tokens in the address."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save and push"
+      },
+      "source": "Save and push",
+      "template": {
+        "text": "Save and push"
+      }
     }
   ]
 }

@@ -31,7 +31,7 @@ manifest_fields_outside_entity_contract:
     note: Metadatos de proyecto; gameStyle = modo de cámara 3D (first-person, third-person, …)
   - field: i18n
     location: manifest raíz
-    note: defaultLanguage, fallbackLanguage y catalogPaths; no hay version ni language legacy en la raíz
+    note: defaultLanguage, fallbackLanguage y catalogPaths; no hay version ni language en la raíz
   - field: "Marcadores runtime ([Player], [Ground], [EditorBox], [Box], …)"
     location: motor interno
     note: Colisión distinta por tipo; ver collision_by_entity_type
@@ -68,7 +68,7 @@ internal_runtime_only:
     note: Cuadriláteros por puntos en plano XY
   - concept: Quick Build estado UI
     location: front
-    note: No va al .save
+    note: No va al proyecto
   - concept: mesh_collision_extents
     location: runtime jugador
     note: Cápsula tras reemplazar mesh; no en YAML de entidades
@@ -106,7 +106,7 @@ player_model_normalize:
     - crates/engine-3d/src/engine3d/config_3d/mesh_3d/mod.rs
 
 player_pick_aabb:
-  applies_to: Jugador con modelo asignado (replace_entity_model o carga de .save)
+  applies_to: Jugador con modelo asignado (replace_entity_model o carga del proyecto)
   motor: resolve_entity_visual_local_bounds → play_character_mesh_extents
   invariant: |
     El AABB de picking, el gizmo y el foco de cámara del jugador usan los bounds de

@@ -20,6 +20,7 @@ mod tests;
 mod camera;
 mod controls;
 pub(crate) mod entities;
+mod git;
 mod interaction_tooltips;
 mod interface;
 mod resources;

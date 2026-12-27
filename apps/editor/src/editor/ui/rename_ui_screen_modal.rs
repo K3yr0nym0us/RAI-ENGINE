@@ -1,7 +1,7 @@
 //! Contenido de la ventana nativa de renombrado de menú UI.
 //!
 //! Se abre desde `ui_edit_screen` con `scope: menu`. El editor nativo posee el
-//! catálogo: actualiza el nombre y lo incluye en el `.save`.
+//! catálogo: actualiza el nombre y lo incluye en el proyecto.
 
 use egui::RichText;
 use egui_phosphor::regular as icons;

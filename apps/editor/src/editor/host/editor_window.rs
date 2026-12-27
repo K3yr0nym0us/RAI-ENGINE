@@ -214,7 +214,7 @@ impl EditorWindow {
         Ok(())
     }
 
-    /// Al abrir un `.save` el motor arranca con el mundo vac├¡o (`setup_empty_3d`)
+    /// Al abrir un proyecto el motor arranca con el mundo vac├¡o (`setup_empty_3d`)
     /// y espera un `set_scene` para montar la escena con el directorio extra├¡do.
     pub(super) fn mount_saved_scene(&self) {
         if let Some(command) = crate::editor::cli::saved_scene_command(&self.app.cli) {

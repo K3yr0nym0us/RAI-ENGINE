@@ -33,7 +33,7 @@ data_flow: |
   sus comandos/eventos directamente. El launcher nativo solo lanza el editor; el
   idioma se comparte por `rai_engine_core::preferences` (settings.json) y el
   editor envía `set_language` al motor in-process. Al cargar un
-  `.save`, `i18n.defaultLanguage` configura los catálogos. El flujo React de
+  proyecto, `i18n.defaultLanguage` configura los catálogos. El flujo React de
   abajo es histórico, no vigente.
 
 critical_refs:

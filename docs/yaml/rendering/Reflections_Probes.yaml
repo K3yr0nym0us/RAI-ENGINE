@@ -18,7 +18,7 @@ principle:
     `texture_cube_array` con una ranura por sonda, y el forward muestrea la ranura que le toca a
     cada instancia. No sustituye el detalle on-screen del SSR; lo complementa.
   toggle: |
-    Editor: reflection_probes_enabled (persistido en .save como reflectionProbes).
+    Editor: reflection_probes_enabled (persistido en el proyecto como reflectionProbes).
     Si OFF: no captura y el termino IBL del forward queda en cero (`light_params.y = 0`).
     Los probes solo existen con un sistema de reflejos activo (SSR o RT; antes: tier ≠ off).
     La selección por volumen/radio y el switch global no cambian. En SSR se conservan como

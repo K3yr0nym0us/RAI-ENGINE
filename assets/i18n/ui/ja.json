@@ -10604,6 +10604,296 @@
       "template": {
         "text": "プロジェクトフォルダーを変更できませんでした："
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Git status"
+      },
+      "source": "Git status",
+      "template": {
+        "text": "Git の状態"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Refresh"
+      },
+      "source": "Refresh",
+      "template": {
+        "text": "更新"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reading the repository…"
+      },
+      "source": "Reading the repository…",
+      "template": {
+        "text": "リポジトリを読み込み中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save the project to use Git."
+      },
+      "source": "Save the project to use Git.",
+      "template": {
+        "text": "Git を使うにはプロジェクトを保存してください。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Branch"
+      },
+      "source": "Branch",
+      "template": {
+        "text": "ブランチ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No changes."
+      },
+      "source": "No changes.",
+      "template": {
+        "text": "変更はありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Very large files: hosting services may reject them."
+      },
+      "source": "Very large files: hosting services may reject them.",
+      "template": {
+        "text": "非常に大きいファイルです。ホスティングサービスに拒否される可能性があります。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Commit message"
+      },
+      "source": "Commit message",
+      "template": {
+        "text": "コミットメッセージ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Commit"
+      },
+      "source": "Commit",
+      "template": {
+        "text": "コミット"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Working…"
+      },
+      "source": "Working…",
+      "template": {
+        "text": "処理中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Commit created."
+      },
+      "source": "Commit created.",
+      "template": {
+        "text": "コミットを作成しました。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Changes pushed."
+      },
+      "source": "Changes pushed.",
+      "template": {
+        "text": "変更をプッシュしました。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select all"
+      },
+      "source": "Select all",
+      "template": {
+        "text": "すべて選択"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Added"
+      },
+      "source": "Added",
+      "template": {
+        "text": "追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Modified"
+      },
+      "source": "Modified",
+      "template": {
+        "text": "変更"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Deleted"
+      },
+      "source": "Deleted",
+      "template": {
+        "text": "削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Conflict"
+      },
+      "source": "Conflict",
+      "template": {
+        "text": "競合"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Git is not installed. Install it and reopen the editor."
+      },
+      "source": "Git is not installed. Install it and reopen the editor.",
+      "template": {
+        "text": "Git がインストールされていません。インストールしてエディターを開き直してください。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This folder is inside another Git repository, so Git actions are disabled here."
+      },
+      "source": "This folder is inside another Git repository, so Git actions are disabled here.",
+      "template": {
+        "text": "このフォルダーは別の Git リポジトリ内にあるため、Git 操作は無効です。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This repository's settings would run external programs, so Git actions are disabled:"
+      },
+      "source": "This repository's settings would run external programs, so Git actions are disabled:",
+      "template": {
+        "text": "このリポジトリの設定は外部プログラムを実行するため、Git 操作は無効です："
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Git does not know who you are. Run these commands once:"
+      },
+      "source": "Git does not know who you are. Run these commands once:",
+      "template": {
+        "text": "Git にユーザー情報がありません。次のコマンドを一度実行してください："
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This project has no remote repository."
+      },
+      "source": "This project has no remote repository.",
+      "template": {
+        "text": "このプロジェクトにはリモートリポジトリがありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "There is no current branch to push."
+      },
+      "source": "There is no current branch to push.",
+      "template": {
+        "text": "プッシュする現在のブランチがありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Git took too long and was stopped."
+      },
+      "source": "Git took too long and was stopped.",
+      "template": {
+        "text": "Git の処理に時間がかかりすぎたため中止しました。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Git failed:"
+      },
+      "source": "Git failed:",
+      "template": {
+        "text": "Git でエラーが発生しました："
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remote repository URL"
+      },
+      "source": "Remote repository URL",
+      "template": {
+        "text": "リモートリポジトリの URL"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create an empty repository on your hosting service and paste its address."
+      },
+      "source": "Create an empty repository on your hosting service and paste its address.",
+      "template": {
+        "text": "ホスティングサービスで空のリポジトリを作成し、そのアドレスを貼り付けてください。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Do not put passwords or tokens in the address."
+      },
+      "source": "Do not put passwords or tokens in the address.",
+      "template": {
+        "text": "アドレスにパスワードやトークンを含めないでください。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save and push"
+      },
+      "source": "Save and push",
+      "template": {
+        "text": "保存してプッシュ"
+      }
     }
   ]
 }

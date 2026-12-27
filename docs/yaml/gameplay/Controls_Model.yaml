@@ -1,6 +1,6 @@
 # Controles y bindings (teclado, ratón, gamepad)
 #
-# Asignación de acciones de juego por personaje; persistencia en .save;
+# Asignación de acciones de juego por personaje; persistencia en el proyecto;
 # runtime en preview vía scripts Rhai on_press / on_keep.
 #
 # Relacionado con:

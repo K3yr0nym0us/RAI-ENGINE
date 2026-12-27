@@ -15,14 +15,13 @@ updated: 2026-12-07
 
 summary: |
   El launcher nativo arranca `rai_engine_editor` con `--project-type` (proyecto
-  nuevo) o `--save-path` (`.raisave`; un `.save` ZIP anterior también se importa), más `--confirm-exit`. El editor egui hospeda
+  nuevo) o `--project <carpeta>`, más `--confirm-exit`. El editor egui hospeda
   el motor in-process y usa sus comandos/eventos directamente; no hay proceso
   intermediario ni protocolo por stdin.
 
-  Al abrir un proyecto, el launcher solo entrega la ruta. Rust lee el
-  contenedor `.raisave` (magic RAIS, por índice) — o extrae un `.save` ZIP
-  anterior importándolo una vez — lee el `manifest.json` y decide si arranca
-  2D o 3D; el launcher no abre, descomprime ni parsea el archivo.
+  Al abrir un proyecto, el launcher solo entrega la carpeta. Rust la materializa
+  en un directorio temporal de sesión, lee su `manifest.json` y decide si arranca
+  2D o 3D; el launcher solo lee la cabecera para listar los proyectos.
 
   El idioma se comparte por `rai_engine_core::preferences` (`settings.json` en el
   directorio de datos del usuario): el launcher y el editor lo leen al arrancar
@@ -53,7 +52,7 @@ principle:
       - `Only2d` / `Only3d` — variantes exclusivas del motor
   main_gate: |
     El launcher solo entrega el proyecto por argumentos (`--project-type` o
-    `--save-path`, más `--confirm-exit`); el idioma llega por `settings.json`.
+    `--project`, más `--confirm-exit`); el idioma llega por `settings.json`.
     `set_language` y `set_formatting_locale` son comandos del motor que el editor
     Rust despacha en proceso. Los comandos del motor se definen y validan en Rust
     (`crates/engine-2d/src/engine2d/ipc.rs + crates/engine-3d/src/engine3d/ipc/`).
@@ -77,10 +76,10 @@ core_crate:
 transport:
   launcher_to_editor:
     channel: argumentos del proceso (apps/launcher/src/editor.rs)
-    payload: '--project-type <2D|3D> | --save-path <ruta absoluta>, más --confirm-exit'
+    payload: '--project-type <2D|3D> | --project <carpeta absoluta>, más --confirm-exit'
     effect: spawn de `rai_engine_editor`; el launcher oculta su ventana hasta que el editor sale
     note: |
-      Con `--save-path` no se pasa tipo: Rust lee el contenedor `.raisave` (o importa el `.save` ZIP) y lo deduce del
+      Con `--project` no se pasa tipo: Rust abre la carpeta y lo deduce del
       manifest. El launcher no envía estilos de cámara; Rust los decide (manifest
       o default por tipo). No hay protocolo por stdout ni por stdin: la selección
       viaja en los argumentos.
@@ -119,7 +118,7 @@ flow: |
 lifecycle:
   spawn:
     binary: rai_engine_editor
-    args: '[--project-type <2D|3D>] [--save-path <ruta>] [--confirm-exit] (+ opcionales --game-style, --extract-dir, --locale para uso standalone/debug)'
+    args: '[--project-type <2D|3D>] [--project <carpeta>] [--confirm-exit] (+ opcionales --game-style, --extract-dir, --locale para uso standalone/debug)'
     note: |
       El editor construye el motor in-process; no hay overlay ni proceso de motor separado.
       El launcher no envía --game-style ni --extract-dir; el editor los acepta solo para uso standalone/debug.
@@ -140,7 +139,7 @@ lifecycle:
     trigger: proyecto nuevo (el editor monta la plantilla por defecto)
     cmd: 'set_scene { scene: gameStyle | "3D" | DEFAULT, save_path: extract_dir }'
     note: |
-      Con un .save, el launcher NO envía set_scene: el editor Rust lo dispara él mismo
+      Con un proyecto existente, el launcher NO envía set_scene: el editor Rust lo dispara él mismo
       (cli::saved_scene_command) con el directorio que extrajo, usando gameStyle del
       manifest. setup_empty_3d deja el mundo vacío hasta ese comando.
       Proyecto nuevo 3D: el usuario cambia la cámara en el sidebar del editor egui.
@@ -270,7 +269,7 @@ i18n_contract:
   editor_locale: |
     --locale <BCP-47> es el idioma inicial de la interfaz del editor (en, es, de,
     pt-BR, zh-Hans, ja; se persiste en settings.json). El editor envía set_language
-    al motor al adjuntarlo; i18n.defaultLanguage del .save se aplica al cargar el
+    al motor al adjuntarlo; i18n.defaultLanguage del proyecto se aplica al cargar el
     proyecto. El selector del footer actualiza la interfaz y
     project_state.i18n.default_language. locale_changed sincroniza el idioma activo;
     un idioma sin catálogo de UI se guarda sin cambiar la interfaz.
@@ -356,7 +355,7 @@ patterns:
       export_save_snapshot → save_snapshot_ready.
   burst_load:
     description: |
-      Carga de .save: secuencia de comandos sin undo; el motor emite
+      Carga de proyecto: secuencia de comandos sin undo; el motor emite
       project_loaded_* al finalizar y el editor nativo cierra el loader.
   locale_without_engine:
     description: |

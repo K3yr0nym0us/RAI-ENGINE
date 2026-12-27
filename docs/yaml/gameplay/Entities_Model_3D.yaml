@@ -1,11 +1,11 @@
 # Entidades 3D (Accordion Entities)
-# Todos los modelos 3D se cargan desde Resources/Models/ y se cargan en memoria GPU o en una ruta temporal del descomprimido .save
+# Todos los modelos 3D se cargan desde Resources/Models/ y se cargan en memoria GPU o en una ruta temporal del proyecto abierto
 
 #! TIPO DE ENTIDADES
 ENTITES_TYPES:
   environment: category environment # Entorno (Paredes, suelos, techos, etc.)
   character:   category character   # Personajes (NPC, Enemigos, animales, etc.) 
-  player:      category player      # Modelo visual reemplazable; manifest .save FP: position = pies, scale/rotation del save
+  player:      category player      # Modelo visual reemplazable; manifest FP: position = pies, scale/rotation del proyecto
   object:      category object      # Objetos del mundo (Cajas, mesas, sillas, etc.)
   weapon:      category weapon      # Armas (plantillas / props)
   projectile:  category projectile  # Proyectiles (plantilla + config de disparo; ver docs/yaml/gameplay/Projectiles_3D.yaml)
@@ -58,7 +58,7 @@ INTERACCION:
     SidebarLeft → "Tooltips de interacción" (crear/listar/editar/borrar con texto y tecla).
     Propiedades de entidad → pestaña "Interacción": checkbox Interactuable, select de tooltip,
     distancias, trigger, acción y color del aura.
-  persistencia: manifest .save → entities[].interactable / player.interactable + interactionTooltips[] (proyecto)
+  persistencia: manifest → entities[].interactable / player.interactable + interactionTooltips[] (proyecto)
   rhai: |
     engine.interact_target()   → id de la entidad mirada (-1 si ninguna)
     engine.interact_pressed()  → true el frame de la pulsación
@@ -114,7 +114,7 @@ Blueprints:
     La entidad consulta la definición por tooltip_id en tiempo real; editar el tooltip
     actualiza el prompt y el comportamiento sin tocar cada entidad. Borrar un tooltip
     deja las entidades que lo usaban sin tooltip y deshabilitadas (sin autoasignación).
-  persistencia: manifest .save → entities[].interactable / player.interactable + interactionTooltips[] (proyecto)
+  persistencia: manifest → entities[].interactable / player.interactable + interactionTooltips[] (proyecto)
   rhai: |
     engine.interact_target()   → id de la entidad mirada (-1 si ninguna)
     engine.interact_pressed()  → true el frame de la pulsación

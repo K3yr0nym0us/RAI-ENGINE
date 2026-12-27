@@ -1,7 +1,7 @@
 # Blueprints 2D (prefabs / plantillas reutilizables)
 #
 # Contrato de blueprints en proyectos `rai_engine_2d`: escenarios y personajes sprite,
-# construcción rápida, propagación a instancias y persistencia en `.save`.
+# construcción rápida, propagación a instancias y persistencia en el proyecto.
 #
 # Relacionado con:
 #   - docs/yaml/gameplay/Entities_Model_2D.yaml       (tipos de entidad, blueprint_id en instancias)
@@ -30,7 +30,7 @@ schema:
     name: string                  # Plantilla editable (p. ej. Scenario_02, Character_01)
     category: character | environment | object  # Tabs del modal; environment ↔ scenario
     kind: scenario | character    # Motor 2D: tipo de spawn (load_scenario / load_character)
-    path: string                  # Ruta al sprite en store / `.save` (sprites library)
+    path: string                  # Ruta al sprite en store / proyecto (sprites library)
     scale: [number, number, number]
     rotation: optional            # Quaternion; plantilla compartida al propagar
     physics_enabled: optional boolean
@@ -159,7 +159,7 @@ delete:
     deleteKeepEntities: quita blueprintId; conserva metadatos en cada entidad
 
 # ---------------------------------------------------------------------------
-# Persistencia `.save`
+# Persistencia en el proyecto
 # ---------------------------------------------------------------------------
 
 persistence:

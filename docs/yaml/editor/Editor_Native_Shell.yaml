@@ -222,7 +222,7 @@ sidebar_native:
       arrastre con gizmo recentra la cámara al soltar (comportamiento general);
       el sol, además, se reproyecta a la esfera del cielo: el gizmo solo cambia
       la dirección de la luz, nunca su distancia.
-      No se guarda en el `.save` ni aparece en la lista F5.
+      No se guarda en el proyecto ni aparece en la lista F5.
     play_exit_hint: |
       En play, el mismo sistema de mensajes pinta abajo a la izquierda
       «ESC para salir del modo juego» / «ESC to exit play mode». Sustituye a
@@ -368,7 +368,7 @@ sidebar_native:
       la derecha, Sur abajo y centrado, y una cruz en el centro que une las cuatro
       caras. Cada input es la extensión de esa cara en metros (N/S sobre Z; O/E
       sobre X). Cambiar una cara solo mueve esa cara: la opuesta queda fija y el
-      mundo se descentra (`worldCenterX/Z` en el .save). Debajo se muestra el
+      mundo se descentra (`worldCenterX/Z` en el proyecto). Debajo se muestra el
       tamaño total W × D. Con el plugin worldgen instalado y un mundo ya
       generado, el terreno se actualiza solo: crece en la franja nueva,
       desaparece en la zona que se encoge y se regenera entero si el mundo

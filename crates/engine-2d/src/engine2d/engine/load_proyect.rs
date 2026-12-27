@@ -26,7 +26,7 @@ use self::resolve::{built_game_root, resolve_loaded_paths, resolve_project_root}
 
 impl State {
     /// Carga proyecto 2D desde la carpeta ya extraída por el editor (manifest + assets).
-    pub fn load_proyect_from_save_path(&mut self, extract_path: &str) {
+    pub fn load_proyect_from_dir(&mut self, extract_path: &str) {
         let path = if extract_path.trim().is_empty() {
             rai_engine_core::startup_config::extract_dir().unwrap_or_default()
         } else {
@@ -98,7 +98,7 @@ impl State {
         };
         self.setup_2d_platformer();
         self.game_menu.attach_store(&root);
-        self.load_proyect_from_save_path(&root.to_string_lossy());
+        self.load_proyect_from_dir(&root.to_string_lossy());
         true
     }
 }
@@ -114,12 +114,12 @@ impl State {
             .filter(|path| has_manifest(path))
             .or_else(|| save_path.filter(|path| has_manifest(path)));
         if let Some(path) = candidate {
-            self.load_proyect_from_save_path(path);
+            self.load_proyect_from_dir(path);
             return;
         }
         match crate::engine2d::bundled_demo::ensure_bundled_demo_2d_extract_dir() {
             Ok(dir) => {
-                self.load_proyect_from_save_path(&dir.to_string_lossy());
+                self.load_proyect_from_dir(&dir.to_string_lossy());
                 self.seed_default_player_ui();
             }
             Err(err) => {

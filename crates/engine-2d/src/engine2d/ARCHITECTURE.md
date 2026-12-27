@@ -64,7 +64,7 @@ Registro: `entity_save_meta` + inferencia desde `ScenarioMarker` / `CharacterMar
 
 ## Plantilla por defecto (proyecto nuevo)
 
-- Sin proyecto / `extract_dir`: `set_scene` 2D carga la demo embebida (`include_bytes!` de `assets/DEMO_2d.zip` → extract a `%TEMP%` → `load_proyect_from_save_path`).
+- Sin proyecto / `extract_dir`: `set_scene` 2D carga la demo embebida (`include_bytes!` de `assets/DEMO_2d.zip` → extract a `%TEMP%` → `load_proyect_from_dir`).
 - No hay archivo de demo externo en runtime ni en el empaquetado Velopack; el ZIP vive en el binario `rai_engine_2d`.
 - Fallback: si la extracción falla, `emit_default_2d_boot_loaded` (escena vacía Scene-01).
 

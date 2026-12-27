@@ -89,16 +89,6 @@ los núcleos lógicos (17 s de BC7 a 4096 en debug) y el hilo de la UI no corrí
 
 ## Notas
 
-### Los `.save` antiguos de `dev/` están obsoletos
-
-`dev/project_3d.save` contiene `.raiasset` en formato v2 contra un importador v12, así
-que sus modelos **no cargan**. Vuelve a guardar el proyecto o borra el archivo.
-
-Conviene recordarlo: un `.raiasset` viejo/inválido no puede cargar. La lectura fallida
-del mesh del jugador marca el asset como `Failed` y el restore/spawn no bloquea el hilo
-del motor esperando (la malla se instala por la cola diferida o se omite con log claro
-si falta el asset base).
-
 ### El jugador por defecto sí tiene esqueleto
 
 La fuente original (`player_demo_model.fbx`, sin `Deformer`/`Cluster`/`BindPose`)

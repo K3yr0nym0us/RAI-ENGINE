@@ -72,7 +72,7 @@ events:
       cuando el motor no los ha modificado (Option::None → skip_serializing).
 
 persistence:
-  save_field: taaEnabled, taaBlend, taaJitterScale en world del .save
+  save_field: taaEnabled, taaBlend, taaJitterScale en world del proyecto
   default: { enabled: false, blend: 0.2, jitter_scale: 1.0 }
   note: El motor serializa los tres campos en `SaveWorldSnapshot` y los restaura al cargar escena.
 

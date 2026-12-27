@@ -13,6 +13,7 @@ mod command_audit_tests;
 mod context;
 pub(crate) mod control_bindings;
 mod entity_properties;
+mod git;
 pub(crate) mod hud_editor;
 mod i18n;
 pub(crate) mod mcp;

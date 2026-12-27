@@ -9,7 +9,7 @@ pub enum UserEvent {
     EngineEvent(Value),
     /// Mensaje JSON recibido por stdin.
     StdinMessage(Value),
-    /// El hilo de escritura del `.save` terminó.
+    /// El hilo de escritura del proyecto terminó.
     SaveFinished(Result<crate::editor::save::SaveSuccess, String>),
     /// Un guardado excedió el tiempo máximo esperando el estado/snapshot.
     SaveTimeout(u64),

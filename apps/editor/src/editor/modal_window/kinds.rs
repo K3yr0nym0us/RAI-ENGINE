@@ -110,6 +110,7 @@ pub(crate) enum FormDialog {
     HudPicker,
     ScatterModel,
     ProjectName,
+    GitRemote,
 }
 
 impl NativeModal {

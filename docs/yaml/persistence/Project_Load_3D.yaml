@@ -1,4 +1,4 @@
-# Carga de proyecto 3D al abrir .save (rendimiento y flujo)
+# Carga de proyecto 3D al abrir un proyecto (rendimiento y flujo)
 #
 # El motor hace el trabajo pesado en Rust; el editor nativo refleja eventos.
 # Complementa load_flow.motor_3d en docs/yaml/persistence/Save_Proyect_Model.yaml.
@@ -14,7 +14,7 @@ version: 3
 updated: 2026-12-17
 
 principle: |
-  Abrir un .save 3D no debe bloquear el arranque del motor ni precargar toda la
+  Abrir un proyecto 3D no debe bloquear el arranque del motor ni precargar toda la
   biblioteca de modelos. La GPU se alimenta desde .raiasset cuando está listo;
   GLB/GLTF solo se usa como ruta de importación o compatibilidad. Solo se cargan
   los modelos requeridos por entidades de la escena activa y el jugador play character.
@@ -94,8 +94,8 @@ textures_glb_editor:
 
 launcher_main:
   stderr: reenvío líneas [load_proyect] al panel del editor
-  spawn_args: solo save_path al editor Rust (este extrae el ZIP y decide 2D/3D desde el manifest)
-  note: extract_dir lo crea Rust en editor/save_open.rs; el launcher no descomprime el .save
+  spawn_args: solo --project al editor Rust (este abre la carpeta y decide 2D/3D desde el manifest)
+  note: extract_dir lo crea Rust en editor/save_open.rs; el launcher no materializa el proyecto
 
 events:
   project_loaded_3d:

@@ -2,7 +2,7 @@
 //!
 //! Es el espejo en Rust de `src/renderer/src/visualScripting/`: el documento
 //! serializado es exactamente el mismo `VisualGraphDocument` que usaba React
-//! Flow, de modo que los `.save` siguen siendo compatibles en ambos sentidos.
+//! Flow, de modo que los proyectos cargan igual en ambos sentidos.
 //! El grafo en memoria es un `egui_snarl::Snarl<VisualNode>`.
 
 pub(crate) mod compile;

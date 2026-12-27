@@ -10,7 +10,7 @@ Contrato implementado para proyectos 2D/3D en la rama `feat/i18n-cosmic-text-v0`
 - El HUD usa `cosmic-text` mediante `TextSystem`, con fuentes integradas y fallback determinista.
 - Rhai y el protocolo del motor pueden cambiar el idioma de catálogos y el locale de formato.
 - Las pantallas `menu` se persisten y se listan, pero **no tienen renderer runtime de menús**.
-- Guardar `.save` empaqueta el proyecto; **no exporta un juego final ni un ejecutable**.
+- Guardar escribe la carpeta del proyecto; **no exporta un juego final ni un ejecutable**.
 
 ## Manifiesto raíz
 
@@ -34,11 +34,10 @@ La raíz de `manifest.json` no tiene campos `version` ni `language`. La configur
 
 - `defaultLanguage`: idioma inicial de los catálogos al cargar el proyecto.
 - `fallbackLanguage`: idioma consultado por mensaje cuando el idioma activo no tiene una traducción.
-- `catalogPaths`: rutas de los JSON, en orden de declaración. Pueden ser absolutas durante la sesión; al guardar se copian a `i18n/` y se reescriben como rutas relativas dentro del `.save`.
+- `catalogPaths`: rutas de los JSON, en orden de declaración. Pueden ser absolutas durante la sesión; al guardar se copian a `i18n/` y se reescriben como rutas relativas dentro del proyecto.
 - Los locales se validan y normalizan como BCP-47. El valor por defecto de una configuración nueva es `en` para ambos idiomas y una lista vacía de catálogos.
-- Un manifiesto que todavía contenga `version` o `language` en la raíz se rechaza al abrir o empaquetar.
 
-El `--locale <BCP-47>` del launcher/editor es el idioma inicial de la interfaz del editor y se persiste en `settings.json`. Los idiomas embebidos son `en`, `es`, `de`, `pt-BR`, `zh-Hans` y `ja`; sus textos viven en `assets/i18n/ui/<locale>.json` (namespace `ui`, clave = texto fuente en inglés) y usan el mismo contrato `Catalog`/`LocaleId` que los catálogos del proyecto. También se envía como `set_language` al adjuntar el motor; al cargar un `.save`, `i18n.defaultLanguage` del proyecto restablece el idioma de catálogos. El selector del footer del editor cambia la interfaz y actualiza `i18n.defaultLanguage`; un idioma de catálogo sin catálogo de UI se conserva en el proyecto sin cambiar la interfaz.
+El `--locale <BCP-47>` del launcher/editor es el idioma inicial de la interfaz del editor y se persiste en `settings.json`. Los idiomas embebidos son `en`, `es`, `de`, `pt-BR`, `zh-Hans` y `ja`; sus textos viven en `assets/i18n/ui/<locale>.json` (namespace `ui`, clave = texto fuente en inglés) y usan el mismo contrato `Catalog`/`LocaleId` que los catálogos del proyecto. También se envía como `set_language` al adjuntar el motor; al cargar un proyecto, `i18n.defaultLanguage` del proyecto restablece el idioma de catálogos. El selector del footer del editor cambia la interfaz y actualiza `i18n.defaultLanguage`; un idioma de catálogo sin catálogo de UI se conserva en el proyecto sin cambiar la interfaz.
 
 ### Catálogos de la interfaz
 
@@ -227,7 +226,7 @@ No hay eventos independientes llamados `activeLanguage` o `formattingLocale`: so
 
 ## Persistencia y límites
 
-- Los catálogos referenciados se copian una vez al `.save`, bajo `i18n/`, con nombres seguros y únicos.
+- Los catálogos referenciados se copian una vez al proyecto, bajo `i18n/`, con nombres seguros y únicos.
 - `resources.models[].importer_version` pertenece al formato binario `.raiasset`; no es una versión del manifiesto ni del proyecto.
 - El manifiesto raíz no debe recuperar `version` o `language` para representar la versión del proyecto.
 - El renderer runtime actual cubre HUD y prompts de interacción. Las pantallas de menú siguen sin renderer en play.

@@ -5,7 +5,7 @@ Package `rai-launcher` → `rai_engine_launcher`: entry point and project select
 ## Contract
 - Launches `rai_engine_editor` (next to the launcher, or `RAI_EDITOR_PATH`) with `std::process::Command`, hides its window and reappears when the editor exits.
   - New project: `--project-type <2D|3D> --confirm-exit`.
-  - Saved project: `--save-path <absolute path> --confirm-exit`.
+  - Saved project: `--project <folder> --confirm-exit`.
 - Own args: `--locale <BCP-47>`, optional UI override.
 - Exit `0` on normal close, `1` on fatal errors or a failed update apply. No stdout protocol.
 - Selections: new `2D`/`3D`, an existing project folder (own window, projects folder changeable), apply downloaded update, cancel.

@@ -81,11 +81,11 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     dispatch_commands(app, commands);
 }
 
-/// Refleja en el `.save` lo que el motor no guarda y le envía los comandos.
+/// Refleja en el proyecto lo que el motor no guarda y le envía los comandos.
 /// Lo usan el inspector y sus ventanas de diálogo.
 pub(super) fn dispatch_commands(app: &mut EditorApp, commands: Vec<Value>) {
     // El checkbox de root motion vive en `entityMeta[id].animations[]`; el motor
-    // recibe el comando, y el editor actualiza la fuente de verdad del `.save`.
+    // recibe el comando, y el editor actualiza la fuente de verdad del proyecto.
     for command in &commands {
         if command.get("cmd").and_then(Value::as_str) != Some("set_animation_root_motion") {
             continue;

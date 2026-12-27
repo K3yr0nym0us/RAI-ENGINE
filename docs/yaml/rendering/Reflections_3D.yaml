@@ -67,11 +67,11 @@ quality_preset:
 
 editor_toggles:
   reflectionMode: |
-    off | ssr | rt (persistido .save, default off). Los checks son radio: activar uno desactiva
+    off | ssr | rt (persistido en el proyecto, default off). Los checks son radio: activar uno desactiva
     el otro.
-  reflectionTier: tier de SSR (persistido .save como reflectionTier)
-  rtTier: tier de RTX (persistido .save como rtTier)
-  reflectionProbes: probes ON/OFF (persistido .save; selección por volumen/radio sin cambios)
+  reflectionTier: tier de SSR (persistido en el proyecto como reflectionTier)
+  rtTier: tier de RTX (persistido en el proyecto como rtTier)
+  reflectionProbes: probes ON/OFF (persistido en el proyecto; selección por volumen/radio sin cambios)
   reflectionDebugView: final | ssr_debug | rt_debug
   reflectionRaytracing: alias legacy de `reflectionMode == rt` (solo lectura/migración)
 
