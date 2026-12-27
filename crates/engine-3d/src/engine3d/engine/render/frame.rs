@@ -107,7 +107,9 @@ impl State {
             shadow_bias: self.scene_shadow_bias(),
             aura_color: {
                 let [r, g, b] = self.interaction_highlight_color;
-                [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 0.0]
+                // w = seconds, for the water waves.
+                let time = self.water.clock();
+                [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, time]
             },
             cascade_view_proj: cascades.matrices,
             cascade_splits: cascades.splits,
@@ -838,6 +840,7 @@ impl State {
             probe_captures: &probe_captures,
             static_batches: &static_batches,
             shadow_static_batches: &shadow_static_batches,
+            underwater: self.underwater_tint(eye),
             static_transparent_batches: &static_transparent_batches,
             skinned_batches: &skinned_batches,
             shadow_skinned_batches: &shadow_skinned_batches,

@@ -597,7 +597,12 @@ impl FrameRenderer {
         } else {
             input.camera_filters
         };
-        let push = present_push(effective_filters, extent, self.taa_frame as f32 / 60.0);
+        let mut push = present_push(effective_filters, extent, self.taa_frame as f32 / 60.0);
+        if let Some([r, g, b]) = input.underwater {
+            // `d.w == 2`: full-view tint instead of the colored borders.
+            push.c = [r, g, b, 0.75];
+            push.d[3] = 2.0;
+        }
         unsafe {
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipes.present);
             device.cmd_bind_descriptor_sets(

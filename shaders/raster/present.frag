@@ -89,12 +89,17 @@ void main() {
 
     // Bordes de color: franja de `border_thickness` px en los 4 lados. El
     // alfa del color mezcla el borde sobre la imagen.
-    if (pc.d.w > 0.5 && pc.b.w > 0.0) {
+    if (pc.d.w > 0.5 && pc.d.w < 1.5 && pc.b.w > 0.0) {
         vec2 px = uv * pc.d.xy;
         float t = pc.b.w;
         if (px.x < t || px.y < t || px.x > pc.d.x - t || px.y > pc.d.y - t) {
             color = mix(color, pc.c.rgb, clamp(pc.c.a, 0.0, 1.0));
         }
+    }
+
+    // Under water (d.w == 2): the whole view takes the liquid tint `c`.
+    if (pc.d.w > 1.5) {
+        color = mix(color, color * 0.4 + pc.c.rgb * 0.6, clamp(pc.c.a, 0.0, 1.0));
     }
 
     out_color = vec4(color, 1.0);

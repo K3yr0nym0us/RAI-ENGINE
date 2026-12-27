@@ -382,6 +382,15 @@ void main() {
             }
         }
     }
+    // Water: two crossing ripples tilt the normal; no vertex work, also at rest.
+    if (v_flag.z > 5.5 && v_flag.z < 6.5) {
+        float t = u.aura_color.w;
+        vec2 p = v_world.xz;
+        float a = dot(p, vec2(2.1, 1.3)) + t * 1.6;
+        float b = dot(p, vec2(-1.1, 2.7)) + t * 2.3;
+        vec2 slope = vec2(2.1, 1.3) * cos(a) * 0.025 + vec2(-1.1, 2.7) * cos(b) * 0.018;
+        n = normalize(n - vec3(slope.x, 0.0, slope.y));
+    }
     float roughness = clamp(v_flag.w < 0.0 ? 0.5 : v_flag.w, 0.04, 1.0);
     float metallic = terrain ? 0.0 : clamp(v_tex.y, 0.0, 1.0);
     if (!terrain && has_material_map(v_material_maps.x)) {

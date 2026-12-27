@@ -130,6 +130,8 @@ pub struct FrameInput<'a> {
     /// Filtros de cámara del pase final (`present.frag`). Todo apagado =
     /// copia neutra del color fuente, igual que antes de los filtros.
     pub camera_filters: rai_engine_core::camera_filters::CameraFilters,
+    /// Tint of the whole view while the camera is under water.
+    pub underwater: Option<[f32; 3]>,
     /// Cualquier sistema de reflejos activo (SSR o RT).
     pub reflections: bool,
     /// `true`: se ejecuta la cadena SSR. `false`: solo RT (o ninguno).

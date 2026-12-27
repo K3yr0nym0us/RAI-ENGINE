@@ -16,6 +16,8 @@ pub const RENDER_KIND_TERRAIN: f32 = 4.0;
 /// Fantasma de colocación. Alpha uniforme (`flag_pad.y`), sin Fresnel de cristal
 /// ni descartes por el alpha de la textura.
 pub const RENDER_KIND_GHOST: f32 = 5.0;
+/// Water surface: `forward.frag` animates its normal with `aura_color.w`.
+pub const RENDER_KIND_WATER: f32 = 6.0;
 
 /// Sentinel encoding "no material map" in `InstanceData::material_maps`.
 /// It must stay strictly between the shader branches: `>= -0.5` means a

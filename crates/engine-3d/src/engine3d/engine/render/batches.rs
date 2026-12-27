@@ -293,6 +293,9 @@ pub fn build_scene_instance_batches(
             inst.flag_pad[1] = crate::engine3d::config_3d::plane_tools::PLANE_WALL_VISUAL_ALPHA;
             inst.flag_pad[2] = crate::engine3d::config_3d::plane_tools::PLANE_WALL_RENDER_KIND;
         }
+        if state.water.entity() == Some(*entity_id) {
+            inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_WATER;
+        }
         if is_terrain && let Some(base) = state.worldgen.material_base {
             inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_TERRAIN;
             inst.tex_layer_pad[3] = base as f32;
