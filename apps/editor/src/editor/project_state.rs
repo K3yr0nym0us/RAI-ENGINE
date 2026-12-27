@@ -115,10 +115,33 @@ impl ProjectState {
             "interactionTooltips": take("interactionTooltips"),
         }));
         state.i18n = i18n;
+        // The engine names library files by their path inside the session, and
+        // the two lists are matched by path on save and on removal.
+        for asset in [
+            &mut state.sounds,
+            &mut state.fonts,
+            &mut state.hud_images,
+            &mut state.backgrounds,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            resolve_asset_path(asset, extract_dir);
+        }
         state.entity_meta = entity_meta_from_manifest(&manifest);
         state.worldgen_biome_textures = worldgen_biome_textures_field(&manifest);
         state.worldgen_biome_scatter = worldgen_biome_scatter_field(&manifest);
         Some(state)
+    }
+}
+
+fn resolve_asset_path(asset: &mut Value, extract_dir: &Path) {
+    let Some(Value::String(path)) = asset.get_mut("path") else {
+        return;
+    };
+    if !path.is_empty() && Path::new(path.as_str()).is_relative() {
+        let local = path.replace('/', std::path::MAIN_SEPARATOR_STR);
+        *path = extract_dir.join(local).to_string_lossy().into_owned();
     }
 }
 

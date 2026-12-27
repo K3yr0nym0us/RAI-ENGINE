@@ -213,4 +213,62 @@ mod tests {
         assert!(error.contains("estado del proyecto"));
         let _ = fs::remove_dir_all(&dir);
     }
+
+    /// Assets imported this session only exist in the engine capture.
+    #[test]
+    fn imported_sounds_and_backgrounds_persist_until_removed() {
+        let dir = temp_dir("library");
+        let sound = dir.join("hit.wav");
+        let background = dir.join("sky.png");
+        fs::write(&sound, b"RIFF").unwrap();
+        fs::write(&background, b"PNG").unwrap();
+        let project = dir.join("Game");
+        let state = ProjectState {
+            scenes: vec![json!({ "id": 1, "name": "Level", "entities": [] })],
+            active_scene_id: Some(1),
+            ..ProjectState::default()
+        };
+        let save = |scene: &Value, state: &ProjectState, session: &Path| {
+            write_save(
+                scene,
+                state,
+                "2D",
+                "top-down",
+                SaveTarget::Project(&project),
+                Some(session),
+            )
+            .unwrap();
+        };
+        let mut scene = engine_scene();
+        scene["sounds"] = json!([{ "name": "hit", "path": sound.to_string_lossy() }]);
+        scene["backgrounds"] = json!([{ "name": "sky", "path": background.to_string_lossy() }]);
+        save(&scene, &state, &dir);
+        assert!(project.join("sounds/hit.wav").is_file());
+        assert!(project.join("hud-images/sky.png").is_file());
+
+        // Reopened, the engine reports the files inside the session.
+        let opened = crate::editor::save_open::open_project(&project).unwrap();
+        let session = opened.extract_dir.clone();
+        let mut restored = ProjectState::from_manifest_dir(&session).unwrap();
+        let path = |list: &[Value]| list[0]["path"].as_str().unwrap().to_string();
+        scene["sounds"] = json!([{ "name": "hit", "path": path(&restored.sounds) }]);
+        scene["backgrounds"] = json!([{ "name": "sky", "path": path(&restored.backgrounds) }]);
+        assert!(Path::new(&path(&restored.sounds)).starts_with(&session));
+        save(&scene, &restored, &session);
+        let again = ProjectState::from_manifest_dir(
+            &crate::editor::save_open::open_project(&project)
+                .unwrap()
+                .extract_dir,
+        )
+        .unwrap();
+        assert_eq!((again.sounds.len(), again.backgrounds.len()), (1, 1));
+        assert!(!project.join("sounds/hit_1.wav").exists());
+
+        // Removal drops them from both the state and the engine.
+        restored.sounds.clear();
+        restored.backgrounds.clear();
+        save(&engine_scene(), &restored, &session);
+        assert!(!project.join("sounds/hit.wav").exists());
+        assert!(!project.join("hud-images/sky.png").exists());
+    }
 }

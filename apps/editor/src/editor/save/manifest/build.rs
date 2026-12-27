@@ -64,6 +64,9 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
 
     let merged_fonts = merge_library_assets(&state.fonts, engine_scene.get("fonts"));
     let merged_hud_images = merge_library_assets(&state.hud_images, engine_scene.get("hud_images"));
+    let merged_sounds = merge_library_assets(&state.sounds, engine_scene.get("sounds"));
+    let merged_backgrounds =
+        merge_library_assets(&state.backgrounds, engine_scene.get("backgrounds"));
 
     let mut blueprints = state.blueprints.clone();
     if input.project_type == "3D" {
@@ -104,15 +107,12 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
             json!({ "models": Value::Array(resources_models) }),
         );
     }
-    root.insert("sounds".into(), Value::Array(state.sounds.clone()));
+    root.insert("sounds".into(), Value::Array(merged_sounds));
     root.insert("fonts".into(), Value::Array(merged_fonts));
     if !merged_hud_images.is_empty() {
         root.insert("hudImages".into(), Value::Array(merged_hud_images));
     }
-    root.insert(
-        "backgrounds".into(),
-        Value::Array(state.backgrounds.clone()),
-    );
+    root.insert("backgrounds".into(), Value::Array(merged_backgrounds));
     root.insert("blueprints".into(), Value::Array(blueprints));
     // Sección del plugin worldgen (persistencia F8): se pasa tal cual del
     // snapshot del engine; sin mundo generado no aparece.
