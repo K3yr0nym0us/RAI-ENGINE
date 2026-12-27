@@ -258,8 +258,7 @@ pub(super) fn bundled_bake_importer_version(raiasset_path: &Path) -> u16 {
 /// Registra el precocido empaquetado con la misma semántica que un modelo
 /// importado (y que el raptor demo): `source_path` es la fuente GLB
 /// (normalizada como en `register_raptor_entry`), `raiasset_path` el
-/// precocido servido y la huella es la de la fuente. `insert` enlaza además
-/// alias del precocido para saves/blueprints viejos que guardaron su ruta.
+/// precocido servido y la huella es la de la fuente.
 fn register_bundled_entry(state: &mut State, source: &Path, raiasset_path: PathBuf) -> String {
     let model_id = DEFAULT_PLAY_CHARACTER_MODEL_ID.to_string();
     let source_path = normalize_source_key(
@@ -466,11 +465,10 @@ mod bake_load_tests {
     }
 
     #[test]
-    fn bundled_player_entry_registers_glb_source_with_raiasset_aliases() {
+    fn bundled_player_entry_resolves_by_its_source_only() {
         // Paridad con un importado: `source_path` es el GLB (huella del GLB,
         // clave de `model_store`/`model_library_path_for`) y el precocido es
-        // `raiasset_path`. Los alias del precocido mantienen resolviendo
-        // saves/blueprints viejos que guardaron la ruta `.raiasset`.
+        // `raiasset_path`, que no es una clave de búsqueda.
         let models_dir = engine_models_dir_for_bake();
         let source = models_dir.join(DEFAULT_PLAY_CHARACTER_SOURCE);
         let precocido = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
@@ -520,18 +518,18 @@ mod bake_load_tests {
             "la huella registrada debe ser la del GLB fuente"
         );
 
-        for path in [
-            entry.source_path.as_str(),
-            DEFAULT_PLAY_CHARACTER_SOURCE,
-            &precocido.to_string_lossy(),
-            DEFAULT_PLAY_CHARACTER_RAIASSET,
-            &format!("source/models/{DEFAULT_PLAY_CHARACTER_RAIASSET}"),
-        ] {
+        for path in [entry.source_path.as_str(), DEFAULT_PLAY_CHARACTER_SOURCE] {
             assert_eq!(
                 registry.model_id_for_path(path).as_deref(),
                 Some(DEFAULT_PLAY_CHARACTER_MODEL_ID),
                 "debe resolver a la entrada bundled: {path}"
             );
+        }
+        for path in [
+            &*precocido.to_string_lossy(),
+            DEFAULT_PLAY_CHARACTER_RAIASSET,
+        ] {
+            assert_eq!(registry.model_id_for_path(path), None, "{path}");
         }
     }
 
