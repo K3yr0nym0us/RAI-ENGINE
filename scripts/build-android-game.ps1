@@ -1,7 +1,7 @@
 <# 
   Build a debug-signed Android APK for a RAI-ENGINE 3D game project.
   Usage:
-    pwsh scripts/build-android-game.ps1 -Save <project.raisave> -Out <dir>
+    pwsh scripts/build-android-game.ps1 -Payload <dir> -Out <dir>
       [-TextureCookBin <path>] [-NoBuild]
       [-AndroidSdk <path>] [-Ndk <path>] [-BuildTools <ver>]
 
@@ -14,7 +14,7 @@
   Output: <Out>/rai-game-debug.apk (debug-signed)
 #>
 param(
-    [string]$Save = "",
+    [string]$Payload = "",
     [string]$Out = "",
     [string]$TextureCookBin = "",
     [switch]$NoBuild,
@@ -33,9 +33,9 @@ function Fail([string]$Message) { throw "[build-android-game] $Message" }
 function WarnLine([string]$Message) { Write-Host "[preflight] $Message" }
 
 if (-not $CheckOnly) {
-    if (-not $Save) { Fail "Uso: build-android-game.ps1 -Save <ruta.raisave> [-Out <carpeta>] [-CheckOnly]" }
-    $SavePath = [IO.Path]::GetFullPath($Save)
-    if (-not (Test-Path $SavePath -PathType Leaf)) { Fail "No se encontró el save: $SavePath" }
+    if (-not $Payload) { Fail "Uso: build-android-game.ps1 -Payload <carpeta> [-Out <carpeta>] [-CheckOnly]" }
+    $PayloadFull = [IO.Path]::GetFullPath($Payload)
+    if (-not (Test-Path -LiteralPath $PayloadFull -PathType Container)) { Fail "No se encontro la carpeta de payload: $PayloadFull" }
 }
 if (-not $Out) { $Out = Join-Path $root "game-build-android" }
 $OutFull = [IO.Path]::GetFullPath($Out)
@@ -68,6 +68,70 @@ else {
         $ndkDir = Join-Path $sdk "ndk"
         $newest = Get-ChildItem $ndkDir -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
         if ($newest) { $ndkRoot = $newest.FullName; $ndkSource = 'auto (último, pero sin validar)' }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Payload directory helpers
+# ---------------------------------------------------------------------------
+
+function Resolve-RealPath([string]$Path, [int]$Depth = 0) {
+    # Full path with every existing symlink/junction component resolved.
+    if ($Depth -gt 32) { throw "demasiados enlaces encadenados: $Path" }
+    $full = [IO.Path]::GetFullPath($Path)
+    $current = [IO.Path]::GetPathRoot($full)
+    $parts = $full.Substring($current.Length).Split([char[]]@('\', '/'), [StringSplitOptions]::RemoveEmptyEntries)
+    foreach ($part in $parts) {
+        $next = Join-Path $current $part
+        $item = Get-Item -LiteralPath $next -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            $linkTarget = @($item.Target)[0]
+            if ($linkTarget) {
+                if (-not [IO.Path]::IsPathRooted($linkTarget)) { $linkTarget = Join-Path $current $linkTarget }
+                $next = Resolve-RealPath $linkTarget ($Depth + 1)
+            }
+        }
+        $current = $next
+    }
+    return $current
+}
+
+function Test-PathOverlap([string]$First, [string]$Second) {
+    $a = (Resolve-RealPath $First).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $b = (Resolve-RealPath $Second).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $comparison = [StringComparison]::OrdinalIgnoreCase
+    return $a.StartsWith($b, $comparison) -or $b.StartsWith($a, $comparison)
+}
+
+function Get-PayloadFiles([string]$PayloadRoot) {
+    # Relative '/' paths of every payload file, ordinal order. Links are
+    # rejected and therefore never followed.
+    $files = [System.Collections.Generic.List[string]]::new()
+    $pending = [System.Collections.Generic.Stack[string]]::new()
+    $pending.Push($PayloadRoot)
+    $prefix = $PayloadRoot.TrimEnd('\', '/').Length + 1
+    while ($pending.Count -gt 0) {
+        foreach ($item in @(Get-ChildItem -LiteralPath $pending.Pop() -Force)) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "el payload contiene un enlace simbolico o junction: $($item.FullName)"
+            }
+            if ($item.PSIsContainer) {
+                $pending.Push($item.FullName)
+            } else {
+                $files.Add($item.FullName.Substring($prefix).Replace('\', '/'))
+            }
+        }
+    }
+    $sorted = $files.ToArray()
+    [Array]::Sort($sorted, [StringComparer]::Ordinal)
+    return $sorted
+}
+
+function Copy-PayloadFiles([string]$PayloadRoot, [string[]]$Files, [string]$Destination) {
+    foreach ($relative in $Files) {
+        $targetPath = Join-Path $Destination $relative
+        New-Item -ItemType Directory -Path (Split-Path -Parent $targetPath) -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $PayloadRoot $relative) -Destination $targetPath
     }
 }
 
@@ -172,67 +236,21 @@ Write-Host "  cargo-ndk: $($cargoNdk.Source)"
 Write-Host "  Rust target: $rustTarget"
 
 # --- Cook game payload ---
+if (Test-PathOverlap $OutFull $PayloadFull) {
+    Fail "El destino ($OutFull) y el payload ($PayloadFull) no pueden contenerse entre si"
+}
+if ((Get-Item -LiteralPath $PayloadFull -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    Fail "La carpeta de payload no puede ser un enlace simbolico o junction: $PayloadFull"
+}
+$payloadFiles = @(Get-PayloadFiles $PayloadFull)
+if ($payloadFiles -cnotcontains "manifest.json") { Fail "El payload no contiene manifest.json" }
+
 $staging = Join-Path $OutFull "staging"
 if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
 New-Item -ItemType Directory -Path $staging -Force | Out-Null
 $payloadDir = Join-Path $staging "game"
 New-Item -ItemType Directory -Path $payloadDir -Force | Out-Null
-
-# Extract RAIS .raisave
-$saveBytes = [IO.File]::ReadAllBytes($SavePath)
-if ($saveBytes.Length -lt 8) { Fail "Save demasiado corto." }
-if (-not ($saveBytes[0] -eq 0x52 -and $saveBytes[1] -eq 0x41 -and $saveBytes[2] -eq 0x49 -and $saveBytes[3] -eq 0x53)) {
-    Fail "Formato de save no soportado para build Android (se espera contenedor RAIS .raisave)."
-}
-function Read-U16LE([byte[]]$b,[int]$o){ [BitConverter]::ToUInt16($b,$o) }
-function Read-U32LE([byte[]]$b,[int]$o){ [BitConverter]::ToUInt32($b,$o) }
-function Read-U64LE([byte[]]$b,[int]$o){ [BitConverter]::ToUInt64($b,$o) }
-$version = Read-U16LE $saveBytes 4
-if ($version -ne 1) { Fail "Versión de contenedor .raisave no soportada: $version" }
-$entryCount = [int](Read-U64LE $saveBytes 8)
-$dirOffset = [int](Read-U64LE $saveBytes 16)
-$namesOffset = [int](Read-U64LE $saveBytes 24)
-$recSize = 64
-for ($i=0; $i -lt $entryCount; $i++) {
-    $base = $dirOffset + ($i * $recSize)
-    $nameOff = [int](Read-U32LE $saveBytes $base)
-    $nameLen = [int](Read-U16LE $saveBytes ($base+4))
-    $codec = $saveBytes[$base+6]
-    $rawSize = [int](Read-U64LE $saveBytes ($base+8))
-    $storedSize = [int](Read-U64LE $saveBytes ($base+16))
-    $payloadOff = [int](Read-U64LE $saveBytes ($base+24))
-    $name = [Text.Encoding]::UTF8.GetString($saveBytes, $namesOffset + $nameOff, $nameLen)
-    $name = $name.Replace('\','/')
-    if ([string]::IsNullOrWhiteSpace($name) -or $name.Contains('..') -or $name.StartsWith('/')) { Fail "Nombre de entrada inseguro en .raisave: $name" }
-    $stored = New-Object byte[] $storedSize
-    [Array]::Copy($saveBytes, $payloadOff, $stored, 0, $storedSize)
-    $data = $stored
-    if ($codec -eq 1) {
-        if ($storedSize -lt 4) { Fail "Entrada LZ4 inválida: $name" }
-        $declared = [int](Read-U32LE $stored 0)
-        $src = New-Object byte[] ($storedSize - 4)
-        [Array]::Copy($stored, 4, $src, 0, $src.Length)
-        $outBuf = New-Object byte[] $declared
-        $ip=0; $op=0
-        while ($ip -lt $src.Length) {
-            $token = [int]$src[$ip]; $ip++
-            $lit = ($token -shr 4) -band 0xF
-            if ($lit -eq 15) { do { if($ip -ge $src.Length){break}; $b=[int]$src[$ip]; $ip++; $lit+=$b } while ($b -eq 255) }
-            if ($lit -gt 0) { [Array]::Copy($src,$ip,$outBuf,$op,$lit); $ip+=$lit; $op+=$lit }
-            if ($ip -ge $src.Length) { break }
-            $off = [int]$src[$ip] + ([int]$src[$ip+1] -shl 8); $ip+=2
-            if ($off -le 0) { Fail "LZ4 offset inválido en $name" }
-            $m = ($token -band 0xF) + 4
-            if (($token -band 0xF) -eq 15) { do { if($ip -ge $src.Length){break}; $b=[int]$src[$ip]; $ip++; $m+=$b } while ($b -eq 255) }
-            for($k=0; $k -lt $m -and $op -lt $outBuf.Length; $k++){ $outBuf[$op] = $outBuf[$op-$off]; $op++ }
-        }
-        $data = $outBuf
-    } elseif ($codec -ne 0) { Fail "Codec desconocido $codec en $name" }
-    $dest = Join-Path $payloadDir ($name.Replace('/', [IO.Path]::DirectorySeparatorChar))
-    $parent = Split-Path -Parent $dest
-    if ($parent) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
-    [IO.File]::WriteAllBytes($dest, $data)
-}
+Copy-PayloadFiles $PayloadFull $payloadFiles $payloadDir
 
 # --- Transcode textures to Android ASTC (all .raiasset tiers present) ---
 $cookBin = ""
@@ -262,19 +280,16 @@ if ($modelFiles.Count -gt 0) {
         Write-Host "    transcodificado (android/ASTC): $($m.Name)"
     }
 }
-Write-Host "[cook] .raiasset transcodificados: $($modelFiles.Count) (todas las variantes/tier presentes en el save)"
+Write-Host "[cook] .raiasset transcodificados: $($modelFiles.Count) (todas las variantes/tier presentes en el payload)"
 
 # --- build.json ---
-$saveHash = (Get-FileHash $SavePath -Algorithm SHA256).Hash.ToLowerInvariant()
 $buildJson = [ordered]@{
     formatVersion = 1
     engine = "3D"
     platform = "android-arm64"
     executable = "librai_engine_3d.so"
     payload = "game"
-    sourceSave = [IO.Path]::GetFileName($SavePath)
-    sourceSaveSha256 = $saveHash
-    textureCompression = [ordered]@{ profile = "platform:android"; integration = "texture_cook --platform android (ASTC 6x6)"; tiersIncluded = "all-present-in-save" }
+    textureCompression = [ordered]@{ profile = "platform:android"; integration = "texture_cook --platform android (ASTC 6x6)"; tiersIncluded = "all-present-in-payload" }
     builtAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 } | ConvertTo-Json -Depth 5
 $buildJsonPath = Join-Path $staging "build.json"

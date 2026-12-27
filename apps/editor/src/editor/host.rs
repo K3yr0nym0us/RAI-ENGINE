@@ -232,10 +232,10 @@ pub(super) fn app_window_icon() -> Option<winit::window::Icon> {
     rai_engine_core::platform::app_window_icon()
 }
 
-/// Main window title: the open engine plus the project name (its save file).
-pub(super) fn main_window_title(is_3d: bool, save_path: Option<&std::path::Path>) -> String {
+/// Main window title: the open engine plus the project name (its folder).
+pub(super) fn main_window_title(is_3d: bool, project_dir: Option<&std::path::Path>) -> String {
     let engine = if is_3d { "3D" } else { "2D" };
-    match save_path.and_then(std::path::Path::file_stem) {
+    match project_dir.and_then(std::path::Path::file_name) {
         Some(name) => format!("RAI Engine {engine} — {}", name.to_string_lossy()),
         None => format!("RAI Engine {engine}"),
     }

@@ -14,6 +14,7 @@ use crate::editor;
 use crate::gpu::LauncherGpu;
 use crate::i18n;
 use crate::project::LaunchRequest;
+use crate::projects::{ProjectsAction, ProjectsWindow};
 use crate::theme;
 use crate::ui::{self, UiAction};
 use crate::updater::{UpdateStatus, Updater};
@@ -27,6 +28,8 @@ pub struct LauncherApplication {
     proxy: EventLoopProxy<UserEvent>,
     updater: Updater,
     window: Option<LauncherWindow>,
+    /// Picker of existing projects; declared after nothing that owns the device.
+    projects: Option<ProjectsWindow>,
     exit_code: i32,
     occluded: bool,
     /// Last OS input event. The launcher only repaints while the user interacts,
@@ -48,6 +51,7 @@ impl LauncherApplication {
             proxy,
             updater,
             window: None,
+            projects: None,
             exit_code: 0,
             occluded: false,
             last_activity: Instant::now(),
@@ -87,7 +91,7 @@ impl LauncherApplication {
             UiAction::NewProject(project_type) => {
                 self.launch(LaunchRequest::new_project(project_type));
             }
-            UiAction::OpenSave => self.spawn_save_dialog(),
+            UiAction::OpenProject => self.open_projects(event_loop),
             UiAction::ApplyUpdate => {
                 // Never apply while the editor child is alive: its unsaved
                 // changes would be lost and Velopack could not replace the
@@ -111,6 +115,7 @@ impl LauncherApplication {
             Ok(child) => {
                 self.error = None;
                 self.editor = Some(child);
+                self.projects = None;
                 if let Some(window) = self.window.as_ref() {
                     window.window.set_visible(false);
                 }
@@ -163,24 +168,53 @@ impl LauncherApplication {
         }
     }
 
-    fn spawn_save_dialog(&self) {
+    fn open_projects(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(projects) = self.projects.as_mut() {
+            projects.focus();
+            return;
+        }
+        let Some(window) = self.window.as_ref() else {
+            return;
+        };
+        match ProjectsWindow::open(event_loop, window.gpu.shared(), window.locale) {
+            Ok(projects) => self.projects = Some(projects),
+            Err(message) => self.error = Some(message),
+        }
+    }
+
+    fn handle_projects_action(&mut self, action: ProjectsAction) {
+        match action {
+            ProjectsAction::Open(path) => {
+                self.launch(LaunchRequest::existing_project(
+                    path.to_string_lossy().into_owned(),
+                ));
+            }
+            ProjectsAction::ChangeDirectory => self.spawn_directory_dialog(),
+            ProjectsAction::Close => self.projects = None,
+        }
+    }
+
+    fn spawn_directory_dialog(&self) {
+        let Some(projects) = self.projects.as_ref() else {
+            return;
+        };
         let proxy = self.proxy.clone();
         let locale = self.locale();
+        let current = projects.directory().to_path_buf();
         let spawn = std::thread::Builder::new()
-            .name("launcher-file-dialog".to_owned())
+            .name("launcher-folder-dialog".to_owned())
             .spawn(move || {
                 let path = rfd::FileDialog::new()
-                    .set_title(i18n::open_dialog_title(locale))
-                    .add_filter(i18n::project_filter(locale), &["raisave", "save"])
-                    .pick_file();
-                let _ = proxy.send_event(UserEvent::SavePicked(path));
+                    .set_title(i18n::projects_folder(locale))
+                    .set_directory(&current)
+                    .pick_folder();
+                let _ = proxy.send_event(UserEvent::DirectoryPicked(path));
             });
         if let Err(error) = spawn {
-            eprintln!("[launcher] no se pudo abrir el diálogo de archivos: {error}");
+            eprintln!("[launcher] no se pudo abrir el diálogo de carpetas: {error}");
         }
     }
 }
-
 impl ApplicationHandler<UserEvent> for LauncherApplication {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
@@ -197,12 +231,17 @@ impl ApplicationHandler<UserEvent> for LauncherApplication {
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
-            UserEvent::SavePicked(Some(path)) => {
-                self.launch(LaunchRequest::saved_project(
-                    path.to_string_lossy().into_owned(),
-                ));
+            UserEvent::DirectoryPicked(Some(path)) => {
+                let saved = rai_engine_core::preferences::save_projects_directory(&path);
+                let locale = self.locale();
+                if let Some(projects) = self.projects.as_mut() {
+                    projects.error = saved
+                        .err()
+                        .map(|error| i18n::folder_not_changed(locale, &error));
+                    projects.reload();
+                }
             }
-            UserEvent::SavePicked(None) => {}
+            UserEvent::DirectoryPicked(None) => {}
             UserEvent::UpdateChanged => {
                 if let Some(window) = self.window.as_ref() {
                     window.window.request_redraw();
@@ -222,6 +261,12 @@ impl ApplicationHandler<UserEvent> for LauncherApplication {
             .as_ref()
             .is_some_and(|window| window.window.id() == window_id);
         if !is_main {
+            if let Some(projects) = self.projects.as_mut()
+                && projects.id() == window_id
+                && let Some(action) = projects.window_event(&event)
+            {
+                self.handle_projects_action(action);
+            }
             return;
         }
 

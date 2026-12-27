@@ -11,6 +11,7 @@ mod gpu;
 mod i18n;
 mod opencode_updater;
 mod project;
+mod projects;
 mod theme;
 mod ui;
 mod updater;
@@ -24,7 +25,7 @@ use winit::event_loop::EventLoop;
 use app::LauncherApplication;
 
 pub(crate) enum UserEvent {
-    SavePicked(Option<std::path::PathBuf>),
+    DirectoryPicked(Option<std::path::PathBuf>),
     UpdateChanged,
 }
 

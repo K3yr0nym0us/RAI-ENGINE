@@ -205,16 +205,12 @@ impl EditorWindow {
                     .map(str::trim)
                     .filter(|s| !s.is_empty());
                 let request_id = if let Some(path) = path {
-                    self.app.begin_save_as(PathBuf::from(path))
-                } else if self.app.save_path.is_some() {
-                    self.app.begin_save(false)
+                    self.app.begin_save_as(PathBuf::from(path))?
+                } else if self.app.project_dir.is_some() {
+                    self.app.begin_save(false).ok_or(crate::editor::app::BUSY)?
                 } else {
                     return Err("path is required for the first save".into());
                 };
-                let request_id = request_id.ok_or_else(|| {
-                    "project cannot be saved now (engine not ready, play mode running or a save already in progress)"
-                        .to_string()
-                })?;
                 Ok(UiResult {
                     value: json!({ "ok": true, "action": "save_project", "requestId": request_id }),
                     baseline_seq,

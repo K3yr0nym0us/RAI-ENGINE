@@ -1,10 +1,9 @@
-//! Empaquetado del proyecto (`.raisave`) en Rust.
+//! Empaquetado del proyecto en Rust.
 //!
-//! Copia los assets referenciados por el manifiesto a un directorio temporal,
-//! reescribe las rutas absolutas a relativas y escribe el contenedor binario
-//! del core (`rai_engine_core::save_container`, magic `RAIS`), con el
-//! manifiesto como una entrada más.
-
+//! Reúne en un directorio los assets referenciados por el manifiesto, reescribe
+//! las rutas absolutas a relativas y añade el manifiesto. Ese directorio es el
+//! payload de un build, o el origen de la carpeta del proyecto
+//! (`rai_engine_core::project_folder`).
 mod assets;
 mod catalogs;
 mod models;
@@ -15,7 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use rai_engine_core::i18n::I18nConfig;
-use rai_engine_core::save_container::{EntryKind, write_container_from_dir};
+use rai_engine_core::project_folder::write_project;
 use serde_json::Value;
 
 use self::assets::pack_into_staging;
@@ -39,35 +38,42 @@ pub struct PackReport {
     pub packed_scripts: usize,
 }
 
-/// Copia los assets a un staging temporal, reescribe el manifiesto y escribe el `.raisave`.
-pub fn pack_and_write(
+/// Copia los assets a `destination`, reescribe el manifiesto y lo escribe allí.
+pub fn pack_into_directory(
     manifest: &mut Value,
     extract_dir: Option<&Path>,
-    save_path: &Path,
+    destination: &Path,
 ) -> Result<PackReport, String> {
     let i18n = validate_pack_manifest(manifest)?;
+    fs::create_dir_all(destination)
+        .map_err(|err| format!("no se pudo crear {}: {err}", destination.display()))?;
+    let mut report = pack_into_staging(manifest, extract_dir, destination)?;
+    let relative_catalogs =
+        copy_catalogs(&i18n.catalog_paths, extract_dir, destination, &mut report)?;
+    rewrite_catalog_paths(manifest, relative_catalogs);
+    copy_raiasset_models(manifest, extract_dir, destination)?;
+    write_manifest(manifest, destination)?;
+    Ok(report)
+}
+
+/// Empaqueta en un staging temporal y actualiza la carpeta del proyecto.
+pub fn pack_and_write_project(
+    manifest: &mut Value,
+    extract_dir: Option<&Path>,
+    project_dir: &Path,
+) -> Result<PackReport, String> {
     let staging = create_staging_dir()?;
     let result = (|| {
-        let mut report = pack_into_staging(manifest, extract_dir, &staging)?;
-        let relative_catalogs =
-            copy_catalogs(&i18n.catalog_paths, extract_dir, &staging, &mut report)?;
-        rewrite_catalog_paths(manifest, relative_catalogs);
-        copy_raiasset_models(manifest, extract_dir, &staging)?;
-        write_manifest(manifest, &staging)?;
-        write_container_file(&staging, save_path, &mut report)?;
+        let mut report = pack_into_directory(manifest, extract_dir, &staging)?;
+        let written = write_project(&staging, project_dir, extract_dir)?;
+        report.files = written.files;
+        report.bytes = written.bytes;
         Ok(report)
     })();
     let _ = fs::remove_dir_all(&staging);
     result
 }
-
 pub(super) fn validate_pack_manifest(manifest: &Value) -> Result<I18nConfig, String> {
-    if manifest.get("version").is_some() || manifest.get("language").is_some() {
-        return Err(
-            "El manifiesto es legacy: contiene 'version' o 'language' y no es compatible"
-                .to_string(),
-        );
-    }
     let config = manifest
         .get("i18n")
         .ok_or_else(|| "El manifiesto no contiene 'i18n'".to_string())?;
@@ -95,32 +101,4 @@ fn write_manifest(manifest: &Value, staging: &Path) -> Result<(), String> {
     let bytes = rai_engine_core::save_format::encode(manifest)
         .map_err(|err| format!("manifest inválido: {err}"))?;
     fs::write(&path, bytes).map_err(|err| format!("no se pudo escribir manifest: {err}"))
-}
-
-fn write_container_file(
-    staging: &Path,
-    save_path: &Path,
-    report: &mut PackReport,
-) -> Result<(), String> {
-    let container = write_container_from_dir(staging, save_path, classify_entry)?;
-    report.files = container.entries;
-    report.bytes = container.raw_bytes;
-    Ok(())
-}
-
-/// Compression policy input: the container writer stores baked models and
-/// tries LZ4 for everything else, based on the entry path.
-fn classify_entry(name: &str) -> EntryKind {
-    use rai_engine_core::save_container::MANIFEST_ENTRY;
-    if name == MANIFEST_ENTRY {
-        EntryKind::Manifest
-    } else if name.starts_with("i18n/") {
-        EntryKind::Catalog
-    } else if name.starts_with("scripting/") {
-        EntryKind::Script
-    } else if name.ends_with(".raiasset") {
-        EntryKind::Model
-    } else {
-        EntryKind::Asset
-    }
 }

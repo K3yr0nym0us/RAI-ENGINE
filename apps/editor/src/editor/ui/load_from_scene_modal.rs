@@ -85,7 +85,7 @@ fn empty_message(
         } else {
             tr(
                 locale,
-                "No per-scene resources found yet. Save the project to write scene resources into the .save.",
+                "No per-scene resources found yet. Save the project to write its scene resources.",
             )
         }
     } else if category.is_some() && list.foreign_in_category == 0 {

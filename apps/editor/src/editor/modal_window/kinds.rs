@@ -109,6 +109,7 @@ pub(crate) enum FormDialog {
     EntityEditor,
     HudPicker,
     ScatterModel,
+    ProjectName,
 }
 
 impl NativeModal {

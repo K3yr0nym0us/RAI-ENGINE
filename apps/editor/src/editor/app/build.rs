@@ -1,4 +1,4 @@
-//! Build final del juego: empaqueta el estado actual a un `.raisave` temporal
+//! Build final del juego: empaqueta el estado actual a un directorio temporal
 //! (mismo camino que Ctrl+S) y lanza el cook + instalador de
 //! `scripts/build-game.*` en segundo plano, con la salida como líneas de log.
 //! Formato y flujo: docs/yaml/build/Game_Build.yaml.
@@ -161,10 +161,10 @@ fn temp_nonce() -> u128 {
 }
 
 /// Id de paquete Velopack derivado del nombre del proyecto abierto.
-fn project_pack_id(save_path: Option<&Path>) -> String {
-    match save_path
-        .and_then(|path| path.file_stem())
-        .and_then(|stem| stem.to_str())
+fn project_pack_id(project_dir: Option<&Path>) -> String {
+    match project_dir
+        .and_then(|path| path.file_name())
+        .and_then(|name| name.to_str())
     {
         Some(stem) => sanitize_pack_id(stem),
         None => "rai-game".to_string(),
@@ -321,7 +321,7 @@ impl EditorApp {
 
     /// Carpeta de salida por defecto: junto al proyecto guardado.
     fn default_build_out_dir(&self) -> PathBuf {
-        match self.save_path.as_ref().and_then(|path| path.parent()) {
+        match self.project_dir.as_ref().and_then(|path| path.parent()) {
             Some(parent) if !parent.as_os_str().is_empty() => parent.join("build"),
             _ => std::env::temp_dir().join("rai-game-build"),
         }
@@ -449,11 +449,8 @@ impl EditorApp {
             );
             return false;
         }
-        let temp_save = std::env::temp_dir().join(format!(
-            "rai-build-{}-{}.raisave",
-            std::process::id(),
-            temp_nonce()
-        ));
+        let payload =
+            std::env::temp_dir().join(format!("rai-build-{}-{}", std::process::id(), temp_nonce()));
         self.pending_build = Some(PendingBuild {
             platform: self.build_platform,
             out_dir,
@@ -462,7 +459,7 @@ impl EditorApp {
             "[Build] empaquetando el estado actual del proyecto…".to_string(),
             false,
         );
-        let started = self.begin_save_to(temp_save, true).is_some();
+        let started = self.begin_build_payload(payload).is_some();
         if !started {
             self.pending_build = None;
         }
@@ -472,7 +469,7 @@ impl EditorApp {
     /// Hilo del job: lanza el script de cook (misma ruta que la terminal) y
     /// reenvía su salida línea a línea. Sin cancelación: el patrón de jobs
     /// del editor no expone un Child compartido seguro y el cook es acotado.
-    pub fn start_build_job(&mut self, temp_save: PathBuf, pending: PendingBuild) {
+    pub fn start_build_job(&mut self, payload: PathBuf, pending: PendingBuild) {
         let PendingBuild { platform, out_dir } = pending;
         let is_android = platform == BuildPlatform::Android;
         let script = if is_android {
@@ -490,7 +487,7 @@ impl EditorApp {
                 format!("[Build] error: no se encontró scripts/{name} (ejecuta el editor desde el repo o define la variable de entorno correspondiente)"),
                 true,
             );
-            let _ = std::fs::remove_file(&temp_save);
+            let _ = std::fs::remove_dir_all(&payload);
             return;
         };
         let staging = std::env::temp_dir().join(format!(
@@ -498,7 +495,7 @@ impl EditorApp {
             std::process::id(),
             temp_nonce()
         ));
-        let pack_id = project_pack_id(self.save_path.as_deref());
+        let pack_id = project_pack_id(self.project_dir.as_deref());
         let (tx, rx) = mpsc::channel::<BuildEvent>();
         self.build_running = true;
         self.build_events = Some(rx);
@@ -512,14 +509,14 @@ impl EditorApp {
         );
 
         let thread_tx = tx.clone();
-        let temp_save_for_thread = temp_save.clone();
+        let payload_for_thread = payload.clone();
         let spawned =
             std::thread::Builder::new()
                 .name("game-build".into())
                 .spawn(move || {
                     let platform_arg = platform.script_arg();
                     let script_arg = script.to_string_lossy().into_owned();
-                    let temp_arg = temp_save_for_thread.to_string_lossy().into_owned();
+                    let payload_arg = payload_for_thread.to_string_lossy().into_owned();
                     let staging_arg = staging.to_string_lossy().into_owned();
                     let out_arg = out_dir.to_string_lossy().into_owned();
                     let mut command = if platform == BuildPlatform::Android {
@@ -532,8 +529,8 @@ impl EditorApp {
                                 "Bypass",
                                 "-File",
                                 script_arg.as_str(),
-                                "-Save",
-                                temp_arg.as_str(),
+                                "-Payload",
+                                payload_arg.as_str(),
                                 "-Out",
                                 out_arg.as_str(),
                             ]);
@@ -542,8 +539,8 @@ impl EditorApp {
                             let mut cmd = Command::new("bash");
                             cmd.args([
                                 script_arg.as_str(),
-                                "--save",
-                                temp_arg.as_str(),
+                                "--payload",
+                                payload_arg.as_str(),
                                 "--out",
                                 out_arg.as_str(),
                             ]);
@@ -555,8 +552,8 @@ impl EditorApp {
                             "-NoProfile",
                             "-File",
                             script_arg.as_str(),
-                            "-Save",
-                            temp_arg.as_str(),
+                            "-Payload",
+                            payload_arg.as_str(),
                             "-Out",
                             staging_arg.as_str(),
                             "-Platform",
@@ -574,8 +571,8 @@ impl EditorApp {
                         let mut cmd = Command::new("bash");
                         cmd.args([
                             script_arg.as_str(),
-                            "--save",
-                            temp_arg.as_str(),
+                            "--payload",
+                            payload_arg.as_str(),
                             "--out",
                             staging_arg.as_str(),
                             "--platform",
@@ -631,7 +628,7 @@ impl EditorApp {
                     for reader in readers {
                         let _ = reader.join();
                     }
-                    let _ = std::fs::remove_file(&temp_save_for_thread);
+                    let _ = std::fs::remove_dir_all(&payload_for_thread);
                     match status {
                         Ok(status) if status.success() => {
                             let _ = std::fs::remove_dir_all(&staging);
@@ -661,7 +658,7 @@ impl EditorApp {
                 format!("[Build] error: no se pudo crear el hilo de build: {error}"),
                 true,
             );
-            let _ = std::fs::remove_file(&temp_save);
+            let _ = std::fs::remove_dir_all(&payload);
         }
     }
 

@@ -46,8 +46,14 @@ impl EditorApp {
                 } else if self.status != EditorStatus::Ready {
                     self.exit_blocked_reason =
                         Some(tr(self.cli.locale, "The engine is not ready yet.").to_string());
+                } else if self.project_dir.is_none() {
+                    // The name window replaces this one and resumes the exit.
+                    self.exit_confirm_open = false;
+                    self.project_name = Some(super::project_name::ProjectNameDraft {
+                        exit_after: true,
+                        ..Default::default()
+                    });
                 } else {
-                    // `None`: the user dismissed the file dialog.
                     self.exit_after_save = self.begin_save(false).is_some();
                 }
                 false

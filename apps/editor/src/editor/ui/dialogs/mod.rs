@@ -34,7 +34,9 @@ pub(crate) fn pending(app: &EditorApp) -> Option<NativeModal> {
 
 fn pending_form(app: &EditorApp) -> Option<FormDialog> {
     let hud_open = app.hud_editor.open || app.hud_editor.mini_element.is_some();
-    if app.left_sidebar.load_from_scene_open {
+    if app.project_name.is_some() {
+        Some(FormDialog::ProjectName)
+    } else if app.left_sidebar.load_from_scene_open {
         Some(FormDialog::LoadFromScene)
     } else if app.worldgen.open && app.worldgen.scatter_editor.is_some() {
         Some(FormDialog::ScatterModel)
@@ -71,6 +73,7 @@ pub(crate) fn title(app: &EditorApp, kind: NativeModal) -> String {
         NativeModal::Confirm(source) => confirm::content(app, source)
             .map(|content| content.title)
             .unwrap_or_default(),
+        NativeModal::Form(FormDialog::ProjectName) => tr(locale, "Save project").to_string(),
         NativeModal::Form(FormDialog::LoadFromScene) => {
             tr(locale, "Load from another scene").to_string()
         }
@@ -104,6 +107,9 @@ pub(crate) fn show_in_window(
 ) -> Option<Choice> {
     match kind {
         NativeModal::Confirm(source) => return confirm::show(ui, app, source),
+        NativeModal::Form(FormDialog::ProjectName) => {
+            crate::editor::ui::project_name_modal::show_in_window(ui, app)
+        }
         NativeModal::Form(FormDialog::LoadFromScene) => {
             crate::editor::ui::load_from_scene_modal::show_in_window(ui, app)
         }
@@ -141,6 +147,7 @@ pub(crate) fn resolve(app: &mut EditorApp, kind: NativeModal, choice: Choice) {
 
 fn cancel_form(app: &mut EditorApp, form: FormDialog) {
     match form {
+        FormDialog::ProjectName => app.project_name = None,
         FormDialog::LoadFromScene => {
             app.left_sidebar.load_from_scene_open = false;
             app.left_sidebar.load_from_scene_category = None;
@@ -172,6 +179,7 @@ pub(crate) fn width(kind: NativeModal) -> f64 {
         NativeModal::Form(FormDialog::EntityEditor) => 464.0,
         NativeModal::Form(FormDialog::HudPicker) => 352.0,
         NativeModal::Form(FormDialog::ScatterModel) => 420.0,
+        NativeModal::Form(FormDialog::ProjectName) => 440.0,
         _ => 412.0,
     }
 }

@@ -3535,16 +3535,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Load a previously saved project from a .raisave file."
-      },
-      "source": "Load a previously saved project from a .raisave file.",
-      "template": {
-        "text": "从 .raisave 文件加载以前保存的项目。"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Load assets first in “Resources”."
       },
       "source": "Load assets first in “Resources”.",
@@ -4290,16 +4280,6 @@
       "source": "No MSAA (1×)",
       "template": {
         "text": "无 MSAA (1×)"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "No per-scene resources found yet. Save the project to write scene resources into the .save."
-      },
-      "source": "No per-scene resources found yet. Save the project to write scene resources into the .save.",
-      "template": {
-        "text": "尚未找到每个场景的资源。保存工程，将场景资源写入.save。"
       }
     },
     {
@@ -9518,16 +9498,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "RAI Project"
-      },
-      "source": "RAI Project",
-      "template": {
-        "text": "RAI 项目"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "3D model"
       },
       "source": "3D model",
@@ -10473,6 +10443,166 @@
       "source": "Water limit: too many mass water elements in the scene",
       "template": {
         "text": "水体限制：场景中的大面积水体过多"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The name is too long."
+      },
+      "source": "The name is too long.",
+      "template": {
+        "text": "名称过长。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The name cannot contain < > : \" / \\ | ? * or control characters."
+      },
+      "source": "The name cannot contain < > : \" / \\ | ? * or control characters.",
+      "template": {
+        "text": "名称不能包含 < > : \" / \\ | ? * 或控制字符。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The name cannot start with a dot or a dash, or end with a dot."
+      },
+      "source": "The name cannot start with a dot or a dash, or end with a dot.",
+      "template": {
+        "text": "名称不能以点或短横线开头，也不能以点结尾。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "That name is reserved by the system."
+      },
+      "source": "That name is reserved by the system.",
+      "template": {
+        "text": "该名称被系统保留。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "That folder already exists and is not a project."
+      },
+      "source": "That folder already exists and is not a project.",
+      "template": {
+        "text": "该文件夹已存在且不是项目。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project name"
+      },
+      "source": "Project name",
+      "template": {
+        "text": "项目名称"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "It will be saved as a folder in:"
+      },
+      "source": "It will be saved as a folder in:",
+      "template": {
+        "text": "将作为文件夹保存到："
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "A project with this name already exists. Saving replaces its files."
+      },
+      "source": "A project with this name already exists. Saving replaces its files.",
+      "template": {
+        "text": "同名项目已存在。保存将替换其文件。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Replace"
+      },
+      "source": "Replace",
+      "template": {
+        "text": "替换"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No per-scene resources found yet. Save the project to write its scene resources."
+      },
+      "source": "No per-scene resources found yet. Save the project to write its scene resources.",
+      "template": {
+        "text": "尚无各场景的资源。保存项目即可写入。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open a project from your projects folder."
+      },
+      "source": "Open a project from your projects folder.",
+      "template": {
+        "text": "从项目文件夹打开项目。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Projects folder"
+      },
+      "source": "Projects folder",
+      "template": {
+        "text": "项目文件夹"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Change folder"
+      },
+      "source": "Change folder",
+      "template": {
+        "text": "更改文件夹"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No projects in this folder yet."
+      },
+      "source": "No projects in this folder yet.",
+      "template": {
+        "text": "此文件夹中还没有项目。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open"
+      },
+      "source": "Open",
+      "template": {
+        "text": "打开"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not change the projects folder:"
+      },
+      "source": "Could not change the projects folder:",
+      "template": {
+        "text": "无法更改项目文件夹："
       }
     }
   ]

@@ -1,4 +1,4 @@
-//! Framed binary container for the `.save` manifest document.
+//! Framed binary form of the manifest document that the engines load (project session and game builds).
 //!
 //! The manifest is a serde document encoded with MessagePack (`rmp-serde`)
 //! behind a short header: magic + format version. The editor keeps the
@@ -8,8 +8,7 @@
 //! silently reinterpreted field.
 //!
 //! Layout: `[magic: 8][version: u16 little-endian][MessagePack payload]`.
-//! A `.save` written before this format carries a plain JSON manifest: the
-//! magic check rejects it whole, so it never loads partially.
+//! The magic check rejects foreign files whole, so nothing loads partially.
 
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -31,10 +30,9 @@ pub fn encode<T: Serialize>(document: &T) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Deserializes a save document, rejecting legacy or foreign files whole.
+/// Deserializes a manifest document, rejecting foreign files whole.
 pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
-    rmp_serde::from_slice(payload(bytes)?)
-        .map_err(|error| format!("manifiesto del .save inválido: {error}"))
+    rmp_serde::from_slice(payload(bytes)?).map_err(|error| format!("manifiesto inválido: {error}"))
 }
 
 /// [`decode`] into the editor's untyped document.
@@ -43,22 +41,15 @@ pub fn decode_value(bytes: &[u8]) -> Result<serde_json::Value, String> {
 }
 
 fn payload(bytes: &[u8]) -> Result<&[u8], String> {
-    let first = bytes.iter().find(|byte| !byte.is_ascii_whitespace());
-    if matches!(first, Some(b'{') | Some(b'[')) {
-        return Err(
-            "El .save usa el manifiesto JSON anterior, que ya no es compatible: vuelve a guardarlo con esta versión"
-                .to_string(),
-        );
-    }
     if bytes.len() < SAVE_HEADER_LEN || bytes[..SAVE_MAGIC.len()] != SAVE_MAGIC {
         return Err(
-            "El .save no es un manifiesto RAI válido (falta la cabecera RAISAVE)".to_string(),
+            "El archivo no es un manifiesto RAI válido (falta la cabecera RAISAVE)".to_string(),
         );
     }
     let version = u16::from_le_bytes([bytes[SAVE_MAGIC.len()], bytes[SAVE_MAGIC.len() + 1]]);
     if version != SAVE_FORMAT_VERSION {
         return Err(format!(
-            "Formato .save no soportado: versión {version} (se esperaba {SAVE_FORMAT_VERSION})"
+            "Formato de manifiesto no soportado: versión {version} (se esperaba {SAVE_FORMAT_VERSION})"
         ));
     }
     Ok(&bytes[SAVE_HEADER_LEN..])
@@ -103,14 +94,6 @@ mod tests {
         let bytes = encode(&manifest).expect("encode manifest");
         let decoded: serde_json::Value = decode(&bytes).expect("decode manifest");
         assert_eq!(decoded, manifest);
-    }
-
-    #[test]
-    fn rejects_the_legacy_json_manifest() {
-        let legacy = serde_json::to_vec(&representative_manifest()).expect("legacy json");
-        let error = decode_value(&legacy).expect_err("legacy manifest must be rejected");
-        assert!(error.contains("JSON anterior"), "{error}");
-        assert!(error.contains("no es compatible"), "{error}");
     }
 
     #[test]

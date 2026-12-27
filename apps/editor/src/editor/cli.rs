@@ -21,12 +21,12 @@ pub fn save_locale(locale: Locale) {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cli {
     pub context: ProjectContext,
-    pub save_path: Option<String>,
+    pub project_dir: Option<String>,
     pub extract_dir: Option<String>,
     pub locale: Locale,
     /// Launched by the native launcher: closing asks for confirmation first.
     pub confirm_exit: bool,
-    /// Carpeta temporal creada por Rust al abrir un `.save`; se borra al salir.
+    /// Carpeta temporal creada por Rust al abrir un proyecto; se borra al salir.
     pub temp_extract_dir: Option<PathBuf>,
 }
 
@@ -34,7 +34,7 @@ impl Default for Cli {
     fn default() -> Self {
         Self {
             context: ProjectContext::new(ProjectType::ThreeD, None),
-            save_path: None,
+            project_dir: None,
             extract_dir: None,
             locale: Locale::default(),
             confirm_exit: false,
@@ -71,7 +71,7 @@ impl Cli {
 
         let mut project_type = ProjectType::ThreeD;
         let mut game_style: Option<String> = None;
-        let mut save_path: Option<String> = None;
+        let mut project_dir: Option<String> = None;
         let mut extract_dir: Option<String> = None;
         let mut locale = default_locale;
         let mut confirm_exit = false;
@@ -98,10 +98,10 @@ impl Cli {
                         index += 1;
                     }
                 }
-                "--save-path" => {
+                "--project" => {
                     if let Some(value) = value {
                         let trimmed = value.trim();
-                        save_path = (!trimmed.is_empty()).then(|| trimmed.to_string());
+                        project_dir = (!trimmed.is_empty()).then(|| trimmed.to_string());
                         index += 1;
                     }
                 }
@@ -127,7 +127,7 @@ impl Cli {
 
         Self {
             context: ProjectContext::new(project_type, game_style.as_deref()),
-            save_path,
+            project_dir,
             extract_dir,
             locale,
             confirm_exit,
@@ -135,8 +135,8 @@ impl Cli {
         }
     }
 
-    /// Si el launcher entregó solo un `--save-path`, extrae el archivo en Rust y
-    /// decide el tipo de proyecto leyendo su `manifest.json`.
+    /// Si el launcher entregó solo un `--project`, abre la carpeta y decide el
+    /// tipo de proyecto leyendo su manifiesto.
     ///
     /// Los proyectos nuevos siguen pasando `--project-type` y no llegan aquí.
     pub fn resolve_save(&mut self) -> Result<(), String> {
@@ -144,7 +144,7 @@ impl Cli {
             // El llamador ya extrajo el save; respetar la carpeta.
             return Ok(());
         }
-        let Some(save_path) = self.save_path.clone() else {
+        let Some(project_dir) = self.project_dir.clone() else {
             // A new project needs a directory for imported assets before its
             // first save; it is removed on exit like an extracted save.
             let dir = crate::editor::save_open::extract_dir()?;
@@ -152,26 +152,26 @@ impl Cli {
             self.temp_extract_dir = Some(dir);
             return Ok(());
         };
-        let opened = crate::editor::save_open::open_save(std::path::Path::new(&save_path))?;
+        let opened = crate::editor::save_open::open_project(std::path::Path::new(&project_dir))?;
         let game_style = opened.game_style.map(|style| style.as_str().to_string());
         self.context = ProjectContext::new(opened.project_type, game_style.as_deref());
+        self.project_dir = Some(opened.root.to_string_lossy().into_owned());
         self.extract_dir = Some(opened.extract_dir.to_string_lossy().into_owned());
         self.temp_extract_dir = Some(opened.extract_dir);
         Ok(())
     }
-
     pub fn usage() -> &'static str {
         "rai_engine_editor [--project-type <2D|3D>] [--game-style <estilo>] \
-[--save-path <ruta>] [--extract-dir <ruta>] [--locale <BCP-47>] [--confirm-exit]\n\
-Con solo --save-path, el editor extrae el archivo y decide 2D/3D desde su manifest."
+[--project <carpeta>] [--extract-dir <ruta>] [--locale <BCP-47>] [--confirm-exit]\n\
+Con solo --project, el editor abre la carpeta y decide 2D/3D desde su manifest."
     }
 }
 
-/// Comando `set_scene` que el editor dispara al motor al abrir un `.save`.
+/// Comando `set_scene` que el editor dispara al motor al abrir un proyecto.
 ///
 /// `setup_empty_3d()` deja el mundo vacío esperando este comando.
 pub fn saved_scene_command(cli: &Cli) -> Option<serde_json::Value> {
-    cli.save_path.as_ref()?;
+    cli.project_dir.as_ref()?;
     let extract_dir = cli.extract_dir.as_deref()?;
     let scene = if cli.context.is_3d() {
         cli.context.game_style.as_str().to_string()
@@ -198,8 +198,8 @@ mod tests {
             "2D",
             "--game-style",
             "side-scroller",
-            "--save-path",
-            "C:/projects/game.save",
+            "--project",
+            "C:/projects/game",
             "--extract-dir",
             "C:/tmp/game",
             "--locale",
@@ -209,7 +209,7 @@ mod tests {
         assert_eq!(cli.context.project_type, ProjectType::TwoD);
         assert_eq!(cli.context.game_style, GameStyle::SideScroller);
         assert!(!cli.context.game_style_adjusted);
-        assert_eq!(cli.save_path.as_deref(), Some("C:/projects/game.save"));
+        assert_eq!(cli.project_dir.as_deref(), Some("C:/projects/game"));
         assert_eq!(cli.extract_dir.as_deref(), Some("C:/tmp/game"));
         assert_eq!(cli.locale, Locale::parse("es"));
     }
@@ -251,7 +251,7 @@ mod tests {
     fn treats_blank_paths_as_absent() {
         let cli = Cli::parse_from([
             "rai_engine_editor",
-            "--save-path",
+            "--project",
             "   ",
             "--extract-dir",
             "",
@@ -259,7 +259,7 @@ mod tests {
             " ",
         ]);
 
-        assert!(cli.save_path.is_none());
+        assert!(cli.project_dir.is_none());
         assert!(cli.extract_dir.is_none());
         assert!(!cli.context.game_style_adjusted);
     }
@@ -297,8 +297,8 @@ mod tests {
             "3D",
             "--game-style",
             "first-person",
-            "--save-path",
-            "C:/projects/game.save",
+            "--project",
+            "C:/projects/game",
             "--extract-dir",
             "C:/tmp/game",
         ]);
@@ -315,8 +315,8 @@ mod tests {
             "rai_engine_editor",
             "--project-type",
             "2D",
-            "--save-path",
-            "C:/projects/game.save",
+            "--project",
+            "C:/projects/game",
             "--extract-dir",
             "C:/tmp/game",
         ]);

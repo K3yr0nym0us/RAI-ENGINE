@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Game build cook: .raisave -> folder with the standalone engine binary, the
-# unpacked project payload and a build.json manifest.
-# Usage: scripts/build-game.sh --save <project.raisave> [--out <dir>]
+# Game build cook: payload directory -> folder with the standalone engine
+# binary, a copy of the project payload and a build.json manifest.
+# Usage: scripts/build-game.sh --payload <dir> [--out <dir>]
 #                                [--engine 2D|3D] [--no-build | --binary <exe>]
 #                                [--platform linux] [--installer]
 #                                [--installer-out <dir>] [--pack-id <id>] [--version <v>]
@@ -14,7 +14,7 @@ cd "$root"
 manifest="Cargo.toml"
 target="$root/target-release"
 
-save=""
+payload=""
 out=""
 engine=""
 binary=""
@@ -28,14 +28,14 @@ version="1.0.0"
 texture_cook_bin=""
 
 usage() {
-    echo "Uso: build-game.sh --save <ruta.raisave> [--out <carpeta>] [--engine 2D|3D] [--no-build | --binary <exe>] [--platform linux] [--installer] [--installer-out <dir>] [--pack-id <id>] [--version <v>]" >&2
+    echo "Uso: build-game.sh --payload <carpeta> [--out <carpeta>] [--engine 2D|3D] [--no-build | --binary <exe>] [--platform linux] [--installer] [--installer-out <dir>] [--pack-id <id>] [--version <v>]" >&2
     exit 2
 }
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --save) [ $# -ge 2 ] || usage; save="$2"; shift 2 ;;
-        --save=*) save="${1#--save=}"; shift ;;
+        --payload) [ $# -ge 2 ] || usage; payload="$2"; shift 2 ;;
+        --payload=*) payload="${1#--payload=}"; shift ;;
         --out) [ $# -ge 2 ] || usage; out="$2"; shift 2 ;;
         --out=*) out="${1#--out=}"; shift ;;
         --engine) [ $# -ge 2 ] || usage; engine="$2"; shift 2 ;;
@@ -61,8 +61,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-[ -n "$save" ] || usage
-[ -f "$save" ] || { echo "No se encontro el save: $save" >&2; exit 1; }
+[ -n "$payload" ] || usage
+[ -d "$payload" ] || { echo "No se encontro la carpeta de payload: $payload" >&2; exit 1; }
 case "$engine" in
     ""|2D|3D) ;;
     *) echo "--engine debe ser 2D o 3D" >&2; exit 1 ;;
@@ -80,7 +80,7 @@ if [ "$platform_final" = "windows" ]; then
 fi
 [ -n "$version" ] || { echo "la version del instalador no puede estar vacia" >&2; exit 1; }
 command -v python3 >/dev/null 2>&1 || {
-    echo "build-game.sh necesita python3 para desempaquetar el .raisave (sin red, no se instala nada)" >&2
+    echo "build-game.sh necesita python3 para validar el payload (sin red, no se instala nada)" >&2
     exit 1
 }
 
@@ -95,28 +95,21 @@ esac
 
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
-stage_payload="$stage/game"
 info_json="$stage/info.json"
-mkdir -p "$stage_payload"
 
 # ---------------------------------------------------------------------------
-# Unpack the save (embedded python3): .raisave container (RAIS directory +
-# Store/Lz4 entries) or legacy ZIP .save, plus the minimal MessagePack root
-# reader for type/gameStyle. Writes the payload tree and info.json.
+# Validate the payload directory (binary manifest.json + assets) with embedded
+# python3, plus the minimal MessagePack root reader for type/gameStyle. Writes
+# info.json; nothing is deleted or copied before this succeeds.
 # ---------------------------------------------------------------------------
-python3 - "$save" "$stage_payload" "$info_json" <<'PY'
+python3 - "$payload" "$out_abs" "$info_json" <<'PY'
 import json
 import os
-import struct
 import sys
-import zipfile
 
-save_path, payload_dir, info_path = sys.argv[1], sys.argv[2], sys.argv[3]
+payload_dir, out_dir, info_path = sys.argv[1], sys.argv[2], sys.argv[3]
 
-KIND_NAMES = ["Manifest", "Asset", "Catalog", "Script", "Model"]
-CODEC_NAMES = ["Store", "Lz4"]
 TEXTURE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tga", ".rtex"}
-DEVICE_NAMES = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
 
 
 def fail(message):
@@ -124,19 +117,7 @@ def fail(message):
     sys.exit(1)
 
 
-def safe_entry_name(name):
-    if not name or name.startswith("/") or ":" in name or "\x00" in name:
-        return False
-    for part in name.split("/"):
-        if part in ("", ".", ".."):
-            return False
-        if part.split(".")[0].upper() in DEVICE_NAMES:
-            return False
-    return True
-
-
 def kind_by_path(name):
-    # Same classification as classify_entry in apps/editor/src/editor/save/pack.rs.
     if name == "manifest.json":
         return "Manifest"
     if name.startswith("i18n/"):
@@ -148,50 +129,8 @@ def kind_by_path(name):
     return "Asset"
 
 
-def lz4_decompress(src, expected):
-    dst = bytearray()
-    i = 0
-    while i < len(src):
-        token = src[i]
-        i += 1
-        lit_len = token >> 4
-        if lit_len == 15:
-            while True:
-                if i >= len(src):
-                    fail("bloque LZ4 truncado (longitud de literales)")
-                extra = src[i]
-                i += 1
-                lit_len += extra
-                if extra != 255:
-                    break
-        if i + lit_len > len(src):
-            fail("bloque LZ4 truncado (literales)")
-        dst += src[i:i + lit_len]
-        i += lit_len
-        if i >= len(src):
-            break
-        if i + 2 > len(src):
-            fail("bloque LZ4 truncado (offset)")
-        offset = src[i] | (src[i + 1] << 8)
-        i += 2
-        if offset == 0 or offset > len(dst):
-            fail(f"bloque LZ4 con offset invalido: {offset}")
-        match_len = (token & 15) + 4
-        if (token & 15) == 15:
-            while True:
-                if i >= len(src):
-                    fail("bloque LZ4 truncado (longitud de match)")
-                extra = src[i]
-                i += 1
-                match_len += extra
-                if extra != 255:
-                    break
-        start = len(dst) - offset
-        for k in range(match_len):
-            dst.append(dst[start + k])
-    if len(dst) != expected:
-        fail(f"bloque LZ4 desempaqueta a {len(dst)} bytes, se esperaban {expected}")
-    return bytes(dst)
+def walk_error(error):
+    raise error
 
 
 class MsgpackReader:
@@ -350,101 +289,39 @@ def manifest_info(data):
     return info
 
 
-def write_payload(name, data):
-    dest = os.path.join(payload_dir, *name.split("/"))
-    parent = os.path.dirname(dest)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    with open(dest, "wb") as handle:
-        handle.write(data)
-
-
 def main():
-    with open(save_path, "rb") as handle:
-        raw = handle.read()
-    if len(raw) < 4:
-        fail("el save es demasiado corto")
+    payload_real = os.path.join(os.path.realpath(payload_dir), "")
+    out_real = os.path.join(os.path.realpath(out_dir), "")
+    if payload_real.startswith(out_real) or out_real.startswith(payload_real):
+        fail(f"el destino ({out_dir}) y el payload ({payload_dir}) no pueden contenerse entre si")
+    if os.path.islink(payload_dir.rstrip("/")):
+        fail("la carpeta de payload no puede ser un enlace simbolico")
+
+    files = []
+    for current, dirs, names in os.walk(payload_dir, onerror=walk_error):
+        for name in dirs + names:
+            path = os.path.join(current, name)
+            if os.path.islink(path):
+                fail(f"el payload contiene un enlace simbolico: {path}")
+        for name in names:
+            path = os.path.join(current, name)
+            if not os.path.isfile(path):
+                fail(f"el payload contiene un archivo especial: {path}")
+            files.append((os.path.relpath(path, payload_dir).replace(os.sep, "/"), path))
+    files.sort()
 
     assets = []
     textures = []
     info = {}
-    seen = set()
-
-    def register(name, kind_name, codec_name, raw_size, stored_size, data):
-        if not safe_entry_name(name):
-            fail(f"nombre de entrada invalido: '{name}'")
-        if name in seen:
-            fail(f"entrada duplicada: '{name}'")
-        seen.add(name)
-        write_payload(name, data)
-        assets.append({
-            "path": name,
-            "kind": kind_name,
-            "codec": codec_name,
-            "size": raw_size,
-            "storedSize": stored_size,
-        })
+    for name, path in files:
+        assets.append({"path": name, "kind": kind_by_path(name), "size": os.path.getsize(path)})
         if os.path.splitext(name)[1].lower() in TEXTURE_EXTS:
             textures.append(name)
-        if name == "manifest.json":
-            info.update(manifest_info(data))
 
-    if raw[:4] == b"RAIS":
-        if len(raw) < 128:
-            fail("contenedor .raisave truncado (cabecera)")
-        version, header_size = struct.unpack_from("<HH", raw, 4)
-        if version != 1:
-            fail(f"version de contenedor .raisave no soportada: {version}")
-        if header_size != 128:
-            fail(f"cabecera de contenedor .raisave invalida: {header_size}")
-        entry_count, directory_offset, names_offset, names_len = struct.unpack_from("<QQQQ", raw, 8)
-        if directory_offset + entry_count * 64 > len(raw):
-            fail("contenedor .raisave truncado (directorio)")
-        if names_offset + names_len > len(raw):
-            fail("contenedor .raisave truncado (nombres)")
-        names_blob = raw[names_offset:names_offset + names_len]
-        for index in range(entry_count):
-            record = directory_offset + index * 64
-            name_offset, name_len, codec, kind, raw_size, stored_size, offset = struct.unpack_from(
-                "<IHBBQQQ", raw, record
-            )
-            name = names_blob[name_offset:name_offset + name_len].decode("utf-8", errors="replace")
-            name = name.replace("\\", "/")
-            if kind >= len(KIND_NAMES):
-                fail(f"tipo de entrada desconocido en '{name}': {kind}")
-            if codec >= len(CODEC_NAMES):
-                fail(f"codec desconocido en '{name}': {codec}")
-            if offset + stored_size > len(raw):
-                fail(f"contenedor .raisave truncado: falta la entrada '{name}'")
-            stored = raw[offset:offset + stored_size]
-            if codec == 0:
-                if len(stored) != raw_size:
-                    fail(f"la entrada '{name}' guardada sin comprimir no coincide en tamano")
-                data = stored
-            else:
-                if len(stored) < 4:
-                    fail(f"la entrada '{name}' (LZ4) es demasiado corta")
-                prepended = struct.unpack_from("<I", stored, 0)[0]
-                if prepended != raw_size:
-                    fail(f"la entrada '{name}' declara un tamano LZ4 distinto del indice")
-                data = lz4_decompress(stored[4:], raw_size)
-            register(name, KIND_NAMES[kind], CODEC_NAMES[codec], raw_size, stored_size, data)
-    elif raw[:2] == b"PK":
-        # Legacy .save ZIP: imported once, same as the editor does on open.
-        with zipfile.ZipFile(save_path) as archive:
-            for entry in archive.infolist():
-                name = entry.filename.replace("\\", "/")
-                if not name or name.endswith("/"):
-                    continue
-                data = archive.read(entry)
-                register(name, kind_by_path(name), "Store", len(data), len(data), data)
-    else:
-        fail(f"'{save_path}' no es un contenedor .raisave (RAIS) ni un .save ZIP legacy (PK)")
-
-    if not assets:
-        fail("el save no contiene entradas")
-    if "manifest.json" not in seen:
-        fail("el save no contiene manifest.json")
+    if not any(asset["path"] == "manifest.json" for asset in assets):
+        fail("el payload no contiene manifest.json")
+    with open(os.path.join(payload_dir, "manifest.json"), "rb") as handle:
+        info.update(manifest_info(handle.read()))
 
     with open(info_path, "w", encoding="utf-8") as handle:
         json.dump({
@@ -522,7 +399,7 @@ fi
 
 # Texture transcode for the target platform (core API via texture_cook CLI).
 # Editor-baked BC7/BC5 model textures pass through untouched; RGBA8 leftovers
-# (legacy projects, <64px) are encoded by role/platform and partial mip chains
+# (<64px) are encoded by role/platform and partial mip chains
 # are completed. Runs only on staged copies under the output dir, never on
 # repo/project source files. Loose payload images stay as saved (compression_type 0).
 transcoded_list="$stage/transcoded.txt"
@@ -565,7 +442,8 @@ invoke_texture_cook_step() {
 rm -rf "$out_abs"
 mkdir -p "$out_abs"
 cp "$source_exe" "$out_abs/$exe_name"
-cp -R "$stage_payload" "$out_abs/game"
+mkdir "$out_abs/game"
+cp -R "$payload/." "$out_abs/game/"
 
 # Copy runtime engine assets needed by the standalone game. Only bundled
 # precooked assets are shipped (no source .glb/fonts/i18n repo copies).
@@ -601,18 +479,15 @@ os_name="$(uname -s | tr '[:upper:]' '[:lower:]')"
 platform="$os_name-$arch"
 
 # build.json (format: docs/yaml/build/Game_Build.yaml)
-python3 - "$info_json" "$out_abs/build.json" "$engine_final" "$exe_name" "$platform" "$save" "$engine_version" "$texture_profile" "$transcoded_list" <<'PY'
-import hashlib
+python3 - "$info_json" "$out_abs/build.json" "$engine_final" "$exe_name" "$platform" "$engine_version" "$texture_profile" "$transcoded_list" <<'PY'
 import json
 import os
 import sys
 from datetime import datetime, timezone
 
-info_path, build_path, engine, exe_name, platform, save_path, engine_version, texture_profile, transcoded_path = sys.argv[1:10]
+info_path, build_path, engine, exe_name, platform, engine_version, texture_profile, transcoded_path = sys.argv[1:9]
 with open(info_path, encoding="utf-8") as handle:
     info = json.load(handle)
-with open(save_path, "rb") as handle:
-    save_sha = hashlib.sha256(handle.read()).hexdigest()
 
 document = {
     "formatVersion": 1,
@@ -620,8 +495,6 @@ document = {
     "platform": platform,
     "executable": exe_name,
     "payload": "game",
-    "sourceSave": os.path.basename(save_path),
-    "sourceSaveSha256": save_sha,
 }
 project = {}
 if info.get("detectedType"):
@@ -652,12 +525,7 @@ PY
 if [ "$installer" = "1" ]; then
     # Game installer from the cooked build folder with Velopack (same pattern
     # as build-dist.sh). This packages the GAME, never the editor/launcher.
-    if [ -z "$pack_id" ]; then
-        stem="$(basename "$save")"
-        stem="${stem%.*}"
-        pack_id="$(printf '%s' "$stem" | sed 's/[^A-Za-z0-9 _-]/-/g; s/^-*//; s/-*$//')"
-        [ -n "$pack_id" ] || pack_id="rai-game"
-    fi
+    [ -n "$pack_id" ] || pack_id="rai-game"
     [ -n "$pack_title" ] || pack_title="$pack_id"
     [ -n "$installer_out" ] || installer_out="$out_abs/installer"
     command -v vpk >/dev/null 2>&1 || {
@@ -685,5 +553,5 @@ fi
 
 entry_count="$(python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1], encoding="utf-8")).get("assets", [])))' "$info_json")"
 echo "==> build de juego listo en $out_abs"
-echo "    ejecutable: $out_abs/$exe_name ($entry_count entradas, compresion de texturas: $texture_profile)"
+echo "    ejecutable: $out_abs/$exe_name ($entry_count archivos, compresion de texturas: $texture_profile)"
 echo "    manifiesto: $out_abs/build.json"

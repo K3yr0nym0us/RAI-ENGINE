@@ -1,4 +1,5 @@
-//! Guardado del proyecto en Rust: ensamblado del manifiesto + contenedor `.raisave`.
+//! Guardado del proyecto en Rust: ensamblado del manifiesto y escritura de la
+//! carpeta del proyecto (o del payload de un build).
 
 pub mod manifest;
 pub mod pack;
@@ -9,32 +10,40 @@ use serde_json::Value;
 
 use crate::editor::project_state::{ProjectState, is_saveable};
 
+/// Dónde se escribe un guardado.
+#[derive(Debug, Clone, Copy)]
+pub enum SaveTarget<'a> {
+    /// Carpeta del proyecto.
+    Project(&'a Path),
+    /// Directorio temporal que consume el cook de un build.
+    BuildPayload(&'a Path),
+}
+
 /// Resultado de un guardado correcto.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveSuccess {
-    pub save_path: PathBuf,
+    pub project_dir: PathBuf,
     pub files: usize,
     pub bytes: u64,
 }
 
 impl SaveSuccess {
-    pub fn file_name(&self) -> String {
-        self.save_path
+    pub fn name(&self) -> String {
+        self.project_dir
             .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("project.raisave")
-            .to_string()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
     }
 }
 
-/// Ensambla y escribe el `.raisave` a partir del snapshot del motor y del
-/// estado que respondió la UI React.
+/// Ensambla y escribe el proyecto a partir del snapshot del motor y del estado
+/// del editor.
 pub fn write_save(
     engine_scene: &Value,
     state: &ProjectState,
     project_type: &str,
     game_style: &str,
-    save_path: &Path,
+    target: SaveTarget<'_>,
     extract_dir: Option<&Path>,
 ) -> Result<SaveSuccess, String> {
     if !is_saveable(state) {
@@ -47,22 +56,30 @@ pub fn write_save(
         project_type,
         game_style,
     });
-    // A save that cannot be reopened must fail instead of replacing a good file.
+    // A save that cannot be reopened must fail instead of replacing a good one.
     let validation = if project_type == "3D" {
         rai_engine_3d::engine::load_proyect::manifest::validate_manifest(&document)
     } else {
         rai_engine_2d::engine::load_proyect::validate_manifest(&document)
     };
-    validation.map_err(|error| format!("el proyecto no se podr�a volver a abrir: {error}"))?;
-    let report = pack::pack_and_write(&mut document, extract_dir, save_path)?;
+    validation.map_err(|error| format!("el proyecto no se podría volver a abrir: {error}"))?;
+    let (project_dir, report) = match target {
+        SaveTarget::Project(dir) => (
+            dir,
+            pack::pack_and_write_project(&mut document, extract_dir, dir)?,
+        ),
+        SaveTarget::BuildPayload(dir) => (
+            dir,
+            pack::pack_into_directory(&mut document, extract_dir, dir)?,
+        ),
+    };
 
     Ok(SaveSuccess {
-        save_path: save_path.to_path_buf(),
+        project_dir: project_dir.to_path_buf(),
         files: report.files,
         bytes: report.bytes,
     })
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,7 +124,7 @@ mod tests {
         )
         .unwrap();
 
-        let save_path = dir.join("project.raisave");
+        let project_dir = dir.join("Game");
         let state = ProjectState {
             project_type: Some("2D".into()),
             game_style: Some("top-down".into()),
@@ -129,49 +146,23 @@ mod tests {
             &state,
             "2D",
             "top-down",
-            &save_path,
+            SaveTarget::Project(&project_dir),
             Some(&dir),
         )
         .unwrap();
         assert!(result.files >= 3);
+        for file in [
+            "project.rai.json",
+            "scenes/scene-1.json",
+            "sounds/hit.wav",
+            "i18n/ui.json",
+        ] {
+            assert!(project_dir.join(file).is_file(), "{file}");
+        }
+        assert!(!project_dir.join("assets/ui.json").exists());
+        let catalog_bytes = fs::read(project_dir.join("i18n/ui.json")).unwrap();
 
-        // The saved file is a `.raisave` container, not a ZIP.
-        let raw_head = fs::read(&save_path).unwrap();
-        assert!(rai_engine_core::save_container::has_container_magic(
-            &raw_head
-        ));
-        let file = fs::File::open(&save_path).unwrap();
-        let mut archive = rai_engine_core::save_container::ContainerReader::open(file).unwrap();
-        let names: Vec<String> = archive
-            .entries()
-            .iter()
-            .map(|entry| entry.name.clone())
-            .collect();
-        assert!(names.contains(&"manifest.json".to_string()));
-        assert!(names.contains(&"sounds/hit.wav".to_string()));
-        assert!(names.contains(&"i18n/ui.json".to_string()));
-        assert!(!names.contains(&"assets/ui.json".to_string()));
-
-        let manifest_bytes = archive.read_entry("manifest.json").unwrap();
-        let manifest: Value = rai_engine_core::save_format::decode_value(&manifest_bytes).unwrap();
-        assert_eq!(manifest["sounds"][0]["path"], json!("sounds/hit.wav"));
-        assert!(manifest.get("version").is_none());
-        assert!(manifest.get("language").is_none());
-        assert_eq!(
-            manifest["i18n"],
-            json!({
-                "defaultLanguage": "es",
-                "fallbackLanguage": "en",
-                "catalogPaths": ["i18n/ui.json"]
-            })
-        );
-        let catalog_bytes = archive.read_entry("i18n/ui.json").unwrap();
-        assert_eq!(
-            catalog_bytes,
-            br#"{"locale":"es","namespace":"ui","entries":[]}"#
-        );
-
-        let opened = crate::editor::save_open::open_save(&save_path).unwrap();
+        let opened = crate::editor::save_open::open_project(&project_dir).unwrap();
         let restored = ProjectState::from_manifest_dir(&opened.extract_dir).unwrap();
         assert_eq!(restored.i18n.default_language, state.i18n.default_language);
         assert_eq!(
@@ -183,36 +174,39 @@ mod tests {
             vec![PathBuf::from("i18n/ui.json")]
         );
 
-        let roundtrip_path = dir.join("roundtrip.raisave");
+        // Saving what was opened keeps every file byte for byte.
+        let scene = fs::read(project_dir.join("scenes/scene-1.json")).unwrap();
         write_save(
             &engine_scene(),
             &restored,
             "2D",
             "top-down",
-            &roundtrip_path,
+            SaveTarget::Project(&project_dir),
             Some(&opened.extract_dir),
         )
         .unwrap();
-        let roundtrip_file = fs::File::open(&roundtrip_path).unwrap();
-        let mut roundtrip =
-            rai_engine_core::save_container::ContainerReader::open(roundtrip_file).unwrap();
-        let roundtrip_catalog = roundtrip.read_entry("i18n/ui.json").unwrap();
-        assert_eq!(roundtrip_catalog, catalog_bytes);
+        assert_eq!(
+            fs::read(project_dir.join("i18n/ui.json")).unwrap(),
+            catalog_bytes
+        );
+        assert_eq!(
+            fs::read(project_dir.join("scenes/scene-1.json")).unwrap(),
+            scene
+        );
         let _ = std::fs::remove_dir_all(&opened.extract_dir);
 
         let _ = fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn rejects_missing_project_state() {
         let dir = temp_dir("empty");
-        let save_path = dir.join("empty.save");
+        let project_dir = dir.join("empty");
         let error = write_save(
             &engine_scene(),
             &ProjectState::default(),
             "2D",
             "top-down",
-            &save_path,
+            SaveTarget::Project(&project_dir),
             Some(&dir),
         )
         .unwrap_err();

@@ -3,7 +3,7 @@ use super::*;
 fn ready_app() -> EditorApp {
     let mut app = EditorApp::new(crate::editor::cli::Cli::default());
     app.status = EditorStatus::Ready;
-    app.save_path = Some(std::env::temp_dir().join("exit-test.raisave"));
+    app.project_dir = Some(std::env::temp_dir().join("exit-test.raisave"));
     app.request_close(true);
     app
 }

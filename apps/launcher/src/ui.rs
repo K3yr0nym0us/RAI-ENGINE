@@ -19,7 +19,7 @@ use crate::updater::{UpdatePhase, UpdateStatus};
 
 pub enum UiAction {
     NewProject(ProjectType),
-    OpenSave,
+    OpenProject,
     ApplyUpdate,
 }
 
@@ -184,7 +184,7 @@ pub fn show(
         Id::new("launcher-card-open"),
         &open,
     ) {
-        action = Some(UiAction::OpenSave);
+        action = Some(UiAction::OpenProject);
     }
 
     let two_d = CardContent {

@@ -66,7 +66,7 @@ fn editor_section(app: &EditorApp, engine_ready: bool) -> Value {
         "saving": app.saving,
         "hasSavedOnce": app.has_saved_once,
         "autoSaveEnabled": app.auto_save_enabled,
-        "savePath": app.save_path.as_ref().map(|p| p.to_string_lossy().to_string()),
+        "savePath": app.project_dir.as_ref().map(|p| p.to_string_lossy().to_string()),
         "saveError": app.save_error,
         "debugMode": app.debug_mode,
         "activeTool": app.left_sidebar.active_tool,

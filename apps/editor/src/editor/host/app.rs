@@ -122,7 +122,7 @@ impl EditorApplication {
             return false;
         };
         // The file dialog must not end up under the always-on-top confirmation.
-        let picks_path = action == ExitAction::Save && editor.app.save_path.is_none();
+        let picks_path = action == ExitAction::Save && editor.app.project_dir.is_none();
         if picks_path && let Some(modal) = editor.modal_window.as_ref() {
             modal.set_on_top(false);
         }
@@ -242,12 +242,12 @@ impl EditorApplication {
             .ok();
     }
 
-    /// Ensambla y escribe el `.save` en un hilo aparte.
+    /// Ensambla y escribe el proyecto en un hilo aparte.
     pub(super) fn start_save_write(&mut self, engine_scene: Value) {
         let Some(editor) = self.editor.as_mut() else {
             return;
         };
-        let Some((save_path, mut state)) = editor.app.take_pending_save() else {
+        let Some((project_dir, mut state, build_target)) = editor.app.take_pending_save() else {
             return;
         };
         // Las pantallas UI las gestiona el editor nativo, no el snapshot de React.
@@ -283,7 +283,9 @@ impl EditorApplication {
         let project_type = editor.app.project_type_string(&state);
         let game_style = editor.app.game_style_string(&state);
         let extract_dir = editor.app.extract_dir.clone();
-        editor.app.push_log("[Guardar] empaquetando .save…", false);
+        editor
+            .app
+            .push_log("[Guardar] escribiendo el proyecto…", false);
         let proxy = self.proxy.clone();
 
         let spawned = std::thread::Builder::new()
@@ -291,12 +293,17 @@ impl EditorApplication {
             .spawn(move || {
                 // A panic must still finish the save, or the editor could never close.
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let target = if build_target {
+                        crate::editor::save::SaveTarget::BuildPayload(&project_dir)
+                    } else {
+                        crate::editor::save::SaveTarget::Project(&project_dir)
+                    };
                     crate::editor::save::write_save(
                         &engine_scene,
                         &state,
                         &project_type,
                         &game_style,
-                        &save_path,
+                        target,
                         extract_dir.as_deref(),
                     )
                 }))

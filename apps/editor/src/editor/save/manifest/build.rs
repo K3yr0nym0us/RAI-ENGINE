@@ -1,6 +1,6 @@
 use serde_json::{Map, Value, json};
 
-use crate::editor::project_state::{ProjectState, now_iso8601};
+use crate::editor::project_state::ProjectState;
 
 use super::entity::map_engine_entity;
 use super::models::{
@@ -98,15 +98,6 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
     root.insert("gameStyle".into(), json!(input.game_style));
     root.insert("scenes".into(), Value::Array(scenes));
     root.insert("activeSceneId".into(), json!(active_scene_id));
-    // Con `scenes[]` el mundo/entidades viven por escena (mismo criterio que React).
-    root.insert("backgroundPath".into(), Value::Null);
-    root.insert("entities".into(), json!([]));
-    root.insert("player".into(), Value::Null);
-    root.insert("config_camera".into(), Value::Null);
-    root.insert("config_editor_camera".into(), Value::Null);
-    root.insert("camera2d".into(), Value::Null);
-    root.insert("savedAt".into(), json!(now_iso8601()));
-    root.insert("sprites".into(), json!([]));
     if is_3d {
         root.insert(
             "resources".into(),

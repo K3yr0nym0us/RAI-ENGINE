@@ -91,9 +91,6 @@ impl ProjectState {
     pub fn from_manifest_dir(extract_dir: &Path) -> Option<Self> {
         let raw = std::fs::read(extract_dir.join("manifest.json")).ok()?;
         let manifest: Value = rai_engine_core::save_format::decode_value(&raw).ok()?;
-        if manifest.get("version").is_some() || manifest.get("language").is_some() {
-            return None;
-        }
         let i18n: I18nConfig =
             serde_json::from_value(manifest.get("i18n").cloned().unwrap_or(Value::Null)).ok()?;
         let take = |key: &str| manifest.get(key).cloned().unwrap_or(Value::Null);
@@ -380,44 +377,6 @@ pub fn is_saveable(state: &ProjectState) -> bool {
     !state.scenes.is_empty() || !state.entity_meta.is_empty()
 }
 
-// ---------------------------------------------------------------------------
-// Timestamp ISO-8601 (UTC) sin dependencias externas.
-// ---------------------------------------------------------------------------
-
-pub fn now_iso8601() -> String {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0);
-    iso8601_from_unix(seconds)
-}
-
-fn iso8601_from_unix(seconds: u64) -> String {
-    let days = (seconds / 86_400) as i64;
-    let rem = seconds % 86_400;
-    let (year, month, day) = civil_from_days(days);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        rem / 3_600,
-        (rem % 3_600) / 60,
-        rem % 60
-    )
-}
-
-/// Algoritmo `civil_from_days` de Howard Hinnant (días desde 1970-01-01).
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (if m <= 2 { y + 1 } else { y }, m, d)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -565,35 +524,11 @@ mod tests {
     }
 
     #[test]
-    fn rejects_legacy_or_missing_i18n_manifests() {
-        for (tag, manifest) in [
-            (
-                "version",
-                json!({
-                    "type": "3D",
-                    "version": 1,
-                    "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" }
-                }),
-            ),
-            (
-                "language",
-                json!({
-                    "type": "3D",
-                    "language": "es",
-                    "i18n": { "defaultLanguage": "es", "fallbackLanguage": "en" }
-                }),
-            ),
-            ("missing", json!({ "type": "3D" })),
-        ] {
-            let dir = manifest_dir(tag, manifest);
-            assert!(
-                ProjectState::from_manifest_dir(&dir).is_none(),
-                "el manifiesto {tag} debe rechazarse"
-            );
-            let _ = std::fs::remove_dir_all(&dir);
-        }
+    fn rejects_a_manifest_without_i18n() {
+        let dir = manifest_dir("missing", json!({ "type": "3D" }));
+        assert!(ProjectState::from_manifest_dir(&dir).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
-
     #[test]
     fn rejects_unknown_i18n_fields_in_manifest() {
         let dir = manifest_dir(
@@ -623,12 +558,5 @@ mod tests {
         }));
         assert_eq!(state.project_type, None);
         assert_eq!(state.i18n, I18nConfig::default());
-    }
-
-    #[test]
-    fn iso_timestamp_matches_known_dates() {
-        assert_eq!(iso8601_from_unix(0), "1970-01-01T00:00:00Z");
-        assert_eq!(iso8601_from_unix(1_700_000_000), "2023-11-14T22:13:20Z");
-        assert_eq!(iso8601_from_unix(951_782_400), "2000-02-29T00:00:00Z");
     }
 }

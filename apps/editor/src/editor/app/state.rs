@@ -14,7 +14,9 @@ pub struct EditorApp {
     pub saving: bool,
     pub has_saved_once: bool,
     pub auto_save_enabled: bool,
-    pub save_path: Option<PathBuf>,
+    pub project_dir: Option<PathBuf>,
+    /// Ventana que pide el nombre antes del primer guardado.
+    pub(crate) project_name: Option<super::project_name::ProjectNameDraft>,
     pub extract_dir: Option<PathBuf>,
     pub save_error: Option<String>,
     /// Vista filtrada que pinta la consola.
@@ -218,8 +220,8 @@ impl EditorApp {
         let mut project_state = loaded_state.unwrap_or_default();
         // Template content is seeded only when the project is created; a saved
         // project lists exactly what it has. El launcher no pasa
-        // `--extract-dir`, así que proyecto nuevo = sin `.save` ni manifest.
-        let new_project = cli.save_path.is_none() && !has_manifest;
+        // `--extract-dir`, así que proyecto nuevo = sin `--project` ni manifest.
+        let new_project = cli.project_dir.is_none() && !has_manifest;
         if new_project {
             project_state.interaction_tooltips = crate::editor::ui::sidebar_left::demo_tooltips();
         }
@@ -303,9 +305,9 @@ impl EditorApp {
             rai_engine_core::logging::set_layers(log_layers);
         }
         Self {
-            save_path: cli.save_path.as_deref().map(PathBuf::from),
+            project_dir: cli.project_dir.as_deref().map(PathBuf::from),
             extract_dir: cli.extract_dir.as_deref().map(PathBuf::from),
-            has_saved_once: cli.save_path.is_some(),
+            has_saved_once: cli.project_dir.is_some(),
             cli,
             status: EditorStatus::Starting,
             preview_playing: false,
@@ -374,6 +376,7 @@ impl EditorApp {
             pending_exit_action: None,
             script_guard: Default::default(),
             exit_after_save: false,
+            project_name: None,
             exit_blocked_reason: None,
             request_seq: 0,
             pending_save: None,

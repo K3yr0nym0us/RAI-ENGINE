@@ -4,7 +4,7 @@
 pub enum ProjectType {
     TwoD,
     ThreeD,
-    Save,
+    Existing,
 }
 
 impl ProjectType {
@@ -12,7 +12,7 @@ impl ProjectType {
         match self {
             Self::TwoD => "2D",
             Self::ThreeD => "3D",
-            Self::Save => "save",
+            Self::Existing => "existing",
         }
     }
 }
@@ -21,22 +21,22 @@ impl ProjectType {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchRequest {
     pub project_type: ProjectType,
-    /// Absolute `.save` path. `Some` only for saved projects.
-    pub save_path: Option<String>,
+    /// Project folder. `Some` only for existing projects.
+    pub project_dir: Option<String>,
 }
 
 impl LaunchRequest {
     pub fn new_project(project_type: ProjectType) -> Self {
         Self {
             project_type,
-            save_path: None,
+            project_dir: None,
         }
     }
 
-    pub fn saved_project(path: String) -> Self {
+    pub fn existing_project(path: String) -> Self {
         Self {
-            project_type: ProjectType::Save,
-            save_path: Some(path),
+            project_type: ProjectType::Existing,
+            project_dir: Some(path),
         }
     }
 }
@@ -49,13 +49,13 @@ mod tests {
     fn new_projects_do_not_carry_a_save_path() {
         let request = LaunchRequest::new_project(ProjectType::TwoD);
         assert_eq!(request.project_type.as_str(), "2D");
-        assert!(request.save_path.is_none());
+        assert!(request.project_dir.is_none());
     }
 
     #[test]
-    fn saved_projects_use_the_save_project_type() {
-        let request = LaunchRequest::saved_project("C:\\game.save".to_owned());
-        assert_eq!(request.project_type, ProjectType::Save);
-        assert_eq!(request.save_path.as_deref(), Some("C:\\game.save"));
+    fn existing_projects_carry_their_folder() {
+        let request = LaunchRequest::existing_project("C:\\game".to_owned());
+        assert_eq!(request.project_type, ProjectType::Existing);
+        assert_eq!(request.project_dir.as_deref(), Some("C:\\game"));
     }
 }

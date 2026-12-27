@@ -26,8 +26,8 @@ mod window_title_tests {
     fn title_names_the_engine_and_the_saved_project() {
         assert_eq!(main_window_title(true, None), "RAI Engine 3D");
         assert_eq!(
-            main_window_title(false, Some(Path::new("projects/My Game.raisave"))),
-            "RAI Engine 2D — My Game"
+            main_window_title(false, Some(Path::new("projects/My Game v1.2"))),
+            "RAI Engine 2D — My Game v1.2"
         );
     }
 }

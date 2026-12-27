@@ -14,10 +14,8 @@ use std::sync::RwLock;
 /// Explicit startup values for the current process.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StartupConfig {
-    /// Extracted `.save` directory used by in-process engine loaders and assets.
+    /// Extracted project directory used by in-process engine loaders and assets.
     pub extract_dir: Option<String>,
-    /// `.save` path selected by the launcher.
-    pub save_path: Option<String>,
     /// Engine 3D boots empty and waits for `set_scene` before loading the project.
     pub start_from_save: bool,
     /// Game build root (`--build-dir`) for standalone engine binaries.
@@ -27,14 +25,12 @@ pub struct StartupConfig {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Config {
     extract_dir: Option<String>,
-    save_path: Option<String>,
     start_from_save: Option<bool>,
     build_dir: Option<PathBuf>,
 }
 
 static CONFIG: RwLock<Config> = RwLock::new(Config {
     extract_dir: None,
-    save_path: None,
     start_from_save: None,
     build_dir: None,
 });
@@ -57,7 +53,6 @@ fn update_config(update: impl FnOnce(&mut Config)) {
 pub fn configure(config: StartupConfig) {
     update_config(|current| {
         current.extract_dir = config.extract_dir;
-        current.save_path = config.save_path;
         current.start_from_save = Some(config.start_from_save);
         current.build_dir = config.build_dir;
     });
@@ -92,12 +87,7 @@ pub fn set_extract_dir(value: Option<String>) {
     update_config(|current| current.extract_dir = value);
 }
 
-/// Overrides the selected `.save` path.
-pub fn set_save_path(value: Option<String>) {
-    update_config(|current| current.save_path = value);
-}
-
-/// Overrides whether the 3D engine boots empty from a save.
+/// Overrides whether the 3D engine boots empty from a saved project.
 pub fn set_start_from_save(value: bool) {
     update_config(|current| current.start_from_save = Some(value));
 }
@@ -113,17 +103,6 @@ pub fn extract_dir() -> Option<String> {
     match config.extract_dir {
         Some(value) => (!value.is_empty()).then_some(value),
         None => std::env::var("RAI_PROJECT_EXTRACT_DIR")
-            .ok()
-            .filter(|value| !value.is_empty()),
-    }
-}
-
-/// Selected `.save` path: explicit configuration first, legacy env fallback.
-pub fn save_path() -> Option<String> {
-    let config = read_config();
-    match config.save_path {
-        Some(value) => (!value.is_empty()).then_some(value),
-        None => std::env::var("RAI_PROJECT_SAVE_PATH")
             .ok()
             .filter(|value| !value.is_empty()),
     }
@@ -162,12 +141,10 @@ mod tests {
         {
             let _restore = configure_scoped(StartupConfig {
                 extract_dir: Some("C:/tmp/project-extract".to_string()),
-                save_path: Some("C:/tmp/project.save".to_string()),
                 start_from_save: true,
                 build_dir: Some(PathBuf::from("C:/tmp/game-build")),
             });
             assert_eq!(extract_dir().as_deref(), Some("C:/tmp/project-extract"));
-            assert_eq!(save_path().as_deref(), Some("C:/tmp/project.save"));
             assert!(start_from_save());
             assert_eq!(build_dir(), Some(PathBuf::from("C:/tmp/game-build")));
         }

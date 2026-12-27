@@ -25,10 +25,7 @@ pub fn open_title(locale: Locale) -> &'static str {
 }
 
 pub fn open_description(locale: Locale) -> &'static str {
-    tr(
-        locale,
-        "Load a previously saved project from a .raisave file.",
-    )
+    tr(locale, "Open a project from your projects folder.")
 }
 
 pub fn two_d_title(locale: Locale) -> &'static str {
@@ -53,8 +50,31 @@ pub fn three_d_description(locale: Locale) -> &'static str {
     )
 }
 
-pub fn project_filter(locale: Locale) -> &'static str {
-    tr(locale, "RAI Project")
+pub fn projects_folder(locale: Locale) -> &'static str {
+    tr(locale, "Projects folder")
+}
+
+pub fn change_folder(locale: Locale) -> &'static str {
+    tr(locale, "Change folder")
+}
+
+pub fn no_projects(locale: Locale) -> &'static str {
+    tr(locale, "No projects in this folder yet.")
+}
+
+pub fn open_action(locale: Locale) -> &'static str {
+    tr(locale, "Open")
+}
+
+pub fn close(locale: Locale) -> &'static str {
+    tr(locale, "Close")
+}
+
+pub fn folder_not_changed(locale: Locale, detail: &str) -> String {
+    format!(
+        "{} {detail}",
+        tr(locale, "Could not change the projects folder:")
+    )
 }
 
 pub fn editor_closed(locale: Locale, code: i32) -> String {

@@ -50,6 +50,7 @@ pub(crate) mod particles_config_modal;
 pub(crate) mod plugin_ui_modal;
 /// Cuerpo de la ventana nativa del catálogo de plugins.
 pub(crate) mod plugins_modal;
+pub(crate) mod project_name_modal;
 /// Cuerpo de la ventana nativa del selector de blueprints.
 pub(crate) mod quick_build_modal;
 /// Cuerpo de la ventana nativa de confirmación para borrar un recurso.

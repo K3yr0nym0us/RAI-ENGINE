@@ -23,6 +23,7 @@ winit.workspace = true
 egui.workspace = true
 glam.workspace = true
 egui-winit.workspace = true
+egui-phosphor.workspace = true
 ash.workspace = true
 image.workspace = true
 rfd.workspace = true

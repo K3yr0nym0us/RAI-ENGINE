@@ -41,18 +41,16 @@ pub fn spawn(request: &LaunchRequest) -> Result<Child, String> {
 }
 
 /// Arguments forwarded to the editor. New projects carry `--project-type`;
-/// `.raisave` projects only carry the path so the editor reads the container
-/// (importing a legacy ZIP `.save` if needed) and decides 2D/3D from its
-/// manifest.
+/// existing ones only the folder, and the editor decides 2D/3D from it.
 fn args_for(request: &LaunchRequest) -> Vec<OsString> {
     let mut args: Vec<OsString> = Vec::with_capacity(4);
-    if request.project_type != ProjectType::Save {
+    if request.project_type != ProjectType::Existing {
         args.push("--project-type".into());
         args.push(request.project_type.as_str().into());
     }
-    if let Some(save_path) = &request.save_path {
-        args.push("--save-path".into());
-        args.push(save_path.into());
+    if let Some(project_dir) = &request.project_dir {
+        args.push("--project".into());
+        args.push(project_dir.into());
     }
     args.push("--confirm-exit".into());
     args
@@ -115,10 +113,10 @@ mod tests {
     }
 
     #[test]
-    fn saved_projects_pass_only_the_save_path() {
+    fn existing_projects_pass_only_the_folder() {
         assert_eq!(
-            args(&LaunchRequest::saved_project("C:\\game.save".to_owned())),
-            ["--save-path", "C:\\game.save", "--confirm-exit"]
+            args(&LaunchRequest::existing_project("C:\\game".to_owned())),
+            ["--project", "C:\\game", "--confirm-exit"]
         );
     }
 }

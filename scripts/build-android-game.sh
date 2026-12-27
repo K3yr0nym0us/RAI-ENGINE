@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Android APK build + preflight for RAI-ENGINE 3D game projects.
 # Usage:
-#   scripts/build-android-game.sh --save <project.raisave> --out <dir> [--texture-cook-bin <path>] [--no-build] [--android-sdk <path>] [--ndk <path>] [--build-tools <ver>]
+#   scripts/build-android-game.sh --payload <dir> --out <dir> [--texture-cook-bin <path>] [--no-build] [--android-sdk <path>] [--ndk <path>] [--build-tools <ver>]
 #   scripts/build-android-game.sh --check-only [--android-sdk <path>] [--ndk <path>] [--build-tools <ver>]
 # Output (build): <out>/rai-game-debug.apk (debug-signed)
 # Output (--check-only): JSON report to stdout; exit 0 when ok, 2 when missing requirements.
@@ -13,7 +13,7 @@ cd "$root"
 manifest="$root/Cargo.toml"
 target="$root/target-release"
 
-save=""
+payload=""
 out=""
 texture_cook_bin=""
 no_build=0
@@ -23,14 +23,14 @@ build_tools_arg=""
 check_only=0
 
 usage() {
-    echo "Uso: build-android-game.sh (--check-only | --save <ruta.raisave> [--out <carpeta>]) [--texture-cook-bin <path>] [--no-build] [--android-sdk <path>] [--ndk <path>] [--build-tools <ver>]" >&2
+    echo "Uso: build-android-game.sh (--check-only | --payload <carpeta> [--out <carpeta>]) [--texture-cook-bin <path>] [--no-build] [--android-sdk <path>] [--ndk <path>] [--build-tools <ver>]" >&2
     exit 2
 }
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --save) [ $# -ge 2 ] || usage; save="$2"; shift 2 ;;
-        --save=*) save="${1#--save=}"; shift ;;
+        --payload) [ $# -ge 2 ] || usage; payload="$2"; shift 2 ;;
+        --payload=*) payload="${1#--payload=}"; shift ;;
         --out) [ $# -ge 2 ] || usage; out="$2"; shift 2 ;;
         --out=*) out="${1#--out=}"; shift ;;
         --texture-cook-bin) [ $# -ge 2 ] || usage; texture_cook_bin="$2"; shift 2 ;;
@@ -49,8 +49,8 @@ while [ $# -gt 0 ]; do
 done
 
 if [ "$check_only" -eq 0 ]; then
-    [ -n "$save" ] || usage
-    [ -f "$save" ] || { echo "[build-android-game] No se encontró el save: $save" >&2; exit 1; }
+    [ -n "$payload" ] || usage
+    [ -d "$payload" ] || { echo "[build-android-game] No se encontro la carpeta de payload: $payload" >&2; exit 1; }
     if [ -z "$out" ]; then out="$root/game-build-android"; fi
 fi
 
@@ -160,7 +160,7 @@ if ! command -v keytool >/dev/null 2>&1; then
     add_missing "jdk_keytool" "keytool no encontrado (necesario para firmar APK debug)." "Instala JDK 17+ y agrega JAVA_HOME/bin al PATH."
 fi
 if ! command -v python3 >/dev/null 2>&1; then
-    add_missing "python3" "python3 no encontrado (necesario para desempaquetar el .raisave)." "Instala Python 3 y asegúrate de que 'python3' esté en PATH."
+    add_missing "python3" "python3 no encontrado (necesario para validar el payload)." "Instala Python 3 y asegúrate de que 'python3' esté en PATH."
 fi
 if ! command -v cargo >/dev/null 2>&1; then
     add_missing "cargo" "cargo no encontrado." "Instala Rust mediante rustup (https://rustup.rs)."
@@ -221,79 +221,40 @@ echo "  Rust target: $rust_target"
 
 # --- Build path (not check-only) ---
 out_full="$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$out")"
-save_path="$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$save")"
 staging="$out_full/staging"
-rm -rf "$staging"
-mkdir -p "$staging/game"
 
-# Extract RAIS .raisave
-python3 - "$save_path" "$staging/game" <<'PY'
-import os, struct, sys
-save_path, payload_dir = sys.argv[1], sys.argv[2]
+# Validate the payload directory before touching the output folder.
+python3 - "$payload" "$out_full" <<'PY'
+import os, sys
+payload_dir, out_dir = sys.argv[1], sys.argv[2]
 
 def fail(msg):
     print(f"[build-android-game] {msg}", file=sys.stderr); sys.exit(1)
 
-def lz4_decompress(src, expected):
-    dst = bytearray(); i = 0
-    while i < len(src):
-        token = src[i]; i += 1
-        lit = token >> 4
-        if lit == 15:
-            while True:
-                if i >= len(src): fail("bloque LZ4 truncado (literales)")
-                extra = src[i]; i += 1; lit += extra
-                if extra != 255: break
-        if i + lit > len(src): fail("bloque LZ4 truncado (literales)")
-        dst += src[i:i+lit]; i += lit
-        if i >= len(src): break
-        if i + 2 > len(src): fail("bloque LZ4 truncado (offset)")
-        off = src[i] | (src[i+1] << 8); i += 2
-        if off == 0 or off > len(dst): fail(f"bloque LZ4 con offset invalido: {off}")
-        match = (token & 15) + 4
-        if (token & 15) == 15:
-            while True:
-                if i >= len(src): fail("bloque LZ4 truncado (match)")
-                extra = src[i]; i += 1; match += extra
-                if extra != 255: break
-        start = len(dst) - off
-        for k in range(match): dst.append(dst[start+k])
-    if len(dst) != expected: fail(f"bloque LZ4 desempaqueta a {len(dst)} bytes, se esperaban {expected}")
-    return bytes(dst)
+def walk_error(error):
+    fail(str(error))
 
-data = open(save_path,'rb').read()
-if len(data) < 8: fail("Save demasiado corto.")
-if data[:4] != b'RAIS': fail("Formato de save no soportado para build Android (se espera contenedor RAIS .raisave).")
-version = struct.unpack_from('<H', data, 4)[0]
-if version != 1: fail(f"Versión de contenedor .raisave no soportada: {version}")
-entry_count = struct.unpack_from('<Q', data, 8)[0]
-dir_offset = struct.unpack_from('<Q', data, 16)[0]
-names_offset = struct.unpack_from('<Q', data, 24)[0]
-rec = 64
-for idx in range(entry_count):
-    base = dir_offset + idx*rec
-    name_off = struct.unpack_from('<I', data, base)[0]
-    name_len = struct.unpack_from('<H', data, base+4)[0]
-    codec = data[base+6]
-    raw_size = struct.unpack_from('<Q', data, base+8)[0]
-    stored_size = struct.unpack_from('<Q', data, base+16)[0]
-    payload_off = struct.unpack_from('<Q', data, base+24)[0]
-    name = data[names_offset+name_off:names_offset+name_off+name_len].decode('utf-8').replace('\\','/')
-    if not name or '..' in name.split('/') or name.startswith('/'):
-        fail(f"Nombre de entrada inseguro en .raisave: {name}")
-    stored = data[payload_off:payload_off+stored_size]
-    if codec == 1:
-        if len(stored) < 4: fail(f"Entrada LZ4 inválida: {name}")
-        declared = struct.unpack_from('<I', stored, 0)[0]
-        payload = lz4_decompress(stored[4:], declared)
-    elif codec == 0:
-        payload = stored
-    else:
-        fail(f"Codec desconocido {codec} en {name}")
-    dest = os.path.join(payload_dir, *name.split('/'))
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    open(dest,'wb').write(payload)
+payload_real = os.path.join(os.path.realpath(payload_dir), "")
+out_real = os.path.join(os.path.realpath(out_dir), "")
+if payload_real.startswith(out_real) or out_real.startswith(payload_real):
+    fail(f"el destino ({out_dir}) y el payload ({payload_dir}) no pueden contenerse entre si")
+if os.path.islink(payload_dir.rstrip("/")):
+    fail("la carpeta de payload no puede ser un enlace simbolico")
+for current, dirs, names in os.walk(payload_dir, onerror=walk_error):
+    for name in dirs + names:
+        path = os.path.join(current, name)
+        if os.path.islink(path):
+            fail(f"el payload contiene un enlace simbolico: {path}")
+    for name in names:
+        if not os.path.isfile(os.path.join(current, name)):
+            fail(f"el payload contiene un archivo especial: {os.path.join(current, name)}")
+if not os.path.isfile(os.path.join(payload_dir, "manifest.json")):
+    fail("el payload no contiene manifest.json")
 PY
+
+rm -rf "$staging"
+mkdir -p "$staging/game"
+cp -R "$payload/." "$staging/game/"
 
 # Transcode textures to Android ASTC
 cook_bin=""
@@ -321,15 +282,14 @@ if [ "${#model_files[@]}" -gt 0 ]; then
         echo "    transcodificado (android/ASTC): $(basename "$m")"
     done
 fi
-echo "[cook] .raiasset transcodificados: ${#model_files[@]} (todas las variantes/tier presentes en el save)"
+echo "[cook] .raiasset transcodificados: ${#model_files[@]} (todas las variantes/tier presentes en el payload)"
 
 # build.json
-save_hash="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$save_path")"
 built_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-python3 - "$staging/build.json" "$save_hash" "$(basename "$save_path")" "$built_at" <<'PY'
+python3 - "$staging/build.json" "$built_at" <<'PY'
 import json,sys
-path,save_hash,source_save,built_at=sys.argv[1:5]
-obj={"formatVersion":1,"engine":"3D","platform":"android-arm64","executable":"librai_engine_3d.so","payload":"game","sourceSave":source_save,"sourceSaveSha256":save_hash,"textureCompression":{"profile":"platform:android","integration":"texture_cook --platform android (ASTC 6x6)","tiersIncluded":"all-present-in-save"},"builtAt":built_at}
+path,built_at=sys.argv[1:3]
+obj={"formatVersion":1,"engine":"3D","platform":"android-arm64","executable":"librai_engine_3d.so","payload":"game","textureCompression":{"profile":"platform:android","integration":"texture_cook --platform android (ASTC 6x6)","tiersIncluded":"all-present-in-payload"},"builtAt":built_at}
 open(path,'w',encoding='utf-8').write(json.dumps(obj,ensure_ascii=False,indent=2))
 PY
 

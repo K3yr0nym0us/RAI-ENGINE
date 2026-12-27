@@ -66,25 +66,9 @@ fn validate_pack_manifest_returns_i18n_config() {
 }
 
 #[test]
-fn validate_pack_manifest_rejects_missing_legacy_or_invalid_i18n() {
+fn validate_pack_manifest_rejects_missing_or_invalid_i18n() {
     for (manifest, expected) in [
         (json!({ "type": "2D" }), "i18n"),
-        (
-            json!({
-                "type": "2D",
-                "version": 1,
-                "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" }
-            }),
-            "legacy",
-        ),
-        (
-            json!({
-                "type": "2D",
-                "language": "es",
-                "i18n": { "defaultLanguage": "es", "fallbackLanguage": "en" }
-            }),
-            "legacy",
-        ),
         (
             json!({
                 "type": "2D",

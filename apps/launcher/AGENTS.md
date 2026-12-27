@@ -8,7 +8,7 @@ Package `rai-launcher` → `rai_engine_launcher`: entry point and project select
   - Saved project: `--save-path <absolute path> --confirm-exit`.
 - Own args: `--locale <BCP-47>`, optional UI override.
 - Exit `0` on normal close, `1` on fatal errors or a failed update apply. No stdout protocol.
-- Selections: new `2D`/`3D`, saved `.save`, apply downloaded update, cancel.
+- Selections: new `2D`/`3D`, an existing project folder (own window, projects folder changeable), apply downloaded update, cancel.
 - Does not link the engines or editor and has no game logic: depend only on `rai-engine-core`, `rai-engine-vulkan`, `rai-engine-ui` and `glam`.
 
 ## Locale

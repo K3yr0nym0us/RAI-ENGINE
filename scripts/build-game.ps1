@@ -1,12 +1,12 @@
-# Game build cook: .raisave -> folder with the standalone engine binary,
-# the unpacked project payload and a build.json manifest.
-# Usage: scripts/build-game.ps1 -Save <project.raisave> [-Out <dir>]
+# Game build cook: payload directory -> folder with the standalone engine
+# binary, a copy of the project payload and a build.json manifest.
+# Usage: scripts/build-game.ps1 -Payload <dir> [-Out <dir>]
 #                                [-Engine 2D|3D] [-NoBuild | -Binary <exe>]
 #                                [-Platform windows] [-Installer]
 #                                [-InstallerOut <dir>] [-PackId <id>] [-Version <v>]
 # Format and pipeline: docs/yaml/build/Game_Build.yaml
 param(
-    [string]$Save = "",
+    [string]$Payload = "",
     [string]$Out = "",
     [ValidateSet("", "2D", "3D")][string]$Engine = "",
     [string]$Binary = "",
@@ -26,11 +26,11 @@ $root = Split-Path -Parent $PSScriptRoot
 $manifest = Join-Path $root "Cargo.toml"
 $target = Join-Path $root "target-release"
 
-if (-not $Save) {
-    throw "Uso: build-game.ps1 -Save <ruta.raisave> [-Out <carpeta>] [-Engine 2D|3D] [-NoBuild | -Binary <exe>]"
+if (-not $Payload) {
+    throw "Uso: build-game.ps1 -Payload <carpeta> [-Out <carpeta>] [-Engine 2D|3D] [-NoBuild | -Binary <exe>]"
 }
-$SavePath = [IO.Path]::GetFullPath($Save)
-if (-not (Test-Path $SavePath -PathType Leaf)) { throw "No se encontro el save: $SavePath" }
+$PayloadFull = [IO.Path]::GetFullPath($Payload)
+if (-not (Test-Path -LiteralPath $PayloadFull -PathType Container)) { throw "No se encontro la carpeta de payload: $PayloadFull" }
 
 if (-not $Out) { $Out = Join-Path $root "game-build" }
 $OutFull = [IO.Path]::GetFullPath($Out)
@@ -48,107 +48,67 @@ if ($platformFinal -eq "linux") {
 if (-not $Version) { throw "la version del instalador no puede estar vacia" }
 
 # ---------------------------------------------------------------------------
-# Container helpers (.raisave RAIS; see crates/core/src/save_container.rs)
+# Payload directory helpers
 # ---------------------------------------------------------------------------
 
-$script:EntryKindNames = @("Manifest", "Asset", "Catalog", "Script", "Model")
-$script:EntryCodecNames = @("Store", "Lz4")
-$script:TextureExtensions = @(".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tga", ".rtex")
-
-function Test-SafeEntryName([string]$Name) {
-    if ([string]::IsNullOrEmpty($Name)) { return $false }
-    if ($Name.StartsWith("/")) { return $false }
-    if ($Name.Contains(':')) { return $false }
-    if ($Name.IndexOf([char]0) -ge 0) { return $false }
-    $deviceNames = @(
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
-    )
-    foreach ($part in $Name.Split("/")) {
-        if ($part -eq "" -or $part -eq "." -or $part -eq "..") { return $false }
-        $stem = $part.Split(".")[0].ToUpperInvariant()
-        if ($deviceNames -contains $stem) { return $false }
+function Resolve-RealPath([string]$Path, [int]$Depth = 0) {
+    # Full path with every existing symlink/junction component resolved.
+    if ($Depth -gt 32) { throw "demasiados enlaces encadenados: $Path" }
+    $full = [IO.Path]::GetFullPath($Path)
+    $current = [IO.Path]::GetPathRoot($full)
+    $parts = $full.Substring($current.Length).Split([char[]]@('\', '/'), [StringSplitOptions]::RemoveEmptyEntries)
+    foreach ($part in $parts) {
+        $next = Join-Path $current $part
+        $item = Get-Item -LiteralPath $next -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            $linkTarget = @($item.Target)[0]
+            if ($linkTarget) {
+                if (-not [IO.Path]::IsPathRooted($linkTarget)) { $linkTarget = Join-Path $current $linkTarget }
+                $next = Resolve-RealPath $linkTarget ($Depth + 1)
+            }
+        }
+        $current = $next
     }
-    return $true
+    return $current
 }
 
-function Get-EntryKindByPath([string]$Name) {
-    # Same classification as classify_entry in apps/editor/src/editor/save/pack.rs.
-    if ($Name -eq "manifest.json") { return "Manifest" }
-    if ($Name.StartsWith("i18n/")) { return "Catalog" }
-    if ($Name.StartsWith("scripting/")) { return "Script" }
-    if ($Name.EndsWith(".raiasset")) { return "Model" }
-    return "Asset"
+function Test-PathOverlap([string]$First, [string]$Second) {
+    $a = (Resolve-RealPath $First).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $b = (Resolve-RealPath $Second).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $comparison = [StringComparison]::OrdinalIgnoreCase
+    return $a.StartsWith($b, $comparison) -or $b.StartsWith($a, $comparison)
 }
 
-function Slice-Bytes([byte[]]$Bytes, [long]$Offset, [long]$Length) {
-    $slice = New-Object byte[] ([int]$Length)
-    if ($Length -gt 0) { [Array]::Copy($Bytes, $Offset, $slice, 0, $Length) }
-    return $slice
+function Get-PayloadFiles([string]$PayloadRoot) {
+    # Relative '/' paths of every payload file, ordinal order. Links are
+    # rejected and therefore never followed.
+    $files = [System.Collections.Generic.List[string]]::new()
+    $pending = [System.Collections.Generic.Stack[string]]::new()
+    $pending.Push($PayloadRoot)
+    $prefix = $PayloadRoot.TrimEnd('\', '/').Length + 1
+    while ($pending.Count -gt 0) {
+        foreach ($item in @(Get-ChildItem -LiteralPath $pending.Pop() -Force)) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "el payload contiene un enlace simbolico o junction: $($item.FullName)"
+            }
+            if ($item.PSIsContainer) {
+                $pending.Push($item.FullName)
+            } else {
+                $files.Add($item.FullName.Substring($prefix).Replace('\', '/'))
+            }
+        }
+    }
+    $sorted = $files.ToArray()
+    [Array]::Sort($sorted, [StringComparer]::Ordinal)
+    return $sorted
 }
 
-function Expand-Lz4Block([byte[]]$Src, [long]$ExpectedSize) {
-    # LZ4 block format (as written by lz4_flex::compress_prepend_size, minus
-    # the prepended u32 which the caller validates against the index).
-    $dst = [System.Collections.Generic.List[byte]]::new()
-    $i = 0
-    while ($i -lt $Src.Length) {
-        $token = [int]$Src[$i]; $i++
-        $literalLength = $token -shr 4
-        if ($literalLength -eq 15) {
-            do {
-                if ($i -ge $Src.Length) { throw "bloque LZ4 truncado (longitud de literales)" }
-                $extra = [int]$Src[$i]; $i++
-                $literalLength += $extra
-            } while ($extra -eq 255)
-        }
-        if ($literalLength -gt 0) {
-            if ($i + $literalLength -gt $Src.Length) { throw "bloque LZ4 truncado (literales)" }
-            $chunk = New-Object byte[] $literalLength
-            [Array]::Copy($Src, $i, $chunk, 0, $literalLength)
-            $dst.AddRange($chunk)
-            $i += $literalLength
-        }
-        if ($i -ge $Src.Length) { break }
-        if ($i + 2 -gt $Src.Length) { throw "bloque LZ4 truncado (offset)" }
-        $offset = [int]$Src[$i] -bor ([int]$Src[$i + 1] -shl 8); $i += 2
-        if ($offset -eq 0 -or $offset -gt $dst.Count) { throw "bloque LZ4 con offset invalido: $offset" }
-        $matchLength = ($token -band 15) + 4
-        if (($token -band 15) -eq 15) {
-            do {
-                if ($i -ge $Src.Length) { throw "bloque LZ4 truncado (longitud de match)" }
-                $extra = [int]$Src[$i]; $i++
-                $matchLength += $extra
-            } while ($extra -eq 255)
-        }
-        $start = $dst.Count - $offset
-        for ($k = 0; $k -lt $matchLength; $k++) { $dst.Add($dst[$start + $k]) }
+function Copy-PayloadFiles([string]$PayloadRoot, [string[]]$Files, [string]$Destination) {
+    foreach ($relative in $Files) {
+        $targetPath = Join-Path $Destination $relative
+        New-Item -ItemType Directory -Path (Split-Path -Parent $targetPath) -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $PayloadRoot $relative) -Destination $targetPath
     }
-    if ($dst.Count -ne $ExpectedSize) {
-        throw "bloque LZ4 desempaqueta a $($dst.Count) bytes, se esperaban $ExpectedSize"
-    }
-    return $dst.ToArray()
-}
-
-function Expand-ContainerEntry([byte[]]$Bytes, $Entry) {
-    $stored = Slice-Bytes $Bytes $Entry.Offset $Entry.StoredSize
-    if ($Entry.Codec -eq 0) {
-        if ($stored.Length -ne $Entry.RawSize) {
-            throw "la entrada '$($Entry.Name)' esta guardada sin comprimir pero los tamanos no coinciden"
-        }
-        return $stored
-    }
-    if ($Entry.Codec -eq 1) {
-        if ($stored.Length -lt 4) { throw "la entrada '$($Entry.Name)' (LZ4) es demasiado corta" }
-        $prepended = [BitConverter]::ToUInt32($stored, 0)
-        if ($prepended -ne $Entry.RawSize) {
-            throw "la entrada '$($Entry.Name)' declara un tamano LZ4 distinto del indice"
-        }
-        $body = Slice-Bytes $stored 4 ($stored.Length - 4)
-        return Expand-Lz4Block $body $Entry.RawSize
-    }
-    throw "codec de contenedor desconocido: $($Entry.Codec) en '$($Entry.Name)'"
 }
 
 # ---------------------------------------------------------------------------
@@ -281,6 +241,7 @@ function Get-RaisaveManifestInfo([byte[]]$Bytes) {
 # Texture compression step (card #16 integration point)
 # ---------------------------------------------------------------------------
 
+$script:TextureExtensions = @(".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tga", ".rtex")
 $script:TranscodedModels = @()
 
 function Invoke-TextureCookStep {
@@ -291,7 +252,7 @@ function Invoke-TextureCookStep {
     )
     # Texture transcode for the target platform (core API via texture_cook CLI).
     # Editor-baked BC7/BC5 model textures pass through untouched; RGBA8 leftovers
-    # (legacy projects, <64px) are encoded by role/platform and partial mip chains
+    # (<64px) are encoded by role/platform and partial mip chains
     # are completed. Runs only on staged copies under $BuildRoot, never on repo
     # or project source files. Loose payload images stay as saved (compression_type 0).
     $modelFiles = @(
@@ -395,125 +356,28 @@ function Invoke-GameInstaller {
 }
 
 # ---------------------------------------------------------------------------
-# Parse the save (container .raisave, or legacy ZIP .save imported once)
+# Validate the payload directory (binary manifest.json + assets)
 # ---------------------------------------------------------------------------
 
-$saveBytes = [IO.File]::ReadAllBytes($SavePath)
-if ($saveBytes.Length -lt 4) { throw "el save es demasiado corto: $SavePath" }
+if (Test-PathOverlap $OutFull $PayloadFull) {
+    throw "El destino ($OutFull) y el payload ($PayloadFull) no pueden contenerse entre si"
+}
+if ((Get-Item -LiteralPath $PayloadFull -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    throw "la carpeta de payload no puede ser un enlace simbolico o junction: $PayloadFull"
+}
+$payloadFiles = @(Get-PayloadFiles $PayloadFull)
+if ($payloadFiles -cnotcontains "manifest.json") { throw "el payload no contiene manifest.json" }
 
-$entries = [System.Collections.Generic.List[object]]::new()
-$payloadFiles = [System.Collections.Generic.List[object]]::new() # @{ Name; Data }
 $detectedType = $null
 $detectedStyle = $null
-
-if ($saveBytes[0] -eq 0x52 -and $saveBytes[1] -eq 0x41 -and $saveBytes[2] -eq 0x49 -and $saveBytes[3] -eq 0x53) {
-    # RAIS container: header 128 B, directory 64 B/entry (save_container.rs).
-    if ($saveBytes.Length -lt 128) { throw "contenedor .raisave truncado (cabecera)" }
-    $version = [BitConverter]::ToUInt16($saveBytes, 4)
-    if ($version -ne 1) { throw "version de contenedor .raisave no soportada: $version" }
-    $headerSize = [BitConverter]::ToUInt16($saveBytes, 6)
-    if ($headerSize -ne 128) { throw "cabecera de contenedor .raisave invalida: $headerSize" }
-    $entryCount = [BitConverter]::ToUInt64($saveBytes, 8)
-    $directoryOffset = [BitConverter]::ToUInt64($saveBytes, 16)
-    $namesOffset = [BitConverter]::ToUInt64($saveBytes, 24)
-    $namesLength = [BitConverter]::ToUInt64($saveBytes, 32)
-    if ($directoryOffset + $entryCount * 64 -gt $saveBytes.Length) { throw "contenedor .raisave truncado (directorio)" }
-    if ($namesOffset + $namesLength -gt $saveBytes.Length) { throw "contenedor .raisave truncado (nombres)" }
-
-    $seen = @{}
-    for ($index = 0; $index -lt $entryCount; $index++) {
-        $record = $directoryOffset + $index * 64
-        $nameOffset = [BitConverter]::ToUInt32($saveBytes, [int]$record)
-        $nameLength = [BitConverter]::ToUInt16($saveBytes, [int]$record + 4)
-        $name = [Text.Encoding]::UTF8.GetString($saveBytes, [int]($namesOffset + $nameOffset), $nameLength)
-        $name = $name.Replace("\", "/")
-        if (-not (Test-SafeEntryName $name)) { throw "nombre de entrada invalido en el contenedor: '$name'" }
-        if ($seen.ContainsKey($name)) { throw "entrada duplicada en el contenedor .raisave: '$name'" }
-        $seen[$name] = $true
-        $codec = [int]$saveBytes[[int]$record + 6]
-        $kind = [int]$saveBytes[[int]$record + 7]
-        if ($kind -lt 0 -or $kind -ge $script:EntryKindNames.Length) { throw "tipo de entrada desconocido en '$name': $kind" }
-        if ($codec -lt 0 -or $codec -ge $script:EntryCodecNames.Length) { throw "codec desconocido en '$name': $codec" }
-        $entry = [pscustomobject]@{
-            Name       = $name
-            Kind       = $kind
-            Codec      = $codec
-            RawSize    = [BitConverter]::ToUInt64($saveBytes, [int]$record + 8)
-            StoredSize = [BitConverter]::ToUInt64($saveBytes, [int]$record + 16)
-            Offset     = [BitConverter]::ToUInt64($saveBytes, [int]$record + 24)
-        }
-        if ($entry.Offset + $entry.StoredSize -gt $saveBytes.Length) {
-            throw "contenedor .raisave truncado: falta la entrada '$name'"
-        }
-        $entries.Add($entry)
+try {
+    $info = Get-RaisaveManifestInfo ([IO.File]::ReadAllBytes((Join-Path $PayloadFull "manifest.json")))
+    if ($null -ne $info) {
+        $detectedType = $info["type"]
+        $detectedStyle = $info["gameStyle"]
     }
-
-    foreach ($entry in $entries) {
-        $data = Expand-ContainerEntry $saveBytes $entry
-        $payloadFiles.Add(@{ Name = $entry.Name; Data = $data })
-        if ($entry.Name -eq "manifest.json") {
-            try {
-                $info = Get-RaisaveManifestInfo $data
-                if ($null -ne $info) {
-                    $detectedType = $info["type"]
-                    $detectedStyle = $info["gameStyle"]
-                }
-            } catch {
-                Write-Warning "[build-game] no se pudo leer type/gameStyle del manifiesto: $($_.Exception.Message)"
-            }
-        }
-    }
-} elseif ($saveBytes[0] -eq 0x50 -and $saveBytes[1] -eq 0x4B) {
-    # Legacy .save ZIP: imported once, same as the editor does on open.
-    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue | Out-Null
-    $archive = [System.IO.Compression.ZipFile]::OpenRead($SavePath)
-    try {
-        $seen = @{}
-        foreach ($zipEntry in $archive.Entries) {
-            $name = $zipEntry.FullName.Replace("\", "/")
-            if ([string]::IsNullOrEmpty($name) -or $name.EndsWith("/")) { continue }
-            if (-not (Test-SafeEntryName $name)) { throw "nombre de entrada invalido en el ZIP: '$name'" }
-            if ($seen.ContainsKey($name)) { throw "entrada duplicada en el ZIP: '$name'" }
-            $seen[$name] = $true
-            $stream = $zipEntry.Open()
-            try {
-                $memory = [IO.MemoryStream]::new()
-                $stream.CopyTo($memory)
-                $data = $memory.ToArray()
-            } finally {
-                $stream.Dispose()
-            }
-            $payloadFiles.Add(@{ Name = $name; Data = $data })
-            $entries.Add([pscustomobject]@{
-                Name       = $name
-                Kind       = [Array]::IndexOf($script:EntryKindNames, (Get-EntryKindByPath $name))
-                Codec      = 0
-                RawSize    = [long]$data.Length
-                StoredSize = [long]$data.Length
-                Offset     = 0
-            })
-            if ($name -eq "manifest.json") {
-                try {
-                    $info = Get-RaisaveManifestInfo $data
-                    if ($null -ne $info) {
-                        $detectedType = $info["type"]
-                        $detectedStyle = $info["gameStyle"]
-                    }
-                } catch {
-                    Write-Warning "[build-game] no se pudo leer type/gameStyle del manifiesto: $($_.Exception.Message)"
-                }
-            }
-        }
-    } finally {
-        $archive.Dispose()
-    }
-} else {
-    throw "'$SavePath' no es un contenedor .raisave (RAIS) ni un .save ZIP legacy (PK)"
-}
-
-if ($entries.Count -eq 0) { throw "el save no contiene entradas" }
-if (-not ($entries | Where-Object { $_.Name -eq "manifest.json" })) {
-    throw "el save no contiene manifest.json"
+} catch {
+    Write-Warning "[build-game] no se pudo leer type/gameStyle del manifiesto: $($_.Exception.Message)"
 }
 
 # ---------------------------------------------------------------------------
@@ -556,7 +420,7 @@ if ($Binary) {
 }
 
 # ---------------------------------------------------------------------------
-# Assemble <Out>/ (exe + unpacked payload) and the texture step
+# Assemble <Out>/ (exe + payload copy) and the texture step
 # ---------------------------------------------------------------------------
 
 if (Test-Path $OutFull) { Remove-Item $OutFull -Recurse -Force }
@@ -565,14 +429,7 @@ New-Item -ItemType Directory -Path $payloadDir -Force | Out-Null
 
 Copy-Item $sourceExe (Join-Path $OutFull $exeName)
 
-$separator = [IO.Path]::DirectorySeparatorChar
-foreach ($file in $payloadFiles) {
-    $relative = $file.Name.Replace("/", $separator)
-    $destination = Join-Path $payloadDir $relative
-    $parent = Split-Path -Parent $destination
-    if ($parent) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
-    [IO.File]::WriteAllBytes($destination, $file.Data)
-}
+Copy-PayloadFiles $PayloadFull $payloadFiles $payloadDir
 
 # Copy runtime engine assets needed by the standalone game. Only bundled
 # precooked assets are shipped (no source .glb/fonts/i18n repo copies).
@@ -598,9 +455,8 @@ if ($engineFinal -eq "3D") {
 }
 
 $texturePaths = @(
-    $payloadFiles | ForEach-Object {
-        $extension = [IO.Path]::GetExtension($_.Name).ToLowerInvariant()
-        if ($script:TextureExtensions -contains $extension) { $_.Name }
+    $payloadFiles | Where-Object {
+        $script:TextureExtensions -contains [IO.Path]::GetExtension($_).ToLowerInvariant()
     }
 )
 # Cook staged copies under the whole build output (payload + bundled runtime
@@ -620,8 +476,6 @@ $buildDoc = [ordered]@{
     platform           = "windows-x64"
     executable         = $exeName
     payload            = "game"
-    sourceSave         = [IO.Path]::GetFileName($SavePath)
-    sourceSaveSha256   = (Get-FileHash $SavePath -Algorithm SHA256).Hash.ToLowerInvariant()
     textureCompression = [ordered]@{
         profile          = $compressionProfile
         integration      = "card #16-bis core API transcode_raiasset_textures via texture_cook CLI; see Invoke-TextureCookStep in this script and docs/yaml/build/Game_Build.yaml"
@@ -633,13 +487,16 @@ $buildDoc = [ordered]@{
         transcodedModels = @($script:TranscodedModels)
     }
     assets             = @(
-        $entries | ForEach-Object {
+        $payloadFiles | ForEach-Object {
+            $kind = if ($_ -ceq "manifest.json") { "Manifest" }
+                elseif ($_.StartsWith("i18n/")) { "Catalog" }
+                elseif ($_.StartsWith("scripting/")) { "Script" }
+                elseif ($_.EndsWith(".raiasset")) { "Model" }
+                else { "Asset" }
             [ordered]@{
-                path       = $_.Name
-                kind       = $script:EntryKindNames[$_.Kind]
-                codec      = $script:EntryCodecNames[$_.Codec]
-                size       = [long]$_.RawSize
-                storedSize = [long]$_.StoredSize
+                path = $_
+                kind = $kind
+                size = (Get-Item -LiteralPath (Join-Path $PayloadFull $_) -Force).Length
             }
         }
     )
@@ -650,11 +507,11 @@ if ($detectedType -or $detectedStyle) {
     $project = [ordered]@{}
     if ($detectedType) { $project["type"] = $detectedType }
     if ($detectedStyle) { $project["gameStyle"] = $detectedStyle }
-    # Insert project right after sourceSaveSha256 for readability.
+    # Insert project right after payload for readability.
     $reordered = [ordered]@{}
     foreach ($key in $buildDoc.Keys) {
         $reordered[$key] = $buildDoc[$key]
-        if ($key -eq "sourceSaveSha256") { $reordered["project"] = $project }
+        if ($key -eq "payload") { $reordered["project"] = $project }
     }
     $buildDoc = $reordered
 }
@@ -662,11 +519,7 @@ if ($detectedType -or $detectedStyle) {
 $buildDoc | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $OutFull "build.json") -Encoding utf8
 
 if ($Installer) {
-    $stem = [IO.Path]::GetFileNameWithoutExtension($SavePath)
-    $resolvedPackId = if ($PackId) { $PackId } else {
-        $sanitized = ($stem -replace '[^A-Za-z0-9 _-]', '-').Trim('-', ' ')
-        if ($sanitized) { $sanitized } else { "rai-game" }
-    }
+    $resolvedPackId = if ($PackId) { $PackId } else { "rai-game" }
     $resolvedPackTitle = if ($PackTitle) { $PackTitle } else { $resolvedPackId }
     $resolvedInstallerOut = if ($InstallerOut) { [IO.Path]::GetFullPath($InstallerOut) } else { Join-Path $OutFull "installer" }
     Invoke-GameInstaller -BuildDir $OutFull -ExeName $exeName -InstallerOutDir $resolvedInstallerOut `
@@ -674,5 +527,5 @@ if ($Installer) {
 }
 
 Write-Host "==> build de juego listo en $OutFull"
-Write-Host "    ejecutable: $(Join-Path $OutFull $exeName) ($($entries.Count) entradas, compresion de texturas: $compressionProfile)"
+Write-Host "    ejecutable: $(Join-Path $OutFull $exeName) ($($payloadFiles.Count) archivos, compresion de texturas: $compressionProfile)"
 Write-Host "    manifiesto: $(Join-Path $OutFull 'build.json')"

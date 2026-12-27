@@ -9,7 +9,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         let attributes = Window::default_attributes()
             .with_title(main_window_title(
                 self.cli.context.is_3d(),
-                self.cli.save_path.as_deref().map(std::path::Path::new),
+                self.cli.project_dir.as_deref().map(std::path::Path::new),
             ))
             .with_maximized(true)
             .with_window_icon(app_window_icon())
@@ -48,7 +48,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
 
                 // La UI se pinta ya; inicia el MCP local y luego carga el motor.
                 if let Some(editor) = self.editor.as_mut() {
-                    let project = editor.app.cli.save_path.as_ref().cloned();
+                    let project = editor.app.cli.project_dir.as_ref().cloned();
                     if let Err(message) = crate::editor::mcp::start(self.proxy.clone(), project) {
                         log::warn!("[editor] MCP server not started: {message}");
                     }
@@ -139,7 +139,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 let path = result
                     .as_ref()
                     .ok()
-                    .map(|s| s.save_path.to_string_lossy().into_owned());
+                    .map(|s| s.project_dir.to_string_lossy().into_owned());
                 crate::editor::mcp::record_editor_event(serde_json::json!({
                     "event": "editor_save_finished",
                     "ok": ok,
@@ -148,12 +148,12 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 }));
                 let mut exit = false;
                 if let Some(editor) = self.editor.as_mut() {
-                    let previous_path = editor.app.save_path.clone();
+                    let previous_path = editor.app.project_dir.clone();
                     editor.app.complete_save(result);
-                    if editor.app.save_path != previous_path {
+                    if editor.app.project_dir != previous_path {
                         editor.window.set_title(&main_window_title(
                             editor.app.cli.context.is_3d(),
-                            editor.app.save_path.as_deref(),
+                            editor.app.project_dir.as_deref(),
                         ));
                     }
                     exit = editor.app.finish_exit_save(error);

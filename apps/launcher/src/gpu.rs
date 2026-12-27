@@ -6,15 +6,51 @@ use rai_engine_ui::overlay::{
     record_egui_overlay,
 };
 use rai_engine_ui::textures::{EguiTextureSync, PendingTextureOp};
-use rai_engine_vulkan::{FrameAcquire, SharedGpu, VulkanOptions};
+use rai_engine_vulkan::{FrameAcquire, FrameTarget, PresentTarget, SharedGpu, VulkanOptions};
 use winit::window::Window;
 
 use crate::theme;
 
+/// The main window owns the device's swapchain; other windows share the device.
+enum Surface {
+    Main(SharedGpu),
+    Secondary(Box<PresentTarget>),
+}
+
+impl Surface {
+    fn gpu(&self) -> &SharedGpu {
+        match self {
+            Self::Main(gpu) => gpu,
+            Self::Secondary(present) => present.gpu(),
+        }
+    }
+
+    fn resize(&self, width: u32, height: u32) -> Result<(), rai_engine_vulkan::VulkanError> {
+        match self {
+            Self::Main(gpu) => gpu.resize(width, height),
+            Self::Secondary(present) => present.resize(width, height),
+        }
+    }
+
+    fn begin_frame(&self) -> Result<FrameTarget, FrameAcquire> {
+        match self {
+            Self::Main(gpu) => gpu.begin_frame(),
+            Self::Secondary(present) => present.begin_frame(),
+        }
+    }
+
+    fn submit_and_present(&self, frame: &FrameTarget) -> Result<(), FrameAcquire> {
+        match self {
+            Self::Main(gpu) => gpu.submit_and_present(frame),
+            Self::Secondary(present) => present.submit_and_present(frame),
+        }
+    }
+}
+
 pub struct LauncherGpu {
     egui_renderer: OverlayRenderer,
     textures: EguiTextureSync,
-    gpu: SharedGpu,
+    gpu: Surface,
     clear: vk::ClearValue,
     pending_texture_ops: Vec<PendingTextureOp>,
 }
@@ -28,9 +64,24 @@ impl LauncherGpu {
         };
         let gpu = SharedGpu::new(window, &options).map_err(|error| error.to_string())?;
         let format = gpu.swapchain_format();
-        let textures = EguiTextureSync::new(gpu.clone())?;
+        Self::with_surface(Surface::Main(gpu), format)
+    }
 
-        let egui_renderer = create_overlay_renderer(&gpu, format)
+    /// Presentation for another window on the device of the main one.
+    pub fn secondary(gpu: SharedGpu, window: &Window) -> Result<Self, String> {
+        let present = PresentTarget::new(gpu, window).map_err(|error| error.to_string())?;
+        let format = present.swapchain_format();
+        Self::with_surface(Surface::Secondary(Box::new(present)), format)
+    }
+
+    pub fn shared(&self) -> SharedGpu {
+        self.gpu.gpu().clone()
+    }
+
+    fn with_surface(gpu: Surface, format: vk::Format) -> Result<Self, String> {
+        let textures = EguiTextureSync::new(gpu.gpu().clone())?;
+
+        let egui_renderer = create_overlay_renderer(gpu.gpu(), format)
             .map_err(|error| format!("No se pudo crear el renderer egui del launcher: {error}"))?;
 
         Ok(Self {
@@ -45,9 +96,8 @@ impl LauncherGpu {
             pending_texture_ops: Vec::new(),
         })
     }
-
     pub fn max_texture_dimension_2d(&self) -> u32 {
-        self.gpu.max_image_dimension()
+        self.gpu.gpu().max_image_dimension()
     }
 
     pub fn resize(&mut self, width: u32, height: u32) -> Result<(), String> {
@@ -139,7 +189,7 @@ impl LauncherGpu {
         };
         unsafe {
             record_egui_overlay(
-                self.gpu.device(),
+                self.gpu.gpu().device(),
                 &mut self.egui_renderer,
                 &target,
                 EguiOverlayBackground::Clear(self.clear),
@@ -169,6 +219,6 @@ impl LauncherGpu {
 
 impl Drop for LauncherGpu {
     fn drop(&mut self) {
-        let _ = self.gpu.wait_idle();
+        let _ = self.gpu.gpu().wait_idle();
     }
 }

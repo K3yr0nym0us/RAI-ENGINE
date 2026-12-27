@@ -3535,16 +3535,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Load a previously saved project from a .raisave file."
-      },
-      "source": "Load a previously saved project from a .raisave file.",
-      "template": {
-        "text": "Carregue um projeto salvo anteriormente de um arquivo .raisave."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Load assets first in “Resources”."
       },
       "source": "Load assets first in “Resources”.",
@@ -4290,16 +4280,6 @@
       "source": "No MSAA (1×)",
       "template": {
         "text": "Sem MSAA (1×)"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "No per-scene resources found yet. Save the project to write scene resources into the .save."
-      },
-      "source": "No per-scene resources found yet. Save the project to write scene resources into the .save.",
-      "template": {
-        "text": "Nenhum recurso por cena encontrado ainda. Salve o projeto para gravar recursos de cena no .save."
       }
     },
     {
@@ -9518,16 +9498,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "RAI Project"
-      },
-      "source": "RAI Project",
-      "template": {
-        "text": "Projeto RAI"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "3D model"
       },
       "source": "3D model",
@@ -10473,6 +10443,166 @@
       "source": "Water limit: too many mass water elements in the scene",
       "template": {
         "text": "Limite de água: há massas de água demais na cena"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The name is too long."
+      },
+      "source": "The name is too long.",
+      "template": {
+        "text": "O nome é longo demais."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The name cannot contain < > : \" / \\ | ? * or control characters."
+      },
+      "source": "The name cannot contain < > : \" / \\ | ? * or control characters.",
+      "template": {
+        "text": "O nome não pode conter < > : \" / \\ | ? * nem caracteres de controle."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The name cannot start with a dot or a dash, or end with a dot."
+      },
+      "source": "The name cannot start with a dot or a dash, or end with a dot.",
+      "template": {
+        "text": "O nome não pode começar com ponto ou hífen nem terminar com ponto."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "That name is reserved by the system."
+      },
+      "source": "That name is reserved by the system.",
+      "template": {
+        "text": "Esse nome é reservado pelo sistema."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "That folder already exists and is not a project."
+      },
+      "source": "That folder already exists and is not a project.",
+      "template": {
+        "text": "Essa pasta já existe e não é um projeto."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project name"
+      },
+      "source": "Project name",
+      "template": {
+        "text": "Nome do projeto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "It will be saved as a folder in:"
+      },
+      "source": "It will be saved as a folder in:",
+      "template": {
+        "text": "Será salvo como pasta em:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "A project with this name already exists. Saving replaces its files."
+      },
+      "source": "A project with this name already exists. Saving replaces its files.",
+      "template": {
+        "text": "Já existe um projeto com este nome. Salvar substitui os arquivos dele."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Replace"
+      },
+      "source": "Replace",
+      "template": {
+        "text": "Substituir"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No per-scene resources found yet. Save the project to write its scene resources."
+      },
+      "source": "No per-scene resources found yet. Save the project to write its scene resources.",
+      "template": {
+        "text": "Ainda não há recursos por cena. Salve o projeto para gravá-los."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open a project from your projects folder."
+      },
+      "source": "Open a project from your projects folder.",
+      "template": {
+        "text": "Abra um projeto da sua pasta de projetos."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Projects folder"
+      },
+      "source": "Projects folder",
+      "template": {
+        "text": "Pasta de projetos"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Change folder"
+      },
+      "source": "Change folder",
+      "template": {
+        "text": "Alterar pasta"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No projects in this folder yet."
+      },
+      "source": "No projects in this folder yet.",
+      "template": {
+        "text": "Ainda não há projetos nesta pasta."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open"
+      },
+      "source": "Open",
+      "template": {
+        "text": "Abrir"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not change the projects folder:"
+      },
+      "source": "Could not change the projects folder:",
+      "template": {
+        "text": "Não foi possível alterar a pasta de projetos:"
       }
     }
   ]

@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 const SETTINGS_FILE: &str = "settings.json";
 const LOCALE_KEY: &str = "locale";
 const VULKAN_VALIDATION_KEY: &str = "vulkanValidation";
+const PROJECTS_DIRECTORY_KEY: &str = "projectsDirectory";
 
 pub fn settings_path() -> PathBuf {
     crate::platform::user_data_dir().join(SETTINGS_FILE)
@@ -59,6 +60,37 @@ pub fn save_vulkan_validation(enabled: bool) -> Result<(), String> {
         VULKAN_VALIDATION_KEY,
         json!(enabled),
     ))
+}
+
+/// Folder where projects are created and listed: the persisted choice, or
+/// `RAI-ENGINE/Projects` under the user's documents.
+pub fn projects_directory() -> PathBuf {
+    projects_directory_from_value(&read_settings()).unwrap_or_else(default_projects_directory)
+}
+
+/// Persists the projects folder, preserving any other keys.
+pub fn save_projects_directory(directory: &std::path::Path) -> Result<(), String> {
+    if !directory.is_absolute() {
+        return Err(format!("not an absolute path: {}", directory.display()));
+    }
+    write_settings(&with_setting(
+        read_settings(),
+        PROJECTS_DIRECTORY_KEY,
+        json!(directory.to_string_lossy()),
+    ))
+}
+
+fn default_projects_directory() -> PathBuf {
+    dirs::document_dir()
+        .or_else(|| dirs::home_dir().map(|home| home.join("Documents")))
+        .unwrap_or_else(crate::platform::user_data_dir)
+        .join("RAI-ENGINE")
+        .join("Projects")
+}
+
+fn projects_directory_from_value(value: &Value) -> Option<PathBuf> {
+    let directory = PathBuf::from(value.get(PROJECTS_DIRECTORY_KEY)?.as_str()?);
+    directory.is_absolute().then_some(directory)
 }
 
 fn read_settings() -> Value {
@@ -138,6 +170,16 @@ mod tests {
             None
         );
         assert_eq!(locale_from_value(&json!({})), None);
+    }
+
+    #[test]
+    fn only_an_absolute_projects_directory_is_used() {
+        let absolute = std::env::temp_dir();
+        let value = json!({ "projectsDirectory": absolute.to_string_lossy() });
+        assert_eq!(super::projects_directory_from_value(&value), Some(absolute));
+        for value in [json!({ "projectsDirectory": "relative" }), json!({})] {
+            assert_eq!(super::projects_directory_from_value(&value), None);
+        }
     }
 
     #[test]

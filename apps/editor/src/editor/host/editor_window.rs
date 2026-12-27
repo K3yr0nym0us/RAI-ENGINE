@@ -79,11 +79,10 @@ impl EditorWindow {
         let cli = self.app.cli.clone();
         // Explicit in-process startup config replaces process env mutation and is
         // installed before the engine threads spawn.
-        let from_save = cli.save_path.is_some();
+        let from_save = cli.project_dir.is_some();
         rai_engine_core::startup_config::configure(
             rai_engine_core::startup_config::StartupConfig {
                 extract_dir: cli.extract_dir.clone(),
-                save_path: cli.save_path.clone(),
                 start_from_save: from_save,
                 build_dir: None,
             },
@@ -152,8 +151,7 @@ impl EditorWindow {
         rai_engine_core::startup_config::configure(
             rai_engine_core::startup_config::StartupConfig {
                 extract_dir: cli.extract_dir.clone(),
-                save_path: cli.save_path.clone(),
-                start_from_save: cli.save_path.is_some(),
+                start_from_save: cli.project_dir.is_some(),
                 build_dir: None,
             },
         );
@@ -179,7 +177,7 @@ impl EditorWindow {
 
         let window = Arc::clone(&self.window);
         let gpu = self.gpu.shared_gpu();
-        let save_path = cli.save_path.clone();
+        let project_dir = cli.project_dir.clone();
         let extract_dir = cli.extract_dir.clone();
         std::thread::Builder::new()
             .name("engine2d-init".into())
@@ -197,7 +195,7 @@ impl EditorWindow {
                     )
                     .map_err(|error| error.message)?;
                     state.embedded = true;
-                    state.setup_editor_project(save_path.as_deref(), extract_dir.as_deref());
+                    state.setup_editor_project(project_dir.as_deref(), extract_dir.as_deref());
                     Ok(state)
                 })();
                 match result {
