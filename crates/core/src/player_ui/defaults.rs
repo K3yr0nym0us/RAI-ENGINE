@@ -176,8 +176,9 @@ macro_rules! impl_player_ui_default_hud {
 
             /// Pantalla de men� �Inventory� por defecto (plantilla `inventory`,
             /// `open_key` TAB) si a�n no hay panel de inventario ni ninguna
-            /// pantalla `Inventory*` registrada (idempotente por presencia: si
-            /// el usuario borra la pantalla y recarga, el `ensure` la recrea).
+            /// pantalla `Inventory*` registrada. Los elementos borrados de una
+            /// pantalla registrada no se vuelven a sembrar; si el usuario borra
+            /// la pantalla entera y recarga, el `ensure` la recrea.
             pub(crate) fn ensure_default_inventory_menu(&mut self) {
                 use $crate::editor_defaults::player_ui::{
                     DEFAULT_INVENTORY_MENU_SCREEN_ID, DEFAULT_INVENTORY_MENU_SCREEN_NAME,
@@ -231,7 +232,17 @@ macro_rules! impl_player_ui_default_hud {
                         $crate::player_ui::repair_legacy_template_geometry(buttons, &mut []);
                     }
                 }
-                if !has_panel {
+                // A registered screen was already seeded: whatever is missing
+                // from it was deleted by the user. Loaders must sync the saved
+                // menus before calling this.
+                let already_registered = self
+                    .player_ui_menu_screen_names
+                    .contains_key(DEFAULT_INVENTORY_MENU_SCREEN_ID)
+                    || self
+                        .player_ui_menu_screen_names
+                        .values()
+                        .any(|name| is_inventory_screen_name(name));
+                if !has_panel && !already_registered {
                     let start_id = self.player_ui_text_next_id.max($id_floor);
                     let (buttons, texts) = $crate::player_ui::inventory_hud_elements(start_id);
                     let count = (buttons.len() + texts.len()) as u32;
@@ -247,13 +258,6 @@ macro_rules! impl_player_ui_default_hud {
                 }
                 // Registro best-effort: el sync desde el editor reconstruye estos
                 // mapas desde su cat�logo (que ya siembra la misma pantalla).
-                let already_registered = self
-                    .player_ui_menu_screen_names
-                    .contains_key(DEFAULT_INVENTORY_MENU_SCREEN_ID)
-                    || self
-                        .player_ui_menu_screen_names
-                        .values()
-                        .any(|name| is_inventory_screen_name(name));
                 if !already_registered {
                     self.player_ui_menu_screen_names.insert(
                         DEFAULT_INVENTORY_MENU_SCREEN_ID.to_string(),
@@ -338,5 +342,104 @@ mod tests {
 
         let (inventory_buttons, _) = crate::player_ui::inventory_hud_elements(50);
         assert!(slice_has_inventory_panel(&inventory_buttons));
+    }
+}
+
+#[cfg(test)]
+mod inventory_seed_tests {
+    mod harness {
+        mod hud_layers {
+            pub use crate::player_ui::hud_layers::next_z_index_for_screen;
+        }
+
+        pub mod state {
+            use std::collections::HashMap;
+
+            use crate::player_ui::{
+                PlayerUiButton, PlayerUiImage, PlayerUiLifeBar, PlayerUiObject, PlayerUiTextBox,
+            };
+
+            #[derive(Default)]
+            pub struct State {
+                pub player_ui_buttons: HashMap<String, Vec<PlayerUiButton>>,
+                pub player_ui_text_boxes: HashMap<String, Vec<PlayerUiTextBox>>,
+                pub player_ui_images: HashMap<String, Vec<PlayerUiImage>>,
+                pub player_ui_objects: HashMap<String, Vec<PlayerUiObject>>,
+                pub player_ui_life_bars: HashMap<String, Vec<PlayerUiLifeBar>>,
+                pub player_ui_text_next_id: u32,
+                pub player_ui_active_player_screen_id: Option<String>,
+                pub player_ui_menu_screen_names: HashMap<String, String>,
+                pub player_ui_menu_screen_scripts: HashMap<String, String>,
+                pub player_ui_menu_screen_open_keys: HashMap<String, String>,
+            }
+
+            impl State {
+                fn player_ui_screen_key(&self) -> Option<String> {
+                    None
+                }
+
+                fn rebuild_player_ui_overlay(&mut self) {}
+
+                pub fn seed_inventory(&mut self) {
+                    self.ensure_default_inventory_menu();
+                }
+
+                pub fn seed_hud(&mut self, key: &str) {
+                    self.ensure_default_life_bar(key);
+                    self.ensure_default_belt(key);
+                }
+            }
+
+            crate::impl_player_ui_default_hud!(State, 1u32);
+        }
+    }
+
+    use harness::state::State;
+
+    const KEY: &str = "menu:menu-inventory";
+
+    #[test]
+    fn deleted_inventory_elements_are_not_seeded_again() {
+        let mut state = State::default();
+        state.seed_inventory();
+        let seeded = state.player_ui_buttons[KEY].len();
+        assert!(seeded > 1);
+
+        // The user removes the panel, a slot and every text, then reopens.
+        let buttons = state.player_ui_buttons.get_mut(KEY).unwrap();
+        buttons.retain(|button| button.key != "inventory_panel" && button.key != "slot_1");
+        state.player_ui_text_boxes.remove(KEY);
+        state.seed_inventory();
+
+        assert_eq!(state.player_ui_buttons[KEY].len(), seeded - 2);
+        assert!(!state.player_ui_text_boxes.contains_key(KEY));
+
+        // Deleting everything keeps the screen empty.
+        state.player_ui_buttons.remove(KEY);
+        state.seed_inventory();
+        assert!(!state.player_ui_buttons.contains_key(KEY));
+    }
+
+    #[test]
+    fn an_unregistered_inventory_screen_is_still_seeded() {
+        let mut state = State::default();
+        state
+            .player_ui_menu_screen_names
+            .insert("menu".to_string(), "Settings".to_string());
+        state.seed_inventory();
+        assert!(!state.player_ui_buttons[KEY].is_empty());
+        assert!(!state.player_ui_text_boxes[KEY].is_empty());
+    }
+
+    #[test]
+    fn the_rest_of_the_default_hud_leaves_the_inventory_alone() {
+        let mut state = State {
+            player_ui_active_player_screen_id: Some("hud".to_string()),
+            ..State::default()
+        };
+        state.seed_hud("player:hud");
+        state.set_belt_active(false);
+        assert!(!state.player_ui_buttons["player:hud"][0].visible);
+        assert!(!state.player_ui_buttons.contains_key(KEY));
     }
 }

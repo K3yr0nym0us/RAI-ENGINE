@@ -1074,6 +1074,8 @@ pub fn apply_loaded_proyect_3d_with_scene(
                 &project.player_ui_life_bars,
             );
         }
+        // Before the default HUD: it only seeds screens the save does not list.
+        state.import_ui_menus_from_save(&project.menuUiScreens);
         state.ensure_default_3d_player_ui();
         let player_screens: Vec<crate::engine3d::ipc::PlayerUiScreenInfo> = project
             .playerUiScreens
@@ -1088,7 +1090,6 @@ pub fn apply_loaded_proyect_3d_with_scene(
             })
             .collect();
         state.sync_player_ui_screens(&player_screens);
-        state.import_ui_menus_from_save(&project.menuUiScreens);
     }
     if let Some(scene) = forced_scene
         && is_3d_placeholder_saved_scene(scene)
