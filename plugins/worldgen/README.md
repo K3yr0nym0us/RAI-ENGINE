@@ -77,7 +77,8 @@ trae texturas. La tabla está en
 real del material y se gradúa a su color, salvo arcilla, barro y suelo de
 bosque, que conservan el de su textura. La rugosidad viaja en el alfa de cada
 capa de color; los normales ocupan otras ocho capas, salvo con texturas en Low o
-en Android. El relieve se desvanece entre 30 y 90 m. El vaso de un lago usa
+en Android. El relieve se desvanece entre las distancias LOD1 y LOD2; con el LOD apagado no
+se desvanece. El vaso de un lago usa
 Mud (resto de los pesos RGBA). Capa 0 del array = checker del editor; Grass no
 puede usarla.
 

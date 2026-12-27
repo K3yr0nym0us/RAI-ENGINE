@@ -353,7 +353,10 @@ TerrainSurface terrain_materials(vec3 n) {
         + snow * k[5] + mud * k[6] + forest * k[7];
 
     // A lo lejos el relieve desaparece y la rugosidad sube, sin destellos.
-    float far_k = smoothstep(30.0, 90.0, distance(v_world, u.cam_pos.xyz));
+    // `light_params.zw` = distancias del LOD; w = 0 con el LOD apagado.
+    float far_k = u.light_params.w > 0.0
+        ? smoothstep(u.light_params.z, u.light_params.w, distance(v_world, u.cam_pos.xyz))
+        : 0.0;
     TerrainSurface surface;
     surface.albedo = mixed.rgb;
     surface.roughness = clamp(mix(mixed.a, max(mixed.a, 0.45), far_k), 0.08, 1.0);

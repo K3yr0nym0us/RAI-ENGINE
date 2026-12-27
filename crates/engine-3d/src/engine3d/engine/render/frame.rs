@@ -59,7 +59,14 @@ impl State {
         let vp = proj * view;
         let view_proj = vp.to_cols_array_2d();
         let inv_view_proj = vp.inverse().to_cols_array_2d();
-        let light_params = self.scene_light_params();
+        let mut light_params = self.scene_light_params();
+        // z/w: distancias del desvanecido del relieve del terreno.
+        [light_params[2], light_params[3]] =
+            crate::engine3d::config_3d::worldgen::terrain_detail_fade(
+                self.model_lod_enabled,
+                self.model_lod1_distance_m,
+                self.model_lod2_distance_m,
+            );
         let cascades = self.build_shadow_cascades(aspect);
         let probe_weight = if probes_active { PROBE_IBL_WEIGHT } else { 0.0 };
         // Primera persona: el fragment shader recorta la geometr├¡a dentro de

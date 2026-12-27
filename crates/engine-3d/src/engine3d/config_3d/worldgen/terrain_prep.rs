@@ -321,6 +321,15 @@ pub(crate) fn terrain_layer_code(colour: Option<u32>, normal: Option<u32>) -> f3
     }
 }
 
+/// Distancias (inicio, fin) entre las que el relieve del terreno se desvanece:
+/// las del LOD. Con el LOD apagado no hay desvanecido (`[0, 0]`).
+pub(crate) fn terrain_detail_fade(lod_enabled: bool, lod1_m: f32, lod2_m: f32) -> [f32; 2] {
+    match lod_enabled {
+        true => [lod1_m, lod2_m.max(lod1_m + 10.0)],
+        false => [0.0, 0.0],
+    }
+}
+
 /// Lleva una imagen al lado del array: tope del tier y resize Triangle, igual
 /// que `TextureArray::pack`.
 fn fit_to_layer(image: image::RgbaImage, cap: u32, side: u32) -> Vec<u8> {

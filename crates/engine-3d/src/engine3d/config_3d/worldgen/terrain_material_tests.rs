@@ -1,7 +1,7 @@
 use rai_engine_core::texture_library::TERRAIN_LAYERS;
 
 use super::{prepare_terrain_layer, terrain_prep_pending, terrain_prep_should_launch};
-use super::{terrain_layer_code, terrain_normals_enabled};
+use super::{terrain_detail_fade, terrain_layer_code, terrain_normals_enabled};
 use crate::engine3d::config_3d::texture_graphics::TextureGraphicsTier;
 
 #[test]
@@ -64,6 +64,13 @@ fn only_the_light_tier_drops_relief() {
     assert_eq!(terrain_layer_code(Some(3), Some(200)), 3.0 + 256.0 * 200.0);
     assert_eq!(terrain_layer_code(Some(3), None), 3.0);
     assert_eq!(terrain_layer_code(None, Some(9)), 0.0);
+}
+
+#[test]
+fn relief_fades_with_the_lod_distances_and_not_without_lod() {
+    assert_eq!(terrain_detail_fade(true, 40.0, 100.0), [40.0, 100.0]);
+    assert_eq!(terrain_detail_fade(true, 40.0, 40.0), [40.0, 50.0]);
+    assert_eq!(terrain_detail_fade(false, 40.0, 100.0), [0.0, 0.0]);
 }
 
 #[test]
