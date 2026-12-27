@@ -106,13 +106,14 @@ se convirtió a `player_demo_model.glb` con un esqueleto humanoide compatible co
 Mixamo de 65 nodos ajustado a la malla (52 huesos canónicos `HumanoidBone`: 21
 articulaciones base, `Spine1` y 30 articulaciones de dedos; más 13 marcadores de
 fin; los marcadores van en
-`skin.joints` sin pesos; bind pose = pose de la malla, sin clips propios). El precocido
-(`player_demo_model.raiasset`, importador v17) trae piezas skinned + esqueleto, así
-que el jugador por defecto pasa la puerta de retarget y puede recibir animaciones
-enviadas desde otros personajes. Los clips siguen viviendo en los modelos que los
-aportan; este solo aporta el rig. Se registra como cualquier modelo importado
-(`source_path` = GLB, `raiasset_path` = precocido empaquetado), sin ruta especial
-por ser el jugador.
+`skin.joints` sin pesos; bind pose = pose de la malla). El precocido
+(`player_demo_model.raiasset`) trae piezas skinned + esqueleto y 15 clips básicos de
+Quaternius (CC0; lista y origen en `assets/Models/player_demo_model.LICENSE.txt`),
+así que el jugador por defecto los reproduce y los puede enviar o recibir por
+retarget. El motor no elige clips según el estado de movimiento: se reproducen
+desde el editor o desde un script (`engine.play_animation`). Se registra como
+cualquier modelo importado (`source_path` = GLB, `raiasset_path` = precocido
+empaquetado), sin ruta especial por ser el jugador.
 
 ### Los logs del motor van en español y el detalle en `debug`
 

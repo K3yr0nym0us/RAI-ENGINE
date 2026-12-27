@@ -434,6 +434,29 @@ mod bake_load_tests {
             map.is_retargetable(),
             "el jugador por defecto debe poder recibir retargets"
         );
+
+        let clips: Vec<&str> = anim.clips.iter().map(|clip| clip.name.as_str()).collect();
+        assert_eq!(
+            clips,
+            [
+                "Walk_Loop",
+                "Jog_Fwd_Loop",
+                "Sprint_Loop",
+                "Jump_Start",
+                "Jump_Loop",
+                "Jump_Land",
+                "Crouch_Idle_Loop",
+                "Crouch_Fwd_Loop",
+                "Pistol_Aim_Neutral",
+                "Pistol_Aim_Up",
+                "Pistol_Aim_Down",
+                "Hit_Chest",
+                "Hit_Head",
+                "PickUp_Table",
+                "Hit_Knockback",
+            ],
+            "ver assets/Models/player_demo_model.LICENSE.txt"
+        );
     }
 
     #[test]
