@@ -195,6 +195,19 @@ splat_atlas:
     recalcular), así que no se re-suben en `repack_terrain_materials`: la rejilla fija hace que
     el blit de `resize_side` baste. Los índices de tile (`columns`, `entity_splat_tile`) no cambian.
 
+terrain_projection:
+  # `shaders/raster/forward.frag::terrain_materials`; the only shader that samples terrain photos.
+  projections: |
+    Planar X/Y/Z weighted by the mesh normal (pow 4, cutoff 0.05): ground up to about 25 degrees
+    samples the top projection alone, slopes and walls blend two or three, each with its own
+    gradients and tangent frame, so relief and roughness stay right on vertical faces.
+  light_tier: |
+    Without normal maps (Low textures, Android) pow 16 and cutoff 0.15: a single projection
+    except in a narrow band around 45 degrees.
+  layers: 'Layers under 1% weight are skipped and the rest renormalized.'
+  repetition: 'Albedo only: two octaves of world-space value noise (0.86..1.12), no texture reads.'
+  other_passes: 'Shadows use depth only and RT shades a flat colour per instance; SSR reads the G-buffer.'
+
 material_maps_set:
   # Material maps del forward (`shaders/raster/forward.frag`, set 4).
   problem: |

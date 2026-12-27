@@ -146,45 +146,62 @@ float shadow_pcf(vec3 world, vec3 n) {
     return sum / used;
 }
 
+float hash12(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+// Ruido de valor interpolado: sin la interpolación cada celda es un cuadro.
+float value_noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 s = f * f * (3.0 - 2.0 * f);
+    float a = hash12(i);
+    float b = hash12(i + vec2(1.0, 0.0));
+    float c = hash12(i + vec2(0.0, 1.0));
+    float d = hash12(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
+}
+
 // Las fotos (sobre todo Stone) ya vienen oscuras. `pow(sRGB, 2.2)` las deja
 // negras y la nieve, con el IBL del cielo, revienta en cian. El terreno NO
 // decodifica sRGB (los modelos sí, en el bloque de materiales más abajo):
 // comparte el array UNORM con ellos pero estas fotos ya vienen calibradas en
 // crudo, y un color plano hace que el sol se lea.
 //
-// `textureGrad` con derivadas solo de UV: si el LOD ve el índice de capa, Grass
+// `textureGrad` con derivadas de mundo: si el LOD ve el índice de capa, Grass
 // (primera foto, junto al checker) se mezcla con la capa 0 y se ve a cuadros.
-vec4 sample_array_layer(vec2 uv, float layer) {
-    float L = floor(layer + 0.5);
-    return textureGrad(albedo_tex, vec3(uv, L), dFdx(uv), dFdy(uv));
+// Layers in the order of `TERRAIN_LAYERS`. Each one repeats at the real size of
+// its library material (`tileMeters`).
+const float TERRAIN_TILE[8] = float[8](1.4, 2.5, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0);
+const vec3 TERRAIN_TINT[8] = vec3[8](
+    vec3(0.31, 0.52, 0.24),  // grass
+    vec3(0.47, 0.33, 0.18),  // dirt
+    vec3(0.62, 0.40, 0.26),  // clay
+    vec3(0.77, 0.68, 0.45),  // sand
+    vec3(0.48, 0.46, 0.44),  // stone
+    vec3(0.90, 0.92, 0.94),  // snow
+    vec3(0.10, 0.08, 0.06),  // mud
+    vec3(0.20, 0.36, 0.17)); // forest floor
+// Layers below this weight are not sampled.
+const float LAYER_CUTOFF = 0.01;
+
+// Weights of the X, Y and Z planar projections. Ground up to about 25 degrees
+// keeps the top one alone. The light tier blends only in a narrow band around
+// 45 degrees, so it almost always pays for a single projection.
+vec3 projection_weights(vec3 n, bool lite) {
+    vec3 w = pow(abs(n), vec3(lite ? 16.0 : 4.0));
+    w /= w.x + w.y + w.z;
+    w = max(w - (lite ? 0.15 : 0.05), 0.0);
+    return w / (w.x + w.y + w.z);
 }
 
-// rgb = color de la capa, a = rugosidad.
-vec4 terrain_layer(vec2 tuv, float layer, vec3 tint) {
-    vec4 s = sample_array_layer(tuv, layer);
-    return vec4(mix(tint, s.rgb, 0.62), s.a);
-}
-
-// Pendiente del normal de una capa, ya ponderada. Las capas sin peso no se
-// muestrean; las derivadas llegan de fuera porque la llamada es condicional.
-vec2 terrain_normal(vec2 xz, vec2 dx, vec2 dy, float tile, float layer, float weight) {
-    if (weight < 0.01) {
-        return vec2(0.0);
-    }
-    vec3 uv = vec3(xz / tile, layer);
-    return (textureGrad(albedo_tex, uv, dx / tile, dy / tile).rg * 2.0 - 1.0) * weight;
-}
-
-// Proyección plana en XZ, como el color: +U = +X y "arriba" de la imagen = -Z.
-// El relieve se apaga en paredes, donde la textura se estira, y a lo lejos.
-vec3 apply_terrain_relief(vec3 n, vec2 slope, float detail) {
-    float strength = detail * smoothstep(0.15, 0.5, abs(n.y));
-    vec3 t = vec3(1.0, 0.0, 0.0) - n * n.x;
-    vec3 b = vec3(0.0, 0.0, -1.0) + n * n.z;
-    vec3 bent = t * inversesqrt(max(dot(t, t), 1e-4)) * slope.x
-        + b * inversesqrt(max(dot(b, b), 1e-4)) * slope.y;
-    float nz = sqrt(max(1.0 - dot(slope, slope), 0.04));
-    return normalize(n * nz + bent * strength);
+// Large patches of light and shade that hide the repetition of the tiles
+// without stretching them (two octaves of value noise, no texture reads). The
+// height enters both axes so that walls vary too.
+float macro_shade(vec3 p) {
+    vec2 q = (p.xz + p.y * 0.7) * 0.055;
+    float v = value_noise(q) * 0.65 + value_noise(q * 3.1 + 41.0) * 0.35;
+    return mix(0.86, 1.12, v);
 }
 
 // `v_material_maps` codifica en cada componente el array y la capa del mapa
@@ -251,22 +268,6 @@ mat3 derivative_frame(vec3 n) {
     return mat3(t * scale, b * scale, n);
 }
 
-float hash12(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-// Ruido de valor interpolado: sin la interpolación cada celda es un cuadro.
-float value_noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 s = f * f * (3.0 - 2.0 * f);
-    float a = hash12(i);
-    float b = hash12(i + vec2(1.0, 0.0));
-    float c = hash12(i + vec2(0.0, 1.0));
-    float d = hash12(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
-}
-
 struct TerrainSurface {
     vec3 albedo;
     float roughness;
@@ -316,17 +317,6 @@ TerrainSurface terrain_materials(vec3 n) {
     if (base < 0.5) {
         base = 1.0;
     }
-    // Each layer repeats at the real size of its library material
-    // (`tileMeters`).
-    vec2 ground_xz = v_world.xz;
-    vec4 grass = terrain_layer(ground_xz / 1.4, base + 0.0, vec3(0.31, 0.52, 0.24));
-    vec4 dirt = terrain_layer(ground_xz / 2.5, base + 1.0, vec3(0.47, 0.33, 0.18));
-    vec4 clay = terrain_layer(ground_xz / 2.0, base + 2.0, vec3(0.62, 0.40, 0.26));
-    vec4 sand = terrain_layer(ground_xz / 2.0, base + 3.0, vec3(0.77, 0.68, 0.45));
-    vec4 stone = terrain_layer(ground_xz / 2.0, base + 4.0, vec3(0.48, 0.46, 0.44));
-    vec4 snow = terrain_layer(ground_xz / 2.0, base + 5.0, vec3(0.90, 0.92, 0.94));
-    vec4 mud = terrain_layer(ground_xz / 2.0, base + 6.0, vec3(0.10, 0.08, 0.06));
-    vec4 forest = terrain_layer(ground_xz / 2.0, base + 7.0, vec3(0.20, 0.36, 0.17));
     float slope = clamp(1.0 - n.y, 0.0, 1.0);
     float dirt_k = smoothstep(0.12, 0.38, slope);
     vec2 clay_p = v_world.xz * 0.04;
@@ -349,32 +339,64 @@ TerrainSurface terrain_materials(vec3 n) {
     if (cave_rock) {
         k = float[8](0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0);
     }
-    vec4 mixed = grass * k[0] + dirt * k[1] + clay * k[2] + sand * k[3] + stone * k[4]
-        + snow * k[5] + mud * k[6] + forest * k[7];
-
     // A lo lejos el relieve desaparece y la rugosidad sube, sin destellos.
     // `light_params.zw` = distancias del LOD; w = 0 con el LOD apagado.
     float far_k = u.light_params.w > 0.0
         ? smoothstep(u.light_params.z, u.light_params.w, distance(v_world, u.cam_pos.xyz))
         : 0.0;
-    TerrainSurface surface;
-    surface.albedo = mixed.rgb;
-    surface.roughness = clamp(mix(mixed.a, max(mixed.a, 0.45), far_k), 0.08, 1.0);
-    surface.normal = n;
-    // Las derivadas van fuera de la rama: su flujo de control es uniforme.
-    vec2 dx = dFdx(ground_xz);
-    vec2 dy = dFdy(ground_xz);
-    if (normal_base > 0.5 && far_k < 1.0) {
-        vec2 bump = terrain_normal(ground_xz, dx, dy, 1.4, normal_base + 0.0, k[0])
-            + terrain_normal(ground_xz, dx, dy, 2.5, normal_base + 1.0, k[1])
-            + terrain_normal(ground_xz, dx, dy, 2.0, normal_base + 2.0, k[2])
-            + terrain_normal(ground_xz, dx, dy, 2.0, normal_base + 3.0, k[3])
-            + terrain_normal(ground_xz, dx, dy, 2.0, normal_base + 4.0, k[4])
-            + terrain_normal(ground_xz, dx, dy, 2.0, normal_base + 5.0, k[5])
-            + terrain_normal(ground_xz, dx, dy, 2.0, normal_base + 6.0, k[6])
-            + terrain_normal(ground_xz, dx, dy, 2.0, normal_base + 7.0, k[7]);
-        surface.normal = apply_terrain_relief(n, bump, 1.0 - far_k);
+    // Normal maps are absent on the light tier (Low textures and Android).
+    bool relief = normal_base > 0.5;
+    float strength = 1.0 - far_k;
+    vec3 axis = projection_weights(n, !relief);
+    float used = 0.0;
+    for (int i = 0; i < 8; i++) {
+        used += k[i] < LAYER_CUTOFF ? 0.0 : k[i];
     }
+    // Derivatives stay outside the branches: their control flow is uniform.
+    vec3 dx = dFdx(v_world);
+    vec3 dy = dFdy(v_world);
+    vec4 mixed = vec4(0.0);
+    vec3 bent = vec3(0.0);
+    // 0 = X walls, 1 = ground and ceilings, 2 = Z walls. +U follows `right` and
+    // the top of the image follows `up`.
+    for (int a = 0; a < 3; a++) {
+        if (axis[a] <= 0.0) {
+            continue;
+        }
+        vec2 p = a == 0 ? vec2(v_world.z, -v_world.y)
+            : a == 1 ? v_world.xz : vec2(v_world.x, -v_world.y);
+        vec2 px = a == 0 ? vec2(dx.z, -dx.y) : a == 1 ? dx.xz : vec2(dx.x, -dx.y);
+        vec2 py = a == 0 ? vec2(dy.z, -dy.y) : a == 1 ? dy.xz : vec2(dy.x, -dy.y);
+        vec2 bump = vec2(0.0);
+        for (int i = 0; i < 8; i++) {
+            if (k[i] < LAYER_CUTOFF) {
+                continue;
+            }
+            float weight = axis[a] * k[i] / used;
+            float tile_m = TERRAIN_TILE[i];
+            vec2 uv = p / tile_m;
+            vec2 gx = px / tile_m;
+            vec2 gy = py / tile_m;
+            vec4 s = textureGrad(albedo_tex, vec3(uv, base + float(i)), gx, gy);
+            mixed += vec4(mix(TERRAIN_TINT[i], s.rgb, 0.62), s.a) * weight;
+            if (relief && far_k < 1.0) {
+                vec3 normal_uv = vec3(uv, normal_base + float(i));
+                bump += (textureGrad(albedo_tex, normal_uv, gx, gy).rg * 2.0 - 1.0) * weight;
+            }
+        }
+        vec3 right = a == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+        vec3 up = a == 1 ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0);
+        right -= n * dot(n, right);
+        up -= n * dot(n, up);
+        bent += right * inversesqrt(max(dot(right, right), 1e-4)) * bump.x
+            + up * inversesqrt(max(dot(up, up), 1e-4)) * bump.y;
+    }
+
+    TerrainSurface surface;
+    surface.albedo = mixed.rgb * macro_shade(v_world);
+    surface.roughness = clamp(mix(mixed.a, max(mixed.a, 0.45), far_k), 0.08, 1.0);
+    float nz = sqrt(max(1.0 - dot(bent, bent), 0.04));
+    surface.normal = relief ? normalize(n * nz + bent * strength) : n;
     return surface;
 }
 

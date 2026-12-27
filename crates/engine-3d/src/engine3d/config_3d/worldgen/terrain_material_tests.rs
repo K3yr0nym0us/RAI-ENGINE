@@ -7,17 +7,16 @@ use crate::engine3d::config_3d::texture_graphics::TextureGraphicsTier;
 #[test]
 fn every_layer_repeats_at_the_real_size_of_its_material() {
     let shader = include_str!("../../../../../../shaders/raster/forward.frag");
-    for (index, layer) in TERRAIN_LAYERS.iter().enumerate() {
-        let tile = layer.library_material().expect("material").tile_meters;
-        for call in [
-            format!("terrain_layer(ground_xz / {tile:.1}, base + {index}.0,"),
-            format!("dy, {tile:.1}, normal_base + {index}.0, k[{index}])"),
-        ] {
-            assert!(shader.contains(&call), "{}: missing {call}", layer.name);
-        }
-    }
+    let tiles: Vec<String> = TERRAIN_LAYERS
+        .iter()
+        .map(|layer| {
+            let tile = layer.library_material().expect("material").tile_meters;
+            format!("{tile:.1}")
+        })
+        .collect();
+    let table = format!("TERRAIN_TILE[8] = float[8]({});", tiles.join(", "));
+    assert!(shader.contains(&table), "missing {table}");
 }
-
 #[test]
 fn a_prepared_layer_is_a_full_mip_chain_graded_to_its_colour() {
     for layer in &TERRAIN_LAYERS {
