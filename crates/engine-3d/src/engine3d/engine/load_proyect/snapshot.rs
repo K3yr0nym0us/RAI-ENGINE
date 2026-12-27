@@ -520,6 +520,11 @@ mod tests {
             .collect();
         assert!(categories.contains(&"ground"));
         assert!(categories.contains(&"sun"));
+        // No demo water nor particles.
+        assert_eq!(
+            scene.world.particles,
+            Some(serde_json::json!({ "emitters": [] }))
+        );
         assert!(scene.entities.iter().all(|entity| entity.model != "[Ball]"
             && !entity.model.contains("MatVal")
             && !entity.model.contains("ParticleDemo")));

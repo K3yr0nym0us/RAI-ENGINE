@@ -339,9 +339,10 @@ fn load_may_seed_placeholder_template(
 }
 
 /// Los muros demo de esquina (`[DemoInvisibleWall]` / `[DemoTriggerWall]`)
-/// solo nacen en escenas en memoria (snapshot de switch o plantilla FP nueva).
-/// Un `.save` nunca los contiene (fuera del manifest) y al cargarlo no se
-/// regeneran ni se restauran desde un manifest legado que los trajera: los
+/// solo nacen con la plantilla de un proyecto nuevo. Un cambio de escena los
+/// restaura si estaban en su snapshot, pero nunca los siembra: una escena
+/// nueva solo trae suelo, sol y jugador. Un `.save` nunca los contiene (fuera
+/// del manifest) y al cargarlo no se restauran desde un manifest legado: los
 /// muros del usuario usan `[Colisionador]` / `[ExecutionArea]`, así que
 /// saltarse el marcador demo en carga desde disco no pierde contenido propio.
 fn load_may_seed_demo_plane_walls(forced_in_memory_scene: bool) -> bool {
@@ -1096,24 +1097,6 @@ pub fn apply_loaded_proyect_3d_with_scene(
     {
         state.finalize_3d_placeholder_editor_scene();
     }
-    // Escena plantilla FP en memoria (switch sin guardar; en el snapshot solo
-    // suelo/sol + jugador, sin modelos): los muros demo de esquina nunca van
-    // en el snapshot de switch, así que se regeneran aquí igual que la
-    // siembra placeholder de escenas vacías. Al cargar un `.save` NO se
-    // regeneran: el proyecto guardado se respeta tal cual, aunque sea la
-    // plantilla FP sin muros. Una escena con más entidades (usuario/worldgen)
-    // tampoco recibe demo nueva.
-    let fp_template_view = view.player.is_some()
-        && !view.entities.is_empty()
-        && view
-            .entities
-            .iter()
-            .all(|e| matches!(e.category.as_str(), "ground" | "sun"))
-        && view.entities.iter().any(|e| e.category == "ground")
-        && view.entities.iter().any(|e| e.category == "sun");
-    if load_may_seed_demo_plane_walls(forced_scene.is_some()) && fp_template_view {
-        state.ensure_demo_plane_walls();
-    }
     restore_entity_sockets_after_scene_load(state, &view);
     restore_entity_bone_physics_after_scene_load(state, &view);
     restore_entity_projectile_config_after_scene_load(state, &view);
@@ -1165,6 +1148,12 @@ mod tests {
     }
 
     #[test]
+    fn scene_switch_never_seeds_demo_plane_walls() {
+        // The switch path needs a GPU `State`, so guard the call itself.
+        let call = concat!("ensure_demo_", "plane_walls");
+        assert!(!include_str!("scene.rs").contains(call));
+    }
+    #[test]
     fn saved_project_load_never_restores_or_regenerates_demo_plane_walls() {
         // Carga desde `.save`: ni la regeneración FP ni la restauración por
         // marcador demo corren (los muros del usuario usan otros marcadores).
@@ -1172,7 +1161,7 @@ mod tests {
     }
 
     #[test]
-    fn in_memory_scene_still_restores_and_regenerates_demo_plane_walls() {
+    fn in_memory_scene_still_restores_demo_plane_walls() {
         // Switch en memoria: el snapshot puede traer los muros o no traerlos;
         // en ambos casos la siembra demo sigue como antes.
         assert!(load_may_seed_demo_plane_walls(true));
