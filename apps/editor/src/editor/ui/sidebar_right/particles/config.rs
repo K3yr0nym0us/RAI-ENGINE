@@ -50,6 +50,10 @@ pub(crate) struct EmitterValues {
     pub color: [f32; 3],
     /// Solo cubo de l�quidos: viscosidad (0..1), escala la inercia del flujo.
     pub viscosity: f32,
+    /// Liquid cube only: water cubes (volume).
+    pub amount: f32,
+    /// Liquid cube only: fill the closed basin this deep (m); 0 = off.
+    pub depth: f32,
 }
 
 /// Preset de valores por material para la alta nueva. Los emisores coinciden
@@ -84,6 +88,8 @@ pub(crate) fn preset_values(material: &'static str) -> EmitterValues {
         accumulate: false,
         splash: material == "water",
         cell_size: 0.5,
+        amount: 1.0,
+        depth: 0.0,
         color: match material {
             "liquid_cube" => [0.22, 0.55, 0.87],
             // Azul del preset GPU `EmitterConfig::water()`.
@@ -125,7 +131,7 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             gravity: false,
             drag: false,
             turbulence: false,
-            cohesion: true,
+            cohesion: false,
             ground_y: false,
             wind: false,
             ground_collision: false,
@@ -133,7 +139,7 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             splash: false,
             cell_size: true,
             color: true,
-            viscosity: true,
+            viscosity: false,
         },
         "fog" => EmitterFieldMask {
             rate: true,
@@ -252,6 +258,8 @@ pub(crate) struct EmitterRanges {
     pub wind: FieldRange,
     pub cell_size: FieldRange,
     pub viscosity: FieldRange,
+    pub amount: FieldRange,
+    pub depth: FieldRange,
 }
 
 /// Construye el comando de alta/upsert para una fila de emisor.
@@ -261,8 +269,11 @@ pub(crate) fn emitter_command_for(row: &EmitterRow) -> serde_json::Value {
     row.pin_inapplicable_fields();
     let values = row.values();
     if row.material == "liquid_cube" {
+        let fill_level = (values.depth > 0.0).then(|| values.position[1] + values.depth);
         return json!({
             "cmd": "add_water_source",
+            "amount": values.amount,
+            "fill_level": fill_level,
             "id": row.id,
             "position": values.position,
             "cell_size": values.cell_size,
@@ -448,6 +459,16 @@ pub(crate) fn field_ranges(material: &str) -> EmitterRanges {
             min: 0.0,
             max: 1.0,
             step: 0.01,
+        },
+        amount: FieldRange {
+            min: 1.0,
+            max: 64.0,
+            step: 1.0,
+        },
+        depth: FieldRange {
+            min: 0.0,
+            max: 8.0,
+            step: 0.25,
         },
     }
 }

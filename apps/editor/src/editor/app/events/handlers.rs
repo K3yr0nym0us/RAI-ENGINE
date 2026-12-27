@@ -7,6 +7,15 @@ use super::types::{
 };
 use rai_engine_core::i18n::LocaleId;
 
+use rai_engine_3d::water::WaterLimit;
+
+const WATER_LIMITS: [WaterLimit; 4] = [
+    WaterLimit::Sources,
+    WaterLimit::Volume,
+    WaterLimit::Area,
+    WaterLimit::BasinOpen,
+];
+
 impl EditorApp {
     /// Pobla la caché de elementos HUD (slot de la pantalla activa en
     /// `hud_elements_by_screen`, la que leen los subs «Life»/«Belt»)
@@ -855,6 +864,20 @@ impl EditorApp {
             // The figures tool already shows its own controls pill.
             "quick_build_ghost_ready" if !self.left_sidebar.figure_placing => {
                 self.placement_hint = Some(placement_hint_text(self.cli.locale).to_string());
+            }
+            "water_limit" => {
+                if let Some(message) = event.get("message").and_then(Value::as_str) {
+                    // The engine sends the English source text of the catalog entry.
+                    let known = WATER_LIMITS.iter().find(|limit| limit.message() == message);
+                    let text = match known {
+                        Some(limit) => {
+                            crate::editor::i18n::tr(self.cli.locale, limit.message()).to_string()
+                        }
+                        None => message.to_string(),
+                    };
+                    self.push_log(format!("[Agua] {text}"), true);
+                    self.water_notice = Some((text, None));
+                }
             }
             "particle_emitter_placed" => {
                 let number =

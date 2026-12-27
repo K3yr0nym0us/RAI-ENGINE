@@ -595,6 +595,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Fill depth (m)"
+      },
+      "source": "Fill depth (m)",
+      "template": {
+        "text": "注水深度 (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Preview on a monitor"
       },
       "source": "Preview on a monitor",
@@ -630,6 +640,56 @@
       "source": "Starting 3D engine...",
       "template": {
         "text": "正在启动 3D 引擎..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water cannot be filled here: the basin is not closed"
+      },
+      "source": "Water cannot be filled here: the basin is not closed",
+      "template": {
+        "text": "无法在此注水：水池未封闭"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water cubes"
+      },
+      "source": "Water cubes",
+      "template": {
+        "text": "水方块数量"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water limit: the body of water is too large"
+      },
+      "source": "Water limit: the body of water is too large",
+      "template": {
+        "text": "水量上限：水体过大"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water limit: the maximum water volume was reached"
+      },
+      "source": "Water limit: the maximum water volume was reached",
+      "template": {
+        "text": "水量上限：已达到最大水体积"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water limit: too many water cubes in the scene"
+      },
+      "source": "Water limit: too many water cubes in the scene",
+      "template": {
+        "text": "水量上限：场景中的水方块过多"
       }
     },
     {

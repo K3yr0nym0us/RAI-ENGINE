@@ -87,6 +87,8 @@ pub struct EditorApp {
     pub control_bindings: crate::editor::control_bindings::ControlBindingsState,
     /// Estado de la ventana nativa del generador de mundo.
     pub worldgen: crate::editor::worldgen::WorldGenState,
+    /// Water limit reached: message and when its toast started.
+    pub water_notice: Option<(String, Option<f64>)>,
     /// Estado de la ventana nativa del catálogo de plugins.
     pub plugins_modal: crate::editor::plugins::PluginsModalState,
     /// Estado de la ventana nativa del plugin Texture Upscale (lista de
@@ -329,6 +331,7 @@ impl EditorApp {
             viewport_menu: Default::default(),
             control_bindings: crate::editor::control_bindings::ControlBindingsState::default(),
             worldgen: crate::editor::worldgen::WorldGenState::default(),
+            water_notice: None,
             plugins_modal: crate::editor::plugins::PluginsModalState::default(),
             texture_upscale: crate::editor::texture_upscale::TextureUpscaleState::default(),
             plugin_ui_modal: crate::editor::plugin_ui_modal::PluginUiModalState::default(),

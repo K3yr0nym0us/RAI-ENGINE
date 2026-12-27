@@ -582,6 +582,12 @@ pub enum EngineCommand3dOnly {
         position: [f32; 3],
         #[serde(default = "default_water_cell_size")]
         cell_size: f32,
+        /// Water cubes (volume); each one adds reach on open ground.
+        #[serde(default = "default_water_amount")]
+        amount: f32,
+        /// Fill the closed basin around `position` up to this world height.
+        #[serde(default)]
+        fill_level: Option<f32>,
         #[serde(default = "default_water_color")]
         color: [f32; 3],
         #[serde(default = "default_water_viscosity")]
@@ -593,6 +599,12 @@ pub enum EngineCommand3dOnly {
     },
     RemoveWaterSource {
         id: u64,
+    },
+    ClearWater,
+    /// Emits `water_state`; `position` also reports the water at that point.
+    QueryWater {
+        #[serde(default)]
+        position: Option<[f32; 3]>,
     },
     /// Clima global (F2/F6-bis): lluvia, nieve o niebla con seguimiento de cámara.
     /// "none" lo retira. `fall_speed` (multiplicador 0.25–3) y `wind_x` (m/s,
@@ -664,6 +676,10 @@ pub enum EngineCommand3dOnly {
 
 fn default_particle_material() -> String {
     "fire".to_string()
+}
+
+fn default_water_amount() -> f32 {
+    1.0
 }
 
 fn default_water_cell_size() -> f32 {

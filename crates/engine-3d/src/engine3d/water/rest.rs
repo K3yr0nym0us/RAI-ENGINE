@@ -1,100 +1,76 @@
-//! Scheduling of the water: when to query floors, simulate and re-mesh.
-//!
-//! Water that stops changing falls asleep and only compares the static
-//! geometry at tick rate. Floors are stored per column (XZ) so this stays
-//! valid for a column-based water representation.
+//! Scheduling: which bodies of water to compute, merge or leave sleeping.
 
-use std::collections::{HashMap, HashSet};
-
-use glam::Vec3;
+use std::collections::HashMap;
 
 use crate::engine3d::config_3d::physics_3d::PhysicsWorld;
 use crate::engine3d::ipc::SaveParticleEmitterSnapshot;
 
 use super::constants::{
-    DEFAULT_CELL_SIZE, DEFAULT_COHESION, DEFAULT_LIQUID_COLOR, DEFAULT_VISCOSITY, LIQUID_WIRE,
-    TICK_INTERVAL,
+    CONTAINED_FILM, DEFAULT_CELL_SIZE, DEFAULT_COHESION, DEFAULT_LIQUID_COLOR, DEFAULT_VISCOSITY,
+    FILM, FLOOR_QUERIES_PER_TICK, FLOW_MESH_INTERVAL, FLOW_SECONDS, LIQUID_WIRE, MAX_AWAKE_BODIES,
+    MAX_BODY_COLUMNS, MAX_TOTAL_COLUMNS, REACH_PER_CUBE, TICK_INTERVAL,
 };
+use super::floors::{Column, FloorSource, PhysicsFloors};
+use super::model::{WaterLimit, WaterSource};
+use super::solver::{Amount, Pending, Pool, Request, flood};
 use super::system::WaterSystem;
 
-/// Velocity change per tick under which the flow counts as still.
-const STILL_VELOCITY: f32 = 1.0e-3;
-/// Ticks awake after which inertia is dropped and levels swapping inside the
-/// same cells count as rest: the automaton can jitter forever in a basin.
-const CALM_AFTER: u32 = 50;
 /// Cells a buried source may climb to get out of the ground.
 const MAX_LIFT: u32 = 16;
 
 impl WaterSystem {
-    /// `true` while nothing is being simulated.
-    pub fn is_asleep(&self) -> bool {
-        self.asleep
-    }
-
-    /// Frame update. Returns the interpolation alpha when the mesh has to be
-    /// rebuilt and uploaded, `None` when the current one is still valid.
-    pub(super) fn advance(&mut self, physics: &PhysicsWorld, dt: f32, camera: Vec3) -> Option<f32> {
-        if self.is_empty() {
-            return None;
+    /// Frame update. Returns `true` when the mesh has to be rebuilt.
+    pub(super) fn advance(&mut self, physics: &PhysicsWorld, dt: f32) -> bool {
+        let dt = dt.min(0.05);
+        self.tick_accum += dt;
+        if self.tick_accum >= TICK_INTERVAL {
+            self.tick_accum -= TICK_INTERVAL;
+            if !self.is_empty() && self.run_step(physics) {
+                return true;
+            }
         }
-        self.tick_accum += dt.min(0.05);
-        if self.tick_accum < TICK_INTERVAL {
-            // Between ticks only a pending transition needs new frames.
-            return (!self.asleep && self.is_animating()).then(|| self.tick_accum / TICK_INTERVAL);
-        }
-        self.tick_accum -= TICK_INTERVAL;
-        if self.run_step(physics) {
-            return Some(0.0);
-        }
-        // A resting pool is only re-meshed when the camera changes its LOD.
-        let synced = self.stats.mesh_lod_step;
-        (synced != 0 && synced != self.lod_step_for_camera(camera)).then_some(1.0)
-    }
-
-    /// Wakes on relevant changes and simulates one tick if awake. Returns
-    /// whether the mesh is stale.
-    pub(super) fn run_step(&mut self, physics: &PhysicsWorld) -> bool {
-        let woken = self.sync_solids(physics);
-        if self.asleep && !self.dirty && !woken {
+        if self.flow >= 1.0 {
             return false;
         }
-        let mut floors_changed = self.refresh_floors(physics);
-        let was_animating = self.is_animating();
-        let edited = std::mem::replace(&mut self.dirty, false);
-        let reservoir = self.reservoir.clone();
-        self.awake_ticks = if woken || edited {
-            0
-        } else {
-            self.awake_ticks.saturating_add(1)
-        };
-        if self.awake_ticks > CALM_AFTER {
-            self.velocity.clear();
+        self.flow = (self.flow + dt / FLOW_SECONDS).min(1.0);
+        self.flow_mesh_accum += dt;
+        if self.flow < 1.0 && self.flow_mesh_accum < FLOW_MESH_INTERVAL {
+            return false;
         }
-        let velocity = self.velocity.clone();
-
-        let occupied: HashSet<_> = self.cells.keys().copied().collect();
-        let floors = std::mem::take(&mut self.floor_cache);
-        self.step(&floors);
-        self.floor_cache = floors;
-
-        let cells_changed = std::mem::replace(&mut self.dirty, false);
-        floors_changed |= self.refresh_floors(physics);
-        self.prune_floor_cache();
-        let jitter = self.awake_ticks > CALM_AFTER
-            && occupied.len() == self.cells.len()
-            && occupied.iter().all(|cell| self.cells.contains_key(cell));
-        self.asleep = !floors_changed
-            && reservoir == self.reservoir
-            && (jitter || !cells_changed && velocity_is_still(&velocity, &self.velocity));
-        edited || cells_changed || floors_changed || was_animating
+        self.flow_mesh_accum = 0.0;
+        true
     }
 
-    /// Compares the static geometry with the last one seen and forgets the
-    /// floors under whatever was added, moved or removed.
-    fn sync_solids(&mut self, physics: &PhysicsWorld) -> bool {
+    /// Wakes the bodies touched by changes and computes the pending ones.
+    /// Returns whether the mesh is stale.
+    pub(super) fn run_step(&mut self, physics: &PhysicsWorld) -> bool {
+        self.sync_solids(physics);
+        let mut budget = FLOOR_QUERIES_PER_TICK;
+        let mut changed = false;
+        for _ in 0..MAX_AWAKE_BODIES {
+            let Some(index) = self.bodies.iter().position(|body| body.dirty) else {
+                break;
+            };
+            match self.solve(index, physics, &mut budget) {
+                Ok(moved) => changed |= moved,
+                Err(Pending) => break,
+            }
+        }
+        if changed {
+            self.refresh_surface();
+            self.flow = 0.0;
+        }
+        let stale = changed || self.dirty;
+        self.dirty = false;
+        stale
+    }
+
+    /// Compares the static geometry with the last one seen, forgets the floors
+    /// under whatever changed and wakes the water next to it.
+    fn sync_solids(&mut self, physics: &PhysicsWorld) {
         let solids = physics.static_solids();
         if solids == self.solids {
-            return false;
+            return;
         }
         let changed: Vec<_> = self
             .solids
@@ -107,12 +83,12 @@ impl WaterSystem {
             )
             .map(|(_, stamp)| *stamp)
             .collect();
+        self.solids = solids;
         let cs = self.cell_size();
-        let before = self.floor_refs.len();
-        self.floor_refs.retain(|&(ix, iz), &mut top| {
+        let gone = self.floors.invalidate(|(ix, iz), top| {
             let x = (ix as f32 + 0.5) * cs;
             let z = (iz as f32 + 0.5) * cs;
-            !changed.iter().any(|stamp| {
+            changed.iter().any(|stamp| {
                 x >= stamp.min.x
                     && x <= stamp.max.x
                     && z >= stamp.min.z
@@ -120,72 +96,219 @@ impl WaterSystem {
                     && (stamp.terrain || stamp.min.y <= top + cs)
             })
         });
-        self.solids = solids;
-        self.floor_refs.len() != before
+        for body in &mut self.bodies {
+            body.dirty |= body.bounds.is_some_and(|(min, max)| {
+                gone.iter()
+                    .any(|c| c.0 >= min.0 && c.0 <= max.0 && c.1 >= min.1 && c.1 <= max.1)
+            });
+        }
     }
 
-    /// Queries the floor of the columns that need it. The ray starts at the
-    /// water level of the column, so roofs and bridges above it are ignored.
-    fn refresh_floors(&mut self, physics: &PhysicsWorld) -> bool {
-        let cs = self.cell_size();
-        let mut wet: HashMap<(i32, i32), f32> = HashMap::new();
-        let tops = self
-            .cells
-            .keys()
-            .copied()
-            .chain(self.sources.iter().map(|source| source.cell));
-        for (ix, iy, iz) in tops {
-            let top = (iy + 1) as f32 * cs;
-            let entry = wet.entry((ix, iz)).or_insert(top);
-            *entry = entry.max(top);
+    /// Floor under each source of a body, climbing out of solids.
+    fn seeds(
+        &self,
+        ids: &[u64],
+        floors: &mut PhysicsFloors<'_>,
+    ) -> Result<Vec<(Column, f32, WaterSource)>, Pending> {
+        let cs = floors.cell_size;
+        let mut seeds = Vec::new();
+        for source in self.sources.iter().filter(|s| ids.contains(&s.id)) {
+            let column = source.column(cs);
+            let mut probe = ((source.position[1] / cs).floor() + 1.0) * cs;
+            let mut floor = floors.floor(column, probe).ok_or(Pending)?;
+            for _ in 0..MAX_LIFT {
+                if floor < probe - 1.0e-3 {
+                    break;
+                }
+                probe += cs;
+                floor = floors.floor(column, probe).ok_or(Pending)?;
+            }
+            seeds.push((column, floor, source.clone()));
         }
+        Ok(seeds)
+    }
 
-        let mut changed = false;
-        for &(ix, iz) in &self.query_cache {
-            let mut top = wet.get(&(ix, iz)).copied().unwrap_or_else(|| {
-                (-2..=2)
-                    .flat_map(|dx| (-2..=2).map(move |dz| (ix + dx, iz + dz)))
-                    .filter_map(|column| wet.get(&column).copied())
-                    .fold(f32::MIN, f32::max)
-            });
-            if top == f32::MIN {
-                continue;
-            }
-            let cached = self.floor_cache.get(&(ix, iz)).copied();
-            if let (Some(floor), Some(&seen)) = (cached, self.floor_refs.get(&(ix, iz)))
-                && top <= seen + 1.0e-4
-                && (top >= seen - 1.0e-4 || floor < top - 1.0e-3)
-            {
-                continue;
-            }
-            let x = (ix as f32 + 0.5) * cs;
-            let z = (iz as f32 + 0.5) * cs;
-            let query = |top: f32| {
-                physics
-                    .static_floor_below(&self.solids, x, top, z)
-                    // Nothing below: the implicit ground at y = 0, or hold the
-                    // water where it is when it is already under it.
-                    .unwrap_or(if top > 1.0e-3 { 0.0 } else { top - cs })
-            };
-            let mut floor = query(top);
-            if self
+    /// Where the water of these sources rests.
+    fn pour(
+        &mut self,
+        ids: &[u64],
+        physics: &PhysicsWorld,
+        budget: &mut usize,
+    ) -> Result<(Pool, bool), Pending> {
+        let cs = self.cell_size();
+        let cube = self.cube_volume();
+        let solids = std::mem::take(&mut self.solids);
+        let mut cache = std::mem::take(&mut self.floors);
+        let mut floors = PhysicsFloors {
+            cache: &mut cache,
+            physics,
+            solids: &solids,
+            cell_size: cs,
+            void_floor: self
                 .sources
                 .iter()
-                .any(|source| (source.cell.0, source.cell.2) == (ix, iz))
-            {
-                for _ in 0..MAX_LIFT {
-                    if floor < top - 1.0e-3 {
-                        break;
+                .filter(|s| ids.contains(&s.id))
+                .map(|s| (s.position[1] / cs).floor() * cs)
+                .fold(f32::MAX, f32::min),
+            budget,
+        };
+        let result = self.seeds(ids, &mut floors).and_then(|seeds| {
+            let area = cs * cs;
+            let mut volume = 0.0;
+            let mut basin_open = false;
+            for (column, floor, source) in &seeds {
+                let filled = match source.fill_level {
+                    Some(level) if level > *floor => {
+                        let pool = flood(
+                            &Request {
+                                seeds: &[(*column, *floor)],
+                                amount: Amount::UpTo(level),
+                                cell_size: cs,
+                                reach: None,
+                                max_columns: MAX_BODY_COLUMNS,
+                                film: CONTAINED_FILM,
+                            },
+                            &mut floors,
+                        )?;
+                        basin_open |= !pool.closed;
+                        pool.closed.then(|| {
+                            pool.cells
+                                .iter()
+                                .map(|c| (c.level - c.floor) * area)
+                                .sum::<f32>()
+                        })
                     }
-                    top += cs;
-                    floor = query(top);
-                }
+                    _ => None,
+                };
+                volume += filled.unwrap_or(source.amount * cube);
             }
-            changed |= cached != Some(floor);
-            self.floor_cache.insert((ix, iz), floor);
-            self.floor_refs.insert((ix, iz), top);
+            let columns: Vec<_> = seeds.iter().map(|s| (s.0, s.1)).collect();
+            let mut request = Request {
+                seeds: &columns,
+                amount: Amount::Volume(volume / area),
+                cell_size: cs,
+                reach: None,
+                max_columns: MAX_BODY_COLUMNS,
+                film: CONTAINED_FILM,
+            };
+            let mut pool = flood(&request, &mut floors)?;
+            // Open ground: each cube of water adds its reach.
+            if !pool.closed {
+                request.reach = Some(REACH_PER_CUBE * cs * (volume / cube).max(1.0));
+                request.film = FILM;
+                pool = flood(&request, &mut floors)?;
+            }
+            Ok((pool, basin_open))
+        });
+        self.floors = cache;
+        self.solids = solids;
+        result
+    }
+
+    /// Computes a body, absorbing every other body its water touches.
+    fn solve(
+        &mut self,
+        index: usize,
+        physics: &PhysicsWorld,
+        budget: &mut usize,
+    ) -> Result<bool, Pending> {
+        let mut ids = self.bodies[index].sources.clone();
+        let cs = self.cell_size();
+        let (pool, basin_open, absorbed) = loop {
+            let (pool, basin_open) = self.pour(&ids, physics, budget)?;
+            let wet: std::collections::HashSet<Column> =
+                pool.cells.iter().map(|c| c.column).collect();
+            let touched: Vec<usize> = self
+                .bodies
+                .iter()
+                .enumerate()
+                .filter(|&(other, body)| {
+                    other != index
+                        && !body.sources.iter().any(|id| ids.contains(id))
+                        && (body.cells.iter().any(|c| wet.contains(&c.column))
+                            || self.sources.iter().any(|s| {
+                                body.sources.contains(&s.id) && wet.contains(&s.column(cs))
+                            }))
+                })
+                .map(|(other, _)| other)
+                .collect();
+            if touched.is_empty() {
+                let absorbed: Vec<usize> = self
+                    .bodies
+                    .iter()
+                    .enumerate()
+                    .filter(|&(other, body)| {
+                        other != index && body.sources.iter().any(|id| ids.contains(id))
+                    })
+                    .map(|(other, _)| other)
+                    .collect();
+                break (pool, basin_open, absorbed);
+            }
+            for other in touched {
+                ids.extend(self.bodies[other].sources.iter().copied());
+            }
+        };
+        ids.sort_unstable();
+        ids.dedup();
+
+        let others: usize = self
+            .bodies
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != index && !absorbed.contains(i))
+            .map(|(_, body)| body.cells.len())
+            .sum();
+        let mut cells = pool.cells;
+        if pool.capped {
+            self.report(WaterLimit::Area);
         }
-        changed
+        if cells.len() + others > MAX_TOTAL_COLUMNS {
+            cells.truncate(MAX_TOTAL_COLUMNS.saturating_sub(others));
+            self.report(WaterLimit::Area);
+        }
+        if basin_open {
+            self.report(WaterLimit::BasinOpen);
+        }
+
+        // The columns around the water and its sources are the relevant ones.
+        let bounds = cells
+            .iter()
+            .map(|c| c.column)
+            .chain(
+                self.sources
+                    .iter()
+                    .filter(|s| ids.contains(&s.id))
+                    .map(|s| s.column(cs)),
+            )
+            .fold(None, |bounds: Option<(Column, Column)>, c| {
+                let (min, max) = bounds.unwrap_or((c, c));
+                Some((
+                    (min.0.min(c.0), min.1.min(c.1)),
+                    (max.0.max(c.0), max.1.max(c.1)),
+                ))
+            })
+            .map(|(min, max)| ((min.0 - 1, min.1 - 1), (max.0 + 1, max.1 + 1)));
+
+        let mut previous: HashMap<Column, _> = HashMap::new();
+        for &other in absorbed.iter().chain([&index]) {
+            previous.extend(self.bodies[other].cells.iter().map(|c| (c.column, *c)));
+        }
+        let moved = previous.len() != cells.len()
+            || cells.iter().any(|c| previous.get(&c.column) != Some(c));
+        let body = &mut self.bodies[index];
+        body.sources = ids;
+        body.previous = previous.into_values().collect();
+        body.previous.sort_by_key(|c| c.column);
+        body.cells = cells;
+        body.bounds = bounds;
+        body.dirty = false;
+        self.stats.solves += 1;
+        let mut position = 0;
+        self.bodies.retain(|_| {
+            position += 1;
+            !absorbed.contains(&(position - 1))
+        });
+        Ok(moved)
     }
 
     /// Replaces the sources with the liquid cubes of a saved scene.
@@ -193,18 +316,21 @@ impl WaterSystem {
         self.clear();
         for saved in emitters.iter().filter(|s| s.material == LIQUID_WIRE) {
             // Saves without `color` predate the liquid properties.
-            let cohesion = if saved.color.is_some() {
+            self.cohesion = if saved.color.is_some() {
                 saved.cohesion
             } else {
                 DEFAULT_COHESION
             };
             self.add_liquid_source(
-                saved.id,
-                saved.position,
+                WaterSource {
+                    id: saved.id,
+                    position: saved.position,
+                    amount: saved.amount.unwrap_or(1.0),
+                    fill_level: saved.fill_level,
+                },
                 saved.cell_size.unwrap_or(DEFAULT_CELL_SIZE),
                 saved.color.unwrap_or(DEFAULT_LIQUID_COLOR),
                 saved.viscosity.unwrap_or(DEFAULT_VISCOSITY),
-                cohesion,
             );
         }
     }
@@ -216,23 +342,19 @@ impl WaterSystem {
                 id: source.id,
                 material: LIQUID_WIRE.to_string(),
                 position: source.position,
-                cell_size: Some(source.cell_size),
-                color: Some(source.color),
-                viscosity: Some(source.viscosity),
-                cohesion: source.cohesion,
+                amount: Some(source.amount),
+                fill_level: source.fill_level,
+                cell_size: Some(self.cell_size()),
+                color: Some(self.color),
+                viscosity: Some(self.viscosity),
+                cohesion: self.cohesion,
                 soft: true,
                 ..Default::default()
             });
         }
     }
-}
 
-fn velocity_is_still(
-    before: &HashMap<super::model::Cell, [f32; 2]>,
-    after: &HashMap<super::model::Cell, [f32; 2]>,
-) -> bool {
-    after.iter().all(|(cell, v)| {
-        let old = before.get(cell).copied().unwrap_or([0.0; 2]);
-        (v[0] - old[0]).abs() <= STILL_VELOCITY && (v[1] - old[1]).abs() <= STILL_VELOCITY
-    })
+    pub(crate) fn set_cohesion(&mut self, cohesion: f32) {
+        self.cohesion = cohesion.clamp(0.0, 1.0);
+    }
 }

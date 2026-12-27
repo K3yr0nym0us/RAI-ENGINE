@@ -448,6 +448,8 @@ impl ParticleSystem {
                 friction: Some(config.friction),
                 size_end: Some(config.size_end),
                 stretch: Some(config.stretch),
+                amount: None,
+                fill_level: None,
                 cell_size: None,
                 color: None,
                 viscosity: None,

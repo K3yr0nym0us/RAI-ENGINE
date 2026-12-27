@@ -68,7 +68,9 @@ fn liquid_cube_replaces_the_water_cube_splasher() {
     assert_eq!(values.rate, 0.0);
     assert_eq!(values.color, [0.22, 0.55, 0.87]);
     assert_eq!(values.viscosity, 0.15);
-    assert!(mask.color && mask.viscosity && mask.cohesion);
+    // The column model has no viscosity or tension: only volume matters.
+    assert!(mask.color && !mask.viscosity && !mask.cohesion);
+    assert_eq!(values.amount, 1.0);
 }
 
 #[test]
@@ -82,17 +84,20 @@ fn liquid_cube_row_sends_the_water_source_command() {
 }
 
 #[test]
-fn liquid_cube_command_sends_liquid_properties() {
+fn liquid_cube_command_sends_color_amount_and_fill_level() {
     let state = super::state::ParticlesUiState::default();
     let mut row = EmitterRow::new_draft("liquid_cube");
     row.color = [0.9, 0.2, 0.4];
-    row.viscosity.force(0.7);
-    row.cohesion.force(0.25);
+    row.amount.force(3.0);
     let command = state.emitter_command(&row);
     assert!((command["color"][0].as_f64().unwrap() - 0.9).abs() < 1e-5);
-    assert!((command["color"][2].as_f64().unwrap() - 0.4).abs() < 1e-5);
-    assert!((command["viscosity"].as_f64().unwrap() - 0.7).abs() < 1e-5);
-    assert!((command["cohesion"].as_f64().unwrap() - 0.25).abs() < 1e-5);
+    assert_eq!(command["amount"], 3.0);
+    assert!(command["fill_level"].is_null());
+
+    row.depth.force(1.5);
+    row.position[1].force(2.0);
+    let command = state.emitter_command(&row);
+    assert_eq!(command["fill_level"], 3.5);
 }
 
 #[test]

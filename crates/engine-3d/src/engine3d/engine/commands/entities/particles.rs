@@ -78,6 +78,8 @@ impl State {
             EngineCommand::Only3d(EngineCommand3dOnly::AddWaterSource {
                 position,
                 cell_size,
+                amount,
+                fill_level,
                 color,
                 viscosity,
                 cohesion,
@@ -85,11 +87,24 @@ impl State {
             }) => {
                 let id =
                     id.unwrap_or_else(|| 0x7000_0000_0000_0000 + self.water.sources().len() as u64);
-                self.water_add_source(id, position, cell_size, color, viscosity, cohesion);
+                let source = crate::engine3d::water::WaterSource {
+                    id,
+                    position,
+                    amount,
+                    fill_level,
+                };
+                self.water_add_source(source, cell_size, color, viscosity, cohesion);
                 log::info!(
-                    "[agua] fuente {id} colocada en {position:?} (celda {cell_size:.2} m, {} celdas)",
+                    "[agua] fuente {id} colocada en {position:?} ({amount:.1} cubos, celda {cell_size:.2} m, {} columnas)",
                     self.water.cell_count()
                 );
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::ClearWater) => {
+                self.water_clear();
+                log::info!("[agua] agua eliminada");
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::QueryWater { position }) => {
+                self.water_send_state(position);
             }
             EngineCommand::Only3d(EngineCommand3dOnly::RemoveWaterSource { id }) => {
                 self.water_remove_source(id);

@@ -1,0 +1,68 @@
+name: Water_3D
+scope: 3D liquid cube (rivers, lakes, pools). Sea is not covered.
+code: crates/engine-3d/src/engine3d/water/
+
+model:
+  summary: >
+    Water is a volume resting on a grid of XZ columns (floor + level), not a
+    simulation. Only the sources are saved; the shape follows from them and
+    from the static geometry.
+  floor: >
+    Highest non-dynamic, non-sensor collider below a probe just above the water,
+    at the column center. Roofs and bridges above are ignored. A terrain mesh
+    over the probe counts as buried. Over nothing: y = 0, or the pour height
+    when already below it.
+  flood: >
+    Priority flood from the sources: walls hold it, closed basins raise their
+    level, a basin that overflows stays full and the rest goes on lower down.
+  open_ground: >
+    Each cube adds 6 columns of reach (3 m with the 0.5 m cell); the volume is
+    conserved as depth.
+  merge: Bodies whose water touches become one (volume and reach add up).
+  fill: >
+    `fill_level` fills the closed basin at the source up to that height; an open
+    basin reports a limit and keeps only the cubes.
+  cube: 12 cells3 (1.5 m3 at 0.5 m).
+
+sleep:
+  rest: No solve, no mesh, no upload. Static geometry is compared every 0.2 s.
+  wake: >
+    Source added, edited or removed; static or kinematic collider added, moved
+    or removed next to a body (editor and Play). Dynamic bodies are ignored.
+
+limits:
+  sources: 256
+  cubes_per_source: 64
+  cubes_total: 512
+  columns_per_body: 16384
+  columns_total: 32768
+  bodies_computed_per_tick: 4
+  floor_queries_per_tick: 3000
+  cell_size_m: [0.25, 2.0]
+  message: "`water_limit` event: console line and toast in the editor."
+
+rendering:
+  mesh: >
+    One transparent entity `WaterSurface`. Interior columns merge into
+    rectangles up to 16x16, shore columns are single quads with rounded
+    corners, sides only where water stands over open air.
+  transition: 1 s after a change, rebuilt at 20 Hz into new buffers (no GPU wait).
+  ripples: "`forward.frag`, render kind 6, time in `aura_color.w`; normals only."
+  underwater: "`present.frag`, `d.w == 2`: tint of the whole view."
+
+gameplay:
+  swimming: >
+    Play controller: wading slows, deep water floats at 75 % of the height,
+    SPACE swims up (hop at the surface), C or CTRL dives. NPCs and dynamic
+    bodies do not interact with water.
+
+mcp:
+  add_water_source: "id?, position, amount, fill_level?, cell_size, color"
+  remove_water_source: id
+  clear_water: none
+  query_water: "position? -> `water_state` event (wait_for_event)"
+
+not_supported:
+  - More than one water layer per column (water above and below a bridge).
+  - Walls thinner than a column that miss the column centers.
+  - Pressure (U tubes), waterfalls (use particles), flow currents.

@@ -621,7 +621,7 @@ impl EditorWindow {
                 // (2D o sin celdas) deja los contadores a 0 y el overlay oculta
                 // la fila.
                 let water = water.unwrap_or_default();
-                metrics.water_steps = water.steps;
+                metrics.water_steps = water.solves;
                 metrics.water_cells = water.cells as u64;
                 metrics.water_mesh_vertices = water.mesh_vertices as u64;
                 metrics.water_mesh_indices = water.mesh_indices as u64;

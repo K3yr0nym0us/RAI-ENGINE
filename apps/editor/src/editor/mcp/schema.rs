@@ -29,6 +29,22 @@ const NESTED: &[&str] = &[
 /// Accepted ranges or values enforced by the engine. `"*"` applies to any command.
 const RANGES: &[(&str, &str, &str)] = &[
     ("*", "color", "RGBA, each 0..1"),
+    ("add_water_source", "color", "RGB, each 0..1"),
+    (
+        "add_water_source",
+        "amount",
+        "0.1..64 water cubes (1.5 m3 each at cell 0.5); 512 in the scene, 256 sources",
+    ),
+    (
+        "add_water_source",
+        "cell_size",
+        "0.25..2 m, shared by all water",
+    ),
+    (
+        "add_water_source",
+        "fill_level",
+        "world Y; fills the closed basin at `position`, reports water_limit if open",
+    ),
     ("*", "fill_color", "RGBA, each 0..1"),
     ("*", "background_color", "RGBA, each 0..1"),
     ("*", "text_color", "RGBA, each 0..1"),

@@ -27,6 +27,25 @@ pub enum EngineEvent {
     Error {
         message: String,
     },
+    /// A water limit was reached (`message` is the UI catalog source text).
+    WaterLimit {
+        message: String,
+    },
+    /// Answer to `query_water`.
+    WaterState {
+        sources: Vec<crate::engine3d::ipc::SaveParticleEmitterSnapshot>,
+        bodies: usize,
+        columns: usize,
+        volume_m3: f32,
+        cube_volume_m3: f32,
+        settled: bool,
+        surface_level: Option<f32>,
+        floor_level: Option<f32>,
+        max_sources: usize,
+        max_cubes: f32,
+        max_body_columns: usize,
+        max_columns: usize,
+    },
     /// Resultado de evaluar un snippet Rhai desde la consola del editor
     /// (valor de retorno formateado o error de compilación/runtime).
     /// Authored maximum of the global player life.

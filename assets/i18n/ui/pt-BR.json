@@ -595,6 +595,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Fill depth (m)"
+      },
+      "source": "Fill depth (m)",
+      "template": {
+        "text": "Profundidade de enchimento (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Preview on a monitor"
       },
       "source": "Preview on a monitor",
@@ -630,6 +640,56 @@
       "source": "Starting 3D engine...",
       "template": {
         "text": "Iniciando motor 3D..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water cannot be filled here: the basin is not closed"
+      },
+      "source": "Water cannot be filled here: the basin is not closed",
+      "template": {
+        "text": "Não é possível encher aqui: a bacia não está fechada"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water cubes"
+      },
+      "source": "Water cubes",
+      "template": {
+        "text": "Cubos de água"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water limit: the body of water is too large"
+      },
+      "source": "Water limit: the body of water is too large",
+      "template": {
+        "text": "Limite de água: o corpo de água é grande demais"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water limit: the maximum water volume was reached"
+      },
+      "source": "Water limit: the maximum water volume was reached",
+      "template": {
+        "text": "Limite de água: o volume máximo foi atingido"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water limit: too many water cubes in the scene"
+      },
+      "source": "Water limit: too many water cubes in the scene",
+      "template": {
+        "text": "Limite de água: há cubos de água demais na cena"
       }
     },
     {

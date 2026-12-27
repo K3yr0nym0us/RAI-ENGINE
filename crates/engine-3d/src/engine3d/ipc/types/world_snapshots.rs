@@ -182,6 +182,12 @@ pub struct SaveParticleEmitterSnapshot {
     pub size_end: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stretch: Option<f32>,
+    /// Solo `liquid_cube`: número de cubos de agua.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<f32>,
+    /// Solo `liquid_cube`: llenar el vaso cerrado hasta esta altura.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill_level: Option<f32>,
     /// Solo `liquid_cube`: tamaño de celda del agua (m).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cell_size: Option<f32>,

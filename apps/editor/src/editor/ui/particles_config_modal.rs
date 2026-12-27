@@ -57,6 +57,22 @@ pub(crate) fn particle_properties_fields(
             ranges.cell_size,
             0.5,
         );
+        slider_row(
+            ui,
+            locale,
+            "Water cubes",
+            &mut draft.amount,
+            ranges.amount,
+            1.0,
+        );
+        slider_row(
+            ui,
+            locale,
+            "Fill depth (m)",
+            &mut draft.depth,
+            ranges.depth,
+            0.0,
+        );
     } else {
         if mask.rate {
             slider_row(

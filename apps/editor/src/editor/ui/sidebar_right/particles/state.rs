@@ -32,6 +32,8 @@ pub(crate) struct EmitterRow {
     pub(crate) cell_size: NumberDraft,
     pub(crate) color: [f32; 3],
     pub(crate) viscosity: NumberDraft,
+    pub(crate) amount: NumberDraft,
+    pub(crate) depth: NumberDraft,
 }
 
 impl EmitterRow {
@@ -67,6 +69,8 @@ impl EmitterRow {
             cell_size: NumberDraft::default(),
             color: values.color,
             viscosity: NumberDraft::default(),
+            amount: NumberDraft::default(),
+            depth: NumberDraft::default(),
         };
         row.apply_values(values);
         row
@@ -94,6 +98,8 @@ impl EmitterRow {
         self.cell_size.sync(values.cell_size);
         self.color = values.color;
         self.viscosity.sync(values.viscosity);
+        self.amount.sync(values.amount);
+        self.depth.sync(values.depth);
     }
 
     /// Aplica una posici�n elegida con el ghost del viewport a los drafts X/Y/Z.
@@ -181,6 +187,8 @@ impl EmitterRow {
         clamp(&mut self.wind[1], ranges.wind);
         clamp(&mut self.cell_size, ranges.cell_size);
         clamp(&mut self.viscosity, ranges.viscosity);
+        clamp(&mut self.amount, ranges.amount);
+        clamp(&mut self.depth, ranges.depth);
     }
 
     /// Valores actuales (lo escrito en los drafts, con respaldo si est�n vac�os),
@@ -218,6 +226,8 @@ impl EmitterRow {
                 self.color[2].clamp(0.0, 1.0),
             ],
             viscosity: parse(&self.viscosity, 0.15, ranges.viscosity),
+            amount: parse(&self.amount, 1.0, ranges.amount),
+            depth: parse(&self.depth, 0.0, ranges.depth),
         }
     }
 }
@@ -366,6 +376,11 @@ impl ParticlesUiState {
                         })
                         .unwrap_or_else(|| preset_values(material).color),
                     viscosity: get_f("viscosity", preset_values(material).viscosity),
+                    amount: get_f("amount", 1.0),
+                    depth: saved
+                        .get("fill_level")
+                        .and_then(serde_json::Value::as_f64)
+                        .map_or(0.0, |level| (level as f32 - position[1]).max(0.0)),
                 });
                 row.id = saved
                     .get("id")

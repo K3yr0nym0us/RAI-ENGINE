@@ -153,6 +153,16 @@ use self::tiers::*;
 use self::workspace::*;
 
 pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
+    if let Some((text, start)) = app.water_notice.as_mut()
+        && !crate::editor::ui::components::floating_toast(
+            ui,
+            crate::editor::ui::components::ToastKind::Error,
+            text,
+            start,
+        )
+    {
+        app.water_notice = None;
+    }
     let locale = app.cli.locale;
     let context = app.cli.context;
     let enabled = app.status == EditorStatus::Ready;

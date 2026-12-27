@@ -595,6 +595,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Fill depth (m)"
+      },
+      "source": "Fill depth (m)",
+      "template": {
+        "text": "注水の深さ (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Preview on a monitor"
       },
       "source": "Preview on a monitor",
@@ -630,6 +640,56 @@
       "source": "Starting 3D engine...",
       "template": {
         "text": "3Dエンジンを起動中..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water cannot be filled here: the basin is not closed"
+      },
+      "source": "Water cannot be filled here: the basin is not closed",
+      "template": {
+        "text": "ここには注水できません: 水槽が閉じていません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water cubes"
+      },
+      "source": "Water cubes",
+      "template": {
+        "text": "水キューブ数"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water limit: the body of water is too large"
+      },
+      "source": "Water limit: the body of water is too large",
+      "template": {
+        "text": "水の上限: 水域が大きすぎます"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water limit: the maximum water volume was reached"
+      },
+      "source": "Water limit: the maximum water volume was reached",
+      "template": {
+        "text": "水の上限: 最大水量に達しました"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water limit: too many water cubes in the scene"
+      },
+      "source": "Water limit: too many water cubes in the scene",
+      "template": {
+        "text": "水の上限: シーン内の水キューブが多すぎます"
       }
     },
     {

@@ -176,40 +176,10 @@ extended_scope:
       - Coste de la skirt también entre iguales: se genera en todo el perímetro
         de cada chunk con LOD > 0 aunque el vecino tenga el mismo nivel.
   lod_water:
-    status: implementado
+    status: no_aplica
     detail: |
-      La superficie de agua aplica LOD global por distancia en
-      `water.rs::build_mesh(floors, alpha, lod_step)`: el campo de alturas y
-      la señal radial se construyen en la rejilla fina igual que siempre y la
-      emisión muestrea bloques de paso×paso celdas cuyas esquinas son
-      vértices de ese mismo campo (misma altura en cada vértice muestreado,
-      sin promediar de más; el paso 1 reproduce la malla previa exactamente,
-      verificado por conteo y checksum en los tests de `water.rs`). Paso
-      según `water_lod_step_for_distance` (distancia cámara→centro del bbox
-      de las celdas vivas, o el de las fuentes si aún no hay agua): 1 si
-      < 128 m, 2 si < 256 m y 4 en el resto; umbrales alineados con
-      `lod_terrain_worldgen` (128/256 m sobre voxel de 1 m) y, con la celda
-      por defecto de 0,5 m, espaciados entre vértices de 0,5/1/2 m.
-      `water_sync_mesh` (en `water.rs`, método de `State`) calcula el paso
-      con el ojo vivo del render (`State::camera_world_position` en
-      `config_3d/fps_camera.rs`) y reutiliza los buffers dinámicos como
-      antes; anota el resultado en `WaterStats` (incluido el nuevo
-      `mesh_lod_step`), que viaja al overlay B9 del editor. Sin cambios en
-      el solver `step()`: sobre una rejilla llena 64×64 los tests miden
-      18499 → 4627 → 1292 vértices (pasos 1/2/4: ~1/4 y ~1/16 del paso 1,
-      el exceso sobre 1/16 es el perímetro de la fila final), con el
-      volumen del autómata intacto. Limitaciones: paso global para todo el
-      charco (rejilla gruesa regular, sin grietas T-junction, pero la
-      silueta se aproxima a bloques de paso×paso celdas); sin histéresis,
-      así que al cruzar 128/256 m la malla cambia de golpe (popping en la
-      orilla y en la fila final); un bloque grueso con agua pero con las
-      cuatro esquinas fuera del círculo se emite entero para que un charco
-      pequeño no desaparezca de lejos (en paso 1 no aplica: manda el
-      recorte fino de siempre); la extensión del campo de suelo crece a
-      paso+1 celdas con LOD para dar altura/radial reales a las esquinas
-      lejanas de la fila final. Sin verificación visual en runtime: la
-      evidencia es geométrica (conteos, umbrales y tests existentes del
-      solver), no una captura.
+      La superficie de agua fusiona las columnas interiores en rectángulos
+      (ver `Water_3D.yaml`); no necesita LOD por distancia.
   particles_global_budget:
     status: implementado
     detail: |
