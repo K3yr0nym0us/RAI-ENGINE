@@ -1,4 +1,5 @@
 mod array;
+mod bleed;
 mod mips;
 mod types;
 
@@ -6,6 +7,7 @@ mod types;
 mod tests;
 
 pub use self::array::TextureArray;
+pub(crate) use self::bleed::bleed_transparent;
 pub use self::mips::{
     albedo_sample_mip, block_array_mip_levels, block_format_for, build_layer_mip_chain_timed,
     chain_albedo_linear, clamp_rgba_to_max_source_dim, encoded_window_for_array,

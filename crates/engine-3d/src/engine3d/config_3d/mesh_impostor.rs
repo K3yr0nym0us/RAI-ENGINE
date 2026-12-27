@@ -161,33 +161,6 @@ fn rasterize(
     }
 }
 
-/// Spreads leaf colour into the empty texels so mips do not darken the edges.
-fn dilate(atlas: &mut [u8]) {
-    let mut filled: Vec<bool> = atlas.as_chunks::<4>().0.iter().map(|p| p[3] > 0).collect();
-    for _ in 0..8 {
-        let previous = filled.clone();
-        for i in 0..previous.len() {
-            if previous[i] {
-                continue;
-            }
-            let (x, y) = (i % IMPOSTOR_SIDE, i / IMPOSTOR_SIDE);
-            let neighbour = [
-                (x > 0).then(|| i - 1),
-                (x + 1 < IMPOSTOR_SIDE).then(|| i + 1),
-                (y > 0).then(|| i - IMPOSTOR_SIDE),
-                (y + 1 < IMPOSTOR_SIDE).then(|| i + IMPOSTOR_SIDE),
-            ]
-            .into_iter()
-            .flatten()
-            .find(|&n| previous[n]);
-            if let Some(n) = neighbour {
-                atlas.copy_within(n * 4..n * 4 + 3, i * 4);
-                filled[i] = true;
-            }
-        }
-    }
-}
-
 pub fn bake(parts: &[ImpostorPart<'_>]) -> Option<Impostor> {
     let mut min = glam::Vec3::splat(f32::MAX);
     let mut max = glam::Vec3::splat(f32::MIN);
@@ -220,7 +193,9 @@ pub fn bake(parts: &[ImpostorPart<'_>]) -> Option<Impostor> {
     if atlas.as_chunks::<4>().0.iter().all(|p| p[3] == 0) {
         return None;
     }
-    dilate(&mut atlas);
+    // Without this the distant mips average black into the leaves.
+    let side = IMPOSTOR_SIDE as u32;
+    crate::engine3d::texture::bleed_transparent(&mut atlas, side, side);
 
     let center = (min + max) * 0.5;
     let mut vertices = Vec::new();

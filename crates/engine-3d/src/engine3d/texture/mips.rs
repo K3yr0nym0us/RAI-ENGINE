@@ -323,7 +323,8 @@ pub(super) fn resize_rgba_vec_to_layer(rgba: Vec<u8>, w: u32, h: u32, tw: u32, t
 pub fn build_layer_mip_chain_timed(rgba: Vec<u8>, w: u32, h: u32) -> LayerMipChain {
     let started = std::time::Instant::now();
     let side = w.max(h).clamp(1, MODEL_TEXTURE_SIZE);
-    let base = resize_rgba_vec_to_layer(rgba, w, h, side, side);
+    let mut base = resize_rgba_vec_to_layer(rgba, w, h, side, side);
+    super::bleed::bleed_transparent(&mut base, side, side);
     let mips = generate_mip_chain_owned(base, side, side);
     log::debug!(
         "[Textura] cadena de mips {side}×{side} ({} niveles) en {} ms",
