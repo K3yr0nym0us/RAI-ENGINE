@@ -133,29 +133,8 @@ impl crate::engine3d::engine::State {
                 self.particles.restore(&snapshot);
                 // Las fuentes de agua viven en el snapshot de partículas pero no
                 // son emisores GPU: se restauran en su propio sistema.
-                let water: Vec<_> = snapshot
-                    .emitters
-                    .iter()
-                    .filter(|saved| saved.material == crate::engine3d::water::LIQUID_WIRE)
-                    .collect();
-                for saved in water {
-                    self.water.add_source(
-                        saved.id,
-                        saved.position,
-                        saved
-                            .cell_size
-                            .unwrap_or(crate::engine3d::water::DEFAULT_CELL_SIZE),
-                    );
-                }
-                if !snapshot
-                    .emitters
-                    .iter()
-                    .any(|saved| saved.material == crate::engine3d::water::LIQUID_WIRE)
-                {
-                    self.water.clear();
-                } else {
-                    self.water_step_once();
-                }
+                self.water.restore(&snapshot.emitters);
+                self.water_step_once();
             }
             Err(error) => log::warn!("[partículas] snapshot ilegible, se descarta: {error}"),
         }

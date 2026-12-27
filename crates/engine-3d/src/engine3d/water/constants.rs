@@ -85,9 +85,6 @@ pub(super) const MIN_CELL: f32 = 0.1;
 pub(super) const MAX_CELL: f32 = 4.0;
 /// Tope de seguridad: un charco en una llanura infinita no puede crecer sin fin.
 pub(super) const MAX_CELLS: usize = 24_000;
-/// Origen del raycast que busca el suelo de cada columna.
-pub(super) const RAY_TOP: f32 = 1000.0;
-pub(super) const RAY_MAX: f32 = 2000.0;
 /// Margen con el que la fila final se apoya sobre el terreno. Si coincide con
 /// la altura del suelo, la malla y el terreno hacen z-fighting y parpadean al
 /// mover la cámara.

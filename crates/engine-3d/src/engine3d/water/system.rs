@@ -32,6 +32,14 @@ pub struct WaterSystem {
     /// Suelo ya consultado por columna: el raycast contra el trimesh del terreno
     /// es caro y la altura de una columna no cambia mientras no se regenere.
     pub(super) floor_cache: HashMap<(i32, i32), f32>,
+    /// Height each cached floor was queried from; missing = query again.
+    pub(super) floor_refs: HashMap<(i32, i32), f32>,
+    /// Static geometry seen on the last tick.
+    pub(super) solids: crate::engine3d::config_3d::physics_3d::StaticSolids,
+    /// Ticks since the last wake; inertia is dropped when it gets long.
+    pub(super) awake_ticks: u32,
+    /// Nothing changes: no simulation, meshing or uploads.
+    pub(super) asleep: bool,
     /// B5 — frontera muestreada del terreno para el solver de partículas.
     pub(super) terrain: TerrainBoundary,
     /// Columnas que hay que consultar, recalculadas solo cuando cambia la
@@ -192,6 +200,7 @@ impl WaterSystem {
         if self.cell_size != cell_size {
             self.cell_size = cell_size;
             self.floor_cache.clear();
+            self.floor_refs.clear();
             self.terrain.invalidate();
             // Las celdas son índices de rejilla: con otro tamaño de celda los
             // mismos índices apuntan a otra parte del mundo (y sin nivelación
@@ -240,6 +249,8 @@ impl WaterSystem {
         self.reservoir.clear();
         self.velocity.clear();
         self.floor_cache.clear();
+        self.floor_refs.clear();
+        self.asleep = false;
         self.terrain.invalidate();
         self.refresh_query_cache();
         self.dirty = true;
@@ -277,6 +288,8 @@ impl WaterSystem {
     /// Sin esto, mover fuentes acumularía raycasts viejos indefinidamente.
     pub(super) fn prune_floor_cache(&mut self) {
         self.floor_cache
+            .retain(|column, _| self.query_cache.contains(column));
+        self.floor_refs
             .retain(|column, _| self.query_cache.contains(column));
     }
 }

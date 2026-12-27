@@ -11,13 +11,15 @@
 //! saber dónde es sólida cada columna (los colisionadores ya existentes del
 //! viewport). Esto es independiente del generador de mundos.
 //!
-//! La malla se reconstruye únicamente cuando la rejilla cambia, y se dibuja como
+//! La malla se reconstruye únicamente cuando la rejilla cambia (el agua quieta
+//! duerme, ver `rest`), y se dibuja como
 //! una entidad estática con material semitransparente. Nada de esto pasa por el
 //! sistema de partículas GPU (el antiguo «cubo de agua» era un salpicador).
 
 mod constants;
 mod mesh;
 mod model;
+mod rest;
 mod sim;
 mod state;
 mod system;

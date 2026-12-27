@@ -3,7 +3,7 @@ use glam::Vec3;
 use crate::engine3d::ecs::{MeshComponent, MeshLocalAabb, NonSelectable, SurfacePbr, Transform};
 use crate::engine3d::ipc::SaveParticleEmitterSnapshot;
 
-use super::constants::{LIQUID_WIRE, RAY_MAX, RAY_TOP, TICK_INTERVAL, liquid_depth_ramp_rgba};
+use super::constants::liquid_depth_ramp_rgba;
 
 impl crate::engine3d::engine::State {
     /// Alta desde el ghost del viewport. Se snapped a la rejilla; el primer
@@ -49,66 +49,31 @@ impl crate::engine3d::engine::State {
         solver.set_terrain_boundary(self.water.terrain.points(), self.water.terrain.volumes());
     }
 
-    /// Avance del autómata a 5 Hz, enganchado al update del motor.
+    /// Avance del autómata a 5 Hz, enganchado al update del motor. El agua en
+    /// reposo no se simula, ni se vuelve a mallar ni a subir.
     pub fn water_tick(&mut self, dt: f32) {
-        let dt = dt.min(0.05);
-        if !self.water.is_empty() {
-            self.water.tick_accum += dt;
-            if self.water.tick_accum < TICK_INTERVAL {
-                // Entre ticks no se simula, pero sí se reinterpola la malla: la
-                // celda nueva crece desde 0 mientras la anterior se vacía.
-                if self.water.is_animating() {
-                    let alpha = self.water.tick_accum / TICK_INTERVAL;
-                    self.water_sync_mesh(alpha);
-                }
-            } else {
-                self.water.tick_accum -= TICK_INTERVAL;
-                self.water_step_once();
-            }
+        let camera = self.camera_world_position();
+        if let Some(alpha) = self.water.advance(&self.physics, dt, camera) {
+            self.water_sync_mesh(alpha);
         }
     }
 
-    /// Consulta el suelo por raycast y ejecuta un tick (o regenera la malla si
-    /// solo cambió la configuración). Público en el crate para la restauración
-    /// de escenas desde `particles::restore_particles_from_value`.
+    /// Ejecuta un tick tras editar las fuentes. Público en el crate para la
+    /// restauración de escenas desde `particles::restore_particles_from_value`.
     pub fn water_step_once(&mut self) {
-        let cs = self.water.cell_size();
-        // `step` solo lee los suelos: mover el mapa evita clonar cientos de
-        // entradas en cada tick (5 Hz) solo por el borrow checker.
-        let floors = std::mem::take(&mut self.water.floor_cache);
-        self.water.step(&floors);
-        self.water.floor_cache = floors;
-        // La rejilla puede haber cambiado: consultar el suelo de las columnas
-        // nuevas y soltar las que ya no están cerca del agua (si no, el caché
-        // crecería sin límite al mover fuentes).
-        let columns: Vec<_> = self.water.columns_to_query().iter().copied().collect();
-        for (ix, iz) in columns {
-            if self.water.floor_cache.contains_key(&(ix, iz)) {
-                continue;
-            }
-            let x = (ix as f32 + 0.5) * cs;
-            let z = (iz as f32 + 0.5) * cs;
-            let origin = Vec3::new(x, RAY_TOP, z);
-            let floor = self
-                .physics
-                .raycast_first_hit_distance(origin, Vec3::NEG_Y, RAY_MAX, &[])
-                .map(|distance| RAY_TOP - distance)
-                .unwrap_or(0.0);
-            self.water.floor_cache.insert((ix, iz), floor);
+        // alpha=0: justo después del tick se dibuja el estado anterior, para
+        // que la transición arranque desde donde estaba y no haya salto.
+        if self.water.run_step(&self.physics) {
+            self.water_sync_mesh(0.0);
         }
-        self.water.prune_floor_cache();
         if self.water.terrain.dirty {
-            // El muestreo del terreno es caro: solo se hace cuando cambia el
-            // suelo, no en cada tick. Se mueve el mapa para no clonarlo.
+            // El muestreo del terreno es caro: solo se hace cuando se invalida.
+            // Se mueve el mapa para no clonarlo.
             let floors = std::mem::take(&mut self.water.floor_cache);
             let cell = self.water.cell_size();
             self.water.terrain.rebuild(&floors, cell, cell * 0.5);
             self.water.floor_cache = floors;
         }
-        // alpha=0: justo después del tick se dibuja el estado anterior, para
-        // que la transición arranque desde donde estaba y no haya salto.
-        self.water_sync_mesh(0.0);
-        self.water.dirty = false;
         self.water.stats.terrain_points = self.water.terrain.points().len();
     }
 
@@ -250,18 +215,6 @@ impl crate::engine3d::engine::State {
     /// Las fuentes van en el mismo snapshot que los emisores (la UI las lista
     /// juntas) con material `liquid_cube` y su tamaño de celda.
     pub fn water_export_into(&self, emitters: &mut Vec<SaveParticleEmitterSnapshot>) {
-        for source in self.water.sources() {
-            emitters.push(SaveParticleEmitterSnapshot {
-                id: source.id,
-                material: LIQUID_WIRE.to_string(),
-                position: source.position,
-                cell_size: Some(source.cell_size),
-                color: Some(source.color),
-                viscosity: Some(source.viscosity),
-                cohesion: source.cohesion,
-                soft: true,
-                ..Default::default()
-            });
-        }
+        self.water.export_into(emitters);
     }
 }

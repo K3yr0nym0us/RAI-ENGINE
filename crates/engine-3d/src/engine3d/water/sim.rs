@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use super::constants::{
     CURVATURE_MARGIN, MAX_CELLS, SW_GRAVITY, SW_MAX_SPEED, SW_MIN_PUSH, SW_VELOCITY_SHARE,
 };
-use super::model::{Cell, cell_bottom, is_solid};
+use super::model::{Cell, is_solid};
 use super::system::WaterSystem;
 
 impl WaterSystem {
@@ -25,6 +25,26 @@ impl WaterSystem {
             .iter()
             .map(|(&cell, &level)| (cell, level as u32 + 1))
             .collect();
+        // Water now inside a solid (something was placed or raised into it) goes
+        // back to the nearest source, which pours it again: volume is kept.
+        let buried: Vec<Cell> = units
+            .keys()
+            .copied()
+            .filter(|&cell| is_solid(cell, cs, floors))
+            .collect();
+        for cell in buried {
+            let nearest = self.sources.iter().min_by_key(|source| {
+                let dx = (source.cell.0 - cell.0) as i64;
+                let dz = (source.cell.2 - cell.2) as i64;
+                (dx * dx + dz * dz, source.id)
+            });
+            if let Some(source) = nearest
+                && let Some(amount) = units.remove(&cell)
+            {
+                *self.reservoir.entry(source.id).or_insert(0) += amount;
+            }
+        }
+
         // Estado de partida para la interpolación. En el PRIMER llenado se
         // iguala al resultado: el cubo inicial aparece entero y son las celdas
         // vecinas las que salen de él en los ticks siguientes.
@@ -246,11 +266,6 @@ impl WaterSystem {
             }
         }
         commit_flow(&mut spread, curvature_proposals);
-
-        // Un piso por debajo de la rejilla es sólido: evita caída infinita en
-        // escenas sin colisionadores (el raycast devuelve 0.0 por defecto).
-        let cs_min = cell_bottom((0, -1, 0), cs);
-        spread.retain(|cell, _| cell_bottom(*cell, cs) > cs_min);
 
         velocity.retain(|cell, _| spread.contains_key(cell));
         self.velocity = velocity;

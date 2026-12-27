@@ -101,8 +101,35 @@ impl WaterSystem {
         // Suelo real (raycast) en cada vértice: el MÁXIMO de las columnas que lo
         // tocan, para que agua y fila final queden por encima del terreno y no
         // se superpongan con él.
+        // Techo máximo en el entorno de cada columna, calculado de una pasada
+        // (reescanear la rejilla por celda del anillo era O(n²)).
+        let mut nearby_top: HashMap<(i32, i32), f32> = HashMap::new();
+        for (&(ix, iz), &top) in &column_top {
+            for dx in -2..=2 {
+                for dz in -2..=2 {
+                    nearby_top
+                        .entry((ix + dx, iz + dz))
+                        .and_modify(|value| *value = (*value).max(top))
+                        .or_insert(top);
+                }
+            }
+        }
+        // A dry column reaching the water level around it is a wall: it holds
+        // the water instead of lifting its surface or receiving the last row.
+        let is_wall = |column: (i32, i32)| {
+            !column_top.contains_key(&column)
+                && floors.get(&column).is_some_and(|&floor| {
+                    nearby_top
+                        .get(&column)
+                        .is_some_and(|&top| floor > top - 1.0e-3)
+                })
+        };
+
         let mut floor_at_vertex: HashMap<(i32, i32), f32> = HashMap::new();
         for (&(cx, cz), &floor) in floors {
+            if is_wall((cx, cz)) {
+                continue;
+            }
             for gx in cx..=cx + 1 {
                 for gz in cz..=cz + 1 {
                     floor_at_vertex
@@ -193,7 +220,7 @@ impl WaterSystem {
                 )
             })
             .collect();
-        let radial: HashMap<(i32, i32), f32> = heightmap
+        let mut radial: HashMap<(i32, i32), f32> = heightmap
             .keys()
             .map(|&(gx, gz)| {
                 let x = gx as f32 * cs;
@@ -205,6 +232,14 @@ impl WaterSystem {
                 ((gx, gz), radius - distance)
             })
             .collect();
+        // Water held on every side fills its basin: no round cut-out.
+        for (ix, iz) in contained_columns(&column_top, floors) {
+            for corner in [(ix, iz), (ix + 1, iz), (ix, iz + 1), (ix + 1, iz + 1)] {
+                if let Some(value) = radial.get_mut(&corner) {
+                    *value = value.max(1.0);
+                }
+            }
+        }
 
         let height = |gx: i32, gz: i32| -> f32 { heightmap.get(&(gx, gz)).copied().unwrap_or(0.0) };
         // Normal suave a partir del gradiente del campo de alturas, compartida
@@ -351,18 +386,10 @@ impl WaterSystem {
         // marching squares contra el círculo: las aristas se cortan donde la
         // señal radial cruza cero, dando una orilla redonda en vez de un rombo.
         let mut skirt: HashSet<(i32, i32)> = HashSet::new();
-        // Techo máximo en el entorno de cada columna, calculado de una pasada.
-        // Antes se reescaneaba TODA la rejilla por cada celda del anillo (O(n²)).
-        let mut nearby_top: HashMap<(i32, i32), f32> = HashMap::new();
         for &(ix, iz) in column_top.keys() {
-            let top = column_top[&(ix, iz)];
             for dx in -2..=2 {
                 for dz in -2..=2 {
                     let col = (ix + dx, iz + dz);
-                    nearby_top
-                        .entry(col)
-                        .and_modify(|value| *value = (*value).max(top))
-                        .or_insert(top);
                     if !column_top.contains_key(&col) {
                         skirt.insert(col);
                     }
@@ -373,15 +400,9 @@ impl WaterSystem {
         // se emite si alguna de sus celdas secas supera el filtro del pilar.
         let mut skirt_blocks: HashSet<(i32, i32)> = HashSet::new();
         for (ix, iz) in skirt {
-            // Solo se omite la celda si el terreno sobresale por encima de la
-            // SUPERFICIE del charco (un pilar). Compararlo con el fondo dejaba
-            // huecos en el anillo exterior por pequeñas variaciones del raycast,
-            // que se veían como picos hacia adentro en el contorno.
-            let water_top = nearby_top.get(&(ix, iz)).copied().unwrap_or(f32::MIN);
-            if floors
-                .get(&(ix, iz))
-                .is_some_and(|&floor| floor > water_top + 1.0e-3)
-            {
+            // Solo se omiten las paredes: compararlo con el fondo dejaba huecos
+            // en el anillo exterior por pequeñas variaciones del raycast.
+            if is_wall((ix, iz)) {
                 continue;
             }
             skirt_blocks.insert((
@@ -418,6 +439,44 @@ impl WaterSystem {
         }
         (vertices, indices, min, max)
     }
+}
+
+/// Columns of the water bodies whose every dry neighbor is a wall or ground
+/// at least as high as the water.
+fn contained_columns(
+    column_top: &HashMap<(i32, i32), f32>,
+    floors: &HashMap<(i32, i32), f32>,
+) -> Vec<(i32, i32)> {
+    let mut seen: HashSet<(i32, i32)> = HashSet::new();
+    let mut contained = Vec::new();
+    for &start in column_top.keys() {
+        if !seen.insert(start) {
+            continue;
+        }
+        let mut body = vec![start];
+        let mut closed = true;
+        let mut next = 0;
+        while let Some(&(ix, iz)) = body.get(next) {
+            next += 1;
+            let top = column_top[&(ix, iz)];
+            for column in [(ix + 1, iz), (ix - 1, iz), (ix, iz + 1), (ix, iz - 1)] {
+                if column_top.contains_key(&column) {
+                    if seen.insert(column) {
+                        body.push(column);
+                    }
+                } else if floors
+                    .get(&column)
+                    .is_none_or(|&floor| floor < top - 1.0e-3)
+                {
+                    closed = false;
+                }
+            }
+        }
+        if closed {
+            contained.append(&mut body);
+        }
+    }
+    contained
 }
 
 fn grow_bounds(min: &mut [f32; 3], max: &mut [f32; 3], point: [f32; 3]) {

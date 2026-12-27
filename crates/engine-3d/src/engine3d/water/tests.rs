@@ -5,6 +5,7 @@ use crate::engine3d::mesh::Vertex;
 use super::*;
 
 mod mesh;
+mod rest;
 mod sim;
 
 fn flat_floor(cells: &WaterSystem) -> HashMap<(i32, i32), f32> {
