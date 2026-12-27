@@ -394,7 +394,7 @@ impl State {
                     self.script_engine.clear_control_script_cache();
                     self.restore_preview_editor_snapshots_on_enter();
                     self.capture_play_session_rotation_baselines();
-                    self.snap_play_character_onto_generated_terrain();
+                    self.rescue_from_terrain();
                     self.run_scene_script_on_play_start();
                     self.start_npc_ai();
                 } else {

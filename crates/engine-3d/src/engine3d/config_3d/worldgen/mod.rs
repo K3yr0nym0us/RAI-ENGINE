@@ -27,6 +27,7 @@ mod bounds;
 mod commands;
 mod lifecycle;
 mod lod;
+mod rescue;
 mod splat;
 mod terrain_prep;
 mod tick;

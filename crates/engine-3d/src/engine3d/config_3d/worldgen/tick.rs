@@ -377,6 +377,7 @@ impl crate::engine3d::engine::State {
             self.remove_default_ground();
         }
         self.water_resettle();
+        self.rescue_from_terrain();
         send_event(&EngineEvent::WorldGenStatus {
             state: self.worldgen.status.as_str().to_string(),
         });

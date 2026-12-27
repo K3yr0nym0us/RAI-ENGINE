@@ -12,6 +12,7 @@ use rai_engine_core::DEFAULT_GRAVITY_MAGNITUDE;
 use crate::engine3d::config_3d::WorldBounds3D;
 use crate::engine3d::ecs::{EntityId, Transform, World};
 
+mod buried;
 mod static_solids;
 pub use static_solids::{SolidStamp, StaticSolids};
 
