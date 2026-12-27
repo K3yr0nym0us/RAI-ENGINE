@@ -476,6 +476,35 @@ mod tests {
     }
 
     #[test]
+    fn the_loading_text_fits_the_smallest_viewport_in_every_locale() {
+        use crate::editor::theme::{MIN_WINDOW_WIDTH, SIDEBAR_WIDTH};
+
+        let width = MIN_WINDOW_WIDTH - 2.0 * SIDEBAR_WIDTH;
+        let area = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 300.0));
+        for code in ["en", "es", "de", "pt-BR", "ja", "zh-Hans"] {
+            let locale = Locale::parse(code);
+            let ctx = egui::Context::default();
+            crate::editor::theme::apply(&ctx);
+            crate::editor::theme::set_font_language(&ctx, locale);
+            for source in ["Starting 2D engine...", "Starting 3D engine..."] {
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    widgets::loading_indicator(ui, area, None, tr(locale, source));
+                });
+                output.textures_delta.clear();
+                for clipped in &output.shapes {
+                    if let egui::Shape::Text(letter) = &clipped.shape {
+                        let rect = letter.galley.rect.translate(letter.pos.to_vec2());
+                        assert!(
+                            rect.left() >= area.left() && rect.right() <= area.right(),
+                            "{code}: {source} does not fit in {width} points"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn console_is_thirty_percent_of_the_height() {
         assert!((console_height(800.0) - 240.0).abs() < 0.01);
         assert!((console_height(1080.0) - 324.0).abs() < 0.01);

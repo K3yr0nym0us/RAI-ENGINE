@@ -1,4 +1,4 @@
-//! Loading indicator: spinning logo followed by a text whose letters bob in a
+//! Loading indicator: spinning logo above a centred text whose letters bob in a
 //! travelling wave.
 
 use std::f64::consts::TAU;
@@ -9,9 +9,12 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme;
 
-const LOGO_SIZE: f32 = 40.0;
-const LOGO_GAP: f32 = 12.0;
-const FONT_SIZE: f32 = 16.0;
+const LOGO_SIZE: f32 = 56.0;
+const FONT_SIZE: f32 = 20.0;
+/// Distance from the centre of the area up to the logo centre.
+const LOGO_RISE: f32 = 24.0;
+/// Distance from the centre of the area down to the text centre.
+const TEXT_DROP: f32 = 28.0;
 /// Seconds per logo turn.
 const SPIN_PERIOD: f64 = 2.0;
 /// Seconds per bob of a letter.
@@ -19,11 +22,12 @@ const WAVE_PERIOD: f64 = 1.2;
 /// Letters spanned by one wave.
 const WAVE_LENGTH: f64 = 10.0;
 /// Highest distance of a letter from its baseline, in points.
-const WAVE_AMPLITUDE: f32 = 3.0;
+const WAVE_AMPLITUDE: f32 = 4.0;
 
-/// Logo rotation in radians, clockwise, in `[0, TAU)`.
+/// Logo rotation in radians, counterclockwise on screen (negative in egui),
+/// in `(-TAU, 0]`.
 fn spin_angle(time: f64) -> f32 {
-    ((time / SPIN_PERIOD).rem_euclid(1.0) * TAU) as f32
+    -((time / SPIN_PERIOD).rem_euclid(1.0) * TAU) as f32
 }
 
 /// Vertical offset of the letter at `index`; the wave travels to the right.
@@ -42,8 +46,8 @@ fn graphemes(text: &str) -> impl Iterator<Item = (usize, &str)> {
     })
 }
 
-/// Paints the animated group centred in `area` (40 points high) and asks for
-/// the next frame, so call it only while loading. Without a `logo` only the
+/// Paints the logo just above the centre of `area` and the text below it, both
+/// centred horizontally, and asks for the next frame, so call it only while loading. Without a `logo` only the
 /// text is shown.
 pub fn loading_indicator(ui: &mut egui::Ui, area: Rect, logo: Option<TextureId>, text: &str) {
     let time = ui.input(|input| input.time);
@@ -52,12 +56,10 @@ pub fn loading_indicator(ui: &mut egui::Ui, area: Rect, logo: Option<TextureId>,
     let font = FontId::proportional(FONT_SIZE);
     let color = theme::TEXT_MUTED;
     let line = painter.layout_no_wrap(text.to_owned(), font.clone(), color);
-    let logo_width = logo.map_or(0.0, |_| LOGO_SIZE + LOGO_GAP);
-    let left = area.center().x - (logo_width + line.size().x) * 0.5;
-    let top = area.center().y - line.size().y * 0.5;
+    let text_min = area.center() + vec2(0.0, TEXT_DROP) - line.size() * 0.5;
 
     if let Some(texture) = logo {
-        let center = pos2(left + LOGO_SIZE * 0.5, area.center().y);
+        let center = area.center() - vec2(0.0, LOGO_RISE);
         let mut mesh = Mesh::with_texture(texture);
         mesh.add_rect_with_uv(
             Rect::from_center_size(center, vec2(LOGO_SIZE, LOGO_SIZE)),
@@ -71,7 +73,7 @@ pub fn loading_indicator(ui: &mut egui::Ui, area: Rect, logo: Option<TextureId>,
     let Some(row) = line.rows.first() else {
         return;
     };
-    let origin = pos2(left + logo_width, top) + row.pos.to_vec2();
+    let origin = text_min + row.pos.to_vec2();
     for (index, (start, grapheme)) in graphemes(text).enumerate() {
         if grapheme.trim().is_empty() {
             continue;
@@ -95,10 +97,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn logo_turns_once_per_period() {
+    fn logo_turns_counterclockwise_once_per_period() {
         assert_eq!(spin_angle(0.0), 0.0);
-        assert!((spin_angle(SPIN_PERIOD * 0.25) - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
-        assert!((spin_angle(SPIN_PERIOD * 7.5) - std::f32::consts::PI).abs() < 1e-5);
+        assert!((spin_angle(SPIN_PERIOD * 0.25) + std::f32::consts::FRAC_PI_2).abs() < 1e-5);
+        assert!((spin_angle(SPIN_PERIOD * 7.5) + std::f32::consts::PI).abs() < 1e-5);
+        // A quarter turn takes the top of the logo to the left (y points down).
+        let top = Rot2::from_angle(spin_angle(SPIN_PERIOD * 0.25)) * vec2(0.0, -1.0);
+        assert!((top - vec2(-1.0, 0.0)).length() < 1e-5);
     }
 
     #[test]
@@ -142,5 +147,21 @@ mod tests {
         };
         assert_eq!(count(|shape| matches!(shape, Shape::Mesh(_))), 1);
         assert_eq!(count(|shape| matches!(shape, Shape::Text(_))), 9);
+
+        let mut logo = Rect::NOTHING;
+        let mut letters = Rect::NOTHING;
+        for clipped in &output.shapes {
+            match &clipped.shape {
+                Shape::Mesh(mesh) => logo = logo.union(mesh.calc_bounds()),
+                Shape::Text(text) => {
+                    letters = letters.union(text.galley.rect.translate(text.pos.to_vec2()));
+                }
+                _ => {}
+            }
+        }
+        let above = area.center() - vec2(0.0, LOGO_RISE);
+        assert!((logo.center() - above).length() < 0.5);
+        assert!((letters.center().x - area.center().x).abs() < 1.0);
+        assert!(logo.bottom() < letters.top());
     }
 }
