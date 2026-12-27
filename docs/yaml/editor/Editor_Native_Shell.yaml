@@ -311,8 +311,16 @@ sidebar_native:
         la biblioteca global (aparecerá en la categoría correspondiente de todas
         las escenas). Confirmar envía `globalize_model { path }`; cancelar o Esc
         descartan el borrador sin tocar la biblioteca.
-    load_from_scene:
-      file: apps/editor/src/editor/ui/load_from_scene_modal.rs
+    ui_scope:
+      file: apps/editor/src/editor/ui/dialogs/confirm.rs
+      engine: native window (ui/dialogs)
+      trigger: |
+        User interface > globe button of a screen, belt or life bar row
+        (`SidebarLeftState::ui_scope`). A local row offers "Globalize", a global
+        one "Make local". The copy button next to it duplicates at once
+        (the belt has none).
+      confirm: ui_scope::set_scope; Esc or close cancels.
+    load_from_scene:      file: apps/editor/src/editor/ui/load_from_scene_modal.rs
       engine: ventana nativa (ui/dialogs)
       trigger: |
         Recursos → Modelos → «Cargar desde otra escena» (3D): abre
