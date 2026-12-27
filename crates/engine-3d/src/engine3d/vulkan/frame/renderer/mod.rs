@@ -235,7 +235,7 @@ impl Drop for FrameRenderer {
     fn drop(&mut self) {
         let device = self.gpu.device();
         unsafe {
-            let _ = device.device_wait_idle();
+            let _ = self.gpu.wait_idle();
             // The thumbnail frees its descriptor set from the pool: drop it before the pool.
             drop(self.thumbnail.take());
             let cache = std::mem::take(&mut self.gbuffer_pipe_cache);
@@ -427,14 +427,12 @@ impl FrameRenderer {
         let device = self.gpu.device();
         // Descriptor sets of ALL slots are rewritten: wait for in-flight frames to finish
         // (and any pending thumbnail, which uses slot 0's sets).
-        unsafe {
-            device.device_wait_idle().map_err(|error| {
-                vk_error(
-                    "esperar a la GPU antes de reenlazar los arrays de texturas",
-                    error,
-                )
-            })?;
-        }
+        self.gpu.wait_idle().map_err(|error| {
+            vk_error(
+                "esperar a la GPU antes de reenlazar los arrays de texturas",
+                error,
+            )
+        })?;
         for slot in 0..FRAMES {
             // b0 del set de albedo: array estándar.
             write_combined(

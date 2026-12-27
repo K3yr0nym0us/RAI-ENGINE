@@ -140,8 +140,7 @@ impl State {
                 return;
             }
         };
-        // SAFETY: waiting for the device has no preconditions beyond a live one.
-        let waited = unsafe { self.vulkan.device().device_wait_idle() };
+        let waited = self.vulkan.wait_idle();
         let result = waited
             .map_err(|error| format!("could not wait for the GPU: {error}"))
             .and_then(|()| {

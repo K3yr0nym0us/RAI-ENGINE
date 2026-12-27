@@ -119,7 +119,7 @@ impl FrameDriver {
         // FFI: Vulkan wait/reset/command-buffer calls; handles are owned by this driver/inner.
         unsafe {
             if serialised {
-                inner.device.device_wait_idle().map_err(|error| {
+                inner.wait_idle().map_err(|error| {
                     FrameAcquire::Fail(vk_error(
                         &format!("esperar a la GPU antes del frame ({})", self.label),
                         error,
@@ -276,14 +276,12 @@ impl FrameDriver {
             ))),
         };
         if serialise_frames() {
-            unsafe {
-                inner.device.device_wait_idle().map_err(|error| {
-                    FrameAcquire::Fail(vk_error(
-                        &format!("esperar a la GPU tras presentar ({})", self.label),
-                        error,
-                    ))
-                })?;
-            }
+            inner.wait_idle().map_err(|error| {
+                FrameAcquire::Fail(vk_error(
+                    &format!("esperar a la GPU tras presentar ({})", self.label),
+                    error,
+                ))
+            })?;
             inner.flush_retired_after_idle();
         }
         result

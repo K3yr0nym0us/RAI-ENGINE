@@ -410,9 +410,8 @@ impl FrameRenderer {
             device
                 .reset_fences(&[thumbnail.fence])
                 .map_err(|error| vk_error("reiniciar el fence de miniaturas", error))?;
-            device
-                .queue_submit(
-                    self.gpu.queue(),
+            self.gpu
+                .submit(
                     &[vk::SubmitInfo::default().command_buffers(std::slice::from_ref(&cmd))],
                     thumbnail.fence,
                 )

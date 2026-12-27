@@ -71,7 +71,7 @@ impl Drop for Accel {
             // Wait for submitted work before destroying the handle and releasing its storage.
             // Recording the current command buffer is unaffected: only submitted work is waited.
             unsafe {
-                let _ = self.gpu.device().device_wait_idle();
+                let _ = self.gpu.wait_idle();
                 accel.destroy_acceleration_structure(self.handle, None);
             }
         }
@@ -242,7 +242,7 @@ pub fn record_blas(
             // The previous BLAS may still be referenced by the other frame slot's pending
             // TLAS build or ray tracing. Wait before destroying its handle and storage.
             unsafe {
-                let _ = gpu.device().device_wait_idle();
+                let _ = gpu.wait_idle();
                 loader.destroy_acceleration_structure(state.handle, None);
             }
         }
@@ -442,9 +442,7 @@ fn grow_gpu_buffer(
     }
     // Los buffers de AS/TLAS viven en el slot de frame, pero el slot hermano puede seguir
     // leyéndolos mientras la GPU trabaja. Se espera antes de soltar el anterior; crecer es raro.
-    unsafe {
-        let _ = gpu.device().device_wait_idle();
-    }
+    let _ = gpu.wait_idle();
     *buffer = Some(gpu.create_buffer(size, usage, location, name)?);
     Ok(())
 }

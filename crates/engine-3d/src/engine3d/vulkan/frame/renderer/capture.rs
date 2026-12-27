@@ -23,12 +23,9 @@ impl FrameRenderer {
             ));
         }
 
-        let device = self.gpu.device();
-        unsafe {
-            device
-                .device_wait_idle()
-                .map_err(|error| vk_error("esperar la GPU antes de capturar el viewport", error))?;
-        }
+        self.gpu
+            .wait_idle()
+            .map_err(|error| vk_error("esperar la GPU antes de capturar el viewport", error))?;
 
         let byte_len = (width as u64)
             .checked_mul(height as u64)

@@ -193,12 +193,8 @@ impl SharedGpu {
         if width == 0 || height == 0 {
             return Ok(());
         }
-        unsafe {
-            self.inner
-                .device
-                .device_wait_idle()
-                .map_err(|error| vk_error("esperar la GPU antes de recrear el swapchain", error))?;
-        }
+        self.wait_idle()
+            .map_err(|error| vk_error("esperar la GPU antes de recrear el swapchain", error))?;
         self.flush_retired_after_idle();
         self.inner.driver.recreate_swapchain(
             &self.inner.device,

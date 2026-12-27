@@ -496,14 +496,12 @@ impl Targets {
             if self.ms.is_none() && self.probe_ms.is_none() {
                 return Ok(());
             }
-            unsafe {
-                gpu.device().device_wait_idle().map_err(|error| {
-                    vk_error(
-                        "esperar a la GPU antes de liberar el G-buffer multisampleado",
-                        error,
-                    )
-                })?;
-            }
+            gpu.wait_idle().map_err(|error| {
+                vk_error(
+                    "esperar a la GPU antes de liberar el G-buffer multisampleado",
+                    error,
+                )
+            })?;
             // Soltar las imágenes liberadas por `Drop` de `GpuImage`.
             self.ms = None;
             self.probe_ms = None;
@@ -520,14 +518,12 @@ impl Targets {
             return Ok(());
         }
         if self.ms.is_some() || self.probe_ms.is_some() {
-            unsafe {
-                gpu.device().device_wait_idle().map_err(|error| {
-                    vk_error(
-                        "esperar a la GPU antes de recrear el G-buffer multisampleado",
-                        error,
-                    )
-                })?;
-            }
+            gpu.wait_idle().map_err(|error| {
+                vk_error(
+                    "esperar a la GPU antes de recrear el G-buffer multisampleado",
+                    error,
+                )
+            })?;
         }
         let ms_samples = sample_flags(samples);
         let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT
@@ -633,11 +629,8 @@ impl Targets {
     ) -> Result<(), VulkanError> {
         // The other in-flight slot (and any pending thumbnail) may still be using the old
         // images/descriptors: wait for the GPU before retiring them.
-        unsafe {
-            gpu.device().device_wait_idle().map_err(|error| {
-                vk_error("esperar a la GPU antes de recrear los targets", error)
-            })?;
-        }
+        gpu.wait_idle()
+            .map_err(|error| vk_error("esperar a la GPU antes de recrear los targets", error))?;
         let next = Self::new(gpu, extent, mask)?;
         *self = next;
         Ok(())
@@ -660,11 +653,8 @@ impl Targets {
         if self.reflection.extent == extent {
             return Ok(());
         }
-        unsafe {
-            gpu.device().device_wait_idle().map_err(|error| {
-                vk_error("esperar a la GPU antes de reasignar el target RT", error)
-            })?;
-        }
+        gpu.wait_idle()
+            .map_err(|error| vk_error("esperar a la GPU antes de reasignar el target RT", error))?;
         let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT
             | vk::ImageUsageFlags::SAMPLED
             | vk::ImageUsageFlags::STORAGE
@@ -685,11 +675,9 @@ impl Targets {
         if self.ssr.extent == extent {
             return Ok(());
         }
-        unsafe {
-            gpu.device().device_wait_idle().map_err(|error| {
-                vk_error("esperar a la GPU antes de reasignar el target SSR", error)
-            })?;
-        }
+        gpu.wait_idle().map_err(|error| {
+            vk_error("esperar a la GPU antes de reasignar el target SSR", error)
+        })?;
         let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT
             | vk::ImageUsageFlags::SAMPLED
             | vk::ImageUsageFlags::STORAGE
@@ -704,14 +692,12 @@ impl FrameRenderer {
     pub fn rewrite_target_descriptors(&mut self) -> Result<(), VulkanError> {
         // Rewrites descriptor sets of ALL slots (scene, probe, sky, volume and particles):
         // no pending command buffer (other slot or a thumbnail) may still be using them.
-        unsafe {
-            self.gpu.device().device_wait_idle().map_err(|error| {
-                vk_error(
-                    "esperar a la GPU antes de reescribir los descriptores de targets",
-                    error,
-                )
-            })?;
-        }
+        self.gpu.wait_idle().map_err(|error| {
+            vk_error(
+                "esperar a la GPU antes de reescribir los descriptores de targets",
+                error,
+            )
+        })?;
         let device = self.gpu.device();
         for slot in 0..FRAMES {
             // binding 1 = `sampler2DArrayShadow`: la vista del array (TYPE_2D_ARRAY, 4 capas)
@@ -766,14 +752,12 @@ impl FrameRenderer {
         let wanted = self.gpu.max_gbuffer_samples(requested).clamp(1, 8);
         if wanted != self.msaa_samples {
             // Changing samples replaces images and pipelines used by the other in-flight slot.
-            unsafe {
-                device.device_wait_idle().map_err(|error| {
-                    vk_error(
-                        "esperar a la GPU antes de cambiar el MSAA del G-buffer",
-                        error,
-                    )
-                })?;
-            }
+            self.gpu.wait_idle().map_err(|error| {
+                vk_error(
+                    "esperar a la GPU antes de cambiar el MSAA del G-buffer",
+                    error,
+                )
+            })?;
             self.targets
                 .ensure_ms(&self.gpu, wanted, self.gbuffer_mask)?;
             self.msaa_samples = wanted;
@@ -809,11 +793,9 @@ impl FrameRenderer {
         }
         let velocity_on = !self.gbuffer_mask.contains(GbufferMask::VELOCITY)
             && mask.contains(GbufferMask::VELOCITY);
-        unsafe {
-            device.device_wait_idle().map_err(|error| {
-                vk_error("esperar a la GPU antes de cambiar el G-buffer", error)
-            })?;
-        }
+        self.gpu
+            .wait_idle()
+            .map_err(|error| vk_error("esperar a la GPU antes de cambiar el G-buffer", error))?;
         let retired = self
             .targets
             .apply_mask(&self.gpu, mask, self.msaa_samples)?;

@@ -239,9 +239,7 @@ pub fn refresh_skinned_rt_geometry(state: &mut State, targets: &[SkinnedTraceTar
         if must_create {
             // El buffer anterior lo pueden estar leyendo los dos slots en vuelo (se comparte
             // entre frames por pieza). Se espera a la GPU antes de sustituirlo.
-            unsafe {
-                let _ = state.vulkan.device().device_wait_idle();
-            }
+            let _ = state.vulkan.wait_idle();
             match state
                 .vulkan
                 .create_trace_vertex_buffer(needed, "rt-skinned-vertices")
@@ -264,7 +262,7 @@ pub fn refresh_skinned_rt_geometry(state: &mut State, targets: &[SkinnedTraceTar
             // posiciones. Sobrescribir la memoria mapeada desde CPU mientras la GPU la lee
             // provoca una carrera de datos/tearing, así que se espera a que la GPU termine.
             // Un buffer recién creado en la rama anterior nunca se ha enviado y no lo necesita.
-            if let Err(error) = unsafe { state.vulkan.device().device_wait_idle() } {
+            if let Err(error) = state.vulkan.wait_idle() {
                 log::warn!(
                     "[reflexiones] device_wait_idle falló antes de reescribir la pose de la pieza skinned {gpu_mesh_idx}: {error}"
                 );

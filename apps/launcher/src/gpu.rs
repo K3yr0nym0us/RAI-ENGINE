@@ -169,8 +169,6 @@ impl LauncherGpu {
 
 impl Drop for LauncherGpu {
     fn drop(&mut self) {
-        unsafe {
-            let _ = self.gpu.device().device_wait_idle();
-        }
+        let _ = self.gpu.wait_idle();
     }
 }

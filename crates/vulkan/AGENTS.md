@@ -8,6 +8,7 @@ Owner of the GPU lifetime/sync rules for the whole repo (engines, editor, launch
 - Keep object lifetimes and destruction order explicit and documented.
 
 ## Lifetime and sync rules
+- **Queue access:** `vkQueueSubmit`/`vkQueuePresentKHR`/`vkDeviceWaitIdle` need the queue externally synchronized (the loader thread and the main thread share it). Use `SharedGpu::wait_idle`/`submit`; never call them on the raw device (`gpu/queue.rs` has a source test). Do not call either while holding the queue lock.
 - **Deferred retirement:** `GpuBuffer`/`GpuImage` `Drop` only enqueues handles (`src/gpu/retire.rs`). Never add direct `destroy_buffer`/`destroy_image` or allocator frees for handles possibly in flight. Flush before device teardown (`GpuInner::drop`).
 - **Retirement readiness:** completion is tracked per slot. The main stream waits for every slot; a secondary stream slot also counts when not in flight, and idle secondary streams are fence-polled. Unregister a stream before destroying its fences.
 - `begin_frame`/present users must preserve `note_frame_submitted`/`note_frame_boundary` bookkeeping.

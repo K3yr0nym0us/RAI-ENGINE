@@ -905,9 +905,7 @@ fn set_centered_over_parent(
 
 impl Drop for ModalWindow {
     fn drop(&mut self) {
-        unsafe {
-            let _ = self.present.gpu().device().device_wait_idle();
-        }
+        let _ = self.present.gpu().wait_idle();
         self.egui_renderer.take();
     }
 }

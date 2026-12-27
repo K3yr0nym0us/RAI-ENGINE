@@ -77,11 +77,9 @@ pub(super) fn record_frame(
         .shadow_map_size
         .clamp(SHADOW_MAP_MIN, renderer.gpu.max_image_dimension());
     if wanted_shadow != renderer.shadow_size {
-        unsafe {
-            renderer.gpu.device().device_wait_idle().map_err(|error| {
-                vk_error("esperar a la GPU antes de reasignar el shadow map", error)
-            })?;
-        }
+        renderer.gpu.wait_idle().map_err(|error| {
+            vk_error("esperar a la GPU antes de reasignar el shadow map", error)
+        })?;
         let mut size = wanted_shadow;
         // Un tier Ultra pide 8192² de D32 (256 MB). Si el adaptador no lo aguanta, se baja a
         // la mitad en vez de abortar el frame en cada fotograma.
@@ -147,11 +145,10 @@ pub(super) fn record_frame(
     {
         // Same as the texture album: the new atlas is bound in all slots. No pending frame
         // from the other slot may still be using the previous set.
-        unsafe {
-            renderer.gpu.device().device_wait_idle().map_err(|error| {
-                vk_error("esperar a la GPU antes de reenlazar el atlas HUD", error)
-            })?;
-        }
+        renderer
+            .gpu
+            .wait_idle()
+            .map_err(|error| vk_error("esperar a la GPU antes de reenlazar el atlas HUD", error))?;
         for index in 0..FRAMES {
             write_combined(
                 renderer.gpu.device(),

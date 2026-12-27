@@ -321,7 +321,7 @@ impl VolumetricState {
             return Ok(None);
         }
         // El tier cambia en caliente: el otro slot en vuelo puede estar muestreando el volumen.
-        let _ = unsafe { gpu.device().device_wait_idle() };
+        let _ = gpu.wait_idle();
         let mut next = Self::new(gpu, requested, steps, blend)?;
         std::mem::swap(self, &mut next);
         Ok(Some(next))

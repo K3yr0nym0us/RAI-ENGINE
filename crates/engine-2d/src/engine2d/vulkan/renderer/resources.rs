@@ -61,12 +61,9 @@ impl Renderer {
 
     /// Recrea el scene target y el descriptor del blit tras un `resize`.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<(), VulkanError> {
-        unsafe {
-            self.gpu
-                .device()
-                .device_wait_idle()
-                .map_err(|error| vk_msg("esperar a la GPU antes del resize", error))?;
-        }
+        self.gpu
+            .wait_idle()
+            .map_err(|error| vk_msg("esperar a la GPU antes del resize", error))?;
         let extent = vk::Extent2D { width, height };
         self.scene.resize(&self.gpu, extent)?;
         self.rewrite_blit_descriptor()
@@ -114,8 +111,7 @@ impl Renderer {
     /// de buffers; en cambio esto solo se paga cuando cambia la firma de la geometría (no por
     /// frame), y es el mismo patrón que ya usan `TextureArray::ensure_capacity` y `gizmo.rs`.
     fn wait_gpu_idle_before_replacing_buffers(&self) -> Result<(), VulkanError> {
-        // `unsafe` solo por la FFI: no hay estado de Rust compartido que proteger aquí.
-        unsafe { self.gpu.device().device_wait_idle() }.map_err(|error| {
+        self.gpu.wait_idle().map_err(|error| {
             vk_msg(
                 "esperar a la GPU antes de sustituir buffers de malla",
                 error,

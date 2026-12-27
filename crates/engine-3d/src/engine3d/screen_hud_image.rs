@@ -157,7 +157,7 @@ impl HudAtlas {
         // El atlas es una imagen persistente que el frame anterior puede seguir
         // muestreando; la subida one-shot la muta en el sitio, así que hay que
         // esperar a que la GPU termine antes de copiar el subrect.
-        if let Err(error) = unsafe { gpu.device().device_wait_idle() } {
+        if let Err(error) = gpu.wait_idle() {
             log::error!("[hud_atlas] no se pudo esperar a la GPU antes de subir {w}x{h}: {error}");
             return None;
         }

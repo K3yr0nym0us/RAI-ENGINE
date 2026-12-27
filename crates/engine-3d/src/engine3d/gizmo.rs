@@ -520,7 +520,7 @@ pub fn refresh_lines(
 /// por los frames en vuelo. La memoria mapeada del buffer puede seguir siendo
 /// leída por el otro slot, así que no se toca hasta que el device está ocioso.
 fn wait_gizmo_gpu_idle(gpu: &SharedGpu) -> bool {
-    match unsafe { gpu.device().device_wait_idle() } {
+    match gpu.wait_idle() {
         Ok(()) => true,
         Err(error) => {
             log::error!(

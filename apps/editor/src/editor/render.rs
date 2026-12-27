@@ -279,9 +279,7 @@ fn scene_rect(rect: egui::Rect, pixels_per_point: f32, extent: vk::Extent2D) -> 
 
 impl Drop for EditorGpu {
     fn drop(&mut self) {
-        unsafe {
-            let _ = self.gpu.device().device_wait_idle();
-        }
+        let _ = self.gpu.wait_idle();
     }
 }
 

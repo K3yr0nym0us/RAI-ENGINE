@@ -111,11 +111,9 @@ impl PresentTarget {
         if width == 0 || height == 0 {
             return Ok(());
         }
-        unsafe {
-            self.gpu.device().device_wait_idle().map_err(|error| {
-                vk_error("esperar la GPU antes de recrear el swapchain extra", error)
-            })?;
-        }
+        self.gpu.wait_idle().map_err(|error| {
+            vk_error("esperar la GPU antes de recrear el swapchain extra", error)
+        })?;
         self.gpu.flush_retired_after_idle();
         self.driver.recreate_swapchain(
             self.gpu.device(),
@@ -139,7 +137,7 @@ impl PresentTarget {
 
 impl Drop for PresentTarget {
     fn drop(&mut self) {
-        if unsafe { self.gpu.device().device_wait_idle().is_ok() } {
+        if self.gpu.wait_idle().is_ok() {
             self.gpu.flush_retired_after_idle();
         }
         let stream = self.driver.stream();

@@ -220,7 +220,7 @@ impl TextureArray {
         if self.staged.is_some() {
             return Ok(());
         }
-        unsafe { gpu.device().device_wait_idle() }.map_err(|error| {
+        gpu.wait_idle().map_err(|error| {
             crate::engine3d::vulkan::error::vk_error(
                 "esperar la GPU antes de escribir el array de texturas",
                 error,

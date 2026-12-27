@@ -545,9 +545,7 @@ impl ParticlePool {
         };
         if needs_new {
             if let Some(old) = self.active.remove(&id) {
-                unsafe {
-                    let _ = self.gpu.device().device_wait_idle();
-                }
+                let _ = self.gpu.wait_idle();
                 drop(old);
             }
             let entry = EmitterGpu::create(
@@ -613,9 +611,7 @@ impl ParticlePool {
             // Reciclaje lleno: este emisor muere y su `Drop` destruye los buffers. Aunque
             // lleva `PRUNE_AFTER_FRAMES` sin aparecer en un lote, los dos slots en vuelo
             // pueden seguir referenciándolos; se espera a la GPU como en `ensure`.
-            unsafe {
-                let _ = self.gpu.device().device_wait_idle();
-            }
+            let _ = self.gpu.wait_idle();
             drop(entry);
         }
     }
@@ -926,7 +922,7 @@ impl Drop for ParticlePool {
     fn drop(&mut self) {
         let device = self.gpu.device();
         unsafe {
-            let _ = device.device_wait_idle();
+            let _ = self.gpu.wait_idle();
             for pipeline in self.pipelines.drain(..) {
                 device.destroy_pipeline(pipeline, None);
             }

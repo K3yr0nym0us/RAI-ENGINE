@@ -190,7 +190,7 @@ impl Drop for GpuInner {
     fn drop(&mut self) {
         // FFI: destruir hijos antes que el device, y el device antes que la instance.
         unsafe {
-            let _ = self.device.device_wait_idle();
+            let _ = self.wait_idle();
             let retired = self
                 .retire
                 .get_mut()
@@ -258,6 +258,7 @@ mod frame_driver;
 mod helpers;
 mod memory;
 mod present;
+mod queue;
 mod retire;
 mod swapchain;
 mod sync;
@@ -415,15 +416,6 @@ impl SharedGpu {
 
     pub fn physical_device(&self) -> vk::PhysicalDevice {
         self.inner.physical
-    }
-
-    /// Cola gráfica/de presentación que usan los motores y el editor.
-    pub fn queue(&self) -> vk::Queue {
-        *self
-            .inner
-            .queue
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
     }
 
     pub fn queue_family_index(&self) -> u32 {
