@@ -401,6 +401,9 @@ impl crate::engine3d::engine::State {
             self.mass_water_set_generated(&columns, cell);
         }
         self.rescue_from_terrain();
+        if std::mem::take(&mut self.worldgen.leave_water) {
+            self.rescue_from_water();
+        }
         send_event(&EngineEvent::WorldGenStatus {
             state: self.worldgen.status.as_str().to_string(),
         });

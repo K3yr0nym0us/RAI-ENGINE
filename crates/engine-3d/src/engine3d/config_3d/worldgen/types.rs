@@ -332,6 +332,9 @@ pub struct WorldgenState {
     /// Lake and river columns of the generation in progress and their size.
     pub water: Option<(Vec<rai_plugin_api::WgWaterColumn>, f32)>,
     pub water_done: bool,
+    /// A world asked for by the user is being generated: the player and the
+    /// cameras leave its water when it completes.
+    pub leave_water: bool,
     /// Colocaciones de blueprints registradas por el scatter (persistencia F8).
     pub placements: Vec<WorldgenPlacement>,
     /// Instancias de scatter pendientes de spawn (presupuesto por frame).
@@ -396,6 +399,7 @@ impl Default for WorldgenState {
             fallback_tex_idx: None,
             water: None,
             water_done: false,
+            leave_water: false,
             placements: Vec::new(),
             scatter_jobs: VecDeque::new(),
             scatter_rules: Vec::new(),

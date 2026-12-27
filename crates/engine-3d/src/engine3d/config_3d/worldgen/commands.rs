@@ -191,6 +191,8 @@ impl crate::engine3d::engine::State {
         self.worldgen.config_json = Some(config_json);
         self.worldgen_reset_generation_state();
         self.worldgen.generated = true;
+        // Restarts of the same generation keep it.
+        self.worldgen.leave_water |= resize_world;
 
         let voxel = config.resolution.voxel_size.max(0.001);
         let cell = CHUNK_SIZE as f32 * voxel;

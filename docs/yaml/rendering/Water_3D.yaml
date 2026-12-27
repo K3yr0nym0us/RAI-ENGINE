@@ -117,6 +117,12 @@ mass_water:
       falls below the level next to it (4096 columns per edit). It does not drain
       and breaking a shore does not turn it into simulated water.
     limits: { columns: 600000, column_m: "1, or 2 over 1024 m worlds" }
+  generation_avoidance: >
+    Scatter keeps blueprints out of lake and river columns (rule `aquatic: true`
+    opts out; none of the bundled models is aquatic). After the user generates a
+    world, a player over water moves to the nearest dry ground (or floats if there
+    is none) and cameras under water rise above it; loading a save or starting
+    play does not. Water placed by hand is not considered by scatter.
   rendering: >
     One `WaterSurface` entity per tile with the liquid cube material (depth tint,
     foam edge, reflections of the active mode), frustum culled. One column per

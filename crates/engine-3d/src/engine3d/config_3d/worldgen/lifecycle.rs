@@ -404,6 +404,8 @@ impl crate::engine3d::engine::State {
         // 4) Generación del terreno: automática si el plugin está cargado.
         // Restaurar no quita el suelo: ese check solo viaja con Generar mundo.
         if self.worldgen.library.is_some() && self.worldgen.config_json.is_some() {
+            // A saved player stays where it was, in the water too.
+            self.worldgen.leave_water = false;
             self.worldgen_start(false, false);
         }
 
