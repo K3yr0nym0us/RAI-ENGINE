@@ -30,6 +30,11 @@ pub(crate) enum PropTab {
 pub(crate) enum ConfirmAction {
     RemoveEntity(u64),
     RemoveMultiple(Vec<u64>),
+    /// A particle emitter or liquid source: its id is not an entity id.
+    RemoveEmitter {
+        id: u64,
+        liquid_source: bool,
+    },
     DeleteAnimation(usize),
     DeleteScript(String),
     RemoveRetargetClip {

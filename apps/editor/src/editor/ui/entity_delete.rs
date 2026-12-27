@@ -61,6 +61,18 @@ pub(crate) fn single_dialog(locale: Locale, id: u64, is_sun: bool) -> ConfirmDia
     }
 }
 
+/// Confirmation of the delete button of a particle emitter or liquid source.
+/// Their ids are `u64`, outside the entity id range `remove_entity` accepts.
+pub(crate) fn emitter_dialog(locale: Locale, id: u64, material: &str) -> ConfirmDialog {
+    ConfirmDialog {
+        action: ConfirmAction::RemoveEmitter {
+            id,
+            liquid_source: material == "liquid_cube",
+        },
+        ..single_dialog(locale, id, false)
+    }
+}
+
 /// Confirmation for a set of entities, removed as one undoable step. Protected
 /// ones are listed with their reason and left out; an empty `confirm_label`
 /// means nothing can be deleted.
@@ -114,6 +126,14 @@ pub(crate) fn delete_command(action: &ConfirmAction) -> Option<Value> {
     match action {
         ConfirmAction::RemoveEntity(id) => Some(json!({ "cmd": "remove_entity", "id": id })),
         ConfirmAction::RemoveMultiple(ids) => Some(json!({ "cmd": "delete_entities", "ids": ids })),
+        ConfirmAction::RemoveEmitter { id, liquid_source } => {
+            let cmd = if *liquid_source {
+                "remove_water_source"
+            } else {
+                "remove_particle_emitter"
+            };
+            Some(json!({ "cmd": cmd, "id": id }))
+        }
         _ => None,
     }
 }
@@ -139,6 +159,23 @@ mod tests {
             delete_command(&dialog.action),
             Some(json!({ "cmd": "delete_entities", "ids": [1] }))
         );
+    }
+
+    #[test]
+    fn deleting_an_emitter_sends_a_command_the_engine_parses() {
+        let id = 6_917_529_027_641_081_857;
+        for (material, cmd) in [
+            ("fire", "remove_particle_emitter"),
+            ("liquid_cube", "remove_water_source"),
+        ] {
+            let dialog = emitter_dialog(Locale::parse("en"), id, material);
+            let command = delete_command(&dialog.action).expect("command");
+            assert_eq!(command, json!({ "cmd": cmd, "id": id }));
+            assert!(rai_engine_3d::ipc::parse_command(&command).is_some());
+        }
+        // Why it cannot travel as an entity: entity ids are `u32`.
+        let entity = delete_command(&ConfirmAction::RemoveEntity(id)).expect("command");
+        assert!(rai_engine_3d::ipc::parse_command(&entity).is_none());
     }
 
     #[test]

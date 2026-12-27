@@ -93,6 +93,8 @@ impl InProcessEngine {
             Self::Two(app) => {
                 if let Some(parsed) = rai_engine_2d::ipc::parse_command(command) {
                     app.handle_command(parsed);
+                } else {
+                    log::warn!("[editor] comando 2D no parseado: {command}");
                 }
             }
         }

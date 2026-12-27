@@ -8,6 +8,8 @@ mod assets;
 pub(crate) mod assistant;
 pub(crate) mod blueprint_inheritance;
 mod cli;
+#[cfg(test)]
+mod command_audit_tests;
 mod context;
 pub(crate) mod control_bindings;
 mod entity_properties;

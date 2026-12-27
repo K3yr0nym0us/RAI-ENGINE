@@ -200,7 +200,7 @@ impl WorldSettings {
                     self.model_lod2_distance = value as f32;
                 }
             }
-            "set_camera_2d" => {
+            "set_camera2d" => {
                 if let (Some(x), Some(y), Some(half_h)) = (
                     number(command, "x"),
                     number(command, "y"),

@@ -6,7 +6,9 @@ use crate::editor::app::EditorApp;
 use crate::editor::cli::Locale;
 use crate::editor::entity_properties::EntityPropertiesState;
 use crate::editor::theme;
-use crate::editor::ui::entity_delete::{DeleteTarget, delete_button, group_dialog, single_dialog};
+use crate::editor::ui::entity_delete::{
+    DeleteTarget, delete_button, emitter_dialog, group_dialog, single_dialog,
+};
 
 use super::common::*;
 use super::model_picker::model_actions;
@@ -294,7 +296,12 @@ pub(super) fn toolbar(
         .map(|e| e.id)
         .or_else(|| state.particle_draft.as_ref().map(|d| d.id))
         .unwrap_or(0);
-    let editing = state.editing_name;
+    // Emitters have no entity behind them: no name, and their own delete.
+    let emitter = match (&state.entity, &state.particle_draft) {
+        (None, Some(draft)) => Some(draft.material),
+        _ => None,
+    };
+    let editing = state.editing_name && emitter.is_none();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
         let name_width = (ui.available_width() - 112.0).max(60.0);
@@ -340,7 +347,13 @@ pub(super) fn toolbar(
                 }
                 state.editing_name = false;
             }
-        } else if icon_button(ui, icons::PENCIL, theme::WARNING, &t(locale, "Edit"), true) {
+        } else if icon_button(
+            ui,
+            icons::PENCIL,
+            theme::WARNING,
+            &t(locale, "Edit"),
+            emitter.is_none(),
+        ) {
             state.editing_name = true;
         }
 
@@ -378,7 +391,10 @@ pub(super) fn toolbar(
             &t(locale, delete_tip),
             delete_enabled,
         ) {
-            state.confirm = Some(single_dialog(locale, id, state.is_sun));
+            state.confirm = Some(match emitter {
+                Some(material) => emitter_dialog(locale, id, material),
+                None => single_dialog(locale, id, state.is_sun),
+            });
         }
     });
 }

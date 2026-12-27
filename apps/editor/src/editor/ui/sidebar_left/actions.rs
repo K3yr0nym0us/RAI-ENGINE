@@ -168,7 +168,7 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
         }
         LeftAction::SetCamera2d { x, y, half_h } => {
             app.world.camera2d = Some(Camera2d { x, y, half_h });
-            app.send_engine(json!({ "cmd": "set_camera_2d", "x": x, "y": y, "half_h": half_h }));
+            app.send_engine(json!({ "cmd": "set_camera2d", "x": x, "y": y, "half_h": half_h }));
         }
         LeftAction::SetPlayCameraAxis { axis, value } => {
             app.send_engine(json!({

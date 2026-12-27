@@ -340,6 +340,15 @@ pub(crate) fn run_confirm_action(app: &mut EditorApp, action: &ConfirmAction) {
         ConfirmAction::RemoveEntity(_) | ConfirmAction::RemoveMultiple(_) => {
             commands.extend(crate::editor::ui::entity_delete::delete_command(action));
         }
+        ConfirmAction::RemoveEmitter { id, .. } => {
+            commands.extend(crate::editor::ui::entity_delete::delete_command(action));
+            app.right_sidebar
+                .particles
+                .emitters
+                .retain(|row| row.id != id);
+            app.entity_properties.particle_draft = None;
+            app.entity_properties.open = false;
+        }
         ConfirmAction::DeleteAnimation(index) => {
             if let Some(anim) = app
                 .entity_properties
