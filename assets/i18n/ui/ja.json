@@ -1345,11 +1345,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Cell size aligns ground checker and object placement snap (Ctrl)."
+        "key": "Cell size aligns ground checker and object placement snap (Shift)."
       },
-      "source": "Cell size aligns ground checker and object placement snap (Ctrl).",
+      "source": "Cell size aligns ground checker and object placement snap (Shift).",
       "template": {
-        "text": "セル サイズは地面チェッカーとオブジェクト配置スナップに合わせます(Ctrl)。"
+        "text": "セル サイズは地面チェッカーとオブジェクト配置スナップに合わせます(Shift)。"
       }
     },
     {
@@ -1475,11 +1475,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels."
+        "key": "Click to add points; click the first point again to finish (min. 3). Hold [Shift] to snap to the nearest grid intersection. [Esc] cancels."
       },
-      "source": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels.",
+      "source": "Click to add points; click the first point again to finish (min. 3). Hold [Shift] to snap to the nearest grid intersection. [Esc] cancels.",
       "template": {
-        "text": "クリックしてポイントを追加します。最初の点をもう一度クリックして終了します（最低3回）。[Ctrl]を押したままにして、最も近いグリッド交点にスナップします。[Esc]でキャンセルします。"
+        "text": "クリックしてポイントを追加します。最初の点をもう一度クリックして終了します（最低3回）。[Shift]を押したままにして、最も近いグリッド交点にスナップします。[Esc]でキャンセルします。"
       }
     },
     {
@@ -3115,11 +3115,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Hold [Ctrl] to snap to grid"
+        "key": "Hold [Shift] to snap to grid"
       },
-      "source": "Hold [Ctrl] to snap to grid",
+      "source": "Hold [Shift] to snap to grid",
       "template": {
-        "text": "[Ctrl]を押したままグリッドにスナップします"
+        "text": "[Shift]を押したままグリッドにスナップします"
       }
     },
     {

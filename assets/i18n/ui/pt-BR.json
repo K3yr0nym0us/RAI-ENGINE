@@ -1345,11 +1345,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Cell size aligns ground checker and object placement snap (Ctrl)."
+        "key": "Cell size aligns ground checker and object placement snap (Shift)."
       },
-      "source": "Cell size aligns ground checker and object placement snap (Ctrl).",
+      "source": "Cell size aligns ground checker and object placement snap (Shift).",
       "template": {
-        "text": "O tamanho da célula alinha o verificador de solo e o snap ao posicionamento do objeto (Ctrl)."
+        "text": "O tamanho da célula alinha o verificador de solo e o snap ao posicionamento do objeto (Shift)."
       }
     },
     {
@@ -1475,11 +1475,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels."
+        "key": "Click to add points; click the first point again to finish (min. 3). Hold [Shift] to snap to the nearest grid intersection. [Esc] cancels."
       },
-      "source": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels.",
+      "source": "Click to add points; click the first point again to finish (min. 3). Hold [Shift] to snap to the nearest grid intersection. [Esc] cancels.",
       "template": {
-        "text": "Clique para adicionar pontos; clique novamente no primeiro ponto para finalizar (mín. 3). Segure [Ctrl] para ajustar à interseção de grade mais próxima. [Esc] cancela."
+        "text": "Clique para adicionar pontos; clique novamente no primeiro ponto para finalizar (mín. 3). Segure [Shift] para ajustar à interseção de grade mais próxima. [Esc] cancela."
       }
     },
     {
@@ -3115,11 +3115,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Hold [Ctrl] to snap to grid"
+        "key": "Hold [Shift] to snap to grid"
       },
-      "source": "Hold [Ctrl] to snap to grid",
+      "source": "Hold [Shift] to snap to grid",
       "template": {
-        "text": "Segure [Ctrl] para ajustar à grade"
+        "text": "Segure [Shift] para ajustar à grade"
       }
     },
     {

@@ -357,7 +357,7 @@ fn navigation_hint(is_3d: bool, locale: Locale) -> &'static str {
 }
 
 fn snap_hint_text(locale: Locale) -> &'static str {
-    crate::editor::i18n::tr(locale, "Hold [Ctrl] to snap to grid")
+    crate::editor::i18n::tr(locale, "Hold [Shift] to snap to grid")
 }
 
 /// `true` cuando el motor está en edición HUD y su grilla NDC es visible.
@@ -505,11 +505,11 @@ mod tests {
     fn snap_hint_is_text_in_both_locales() {
         assert_eq!(
             snap_hint_text(Locale::parse("es")),
-            "Mantén [Ctrl] para autoajustar a la cuadrícula",
+            "Mantén [Shift] para autoajustar a la cuadrícula",
         );
         assert_eq!(
             snap_hint_text(Locale::parse("en")),
-            "Hold [Ctrl] to snap to grid"
+            "Hold [Shift] to snap to grid"
         );
     }
 

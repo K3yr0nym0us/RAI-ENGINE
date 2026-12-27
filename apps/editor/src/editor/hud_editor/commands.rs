@@ -312,11 +312,11 @@ pub fn rename(app: &mut EditorApp, name: &str) {
 ///
 /// Controles reales del motor (`object.rs` + `edit.rs` en ambos motores):
 /// clic izquierdo por punta, clic sobre la primera punta (=3) para cerrar,
-/// [Ctrl] alinea al cruce de cuadr�cula m�s cercano y [Esc] cancela.
+/// [Shift] alinea al cruce de cuadr�cula m�s cercano y [Esc] cancela.
 pub fn object_draw_hint_text(locale: crate::editor::cli::Locale) -> &'static str {
     crate::editor::i18n::tr(
         locale,
-        "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels.",
+        "Click to add points; click the first point again to finish (min. 3). Hold [Shift] to snap to the nearest grid intersection. [Esc] cancels.",
     )
 }
 

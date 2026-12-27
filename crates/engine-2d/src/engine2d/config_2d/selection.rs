@@ -259,7 +259,7 @@ impl State {
             if let Some(t) = self.world.get_mut::<Transform>(sel_id) {
                 t.position += axis_world * world_delta;
                 // Snap a cuadrícula: alinea el borde más cercano a la línea de
-                // cuadrícula más próxima. Se activa si snap=true (Ctrl desde
+                // cuadrícula más próxima. Se activa si snap=true (Shift desde
                 // cualquier fuente: winit o IPC).
                 let cell = self.grid_config.cell_size;
                 if snap && cell > 1e-6 {

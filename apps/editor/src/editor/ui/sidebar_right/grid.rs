@@ -14,7 +14,7 @@ pub(super) fn grid_body(
             ui,
             crate::editor::i18n::tr(
                 locale,
-                "Cell size aligns ground checker and object placement snap (Ctrl).",
+                "Cell size aligns ground checker and object placement snap (Shift).",
             ),
         );
     } else {

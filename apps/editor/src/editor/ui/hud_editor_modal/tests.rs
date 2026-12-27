@@ -415,7 +415,7 @@ fn object_draw_hint_follows_toggle_lifecycle() {
 
     hud_editor::toggle_draw(&mut app, true);
     assert!(app.placement_hint.is_some());
-    assert!(app.placement_hint.as_deref().unwrap().contains("[Ctrl]"));
+    assert!(app.placement_hint.as_deref().unwrap().contains("[Shift]"));
 
     app.handle_engine_event(&json!({ "event": "player_ui_object_added", "id": 3 }));
     assert!(app.placement_hint.is_none());

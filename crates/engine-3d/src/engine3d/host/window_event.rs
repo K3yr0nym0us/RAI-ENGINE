@@ -632,6 +632,7 @@ impl App {
                         if is_placement_tool {
                             let ctrl_active = self.ctrl_held || query_ctrl_held_os();
                             state.ctrl_held = ctrl_active;
+                            state.shift_held = self.shift_held || query_shift_held_os();
                             state.update_tool_overlay_cursor_3d(cur.0, cur.1);
                         }
                     }
@@ -667,7 +668,8 @@ impl App {
                             state.ctrl_held = ctrl_active;
 
                             if let Some(session) = self.entity_grab.as_ref() {
-                                state.set_snap_hint_visible(ctrl_active);
+                                // Shift snaps to the grid, Ctrl is fine movement.
+                                state.set_snap_hint_visible(shift_active);
                                 state.apply_viewport_grab(
                                     session.plane_point,
                                     session.plane_normal,
@@ -675,8 +677,8 @@ impl App {
                                     session.start_world,
                                     cur,
                                     session.constraint_axis,
-                                    shift_active,
                                     ctrl_active,
+                                    shift_active,
                                 );
                             } else {
                                 match self.entity_drag {
@@ -687,8 +689,8 @@ impl App {
                                             lx,
                                             ly,
                                             axis,
-                                            shift_active,
                                             ctrl_active,
+                                            shift_active,
                                         );
                                     }
                                     Some(EntityDragMode::GizmoRotate {
@@ -707,8 +709,8 @@ impl App {
                                                 axis,
                                                 plane_u,
                                                 plane_v,
-                                                shift_active,
                                                 ctrl_active,
+                                                shift_active,
                                             );
                                         }
                                     }
@@ -723,8 +725,8 @@ impl App {
                                             plane_point,
                                             plane_normal,
                                             last_world,
-                                            shift_active,
                                             ctrl_active,
+                                            shift_active,
                                         );
                                     }
                                     None if self.mouse_right && !self.editor_fly_capture => {
@@ -918,9 +920,13 @@ impl App {
                             if self.entity_grab.is_some() && !ctrl_active {
                                 set_viewport_transform_constraint(&mut self.entity_grab, 2);
                             } else if ctrl_active {
-                                state.handle_command(EngineCommand::Common(
-                                    EngineCommandCommon::Undo,
-                                ));
+                                // Ctrl+Shift+Z redoes, like Ctrl+Y.
+                                let command = if self.shift_held || query_shift_held_os() {
+                                    EngineCommandCommon::Redo
+                                } else {
+                                    EngineCommandCommon::Undo
+                                };
+                                state.handle_command(EngineCommand::Common(command));
                             }
                         }
                         KeyCode::KeyY if pressed && !repeat => {
@@ -952,8 +958,11 @@ impl App {
                         {
                             state.paste_entities(self.last_cursor.map(|(x, y)| [x, y]));
                         }
-                        KeyCode::NumpadDecimal | KeyCode::Period
-                            if pressed && !repeat && !state.is_preview_playing() =>
+                        KeyCode::KeyF | KeyCode::NumpadDecimal | KeyCode::Period
+                            if pressed
+                                && !repeat
+                                && !state.is_preview_playing()
+                                && !(self.ctrl_held || query_ctrl_held_os()) =>
                         {
                             state.frame_selected_in_viewport();
                         }

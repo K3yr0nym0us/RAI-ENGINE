@@ -221,7 +221,7 @@ impl State {
             ([-0.5; 3], [0.5; 3]),
             rotation,
             size,
-            self.ctrl_held,
+            self.shift_held,
         )
     }
     pub fn activate_plane_tool(&mut self, kind: PlaneToolKind, size: [f32; 2]) {

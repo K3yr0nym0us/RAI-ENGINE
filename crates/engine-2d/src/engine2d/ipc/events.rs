@@ -314,7 +314,7 @@ pub enum EngineEvent {
         y: f32,
     },
     /// Emitido cuando el usuario hace click con la herramienta quick_build_place activa.
-    /// `fit_to_grid` indica si Ctrl estaba presionado al colocar.
+    /// `fit_to_grid` indica si Shift estaba presionado al colocar.
     /// `scale` contiene el tamaño final resuelto por el motor para esta colocación.
     QuickBuildClick {
         x: f32,

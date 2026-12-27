@@ -165,7 +165,7 @@ pub fn drag_max_delta_for_distance(view_distance: f32) -> f32 {
     (view_distance * DRAG_MAX_DELTA_DISTANCE_FACTOR).clamp(DRAG_MAX_DELTA_MIN, DRAG_MAX_DELTA_MAX)
 }
 
-/// Snap angular para Ctrl durante rotación en viewport.
+/// Snap angular para Shift durante rotación en viewport.
 pub fn snap_rotation_quat(quat: glam::Quat) -> glam::Quat {
     let (axis, angle) = quat.normalize().to_axis_angle();
     let step = ROTATE_SNAP_DEG.to_radians();
@@ -297,8 +297,8 @@ impl State {
         start_world: Vec3,
         current_mouse: (f32, f32),
         constraint_axis: Option<usize>,
-        shift_held: bool,
-        ctrl_held: bool,
+        fine: bool,
+        snap: bool,
     ) {
         let Some(hit) =
             self.free_drag_world_point(current_mouse.0, current_mouse.1, plane_point, plane_normal)
@@ -308,11 +308,11 @@ impl State {
 
         let mut delta = hit - start_world;
         delta = constrain_translation_delta(delta, constraint_axis);
-        if shift_held {
+        if fine {
             delta *= DRAG_PRECISION_FACTOR;
         }
         delta = clamp_drag_delta(delta, self.editor_viewport_drag_max_delta());
-        self.apply_selection_translation_from_snapshots(start_snapshots, delta, ctrl_held);
+        self.apply_selection_translation_from_snapshots(start_snapshots, delta, snap);
     }
 }
 

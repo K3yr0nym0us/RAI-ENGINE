@@ -201,6 +201,7 @@ impl super::App {
                                         // estar obsoleto si la ventana perdió el foco y el keyup no llegó.
                                         let ctrl_active = self.ctrl_held || query_ctrl_held_os();
                                         state.ctrl_held = ctrl_active;
+                                        state.shift_held = self.shift_held || query_shift_held_os();
                                         if state.pivot_edit_mode.is_some() {
                                             state.handle_pivot_click_2d(cur.0, cur.1);
                                         } else if !state.handle_tool_click_2d(cur.0, cur.1) {
@@ -313,6 +314,7 @@ impl super::App {
                     // Usar OS query directa: evita que state.ctrl_held obsoleto se propague.
                     let ctrl_active = self.ctrl_held || query_ctrl_held_os();
                     state.ctrl_held = ctrl_active;
+                    state.shift_held = self.shift_held || query_shift_held_os();
                     state.update_tool_overlay_cursor_2d(cur.0, cur.1);
                 }
                 if let Some((lx, ly)) = self.last_cursor {
@@ -329,7 +331,7 @@ impl super::App {
                         if let Some(axis) = self.gizmo_drag_axis {
                             // Drag de gizmo: mover entidad en el plano 2D.
                             // OS query directa para snap: independiente del foco de ventana.
-                            let snap = self.ctrl_held || query_ctrl_held_os();
+                            let snap = self.shift_held || query_shift_held_os();
                             state.drag_gizmo_2d(cur.0, cur.1, lx, ly, axis, snap);
                         } else if self.mouse_right {
                             let (vw, vh) = {
@@ -434,7 +436,13 @@ impl super::App {
                     KeyCode::KeyZ if pressed && !repeat => {
                         let ctrl_active = self.ctrl_held || query_ctrl_held_os();
                         if ctrl_active {
-                            state.handle_command(EngineCommand::Common(EngineCommandCommon::Undo));
+                            // Ctrl+Shift+Z redoes, like Ctrl+Y.
+                            let command = if self.shift_held || query_shift_held_os() {
+                                EngineCommandCommon::Redo
+                            } else {
+                                EngineCommandCommon::Undo
+                            };
+                            state.handle_command(EngineCommand::Common(command));
                         }
                     }
                     KeyCode::KeyY if pressed && !repeat => {

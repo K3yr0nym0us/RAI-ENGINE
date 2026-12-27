@@ -82,7 +82,7 @@ impl State {
                 true
             }
             ActiveTool::QuickBuildPlace { cursor_world } => {
-                let fit_to_grid = self.ctrl_held;
+                let fit_to_grid = self.shift_held;
                 let [cx, cy] = if fit_to_grid {
                     let (sx, sy) = self
                         .quick_build_snap_position_2d(wx, wy)

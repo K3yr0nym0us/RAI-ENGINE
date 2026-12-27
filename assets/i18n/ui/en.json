@@ -1345,11 +1345,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Cell size aligns ground checker and object placement snap (Ctrl)."
+        "key": "Cell size aligns ground checker and object placement snap (Shift)."
       },
-      "source": "Cell size aligns ground checker and object placement snap (Ctrl).",
+      "source": "Cell size aligns ground checker and object placement snap (Shift).",
       "template": {
-        "text": "Cell size aligns ground checker and object placement snap (Ctrl)."
+        "text": "Cell size aligns ground checker and object placement snap (Shift)."
       }
     },
     {
@@ -1475,11 +1475,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels."
+        "key": "Click to add points; click the first point again to finish (min. 3). Hold [Shift] to snap to the nearest grid intersection. [Esc] cancels."
       },
-      "source": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels.",
+      "source": "Click to add points; click the first point again to finish (min. 3). Hold [Shift] to snap to the nearest grid intersection. [Esc] cancels.",
       "template": {
-        "text": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels."
+        "text": "Click to add points; click the first point again to finish (min. 3). Hold [Shift] to snap to the nearest grid intersection. [Esc] cancels."
       }
     },
     {
@@ -3115,11 +3115,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Hold [Ctrl] to snap to grid"
+        "key": "Hold [Shift] to snap to grid"
       },
-      "source": "Hold [Ctrl] to snap to grid",
+      "source": "Hold [Shift] to snap to grid",
       "template": {
-        "text": "Hold [Ctrl] to snap to grid"
+        "text": "Hold [Shift] to snap to grid"
       }
     },
     {

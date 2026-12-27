@@ -208,8 +208,8 @@ impl State {
         plane_point: GlamVec3,
         plane_normal: GlamVec3,
         last_world: &mut GlamVec3,
-        shift_held: bool,
-        ctrl_held: bool,
+        fine: bool,
+        snap: bool,
     ) {
         let selected_ids = self.selected_entity_ids();
         if selected_ids.is_empty() {
@@ -228,7 +228,7 @@ impl State {
             return;
         }
 
-        if shift_held {
+        if fine {
             delta *= editor_viewport_controls::DRAG_PRECISION_FACTOR;
             *last_world += delta;
         } else {
@@ -237,7 +237,7 @@ impl State {
 
         delta = editor_viewport_controls::clamp_drag_delta(delta, max_delta);
 
-        self.apply_selection_translation_delta(&selected_ids, delta, ctrl_held, false);
+        self.apply_selection_translation_delta(&selected_ids, delta, snap, false);
     }
 
     pub fn drag_gizmo(
@@ -247,8 +247,8 @@ impl State {
         last_x: f32,
         last_y: f32,
         axis_idx: usize,
-        shift_held: bool,
-        ctrl_held: bool,
+        fine: bool,
+        snap: bool,
     ) {
         let selected_ids = self.selected_entity_ids();
         if selected_ids.is_empty() || axis_idx > 2 {
@@ -294,7 +294,7 @@ impl State {
         let dx = pixel_x - last_x;
         let dy = pixel_y - last_y;
         let mut world_delta = (dx * ax + dy * ay) / (axis_len * axis_len);
-        if shift_held {
+        if fine {
             world_delta *= editor_viewport_controls::DRAG_PRECISION_FACTOR;
         }
 
@@ -302,7 +302,7 @@ impl State {
         let max_delta = self.editor_viewport_drag_max_delta();
         let clamped = editor_viewport_controls::clamp_drag_delta(axis_delta, max_delta);
 
-        self.apply_selection_translation_delta(&selected_ids, clamped, ctrl_held, false);
+        self.apply_selection_translation_delta(&selected_ids, clamped, snap, false);
     }
 
     pub fn drag_gizmo_rotate(
@@ -314,8 +314,8 @@ impl State {
         axis_idx: usize,
         plane_u: GlamVec3,
         plane_v: GlamVec3,
-        shift_held: bool,
-        ctrl_held: bool,
+        fine: bool,
+        snap: bool,
     ) {
         if snapshots.is_empty() || axis_idx > 2 {
             return;
@@ -331,11 +331,11 @@ impl State {
         ) else {
             return;
         };
-        if shift_held {
+        if fine {
             angle *= editor_viewport_controls::DRAG_PRECISION_FACTOR;
         }
         let mut delta = glam::Quat::from_axis_angle(axis_world, angle);
-        if ctrl_held {
+        if snap {
             delta = editor_viewport_controls::snap_rotation_quat(delta);
         }
         self.apply_selection_rotation_from_snapshots(pivot, snapshots, delta);

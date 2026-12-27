@@ -35,7 +35,7 @@ impl State {
         let base_scale = self.quick_build_preview_scale?;
         let preview_kind = self.quick_build_preview_kind.as_deref()?;
 
-        if self.ctrl_held && preview_kind == "scenario" {
+        if self.shift_held && preview_kind == "scenario" {
             Some([
                 self.snap_size_to_grid_2d(base_scale[0]),
                 self.snap_size_to_grid_2d(base_scale[1]),
@@ -47,7 +47,7 @@ impl State {
     }
 
     pub(super) fn quick_build_snap_position_2d(&self, wx: f32, wy: f32) -> Option<(f32, f32)> {
-        if !self.ctrl_held {
+        if !self.shift_held {
             return None;
         }
         let ghost_id = self.quick_build_ghost_id?;

@@ -10,7 +10,7 @@ macro_rules! impl_player_ui_object {
 
         const HANDLE_RADIUS: f32 = $handle_radius;
 
-        use rai_engine_core::platform::query_ctrl_held_os;
+        use rai_engine_core::platform::query_shift_held_os;
 
         use super::config::PlayerUiObject;
         use super::config::UiHudRect;
@@ -34,7 +34,7 @@ macro_rules! impl_player_ui_object {
                 // Authored space (see `State::pixel_to_ndc`): snap steps are the
                 // reference-viewport steps.
                 let mut ndc = self.pixel_to_ndc(px, py);
-                if self.ctrl_held || query_ctrl_held_os() {
+                if self.shift_held || query_shift_held_os() {
                     let (step_x, step_y) = player_ui_grid_steps(
                         super::config::HUD_REFERENCE_WIDTH_PX,
                         super::config::HUD_REFERENCE_HEIGHT_PX,

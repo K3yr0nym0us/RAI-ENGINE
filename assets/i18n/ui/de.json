@@ -1345,11 +1345,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Cell size aligns ground checker and object placement snap (Ctrl)."
+        "key": "Cell size aligns ground checker and object placement snap (Shift)."
       },
-      "source": "Cell size aligns ground checker and object placement snap (Ctrl).",
+      "source": "Cell size aligns ground checker and object placement snap (Shift).",
       "template": {
-        "text": "Die Zellengröße richtet den Bodenprüfer und den Objektplatzierungsfang aus (Strg)."
+        "text": "Die Zellengröße richtet den Bodenprüfer und den Objektplatzierungsfang aus (Umschalt)."
       }
     },
     {
@@ -1475,11 +1475,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels."
+        "key": "Click to add points; click the first point again to finish (min. 3). Hold [Shift] to snap to the nearest grid intersection. [Esc] cancels."
       },
-      "source": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels.",
+      "source": "Click to add points; click the first point again to finish (min. 3). Hold [Shift] to snap to the nearest grid intersection. [Esc] cancels.",
       "template": {
-        "text": "Klicken Sie, um Punkte hinzuzufügen. Klicken Sie erneut auf den ersten Punkt, um den Vorgang abzuschließen (min. 3). Halten Sie die [Strg]-Taste gedrückt, um an der nächsten Rasterkreuzung einzurasten. [Esc] bricht ab."
+        "text": "Klicken Sie, um Punkte hinzuzufügen. Klicken Sie erneut auf den ersten Punkt, um den Vorgang abzuschließen (min. 3). Halten Sie die [Umschalt]-Taste gedrückt, um an der nächsten Rasterkreuzung einzurasten. [Esc] bricht ab."
       }
     },
     {
@@ -3115,11 +3115,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Hold [Ctrl] to snap to grid"
+        "key": "Hold [Shift] to snap to grid"
       },
-      "source": "Hold [Ctrl] to snap to grid",
+      "source": "Hold [Shift] to snap to grid",
       "template": {
-        "text": "Halten Sie die [Strg]-Taste gedrückt, um am Raster auszurichten"
+        "text": "Halten Sie die [Umschalt]-Taste gedrückt, um am Raster auszurichten"
       }
     },
     {

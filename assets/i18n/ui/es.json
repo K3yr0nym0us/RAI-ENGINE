@@ -1345,11 +1345,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Cell size aligns ground checker and object placement snap (Ctrl)."
+        "key": "Cell size aligns ground checker and object placement snap (Shift)."
       },
-      "source": "Cell size aligns ground checker and object placement snap (Ctrl).",
+      "source": "Cell size aligns ground checker and object placement snap (Shift).",
       "template": {
-        "text": "El tamaño de celda alinea el checker del suelo y el snap (Ctrl)."
+        "text": "El tamaño de celda alinea el checker del suelo y el snap (Shift)."
       }
     },
     {
@@ -1475,11 +1475,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels."
+        "key": "Click to add points; click the first point again to finish (min. 3). Hold [Shift] to snap to the nearest grid intersection. [Esc] cancels."
       },
-      "source": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels.",
+      "source": "Click to add points; click the first point again to finish (min. 3). Hold [Shift] to snap to the nearest grid intersection. [Esc] cancels.",
       "template": {
-        "text": "Haz clic para añadir puntos; haz clic de nuevo en el primero para terminar (mín. 3). Mantén [Ctrl] para autoajustar a la intersección de cuadrícula más cercana. [Esc] cancela."
+        "text": "Haz clic para añadir puntos; haz clic de nuevo en el primero para terminar (mín. 3). Mantén [Shift] para autoajustar a la intersección de cuadrícula más cercana. [Esc] cancela."
       }
     },
     {
@@ -3115,11 +3115,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Hold [Ctrl] to snap to grid"
+        "key": "Hold [Shift] to snap to grid"
       },
-      "source": "Hold [Ctrl] to snap to grid",
+      "source": "Hold [Shift] to snap to grid",
       "template": {
-        "text": "Mantén [Ctrl] para autoajustar a la cuadrícula"
+        "text": "Mantén [Shift] para autoajustar a la cuadrícula"
       }
     },
     {
