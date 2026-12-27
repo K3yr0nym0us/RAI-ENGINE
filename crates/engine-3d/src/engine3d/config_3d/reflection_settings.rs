@@ -38,7 +38,7 @@ impl State {
         }
         let prev = self.reflection_mode;
         // La UI ya no tiene botón Off: al activar un sistema con tier Off se promueve a Low
-        // para que siempre haya un tier seleccionado (también por IPC/Rhai/saves antiguos).
+        // para que siempre haya un tier seleccionado (también por IPC/Rhai).
         if mode == ReflectionMode::Ssr && self.reflection_tier.is_off() {
             self.reflection_tier = ReflectionTier::Low;
             let wire = self.reflection_tier.wire().to_string();
@@ -68,7 +68,7 @@ impl State {
         );
     }
 
-    /// Compatibilidad con el comando/Rhai antiguo: activa RT o lo desactiva.
+    /// Comando/Rhai de raytracing: activa RT o lo desactiva.
     pub fn set_reflection_raytracing(&mut self, enabled: bool) {
         if enabled {
             if self.reflection_mode != ReflectionMode::Rt {
@@ -96,23 +96,6 @@ impl State {
             "[reflexiones] Probes {} (comportamiento actual: captura burst + IBL por volumen)",
             if enabled { "activadas" } else { "desactivadas" }
         );
-    }
-
-    /// Quita malla/PBR legacy de probes guardadas como esferas reflectantes.
-    pub fn sanitize_reflection_probe_entities(&mut self) {
-        use crate::engine3d::ecs::{MeshComponent, SurfacePbr, Transform};
-        use crate::engine3d::probe_registry::DEFAULT_REFLECTION_PROBE_INFLUENCE_M;
-        use glam::Vec3;
-        for id in crate::engine3d::probe_registry::reflection_probe_entities(&self.save_registry) {
-            self.world.remove_component::<MeshComponent>(id);
-            self.world.remove_component::<SurfacePbr>(id);
-            if let Some(t) = self.world.get_mut::<Transform>(id) {
-                let influence_m = t.scale.x.abs() * 0.5;
-                if influence_m > 1.0 {
-                    t.scale = Vec3::splat(DEFAULT_REFLECTION_PROBE_INFLUENCE_M * 2.0);
-                }
-            }
-        }
     }
 
     /// Inserta una sonda `[ReflectionProbe]` en la escena (no altera el switch de uso).
@@ -201,14 +184,10 @@ impl State {
     }
 }
 
-/// Aplica la configuración de reflejos del snapshot del `.save`.
-///
-/// `mode`/`rt_tier` son `None` en saves antiguos: se infieren de `reflection_raytracing` y
-/// `reflection_tier` para no perder el comportamiento previo.
+/// Aplica la configuración de reflejos de la escena.
 pub fn apply_reflection_settings_from_world_wire(
     state: &mut State,
     tier: Option<&str>,
-    raytracing: Option<bool>,
     probes: Option<bool>,
     mode: Option<&str>,
     rt_tier: Option<&str>,
@@ -220,19 +199,11 @@ pub fn apply_reflection_settings_from_world_wire(
 
     if let Some(t) = rt_tier.and_then(ReflectionTier::from_wire) {
         state.set_rt_tier(t);
-    } else if raytracing == Some(true) && state.rt_tier.is_off() {
-        state.set_rt_tier(resolved);
     }
 
-    let resolved_mode = mode.and_then(ReflectionMode::from_wire).unwrap_or_else(|| {
-        if raytracing == Some(true) {
-            ReflectionMode::Rt
-        } else if !resolved.is_off() {
-            ReflectionMode::Ssr
-        } else {
-            ReflectionMode::Off
-        }
-    });
+    let resolved_mode = mode
+        .and_then(ReflectionMode::from_wire)
+        .unwrap_or(ReflectionMode::Off);
     state.set_reflection_mode(resolved_mode);
     state
         .script_engine

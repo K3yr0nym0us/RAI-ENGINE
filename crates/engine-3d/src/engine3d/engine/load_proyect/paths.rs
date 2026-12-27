@@ -84,7 +84,7 @@ pub fn restore_route(entity: &SavedEntity3D) -> &str {
     entity.category.as_str()
 }
 
-/// Clave GPU (`model_id`) para spawn / caché al abrir `.save`.
+/// Clave GPU (`model_id`) para spawn / caché al abrir un proyecto.
 pub fn entity_model_cache_lookup(state: &State, entity: &SavedEntity3D) -> Result<String, String> {
     if let Some(id) = entity.model_id.as_deref().filter(|s| !s.is_empty())
         && state
@@ -146,7 +146,7 @@ pub fn is_imported_model_id(p: &str) -> bool {
     p.starts_with("model_")
 }
 
-/// Resuelve paths de assets en el `.save`; preserva marcadores y `model_id`.
+/// Resuelve paths de assets en el manifiesto; preserva marcadores y `model_id`.
 pub fn resolve_asset_path(p: &str, extracted_dir: &Path) -> String {
     if p.is_empty() {
         return p.to_string();
@@ -185,16 +185,6 @@ pub fn source_path_for_imported_model(
             }
         }
     }
-    for entity in project.entities.iter().chain(project.player.iter()) {
-        if entity.model_id.as_deref() == Some(model_id) && !entity.model.is_empty() {
-            if is_imported_model_id(&entity.model) {
-                continue;
-            }
-            if is_model_3d_path(&entity.model) || entity.model.contains('/') {
-                return resolve_asset_path(&entity.model, extract_dir);
-            }
-        }
-    }
     model_id.to_string()
 }
 
@@ -206,7 +196,7 @@ pub fn resolve_path(p: &str, extracted_dir: &Path) -> String {
         return entity_path_marker(p).unwrap().to_string();
     }
     if Path::new(p).is_absolute() {
-        log::error!("[load] manifest path must be relative to .save extract dir: {p}");
+        log::error!("[load] manifest path must be relative to the project dir: {p}");
     }
     let normalized = p.replace('/', std::path::MAIN_SEPARATOR_STR);
     extracted_dir
@@ -233,7 +223,7 @@ pub fn resolve_script_source(source: &str, extracted_dir: &Path) -> String {
     let normalized = rel.replace('/', std::path::MAIN_SEPARATOR_STR);
     let abs = extracted_dir.join(normalized);
     if !abs.is_file() {
-        log::warn!("script referenciado no encontrado en save: {rel}");
+        log::warn!("script referenciado no encontrado en el proyecto: {rel}");
         return String::new();
     }
     fs::read_to_string(&abs).unwrap_or_default()
@@ -304,8 +294,6 @@ pub fn resolve_player_entity(
 }
 
 pub fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir: &Path) {
-    let has_scenes = !project.scenes.is_empty();
-
     project.sounds = project
         .sounds
         .iter()
@@ -407,22 +395,6 @@ pub fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir: &Path)
             ..b.clone()
         })
         .collect();
-
-    if !has_scenes {
-        project.player = resolve_player_entity(&project.player, extracted_dir);
-        project.entities = project
-            .entities
-            .iter()
-            .map(|e| resolve_entity_3d(e, extracted_dir))
-            .collect();
-    } else {
-        project.entities.clear();
-        project.player = None;
-        project.config_camera = None;
-        project.config_editor_camera = None;
-        project.backgroundPath = None;
-        project.sprites.clear();
-    }
 
     project.scenes = project
         .scenes

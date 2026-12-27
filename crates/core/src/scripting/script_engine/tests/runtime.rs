@@ -516,7 +516,7 @@ fn demo_save_rhai_sources_compile() {
     let repo = workspace_root.clone();
     let mut sources: Vec<(ScriptEngineProfile, PathBuf, String)> = Vec::new();
 
-    let save_2d = workspace_root.join("crates/engine-2d/src/engine2d/assets/DEMO_2d.save");
+    let save_2d = workspace_root.join("crates/engine-2d/src/engine2d/assets/DEMO_2d.zip");
     let save_3d = repo.join("DEMO_3d_FIRST_PERSON.save");
     let tmp_2d = repo.join(".tmp_demo2d");
     let tmp_3d = repo.join(".tmp_demo3d");
@@ -544,7 +544,7 @@ fn demo_save_rhai_sources_compile() {
 
     assert!(
         from_2d_count >= 5,
-        "expected at least 5 .rhai sources from embedded DEMO_2d.save, got {from_2d_count}"
+        "expected at least 5 .rhai sources from embedded DEMO_2d.zip, got {from_2d_count}"
     );
 
     for (profile, path, source) in sources {

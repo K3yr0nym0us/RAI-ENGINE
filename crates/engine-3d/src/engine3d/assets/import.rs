@@ -421,7 +421,7 @@ impl State {
         is_character: bool,
     ) {
         // Un asset por tier: se sirve el del tier activo (o el mejor disponible)
-        // aunque el llamador traiga la ruta de otro tier o la del `.save`.
+        // aunque el llamador traiga la ruta de otro tier o la del manifiesto.
         let raiasset_path = self
             .imported_model_registry
             .get(model_id)

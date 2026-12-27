@@ -16,7 +16,7 @@ use crate::engine3d::ipc::{EngineEvent, send_event};
 
 /// Cómo enlaza su skinning el mesh del jugador que se instala.
 pub(crate) enum PlayCharacterAnimation {
-    /// Reenlaza en este mismo frame (restore `.save`, spawn, rutas síncronas).
+    /// Reenlaza en este mismo frame (restore del proyecto, spawn, rutas síncronas).
     Rebind,
     /// Piezas skinned ya subidas con presupuesto (`play_character_swap`).
     Preloaded(crate::engine3d::config_3d::model_animation::PendingModelAnimationUpload),
@@ -423,7 +423,7 @@ impl State {
         }
     }
 
-    /// Colocación en carga `.save` (bounds visuales / skinned, sin snap al suelo).
+    /// Colocación en carga de proyecto (bounds visuales / skinned, sin snap al suelo).
     pub fn place_play_character_at_world_feet(
         &mut self,
         id: EntityId,
@@ -510,13 +510,13 @@ impl State {
         desired_id: Option<EntityId>,
     ) -> EntityId {
         let desired = desired_id.filter(|&d| d != 0);
-        // Un jugador nuevo (restore `.save` / plantilla) invalida cualquier cambio
+        // Un jugador nuevo (restore del proyecto / plantilla) invalida cualquier cambio
         // de modelo aplazado del jugador anterior.
         self.drop_pending_play_character_swap("se recrea el jugador");
         if let Some(id) = self.play_character_entity
             && self.world.get::<Transform>(id).is_some()
         {
-            // En carga de .save hay que respetar el id del manifest para que
+            // En carga de proyecto hay que respetar el id del manifest para que
             // `attach_parent_id` de accesorios fusionados coincida con el jugador.
             let reuse_existing = match desired {
                 Some(wanted) if wanted != id && self.restoring_save_manifest => {
@@ -605,7 +605,7 @@ impl State {
     }
 
     /// Igual que [`Self::install_play_character_visual`], pero **conserva** las
-    /// animaciones 2D de la entidad. Lo usa el restore diferido del `.save`: el
+    /// animaciones 2D de la entidad. Lo usa el restore diferido del manifiesto: el
     /// manifiesto ya las aplicó antes de que la malla llegue de la cola GPU.
     pub(crate) fn install_play_character_visual_keeping_animations(
         &mut self,

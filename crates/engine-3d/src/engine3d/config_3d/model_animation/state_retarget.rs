@@ -248,7 +248,7 @@ impl State {
     }
 
     /// Fija/añade una fuente de retarget en una entidad (comando del editor
-    /// y restore de `.save`). Cada envío con `retarget_clip = Some(clip)`
+    /// y restore del proyecto). Cada envío con `retarget_clip = Some(clip)`
     /// añade (o actualiza por nombre) una entrada acumulada, preservando los
     /// envíos anteriores; `None` fija la fuente model-wide legacy. Con
     /// `validate = true` exige binding skinned y gate de retarget (camino

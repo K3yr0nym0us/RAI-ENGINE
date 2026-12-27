@@ -74,7 +74,7 @@ pub const DEMO_PLANE_WALL_HEIGHT: f32 = 2.0 * 2.31;
 
 /// Ficha de un muro demo de esquina: misma construcción que las herramientas
 /// de muro/trigger, con marcador demo propio (borrable con «Limpiar escena» y
-/// excluido del `.save`, a diferencia de los marcadores de usuario).
+/// excluido del manifiesto, a diferencia de los marcadores de usuario).
 pub struct DemoPlaneWallSpec {
     pub kind: PlaneToolKind,
     pub marker_path: &'static str,

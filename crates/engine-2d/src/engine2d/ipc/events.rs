@@ -402,7 +402,7 @@ pub enum EngineEvent {
         width: u32,
         height: u32,
     },
-    /// Respuesta a `export_save_snapshot`: escena activa lista para el `.save`.
+    /// Respuesta a `export_save_snapshot`: escena activa lista para el manifiesto.
     SaveSnapshotReady {
         scene: Box<SaveSceneSnapshotPayload>,
     },

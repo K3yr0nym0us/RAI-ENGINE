@@ -6,7 +6,7 @@ Este documento fija el contrato tecnico actual del motor 2D para que el codigo n
 
 - `rai_engine_2d` y `rai_engine_3d` son **binarios distintos** con runtimes distintos
   (`crates/engine-2d` y `crates/engine-3d`, crates independientes).
-- El launcher nativo (`rai_engine_launcher`) lanza el editor y entrega la ruta del `.save`; no hay canal de comandos del motor en TypeScript. El crate compartido es `rai-engine-core`.
+- El launcher nativo (`rai_engine_launcher`) lanza el editor y entrega la ruta del proyecto; no hay canal de comandos del motor en TypeScript. El crate compartido es `rai-engine-core`.
 - Contrato por motor: `src/engine2d/ipc.rs`; validación en Rust. Ver `docs/yaml/engine/IPC_Protocol.yaml`.
 - **No se copia runtime entre motores**: lo que el producto 3D necesitaba del stack 2D ya se extrajo; nuevas funciones 2D se implementan solo aqui (`config_2d/`, `physics_2d.rs`, `engine/`).
 - Este documento no describe ni prescribe comportamiento del motor 3D.
@@ -53,19 +53,19 @@ El runtime real 2D vive principalmente en estos archivos (rutas relativas a `eng
 
 Los modulos bajo `src/engine2d/config_compat/` son shims minimos **dentro de este modulo** (`camera` orbita legacy, `mesh` ground plane). La fisica 2D vive solo en `physics_2d.rs` / `PhysicsWorld2D` — no queda shim de fisica en `config_compat`.
 
-## Persistencia de escena (`.save`)
+## Persistencia de escena (proyecto)
 
 | Direccion | JSON | Rol |
 |-----------|------|-----|
 | Editor → motor | `export_save_snapshot` | Serializa mundo, entidades (scenario/character/collider/execution_area), jugador `[Player]`, camara 2D, almacenes de assets, animaciones y scripts. |
-| Motor → editor | `save_snapshot_ready` | Payload `scene` listo para el ZIP (el editor escribe el `.save`). |
+| Motor → editor | `save_snapshot_ready` | Payload `scene` listo para el manifiesto (el editor escribe el proyecto). |
 
 Registro: `entity_save_meta` + inferencia desde `ScenarioMarker` / `CharacterMarker`. El editor solo fusiona escenas inactivas, blueprints e idioma.
 
 ## Plantilla por defecto (proyecto nuevo)
 
-- Sin `.save` / `extract_dir`: `set_scene` 2D carga la demo embebida (`include_bytes!` de `assets/DEMO_2d.save` → extract a `%TEMP%` → `load_proyect_from_save_path`).
-- No hay archivo `.save` externo en runtime ni en el empaquetado Velopack; el ZIP vive en el binario `rai_engine_2d`.
+- Sin proyecto / `extract_dir`: `set_scene` 2D carga la demo embebida (`include_bytes!` de `assets/DEMO_2d.zip` → extract a `%TEMP%` → `load_proyect_from_save_path`).
+- No hay archivo de demo externo en runtime ni en el empaquetado Velopack; el ZIP vive en el binario `rai_engine_2d`.
 - Fallback: si la extracción falla, `emit_default_2d_boot_loaded` (escena vacía Scene-01).
 
 ## Eventos de entidades
@@ -94,5 +94,5 @@ Registro: `entity_save_meta` + inferencia desde `ScenarioMarker` / `CharacterMar
 ## Restore post-carga
 
 - `apply_entity_restore`: transform, física, animaciones, scripts y bindings en un solo comando IPC (undo y casos puntuales).
-- `import_scene`: reset 2D + mundo + fondo + entidades con ids del `.save` y restores en un solo IPC; evento `scene_imported` al terminar.
+- `import_scene`: reset 2D + mundo + fondo + entidades con ids del manifiesto y restores en un solo IPC; evento `scene_imported` al terminar.
 - Undo/redo de entidades: snapshot en `undo_entity.rs` (`RemoveEntity` / `RestoreEntity`) para escenario, personaje, colisionador y execution area.

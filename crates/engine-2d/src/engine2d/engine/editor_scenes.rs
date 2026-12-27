@@ -96,21 +96,14 @@ fn send_project_loaded_2d_for_store(
     editor_scenes: &[EditorSceneListItem],
 ) {
     let scenes: Vec<ProjectLoaded2dSceneTab> = if editor_scenes.is_empty() {
-        if project.scenes.is_empty() {
-            vec![ProjectLoaded2dSceneTab {
-                id: view.sceneId,
-                name: view.sceneName.clone(),
-            }]
-        } else {
-            project
-                .scenes
-                .iter()
-                .map(|s| ProjectLoaded2dSceneTab {
-                    id: s.id,
-                    name: s.name.clone(),
-                })
-                .collect()
-        }
+        project
+            .scenes
+            .iter()
+            .map(|s| ProjectLoaded2dSceneTab {
+                id: s.id,
+                name: s.name.clone(),
+            })
+            .collect()
     } else {
         editor_scenes
             .iter()
@@ -278,37 +271,21 @@ impl State {
         store.game_style = project.gameStyle.clone();
         store.active_scene_id = active_view.sceneId;
 
-        if project.scenes.is_empty() {
-            let scene = scene_store::saved_scene_from_active_view(active_view);
-            let scene_id = scene.id;
+        let mut max_id = 0u32;
+        for s in &project.scenes {
+            max_id = max_id.max(s.id);
             store.records.insert(
-                scene_id,
+                s.id,
                 EditorSceneRecord {
-                    id: scene_id,
-                    name: scene.name.clone(),
+                    id: s.id,
+                    name: s.name.clone(),
                     baseline_kind: BaselineKind::SavedManifest,
-                    baseline: scene.clone(),
-                    committed: Some(scene),
+                    baseline: s.clone(),
+                    committed: None,
                 },
             );
-            store.next_scene_id = scene_id.saturating_add(1);
-        } else {
-            let mut max_id = 0u32;
-            for s in &project.scenes {
-                max_id = max_id.max(s.id);
-                store.records.insert(
-                    s.id,
-                    EditorSceneRecord {
-                        id: s.id,
-                        name: s.name.clone(),
-                        baseline_kind: BaselineKind::SavedManifest,
-                        baseline: s.clone(),
-                        committed: None,
-                    },
-                );
-            }
-            store.next_scene_id = max_id.saturating_add(1);
         }
+        store.next_scene_id = max_id.saturating_add(1);
         self.editor_scenes = store;
         self.sync_active_editor_scene_committed();
         self.emit_editor_scenes_updated("project_loaded");
@@ -468,36 +445,30 @@ impl State {
                 self.editor_scenes.extract_dir = Some(extract_dir.to_string());
                 self.editor_scenes.project_saved_once = true;
                 self.editor_scenes.game_style = project.gameStyle.clone();
-                if project.scenes.is_empty() {
-                    if let Some(active) = project.activeSceneId {
-                        self.editor_scenes.active_scene_id = active;
-                    }
-                } else {
-                    let previous = std::mem::take(&mut self.editor_scenes.records);
-                    let mut max_id = 0u32;
-                    for scene in &project.scenes {
-                        max_id = max_id.max(scene.id);
-                        // Keep the live capture: the reloaded manifest has
-                        // unresolved asset paths.
-                        let committed = previous.get(&scene.id).and_then(|r| r.committed.clone());
-                        self.editor_scenes.records.insert(
-                            scene.id,
-                            EditorSceneRecord {
-                                id: scene.id,
-                                name: scene.name.clone(),
-                                baseline_kind: BaselineKind::SavedManifest,
-                                baseline: scene.clone(),
-                                committed,
-                            },
-                        );
-                    }
-                    self.editor_scenes.next_scene_id = self
-                        .editor_scenes
-                        .next_scene_id
-                        .max(max_id.saturating_add(1));
-                    if let Some(active) = project.activeSceneId {
-                        self.editor_scenes.active_scene_id = active;
-                    }
+                let previous = std::mem::take(&mut self.editor_scenes.records);
+                let mut max_id = 0u32;
+                for scene in &project.scenes {
+                    max_id = max_id.max(scene.id);
+                    // Keep the live capture: the reloaded manifest has
+                    // unresolved asset paths.
+                    let committed = previous.get(&scene.id).and_then(|r| r.committed.clone());
+                    self.editor_scenes.records.insert(
+                        scene.id,
+                        EditorSceneRecord {
+                            id: scene.id,
+                            name: scene.name.clone(),
+                            baseline_kind: BaselineKind::SavedManifest,
+                            baseline: scene.clone(),
+                            committed,
+                        },
+                    );
+                }
+                self.editor_scenes.next_scene_id = self
+                    .editor_scenes
+                    .next_scene_id
+                    .max(max_id.saturating_add(1));
+                if let Some(active) = project.activeSceneId {
+                    self.editor_scenes.active_scene_id = active;
                 }
                 self.clear_editor_undo_redo();
                 self.emit_editor_scenes_updated("project_saved");

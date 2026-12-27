@@ -249,8 +249,8 @@ impl State {
             entity_sockets: HashMap::new(),
             bone_index_cache: HashMap::new(),
             // La fila demo de partículas NO se siembra aquí: solo pertenece a
-            // la plantilla que arranca sin `.save` (setup_default_3d_scene).
-            // En proyectos `.save` los emisores se restauran del manifest.
+            // la plantilla que arranca sin proyecto (setup_default_3d_scene).
+            // En proyectos guardados los emisores se restauran del manifest.
             particles: crate::engine3d::particles::ParticleSystem::new(),
             water: crate::engine3d::water::WaterSystem::default(),
             parkour_wall_tex_idx: None,
@@ -528,7 +528,7 @@ impl State {
             editor_scenes: crate::engine3d::engine::editor_scenes::EditorSceneStore::new(),
         };
         // El bake del raptor de la demo se registra al arrancar el motor, no al
-        // sembrar la fila demo: al abrir un `.save` el restore resuelve los modelos
+        // sembrar la fila demo: al abrir un proyecto el restore resuelve los modelos
         // antes de esa siembra y, sin el alias, importaría el GLB entero una vez.
         // Idempotente y opcional: sin `.raiasset` (o de otra versión) devuelve
         // `false` y la carga cae al GLB como siempre.

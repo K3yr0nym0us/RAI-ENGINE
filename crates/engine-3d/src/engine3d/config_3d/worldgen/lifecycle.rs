@@ -285,7 +285,7 @@ impl crate::engine3d::engine::State {
         });
     }
 
-    /// Restaura la sección `worldGen3d` del `.save` (F8): config + colocaciones.
+    /// Restaura la sección `worldGen3d` del manifiesto (F8): config + colocaciones.
     ///
     /// La geometría NO se persiste: se regenera desde seed+config si el plugin
     /// está cargado (arranque automático de la cola con presupuesto por frame).

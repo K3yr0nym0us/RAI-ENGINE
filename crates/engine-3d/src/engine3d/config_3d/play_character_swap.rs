@@ -37,7 +37,7 @@ enum PlayCharacterSwapPlacement {
     /// Reemplazo interactivo y spawn: auto-escala a la altura de cuerpo, apoya
     /// los pies en el suelo y deja solo el giro en Y (comportamiento de siempre).
     BodyHeight,
-    /// Restore de `.save`: la malla aterriza en los pies actuales de la entidad
+    /// Restore del proyecto: la malla aterriza en los pies actuales de la entidad
     /// sin tocar la escala ni la rotación que ya aplicó el restore.
     SavedFeet,
 }
@@ -60,7 +60,7 @@ pub struct PendingPlayCharacterSwap {
     pub path: String,
     /// Identidad de cola (`model_id` o ruta normalizada) para descartar el trabajo correcto.
     pub identity: String,
-    /// Cómo se coloca la malla al terminar (interactivo vs restore de `.save`).
+    /// Cómo se coloca la malla al terminar (interactivo vs restore del proyecto).
     placement: PlayCharacterSwapPlacement,
     /// Piezas skinned por subir; `None` cuando el asset no trae skinning.
     skin: Option<PendingModelAnimationUpload>,
@@ -88,7 +88,7 @@ impl State {
         self.queue_play_character_swap(id, path, PlayCharacterSwapPlacement::BodyHeight)
     }
 
-    /// Restore de `.save`: misma cola diferida que el reemplazo interactivo, pero
+    /// Restore del proyecto: misma cola diferida que el reemplazo interactivo, pero
     /// la malla aterriza en los pies actuales sin reescalar ni regirar el cuerpo.
     pub fn queue_play_character_model_restore(&mut self, id: EntityId, path: &str) -> bool {
         self.queue_play_character_swap(id, path, PlayCharacterSwapPlacement::SavedFeet)
@@ -256,7 +256,7 @@ impl State {
             None => PlayCharacterAnimation::None,
         };
 
-        // El restore del `.save` aplica las animaciones 2D antes de que llegue la
+        // El restore del manifiesto aplica las animaciones 2D antes de que llegue la
         // malla: instalar aquí no puede volver a resetearlas.
         // Los pies del manifiesto hay que capturarlos ANTES de instalar: la
         // instalación sustituye `play_character_mesh_extents`, y

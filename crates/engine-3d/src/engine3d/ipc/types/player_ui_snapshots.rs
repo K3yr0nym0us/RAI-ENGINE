@@ -37,7 +37,7 @@ pub struct SavePlayerUiTextBoxSnapshot {
     #[serde(default)]
     pub locked: bool,
     /// Animación de entrada/salida del elemento (campos planos: `animation*`
-    /// de entrada y `exit_animation*` de salida; compatible con saves previos).
+    /// de entrada y `exit_animation*` de salida).
     #[serde(flatten)]
     pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }

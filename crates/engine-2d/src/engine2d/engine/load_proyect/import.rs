@@ -17,70 +17,23 @@ use super::manifest::{
 };
 use super::resolve::entity_path_marker;
 
-fn promote_legacy_player(
-    player: Option<SavedEntity>,
-    entities: &mut Vec<SavedEntity>,
-) -> Option<SavedEntity> {
-    if let Some(p) = player {
-        return Some(p);
-    }
-    // Legacy migration: old 2D saves stored the playable character inside entities.
-    // Prefer an explicit [Player]-marked character; otherwise, if there is exactly
-    // one character entity, promote it as the real player.
-    let explicit_idx = entities.iter().position(|e| {
-        e.kind == "character"
-            && (e.path == "[Player]" || entity_path_marker(&e.path) == Some("[Player]"))
-    });
-    let idx = explicit_idx.or_else(|| {
-        let char_indices: Vec<usize> = entities
-            .iter()
-            .enumerate()
-            .filter_map(|(i, e)| (e.kind == "character").then_some(i))
-            .collect();
-        (char_indices.len() == 1).then(|| char_indices[0])
-    })?;
-    Some(entities.remove(idx))
-}
-
 pub(in crate::engine2d::engine) fn pick_active_save_view(
     project: &ProjectSaveData,
 ) -> Result<ActiveSaveView, String> {
-    if !project.scenes.is_empty() {
-        let active = project
-            .activeSceneId
-            .and_then(|id| project.scenes.iter().find(|s| s.id == id))
-            .or_else(|| project.scenes.first())
-            .ok_or_else(|| "escenas vacías en manifest".to_string())?;
-        let mut entities = active.entities.clone();
-        let player = promote_legacy_player(active.player.clone(), &mut entities);
-        return Ok(ActiveSaveView {
-            world: active.world.clone(),
-            backgroundPath: active.backgroundPath.clone(),
-            entities,
-            player,
-            camera2d: active.camera2d.clone(),
-            sprites: active.sprites.clone(),
-            sceneId: active.id,
-            sceneName: active.name.clone(),
-        });
-    }
-
-    let world = project
-        .world
-        .clone()
-        .ok_or_else(|| "manifest sin world ni scenes".to_string())?;
-    let mut entities = project.entities.clone();
-    let player = promote_legacy_player(project.player.clone(), &mut entities);
-
+    let active = project
+        .activeSceneId
+        .and_then(|id| project.scenes.iter().find(|s| s.id == id))
+        .or_else(|| project.scenes.first())
+        .ok_or_else(|| "escenas vacías en manifest".to_string())?;
     Ok(ActiveSaveView {
-        world,
-        backgroundPath: project.backgroundPath.clone(),
-        entities,
-        player,
-        camera2d: project.camera2d.clone(),
-        sprites: project.sprites.clone(),
-        sceneId: 1,
-        sceneName: String::new(),
+        world: active.world.clone(),
+        backgroundPath: active.backgroundPath.clone(),
+        entities: active.entities.clone(),
+        player: active.player.clone(),
+        camera2d: active.camera2d.clone(),
+        sprites: active.sprites.clone(),
+        sceneId: active.id,
+        sceneName: active.name.clone(),
     })
 }
 
@@ -242,7 +195,7 @@ fn build_import_scene_entity(
     is_player: bool,
 ) -> ImportSceneEntity {
     let restore = resolve_entity_restore(entity, blueprints);
-    let legacy_player_marker = is_player_path(&entity.path);
+    let player_marker = is_player_path(&entity.path);
 
     ImportSceneEntity {
         id: entity.id,
@@ -266,8 +219,8 @@ fn build_import_scene_entity(
         scripts: restore.scripts,
         control_bindings: restore.control_bindings,
         points: entity.points,
-        // Legacy [Player]-marker entities were loaded without scale override.
-        omit_scale: legacy_player_marker,
+        // [Player]-marker entities are loaded without scale override.
+        omit_scale: player_marker,
         skip_transform: false,
         apply_initial_animation_frame: Some(true),
         projectile: entity.projectile.clone(),
@@ -527,21 +480,14 @@ pub(in crate::engine2d::engine) fn send_project_loaded_2d(
     project: &ProjectSaveData,
     view: &ActiveSaveView,
 ) {
-    let scenes: Vec<ProjectLoaded2dSceneTab> = if project.scenes.is_empty() {
-        vec![ProjectLoaded2dSceneTab {
-            id: view.sceneId,
-            name: view.sceneName.clone(),
-        }]
-    } else {
-        project
-            .scenes
-            .iter()
-            .map(|s| ProjectLoaded2dSceneTab {
-                id: s.id,
-                name: s.name.clone(),
-            })
-            .collect()
-    };
+    let scenes: Vec<ProjectLoaded2dSceneTab> = project
+        .scenes
+        .iter()
+        .map(|s| ProjectLoaded2dSceneTab {
+            id: s.id,
+            name: s.name.clone(),
+        })
+        .collect();
 
     let world = ProjectLoaded2dWorld {
         worldWidth: view.world.worldWidth,

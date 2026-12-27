@@ -40,23 +40,19 @@ pub const AURA_PALETTE: [[u8; 3]; 6] = [
 ];
 pub const DEFAULT_AURA_COLOR: [u8; 3] = AURA_PALETTE[0];
 
-/// Lee el color del tooltip: RGB en definiciones nuevas, índice en las antiguas.
+/// Lee el color RGB del tooltip.
 pub fn tooltip_color(value: &serde_json::Value) -> [u8; 3] {
     let Some(raw) = value.get("highlight_color") else {
         return DEFAULT_AURA_COLOR;
     };
-    if let Some(a) = raw.as_array()
-        && a.len() >= 3
-    {
-        return [
+    match raw.as_array() {
+        Some(a) if a.len() >= 3 => [
             a[0].as_u64().unwrap_or(0).min(255) as u8,
             a[1].as_u64().unwrap_or(0).min(255) as u8,
             a[2].as_u64().unwrap_or(0).min(255) as u8,
-        ];
+        ],
+        _ => DEFAULT_AURA_COLOR,
     }
-    raw.as_u64()
-        .map(|index| AURA_PALETTE[(index as usize).min(5)])
-        .unwrap_or(DEFAULT_AURA_COLOR)
 }
 
 /// Tope global del rayo (cada entidad puede reducirlo con `max_distance`).

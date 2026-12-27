@@ -573,7 +573,7 @@ mod tests {
         };
         assert_eq!(instance_visual_alpha(&rough), 1.0);
 
-        // Vidrio que perdió `opacity` en un save antiguo: rugosidad pulida.
+        // Vidrio sin `opacity`: rugosidad pulida.
         let glass = SurfacePbr {
             roughness: 0.0,
             metallic: 0.0,

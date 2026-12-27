@@ -107,7 +107,7 @@ impl State {
             .register_meta(snapshot.id, snapshot.save_meta.clone());
 
         // Restaura la configuración de retarget humanoid con el mismo camino
-        // que un restore de `.save` (fuentes no cargadas se calientan async).
+        // que un restore del proyecto (fuentes no cargadas se calientan async).
         let last_clip = snapshot.retarget.clips.last();
         self.apply_retarget_source_from_restore(
             snapshot.id,

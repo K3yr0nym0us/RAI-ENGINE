@@ -259,7 +259,7 @@ rhai_runtime:
     Native __engine_* functions register INT and f64 overloads so literals like
     let WALK_SPEED = 4 work without casting.
   demo_saves:
-    crates/engine-2d/src/engine2d/assets/DEMO_2d.save (embedded): scripting/**/*.rhai (side-scroller controls with move_control)
+    crates/engine-2d/src/engine2d/assets/DEMO_2d.zip (embedded): scripting/**/*.rhai (side-scroller controls with move_control)
     DEMO_3d_FIRST_PERSON.save: demo 3D con cámara play character — scripting/**/*.rhai (WASD walk speed, SHIFT sprint, SPACE jump)
 
 # ── Relación con docs/yaml/scripting/RHAI_API.yaml ────────────────────────────────────────────────

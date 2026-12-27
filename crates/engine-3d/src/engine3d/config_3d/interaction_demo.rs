@@ -235,7 +235,7 @@ pub(super) fn restore_interaction_prop(
 pub fn ensure_interaction_demo(state: &mut State) {
     // El raptor se sirve desde su `.raiasset` empaquetado cuando existe: el
     // registro hace que `replace_entity_model` lo resuelva por `model_id` sin
-    // reimportar el GLB. El arranque del motor y el restore de `.save` ya lo
+    // reimportar el GLB. El arranque del motor y el restore del proyecto ya lo
     // registran antes de resolver modelos; aquí queda como red de seguridad tras
     // vaciar la escena, porque el reset borra el registro. Si el bake falta o es
     // de otra versión, se cae al import del GLB.

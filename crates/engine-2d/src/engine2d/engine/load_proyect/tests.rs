@@ -6,6 +6,13 @@ use super::resolve::{
     load_project_from_extract_dir, resolve_build_payload_dir, resolve_project_root,
 };
 
+fn scene() -> Value {
+    json!({
+        "id": 1,
+        "world": { "worldWidth": 50.0, "worldHeight": 30.0, "gridCellSize": 1.0, "targetFps": 0.0 }
+    })
+}
+
 fn manifest_dir(tag: &str, manifest: Value) -> PathBuf {
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -89,6 +96,7 @@ fn plain_extract_dir_passes_through_unchanged() {
         json!({
             "type": "2D",
             "gameStyle": "platformer",
+            "scenes": [scene()],
             "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" }
         }),
     );
@@ -97,29 +105,11 @@ fn plain_extract_dir_passes_through_unchanged() {
 }
 
 #[test]
-fn project_loader_rejects_the_legacy_json_manifest() {
-    let dir = manifest_dir(
-        "legacy",
-        json!({
-            "type": "2D",
-            "gameStyle": "platformer",
-            "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" }
-        }),
-    );
-    std::fs::write(dir.join("manifest.json"), b"{\"type\":\"2D\"}")
-        .expect("write legacy json manifest");
-    let error = load_project_from_extract_dir(&dir.to_string_lossy())
-        .expect_err("el manifiesto JSON anterior debe rechazarse");
-    assert!(error.contains("JSON anterior"), "{error}");
-    let _ = std::fs::remove_dir_all(dir);
-}
-
-#[test]
-fn embedded_demo_loads_without_legacy_compatibility() {
+fn embedded_demo_loads() {
     let dir = crate::engine2d::bundled_demo::ensure_bundled_demo_2d_extract_dir()
         .expect("extract embedded demo");
-    let project = load_project_from_extract_dir(&dir.to_string_lossy())
-        .expect("embedded demo must load with the clean contract");
+    let project =
+        load_project_from_extract_dir(&dir.to_string_lossy()).expect("embedded demo must load");
 
     assert_eq!(project.r#type, "2D");
     assert_eq!(project.i18n.default_language.to_string(), "en");
@@ -127,12 +117,13 @@ fn embedded_demo_loads_without_legacy_compatibility() {
 }
 
 #[test]
-fn project_loader_rejects_legacy_or_missing_i18n_manifests() {
+fn project_loader_rejects_missing_i18n_manifests() {
     let valid = manifest_dir(
         "valid",
         json!({
             "type": "2D",
             "gameStyle": "platformer",
+            "scenes": [scene()],
             "i18n": {
                 "defaultLanguage": "en",
                 "fallbackLanguage": "en",
@@ -145,30 +136,12 @@ fn project_loader_rejects_legacy_or_missing_i18n_manifests() {
 
     for (tag, manifest) in [
         (
-            "version",
-            json!({
-                "type": "2D",
-                "gameStyle": "platformer",
-                "version": 1,
-                "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" }
-            }),
-        ),
-        (
-            "language",
-            json!({
-                "type": "2D",
-                "gameStyle": "platformer",
-                "language": "es",
-                "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" }
-            }),
-        ),
-        (
             "missing",
-            json!({ "type": "2D", "gameStyle": "platformer" }),
+            json!({ "type": "2D", "gameStyle": "platformer", "scenes": [scene()] }),
         ),
         (
             "null",
-            json!({ "type": "2D", "gameStyle": "platformer", "i18n": null }),
+            json!({ "type": "2D", "gameStyle": "platformer", "scenes": [scene()], "i18n": null }),
         ),
     ] {
         let dir = manifest_dir(tag, manifest);
@@ -182,7 +155,7 @@ fn project_loader_rejects_legacy_or_missing_i18n_manifests() {
 
 #[test]
 fn embedded_demo_manifest_has_real_player_with_controls() {
-    let bytes = include_bytes!("../../assets/DEMO_2d.save");
+    let bytes = include_bytes!("../../assets/DEMO_2d.zip");
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes.as_slice())).expect("zip");
     let mut manifest_bytes = Vec::new();
     std::io::Read::read_to_end(
@@ -219,55 +192,22 @@ fn embedded_demo_manifest_has_real_player_with_controls() {
 }
 
 #[test]
-fn legacy_character_entity_is_promoted_to_player() {
-    let project: super::manifest::ProjectSaveData = serde_json::from_value(json!({
-        "type": "2D",
-        "gameStyle": "side",
-        "activeSceneId": 1,
-        "scenes": [{
-            "id": 1,
-            "name": "Escena 1",
-            "world": {
-                "worldWidth": 50.0, "worldHeight": 30.0, "gridVisible": true,
-                "gridCellSize": 1.0, "gravity": 15.0, "targetFps": 60.0
-            },
-            "entities": [
-                {
-                    "id": 7, "name": "Hero", "kind": "character",
-                    "path": "hud-images/hero.png",
-                    "position": [1.0, 2.0, 0.0], "rotation": [0.0,0.0,0.0,1.0],
-                    "scale": [1.0,1.0,1.0], "physics_enabled": true, "physics_type": "kinematic",
-                    "control_bindings": {
-                        "keyboard_mouse": { "A": {"name":"a","source":"fn on_keep(e,c){}"} },
-                        "gamepad": { "D-LEFT": {"name":"gp","source":"fn on_press(e,c){}"} }
-                    }
-                },
-                {
-                    "id": 8, "name": "Floor", "kind": "scenario",
-                    "path": "hud-images/floor.png",
-                    "position": [0.0,0.0,0.0], "rotation": [0.0,0.0,0.0,1.0], "scale": [1.0,1.0,1.0]
-                }
-            ],
-            "camera2d": { "x": 0.0, "y": 0.0, "halfH": 3.5 },
-            "sprites": []
-        }]
-    }))
-    .expect("project");
-
-    let view = super::import::pick_active_save_view(&project).expect("view");
-    let player = view
-        .player
-        .expect("legacy single character must be promoted");
-    assert_eq!(player.id, 7);
-    assert_eq!(player.name.as_deref(), Some("Hero"));
-    assert!(
-        view.entities.iter().all(|e| e.id != 7),
-        "player removed from entities"
-    );
-    assert!(
-        view.entities.iter().any(|e| e.id == 8),
-        "non-player entity kept"
-    );
+fn project_loader_rejects_manifests_without_scenes() {
+    for scenes in [None, Some(json!([]))] {
+        let mut manifest = json!({
+            "type": "2D",
+            "gameStyle": "platformer",
+            "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" }
+        });
+        if let Some(scenes) = scenes {
+            manifest["scenes"] = scenes;
+        }
+        let dir = manifest_dir("no-scenes", manifest);
+        let error = load_project_from_extract_dir(&dir.to_string_lossy())
+            .expect_err("a manifest without scenes must be rejected");
+        assert!(error.contains("scenes"), "{error}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
 
 #[test]

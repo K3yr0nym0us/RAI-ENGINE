@@ -102,7 +102,7 @@ pub fn release_probe_slot(slots: &mut HashMap<EntityId, ProbeSlot>, id: EntityId
     slots.remove(&id).is_some()
 }
 
-/// Asegura ranura para cada probe registrado (cargas .save, plantilla FP, etc.).
+/// Asegura ranura para cada probe registrado (cargas de proyecto, plantilla FP, etc.).
 pub fn ensure_probe_slots_allocated(
     registry: &EntitySaveRegistry,
     slots: &mut HashMap<EntityId, ProbeSlot>,

@@ -343,7 +343,7 @@ impl State {
         }
 
         let is_play_character = self.play_character_entity == Some(id);
-        // Restaurar un `.save` necesita la malla ya (camino bloqueante); el resto
+        // Restaurar un proyecto necesita la malla ya (camino bloqueante); el resto
         // de cambios del jugador se aplazan para no congelar el hilo del motor.
         if is_play_character
             && !self.restoring_save_manifest

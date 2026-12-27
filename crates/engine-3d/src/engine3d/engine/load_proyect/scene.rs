@@ -16,7 +16,7 @@ pub fn ensure_model_cached(state: &mut State, path: &str) -> bool {
     }
 }
 
-/// Modelos 3D que la escena instancia al abrir el `.save` (vía `resources.models`).
+/// Modelos 3D que la escena instancia al abrir el proyecto (vía `resources.models`).
 pub fn collect_scene_required_model_ids(state: &State, view: &ActiveSaveView) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     let mut push = |entity: &SavedEntity3D| {
@@ -359,7 +359,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
         log_load_step(
             load_started_at,
             &mut step_started,
-            "Montando escena desde .save",
+            "Montando escena desde el proyecto",
         );
     } else {
         state.clear_scene_entities_for_save_load();
@@ -440,7 +440,6 @@ pub fn apply_loaded_proyect_3d_with_scene(
     crate::engine3d::config_3d::reflection_settings::apply_reflection_settings_from_world_wire(
         state,
         view.world.reflectionTier.as_deref(),
-        view.world.reflectionRaytracing,
         view.world.reflectionProbes,
         view.world.reflectionMode.as_deref(),
         view.world.rtTier.as_deref(),
@@ -541,7 +540,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
             let asset_disk = resolve_manifest_asset_path(&res.asset, extract_path, &res.id);
             if !asset_disk.is_file() {
                 let message = format!(
-                    "Modelo importado faltante en .save: {} ({})",
+                    "Modelo importado faltante en el proyecto: {} ({})",
                     res.name,
                     asset_disk.display()
                 );
@@ -563,7 +562,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
                 continue;
             }
             // Un asset por tier: se sirve el del tier activo (o el más cercano)
-            // aunque el `.save` guarde la ruta sin sufijo de tier.
+            // aunque el manifiesto guarde la ruta sin sufijo de tier.
             let asset_disk = match asset_disk.parent() {
                 Some(dir) => crate::engine3d::assets::registry::pick_tier_asset(
                     dir,
@@ -835,9 +834,6 @@ pub fn apply_loaded_proyect_3d_with_scene(
                 state.spawn_sun(&entity.name, entity.position, entity.scale);
                 if let Some(id) = state.sun_entity {
                     apply_full_entity_restore(state, id, &pending, "[Sun]", true, false);
-                    // Un .save antiguo puede traer un modelo visual: el sol es
-                    // solo luz + partícula, nunca una malla 3D.
-                    state.clear_sun_visual(id);
                 }
             }
             "ground" => {
@@ -1061,7 +1057,6 @@ pub fn apply_loaded_proyect_3d_with_scene(
     restore_entity_bone_physics_after_scene_load(state, &view);
     restore_entity_projectile_config_after_scene_load(state, &view);
     restore_entity_attachments_after_scene_load(state, &view);
-    state.sanitize_reflection_probe_entities();
     let anchors = progressive.then(|| load_anchors(state, &view));
     deferred.extend(state.restore_worldgen_3d(project, anchors.as_deref()));
     state.restoring_save_manifest = false;

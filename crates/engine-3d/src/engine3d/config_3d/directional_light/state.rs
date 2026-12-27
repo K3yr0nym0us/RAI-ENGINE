@@ -149,7 +149,7 @@ impl State {
         self.sync_directional_light_from_sun();
     }
 
-    /// Misma posición que `ensure_default_sun` / plantilla FP al arrancar sin `.save`.
+    /// Misma posición que `ensure_default_sun` / plantilla FP al arrancar sin proyecto.
     pub fn align_editor_sun_to_default_position(&mut self) {
         let pos = self.default_sun_position();
         if let Some(id) = self.sun_entity {
@@ -406,7 +406,7 @@ impl State {
     }
 
     /// Entidad de luz del sol: solo `Transform` (dirección + gizmo), sin malla.
-    /// Idempotente al recargar `.save`.
+    /// Idempotente al recargar el proyecto.
     pub fn spawn_sun(&mut self, name: &str, position: [f32; 3], scale: [f32; 3]) {
         let label = self
             .resolve_entity_display_name(name, rai_engine_core::editor_defaults::entity_label::SUN);

@@ -318,7 +318,7 @@ impl State {
         );
     }
 
-    /// Re-emite metadatos de clips ya enlazados (p. ej. tras cargar `.save` en el renderer).
+    /// Re-emite metadatos de clips ya enlazados (p. ej. tras cargar un proyecto en el renderer).
     /// Con fuente de retarget resuelta y gate superado, la lista es la unión:
     /// clips del target más los solo-en-origen (el homónimo conserva la fila
     /// del target). Sin fuente o con gate fallido, exacto legacy.

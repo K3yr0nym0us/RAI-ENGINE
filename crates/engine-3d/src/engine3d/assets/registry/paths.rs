@@ -269,7 +269,7 @@ pub fn resolve_manifest_asset_path(asset: &str, extract_dir: &Path, model_id: &s
     let normalized = normalize_source_key(asset);
     let candidate = if !asset.is_empty() && !Path::new(asset).is_absolute() {
         if extract_dir.as_os_str().is_empty() {
-            // Sin extract dir (sesión sin `.save`): los imports nuevos viven en temp.
+            // Sin extract dir (sesión sin proyecto): los imports nuevos viven en temp.
             if normalized.starts_with("imported/") {
                 raiasset_path_for_id(model_id)
             } else {
@@ -286,7 +286,7 @@ pub fn resolve_manifest_asset_path(asset: &str, extract_dir: &Path, model_id: &s
     if candidate.is_file() {
         return candidate;
     }
-    // Un `.save` guarda la ruta sin tier (`imported/models/{id}.raiasset`); el
+    // Un proyecto guarda la ruta sin tier (`imported/models/{id}.raiasset`); el
     // asset real es `<id>_t<lado>.raiasset`. Se devuelve cualquiera que exista y
     // el motor elige después el del tier activo.
     let dir = candidate

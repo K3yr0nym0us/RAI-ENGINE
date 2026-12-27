@@ -83,7 +83,7 @@ impl State {
                             state.sync_active_editor_scene_committed();
                             state.emit_editor_scenes_updated("project_loaded");
                             send_project_load_3d_complete_event();
-                            log::info!("[load-pack] carga .save completada");
+                            log::info!("[load-pack] carga del proyecto completada");
                         });
                     }
                     Err(err) => {

@@ -15,7 +15,7 @@ Este documento fija el contrato tecnico actual del motor 3D para que el codigo n
 
 - `rai_engine_3d` y `rai_engine_2d` son **binarios distintos** con runtimes distintos
   (`crates/engine-3d` y `crates/engine-2d`, crates independientes).
-- El launcher nativo (`rai_engine_launcher`) lanza el editor y le entrega la ruta del `.save`; no hay canal de comandos del motor en TypeScript. El crate de utilidades es `rai-engine-core`.
+- El launcher nativo (`rai_engine_launcher`) lanza el editor y le entrega la ruta del proyecto; no hay canal de comandos del motor en TypeScript. El crate de utilidades es `rai-engine-core`.
 - Contrato por motor: `crates/engine-3d/src/engine3d/ipc/` y `crates/engine-2d/src/engine2d/ipc.rs`; validación en Rust. Ver `docs/yaml/engine/IPC_Protocol.yaml`.
 - **No se copia runtime entre motores**: cada motor conserva su pila (`config_3d/` vs
   `config_2d/`). Nuevas funciones 3D se implementan solo aqui.
@@ -238,7 +238,7 @@ codigo no cambia. Las reglas de cada split:
 - `Transform` = centro del cuerpo; pies via `PLAY_CHARACTER_BODY_HEIGHT`.
 - **Editor 3D (sin play)**: viewport orbital en `editor_orbit_target` + `editor_viewport_*`; `SetTransform` del jugador **no** mueve ese viewport (`body_rotation_only` / `apply_play_character_transform_editor`). Rotación o escala recalculan centro desde pies fijos.
 - **Play 3D**: `camera.target` = pies; cuerpo y cámara acoplados vía `set_play_character_feet_position` / mouse look.
-- **Carga `.save` 3D** (`restoring_save_manifest`): mesh sin escala 1.7 m; `place_play_character_at_world_feet` usa bounds skinned (bind pose) y la misma fórmula que `align_*` (`position = pies − feet_world_offset`); cápsula/cámara usan pies del manifest; `player.position` en save = pies.
+- **Carga de proyecto 3D** (`restoring_save_manifest`): mesh sin escala 1.7 m; `place_play_character_at_world_feet` usa bounds skinned (bind pose) y la misma fórmula que `align_*` (`position = pies − feet_world_offset`); cápsula/cámara usan pies del manifest; `player.position` en el manifiesto = pies.
 - `replace_entity_model` (editor / cambio de modelo en vivo): actualizar `play_character_mesh_forward_xz`, escala 1.7 m, `sync_player_rotation_from_look()`. Con `restoring_save_manifest` el jugador omite ese pipeline.
 - Yaw: mantener alineadas `look_xz_from_mesh_yaw` y `mesh_yaw_from_camera_and_forward` con `glam::Quat::from_rotation_y`.
 
@@ -261,14 +261,14 @@ El motor emite `play_character_view_changed` tras, entre otros:
 - `set_camera_fov` / `set_play_editor_frustum_distance` con personaje activo,
 - `replace_entity_model` del jugador.
 
-El editor **no** arma `playerTransform` del `.save` desde refs locales: lo incluye el snapshot (`export_save_snapshot`). La vista en editor sigue `play_character_view_changed` (`position` = pies).
+El editor **no** arma `playerTransform` del manifiesto desde refs locales: lo incluye el snapshot (`export_save_snapshot`). La vista en editor sigue `play_character_view_changed` (`position` = pies).
 
-#### Persistencia de escena (`.save`)
+#### Persistencia de escena (manifiesto)
 
 | Direccion | JSON | Rol |
 |-----------|------|-----|
 | Editor → motor | `export_save_snapshot` | El motor serializa mundo, entidades, jugador FP, camara, almacenes de assets y scripts. |
-| Motor → Editor | `save_snapshot_ready` | Payload `scene` listo para empaquetar en ZIP (el editor sigue escribiendo el `.save`). |
+| Motor → Editor | `save_snapshot_ready` | Payload `scene` listo para el manifiesto (el editor escribe el proyecto). |
 
 Registro de rutas/tipos: `entity_save_meta` + actualizacion en spawn/load/replace. El editor solo fusiona escenas inactivas, blueprints, idioma y `blueprint_id` por entidad.
 
@@ -298,7 +298,7 @@ Herramientas del acordeón **Tools** en proyectos 3D (no son el dibujo por punto
 | Colisionador | Marcador `[Colisionador]`; Rapier static orientado; invisible en play (salvo debug). |
 | Trigger | Marcador `[ExecutionArea]`; sin física; invisible en play; scripts/nodos vía Rhai. |
 | Foco | El motor vive en la ventana del editor; al colocar la herramienta se devuelve el foco al viewport winit. |
-| `.save` | Posición, escala y **rotación** (quaternion) en snapshot; restauración vía `restore_*_plane_from_save` + `apply_entity_restore`. |
+| Manifiesto | Posición, escala y **rotación** (quaternion) en snapshot; restauración vía `restore_*_plane_from_save` + `apply_entity_restore`. |
 | Render | `render_kind = 0.25`: iluminación normal, sin recibir ni proyectar sombras (excluidos del shadow pass). |
 | Play | `update_execution_areas_3d` en tick; eventos `trigger_entered` / `trigger_exited`; panel del editor `[trigger]` con `has_attached_script`. |
 
@@ -315,7 +315,7 @@ Implementación de UI: `apps/editor`.
 
 ### Modelos estáticos multiparte
 
-- `spawn_cached_model_entity_at` es la vía común de «Crear entidad», restauración de `.save`, undo/redo y worldgen. `MeshComponent` guarda la pieza 0 (picking/compatibilidad) y `StaticModelParts` lista todas las piezas.
+- `spawn_cached_model_entity_at` es la vía común de «Crear entidad», restauración del proyecto, undo/redo y worldgen. `MeshComponent` guarda la pieza 0 (picking/compatibilidad) y `StaticModelParts` lista todas las piezas.
 - `append_static_model_part_batches` dibuja las piezas 1..N con el mismo transform, agrupadas por malla/capa/sonda para no multiplicar draw calls en el scatter. Sombra, probes y RT usan los mismos lotes.
 - `cached_model_bounds` une el AABB de todas las piezas; se usa para culling, picking y centro visual al instanciar. Un GLB con tronco + hojas se ve completo como **una** entidad.
 - Los modelos skinned no usan `StaticModelParts`: los dibuja el pase de animación con todas sus piezas.
@@ -377,7 +377,7 @@ Sistema de **pantallas HUD** para el jugador en proyectos **3D** (cámara play c
 
 Lista unificada al editor: evento `player_ui_text_boxes_list` (texto, botones, imágenes y objetos de la pantalla en edición).
 
-**Persistencia (`.save`):** `export_save_snapshot` incluye `player_ui_text_boxes`, `player_ui_buttons`, `player_ui_images`, `player_ui_objects` y `playerUiScreens`; restauración en `load_proyect/`.
+**Persistencia (manifiesto):** `export_save_snapshot` incluye `player_ui_text_boxes`, `player_ui_buttons`, `player_ui_images`, `player_ui_objects` y `playerUiScreens`; restauración en `load_proyect/`.
 
 **Scripting:** `set_active_player_ui`, `set_active_player_ui_by_name`, `clear_active_player_ui` (`scripting.rs`).
 

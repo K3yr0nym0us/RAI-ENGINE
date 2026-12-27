@@ -525,7 +525,7 @@ impl State {
         }
     }
 
-    /// Asegura ranura para cada probe registrado (cargas .save, plantilla FP, etc.).
+    /// Asegura ranura para cada probe registrado (cargas de proyecto, plantilla FP, etc.).
     pub fn ensure_probe_slots_allocated(&mut self) {
         crate::engine3d::probe_registry::ensure_probe_slots_allocated(
             &self.save_registry,
@@ -651,7 +651,7 @@ impl State {
     pub fn setup_empty_3d(&mut self) {
         self.cancel_scene_stream();
         self.mount_save_on_empty_world = true;
-        log::info!("Motor 3D listo — montará escena desde .save (sin plantilla)");
+        log::info!("Motor 3D listo — montará escena desde el proyecto (sin plantilla)");
     }
 
     /// Vacía entidades y estado de juego sin resetear GPU, texturas ni caché de modelos precargados.
@@ -1178,14 +1178,6 @@ impl State {
                 return Some(candidate);
             }
         }
-        if let Some(save_path) = rai_engine_core::startup_config::save_path()
-            && let Some(parent) = std::path::Path::new(&save_path).parent()
-        {
-            let candidate = parent.join(&rel_path);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
         None
     }
 
@@ -1235,15 +1227,7 @@ impl State {
     }
 
     pub(crate) fn shape_texture_project_dir() -> Option<std::path::PathBuf> {
-        rai_engine_core::startup_config::extract_dir()
-            .or_else(|| {
-                rai_engine_core::startup_config::save_path().and_then(|p| {
-                    std::path::Path::new(&p)
-                        .parent()
-                        .map(|d| d.to_string_lossy().into_owned())
-                })
-            })
-            .map(std::path::PathBuf::from)
+        rai_engine_core::startup_config::extract_dir().map(std::path::PathBuf::from)
     }
 
     /// Imports an external absolute image into the project as a tiered shape texture.

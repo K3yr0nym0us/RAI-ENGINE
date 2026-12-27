@@ -55,11 +55,6 @@ pub fn send_project_loaded_3d(
                 name: s.name.clone(),
             })
             .collect()
-    } else if project.scenes.is_empty() {
-        vec![ProjectLoaded3dSceneTab {
-            id: view.sceneId,
-            name: view.sceneName.clone(),
-        }]
     } else {
         project
             .scenes
@@ -109,13 +104,11 @@ pub fn send_project_loaded_3d(
                     .to_string(),
             )
         }),
-        reflectionMode: view.world.reflectionMode.clone().or_else(|| {
-            Some(if view.world.reflectionRaytracing == Some(true) {
-                "rt".to_string()
-            } else {
-                "off".to_string()
-            })
-        }),
+        reflectionMode: view
+            .world
+            .reflectionMode
+            .clone()
+            .or_else(|| Some("off".to_string())),
         rtTier: view
             .world
             .rtTier

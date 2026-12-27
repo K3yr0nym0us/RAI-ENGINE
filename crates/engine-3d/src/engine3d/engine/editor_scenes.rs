@@ -166,37 +166,21 @@ impl State {
         store.cached_project = Some(project.clone());
         store.active_scene_id = active_view.sceneId;
 
-        if project.scenes.is_empty() {
-            let scene = load_proyect::saved_scene_from_active_view(active_view);
-            let scene_id = scene.id;
+        let mut max_id = 0u32;
+        for s in &project.scenes {
+            max_id = max_id.max(s.id);
             store.records.insert(
-                scene_id,
+                s.id,
                 EditorSceneRecord {
-                    id: scene_id,
-                    name: scene.name.clone(),
+                    id: s.id,
+                    name: s.name.clone(),
                     baseline_kind: BaselineKind::SavedManifest,
-                    baseline: scene.clone(),
-                    committed: Some(scene),
+                    baseline: s.clone(),
+                    committed: None,
                 },
             );
-            store.next_scene_id = scene_id.saturating_add(1);
-        } else {
-            let mut max_id = 0u32;
-            for s in &project.scenes {
-                max_id = max_id.max(s.id);
-                store.records.insert(
-                    s.id,
-                    EditorSceneRecord {
-                        id: s.id,
-                        name: s.name.clone(),
-                        baseline_kind: BaselineKind::SavedManifest,
-                        baseline: s.clone(),
-                        committed: None,
-                    },
-                );
-            }
-            store.next_scene_id = max_id.saturating_add(1);
         }
+        store.next_scene_id = max_id.saturating_add(1);
         self.editor_scenes = store;
         self.play_scenes = Default::default();
         self.sync_active_editor_scene_committed();

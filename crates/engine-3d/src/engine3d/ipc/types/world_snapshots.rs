@@ -43,7 +43,7 @@ pub struct SaveWorldSnapshot {
     pub light_intensity: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadow_darkness: Option<f32>,
-    /// Ciclo día/noche y posición del sol, para restaurar el `.save` completo.
+    /// Ciclo día/noche y posición del sol, para restaurar el manifiesto completo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sun_cycle_enabled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -62,10 +62,10 @@ pub struct SaveWorldSnapshot {
     pub texture_detail_distance_m: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reflection_tier: Option<String>,
-    /// Sistema activo (off/ssr/rt). `None` en saves anteriores a la separación.
+    /// Sistema activo (off/ssr/rt). `None` = off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reflection_mode: Option<String>,
-    /// Tier de RTX. `None` en saves anteriores a la separación.
+    /// Tier de RTX. `None` = sin cambios.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rt_tier: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -266,7 +266,7 @@ pub struct ModelClipInfoEvent {
     pub root_motion: bool,
 }
 
-/// Asignación de textura embebida por material y nivel gráfico (persistencia `.save`).
+/// Asignación de textura embebida por material y nivel gráfico (persistencia en el manifiesto).
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveMaterialTextureLod {
     pub material_index: u32,
@@ -298,7 +298,7 @@ pub struct RetargetClipSource {
     pub source_model_id: String,
 }
 
-/// Procedural shape metadata for editor/user-created primitives (persisted in .save).
+/// Procedural shape metadata for editor/user-created primitives (persisted in the manifest).
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct BoxShapeSnapshot {

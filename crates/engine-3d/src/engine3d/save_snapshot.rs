@@ -720,12 +720,4 @@ mod tests {
         );
         assert!(reserialized["entities"][0].get("retarget_clip").is_none());
     }
-
-    #[test]
-    fn save_payload_rejects_a_legacy_json_manifest() {
-        let legacy = serde_json::to_vec(&sample_save_payload()).expect("legacy json");
-        let error = rai_engine_core::save_format::decode::<SaveSceneSnapshotPayload>(&legacy)
-            .expect_err("el manifiesto JSON anterior debe rechazarse");
-        assert!(error.contains("JSON anterior"), "{error}");
-    }
 }

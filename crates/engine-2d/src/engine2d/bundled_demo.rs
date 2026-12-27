@@ -1,11 +1,11 @@
-//! Demo 2D embebida en el binario (`assets/DEMO_2d.save`): plantilla por defecto.
+//! Demo 2D embebida en el binario (`assets/DEMO_2d.zip`): plantilla por defecto.
 
 use std::fs::{self, File};
 use std::io::{self, Cursor};
 use std::path::{Path, PathBuf};
 
-/// Bytes del `.save` (ZIP) incluidos en compile-time. Sin archivo externo en runtime.
-const DEMO_SAVE_BYTES: &[u8] = include_bytes!("assets/DEMO_2d.save");
+/// Bytes del proyecto demo (ZIP) incluidos en compile-time. Sin archivo externo en runtime.
+const DEMO_SAVE_BYTES: &[u8] = include_bytes!("assets/DEMO_2d.zip");
 
 const CACHE_DIR_NAME: &str = "rai-engine-bundled-demo-2d";
 const STAMP_FILE: &str = ".demo_stamp";
@@ -116,15 +116,13 @@ mod tests {
     fn embedded_demo_uses_the_clean_i18n_and_text_value_contract() {
         let manifest = embedded_manifest();
         crate::i18n::validate_project_manifest(&manifest).expect("clean embedded demo manifest");
-        assert!(manifest.get("version").is_none());
-        assert!(manifest.get("language").is_none());
         let text: TextValue =
             serde_json::from_value(manifest["playerUiTextBoxes"][0]["text"].clone())
                 .expect("embedded demo HUD text value");
         assert!(text.as_literal().is_some());
     }
 
-    /// Manifiesto del `.save` embebido, ya decodificado con el formato versionado.
+    /// Manifiesto del proyecto embebido, ya decodificado con el formato versionado.
     fn embedded_manifest() -> Value {
         let cursor = std::io::Cursor::new(DEMO_SAVE_BYTES);
         let mut archive = zip::ZipArchive::new(cursor).expect("embedded demo zip");

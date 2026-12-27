@@ -134,7 +134,7 @@ pub struct PendingGpuModelPreload {
 /// Pasos GPU (malla o textura) por frame durante precarga en editor (event loop / IPC).
 pub const MODEL_GPU_PARTS_PER_FRAME: usize = 12;
 
-/// Presupuesto mayor al cargar `.save` o esperar precarga (sin redibujar ventana; ver `c51c943`).
+/// Presupuesto mayor al cargar un proyecto o esperar precarga (sin redibujar ventana; ver `c51c943`).
 pub const MODEL_GPU_PARTS_DURING_SAVE_LOAD: usize = 64;
 
 /// Huella local de colisión de un modelo estático.

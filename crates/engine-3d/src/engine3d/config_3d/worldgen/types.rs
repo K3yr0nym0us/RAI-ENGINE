@@ -152,7 +152,7 @@ pub struct WorldgenPlacement {
     /// Escala.
     pub scale: [f32; 3],
     /// Entidad ECS de esta instancia. `0` si se restauró sin spawn.
-    /// No se persiste: el `.save` guarda posición, rotación y escala.
+    /// No se persiste: el manifiesto guarda posición, rotación y escala.
     pub entity_id: crate::engine3d::ecs::EntityId,
 }
 

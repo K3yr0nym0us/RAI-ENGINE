@@ -331,7 +331,7 @@ pub struct State {
     /// usando el shape-cast kinematic (colisiones incluidas).
     pub pending_slides: HashMap<u32, PendingSlide>,
     pub save_registry: EntitySaveRegistry,
-    /// Suprime logs de plantilla/setup durante `import_scene` (carga .save o cambio de escena).
+    /// Suprime logs de plantilla/setup durante `import_scene` (carga de proyecto o cambio de escena).
     pub suppress_scene_setup_logs: bool,
     pub editor_scenes: editor_scenes::EditorSceneStore,
     /// Kept last: fields drop in declaration order, so the native window must

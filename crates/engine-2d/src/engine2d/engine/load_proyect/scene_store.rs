@@ -4,21 +4,6 @@ use super::manifest::{
 };
 use crate::engine2d::ipc::SaveSceneSnapshotPayload;
 
-pub(in crate::engine2d::engine) fn saved_scene_from_active_view(
-    view: &ActiveSaveView,
-) -> SavedScene {
-    SavedScene {
-        id: view.sceneId,
-        name: view.sceneName.clone(),
-        world: view.world.clone(),
-        backgroundPath: view.backgroundPath.clone(),
-        entities: view.entities.clone(),
-        player: view.player.clone(),
-        camera2d: view.camera2d.clone(),
-        sprites: view.sprites.clone(),
-    }
-}
-
 fn snapshot_world_to_saved(world: &crate::engine2d::ipc::SaveWorldSnapshot) -> SavedWorldConfig {
     SavedWorldConfig {
         worldWidth: world.world_width,
@@ -208,34 +193,10 @@ pub(in crate::engine2d::engine) fn build_minimal_project_from_store(
         .map(|r| r.committed.clone().unwrap_or_else(|| r.baseline.clone()))
         .collect();
     scenes.sort_by_key(|s| s.id);
-    let active = scenes
-        .iter()
-        .find(|s| s.id == store.active_scene_id)
-        .or_else(|| scenes.first());
-    let (world, background_path, entities, player, camera2d, sprites) = if let Some(scene) = active
-    {
-        (
-            Some(scene.world.clone()),
-            scene.backgroundPath.clone(),
-            scene.entities.clone(),
-            scene.player.clone(),
-            scene.camera2d.clone(),
-            scene.sprites.clone(),
-        )
-    } else {
-        (None, None, Vec::new(), None, None, Vec::new())
-    };
-
     ProjectSaveData {
         r#type: "2D".to_string(),
         gameStyle: store.game_style.clone(),
         activeSceneId: Some(store.active_scene_id),
-        world,
-        backgroundPath: background_path,
-        entities,
-        player,
-        camera2d,
-        sprites,
         sounds: Vec::new(),
         fonts: Vec::new(),
         backgrounds: Vec::new(),

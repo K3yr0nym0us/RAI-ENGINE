@@ -102,7 +102,7 @@ impl ProjectileConfig {
     }
 }
 
-/// Instancia runtime (no se serializa en `.save`).
+/// Instancia runtime (no se serializa en el manifiesto).
 #[derive(Clone, Debug)]
 pub struct ActiveProjectile {
     pub entity_id: EntityId,

@@ -116,10 +116,7 @@ pub(in crate::engine2d::engine) fn load_project_from_extract_dir(
 ) -> Result<ProjectSaveData, String> {
     let extract_dir = Path::new(extract_path);
     if extract_dir.is_file() {
-        return Err(
-            "se esperaba directorio extraído, no archivo .save (Electron ya descomprimió)"
-                .to_string(),
-        );
+        return Err("se esperaba un directorio de proyecto, no un archivo".to_string());
     }
     if !extract_dir.is_dir() {
         return Err("directorio de proyecto no encontrado".to_string());
@@ -146,6 +143,9 @@ fn parse_project_manifest(manifest: serde_json::Value) -> Result<ProjectSaveData
     if project.r#type.is_empty() || project.gameStyle.is_empty() {
         return Err("manifest.json inválido (falta type o gameStyle)".to_string());
     }
+    if project.scenes.is_empty() {
+        return Err("manifest.json inválido (scenes está vacío)".to_string());
+    }
 
     Ok(project)
 }
@@ -163,7 +163,7 @@ fn resolve_path(p: &str, extracted_dir: &Path) -> String {
         return entity_path_marker(p).unwrap().to_string();
     }
     if Path::new(p).is_absolute() {
-        log::error!("[load] manifest path must be relative to .save extract dir: {p}");
+        log::error!("[load] manifest path must be relative to the project dir: {p}");
     }
     let normalized = p.replace('/', std::path::MAIN_SEPARATOR_STR);
     extracted_dir
@@ -182,7 +182,7 @@ fn resolve_script_source(source: &str, extracted_dir: &Path) -> String {
     if source.is_empty() {
         return String::new();
     }
-    // Rhai embebido en manifest (p. ej. controles tras migración del .save).
+    // Rhai embebido en manifest (p. ej. controles tras migración del proyecto).
     if !source.starts_with(SCRIPT_FILE_PREFIX) {
         return source.to_string();
     }
@@ -190,7 +190,7 @@ fn resolve_script_source(source: &str, extracted_dir: &Path) -> String {
     let normalized = rel.replace('/', std::path::MAIN_SEPARATOR_STR);
     let abs = extracted_dir.join(normalized);
     if !abs.is_file() {
-        log::warn!("script referenciado no encontrado en save: {rel}");
+        log::warn!("script referenciado no encontrado en el proyecto: {rel}");
         return String::new();
     }
     fs::read_to_string(&abs).unwrap_or_default()
@@ -272,8 +272,6 @@ fn resolve_entity(entity: &SavedEntity, extracted_dir: &Path) -> SavedEntity {
 }
 
 pub(super) fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir: &Path) {
-    let has_scenes = !project.scenes.is_empty();
-
     project.sounds = project
         .sounds
         .iter()
@@ -298,35 +296,6 @@ pub(super) fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir:
             path: resolve_path(&b.path, extracted_dir),
         })
         .collect();
-
-    if !has_scenes {
-        project.backgroundPath = resolve_optional_path(&project.backgroundPath, extracted_dir);
-        project.sprites = project
-            .sprites
-            .iter()
-            .map(|s| NamedPath {
-                name: s.name.clone(),
-                path: resolve_path(&s.path, extracted_dir),
-            })
-            .collect();
-        project.entities = project
-            .entities
-            .iter()
-            .map(|e| resolve_entity(e, extracted_dir))
-            .collect();
-        project.player = project
-            .player
-            .as_ref()
-            .map(|e| resolve_entity(e, extracted_dir));
-        project.camera2d = project.camera2d.clone();
-    } else {
-        project.entities.clear();
-        project.backgroundPath = None;
-        project.sprites.clear();
-        project.world = None;
-        project.player = None;
-        project.camera2d = None;
-    }
 
     project.scenes = project
         .scenes

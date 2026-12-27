@@ -576,7 +576,7 @@ impl State {
             .map(|d| d == name)
             .unwrap_or(false);
         // Autoría del sprite (no la dirección runtime del personaje al guardar).
-        // .save facing_right=true → arte dibujado mirando derecha → flip_horizontal=false en motor.
+        // manifiesto facing_right=true → arte dibujado mirando derecha → flip_horizontal=false en motor.
         let facing_right = Some(!anim.flip_horizontal);
 
         SaveAnimationSnapshot {
@@ -666,13 +666,5 @@ mod tests {
             serde_json::to_value(&decoded).expect("decoded json"),
             serde_json::to_value(&payload).expect("payload json")
         );
-    }
-
-    #[test]
-    fn save_payload_rejects_a_legacy_json_manifest() {
-        let legacy = serde_json::to_vec(&sample_save_payload()).expect("legacy json");
-        let error = rai_engine_core::save_format::decode::<SaveSceneSnapshotPayload>(&legacy)
-            .expect_err("el manifiesto JSON anterior debe rechazarse");
-        assert!(error.contains("JSON anterior"), "{error}");
     }
 }

@@ -11,29 +11,11 @@ pub struct ProjectSaveData {
     #[serde(default)]
     pub activeSceneId: Option<u32>,
     #[serde(default)]
-    pub world: Option<SavedWorldConfig>,
-    #[serde(default)]
-    #[allow(dead_code)]
-    pub backgroundPath: Option<String>,
-    #[serde(default)]
-    pub entities: Vec<SavedEntity3D>,
-    #[serde(default)]
-    pub player: Option<SavedEntity3D>,
-    #[serde(default)]
-    pub config_camera: Option<SavedConfigCamera>,
-    #[serde(default)]
-    #[allow(dead_code)]
-    pub config_editor_camera: Option<SavedConfigEditorCamera>,
-    #[serde(default)]
-    #[allow(dead_code)]
-    pub sprites: Vec<NamedPath>,
-    #[serde(default)]
     pub sounds: Vec<NamedPath>,
     #[serde(default)]
     pub fonts: Vec<NamedPath>,
     #[serde(default)]
     pub backgrounds: Vec<NamedPath>,
-    #[serde(default)]
     pub scenes: Vec<SavedScene>,
     #[serde(default)]
     pub blueprints: Vec<SavedBlueprint>,
@@ -228,8 +210,6 @@ pub struct SavedScene {
     pub id: u32,
     #[serde(default)]
     pub name: String,
-    /// Absent in saves that only mirrored the entities of a non-active scene.
-    #[serde(default = "default_saved_world")]
     pub world: SavedWorldConfig,
     #[serde(default)]
     pub backgroundPath: Option<String>,
@@ -265,7 +245,7 @@ pub struct SavedEntity3D {
     /// irrecuperable; el motor las omite al serializar cuando están vacías.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retarget_source_model_id: Option<String>,
-    /// Clip del último envío desde la fuente (`None` = model-wide legacy).
+    /// Clip del último envío desde la fuente (`None` = model-wide).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retarget_clip: Option<String>,
     /// Lista acumulada de clips transferidos por retarget. Tolerante a
@@ -293,23 +273,23 @@ pub struct SavedEntity3D {
     pub animations: Option<Vec<SavedAnimation>>,
     #[serde(default)]
     pub scripts: Option<Vec<SavedScript>>,
-    #[serde(default, alias = "control_bindings")]
+    #[serde(default)]
     pub controls: Option<SavedControlBindings>,
     #[serde(default)]
     pub blueprint_id: Option<String>,
     #[serde(default)]
     pub texture_lod: Option<crate::engine3d::ipc::SaveEntityTextureLodSnapshot>,
-    #[serde(default, alias = "attachParentId")]
+    #[serde(default)]
     pub attach_parent_id: Option<u32>,
-    #[serde(default, alias = "attachLocalPosition")]
+    #[serde(default)]
     pub attach_local_position: Option<[f32; 3]>,
-    #[serde(default, alias = "attachLocalRotation")]
+    #[serde(default)]
     pub attach_local_rotation: Option<[f32; 4]>,
-    #[serde(default, alias = "attachLocalScale")]
+    #[serde(default)]
     pub attach_local_scale: Option<[f32; 3]>,
-    #[serde(default, alias = "attachSocketHostId")]
+    #[serde(default)]
     pub attach_socket_host_id: Option<u32>,
-    #[serde(default, alias = "attachSocketName")]
+    #[serde(default)]
     pub attach_socket_name: Option<String>,
     #[serde(default)]
     pub sockets: Vec<crate::engine3d::config_3d::entity_sockets::EntitySocketSnapshot>,
@@ -376,7 +356,7 @@ pub struct SavedControlBindings {
     pub gamepad: HashMap<String, SavedScript>,
 }
 
-/// Equivale al tipo legacy `Blueprint3D` de types.ts (shell Electron, eliminado en `c4377ed`); la fuente de verdad es este schema.
+/// Blueprint 3D del manifiesto.
 #[allow(non_snake_case)]
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub struct SavedBlueprint {
@@ -430,10 +410,6 @@ pub struct PendingRestore {
     pub interactable: Option<crate::engine3d::ecs::Interactable>,
     /// Id estable del manifest; debe coincidir al spawnear para restaurar fusiones.
     pub saved_entity_id: u32,
-}
-
-fn default_saved_world() -> SavedWorldConfig {
-    super::snapshot::build_fp_placeholder_saved_scene(0, "").world
 }
 
 pub fn default_colision_on() -> bool {

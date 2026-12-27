@@ -114,7 +114,7 @@ impl State {
     }
 
     /// ¿La pantalla de menú está habilitada para abrirse? (sin entrada en el
-    /// mapa = habilitada, saves anteriores).
+    /// mapa = habilitada).
     pub fn ui_menu_screen_enabled(&self, screen_id: &str) -> bool {
         self.player_ui_menu_screen_enabled
             .get(screen_id)

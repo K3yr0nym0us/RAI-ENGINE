@@ -37,7 +37,7 @@ impl State {
 }
 
 // Superficie de configuración del subsistema. Igual que los ajustes volumétricos,
-// el tier de sombras es el único interruptor expuesto en UI/IPC/.save por ahora.
+// el tier de sombras es el único interruptor expuesto en UI/IPC/manifiesto por ahora.
 #[allow(dead_code)]
 impl State {
     /// Activa/desactiva el culling de casters dependiente de la cámara. Con `false`

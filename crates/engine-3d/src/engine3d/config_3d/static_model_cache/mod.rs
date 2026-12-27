@@ -5,7 +5,7 @@
 //   · `{path}::play_character` — mesh normalizado (~PLAY_CHARACTER_BODY_HEIGHT) para
 //     `replace_entity_model` del jugador. No reutilizar la entrada normal en el player:
 //     el pivote/escala difieren y forzar `sync_player_rotation_from_look` en editor
-//     rompe la restauración del `.save`.
+//     rompe la restauración del manifiesto.
 //
 // La implementación está partida por responsabilidad en los submódulos siguientes.
 

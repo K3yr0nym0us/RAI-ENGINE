@@ -104,7 +104,7 @@ impl State {
 }
 
 impl State {
-    /// Proyecto del editor in-process: carga el `.save` extraído o la plantilla embebida.
+    /// Proyecto del editor in-process: carga el proyecto extraído o la plantilla embebida.
     ///
     /// Reproduce la rama `set_scene("2D")` del host standalone, pero sin IPC.
     pub fn setup_editor_project(&mut self, save_path: Option<&str>, extract_dir: Option<&str>) {
@@ -129,7 +129,7 @@ impl State {
         }
     }
 
-    /// Proyecto 2D nuevo (sin `.save`): emite progreso y `project_loaded_2d` con Scene-01.
+    /// Proyecto 2D nuevo (sin manifiesto): emite progreso y `project_loaded_2d` con Scene-01.
     /// Equivalente funcional a la plantilla 3D (`setup_default_3d_scene` + `editor_scenes_init_from_boot`).
     pub fn emit_default_2d_boot_loaded(&mut self) {
         send_load_progress("Cargando plantilla 2D…", None, None);

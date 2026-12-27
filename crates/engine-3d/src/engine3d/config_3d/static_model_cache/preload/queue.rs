@@ -232,7 +232,7 @@ impl State {
     }
 
     /// Camino bloqueante (último recurso para llamadores que necesitan la malla
-    /// ya: restaurar `.save`, worldgen, spawn inmediato). Los flujos
+    /// ya: restaurar el proyecto, worldgen, spawn inmediato). Los flujos
     /// interactivos usan [`Self::try_ensure_static_model_cached`] y encolan.
     pub fn ensure_static_model_cached(&mut self, path: &str) -> Result<(), String> {
         let cache_key = self.model_cache_key(path);

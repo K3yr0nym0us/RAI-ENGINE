@@ -271,7 +271,7 @@ pub enum EngineEvent {
         path: String,
         stage: String,
     },
-    /// Mensaje legible al abrir un `.save` 3D (también en stderr).
+    /// Mensaje legible al abrir un proyecto 3D (también en stderr).
     LoadProgress {
         message: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -559,7 +559,7 @@ pub enum EngineEvent {
         parent_id: u32,
         child_ids: Vec<u32>,
     },
-    /// Vínculos de fusión restaurados al cargar escena desde `.save`.
+    /// Vínculos de fusión restaurados al cargar escena desde el proyecto.
     #[serde(rename = "entities_attachments_restored")]
     EntitiesAttachmentsRestored {
         count: usize,
@@ -898,7 +898,7 @@ pub enum EngineEvent {
     },
     /// Emitido cada 15 minutos cuando el autosave está activo.
     AutosaveTick,
-    /// Respuesta a `export_save_snapshot`: escena activa lista para el `.save`.
+    /// Respuesta a `export_save_snapshot`: escena activa lista para el manifiesto.
     SaveSnapshotReady {
         scene: Box<SaveSceneSnapshotPayload>,
     },

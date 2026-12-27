@@ -10,7 +10,7 @@ use crate::engine3d::engine::State;
 use crate::engine3d::engine::UndoAction;
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
-/// Modo persistido por hueso (`.save` + IPC).
+/// Modo persistido por hueso (manifiesto + IPC).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BonePhysicsMode {

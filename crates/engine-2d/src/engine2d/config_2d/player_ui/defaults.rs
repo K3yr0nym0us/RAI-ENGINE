@@ -72,7 +72,7 @@ pub fn default_2d_project_ui_screens_info() -> Vec<PlayerUiScreenInfo> {
 }
 
 /// Pantalla de men� �Inventory� por defecto para el evento de proyecto
-/// nuevo sin `.save` (mismo id/nombre/tecla que garantiza el `ensure`).
+/// nuevo sin proyecto (mismo id/nombre/tecla que garantiza el `ensure`).
 pub fn default_2d_project_menu_screens_info() -> Vec<SaveUiScreenSnapshot> {
     use rai_engine_core::editor_defaults::player_ui::{
         DEFAULT_INVENTORY_MENU_SCREEN_ID, DEFAULT_INVENTORY_MENU_SCREEN_NAME,

@@ -2,34 +2,18 @@ use super::paths::*;
 use super::*;
 
 pub fn pick_active_save_view(project: &ProjectSaveData) -> Result<ActiveSaveView, String> {
-    if !project.scenes.is_empty() {
-        let active = project
-            .activeSceneId
-            .and_then(|id| project.scenes.iter().find(|s| s.id == id))
-            .or_else(|| project.scenes.first())
-            .ok_or_else(|| "escenas vacías en manifest".to_string())?;
-        return Ok(ActiveSaveView {
-            world: active.world.clone(),
-            entities: active.entities.clone(),
-            player: active.player.clone(),
-            config_camera: active.config_camera.clone(),
-            sceneId: active.id,
-            sceneName: active.name.clone(),
-        });
-    }
-
-    let world = project
-        .world
-        .clone()
-        .ok_or_else(|| "manifest sin world ni scenes".to_string())?;
-
+    let active = project
+        .activeSceneId
+        .and_then(|id| project.scenes.iter().find(|s| s.id == id))
+        .or_else(|| project.scenes.first())
+        .ok_or_else(|| "escenas vacías en manifest".to_string())?;
     Ok(ActiveSaveView {
-        world,
-        entities: project.entities.clone(),
-        player: project.player.clone(),
-        config_camera: project.config_camera.clone(),
-        sceneId: 1,
-        sceneName: String::new(),
+        world: active.world.clone(),
+        entities: active.entities.clone(),
+        player: active.player.clone(),
+        config_camera: active.config_camera.clone(),
+        sceneId: active.id,
+        sceneName: active.name.clone(),
     })
 }
 
@@ -344,13 +328,13 @@ pub fn collect_saved_entity_attachments(
             return;
         }
 
-        // Locals pueden faltar en saves antiguos: se recalculan al restaurar desde poses mundiales.
-        let local_position = entity.attach_local_position.unwrap_or([0.0, 0.0, 0.0]);
-        let local_rotation = entity.attach_local_rotation.unwrap_or([0.0, 0.0, 0.0, 1.0]);
-        let child_world_scale = entity.attach_local_scale.unwrap_or(entity.scale);
-        let locals_from_save = entity.attach_local_position.is_some()
-            && entity.attach_local_rotation.is_some()
-            && entity.attach_local_scale.is_some();
+        let (Some(local_position), Some(local_rotation), Some(child_world_scale)) = (
+            entity.attach_local_position,
+            entity.attach_local_rotation,
+            entity.attach_local_scale,
+        ) else {
+            return;
+        };
 
         out.push(
             crate::engine3d::config_3d::entity_attachments::SavedEntityAttachment {
@@ -373,7 +357,6 @@ pub fn collect_saved_entity_attachments(
                 local_position,
                 local_rotation,
                 child_world_scale,
-                recompute_locals: !locals_from_save,
             },
         );
     };

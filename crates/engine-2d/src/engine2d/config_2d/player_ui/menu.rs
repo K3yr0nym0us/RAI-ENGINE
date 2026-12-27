@@ -174,7 +174,7 @@ impl State {
     }
 
     /// ¿La pantalla de menú está habilitada para abrirse? (sin entrada en el
-    /// mapa = habilitada, saves anteriores).
+    /// mapa = habilitada).
     pub fn ui_menu_screen_enabled(&self, screen_id: &str) -> bool {
         self.player_ui_menu_screen_enabled
             .get(screen_id)
@@ -726,7 +726,7 @@ mod tests {
         enabled.insert("menu-inventory".to_string(), false);
         // Deshabilitada: su TAB no abre nada (como si no existiera).
         assert_eq!(find_open_key_screen(&open_keys, &enabled, "TAB"), None);
-        // Sin entrada en el mapa = habilitada (saves anteriores).
+        // Sin entrada en el mapa = habilitada.
         assert_eq!(
             find_open_key_screen(&open_keys, &HashMap::new(), "TAB").as_deref(),
             Some("menu-inventory")

@@ -20,7 +20,11 @@ pub fn log_load_manifest_summary(project: &ProjectSaveData, extract_dir: &Path) 
         project.gameStyle,
         model_count,
         project.scenes.len(),
-        project.entities.len()
+        project
+            .scenes
+            .iter()
+            .map(|s| s.entities.len())
+            .sum::<usize>()
     );
     if let Some(resources) = &project.resources {
         for res in &resources.models {
@@ -47,10 +51,7 @@ pub fn log_load_manifest_summary(project: &ProjectSaveData, extract_dir: &Path) 
 pub fn load_project_from_extract_dir(extract_path: &str) -> Result<ProjectSaveData, String> {
     let extract_dir = Path::new(extract_path);
     if extract_dir.is_file() {
-        return Err(
-            "se esperaba directorio extraído, no archivo .save (Electron ya descomprimió)"
-                .to_string(),
-        );
+        return Err("se esperaba un directorio de proyecto, no un archivo".to_string());
     }
     if !extract_dir.is_dir() {
         return Err("directorio de proyecto no encontrado".to_string());
@@ -76,6 +77,9 @@ fn parse_project_manifest(manifest: serde_json::Value) -> Result<ProjectSaveData
     let project: ProjectSaveData = serde_json::from_value(manifest).map_err(|e| e.to_string())?;
     if project.r#type.is_empty() || project.gameStyle.is_empty() {
         return Err("manifest.json inválido (falta type o gameStyle)".to_string());
+    }
+    if project.scenes.is_empty() {
+        return Err("manifest.json inválido (scenes está vacío)".to_string());
     }
 
     Ok(project)
@@ -184,6 +188,13 @@ mod tests {
 
     use super::{load_project_from_extract_dir, resolve_build_payload_dir, resolve_project_root};
 
+    fn scene() -> Value {
+        json!({
+            "id": 1,
+            "world": { "worldWidth": 50.0, "worldHeight": 30.0, "gridCellSize": 1.0, "targetFps": 0.0 }
+        })
+    }
+
     fn manifest_dir(tag: &str, manifest: Value) -> PathBuf {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -267,6 +278,7 @@ mod tests {
             json!({
                 "type": "3D",
                 "gameStyle": "third-person",
+                "scenes": [scene()],
                 "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" }
             }),
         );
@@ -275,49 +287,13 @@ mod tests {
     }
 
     #[test]
-    fn project_loader_opens_scenes_saved_without_world() {
-        // Shape written by editors before every scene was exported in full.
-        let dir = manifest_dir(
-            "no-world",
-            json!({
-                "type": "3D",
-                "gameStyle": "third-person",
-                "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" },
-                "scenes": [{ "id": 1, "name": "Scene-01", "entities": [], "models": [] }]
-            }),
-        );
-        let project = load_project_from_extract_dir(&dir.to_string_lossy())
-            .expect("a scene without world must open");
-        assert!(project.scenes[0].world.worldWidth > 0.0);
-        assert!(project.scenes[0].world.gridCellSize > 0.0);
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn project_loader_rejects_the_legacy_json_manifest() {
-        let dir = manifest_dir(
-            "legacy",
-            json!({
-                "type": "3D",
-                "gameStyle": "third-person",
-                "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" }
-            }),
-        );
-        std::fs::write(dir.join("manifest.json"), b"{\"type\":\"3D\"}")
-            .expect("write legacy json manifest");
-        let error = load_project_from_extract_dir(&dir.to_string_lossy())
-            .expect_err("el manifiesto JSON anterior debe rechazarse");
-        assert!(error.contains("JSON anterior"), "{error}");
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn project_loader_rejects_legacy_or_missing_i18n_manifests() {
+    fn project_loader_rejects_missing_i18n_manifests() {
         let valid = manifest_dir(
             "valid",
             json!({
                 "type": "3D",
                 "gameStyle": "third-person",
+                "scenes": [scene()],
                 "i18n": {
                     "defaultLanguage": "en",
                     "fallbackLanguage": "en",
@@ -330,30 +306,12 @@ mod tests {
 
         for (tag, manifest) in [
             (
-                "version",
-                json!({
-                    "type": "3D",
-                    "gameStyle": "third-person",
-                    "version": 1,
-                    "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" }
-                }),
-            ),
-            (
-                "language",
-                json!({
-                    "type": "3D",
-                    "gameStyle": "third-person",
-                    "language": "es",
-                    "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" }
-                }),
-            ),
-            (
                 "missing",
-                json!({ "type": "3D", "gameStyle": "third-person" }),
+                json!({ "type": "3D", "gameStyle": "third-person", "scenes": [scene()] }),
             ),
             (
                 "null",
-                json!({ "type": "3D", "gameStyle": "third-person", "i18n": null }),
+                json!({ "type": "3D", "gameStyle": "third-person", "scenes": [scene()], "i18n": null }),
             ),
         ] {
             let dir = manifest_dir(tag, manifest);
@@ -361,6 +319,25 @@ mod tests {
                 load_project_from_extract_dir(&dir.to_string_lossy()).is_err(),
                 "el manifiesto {tag} debe rechazarse"
             );
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    #[test]
+    fn project_loader_rejects_manifests_without_scenes() {
+        for scenes in [None, Some(json!([]))] {
+            let mut manifest = json!({
+                "type": "3D",
+                "gameStyle": "third-person",
+                "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" }
+            });
+            if let Some(scenes) = scenes {
+                manifest["scenes"] = scenes;
+            }
+            let dir = manifest_dir("no-scenes", manifest);
+            let error = load_project_from_extract_dir(&dir.to_string_lossy())
+                .expect_err("a manifest without scenes must be rejected");
+            assert!(error.contains("scenes"), "{error}");
             let _ = std::fs::remove_dir_all(dir);
         }
     }

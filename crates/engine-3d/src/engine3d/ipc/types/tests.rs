@@ -313,10 +313,10 @@ fn hud_snapshot_and_list_text_values_roundtrip_without_legacy_fields() {
 }
 
 #[test]
-fn hud_snapshot_legacy_animation_loads_as_enter_and_exit_fields_roundtrip_flat() {
-    // Save anterior con el campo único `animation` (sin `exit_*`): se
+fn hud_snapshot_animation_loads_as_enter_and_exit_fields_roundtrip_flat() {
+    // Solo con `animation` (sin `exit_*`): se
     // carga como animación de ENTRADA y la salida queda en None.
-    let legacy = serde_json::from_value::<SavePlayerUiButtonSnapshot>(json!({
+    let enter_only = serde_json::from_value::<SavePlayerUiButtonSnapshot>(json!({
         "scope": "player",
         "screen_id": "main",
         "id": 2,
@@ -356,15 +356,15 @@ fn hud_snapshot_legacy_animation_loads_as_enter_and_exit_fields_roundtrip_flat()
     }))
     .expect("legacy snapshot without exit fields must load");
     assert_eq!(
-        legacy.animations.animation,
+        enter_only.animations.animation,
         rai_engine_core::player_ui::HudElementAnimation::SlideInFromBottom
     );
     assert_eq!(
-        legacy.animations.exit_animation,
+        enter_only.animations.exit_animation,
         rai_engine_core::player_ui::HudElementAnimation::None
     );
 
-    let mut with_exit = legacy.clone();
+    let mut with_exit = enter_only.clone();
     with_exit.animations.exit_animation = rai_engine_core::player_ui::HudElementAnimation::FadeOut;
     with_exit.animations.exit_animation_duration = 0.5;
     with_exit.animations.exit_animation_delay = 0.25;

@@ -34,24 +34,11 @@ pub(in crate::engine2d::engine) struct ProjectSaveData {
     #[serde(default)]
     pub(in crate::engine2d::engine) activeSceneId: Option<u32>,
     #[serde(default)]
-    pub(in crate::engine2d::engine) world: Option<SavedWorldConfig>,
-    #[serde(default)]
-    pub(in crate::engine2d::engine) backgroundPath: Option<String>,
-    #[serde(default)]
-    pub(in crate::engine2d::engine) entities: Vec<SavedEntity>,
-    #[serde(default)]
-    pub(in crate::engine2d::engine) player: Option<SavedEntity>,
-    #[serde(default)]
-    pub(in crate::engine2d::engine) camera2d: Option<SavedCamera2d>,
-    #[serde(default)]
-    pub(in crate::engine2d::engine) sprites: Vec<NamedPath>,
-    #[serde(default)]
     pub(in crate::engine2d::engine) sounds: Vec<NamedPath>,
     #[serde(default)]
     pub(in crate::engine2d::engine) fonts: Vec<NamedPath>,
     #[serde(default)]
     pub(in crate::engine2d::engine) backgrounds: Vec<NamedPath>,
-    #[serde(default)]
     pub(in crate::engine2d::engine) scenes: Vec<SavedScene>,
     #[serde(default)]
     pub(in crate::engine2d::engine) blueprints: Vec<SavedBlueprint>,
@@ -122,25 +109,18 @@ pub(in crate::engine2d::engine) struct NamedPath {
     pub(in crate::engine2d::engine) path: String,
 }
 
-fn default_saved_world() -> SavedWorldConfig {
-    super::scene_store::build_empty_saved_scene(0, "").world
-}
-
 #[allow(non_snake_case)]
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub(in crate::engine2d::engine) struct SavedScene {
     pub(in crate::engine2d::engine) id: u32,
     #[serde(default)]
     pub(in crate::engine2d::engine) name: String,
-    /// Absent in saves that only mirrored the entities of a non-active scene.
-    #[serde(default = "default_saved_world")]
     pub(in crate::engine2d::engine) world: SavedWorldConfig,
     #[serde(default)]
     pub(in crate::engine2d::engine) backgroundPath: Option<String>,
     #[serde(default)]
     pub(in crate::engine2d::engine) entities: Vec<SavedEntity>,
-    /// Real player entity (3D-compatible scene contract). Legacy saves may store
-    /// the playable character inside `entities`; load promotes it.
+    /// Real player entity (3D-compatible scene contract).
     #[serde(default)]
     pub(in crate::engine2d::engine) player: Option<SavedEntity>,
     #[serde(default)]

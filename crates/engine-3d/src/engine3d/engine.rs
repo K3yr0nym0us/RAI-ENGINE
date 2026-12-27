@@ -562,7 +562,7 @@ pub struct State {
     pub autosave_last_tick: Instant,
     /// Metadatos de persistencia (rutas, tipo) y fuentes de scripts por entidad.
     pub save_registry: EntitySaveRegistry,
-    /// Próximo `load_proyect` monta el manifest sin vaciar (arranque con `.save`).
+    /// Próximo `load_proyect` monta el manifest sin vaciar (arranque con proyecto).
     pub mount_save_on_empty_world: bool,
     /// Carga 3D desde manifest: el jugador no usa pipeline editor (`sync_scale` / `align`).
     pub restoring_save_manifest: bool,
@@ -576,7 +576,7 @@ pub struct State {
     pub target_fps: u64,
     /// Nivel gráfico global de texturas GLB embebidas.
     pub graphics_texture_tier: crate::engine3d::config_3d::texture_graphics::TextureGraphicsTier,
-    /// Tier de SSR. El nombre se conserva por compatibilidad con `.save` antiguos.
+    /// Tier de SSR.
     pub reflection_tier: crate::engine3d::config_3d::reflection_graphics::ReflectionTier,
     /// Sistema de reflejos activo: Off / SSR / RT (mutuamente excluyentes).
     pub reflection_mode: crate::engine3d::config_3d::reflection_graphics::ReflectionMode,
@@ -657,7 +657,7 @@ pub struct State {
     /// Mesh y textura compartidos del icono esférico del sol.
     pub sun_icon_mesh_idx: Option<usize>,
     pub sun_icon_tex_idx: Option<usize>,
-    /// Cubo blanco compartido para `[EditorBox]` (plantilla y `.save`).
+    /// Cubo blanco compartido para `[EditorBox]` (plantilla y manifiesto).
     pub editor_box_mesh_idx: Option<usize>,
     pub editor_box_tex_idx: Option<usize>,
     /// Quad + texturas cacheadas para la escena MatVal.

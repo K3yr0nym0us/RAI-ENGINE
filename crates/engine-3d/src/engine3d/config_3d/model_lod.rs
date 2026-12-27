@@ -95,7 +95,7 @@ impl super::super::engine::State {
     }
 }
 
-/// Aplica la configuración del `.save` (`lodEnabled`/`lod1Distance`/`lod2Distance`).
+/// Aplica la configuración del manifiesto (`lodEnabled`/`lod1Distance`/`lod2Distance`).
 pub fn apply_model_lod_from_world_wire(
     state: &mut super::super::engine::State,
     enabled: Option<bool>,

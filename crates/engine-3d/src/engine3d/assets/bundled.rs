@@ -18,7 +18,7 @@ use super::registry::{
 /// resuelve desde su propia carpeta `Models` al cargar: el jugador por
 /// defecto ([`DEFAULT_PLAY_CHARACTER_MODEL_ID`]) y el raptor demo
 /// ([`super::raptor_bake::DEMO_RAPTOR_MODEL_ID`]). No son assets del
-/// proyecto del usuario: el guardado no debe empaquetarlos en el `.save`.
+/// proyecto del usuario: el guardado no debe empaquetarlos en el manifiesto.
 pub fn is_bundled_demo_model_id(model_id: &str) -> bool {
     model_id == DEFAULT_PLAY_CHARACTER_MODEL_ID
         || model_id == super::raptor_bake::DEMO_RAPTOR_MODEL_ID

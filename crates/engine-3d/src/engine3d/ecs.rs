@@ -178,7 +178,7 @@ pub enum InteractionAction {
 
 /// ConfiguraciÃ³n de interacciÃ³n: prompt anclado a la entidad cuando se mira en play.
 ///
-/// Se persiste en el `.save` (`interactable`) y se edita en la pestaÃ±a "InteracciÃ³n".
+/// Se persiste en el manifiesto (`interactable`) y se edita en la pestaÃ±a "InteracciÃ³n".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Interactable {
     #[serde(default = "default_interact_enabled")]
@@ -210,31 +210,9 @@ pub struct Interactable {
     /// Resaltar la entidad con aura al estar a distancia de interacciÃ³n.
     #[serde(default)]
     pub highlight: bool,
-    /// Color RGB del aura; acepta tambiÃ©n el Ã­ndice de paleta de saves antiguos.
-    #[serde(default, deserialize_with = "deserialize_aura_color")]
+    /// Color RGB del aura.
+    #[serde(default)]
     pub highlight_color: [u8; 3],
-}
-
-fn deserialize_aura_color<'de, D>(deserializer: D) -> Result<[u8; 3], D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    use serde::Deserialize;
-
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Color {
-        Index(u64),
-        Rgb(Vec<u8>),
-    }
-
-    match Color::deserialize(deserializer)? {
-        Color::Index(index) => {
-            Ok(crate::engine3d::config_3d::interaction::AURA_PALETTE[(index as usize).min(5)])
-        }
-        Color::Rgb(rgb) if rgb.len() >= 3 => Ok([rgb[0], rgb[1], rgb[2]]),
-        Color::Rgb(_) => Ok([31, 153, 224]),
-    }
 }
 
 fn default_interact_enabled() -> bool {
