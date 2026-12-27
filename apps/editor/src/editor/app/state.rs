@@ -132,6 +132,7 @@ pub struct EditorApp {
     pub(crate) exit_confirm_open: bool,
     /// Acción de salida pendiente de aplicar por el host.
     pub(crate) pending_exit_action: Option<ExitAction>,
+    pub(crate) script_guard: crate::editor::script_editors::ScriptGuard,
     /// Exit as soon as the running save succeeds.
     pub(crate) exit_after_save: bool,
     /// Why the exit confirmation could not save and leave.
@@ -365,6 +366,7 @@ impl EditorApp {
             pending_properties: None,
             exit_confirm_open: false,
             pending_exit_action: None,
+            script_guard: Default::default(),
             exit_after_save: false,
             exit_blocked_reason: None,
             request_seq: 0,

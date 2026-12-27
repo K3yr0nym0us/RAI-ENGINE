@@ -92,6 +92,29 @@ impl EditorApplication {
         }
     }
 
+    /// The user asked to close the application.
+    pub(super) fn close_application(&mut self) {
+        let confirm = self.cli.confirm_exit;
+        let Some(editor) = self.editor.as_mut() else {
+            exit_editor_now(self.cli.temp_extract_dir.as_deref());
+        };
+        // Unsaved script text is asked about first.
+        if !editor.app.saving && crate::editor::script_editors::ask_before_exit(&mut editor.app) {
+            editor.window.request_redraw();
+            return;
+        }
+        if editor.app.request_close(confirm) {
+            exit_editor_now(self.cli.temp_extract_dir.as_deref());
+        }
+        self.exit_request_pending = true;
+        // La modal nativa se dibuja en el propio editor: no lo pausamos
+        // (pausado no se producen frames y no se podría interactuar).
+        if let Some(engine) = editor.engine.as_mut() {
+            engine.release_cursor();
+        }
+        editor.window.request_redraw();
+    }
+
     /// Aplica la acción de salida de la modal nativa o del puente de mensajes.
     /// Devuelve `true` si el host debe terminar el proceso ahora.
     pub(super) fn apply_exit_action(&mut self, action: ExitAction) -> bool {

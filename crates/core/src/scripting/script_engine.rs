@@ -47,3 +47,48 @@ pub struct ScriptEngine {
 
 #[cfg(test)]
 mod tests;
+
+/// Compiles a script without running it. Returns the line (1-based, in the
+/// user's text) and the description of the first syntax error.
+pub fn check_script_syntax(
+    profile: ScriptEngineProfile,
+    source: &str,
+    scene: bool,
+) -> Option<(usize, String)> {
+    use super::api::{wrap_scene_source, wrap_user_source};
+    let wrapped = if scene {
+        wrap_scene_source(profile, source)
+    } else {
+        wrap_user_source(profile, source)
+    };
+    // The wrapper puts the engine preamble in front of the user's text.
+    let preamble_lines = wrapped[..wrapped.len() - source.len()]
+        .matches('\n')
+        .count();
+    let mut engine = rhai::Engine::new();
+    engine.set_max_expr_depths(64, 64);
+    let error = engine.compile(&wrapped).err()?;
+    let line = error.1.line().unwrap_or(0);
+    Some((
+        line.saturating_sub(preamble_lines).max(1),
+        error.0.to_string(),
+    ))
+}
+
+#[cfg(test)]
+mod syntax_tests {
+    use super::*;
+
+    #[test]
+    fn reports_the_line_in_the_user_text() {
+        for profile in [ScriptEngineProfile::Engine2d, ScriptEngineProfile::Engine3d] {
+            for scene in [false, true] {
+                let ok = "fn on_keep(entity) {\n}\n";
+                assert_eq!(check_script_syntax(profile, ok, scene), None);
+                let broken = "let a = 1;\nlet b = ;\n";
+                let (line, _) = check_script_syntax(profile, broken, scene).unwrap();
+                assert_eq!(line, 2);
+            }
+        }
+    }
+}

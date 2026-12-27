@@ -49,7 +49,10 @@ impl RenderCtx<'_> {
 pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     if app.plugin_ui_modal.library_path.is_empty() {
         ui_kit::modal_panel(ui, |ui| {
-            ui_kit::caption(ui, "Plugin modal is not configured.");
+            ui_kit::caption(
+                ui,
+                crate::editor::i18n::tr(app.cli.locale, "Plugin modal is not configured."),
+            );
         });
         return;
     }

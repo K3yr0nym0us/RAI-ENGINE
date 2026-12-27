@@ -15,6 +15,7 @@ use crate::editor::entity_properties::NativeNested;
 use crate::editor::hud_editor::HudNested;
 use crate::editor::i18n::tr;
 use crate::editor::modal_window::{FormDialog, NativeModal};
+use crate::editor::script_editors::{self, ScriptKind};
 
 pub(crate) use confirm::Choice;
 
@@ -142,8 +143,12 @@ fn cancel_form(app: &mut EditorApp, form: FormDialog) {
             app.left_sidebar.font_preview = None;
         }
         FormDialog::ParticleEmitter => app.right_sidebar.particles.modal = None,
-        FormDialog::ControlScript => app.control_bindings.editor = None,
-        FormDialog::EntityEditor => app.entity_properties.nested = None,
+        FormDialog::ControlScript => {
+            script_editors::request_close(app, ScriptKind::Control);
+        }
+        FormDialog::EntityEditor => {
+            script_editors::request_close(app, ScriptKind::Entity);
+        }
         FormDialog::HudPicker => app.hud_editor.nested = None,
     }
 }

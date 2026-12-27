@@ -13,9 +13,9 @@ pub struct PendingSave {
     pub build_target: bool,
 }
 
-fn pick_save_path() -> Option<PathBuf> {
+fn pick_save_path(filter: &str) -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("RAI Project", &["raisave"])
+        .add_filter(filter, &["raisave"])
         .set_file_name("RAI-Project.raisave")
         .save_file()
 }
@@ -52,7 +52,7 @@ impl EditorApp {
         let save_path = raisave_target_path(match self.save_path.clone() {
             Some(path) => path,
             None if silent => return None,
-            None => pick_save_path()?,
+            None => pick_save_path(crate::editor::i18n::tr(self.cli.locale, "RAI Project"))?,
         });
 
         self.begin_save_inner(save_path, silent, false)

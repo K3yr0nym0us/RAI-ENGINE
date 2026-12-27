@@ -1,4 +1,5 @@
 use super::*;
+use crate::editor::script_editors::{self, ScriptKind};
 
 impl EditorApplication {
     /// Cierra la ventana modal externa cancelando la acción en curso.
@@ -8,6 +9,18 @@ impl EditorApplication {
         };
         let kind = editor.modal_window.as_ref().map(ModalWindow::kind);
         if kind == Some(NativeModal::ExitConfirm) && editor.app.saving {
+            return;
+        }
+        // Unsaved script text keeps its window until the question is answered.
+        let script = match kind {
+            Some(NativeModal::SceneScript) => Some(ScriptKind::Scene),
+            Some(NativeModal::UiScreenScript) => Some(ScriptKind::UiScreen),
+            _ => None,
+        };
+        if let Some(script) = script {
+            if script_editors::request_close(&mut editor.app, script) {
+                editor.modal_window = None;
+            }
             return;
         }
         editor.modal_window = None;
@@ -134,17 +147,8 @@ impl EditorApplication {
                     "active": false,
                 }));
             }
-            Some(NativeModal::SceneScript) => {
-                editor.app.left_sidebar.scene_script_open = None;
-                editor.app.left_sidebar.scene_script_source = None;
-            }
-            Some(NativeModal::UiScreenScript) => {
-                if let Some(draft) = editor.app.left_sidebar.ui_screen_script.take()
-                    && draft.element_id.is_some()
-                {
-                    crate::editor::hud_editor::begin_edit(&mut editor.app, &draft.scope, &draft.id);
-                }
-            }
+            // Handled above: they may have to ask first.
+            Some(NativeModal::SceneScript | NativeModal::UiScreenScript) => {}
             Some(NativeModal::SceneVisualScript) => {
                 editor.app.visual_script.open = false;
                 editor.app.visual_script.loaded = false;
@@ -302,14 +306,17 @@ impl EditorApplication {
         if matches!(event, WindowEvent::CloseRequested) {
             if let Some(editor) = self.editor.as_mut() {
                 let kind = editor.tooltip_window.as_ref().map(ModalWindow::kind);
+                if kind == Some(NativeModal::TooltipScriptEditor) {
+                    if script_editors::request_close(&mut editor.app, ScriptKind::Tooltip) {
+                        editor.tooltip_window = None;
+                    }
+                    return;
+                }
                 editor.tooltip_window = None;
                 match kind {
                     Some(NativeModal::InteractionTooltip) => {
                         editor.app.left_sidebar.tooltip_modal_open = false;
                         editor.app.left_sidebar.tooltip_draft = Default::default();
-                    }
-                    Some(NativeModal::TooltipScriptEditor) => {
-                        editor.app.left_sidebar.tooltip_script_editor = None;
                     }
                     Some(NativeModal::RemoveTooltipScript) => {
                         editor.app.left_sidebar.pending_remove_tooltip_script = false;

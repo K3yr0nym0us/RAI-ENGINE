@@ -9494,6 +9494,306 @@
       "template": {
         "text": "正在写入项目文件..."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RAI Project"
+      },
+      "source": "RAI Project",
+      "template": {
+        "text": "RAI 项目"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3D model"
+      },
+      "source": "3D model",
+      "template": {
+        "text": "3D 模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Audio"
+      },
+      "source": "Audio",
+      "template": {
+        "text": "音频"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Keyboard"
+      },
+      "source": "Keyboard",
+      "template": {
+        "text": "键盘"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mouse"
+      },
+      "source": "Mouse",
+      "template": {
+        "text": "鼠标"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Script for"
+      },
+      "source": "Script for",
+      "template": {
+        "text": "脚本:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Selected character:"
+      },
+      "source": "Selected character:",
+      "template": {
+        "text": "已选角色:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No scripts are assigned for this mode yet."
+      },
+      "source": "No scripts are assigned for this mode yet.",
+      "template": {
+        "text": "此模式尚未分配任何脚本。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Double-click any key or button to open the script window and assign one."
+      },
+      "source": "Double-click any key or button to open the script window and assign one.",
+      "template": {
+        "text": "双击任意按键或按钮即可打开脚本窗口进行分配。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Plugin modal is not configured."
+      },
+      "source": "Plugin modal is not configured.",
+      "template": {
+        "text": "插件窗口尚未配置。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cycle detected in execution flow"
+      },
+      "source": "Cycle detected in execution flow",
+      "template": {
+        "text": "执行流中检测到循环"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Invalid scene id"
+      },
+      "source": "Invalid scene id",
+      "template": {
+        "text": "场景 ID 无效"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Invalid entity id"
+      },
+      "source": "Invalid entity id",
+      "template": {
+        "text": "实体 ID 无效"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene start"
+      },
+      "source": "Scene start",
+      "template": {
+        "text": "场景开始"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "On start"
+      },
+      "source": "On start",
+      "template": {
+        "text": "启动时"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Each frame"
+      },
+      "source": "Each frame",
+      "template": {
+        "text": "每帧"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only one \"{value}\" node is allowed"
+      },
+      "source": "Only one \"{value}\" node is allowed",
+      "template": {
+        "text": "只允许一个“{value}”节点"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Orphan edge: {value}"
+      },
+      "source": "Orphan edge: {value}",
+      "template": {
+        "text": "孤立连接:{value}"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: empty message"
+      },
+      "source": "Node {value}: empty message",
+      "template": {
+        "text": "节点 {value}:消息为空"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: empty condition"
+      },
+      "source": "Node {value}: empty condition",
+      "template": {
+        "text": "节点 {value}:条件为空"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: empty value"
+      },
+      "source": "Node {value}: empty value",
+      "template": {
+        "text": "节点 {value}:值为空"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: select entity"
+      },
+      "source": "Node {value}: select entity",
+      "template": {
+        "text": "节点 {value}:请选择实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: select animation"
+      },
+      "source": "Node {value}: select animation",
+      "template": {
+        "text": "节点 {value}:请选择动画"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value} has no execution input"
+      },
+      "source": "Node {value} has no execution input",
+      "template": {
+        "text": "节点 {value} 没有执行输入"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The editor closed unexpectedly. Exit code:"
+      },
+      "source": "The editor closed unexpectedly. Exit code:",
+      "template": {
+        "text": "编辑器意外退出。退出代码:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not check the editor process:"
+      },
+      "source": "Could not check the editor process:",
+      "template": {
+        "text": "无法查询编辑器进程:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not start the editor:"
+      },
+      "source": "Could not start the editor:",
+      "template": {
+        "text": "无法启动编辑器:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unsaved script"
+      },
+      "source": "Unsaved script",
+      "template": {
+        "text": "脚本未保存"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save the changes to this script before closing?"
+      },
+      "source": "Save the changes to this script before closing?",
+      "template": {
+        "text": "关闭前要保存对此脚本的更改吗?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Syntax error on line"
+      },
+      "source": "Syntax error on line",
+      "template": {
+        "text": "语法错误,行"
+      }
     }
   ]
 }

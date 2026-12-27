@@ -447,7 +447,14 @@ impl ModalWindow {
         let mut choice = None;
         let mut full_output = self.egui_ctx.run_ui(raw_input, |ui| {
             // Read before the body draws: an open combo takes Esc for itself.
-            if (kind.blocks_editor() || kind == NativeModal::AssistantSettings)
+            let closes_on_escape = matches!(
+                kind,
+                NativeModal::AssistantSettings
+                    | NativeModal::SceneScript
+                    | NativeModal::UiScreenScript
+                    | NativeModal::TooltipScriptEditor
+            );
+            if (kind.blocks_editor() || closes_on_escape)
                 && !egui::Popup::is_any_open(ui.ctx())
                 && ui.input(|input| input.key_pressed(egui::Key::Escape))
             {

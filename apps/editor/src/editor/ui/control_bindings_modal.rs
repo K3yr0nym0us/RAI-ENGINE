@@ -11,10 +11,10 @@ use egui_code_editor::CodeEditor;
 use egui_phosphor::regular as icons;
 
 use crate::editor::app::EditorApp;
-use crate::editor::control_bindings::{
-    self, ControlDeviceMode, bindings, character_label, set_binding,
-};
+use crate::editor::cli::Locale;
+use crate::editor::control_bindings::{self, ControlDeviceMode, bindings, character_label};
 use crate::editor::i18n::tr;
+use crate::editor::script_editors::{self, ScriptKind};
 use crate::editor::theme;
 
 use super::components as ui_kit;
@@ -140,6 +140,7 @@ fn section_title(ui: &mut egui::Ui, title: &str) {
 
 fn keyboard_layout(
     ui: &mut egui::Ui,
+    locale: Locale,
     bindings: &BTreeMap<String, (String, String)>,
     opened: &mut Option<String>,
 ) {
@@ -150,7 +151,7 @@ fn keyboard_layout(
 
     ui.horizontal(|ui| {
         ui.allocate_ui_with_layout(egui::vec2(left, 0.0), Layout::top_down(Align::Min), |ui| {
-            section_title(ui, "Teclado");
+            section_title(ui, tr(locale, "Keyboard"));
             row(
                 ui,
                 &["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
@@ -175,7 +176,7 @@ fn keyboard_layout(
         });
         ui.add_space(gap);
         ui.allocate_ui_with_layout(egui::vec2(right, 0.0), Layout::top_down(Align::Min), |ui| {
-            section_title(ui, "Mouse");
+            section_title(ui, tr(locale, "Mouse"));
             row(ui, &["MOUSE_LEFT"], bindings, opened, false);
             ui.add_space(6.0);
             row(ui, &["MOUSE_RIGHT"], bindings, opened, false);
@@ -246,8 +247,8 @@ fn gamepad_layout(
 }
 
 /// Badge gris `bg-secondary` con el número de asignaciones.
-fn count_badge(ui: &mut egui::Ui, count: usize) {
-    let text = format!("{count} asignaciones");
+fn count_badge(ui: &mut egui::Ui, locale: Locale, count: usize) {
+    let text = format!("{count} {}", tr(locale, "assignments"));
     egui::Frame::new()
         .fill(BADGE_BG)
         .corner_radius(4)
@@ -265,18 +266,23 @@ pub(crate) fn script_editor_title(app: &EditorApp) -> String {
         .as_ref()
         .map(|draft| draft.control_key.as_str())
         .unwrap_or_default();
-    format!("Script para {key} ({})", character_label(app))
+    format!(
+        "{} {key} ({})",
+        tr(app.cli.locale, "Script for"),
+        character_label(app)
+    )
 }
 
 /// Editor Rhai en su ventana nativa, con la distribución de `ScriptEditorModalBody`.
 pub(crate) fn show_script_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
-    let mode = app.control_bindings.mode;
+    script_editors::observe(app, ScriptKind::Control);
+    let error = script_editors::error(app, ScriptKind::Control);
     let Some(mut draft) = app.control_bindings.editor.take() else {
         return;
     };
 
-    let mut save = false;
+    let mut save = script_editors::save_shortcut(ui);
     let mut cancel = false;
     let syntax = rhai_syntax();
 
@@ -299,6 +305,7 @@ pub(crate) fn show_script_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
             .desired_width(editor_width)
             .show(ui, &mut draft.source, &syntax);
 
+        script_editors::error_label(ui, error.as_deref());
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -327,17 +334,12 @@ pub(crate) fn show_script_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
         });
     });
 
+    app.control_bindings.editor = Some(draft);
     if save {
-        set_binding(
-            app,
-            mode,
-            &draft.control_key,
-            draft.name.trim(),
-            &draft.source,
-        );
+        script_editors::save(app, ScriptKind::Control);
     }
-    if !cancel && !save {
-        app.control_bindings.editor = Some(draft);
+    if cancel {
+        script_editors::request_close(app, ScriptKind::Control);
     }
 }
 
@@ -358,16 +360,20 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         .inner_margin(egui::Margin::same(16))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Personaje seleccionado:").size(12.0).color(theme::TEXT_MUTED));
+                ui.label(
+                    RichText::new(tr(locale, "Selected character:"))
+                        .size(12.0)
+                        .color(theme::TEXT_MUTED),
+                );
                 ui.label(RichText::new(&label).size(12.0).strong().color(theme::TEXT));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    count_badge(ui, count);
+                    count_badge(ui, locale, count);
                 });
             });
             ui.add_space(16.0);
 
             if mode == ControlDeviceMode::KeyboardMouse {
-                keyboard_layout(ui, &bindings_for_mode, &mut opened);
+                keyboard_layout(ui, locale, &bindings_for_mode, &mut opened);
             } else {
                 gamepad_layout(ui, &bindings_for_mode, &mut opened);
             }
@@ -375,7 +381,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             if count == 0 {
                 ui.add_space(14.0);
                 ui.label(
-                    RichText::new("No hay scripts asignados todavia para este modo.")
+                    RichText::new(tr(locale, "No scripts are assigned for this mode yet."))
                         .size(12.0)
                         .italics()
                         .color(theme::TEXT_MUTED),
@@ -389,9 +395,10 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 ui.label(RichText::new(icons::INFO).size(14.0).color(theme::INFO));
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new(
-                        "Haz doble click sobre cualquier tecla/boton para abrir la modal de script y asignarlo.",
-                    )
+                    RichText::new(tr(
+                        locale,
+                        "Double-click any key or button to open the script window and assign one.",
+                    ))
                     .size(12.0)
                     .strong()
                     .color(theme::INFO),

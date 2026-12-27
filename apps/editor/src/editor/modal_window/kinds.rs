@@ -94,6 +94,7 @@ pub(crate) enum ConfirmSource {
     BiomeTexture,
     HudElement,
     Blueprint,
+    CloseScript,
 }
 
 /// Forms of the dialog slot.

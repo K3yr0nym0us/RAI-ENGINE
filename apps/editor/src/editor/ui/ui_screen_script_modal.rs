@@ -8,6 +8,7 @@ use egui_phosphor::regular as icons;
 
 use crate::editor::app::EditorApp;
 use crate::editor::i18n::tr;
+use crate::editor::script_editors::{self, ScriptKind};
 use crate::editor::theme;
 
 use super::components as ui_kit;
@@ -16,11 +17,13 @@ use super::widgets;
 
 pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
+    script_editors::observe(app, ScriptKind::UiScreen);
+    let error = script_editors::error(app, ScriptKind::UiScreen);
     let Some(draft) = app.left_sidebar.ui_screen_script.as_mut() else {
         return;
     };
 
-    let mut save = false;
+    let mut save = script_editors::save_shortcut(ui);
     let mut insert_example = false;
     let syntax = rhai_syntax();
     let is_element = draft.element_id.is_some();
@@ -44,7 +47,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             }
 
             let editor_width = ui.available_width();
-            let editor_height = (ui.available_height() - 52.0).max(220.0);
+            let editor_height =
+                (ui.available_height() - if error.is_some() { 86.0 } else { 52.0 }).max(220.0);
             egui::ScrollArea::vertical()
                 .id_salt("ui_screen_script_scroll")
                 .max_height(editor_height)
@@ -61,6 +65,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         .show(ui, &mut draft.source, &syntax);
                 });
 
+            script_editors::error_label(ui, error.as_deref());
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if widgets::modal_button(
@@ -99,52 +104,6 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         }
     }
     if save {
-        let scope = draft.scope.clone();
-        let id = draft.id.clone();
-        let source = draft.source.clone();
-        let open_key = draft.open_key.trim().to_uppercase();
-        let element_id = draft.element_id;
-        if let Some(element_id) = element_id {
-            if let Some(element) = app
-                .hud_elements
-                .items
-                .iter_mut()
-                .find(|element| element.id == element_id)
-            {
-                element.script_rhai = source.clone();
-            }
-            let script_cmd = if draft.element_kind.as_deref() == Some("life_bar") {
-                "set_player_ui_life_bar_script"
-            } else {
-                "set_player_ui_button_script"
-            };
-            app.send_engine(serde_json::json!({
-                "cmd": script_cmd,
-                "scope": scope.clone(),
-                "screen_id": id.clone(),
-                "id": element_id,
-                "source": source,
-            }));
-        } else {
-            let screens = if scope == "menu" {
-                &mut app.ui_screens.menu
-            } else {
-                &mut app.ui_screens.player
-            };
-            if let Some(screen) = screens.iter_mut().find(|screen| screen.id == id) {
-                screen.script_rhai = source;
-                screen.open_key = open_key;
-            }
-            if scope == "menu" {
-                app.sync_ui_menus();
-            } else {
-                app.sync_player_ui_screens();
-            }
-        }
-        app.left_sidebar.ui_screen_script = None;
-        if element_id.is_some() {
-            crate::editor::hud_editor::begin_edit(app, &scope, &id);
-        }
-        app.push_log("[UI Menu] Script guardado", false);
+        script_editors::save(app, ScriptKind::UiScreen);
     }
 }

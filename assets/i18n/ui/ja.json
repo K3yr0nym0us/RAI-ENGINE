@@ -9494,6 +9494,306 @@
       "template": {
         "text": "プロジェクトファイルを書き込んでいます..."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RAI Project"
+      },
+      "source": "RAI Project",
+      "template": {
+        "text": "RAIプロジェクト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3D model"
+      },
+      "source": "3D model",
+      "template": {
+        "text": "3Dモデル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Audio"
+      },
+      "source": "Audio",
+      "template": {
+        "text": "オーディオ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Keyboard"
+      },
+      "source": "Keyboard",
+      "template": {
+        "text": "キーボード"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mouse"
+      },
+      "source": "Mouse",
+      "template": {
+        "text": "マウス"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Script for"
+      },
+      "source": "Script for",
+      "template": {
+        "text": "スクリプト:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Selected character:"
+      },
+      "source": "Selected character:",
+      "template": {
+        "text": "選択中のキャラクター:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No scripts are assigned for this mode yet."
+      },
+      "source": "No scripts are assigned for this mode yet.",
+      "template": {
+        "text": "このモードにはまだスクリプトが割り当てられていません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Double-click any key or button to open the script window and assign one."
+      },
+      "source": "Double-click any key or button to open the script window and assign one.",
+      "template": {
+        "text": "キーやボタンをダブルクリックするとスクリプトウィンドウが開き、割り当てられます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Plugin modal is not configured."
+      },
+      "source": "Plugin modal is not configured.",
+      "template": {
+        "text": "プラグインのウィンドウが設定されていません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cycle detected in execution flow"
+      },
+      "source": "Cycle detected in execution flow",
+      "template": {
+        "text": "実行フローに循環があります"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Invalid scene id"
+      },
+      "source": "Invalid scene id",
+      "template": {
+        "text": "無効なシーンIDです"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Invalid entity id"
+      },
+      "source": "Invalid entity id",
+      "template": {
+        "text": "無効なエンティティIDです"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene start"
+      },
+      "source": "Scene start",
+      "template": {
+        "text": "シーン開始"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "On start"
+      },
+      "source": "On start",
+      "template": {
+        "text": "開始時"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Each frame"
+      },
+      "source": "Each frame",
+      "template": {
+        "text": "毎フレーム"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only one \"{value}\" node is allowed"
+      },
+      "source": "Only one \"{value}\" node is allowed",
+      "template": {
+        "text": "「{value}」ノードは1つだけ使えます"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Orphan edge: {value}"
+      },
+      "source": "Orphan edge: {value}",
+      "template": {
+        "text": "接続先のないリンク: {value}"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: empty message"
+      },
+      "source": "Node {value}: empty message",
+      "template": {
+        "text": "ノード {value}: メッセージが空です"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: empty condition"
+      },
+      "source": "Node {value}: empty condition",
+      "template": {
+        "text": "ノード {value}: 条件が空です"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: empty value"
+      },
+      "source": "Node {value}: empty value",
+      "template": {
+        "text": "ノード {value}: 値が空です"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: select entity"
+      },
+      "source": "Node {value}: select entity",
+      "template": {
+        "text": "ノード {value}: エンティティを選択してください"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: select animation"
+      },
+      "source": "Node {value}: select animation",
+      "template": {
+        "text": "ノード {value}: アニメーションを選択してください"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value} has no execution input"
+      },
+      "source": "Node {value} has no execution input",
+      "template": {
+        "text": "ノード {value} に実行入力がありません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The editor closed unexpectedly. Exit code:"
+      },
+      "source": "The editor closed unexpectedly. Exit code:",
+      "template": {
+        "text": "エディターが予期せず終了しました。終了コード:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not check the editor process:"
+      },
+      "source": "Could not check the editor process:",
+      "template": {
+        "text": "エディターのプロセスを確認できませんでした:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not start the editor:"
+      },
+      "source": "Could not start the editor:",
+      "template": {
+        "text": "エディターを起動できませんでした:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unsaved script"
+      },
+      "source": "Unsaved script",
+      "template": {
+        "text": "未保存のスクリプト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save the changes to this script before closing?"
+      },
+      "source": "Save the changes to this script before closing?",
+      "template": {
+        "text": "閉じる前にこのスクリプトの変更を保存しますか?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Syntax error on line"
+      },
+      "source": "Syntax error on line",
+      "template": {
+        "text": "構文エラー(行)"
+      }
     }
   ]
 }

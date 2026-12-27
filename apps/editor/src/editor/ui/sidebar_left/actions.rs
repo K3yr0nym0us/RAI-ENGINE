@@ -3,6 +3,7 @@ use serde_json::json;
 use crate::editor::app::EditorApp;
 use crate::editor::assets::AssetKind;
 use crate::editor::control_bindings::{self, ControlDeviceMode};
+use crate::editor::script_editors::{self, ScriptKind};
 use crate::editor::world::Camera2d;
 
 use super::helpers::{belt_first_slot_id, belt_removal_ids, unique_ui_screen_name};
@@ -252,6 +253,10 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
                 return;
             }
             if kind == "scene_script" {
+                if script_editors::is_dirty(app, ScriptKind::Scene) {
+                    script_editors::request_close(app, ScriptKind::Scene);
+                    return;
+                }
                 // El script se lee del estado nativo del proyecto.
                 app.left_sidebar.scene_script_open = Some(scene_id);
                 app.left_sidebar.scene_script_source = None;
@@ -552,7 +557,9 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
             } else {
                 &app.ui_screens.player
             };
-            if let Some(screen) = screens.iter().find(|screen| screen.id == screen_id) {
+            if script_editors::is_dirty(app, ScriptKind::UiScreen) {
+                script_editors::request_close(app, ScriptKind::UiScreen);
+            } else if let Some(screen) = screens.iter().find(|screen| screen.id == screen_id) {
                 app.hud_editor.open = false;
                 app.left_sidebar.ui_screen_script = Some(UiScreenScriptDraft {
                     scope: scope.to_string(),
@@ -688,11 +695,12 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
 
 pub(super) fn import_asset(app: &mut EditorApp, kind: AssetKind) {
     let filter_name = match kind {
-        AssetKind::Model => "Modelo 3D",
-        AssetKind::Sprite | AssetKind::HudImage | AssetKind::Background => "Imagen",
+        AssetKind::Model => "3D model",
+        AssetKind::Sprite | AssetKind::HudImage | AssetKind::Background => "Image",
         AssetKind::Sound => "Audio",
-        AssetKind::Font => "Fuente",
+        AssetKind::Font => "Font",
     };
+    let filter_name = crate::editor::i18n::tr(app.cli.locale, filter_name);
     let Some(path) = rfd::FileDialog::new()
         .add_filter(filter_name, kind.extensions())
         .pick_file()

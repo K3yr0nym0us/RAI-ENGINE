@@ -53,6 +53,28 @@ pub fn three_d_description(locale: Locale) -> &'static str {
     )
 }
 
+pub fn project_filter(locale: Locale) -> &'static str {
+    tr(locale, "RAI Project")
+}
+
+pub fn editor_closed(locale: Locale, code: i32) -> String {
+    format!(
+        "{} {code}",
+        tr(locale, "The editor closed unexpectedly. Exit code:")
+    )
+}
+
+pub fn editor_unreachable(locale: Locale, error: &std::io::Error) -> String {
+    format!(
+        "{} {error}",
+        tr(locale, "Could not check the editor process:")
+    )
+}
+
+pub fn editor_not_started(locale: Locale, detail: &str) -> String {
+    format!("{} {detail}", tr(locale, "Could not start the editor:"))
+}
+
 pub fn open_dialog_title(locale: Locale) -> &'static str {
     tr(locale, "Open project")
 }

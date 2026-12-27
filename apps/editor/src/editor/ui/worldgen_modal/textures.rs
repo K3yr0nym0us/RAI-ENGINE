@@ -185,9 +185,12 @@ fn resolve_biome_texture_path(file: &str) -> Option<std::path::PathBuf> {
     candidates.into_iter().flatten().find(|path| path.is_file())
 }
 
-fn pick_biome_texture_file() -> Option<std::path::PathBuf> {
+fn pick_biome_texture_file(locale: crate::editor::cli::Locale) -> Option<std::path::PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("Image", &["png", "jpg", "jpeg", "webp"])
+        .add_filter(
+            crate::editor::i18n::tr(locale, "Image"),
+            &["png", "jpg", "jpeg", "webp"],
+        )
         .pick_file()
 }
 
@@ -372,7 +375,7 @@ pub(super) fn biome_texture_preview(
         if icon_response.clicked() {
             action = Some(BiomeTextureAction::RestoreDefault(biome_index));
         } else if response.clicked()
-            && let Some(path) = pick_biome_texture_file()
+            && let Some(path) = pick_biome_texture_file(locale)
         {
             action = Some(BiomeTextureAction::Upload(biome_index, path));
         }

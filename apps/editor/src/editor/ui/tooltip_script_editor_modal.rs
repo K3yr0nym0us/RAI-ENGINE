@@ -4,6 +4,7 @@ use egui_code_editor::CodeEditor;
 
 use crate::editor::app::EditorApp;
 use crate::editor::i18n::tr;
+use crate::editor::script_editors::{self, ScriptKind};
 use crate::editor::theme;
 
 use super::scene_script_modal::{RAI_THEME, rhai_syntax};
@@ -11,12 +12,15 @@ use super::widgets;
 
 /// Dibuja la ventana nativa del editor de script del tooltip.
 pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
+    script_editors::observe(app, ScriptKind::Tooltip);
+    let error = script_editors::error(app, ScriptKind::Tooltip);
     let Some((mut name, mut source)) = app.left_sidebar.tooltip_script_editor.clone() else {
         return;
     };
     let locale = app.cli.locale;
     let syntax = rhai_syntax();
     let mut save = false;
+    let shortcut = script_editors::save_shortcut(ui);
 
     egui::Frame::new()
         .fill(theme::PANEL_BG)
@@ -55,12 +59,11 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 ui.available_width(),
                 !name.trim().is_empty(),
             );
+            script_editors::error_label(ui, error.as_deref());
         });
 
-    if save {
-        let draft = &mut app.left_sidebar.tooltip_draft;
-        draft.action_ref_name = name.trim().to_string();
-        draft.action_ref_source = source;
-        app.left_sidebar.tooltip_script_editor = None;
+    app.left_sidebar.tooltip_script_editor = Some((name, source));
+    if save || shortcut {
+        script_editors::save(app, ScriptKind::Tooltip);
     }
 }

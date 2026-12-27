@@ -121,7 +121,7 @@ impl LauncherApplication {
                 }
             }
             Err(message) => {
-                self.error = Some(message);
+                self.error = Some(i18n::editor_not_started(self.locale(), &message));
                 if let Some(window) = self.window.as_ref() {
                     window.window.request_redraw();
                 }
@@ -149,9 +149,9 @@ impl LauncherApplication {
                 self.editor = None;
                 self.show_window();
                 if !status.success() {
-                    self.error = Some(format!(
-                        "El editor terminó inesperadamente (código {}).",
-                        status.code().unwrap_or(-1)
+                    self.error = Some(i18n::editor_closed(
+                        self.locale(),
+                        status.code().unwrap_or(-1),
                     ));
                 }
             }
@@ -163,9 +163,7 @@ impl LauncherApplication {
             Err(error) => {
                 self.editor = None;
                 self.show_window();
-                self.error = Some(format!(
-                    "No se pudo consultar el proceso del editor: {error}"
-                ));
+                self.error = Some(i18n::editor_unreachable(self.locale(), &error));
             }
         }
     }
@@ -178,7 +176,7 @@ impl LauncherApplication {
             .spawn(move || {
                 let path = rfd::FileDialog::new()
                     .set_title(i18n::open_dialog_title(locale))
-                    .add_filter("Proyecto RAI", &["raisave", "save"])
+                    .add_filter(i18n::project_filter(locale), &["raisave", "save"])
                     .pick_file();
                 let _ = proxy.send_event(UserEvent::SavePicked(path));
             });

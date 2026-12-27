@@ -9494,6 +9494,306 @@
       "template": {
         "text": "Gravando o arquivo do projeto..."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RAI Project"
+      },
+      "source": "RAI Project",
+      "template": {
+        "text": "Projeto RAI"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3D model"
+      },
+      "source": "3D model",
+      "template": {
+        "text": "Modelo 3D"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Audio"
+      },
+      "source": "Audio",
+      "template": {
+        "text": "Áudio"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Keyboard"
+      },
+      "source": "Keyboard",
+      "template": {
+        "text": "Teclado"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mouse"
+      },
+      "source": "Mouse",
+      "template": {
+        "text": "Mouse"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Script for"
+      },
+      "source": "Script for",
+      "template": {
+        "text": "Script para"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Selected character:"
+      },
+      "source": "Selected character:",
+      "template": {
+        "text": "Personagem selecionado:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No scripts are assigned for this mode yet."
+      },
+      "source": "No scripts are assigned for this mode yet.",
+      "template": {
+        "text": "Ainda não há scripts atribuídos a este modo."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Double-click any key or button to open the script window and assign one."
+      },
+      "source": "Double-click any key or button to open the script window and assign one.",
+      "template": {
+        "text": "Clique duas vezes em qualquer tecla ou botão para abrir a janela de script e atribuir um."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Plugin modal is not configured."
+      },
+      "source": "Plugin modal is not configured.",
+      "template": {
+        "text": "A janela do plugin não está configurada."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cycle detected in execution flow"
+      },
+      "source": "Cycle detected in execution flow",
+      "template": {
+        "text": "Ciclo detectado no fluxo de execução"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Invalid scene id"
+      },
+      "source": "Invalid scene id",
+      "template": {
+        "text": "Id de cena inválido"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Invalid entity id"
+      },
+      "source": "Invalid entity id",
+      "template": {
+        "text": "Id de entidade inválido"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene start"
+      },
+      "source": "Scene start",
+      "template": {
+        "text": "Início da cena"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "On start"
+      },
+      "source": "On start",
+      "template": {
+        "text": "Ao iniciar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Each frame"
+      },
+      "source": "Each frame",
+      "template": {
+        "text": "A cada frame"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only one \"{value}\" node is allowed"
+      },
+      "source": "Only one \"{value}\" node is allowed",
+      "template": {
+        "text": "Só é permitido um nó \"{value}\""
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Orphan edge: {value}"
+      },
+      "source": "Orphan edge: {value}",
+      "template": {
+        "text": "Conexão órfã: {value}"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: empty message"
+      },
+      "source": "Node {value}: empty message",
+      "template": {
+        "text": "Nó {value}: mensagem vazia"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: empty condition"
+      },
+      "source": "Node {value}: empty condition",
+      "template": {
+        "text": "Nó {value}: condição vazia"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: empty value"
+      },
+      "source": "Node {value}: empty value",
+      "template": {
+        "text": "Nó {value}: valor vazio"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: select entity"
+      },
+      "source": "Node {value}: select entity",
+      "template": {
+        "text": "Nó {value}: selecione uma entidade"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value}: select animation"
+      },
+      "source": "Node {value}: select animation",
+      "template": {
+        "text": "Nó {value}: selecione uma animação"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node {value} has no execution input"
+      },
+      "source": "Node {value} has no execution input",
+      "template": {
+        "text": "O nó {value} não tem entrada de execução"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The editor closed unexpectedly. Exit code:"
+      },
+      "source": "The editor closed unexpectedly. Exit code:",
+      "template": {
+        "text": "O editor foi encerrado inesperadamente. Código de saída:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not check the editor process:"
+      },
+      "source": "Could not check the editor process:",
+      "template": {
+        "text": "Não foi possível consultar o processo do editor:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not start the editor:"
+      },
+      "source": "Could not start the editor:",
+      "template": {
+        "text": "Não foi possível iniciar o editor:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unsaved script"
+      },
+      "source": "Unsaved script",
+      "template": {
+        "text": "Script não salvo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save the changes to this script before closing?"
+      },
+      "source": "Save the changes to this script before closing?",
+      "template": {
+        "text": "Salvar as alterações deste script antes de fechar?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Syntax error on line"
+      },
+      "source": "Syntax error on line",
+      "template": {
+        "text": "Erro de sintaxe na linha"
+      }
     }
   ]
 }

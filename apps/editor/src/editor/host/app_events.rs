@@ -381,20 +381,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         }
 
         if matches!(event, WindowEvent::CloseRequested) {
-            let confirm = self.cli.confirm_exit;
-            let Some(editor) = self.editor.as_mut() else {
-                exit_editor_now(self.cli.temp_extract_dir.as_deref());
-            };
-            if editor.app.request_close(confirm) {
-                exit_editor_now(self.cli.temp_extract_dir.as_deref());
-            }
-            self.exit_request_pending = true;
-            // La modal nativa se dibuja en el propio editor: no lo pausamos
-            // (pausado no se producen frames y no se podría interactuar).
-            if let Some(engine) = editor.engine.as_mut() {
-                engine.release_cursor();
-            }
-            editor.window.request_redraw();
+            self.close_application();
             return;
         }
 
@@ -554,6 +541,11 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         // La modal nativa de salida deja la acción aquí; el host la aplica una vez
         // por frame (mismo camino que los mensajes `exit_*`).
+        if let Some(editor) = self.editor.as_mut()
+            && std::mem::take(&mut editor.app.script_guard.resume_close)
+        {
+            self.close_application();
+        }
         if let Some(action) = self
             .editor
             .as_ref()

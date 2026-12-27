@@ -332,7 +332,10 @@ fn model_card(
 
 fn import_model_into_category(app: &mut EditorApp, category: ModelCategory) {
     let Some(path) = rfd::FileDialog::new()
-        .add_filter("Modelo 3D", AssetKind::Model.extensions())
+        .add_filter(
+            crate::editor::i18n::tr(app.cli.locale, "3D model"),
+            AssetKind::Model.extensions(),
+        )
         .pick_file()
     else {
         return;

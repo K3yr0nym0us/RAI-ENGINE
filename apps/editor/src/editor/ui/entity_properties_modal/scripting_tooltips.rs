@@ -28,7 +28,7 @@ pub(super) fn scripting_tab(
         true,
         Some(ui.available_width()),
     ) {
-        open_nested("visualScripting", state, commands);
+        open_nested("visualScripting", state, commands, locale);
     }
     ui.add_space(6.0);
     let label = format!("{} {}", icons::FILE_CODE, t(locale, "New script (Rhai)"));
@@ -40,7 +40,7 @@ pub(super) fn scripting_tab(
         true,
         Some(ui.available_width()),
     ) {
-        open_nested("scriptEditor", state, commands);
+        open_nested("scriptEditor", state, commands, locale);
     }
     ui.add_space(8.0);
 

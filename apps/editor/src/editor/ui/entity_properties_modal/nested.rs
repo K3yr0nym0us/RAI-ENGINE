@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use crate::editor::app::EditorApp;
 use crate::editor::entity_properties::{ConfirmAction, EntityPropertiesState, NativeNested};
+use crate::editor::script_editors::{self, ScriptKind};
 
 use super::super::components as ui_kit;
 use super::super::scene_script_modal::{RAI_THEME, rhai_syntax};
@@ -15,11 +16,12 @@ pub(super) fn open_nested(
     kind: &str,
     state: &mut EntityPropertiesState,
     _commands: &mut Vec<Value>,
+    locale: crate::editor::cli::Locale,
 ) {
     state.nested = Some(match kind {
         "scriptEditor" => NativeNested::ScriptEditor {
             name: String::new(),
-            source: DEFAULT_ENTITY_SCRIPT.to_string(),
+            source: default_entity_script(locale).to_string(),
         },
         "createAnimation" => NativeNested::Animation {
             index: None,
@@ -66,13 +68,29 @@ pub(super) fn open_nested(
     });
 }
 
-pub(super) const DEFAULT_ENTITY_SCRIPT: &str = "\
-// Script de entidad — se ejecuta cada frame sobre la entidad seleccionada\n\
+/// Template of a new entity script, commented in the editor language.
+pub(super) fn default_entity_script(locale: crate::editor::cli::Locale) -> &'static str {
+    match locale.as_str() {
+        "es" => {
+            "\
+// Script de entidad - se ejecuta cada frame sobre la entidad seleccionada\n\
 // API: engine.log(msg), entity.x / entity.y\n\
 \n\
-pub(super) fn on_keep(entity) {\n\
+fn on_keep(entity) {\n\
     // Tu lógica aquí\n\
-}\n";
+}\n"
+        }
+        _ => {
+            "\
+// Entity script - runs each frame on the selected entity\n\
+// API: engine.log(msg), entity.x / entity.y\n\
+\n\
+fn on_keep(entity) {\n\
+    // Your logic here\n\
+}\n"
+        }
+    }
+}
 
 /// El editor de nodos es una ventana nativa aparte: solo hay que configurarla.
 pub(super) fn redirect_visual_script(app: &mut EditorApp) {
@@ -122,13 +140,16 @@ pub(crate) fn nested_editor_title(app: &EditorApp) -> String {
 
 /// Editor Rhai o de animación, en su ventana nativa.
 pub(crate) fn show_nested_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
+    script_editors::observe(app, ScriptKind::Entity);
+    let error = script_editors::error(app, ScriptKind::Entity);
     let Some(nested) = app.entity_properties.nested.clone() else {
         return;
     };
     let locale = app.cli.locale;
     let mut commands: Vec<Value> = Vec::new();
     let mut can_save = false;
-    let mut save = false;
+    let is_script = matches!(nested, NativeNested::ScriptEditor { .. });
+    let mut save = is_script && script_editors::save_shortcut(ui);
     let mut cancel = false;
     let syntax = rhai_syntax();
     let sprites: Vec<(String, String)> = app
@@ -156,6 +177,7 @@ pub(crate) fn show_nested_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
                     .desired_width(ui.available_width())
                     .show(ui, source, &syntax);
                 can_save = !name.trim().is_empty();
+                script_editors::error_label(ui, error.as_deref());
             }
             Some(NativeNested::Animation {
                 name,
@@ -250,64 +272,22 @@ pub(crate) fn show_nested_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
     });
 
     if cancel {
-        app.entity_properties.nested = None;
+        if is_script {
+            script_editors::request_close(app, ScriptKind::Entity);
+        } else {
+            app.entity_properties.nested = None;
+        }
         return;
     }
     if !save {
         return;
     }
+    if is_script {
+        script_editors::save(app, ScriptKind::Entity);
+        return;
+    }
 
     match nested {
-        NativeNested::ScriptEditor { name, source } => {
-            if let Some(entity) = app.entity_properties.entity.clone() {
-                let key = entity.id.to_string();
-                let mut scripts: Vec<Value> = app
-                    .project_state
-                    .entity_meta
-                    .get(&key)
-                    .and_then(|meta| meta.get("scripts"))
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                if let Some(existing) = scripts
-                    .iter_mut()
-                    .find(|script| script.get("name").and_then(Value::as_str) == Some(name.trim()))
-                {
-                    existing["source"] = json!(source);
-                } else {
-                    scripts.push(json!({ "name": name.trim(), "source": source }));
-                }
-                // Las entidades creadas en la sesión aún no tienen meta: si no
-                // se inserta, el script no queda en el editor y el blueprint
-                // convertido no puede heredarlo.
-                let kind = if app.entity_properties.is_character {
-                    "character"
-                } else if app.entity_properties.is_environment {
-                    "scenario"
-                } else {
-                    "model"
-                };
-                let path = app
-                    .entity_properties
-                    .current_model_path
-                    .clone()
-                    .unwrap_or_default();
-                let meta = app.project_state.entity_meta.entry(key).or_insert_with(|| {
-                    json!({
-                        "kind": kind,
-                        "path": path,
-                        "name": entity.name,
-                    })
-                });
-                meta["scripts"] = json!(scripts);
-                app.send_engine(json!({
-                    "cmd": "load_script",
-                    "id": entity.id,
-                    "path": name.trim(),
-                    "source": source,
-                }));
-            }
-        }
         NativeNested::Animation {
             name,
             sprite,
@@ -347,7 +327,7 @@ pub(crate) fn show_nested_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
                 }));
             }
         }
-        NativeNested::VisualScript => {}
+        NativeNested::ScriptEditor { .. } | NativeNested::VisualScript => {}
     }
     app.entity_properties.nested = None;
     super::window::dispatch_commands(app, commands);

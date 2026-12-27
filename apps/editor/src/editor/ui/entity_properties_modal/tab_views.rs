@@ -860,7 +860,10 @@ pub(super) fn shape_tab(
         &t(locale, "Choose image"),
         theme::ACCENT,
     ) && let Some(path) = rfd::FileDialog::new()
-        .add_filter("Image", &["png", "jpg", "jpeg", "webp"])
+        .add_filter(
+            crate::editor::i18n::tr(locale, "Image"),
+            &["png", "jpg", "jpeg", "webp"],
+        )
         .pick_file()
     {
         let chosen = path.to_string_lossy().to_string();

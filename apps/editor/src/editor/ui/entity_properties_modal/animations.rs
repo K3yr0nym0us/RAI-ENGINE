@@ -149,7 +149,7 @@ pub(super) fn animations_tab(
             true,
             Some(ui.available_width()),
         ) {
-            open_nested("createAnimation", state, commands);
+            open_nested("createAnimation", state, commands, locale);
         }
         ui.add_space(6.0);
         if animations.is_empty() {
@@ -350,7 +350,7 @@ pub(super) fn animations_tab(
                                     })
                                     .inner
                             {
-                                open_nested("editAnimation", state, commands);
+                                open_nested("editAnimation", state, commands, locale);
                             }
                             let play_hint = if playing { "Stop" } else { "Play" };
                             if ui

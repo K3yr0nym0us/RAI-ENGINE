@@ -28,6 +28,7 @@ mod save;
 mod save_open;
 mod scenes;
 pub(crate) mod screen_preview;
+pub(crate) mod script_editors;
 mod socket_config;
 pub(crate) mod texture_upscale;
 mod theme;

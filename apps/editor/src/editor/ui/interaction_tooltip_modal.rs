@@ -170,7 +170,7 @@ pub(crate) fn definition_form(ui: &mut egui::Ui, app: &mut EditorApp) -> Tooltip
                             true,
                         ) {
                             if is_script {
-                                load_script_into(draft);
+                                load_script_into(draft, locale);
                             } else {
                                 open_node = true;
                             }
@@ -360,9 +360,15 @@ fn section_label(ui: &mut egui::Ui, label: &str) {
 }
 
 /// Abre el diálogo nativo para cargar un script Rhai en el tooltip.
-fn load_script_into(draft: &mut crate::editor::ui::sidebar_left::TooltipDraft) {
+fn load_script_into(
+    draft: &mut crate::editor::ui::sidebar_left::TooltipDraft,
+    locale: crate::editor::cli::Locale,
+) {
     let Some(path) = rfd::FileDialog::new()
-        .add_filter("Script Rhai", &["rhai", "rs"])
+        .add_filter(
+            crate::editor::i18n::tr(locale, "Rhai script"),
+            &["rhai", "rs"],
+        )
         .pick_file()
     else {
         return;

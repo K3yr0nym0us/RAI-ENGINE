@@ -62,6 +62,8 @@ pub(super) fn pending(app: &EditorApp) -> Option<ConfirmSource> {
     let hud_open = app.hud_editor.open || app.hud_editor.mini_element.is_some();
     if app.vulkan_restart_notice {
         Some(ConfirmSource::VulkanRestart)
+    } else if app.script_guard.pending.is_some() {
+        Some(ConfirmSource::CloseScript)
     } else if app.scenes.switch_blocked_notice {
         Some(ConfirmSource::SwitchBlocked)
     } else if sidebar.pending_scene_switch.is_some() {
@@ -106,6 +108,25 @@ pub(super) fn content(app: &EditorApp, source: ConfirmSource) -> Option<Content>
         buttons,
     };
     Some(match source {
+        ConfirmSource::CloseScript => {
+            app.script_guard.pending?;
+            content(
+                t("Unsaved script"),
+                vec![Line::Body(t(
+                    "Save the changes to this script before closing?",
+                ))],
+                vec![
+                    accept(icons::FLOPPY_DISK, "Save script", ModalButtonStyle::Primary),
+                    button(
+                        Choice::Alternative,
+                        icons::TRASH,
+                        t("Don't save"),
+                        ModalButtonStyle::Danger,
+                    ),
+                    cancel(),
+                ],
+            )
+        }
         ConfirmSource::VulkanRestart => content(
             t("Restart required"),
             vec![
@@ -401,6 +422,14 @@ fn buttons_row(ui: &mut egui::Ui, buttons: &[Button], choice: &mut Option<Choice
 pub(super) fn apply(app: &mut EditorApp, source: ConfirmSource, choice: Choice) {
     let accepted = choice == Choice::Accept;
     match source {
+        ConfirmSource::CloseScript => crate::editor::script_editors::answer_close(
+            app,
+            match choice {
+                Choice::Accept => Some(true),
+                Choice::Alternative => Some(false),
+                Choice::Cancel => None,
+            },
+        ),
         ConfirmSource::VulkanRestart => app.vulkan_restart_notice = false,
         ConfirmSource::SwitchBlocked => {
             app.scenes.switch_blocked_notice = false;

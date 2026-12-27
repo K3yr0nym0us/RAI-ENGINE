@@ -6,11 +6,11 @@
 
 use egui_code_editor::{CodeEditor, ColorTheme, Syntax};
 use egui_phosphor::regular as icons;
-use serde_json::json;
 
 use crate::editor::app::EditorApp;
 use crate::editor::cli::Locale;
 use crate::editor::i18n::tr;
+use crate::editor::script_editors::{self, ScriptKind};
 use crate::editor::theme;
 
 use super::widgets;
@@ -216,12 +216,14 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         app.left_sidebar.scene_script_source = Some(source);
     }
 
+    script_editors::observe(app, ScriptKind::Scene);
+    let error = script_editors::error(app, ScriptKind::Scene);
     let mut source = app
         .left_sidebar
         .scene_script_source
         .clone()
         .unwrap_or_default();
-    let mut save = false;
+    let mut save = script_editors::save_shortcut(ui);
     let syntax = rhai_syntax();
 
     egui::CentralPanel::default()
@@ -235,7 +237,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             // la barra de la ventana. El editor ocupa todo el espacio menos el
             // boton, con scroll interno en vez de crecer.
             let editor_width = ui.available_width();
-            let editor_height = (ui.available_height() - 46.0).max(240.0);
+            let editor_height =
+                (ui.available_height() - if error.is_some() { 80.0 } else { 46.0 }).max(240.0);
             egui::ScrollArea::vertical()
                 .id_salt("scene_script_scroll")
                 .max_height(editor_height)
@@ -263,18 +266,11 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             ) {
                 save = true;
             }
+            script_editors::error_label(ui, error.as_deref());
         });
 
-    app.left_sidebar.scene_script_source = Some(source.clone());
+    app.left_sidebar.scene_script_source = Some(source);
     if save {
-        // El editor guarda el script y lo aplica en el motor sin pasar por React.
-        app.scene_scripts.insert(scene_id, source.clone());
-        app.send_engine(json!({
-            "cmd": "load_scene_visual_script",
-            "scene_id": scene_id,
-            "source": source,
-        }));
-        app.left_sidebar.scene_script_open = None;
-        app.left_sidebar.scene_script_source = None;
+        script_editors::save(app, ScriptKind::Scene);
     }
 }

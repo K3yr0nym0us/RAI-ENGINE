@@ -463,62 +463,49 @@ pub(crate) fn validate(doc: &GraphDocument) -> Vec<String> {
     issues
 }
 
-/// Traduce los mensajes de validación para la UI nativa.
+/// Translates the validation messages for the native UI.
 pub(crate) fn localize_issue(issue: &str, locale: crate::editor::cli::Locale) -> String {
-    use crate::editor::cli::Locale;
-    if locale != Locale::parse("es") {
-        return issue.to_string();
+    use crate::editor::i18n::tr;
+    let fill = |key: &'static str, value: &str| tr(locale, key).replace("{value}", value);
+    for key in [
+        "Cycle detected in execution flow",
+        "Invalid scene id",
+        "Invalid entity id",
+    ] {
+        if issue == key {
+            return tr(locale, key).to_string();
+        }
     }
-    if issue == "Cycle detected in execution flow" {
-        return "Ciclo detectado en el flujo de ejecución".to_string();
+    if let Some(label) = issue
+        .strip_prefix("Only one ")
+        .and_then(|rest| rest.strip_suffix(" node allowed"))
+    {
+        let label = match label {
+            "Scene start" => "Scene start",
+            "On start" => "On start",
+            _ => "Each frame",
+        };
+        return fill("Only one \"{value}\" node is allowed", tr(locale, label));
     }
-    if issue == "Invalid scene id" {
-        return "Id de escena inválido".to_string();
+    if let Some(edge) = issue.strip_prefix("Orphan edge: ") {
+        return fill("Orphan edge: {value}", edge);
     }
-    if issue == "Invalid entity id" {
-        return "Id de entidad inválido".to_string();
-    }
-    if issue.starts_with("Only one ") {
-        return format!(
-            "Solo se permite un nodo {}",
-            issue.trim_start_matches("Only one ")
-        );
-    }
-    if issue.ends_with(": empty message") {
-        return format!(
-            "Nodo {}: mensaje vacío",
-            issue.trim_end_matches(": empty message")
-        );
-    }
-    if issue.ends_with(": empty condition") {
-        return format!(
-            "Nodo {}: condición vacía",
-            issue.trim_end_matches(": empty condition")
-        );
-    }
-    if issue.ends_with(": empty value") {
-        return format!(
-            "Nodo {}: valor vacío",
-            issue.trim_end_matches(": empty value")
-        );
-    }
-    if issue.ends_with(": select entity") {
-        return format!(
-            "Nodo {}: selecciona una entidad",
-            issue.trim_end_matches(": select entity")
-        );
-    }
-    if issue.ends_with(": select animation") {
-        return format!(
-            "Nodo {}: selecciona una animación",
-            issue.trim_end_matches(": select animation")
-        );
-    }
-    if issue.contains("has no execution input") {
-        return format!(
-            "El nodo {} no tiene entrada de ejecución",
-            issue.split_whitespace().nth(1).unwrap_or("")
-        );
+    if let Some(rest) = issue.strip_prefix("Node ") {
+        for (suffix, key) in [
+            (": empty message", "Node {value}: empty message"),
+            (": empty condition", "Node {value}: empty condition"),
+            (": empty value", "Node {value}: empty value"),
+            (": select entity", "Node {value}: select entity"),
+            (": select animation", "Node {value}: select animation"),
+            (
+                " has no execution input",
+                "Node {value} has no execution input",
+            ),
+        ] {
+            if let Some(uid) = rest.strip_suffix(suffix) {
+                return fill(key, uid);
+            }
+        }
     }
     issue.to_string()
 }
