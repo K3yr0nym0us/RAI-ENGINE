@@ -9794,6 +9794,156 @@
       "template": {
         "text": "構文エラー(行)"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Build game"
+      },
+      "source": "Build game",
+      "template": {
+        "text": "ゲームをビルド"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Building game…"
+      },
+      "source": "Building game…",
+      "template": {
+        "text": "ゲームをビルド中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Velopack Setup.exe installer"
+      },
+      "source": "Velopack Setup.exe installer",
+      "template": {
+        "text": "Velopack Setup.exe インストーラー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Velopack package for Linux"
+      },
+      "source": "Velopack package for Linux",
+      "template": {
+        "text": "Linux 用 Velopack パッケージ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No toolchain yet"
+      },
+      "source": "No toolchain yet",
+      "template": {
+        "text": "ツールチェーン未対応"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Debug APK (Android SDK/NDK)"
+      },
+      "source": "Debug APK (Android SDK/NDK)",
+      "template": {
+        "text": "デバッグ APK（Android SDK/NDK）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No SDK yet"
+      },
+      "source": "No SDK yet",
+      "template": {
+        "text": "SDK 未対応"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Available"
+      },
+      "source": "Available",
+      "template": {
+        "text": "利用可能"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Windows host only"
+      },
+      "source": "Windows host only",
+      "template": {
+        "text": "Windows ホストのみ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Linux host only"
+      },
+      "source": "Linux host only",
+      "template": {
+        "text": "Linux ホストのみ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Windows builds require a Windows host."
+      },
+      "source": "Windows builds require a Windows host.",
+      "template": {
+        "text": "Windows 向けビルドには Windows ホストが必要です。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Linux builds require a Linux host."
+      },
+      "source": "Linux builds require a Linux host.",
+      "template": {
+        "text": "Linux 向けビルドには Linux ホストが必要です。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This platform can only be built from its own host."
+      },
+      "source": "This platform can only be built from its own host.",
+      "template": {
+        "text": "このプラットフォームはそのホスト上でのみビルドできます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Output folder"
+      },
+      "source": "Output folder",
+      "template": {
+        "text": "出力フォルダー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Browse…"
+      },
+      "source": "Browse…",
+      "template": {
+        "text": "参照…"
+      }
     }
   ]
 }

@@ -10044,6 +10044,156 @@
       "template": {
         "text": "Syntax error on line"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Build game"
+      },
+      "source": "Build game",
+      "template": {
+        "text": "Build game"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Building game…"
+      },
+      "source": "Building game…",
+      "template": {
+        "text": "Building game…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Velopack Setup.exe installer"
+      },
+      "source": "Velopack Setup.exe installer",
+      "template": {
+        "text": "Velopack Setup.exe installer"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Velopack package for Linux"
+      },
+      "source": "Velopack package for Linux",
+      "template": {
+        "text": "Velopack package for Linux"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No toolchain yet"
+      },
+      "source": "No toolchain yet",
+      "template": {
+        "text": "No toolchain yet"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Debug APK (Android SDK/NDK)"
+      },
+      "source": "Debug APK (Android SDK/NDK)",
+      "template": {
+        "text": "Debug APK (Android SDK/NDK)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No SDK yet"
+      },
+      "source": "No SDK yet",
+      "template": {
+        "text": "No SDK yet"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Available"
+      },
+      "source": "Available",
+      "template": {
+        "text": "Available"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Windows host only"
+      },
+      "source": "Windows host only",
+      "template": {
+        "text": "Windows host only"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Linux host only"
+      },
+      "source": "Linux host only",
+      "template": {
+        "text": "Linux host only"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Windows builds require a Windows host."
+      },
+      "source": "Windows builds require a Windows host.",
+      "template": {
+        "text": "Windows builds require a Windows host."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Linux builds require a Linux host."
+      },
+      "source": "Linux builds require a Linux host.",
+      "template": {
+        "text": "Linux builds require a Linux host."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This platform can only be built from its own host."
+      },
+      "source": "This platform can only be built from its own host.",
+      "template": {
+        "text": "This platform can only be built from its own host."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Output folder"
+      },
+      "source": "Output folder",
+      "template": {
+        "text": "Output folder"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Browse…"
+      },
+      "source": "Browse…",
+      "template": {
+        "text": "Browse…"
+      }
     }
   ]
 }

@@ -9794,6 +9794,156 @@
       "template": {
         "text": "语法错误,行"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Build game"
+      },
+      "source": "Build game",
+      "template": {
+        "text": "构建游戏"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Building game…"
+      },
+      "source": "Building game…",
+      "template": {
+        "text": "正在构建游戏…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Velopack Setup.exe installer"
+      },
+      "source": "Velopack Setup.exe installer",
+      "template": {
+        "text": "Velopack Setup.exe 安装程序"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Velopack package for Linux"
+      },
+      "source": "Velopack package for Linux",
+      "template": {
+        "text": "适用于 Linux 的 Velopack 软件包"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No toolchain yet"
+      },
+      "source": "No toolchain yet",
+      "template": {
+        "text": "暂无工具链"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Debug APK (Android SDK/NDK)"
+      },
+      "source": "Debug APK (Android SDK/NDK)",
+      "template": {
+        "text": "调试版 APK（Android SDK/NDK）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No SDK yet"
+      },
+      "source": "No SDK yet",
+      "template": {
+        "text": "暂无 SDK"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Available"
+      },
+      "source": "Available",
+      "template": {
+        "text": "可用"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Windows host only"
+      },
+      "source": "Windows host only",
+      "template": {
+        "text": "仅限 Windows 主机"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Linux host only"
+      },
+      "source": "Linux host only",
+      "template": {
+        "text": "仅限 Linux 主机"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Windows builds require a Windows host."
+      },
+      "source": "Windows builds require a Windows host.",
+      "template": {
+        "text": "构建 Windows 版本需要 Windows 主机。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Linux builds require a Linux host."
+      },
+      "source": "Linux builds require a Linux host.",
+      "template": {
+        "text": "构建 Linux 版本需要 Linux 主机。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This platform can only be built from its own host."
+      },
+      "source": "This platform can only be built from its own host.",
+      "template": {
+        "text": "此平台只能在其自身的主机上构建。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Output folder"
+      },
+      "source": "Output folder",
+      "template": {
+        "text": "输出文件夹"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Browse…"
+      },
+      "source": "Browse…",
+      "template": {
+        "text": "浏览…"
+      }
     }
   ]
 }
