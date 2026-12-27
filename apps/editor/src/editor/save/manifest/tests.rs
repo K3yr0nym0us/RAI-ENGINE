@@ -577,7 +577,10 @@ fn resources_use_engine_asset_and_ready_models() {
         models[0]["asset"],
         json!("imported/models/model_hero.raiasset")
     );
-    assert_eq!(models[0]["importer_version"], json!(4));
+    assert_eq!(
+        models[0]["importer_version"],
+        json!(rai_engine_core::assets::RAI_IMPORTER_VERSION)
+    );
 }
 
 #[test]

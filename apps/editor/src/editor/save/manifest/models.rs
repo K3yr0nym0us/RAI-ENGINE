@@ -17,7 +17,7 @@ const ENTITY_MARKERS: [&str; 8] = [
     "[ExecutionArea]",
 ];
 
-const RAIASSET_IMPORTER_VERSION: u32 = 4;
+const RAIASSET_IMPORTER_VERSION: u16 = rai_engine_core::assets::RAI_IMPORTER_VERSION;
 
 pub(super) fn merge_library_assets(
     from_editor: &[Value],

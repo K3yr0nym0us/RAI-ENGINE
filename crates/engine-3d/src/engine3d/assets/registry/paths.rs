@@ -137,7 +137,7 @@ pub fn raiasset_path_for_tier(model_id: &str, side: u32) -> PathBuf {
 }
 
 /// Lado del tier de un nombre `<model_id>_t<lado>.raiasset`; `None` si el archivo
-/// no es un asset por tier (legado/empaquetado).
+/// no es un asset por tier (cadena completa).
 pub fn tier_side_from_file_name(model_id: &str, file_name: &str) -> Option<u32> {
     let suffix = file_name
         .strip_prefix(model_id)?
@@ -167,7 +167,7 @@ pub fn available_tier_assets(dir: &Path, model_id: &str) -> Vec<(u32, PathBuf)> 
 
 /// Elige el asset para `desired`: el exacto, si no el menor por encima (sus mips
 /// ya cubren el tier) y si no el mayor por debajo (el array escala una cadena más
-/// pequeña). Un `.raiasset` legado (`<model_id>.raiasset`, cadena completa) solo
+/// pequeña). Un `.raiasset` de cadena completa (`<model_id>.raiasset`) solo
 /// entra cuando el modelo no tiene archivos por tier.
 pub fn pick_tier_asset(dir: &Path, model_id: &str, desired: u32) -> Option<(u32, PathBuf)> {
     let available = available_tier_assets(dir, model_id);
@@ -180,8 +180,8 @@ pub fn pick_tier_asset(dir: &Path, model_id: &str, desired: u32) -> Option<(u32,
     if let Some(below) = available.iter().rev().find(|(side, _)| *side < desired) {
         return Some(below.clone());
     }
-    let legacy = dir.join(format!("{model_id}.raiasset"));
-    legacy.is_file().then_some((0, legacy))
+    let full_chain = dir.join(format!("{model_id}.raiasset"));
+    full_chain.is_file().then_some((0, full_chain))
 }
 
 /// Lados de tier que faltan por hornear por encima de `from`, sin contar los que
@@ -230,9 +230,9 @@ pub fn tier_headers_stale(
         .into_iter()
         .map(|(_, path)| path)
         .collect();
-    let legacy = dir.join(format!("{model_id}.raiasset"));
-    if legacy.is_file() {
-        candidates.push(legacy);
+    let full_chain = dir.join(format!("{model_id}.raiasset"));
+    if full_chain.is_file() {
+        candidates.push(full_chain);
     }
     candidates.iter().any(
         |path| match super::super::load::read_raiasset_header(path) {

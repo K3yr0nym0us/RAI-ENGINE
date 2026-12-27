@@ -6,11 +6,10 @@ use crate::assets::mesh::{SkinnedMeshVertex, StaticMeshVertex};
 use crate::assets::rtex::{RtexData, read_rtex};
 use crate::assets::vertex_codec::{PackedSkinnedVertex, PackedStaticVertex};
 
-use super::codec::read_pod_vec;
 use super::types::{
     ASSET_HEADER_SIZE, AssetFlags, AssetHeader, CHUNK_ENTRY_SIZE, ChunkEntry, ChunkType,
     LZ4_SIZE_PREFIX_BYTES, MAX_DECOMPRESSED_CHUNK_BYTES, MAX_DECOMPRESSED_TOTAL_BYTES,
-    PACKED_VERTEX_FLAG, RAIA_MAGIC, SourceExt,
+    RAI_FORMAT_VERSION, RAIA_MAGIC, SourceExt,
 };
 
 #[derive(Clone, Debug)]
@@ -44,6 +43,13 @@ pub fn read_raiasset(bytes: Vec<u8>) -> std::io::Result<RaiassetFile> {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "magic RAIA inválido",
+        ));
+    }
+    let format_version = u16::from_le_bytes([bytes[4], bytes[5]]);
+    if format_version != RAI_FORMAT_VERSION {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("versión de .raiasset no soportada: {format_version}"),
         ));
     }
     let importer_version = u16::from_le_bytes([bytes[6], bytes[7]]);
@@ -106,7 +112,7 @@ pub fn read_raiasset(bytes: Vec<u8>) -> std::io::Result<RaiassetFile> {
     for i in 0..chunk_count {
         let base = dir_start + i * CHUNK_ENTRY_SIZE;
         let ctype_raw = u32::from_le_bytes(bytes[base..base + 4].try_into().unwrap());
-        let chunk_type = match ctype_raw & !PACKED_VERTEX_FLAG {
+        let chunk_type = match ctype_raw {
             1 => ChunkType::Texture,
             2 => ChunkType::Material,
             3 => ChunkType::MeshPartMeta,
@@ -133,13 +139,6 @@ pub fn read_raiasset(bytes: Vec<u8>) -> std::io::Result<RaiassetFile> {
                 ));
             }
         };
-        let packed_vertices = ctype_raw & PACKED_VERTEX_FLAG != 0;
-        if packed_vertices && !chunk_type.holds_vertices() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                format!("chunk_type desconocido: {ctype_raw}"),
-            ));
-        }
         let chunk_index = u32::from_le_bytes(bytes[base + 4..base + 8].try_into().unwrap());
         let compressed = bytes[base + 8] != 0;
         let offset = u64::from_le_bytes(bytes[base + 16..base + 24].try_into().unwrap());
@@ -148,7 +147,6 @@ pub fn read_raiasset(bytes: Vec<u8>) -> std::io::Result<RaiassetFile> {
             chunk_type,
             chunk_index,
             compressed,
-            packed_vertices,
             offset,
             size,
         });
@@ -292,16 +290,13 @@ impl RaiassetFile {
         self.read_vertices::<SkinnedMeshVertex, PackedSkinnedVertex>(entry)
     }
 
-    /// Reads a vertex chunk in either layout (`V` legacy, `P` compact).
+    /// Expands a chunk of compact vertices `P` into CPU vertices `V`.
     fn read_vertices<V, P>(&self, entry: &ChunkEntry) -> std::io::Result<Vec<V>>
     where
-        V: Pod + for<'a> From<&'a P>,
+        V: for<'a> From<&'a P>,
         P: Pod,
     {
         let data = self.chunk_data(entry)?;
-        if !entry.packed_vertices {
-            return read_pod_vec(data);
-        }
         let stride = std::mem::size_of::<P>();
         if !data.len().is_multiple_of(stride) {
             return Err(std::io::Error::new(
@@ -309,7 +304,7 @@ impl RaiassetFile {
                 "tamaño de chunk no alineado",
             ));
         }
-        // Expanding must not exceed what a legacy compressed chunk could allocate.
+        // The per-chunk cap also bounds the expanded size of compressed chunks.
         let fits = (data.len() / stride)
             .checked_mul(std::mem::size_of::<V>())
             .is_some_and(|size| !entry.compressed || size <= MAX_DECOMPRESSED_CHUNK_BYTES);

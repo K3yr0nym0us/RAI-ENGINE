@@ -172,13 +172,13 @@ mod tier_asset_tests {
     }
 
     #[test]
-    fn legacy_full_chain_asset_is_the_last_resort() {
+    fn full_chain_asset_is_the_last_resort() {
         let dir = temp_dir();
         let model = "model_tier_abcdef";
-        let legacy = dir.join(format!("{model}.raiasset"));
-        std::fs::write(&legacy, b"x").expect("write legacy");
-        assert_eq!(pick_tier_asset(&dir, model, 1024), Some((0, legacy)));
-        // Al aparecer un asset por tier, el legado deja de usarse.
+        let full_chain = dir.join(format!("{model}.raiasset"));
+        std::fs::write(&full_chain, b"x").expect("write full_chain");
+        assert_eq!(pick_tier_asset(&dir, model, 1024), Some((0, full_chain)));
+        // Al aparecer un asset por tier, la cadena completa deja de usarse.
         touch(&dir, model, 512);
         assert_eq!(
             pick_tier_asset(&dir, model, 1024).map(|(side, _)| side),
@@ -212,10 +212,11 @@ mod tier_asset_tests {
             entry.raiasset_for_tier(1024).file_name().unwrap(),
             "model_tier_abcdef_t2048.raiasset"
         );
-        // Cadena completa (empaquetado o legado): sirve a cualquier tier.
-        let legacy = entry_with_path("model_tier_abcdef", "no/existe/model_tier_abcdef.raiasset");
+        // Cadena completa (empaquetado): sirve a cualquier tier.
+        let full_chain =
+            entry_with_path("model_tier_abcdef", "no/existe/model_tier_abcdef.raiasset");
         assert_eq!(
-            legacy.raiasset_for_tier(4096).file_name().unwrap(),
+            full_chain.raiasset_for_tier(4096).file_name().unwrap(),
             "model_tier_abcdef.raiasset"
         );
     }
@@ -428,7 +429,7 @@ mod provenance_and_tracking_tests {
     }
 
     #[test]
-    fn a_legacy_full_chain_file_follows_the_same_provenance_rules() {
+    fn a_full_chain_file_follows_the_same_provenance_rules() {
         let dir = temp_dir();
         let model = "model_tier_abcdef";
         write_baked(

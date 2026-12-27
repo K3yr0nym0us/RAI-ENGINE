@@ -1,8 +1,6 @@
-//! Compact vertex chunks: precision, legacy compatibility and hostile input.
+//! Vertex chunks: precision, container version and hostile input.
 
-use super::types::{
-    ASSET_HEADER_SIZE, CHUNK_ENTRY_SIZE, MAX_DECOMPRESSED_CHUNK_BYTES, PACKED_VERTEX_FLAG,
-};
+use super::types::{ASSET_HEADER_SIZE, CHUNK_ENTRY_SIZE, MAX_DECOMPRESSED_CHUNK_BYTES};
 use super::*;
 use crate::assets::mesh::{SkinnedMeshVertex, StaticMeshVertex};
 use crate::assets::vertex_codec::{PackedSkinnedVertex, PackedStaticVertex, oct_encode};
@@ -85,6 +83,7 @@ fn container(raw_type: u32, body: &[u8]) -> Vec<u8> {
     let data = ASSET_HEADER_SIZE + CHUNK_ENTRY_SIZE;
     let mut out = vec![0u8; data];
     out[..4].copy_from_slice(RAIA_MAGIC);
+    out[4..6].copy_from_slice(&RAI_FORMAT_VERSION.to_le_bytes());
     out[6..8].copy_from_slice(&RAI_IMPORTER_VERSION.to_le_bytes());
     out[16..18].copy_from_slice(&1u16.to_le_bytes());
     let base = ASSET_HEADER_SIZE;
@@ -96,27 +95,17 @@ fn container(raw_type: u32, body: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn legacy_full_float_chunks_still_load_bit_exact() {
-    let skinned = sample(64);
-    let file = read_raiasset(container(
-        ChunkType::MeshSkinnedVert as u32,
-        bytemuck::cast_slice(&skinned),
-    ))
-    .unwrap();
-    assert!(!file.chunks[0].packed_vertices);
-    let out = file.read_skinned_vertices(&file.chunks[0]).unwrap();
-    assert_eq!(
-        bytemuck::cast_slice::<_, u8>(&out),
-        bytemuck::cast_slice::<_, u8>(&skinned)
-    );
+fn other_container_versions_are_rejected() {
+    for version in [0, RAI_FORMAT_VERSION - 1, RAI_FORMAT_VERSION + 1] {
+        let mut bytes = container(ChunkType::MeshEditorVert as u32, &[0; 24]);
+        bytes[4..6].copy_from_slice(&version.to_le_bytes());
+        assert!(read_raiasset(bytes).is_err(), "version {version}");
+    }
 }
 
 #[test]
 fn hostile_compact_chunks_are_rejected() {
-    let flagged = ChunkType::Skeleton as u32 | PACKED_VERTEX_FLAG;
-    assert!(read_raiasset(container(flagged, &[0; 24])).is_err());
-
-    let raw_type = ChunkType::MeshEditorVert as u32 | PACKED_VERTEX_FLAG;
+    let raw_type = ChunkType::MeshEditorVert as u32;
     let file = read_raiasset(container(raw_type, &[0; 25])).unwrap();
     assert!(file.read_editor_vertices(&file.chunks[0]).is_err());
 
@@ -128,64 +117,4 @@ fn hostile_compact_chunks_are_rejected() {
     bytes[ASSET_HEADER_SIZE + 8] = 1;
     let file = read_raiasset(bytes).unwrap();
     assert!(file.read_editor_vertices(&file.chunks[0]).is_err());
-}
-
-/// `cargo test -p rai-engine-core --release measure_bundled -- --ignored --nocapture`
-#[test]
-#[ignore = "measurement over the bundled assets"]
-fn measure_bundled_assets() {
-    use std::time::Instant;
-
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/Models");
-    for name in [
-        "pbr_velociraptor_animated.raiasset",
-        "player_demo_model.raiasset",
-    ] {
-        let bytes = std::fs::read(dir.join(name)).unwrap();
-        let file = read_raiasset(bytes).unwrap();
-        let mut totals = [[0usize; 2]; 2]; // [raw, stored] x [before, after]
-        let mut count = 0;
-        let mut times = [0.0f64; 2];
-        for entry in file.chunks.iter().filter(|c| c.chunk_type.holds_vertices()) {
-            let old = file.chunk_data(entry).unwrap();
-            let (new, stride): (Vec<u8>, usize) = if entry.chunk_type == ChunkType::MeshSkinnedVert
-            {
-                let v = file.read_skinned_vertices(entry).unwrap();
-                let p: Vec<PackedSkinnedVertex> = v.iter().map(Into::into).collect();
-                (bytemuck::cast_slice(&p).to_vec(), 80)
-            } else {
-                let v = file.read_editor_vertices(entry).unwrap();
-                let p: Vec<PackedStaticVertex> = v.iter().map(Into::into).collect();
-                (bytemuck::cast_slice(&p).to_vec(), 48)
-            };
-            count += old.len() / stride;
-            for (side, raw) in [old, &new].into_iter().enumerate() {
-                let stored = lz4_flex::compress_prepend_size(raw);
-                totals[0][side] += raw.len();
-                totals[1][side] += stored.len().min(raw.len());
-                // Load path of the chunk: LZ4 plus reading into CPU vertices.
-                let ty = entry.chunk_type as u32 | (PACKED_VERTEX_FLAG * side as u32);
-                let mut one = container(ty, &stored);
-                one[ASSET_HEADER_SIZE + 8] = 1;
-                let start = Instant::now();
-                for _ in 0..10 {
-                    let f = read_raiasset(one.clone()).unwrap();
-                    if entry.chunk_type == ChunkType::MeshSkinnedVert {
-                        std::hint::black_box(f.read_skinned_vertices(&f.chunks[0]).unwrap());
-                    } else {
-                        std::hint::black_box(f.read_editor_vertices(&f.chunks[0]).unwrap());
-                    }
-                }
-                times[side] += start.elapsed().as_secs_f64() * 100.0;
-            }
-        }
-        println!(
-            "{name}: file {} B, {count} vertices, vertex raw {:?} B, vertex stored {:?} B, load ms {:.2} -> {:.2}",
-            file.raw_bytes.len(),
-            totals[0],
-            totals[1],
-            times[0],
-            times[1]
-        );
-    }
 }

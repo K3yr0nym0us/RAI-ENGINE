@@ -18,11 +18,10 @@ pub use mesh::{SkinnedMeshVertex, StaticMeshVertex};
 pub use raiasset::{
     ASSET_HEADER_SIZE, AssetFlags, AssetHeader, AssetState, BakeInput, BakeLod, BakeMeshPart,
     BakeSkinnedPart, ChunkEntry, ChunkType, ImportedAnimationClip, ImportedSkeleton, MaterialDesc,
-    RAI_IMPORTER_VERSION, RAIA_MAGIC, RaiassetFile, SourceExt, read_material_chunk, read_raiasset,
-    write_raiasset, write_raiasset_atomic, write_string,
+    RAI_FORMAT_VERSION, RAI_IMPORTER_VERSION, RAIA_MAGIC, RaiassetFile, SourceExt,
+    read_material_chunk, read_raiasset, write_raiasset, write_raiasset_atomic, write_string,
 };
 pub use rtex::{
-    CompressionType, RTEX_MAGIC, RTEX_VERSION, RTEX_VERSION_MIN, RtexData, TextureFormat,
-    read_rtex, write_rtex,
+    CompressionType, RTEX_MAGIC, RTEX_VERSION, RtexData, TextureFormat, read_rtex, write_rtex,
 };
 pub use transcode::{PlatformTextureProfile, TextureRole, transcode_raiasset_textures};

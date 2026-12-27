@@ -15,6 +15,6 @@ pub use self::read::{RaiassetFile, read_raiasset};
 pub use self::types::{
     ASSET_HEADER_SIZE, AssetFlags, AssetHeader, AssetState, BakeInput, BakeLod, BakeMeshPart,
     BakeSkinnedPart, ChunkEntry, ChunkType, ImportedAnimationClip, ImportedSkeleton, MaterialDesc,
-    RAI_IMPORTER_VERSION, RAIA_MAGIC, SourceExt,
+    RAI_FORMAT_VERSION, RAI_IMPORTER_VERSION, RAIA_MAGIC, SourceExt,
 };
 pub use self::write::{write_raiasset, write_raiasset_atomic};

@@ -1,7 +1,5 @@
 use std::io::Write;
 
-use bytemuck::Pod;
-
 use super::types::MaterialDesc;
 
 pub fn write_string(w: &mut impl Write, s: &str) -> std::io::Result<()> {
@@ -11,21 +9,6 @@ pub fn write_string(w: &mut impl Write, s: &str) -> std::io::Result<()> {
     })?;
     w.write_all(&len.to_le_bytes())?;
     w.write_all(bytes)
-}
-
-/// Copia un bloque Pod a un `Vec<T>` con un único `memcpy`: sin buffer intermedio
-/// ni copia elemento a elemento. No exige que `data` esté alineado.
-pub(super) fn read_pod_vec<T: Pod>(data: &[u8]) -> std::io::Result<Vec<T>> {
-    let elem = std::mem::size_of::<T>();
-    if elem == 0 || !data.len().is_multiple_of(elem) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "tamaño de chunk no alineado",
-        ));
-    }
-    let mut out = vec![T::zeroed(); data.len() / elem];
-    bytemuck::cast_slice_mut::<T, u8>(&mut out).copy_from_slice(data);
-    Ok(out)
 }
 
 pub(super) fn write_mesh_part_meta(
@@ -66,10 +49,7 @@ pub(super) fn write_material_chunk(w: &mut impl Write, mat: &MaterialDesc) -> st
         w.write_all(&v.to_le_bytes())?;
     }
     write_string(w, &mat.name)?;
-    // Tras el nombre: un lector viejo ignora el sufijo y uno nuevo puede leer
-    // chunks v12 sin él (defecto 1.0).
     w.write_all(&mat.normal_scale.to_le_bytes())?;
-    // Sufijo v14: alphaMode + alphaCutoff (los chunks v13 acaban en normal_scale).
     w.write_all(&[mat.alpha_mode])?;
     w.write_all(&mat.alpha_cutoff.to_le_bytes())
 }
@@ -127,24 +107,15 @@ pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
         .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "nombre utf8 inválido"))?
         .to_string();
     off += name_len;
-    // Sufijo v13 opcional: chunks anteriores no lo traen y valen 1.0.
-    let normal_scale = data
-        .get(off..off + 4)
-        .and_then(|bytes| bytes.try_into().ok())
-        .map(f32::from_le_bytes)
+    let normal_scale = Some(read_f32(&mut off)?)
         .filter(|scale| scale.is_finite())
         .unwrap_or(1.0);
-    // Sufijo v14 opcional (mode: u8 + cutoff: f32 tras normal_scale): los
-    // chunks v13 no lo traen y valen OPAQUE/0.5 (comportamiento histórico).
-    let alpha_mode = data
-        .get(off + 4)
-        .copied()
-        .filter(|mode| *mode <= 2)
-        .unwrap_or(0);
-    let alpha_cutoff = data
-        .get(off + 5..off + 9)
-        .and_then(|bytes| bytes.try_into().ok())
-        .map(f32::from_le_bytes)
+    let alpha_mode = *data
+        .get(off)
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "material truncado"))?;
+    let alpha_mode = if alpha_mode <= 2 { alpha_mode } else { 0 };
+    off += 1;
+    let alpha_cutoff = Some(read_f32(&mut off)?)
         .filter(|cutoff| cutoff.is_finite())
         .unwrap_or(0.5);
     Ok(MaterialDesc {

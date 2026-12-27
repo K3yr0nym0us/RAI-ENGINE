@@ -10,10 +10,10 @@
 
 constants:
   RTEX_MAGIC: RTEX
-  RTEX_VERSION: 2   # la escribe `write_rtex`; el lector acepta 1..2 (cabecera igual)
-  RTEX_VERSION_MIN: 1
+  RTEX_VERSION: 3   # única que se escribe y se lee
   RAIA_MAGIC: RAIA
-  RAI_IMPORTER_VERSION: 17   # v17: conserva canales de rotación cuantizados del glTF en clips; v16: esqueleto humanoide del jugador base; v15: piezas skinned horneadas en espacio de malla; v14: alphaMode/alphaCutoff en Material + SKEL v3; v13: sin reescritura sRGB + normal_scale
+  RAI_FORMAT_VERSION: 2    # layout del contenedor (bytes 4..6); solo se lee esta
+  RAI_IMPORTER_VERSION: 18 # versión del bake (bytes 6..8)
   ASSET_HEADER_SIZE: 128
   CHUNK_ENTRY_SIZE: 32
 
@@ -62,18 +62,9 @@ editor_contract:
     debe subir `RAI_IMPORTER_VERSION` en el mismo cambio que lo introduce.
     La huella de reutilización incluye la versión del asset: sin bump, un
     `.raiasset` viejo se reutiliza tal cual y lleva la semántica antigua con
-    código nuevo (o al revés) sin ningún error visible. Hoy es 17: v17 conserva
-    los canales de rotación cuantizados del glTF al importar clips; v16 dio al
-    jugador base su esqueleto humanoide ajustado; v15 horneó las piezas skinned
-    en espacio de malla (arreglo de thumbnail/bake); v14 añadió
-    `alphaMode`/`alphaCutoff` al chunk Material y `alpha_mode`/`alpha_cutoff`
-    a cada pieza del blob SKEL v3 (sin ellos el pelo MASK/BLEND desaparecía en
-    el pase opaco al colocar la entidad); v13 quitó la reescritura sRGB de los
-    datos y añadió `normal_scale`; los assets de versiones anteriores solo son
-    correctos si se rehornean. Al subirla, actualizar también el test que fija
-    el valor (`raiasset_minimal_roundtrip` exige `== 17`) y rehornear los
-    precocidos empaquetados (`bake_demo_raptor_raiasset`,
-    `bake_default_player_raiasset`).
+    código nuevo (o al revés) sin ningún error visible. Si cambian los bytes del archivo o de un
+    chunk, sube además `RAI_FORMAT_VERSION`. Al subir cualquiera de las dos, rehornear los
+    precocidos empaquetados (`bake_demo_raptor_raiasset`, `bake_default_player_raiasset`).
   source_pristine: |
     Importar nunca escribe la fuente: se lee el GLB tal cual y solo se escriben
     los derivados `.raiasset` por tier en la caché de importados. La copia
@@ -161,7 +152,7 @@ raiasset:
   streaming: offsets en ChunkDirectory permiten mmap por chunk
 
   asset_header:
-    asset_version: u16
+    format_version: u16
     importer_version: u16
     flags: u32          # HAS_PLAY_CHARACTER = 1, HAS_SKINNED = 2, HAS_SHA256 = 4
     category: u8
@@ -201,11 +192,12 @@ raiasset:
     - Skeleton (SKEL) y clips de animación (ANIM) desde importer v2.
     - LOD1 y LOD2 horneados con `meshopt::simplify` (ratios 0.5 y 0.25, `LockBorder`)
       desde importer v12; el decimado en carga es solo respaldo.
-    - Los chunks de vértices se escriben compactos (24 B estático, 40 B skinned): posición f32,
-      normal/tangente octaédricas snorm16 (handedness en el bit 0), UV y pesos f16, joints u16.
-      Se marcan con el bit 0x100 en chunk_type; sin él son el layout f32 antiguo (48/80 B), que se
-      sigue leyendo. En CPU se expanden a 48/80 B al cargar. Por eso no sube importer_version.
-      Error máximo medido: normal 0.0037°, tangente 0.0077°, UV y pesos 0.00025 (para |uv| <= 1).
+    - Chunks de vértices compactos (24 B estático, 40 B skinned): posición f32, normal/tangente
+      octaédricas snorm16 (handedness en el bit 0), UV y pesos f16, joints u16. En CPU se
+      expanden a 48/80 B al cargar. Error máximo medido: normal 0.0037°, tangente 0.0077°, UV y
+      pesos 0.00025 (para |uv| <= 1).
+    - Solo se lee la versión de contenedor actual (bytes 4..6 = 2); cualquier otra se rechaza y
+      el asset se rehornea desde su fuente.
     - Rebake automático si cambia size/mtime del fuente o importer_version del .raiasset
       es menor. Un asset empaquetado no se regenera solo, lo cubre un test.
     - importer_version versiona el importador del formato .raiasset, no el manifiesto ni el proyecto.
@@ -274,7 +266,7 @@ tier_bake:
     buenos archivos viejos solo porque existen en disco.
   resolution: |
     `pick_tier_asset` resuelve exacto → el menor por encima (sus mips ya cubren el
-    tier) → el mayor por debajo (el array escala) → el legado sin sufijo.
+    tier) → el mayor por debajo (el array escala) → la cadena completa sin sufijo.
   save: |
     El `.save` empaqueta **todos** los tiers horneados, para no rehornear al abrir.
     `copy_raiasset_models` descubre los `<id>_t*.raiasset` en la carpeta del
@@ -291,7 +283,7 @@ rtex:
   version: 3
   layout_bytes: |
     [4]  magic "RTEX"
-    [2]  version u16 LE (escribe 3; el lector acepta 1..3, misma cabecera)
+    [2]  version u16 LE (siempre 3)
     [4]  width u32 LE
     [4]  height u32 LE
     [1]  mip_count
@@ -365,7 +357,7 @@ manifest_reference:
         name: FSB Operator
         type: character
         asset: imported/models/model_fsb_operator_a1b2c3_t1024.raiasset
-        importer_version: 17
+        importer_version: 18
 
 implementation:
   rtex: crates/core/src/assets/rtex.rs
@@ -378,11 +370,11 @@ implementation:
   registry: crates/engine-3d/src/engine3d/assets/registry.rs
   tests: |
     rtex_roundtrip y sus variantes BC7/BC5/BC1 en rtex.rs, más
-    rtex_reads_version_1_files (compatibilidad v1); bcn::bc7_* y bcn::bc5_* en
-    el bcn.rs de engine-3d (loader de BC legado y en caliente); codec y cook
+    rtex_rejects_other_versions; bcn::bc7_* y bcn::bc5_* en
+    el bcn.rs de engine-3d (loader de BC y en caliente); codec y cook
     de core en crates/core/src/assets/bcn.rs (vectores BC1 a mano, roundtrip
     BC1/BC5/BC7 con error medio acotado, cadena completa, pack_orm); transcodificado
-    por rol en crates/core/src/assets/transcode.rs (Windows/Linux, legado BC,
+    por rol en crates/core/src/assets/transcode.rs (Windows/Linux, mezcla BC y RGBA,
     passthrough BC sin re-codificar, corrupto sin pánico); bake BC en
     assets/bake/ de engine-3d (p. ej. normal_maps_bake_to_bc5_and_the_rest_to_bc7 y
     tiers en texture/tests); determinismo de bake en

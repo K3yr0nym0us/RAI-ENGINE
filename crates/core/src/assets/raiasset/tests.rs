@@ -112,10 +112,6 @@ fn raiasset_minimal_roundtrip() {
     let mut buf = Vec::new();
     write_raiasset(&mut buf, &input).unwrap();
     let file = read_raiasset(buf).unwrap();
-    assert_eq!(
-        RAI_IMPORTER_VERSION, 17,
-        "v17: rotaciones glTF cuantizadas (I8/I16/U8/U16) conservadas al parsear clips; v16: jugador por defecto skinned (GLB con esqueleto humanoide); v15: primitivas skinned del bake en espacio de malla (sin mundo acumulado); v14: alphaMode/alphaCutoff en el chunk Material"
-    );
     assert_eq!(file.header.importer_version, RAI_IMPORTER_VERSION);
     // Los bytes 14..16 de la cabecera (antes reservados) declaran el tier.
     assert_eq!(file.header.bake_tier, 1024);
@@ -149,9 +145,7 @@ fn raiasset_minimal_roundtrip() {
 }
 
 #[test]
-fn material_chunk_without_v14_suffix_reads_as_opaque() {
-    // Un chunk v13 acaba tras normal_scale: sin sufijo alfa debe valer
-    // OPAQUE/0.5 (comportamiento histórico) y conservar normal_scale.
+fn truncated_material_chunk_is_rejected() {
     let desc = MaterialDesc {
         material_index: 7,
         texture_chunk_index: 0,
@@ -168,11 +162,10 @@ fn material_chunk_without_v14_suffix_reads_as_opaque() {
     };
     let mut buf = Vec::new();
     write_material_chunk(&mut buf, &desc).unwrap();
-    let legacy = &buf[..buf.len() - 5];
-    let m = read_material_chunk(legacy).unwrap();
-    assert_eq!(m.normal_scale, 1.75);
-    assert_eq!(m.alpha_mode, 0, "sin sufijo v14: OPAQUE");
-    assert_eq!(m.alpha_cutoff, 0.5);
+    assert!(read_material_chunk(&buf).is_ok());
+    for cut in [1, 5, 9] {
+        assert!(read_material_chunk(&buf[..buf.len() - cut]).is_err());
+    }
 }
 
 fn compressed_vertex_input(count: usize) -> BakeInput {
@@ -254,7 +247,6 @@ fn malformed_chunk_bounds_are_rejected_as_invalid_data() {
             chunk_type: ChunkType::MeshEditorVert,
             chunk_index: 0,
             compressed: false,
-            packed_vertices: false,
             offset,
             size,
         };

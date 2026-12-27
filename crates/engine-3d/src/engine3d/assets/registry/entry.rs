@@ -33,7 +33,7 @@ impl ImportedModelEntry {
             .file_name()
             .and_then(|name| tier_side_from_file_name(&self.model_id, &name.to_string_lossy()));
         match current {
-            // Empaquetado o legado: cadena completa, sirve a cualquier tier.
+            // Empaquetado: cadena completa, sirve a cualquier tier.
             None => return self.raiasset_path.clone(),
             // El tier pedido ya está cubierto por la cadena de este archivo.
             Some(side) if side >= tier => return self.raiasset_path.clone(),

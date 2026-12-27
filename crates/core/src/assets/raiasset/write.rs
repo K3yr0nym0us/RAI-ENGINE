@@ -9,7 +9,7 @@ use crate::assets::vertex_codec::{PackedSkinnedVertex, PackedStaticVertex};
 use super::codec::{write_material_chunk, write_mesh_part_meta};
 use super::types::{
     ASSET_HEADER_SIZE, AssetFlags, AssetHeader, BakeInput, CHUNK_ENTRY_SIZE, ChunkEntry, ChunkType,
-    RAI_IMPORTER_VERSION, RAIA_MAGIC,
+    RAI_FORMAT_VERSION, RAI_IMPORTER_VERSION, RAIA_MAGIC,
 };
 
 pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<()> {
@@ -217,7 +217,6 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
             chunk_type: *ctype,
             chunk_index: *cindex,
             compressed: compressed_flags[i],
-            packed_vertices: ctype.holds_vertices(),
             offset,
             size,
         });
@@ -225,12 +224,12 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
     }
 
     w.write_all(RAIA_MAGIC)?;
-    w.write_all(&[0u8; 2])?; // reservado (antes asset_version)
+    w.write_all(&RAI_FORMAT_VERSION.to_le_bytes())?;
     w.write_all(&header.importer_version.to_le_bytes())?;
     w.write_all(&header.flags.bits().to_le_bytes())?;
     w.write_all(&[header.category])?;
     w.write_all(&[header.source_ext as u8])?;
-    // Bytes 14..16: lado del tier del bake (antes reservados; 0 = cadena completa).
+    // Bytes 14..16: lado del tier del bake (0 = cadena completa).
     w.write_all(&header.bake_tier.to_le_bytes())?;
     w.write_all(&header.chunk_count.to_le_bytes())?;
     w.write_all(&header.material_count.to_le_bytes())?;
@@ -242,7 +241,7 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
     w.write_all(&[0u8; 56])?; // reserved → header 128 bytes
 
     for entry in &directory {
-        w.write_all(&entry.stored_type().to_le_bytes())?;
+        w.write_all(&(entry.chunk_type as u32).to_le_bytes())?;
         w.write_all(&entry.chunk_index.to_le_bytes())?;
         w.write_all(&[u8::from(entry.compressed), 0, 0, 0])?;
         w.write_all(&[0u8; 4])?; // align → offset 16 (entrada de 32 B)

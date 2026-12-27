@@ -3,8 +3,8 @@
 //! El bake del editor guarda las texturas en BC por rol (BC7, o BC5 para
 //! normales tangentes; RGBA8 solo bajo 64 px o si la codificación falla).
 //! Este paso es independiente y puro (bytes → bytes): convierte a BC de la
-//! plataforma destino las texturas que lleguen en RGBA8 (proyectos legados
-//! del bake sin compresión y assets <64 px del bake actual) y deja pasar
+//! plataforma destino las texturas que lleguen en RGBA8 (assets <64 px
+//! o con codificación fallida) y deja pasar
 //! intactas las que ya vienen en BC, sin re-codificar con pérdida. Los
 //! chunks que no son textura se copian byte a byte (misma forma almacenada,
 //! LZ4 incluido); solo cambian los payloads de textura, sus tamaños y los
@@ -444,7 +444,7 @@ fn assemble(file: &RaiassetFile, payloads: &[Payload]) -> Result<Vec<u8>, String
         file.chunks.iter().zip(records.iter()).enumerate()
     {
         let base = HEADER_SIZE + i * ENTRY_SIZE;
-        out[base..base + 4].copy_from_slice(&entry.stored_type().to_le_bytes());
+        out[base..base + 4].copy_from_slice(&(entry.chunk_type as u32).to_le_bytes());
         out[base + 4..base + 8].copy_from_slice(&entry.chunk_index.to_le_bytes());
         out[base + 8] = u8::from(*compressed);
         out[base + 16..base + 24].copy_from_slice(&offset.to_le_bytes());
@@ -463,13 +463,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn transcode_keeps_compact_vertex_chunks() {
+    fn transcode_keeps_vertex_chunks() {
         let input = sample_raiasset_with_vertices();
         let out = transcode_raiasset_textures(&input, PlatformTextureProfile::AndroidAstc)
             .expect("transcode");
         let file = read_raiasset(out).expect("read out");
         let entry = file.chunks_of_type(ChunkType::MeshEditorVert)[0];
-        assert!(entry.packed_vertices);
         assert_eq!(file.read_editor_vertices(entry).expect("vertices").len(), 3);
     }
 
@@ -722,7 +721,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_bc_input_transcodes() {
+    fn mixed_bc_and_rgba_input_transcodes() {
         // Mixto: albedo BC7 ya horneado pasa intacto; normal RGBA se cocina a BC5.
         let side = 32u32;
         let albedo_src = gradient(side, side, true);
@@ -739,14 +738,14 @@ mod tests {
             vec![desc(0, u32::MAX, u32::MAX, u32::MAX, 1)],
         );
         let out = transcode_raiasset_textures(&input, PlatformTextureProfile::WindowsVulkan)
-            .expect("transcodificar legado");
+            .expect("transcodificar mixto");
         let file = read_raiasset(out).expect("read out");
         assert_eq!(texture_of(&file, 0).texture_format, TextureFormat::Bc7Unorm);
         assert_eq!(texture_of(&file, 1).texture_format, TextureFormat::Bc5Unorm);
         let back = decode_rtex_mips_rgba(&texture_of(&file, 0)).expect("decode");
         let e = mae(&albedo_src, &back[0], &[0, 1, 2]);
-        eprintln!("transcode legado BC7 MAE RGB: {e:.2}");
-        assert!(e < 6.0, "legado albedo: {e:.2}");
+        eprintln!("transcode mixto BC7 MAE RGB: {e:.2}");
+        assert!(e < 6.0, "albedo: {e:.2}");
     }
 
     #[test]

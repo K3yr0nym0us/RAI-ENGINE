@@ -3,7 +3,7 @@
 //! El bake del editor guarda BC por rol en el `.raiasset` del proyecto (con
 //! su propio encoder en engine-3d, mismos ajustes); este codec de core lo usa
 //! el cook de build, independiente, para convertir a BC por plataforma las
-//! RGBA8 que queden (proyectos legados o assets <64 px) sobre copias en
+//! RGBA8 que queden (assets <64 px o codificación fallida) sobre copias en
 //! staging. El codificador es `intel_tex_2` y el decodificador `bcdec_rs`,
 //! con los ajustes *basic* y el relleno de bordes por replicación del bake.
 //!

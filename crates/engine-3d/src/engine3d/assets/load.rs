@@ -187,8 +187,7 @@ fn load_static_parts(
         // la asignación en vez de copiar vértice a vértice.
         let vertices: Vec<Vertex> = bytemuck::cast_vec(static_verts);
         let indices = file.read_indices(idx_entry).map_err(|e| e.to_string())?;
-        // LOD1/LOD2 horneados. Si el asset no los trae, el runtime cae al
-        // decimado en carga (`model_lod::decimate_part_for_level`).
+        // LOD1/LOD2 horneados; las partes que no los merecen no traen ninguno.
         let lods = [1, 2].map(|level| {
             let (vert_ty, idx_ty) = ChunkType::lod_chunks(variant == 1, level)?;
             let vert_entry = file
@@ -378,10 +377,13 @@ pub struct RaiassetHeaderInfo {
 pub fn read_raiasset_header(path: &Path) -> Option<RaiassetHeaderInfo> {
     use std::io::Read;
 
-    use rai_engine_core::assets::{ASSET_HEADER_SIZE, AssetFlags, RAIA_MAGIC};
+    use rai_engine_core::assets::{ASSET_HEADER_SIZE, AssetFlags, RAI_FORMAT_VERSION, RAIA_MAGIC};
     let mut file = std::fs::File::open(path).ok()?;
     let mut header = [0u8; ASSET_HEADER_SIZE];
     if file.read_exact(&mut header).is_err() || &header[0..4] != RAIA_MAGIC {
+        return None;
+    }
+    if u16::from_le_bytes([header[4], header[5]]) != RAI_FORMAT_VERSION {
         return None;
     }
     let flags = u32::from_le_bytes([header[8], header[9], header[10], header[11]]);

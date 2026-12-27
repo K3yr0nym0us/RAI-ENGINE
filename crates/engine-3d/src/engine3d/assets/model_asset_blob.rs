@@ -12,7 +12,6 @@ use crate::engine3d::config_3d::model_asset::{
 
 const SKEL_MAGIC: &[u8; 4] = b"SKEL";
 const SKEL_VERSION: u16 = 3;
-const SKEL_VERSION_MIN: u16 = 1;
 const ANIM_MAGIC: &[u8; 4] = b"ANIM";
 const ANIM_VERSION: u16 = 1;
 
@@ -202,7 +201,7 @@ pub fn serialize_skeleton(asset: &ModelAsset) -> Vec<u8> {
         for v in part.emissive_factor {
             buf.write_all(&v.to_le_bytes()).unwrap();
         }
-        // v3: alphaMode/alphaCutoff glTF por pieza (sin esto el pelo MASK/BLEND
+        // alphaMode/alphaCutoff glTF por pieza (sin esto el pelo MASK/BLEND
         // se horneaba como OPAQUE y desaparecía en el pase opaco al colocar).
         buf.write_all(&[part.alpha_mode]).unwrap();
         buf.write_all(&part.alpha_cutoff.to_le_bytes()).unwrap();
@@ -222,10 +221,9 @@ pub fn deserialize_skeleton(
     }
     let mut ver = [0u8; 2];
     r.read_exact(&mut ver).map_err(|e| e.to_string())?;
-    if u16::from_le_bytes(ver) < SKEL_VERSION_MIN || u16::from_le_bytes(ver) > SKEL_VERSION {
+    if u16::from_le_bytes(ver) != SKEL_VERSION {
         return Err("versión SKEL no soportada".into());
     }
-    let skel_version = u16::from_le_bytes(ver);
 
     let path = read_string(&mut r).map_err(|e| e.to_string())?;
     let joint_parents = read_option_usize_vec(&mut r).map_err(|e| e.to_string())?;
@@ -247,13 +245,9 @@ pub fn deserialize_skeleton(
         f32::from_le_bytes(xz[4..8].try_into().unwrap()),
     );
 
-    let bind_pose_from_ibm = if skel_version >= 2 {
-        let mut flag = [0u8; 1];
-        r.read_exact(&mut flag).map_err(|e| e.to_string())?;
-        flag[0] != 0
-    } else {
-        false
-    };
+    let mut flag = [0u8; 1];
+    r.read_exact(&mut flag).map_err(|e| e.to_string())?;
+    let bind_pose_from_ibm = flag[0] != 0;
 
     r.read_exact(&mut count_buf).map_err(|e| e.to_string())?;
     let node_count = u16::from_le_bytes(count_buf) as usize;
@@ -312,19 +306,12 @@ pub fn deserialize_skeleton(
             f32::from_le_bytes(fe[4..8].try_into().unwrap()),
             f32::from_le_bytes(fe[8..12].try_into().unwrap()),
         ];
-        // v3: alphaMode/alphaCutoff; blobs v1/v2 valen OPAQUE/0.5.
-        let (alpha_mode, alpha_cutoff) = if skel_version >= 3 {
-            let mut mode_buf = [0u8; 1];
-            r.read_exact(&mut mode_buf).map_err(|e| e.to_string())?;
-            let mut cut_buf = [0u8; 4];
-            r.read_exact(&mut cut_buf).map_err(|e| e.to_string())?;
-            (
-                mode_buf[0].min(2),
-                f32::from_le_bytes(cut_buf).clamp(0.0, 1.0),
-            )
-        } else {
-            (0, 0.5)
-        };
+        let mut mode_buf = [0u8; 1];
+        r.read_exact(&mut mode_buf).map_err(|e| e.to_string())?;
+        let mut cut_buf = [0u8; 4];
+        r.read_exact(&mut cut_buf).map_err(|e| e.to_string())?;
+        let alpha_mode = mode_buf[0].min(2);
+        let alpha_cutoff = f32::from_le_bytes(cut_buf).clamp(0.0, 1.0);
         let mesh = if i < skinned_parts.len() {
             std::mem::replace(
                 &mut skinned_parts[i].mesh,

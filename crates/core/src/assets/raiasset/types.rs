@@ -2,24 +2,12 @@ use crate::assets::mesh::{SkinnedMeshVertex, StaticMeshVertex};
 use crate::assets::rtex::RtexData;
 
 pub const RAIA_MAGIC: &[u8; 4] = b"RAIA";
-/// Sube al cambiar el bake (chunks LZ4 con entrada de directorio de 32 B; sobre
-/// texturas BC7/BC5, LODs horneados, tangentes MikkTSpace y meshopt).
-/// v13: mapas de datos (MR/AO/normales) ya no se reescriben a sRGB al importar
-/// (el shader decodifica sRGB→lineal solo albedo/emisivo y reconstruye la
-/// normal BC5 en lineal), y el chunk `Material` guarda `normal_scale`.
-/// Los assets v12 quedan reusables solo si se rehornean: sin rebake conservarían
-/// los bytes de datos inflados por la curva.
-/// v15: las primitivas skinned del bake por recorrido de nodos quedan en el
-/// espacio de la malla (sin el mundo acumulado), como manda la paleta glTF;
-/// antes una raíz de escena girada (Sketchfab −90°X) las horneaba tumbadas.
-/// Los assets v14 con ese layout conservan los vértices girados sin rebake.
-/// v16: el jugador por defecto pasa de malla estática a skinned (su fuente es
-/// ahora un GLB con esqueleto humanoide); sin clips propios, el esqueleto y
-/// las piezas skinned viajan en el bake para recibir retargets.
-/// v17: el parseo glTF acepta canales de rotación cuantizados (I8/I16/U8/U16
-/// normalizados), antes descartados en silencio — los clips horneados con
-/// v16 perdían sus rotaciones y solo conservaban la traslación de raíz.
-pub const RAI_IMPORTER_VERSION: u16 = 17;
+/// Container layout version (header bytes 4..6). [`super::read_raiasset`] accepts
+/// only this one: bump it whenever the bytes of the file or of a chunk change.
+pub const RAI_FORMAT_VERSION: u16 = 2;
+/// Bake version (header bytes 6..8). Bump it whenever the baked output changes, so
+/// assets are rebaked from their source.
+pub const RAI_IMPORTER_VERSION: u16 = 18;
 
 pub const ASSET_HEADER_SIZE: usize = 128;
 pub const CHUNK_ENTRY_SIZE: usize = 32;
@@ -33,11 +21,6 @@ pub const MAX_DECOMPRESSED_CHUNK_BYTES: usize = 64 * 1024 * 1024;
 /// `.raiasset`. Evita que muchos chunks individuales válidos (cada uno bajo el
 /// tope por chunk) expandan a memoria excesiva en conjunto.
 pub const MAX_DECOMPRESSED_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
-/// Bit set on the stored `chunk_type` of a vertex chunk that uses the compact
-/// layout of [`crate::assets::vertex_codec`]. Chunks without it are the legacy
-/// `f32` layout. Older readers reject the unknown type instead of misreading it.
-pub(crate) const PACKED_VERTEX_FLAG: u32 = 0x100;
-
 /// Prefijo `u32` LE con el tamaño sin comprimir que añade `compress_prepend_size`.
 pub(super) const LZ4_SIZE_PREFIX_BYTES: usize = 4;
 
@@ -65,7 +48,6 @@ impl AssetState {
 pub enum SourceExt {
     Glb = 0,
     Gltf = 1,
-    /// Legado — `.raiasset` antiguos importados desde `.fbx`.
     Fbx = 2,
     /// Origen desconocido o no procedente de un modelo 3D (p. ej. imagen importada como textura).
     Unknown = 3,
@@ -106,19 +88,6 @@ pub enum ChunkType {
 }
 
 impl ChunkType {
-    pub(crate) fn holds_vertices(self) -> bool {
-        matches!(
-            self,
-            Self::MeshEditorVert
-                | Self::MeshPlayVert
-                | Self::MeshSkinnedVert
-                | Self::MeshEditorLod1Vert
-                | Self::MeshEditorLod2Vert
-                | Self::MeshPlayLod1Vert
-                | Self::MeshPlayLod2Vert
-        )
-    }
-
     /// Chunks `(vértices, índices)` de la variante LOD `level` (`1`/`2`) para
     /// `play` (variante de personaje) o para editor. `None` si el nivel no existe.
     pub fn lod_chunks(play: bool, level: usize) -> Option<(ChunkType, ChunkType)> {
@@ -139,7 +108,7 @@ pub struct AssetHeader {
     pub category: u8,
     pub source_ext: SourceExt,
     /// Lado del tier gráfico con el que se horneó el asset (`512`, `1024`,
-    /// `2048`, `4096`). `0` = cadena completa (assets empaquetados o legados),
+    /// `2048`, `4096`). `0` = cadena completa (assets empaquetados),
     /// que sirve a cualquier tier.
     pub bake_tier: u16,
     pub chunk_count: u16,
@@ -156,22 +125,8 @@ pub struct ChunkEntry {
     pub chunk_index: u32,
     /// El cuerpo va comprimido con LZ4 (`compress_prepend_size`).
     pub compressed: bool,
-    /// Vertex chunk stored in the compact layout (see `PACKED_VERTEX_FLAG`).
-    pub packed_vertices: bool,
     pub offset: u64,
     pub size: u64,
-}
-
-impl ChunkEntry {
-    /// `chunk_type` as written in the directory.
-    pub(crate) fn stored_type(&self) -> u32 {
-        let flag = if self.packed_vertices {
-            PACKED_VERTEX_FLAG
-        } else {
-            0
-        };
-        self.chunk_type as u32 | flag
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -185,14 +140,11 @@ pub struct MaterialDesc {
     pub name: String,
     pub base_color_factor: [f32; 4],
     pub emissive_factor: [f32; 3],
-    /// glTF `normalTexture.scale` (1.0 si el material no trae normal map o el
-    /// asset es anterior a v13). Se persiste tras el nombre para que un chunk
-    /// v12 siga leyéndose con el valor por defecto.
+    /// glTF `normalTexture.scale` (1.0 si el material no trae normal map).
     pub normal_scale: f32,
-    /// glTF `alphaMode`: 0 = OPAQUE, 1 = MASK, 2 = BLEND (0 si el chunk es
-    /// anterior a v14). Sin esto el runtime descartaba en el pase opaco todo
-    /// texel con alfa < 0.98 y las tarjetas de pelo (MASK/BLEND) desaparecían
-    /// en la entidad colocada aunque el ghost las mostrara completas.
+    /// glTF `alphaMode`: 0 = OPAQUE, 1 = MASK, 2 = BLEND. Sin esto el runtime
+    /// descartaba en el pase opaco todo texel con alfa < 0.98 y las tarjetas de
+    /// pelo (MASK/BLEND) desaparecían en la entidad colocada.
     pub alpha_mode: u8,
     /// glTF `alphaCutoff` para MASK (0.5 por defecto). Ignorado en OPAQUE/BLEND.
     pub alpha_cutoff: f32,
@@ -212,8 +164,7 @@ pub struct BakeMeshPart {
     pub local_bounds: ([f32; 3], [f32; 3]),
     pub vertices: Vec<StaticMeshVertex>,
     pub indices: Vec<u32>,
-    /// LOD1 y LOD2 precalculados con meshopt. `None` si la parte no los merece
-    /// o si el asset se horneó antes de existir esta función.
+    /// LOD1 y LOD2 precalculados con meshopt. `None` si la parte no los merece.
     pub lods: [Option<BakeLod>; 2],
 }
 

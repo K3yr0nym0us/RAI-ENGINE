@@ -3,12 +3,8 @@
 use std::io::{Read, Write};
 
 pub const RTEX_MAGIC: &[u8; 4] = b"RTEX";
-/// Versión que escribe [`write_rtex`]. La cabecera no cambia de tamaño respecto
-/// a la v1/v2: v2 añadió BC1 (`texture_format` 3) y v3 añade ASTC 6x6
-/// (`texture_format` 4, perfil de cook Android).
+/// Única versión que escribe [`write_rtex`] y acepta [`read_rtex`].
 pub const RTEX_VERSION: u16 = 3;
-/// Versión más antigua que [`read_rtex`] sigue aceptando.
-pub const RTEX_VERSION_MIN: u16 = 1;
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,7 +138,7 @@ pub fn read_rtex(r: &mut impl Read) -> std::io::Result<RtexData> {
     let mut ver = [0u8; 2];
     r.read_exact(&mut ver)?;
     let version = u16::from_le_bytes(ver);
-    if !(RTEX_VERSION_MIN..=RTEX_VERSION).contains(&version) {
+    if version != RTEX_VERSION {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             format!("versión RTEX no soportada: {version}"),
@@ -374,21 +370,11 @@ mod tests {
     }
 
     #[test]
-    fn rtex_reads_version_1_files() {
-        // Cabecera v1 escrita a mano (mismo layout): los `.raiasset` actuales
-        // llevan versión 1 y deben seguir leyendo igual tras el salto a v2.
-        let mut buf = Vec::new();
-        buf.extend_from_slice(RTEX_MAGIC);
-        buf.extend_from_slice(&1u16.to_le_bytes());
-        buf.extend_from_slice(&4u32.to_le_bytes());
-        buf.extend_from_slice(&4u32.to_le_bytes());
-        buf.extend_from_slice(&[2, 1, 0, 0, 0]); // 2 mips BC7, compression 0
-        buf.extend_from_slice(&[7u8; 16]);
-        buf.extend_from_slice(&[8u8; 16]);
-
-        let back = read_rtex(&mut std::io::Cursor::new(buf)).unwrap();
-        assert_eq!(back.texture_format, TextureFormat::Bc7Unorm);
-        assert_eq!(back.mips, vec![vec![7u8; 16], vec![8u8; 16]]);
+    fn rtex_rejects_other_versions() {
+        let mut buf = rtex_header(4, 4, 1, 0);
+        buf[4..6].copy_from_slice(&(RTEX_VERSION - 1).to_le_bytes());
+        let err = read_rtex(&mut std::io::Cursor::new(buf)).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
     }
 
     fn rtex_header(width: u32, height: u32, mip_count: u8, format: u8) -> Vec<u8> {

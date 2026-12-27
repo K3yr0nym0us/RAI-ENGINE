@@ -258,7 +258,7 @@ impl State {
         let Some(entry) = self.imported_model_registry.get(model_id) else {
             return 0;
         };
-        // Asset empaquetado o legado: la cadena completa ya sirve a todo tier.
+        // Asset empaquetado: la cadena completa ya sirve a todo tier.
         let Some(from) = entry.raiasset_path.file_name().and_then(|name| {
             super::registry::tier_side_from_file_name(model_id, &name.to_string_lossy())
         }) else {
