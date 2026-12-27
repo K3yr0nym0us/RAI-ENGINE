@@ -457,7 +457,9 @@ fn is_cave_interior(grid: &DensityGrid, pos: Vec3, buried_chunk: bool) -> bool {
             solid_m = 0.0;
         }
     }
-    if buried_chunk {
+    // A mostly solid chunk top says nothing about a column open to it: without
+    // this check hillsides turned to stone in squares the size of a chunk.
+    if buried_chunk && grid.value(gx, (dim - 1) as u32, gz) > ISO_LEVEL {
         let top_y = grid.origin.y + (dim as f32 - 1.0) * grid.voxel_size;
         return top_y - pos.y >= 3.0;
     }

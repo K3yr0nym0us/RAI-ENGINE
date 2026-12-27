@@ -530,3 +530,36 @@ fn cave_interior_mesh_marks_rock_uv() {
     assert!(meshed > 0, "debe haber malla en un tramo interior");
     assert!(marked > 0, "el interior de la cueva debe marcar UV de roca");
 }
+
+#[test]
+fn open_hillsides_are_not_painted_as_cave_rock() {
+    use rai_worldgen::chunks::{CHUNK_SIZE, ChunkKey, sample_chunk_grid};
+    use rai_worldgen::mesher::{CAVE_INTERIOR_UV_OFFSET, mesh_chunk};
+
+    let mut config = WorldGenConfig {
+        seed: 1,
+        ..WorldGenConfig::default()
+    };
+    config.caves.enabled = false;
+    let field = DensityField::new(&config);
+    let across = (config.bounds.width / (CHUNK_SIZE as f32 * config.resolution.voxel_size)) as i32;
+    let mut marked = 0usize;
+    for x in 0..across {
+        for z in 0..across {
+            for y in -2..3 {
+                let mesh = mesh_chunk(sample_chunk_grid(&field, &config, ChunkKey { x, y, z }));
+                // Gentle ground only: steep walls may be rock on purpose.
+                marked += mesh
+                    .uvs
+                    .iter()
+                    .zip(&mesh.normals)
+                    .filter(|(uv, normal)| {
+                        uv[0] >= CAVE_INTERIOR_UV_OFFSET - 0.01
+                            && glam::Vec3::from_array(**normal).normalize_or_zero().y > 0.7
+                    })
+                    .count();
+            }
+        }
+    }
+    assert_eq!(marked, 0);
+}
