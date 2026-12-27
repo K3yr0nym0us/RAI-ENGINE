@@ -96,6 +96,7 @@ pub struct LoadedPlugin {
     pub version: String,
     pub capabilities: u64,
     worldgen: Option<WorldgenApiV1>,
+    worldgen_water: Option<rai_plugin_api::WorldgenWaterApiV1>,
     texture_upscale: Option<TextureUpscaleApiV1>,
     ui_modal: Option<UiModalApiV1>,
 }
@@ -150,6 +151,18 @@ impl LoadedPlugin {
             None
         };
 
+        // Optional: a missing or unknown table only means no generated water.
+        let worldgen_water = if capabilities & rai_plugin_api::PLUGIN_CAPABILITY_WORLDGEN_WATER != 0
+            && worldgen.is_some()
+            && !descriptor.worldgen_water.is_null()
+        {
+            // # Safety: the plugin promises a static table valid while loaded.
+            let api = unsafe { *descriptor.worldgen_water };
+            (api.abi_version == rai_plugin_api::WORLDGEN_WATER_ABI_VERSION).then_some(api)
+        } else {
+            None
+        };
+
         let texture_upscale = if capabilities & PLUGIN_CAPABILITY_TEXTURE_UPSCALE != 0 {
             texture_upscale_gate(descriptor.texture_upscale.is_null())?;
             // # Safety: the plugin promises a static table valid while loaded.
@@ -190,6 +203,7 @@ impl LoadedPlugin {
             version,
             capabilities,
             worldgen,
+            worldgen_water,
             texture_upscale,
             ui_modal,
         })
@@ -199,6 +213,12 @@ impl LoadedPlugin {
     #[must_use]
     pub fn worldgen(&self) -> Option<WorldgenApiV1> {
         self.worldgen
+    }
+
+    /// Returns the generated-water API of a worldgen plugin that has one.
+    #[must_use]
+    pub fn worldgen_water(&self) -> Option<rai_plugin_api::WorldgenWaterApiV1> {
+        self.worldgen_water
     }
 
     /// Returns the texture-upscale API when the plugin declares that capability.

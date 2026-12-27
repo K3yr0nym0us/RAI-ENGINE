@@ -136,3 +136,23 @@ pub unsafe fn free_mesh_buffers(buffers: &WgMeshBuffers) {
         free_boxed(buffers.indices, buffers.index_count);
     }
 }
+
+/// Packs the water columns for the consumer.
+#[must_use]
+pub fn water_into_raw(water: crate::water::WaterColumns) -> rai_plugin_api::WgWater {
+    let (data, len) = vec_into_raw(water.columns);
+    rai_plugin_api::WgWater {
+        data,
+        len,
+        cell_size: water.cell_size,
+    }
+}
+
+/// Releases the columns created by [`water_into_raw`].
+///
+/// # Safety
+///
+/// Must come from this library and be released only once.
+pub unsafe fn free_water(water: &rai_plugin_api::WgWater) {
+    unsafe { free_boxed(water.data, water.len) };
+}

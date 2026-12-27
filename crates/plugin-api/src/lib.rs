@@ -13,6 +13,7 @@ pub mod catalog;
 pub mod texture_upscale;
 pub mod ui_modal;
 pub mod worldgen;
+pub mod worldgen_water;
 
 pub use catalog::{CATALOG, PluginCatalogEntry};
 pub use texture_upscale::{
@@ -29,6 +30,10 @@ pub use worldgen::{
     Status as WorldgenStatus, WgChunkTextures, WgMeshBuffers, WgPlacement, WgScatterPlacements,
     WorldgenApiV1,
 };
+pub use worldgen_water::{
+    ABI_VERSION as WORLDGEN_WATER_ABI_VERSION, MAX_COLUMNS as WORLDGEN_WATER_MAX_COLUMNS, WgWater,
+    WgWaterColumn, WorldgenWaterApiV1,
+};
 
 /// Version of the generic plugin API implemented by this crate.
 pub const PLUGIN_API_VERSION: u32 = 1;
@@ -44,6 +49,9 @@ pub const PLUGIN_CAPABILITY_TEXTURE_UPSCALE: u64 = 1 << 1;
 
 /// Capability bit: the plugin exposes [`UiModalApiV1`].
 pub const PLUGIN_CAPABILITY_UI_MODAL: u64 = 1 << 2;
+
+/// Capability bit: the worldgen plugin also exposes [`WorldgenWaterApiV1`].
+pub const PLUGIN_CAPABILITY_WORLDGEN_WATER: u64 = 1 << 3;
 
 /// Return codes for [`PluginEntryFn`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,6 +148,10 @@ pub struct PluginDescriptorV1 {
     /// old plugins leave it null because the host pre-initializes the
     /// descriptor).
     pub ui_modal: *const UiModalApiV1,
+    /// Water of generated worlds when
+    /// [`PLUGIN_CAPABILITY_WORLDGEN_WATER`] is set; otherwise null. Appended
+    /// additively, so published worldgen plugins keep loading (without water).
+    pub worldgen_water: *const WorldgenWaterApiV1,
 }
 
 impl PluginDescriptorV1 {
@@ -164,6 +176,7 @@ impl PluginDescriptorV1 {
             worldgen: std::ptr::null(),
             texture_upscale: std::ptr::null(),
             ui_modal: std::ptr::null(),
+            worldgen_water: std::ptr::null(),
         }
     }
 }

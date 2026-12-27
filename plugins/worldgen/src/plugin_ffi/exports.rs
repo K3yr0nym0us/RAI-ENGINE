@@ -12,7 +12,8 @@ use std::sync::Mutex;
 
 use rai_plugin_api::worldgen::WorldgenApiV1;
 use rai_plugin_api::{
-    PLUGIN_API_VERSION, PLUGIN_CAPABILITY_WORLDGEN, PluginDescriptorV1, PluginStatus, PluginStr,
+    PLUGIN_API_VERSION, PLUGIN_CAPABILITY_WORLDGEN, PLUGIN_CAPABILITY_WORLDGEN_WATER,
+    PluginDescriptorV1, PluginStatus, PluginStr, WgWater, WorldgenWaterApiV1,
 };
 
 use super::abi::{ABI_VERSION, Status, WgChunkTextures, WgMeshBuffers, WgScatterPlacements};
@@ -451,6 +452,52 @@ static WORLDGEN_API: WorldgenApiV1 = WorldgenApiV1 {
     free_scatter: wg_free_scatter,
 };
 
+/// Columns of the lakes and rivers of a world, already filled to a level that
+/// does not spill. Release them with `wg_free_water`.
+///
+/// # Safety
+///
+/// `world` must be a live handle of `wg_world_create` and `out` writable.
+pub unsafe extern "C" fn wg_water(world: *mut c_void, out: *mut WgWater) -> i32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // # Safety: opaque handle of this library and struct of the contract.
+        let world = unsafe { world.cast::<WgWorld>().as_ref() }.ok_or(Status::NullArgument)?;
+        let out = unsafe { out.as_mut() }.ok_or(Status::NullArgument)?;
+        *out = WgWater::empty();
+        *out = buffers::water_into_raw(crate::water::generate_water(&world.field, &world.config));
+        Ok::<(), Status>(())
+    }));
+    match result {
+        Ok(Ok(())) => Status::Ok as i32,
+        Ok(Err(status)) => status as i32,
+        Err(panic) => {
+            // # Safety: opaque handle of this library.
+            if let Some(world) = unsafe { world.cast::<WgWorld>().as_ref() } {
+                world.set_error(format!("panic in wg_water: {}", panic_message(&panic)));
+            }
+            Status::InternalPanic as i32
+        }
+    }
+}
+
+/// Releases the columns returned by `wg_water`.
+///
+/// # Safety
+///
+/// `water` must come from this library and be released only once.
+pub unsafe extern "C" fn wg_free_water(water: *const WgWater) {
+    // # Safety: struct of the contract delivered by `wg_water`.
+    if let Some(water) = unsafe { water.as_ref() } {
+        unsafe { buffers::free_water(water) };
+    }
+}
+
+static WATER_API: WorldgenWaterApiV1 = WorldgenWaterApiV1 {
+    abi_version: rai_plugin_api::WORLDGEN_WATER_ABI_VERSION,
+    water: wg_water,
+    free_water: wg_free_water,
+};
+
 /// Generic plugin entrypoint used by `rai-plugin-host`.
 ///
 /// # Safety
@@ -463,13 +510,14 @@ pub unsafe extern "C" fn rai_plugin_entry_v1(out: *mut PluginDescriptorV1) -> i3
     }
     let descriptor = PluginDescriptorV1 {
         api_version: PLUGIN_API_VERSION,
-        capabilities: PLUGIN_CAPABILITY_WORLDGEN,
+        capabilities: PLUGIN_CAPABILITY_WORLDGEN | PLUGIN_CAPABILITY_WORLDGEN_WATER,
         id: PluginStr::from_bytes(b"world-gen"),
         name: PluginStr::from_bytes(b"World Generator"),
         version: PluginStr::from_bytes(b"0.0.1"),
         worldgen: &WORLDGEN_API,
         texture_upscale: std::ptr::null(),
         ui_modal: std::ptr::null(),
+        worldgen_water: &WATER_API,
     };
     // # Safety: caller guarantees writable memory for one descriptor.
     unsafe { out.write(descriptor) };

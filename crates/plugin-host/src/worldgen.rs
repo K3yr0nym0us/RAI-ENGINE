@@ -12,6 +12,8 @@ pub struct LoadedWorldgen {
     _plugin: LoadedPlugin,
     /// Copied function table. Valid while `_plugin` keeps the library alive.
     pub api: WorldgenApiV1,
+    /// `None` for plugins without generated water. Same lifetime as `api`.
+    pub water: Option<rai_plugin_api::WorldgenWaterApiV1>,
     pub plugin_id: String,
     pub plugin_version: String,
 }
@@ -31,11 +33,13 @@ impl LoadedWorldgen {
                 plugin.id
             ));
         };
+        let water = plugin.worldgen_water();
         Ok(Self {
             plugin_id: plugin.id.clone(),
             plugin_version: plugin.version.clone(),
             _plugin: plugin,
             api,
+            water,
         })
     }
 

@@ -30,3 +30,4 @@ pub mod scale;
 pub mod scatter;
 pub mod seed;
 pub mod splat;
+pub mod water;
