@@ -4935,16 +4935,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras"
-      },
-      "source": "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras",
-      "template": {
-        "text": "DEMO 要素 (パーティクルとインタラクションの行とそのツールチップ) を削除します。地面、プレーヤー、カメラを維持する"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Rename"
       },
       "source": "Rename",
@@ -9423,6 +9413,16 @@
       "source": "Don't save switches scenes and discards the changes of the current one.",
       "template": {
         "text": "「保存しない」はシーンを切り替え、現在のシーンの変更を破棄します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Removes only demo elements: demo walls and cubes, physics ball, material tests, particle row and labels, interaction row and tooltips. Keeps your objects, ground, sun, player and cameras."
+      },
+      "source": "Removes only demo elements: demo walls and cubes, physics ball, material tests, particle row and labels, interaction row and tooltips. Keeps your objects, ground, sun, player and cameras.",
+      "template": {
+        "text": "デモ要素のみを削除します：デモの壁と立方体、物理ボール、マテリアルテスト、パーティクル列とラベル、インタラクション列とツールチップ。自分のオブジェクト、地面、太陽、プレイヤー、カメラは残ります。"
       }
     }
   ]

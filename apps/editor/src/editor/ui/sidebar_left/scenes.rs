@@ -48,7 +48,7 @@ pub(super) fn scenes_body(
             crate::editor::i18n::tr(locale, "Clear scene"),
             crate::editor::i18n::tr(
                 locale,
-                "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras",
+                "Removes only demo elements: demo walls and cubes, physics ball, material tests, particle row and labels, interaction row and tooltips. Keeps your objects, ground, sun, player and cameras.",
             ),
             crate::editor::theme::DANGER,
         ) {

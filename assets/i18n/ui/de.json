@@ -4935,16 +4935,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras"
-      },
-      "source": "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras",
-      "template": {
-        "text": "Entfernt DEMO-Elemente (Partikel- und Interaktionszeilen mit ihren Tooltips); Hält Boden, Spieler und Kameras"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Rename"
       },
       "source": "Rename",
@@ -9423,6 +9413,16 @@
       "source": "Don't save switches scenes and discards the changes of the current one.",
       "template": {
         "text": "„Nicht speichern“ wechselt die Szene und verwirft die Änderungen der aktuellen."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Removes only demo elements: demo walls and cubes, physics ball, material tests, particle row and labels, interaction row and tooltips. Keeps your objects, ground, sun, player and cameras."
+      },
+      "source": "Removes only demo elements: demo walls and cubes, physics ball, material tests, particle row and labels, interaction row and tooltips. Keeps your objects, ground, sun, player and cameras.",
+      "template": {
+        "text": "Entfernt nur Demo-Elemente: Demo-Wände und -Würfel, Physikball, Materialtests, Partikelreihe mit Schildern, Interaktionsreihe mit Tooltips. Deine Objekte, Boden, Sonne, Spieler und Kameras bleiben."
       }
     }
   ]

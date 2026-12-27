@@ -4935,16 +4935,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras"
-      },
-      "source": "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras",
-      "template": {
-        "text": "删除 DEMO 元素（粒子和交互行及其工具提示）；保持地面、球员和摄像机"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Rename"
       },
       "source": "Rename",
@@ -9423,6 +9413,16 @@
       "source": "Don't save switches scenes and discards the changes of the current one.",
       "template": {
         "text": "“不保存”会切换场景并丢弃当前场景的更改。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Removes only demo elements: demo walls and cubes, physics ball, material tests, particle row and labels, interaction row and tooltips. Keeps your objects, ground, sun, player and cameras."
+      },
+      "source": "Removes only demo elements: demo walls and cubes, physics ball, material tests, particle row and labels, interaction row and tooltips. Keeps your objects, ground, sun, player and cameras.",
+      "template": {
+        "text": "仅移除演示元素：演示墙和方块、物理球、材质测试、粒子行及其标签、交互行及其工具提示。保留你的对象、地面、太阳、玩家和相机。"
       }
     }
   ]
