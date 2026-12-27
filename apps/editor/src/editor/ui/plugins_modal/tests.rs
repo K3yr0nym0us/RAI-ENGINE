@@ -1,10 +1,10 @@
 use super::layout::{
     BANNER_ESTIMATED_HEIGHT, BANNER_GAP, CARD_GAP, CARD_INSTALL_WIDTH, CARD_WIDTH, OUTER_MARGIN_PX,
-    card_width,
+    card_width, card_widths_for_app,
 };
 use super::render::{
     ICON_SLOT_HEIGHT, TEXTURE_UPSCALE_DOWNLOAD_BYTES, TEXTURE_UPSCALE_INSTALLED_BYTES,
-    coming_soon_card, format_mb_decimal, icon_font_size, plugin_card, plugin_title,
+    coming_soon_card, format_mb_decimal, icon_font_size, plugin_card, plugin_title, render_window,
     texture_upscale_info_tooltip,
 };
 use super::*;
@@ -262,7 +262,7 @@ fn catalog_icons_ink_and_installed_card_heights_match() {
                 ui.vertical(|ui| {
                     let entry = CATALOG.iter().find(|e| e.id == id).expect("entry");
                     let top = ui.cursor().top();
-                    plugin_card(ui, &mut app, entry);
+                    plugin_card(ui, &mut app, entry, 0.0);
                     h = ui.cursor().top() - top;
                 });
             });
@@ -279,7 +279,7 @@ fn catalog_icons_ink_and_installed_card_heights_match() {
         let mut out = fresh.run_ui(Default::default(), |ui| {
             ui.vertical(|ui| {
                 let top = ui.cursor().top();
-                coming_soon_card(ui, Locale::default(), Some("2D frame generation AI"));
+                coming_soon_card(ui, Locale::default(), Some("2D frame generation AI"), 0.0);
                 coming_soon_h = ui.cursor().top() - top;
             });
         });
@@ -292,4 +292,122 @@ fn catalog_icons_ink_and_installed_card_heights_match() {
     );
     eprintln!("coming_soon_h={coming_soon_h:.1}");
     eprintln!("measured ink={ink_heights:?} card_heights={heights:?} slot_h={ICON_SLOT_HEIGHT}");
+}
+
+fn painted_texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+    match shape {
+        egui::Shape::Text(text) => out.push((
+            text.galley.text().to_string(),
+            text.galley.rect.translate(text.pos.to_vec2()),
+        )),
+        egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| painted_texts(s, out)),
+        _ => {}
+    }
+}
+
+/// Paints the real window at the width its layout asks for and checks the
+/// geometry: the estimate alone never noticed a row wider than the window.
+fn assert_cards_fit(app: &mut EditorApp, max_width: f32, pixels_per_point: f32, case: &str) {
+    let layout = layout_for_app(app, max_width);
+    let ctx = egui::Context::default();
+    crate::editor::theme::apply(&ctx);
+    ctx.set_pixels_per_point(pixels_per_point);
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(layout.width, 2000.0),
+        )),
+        ..Default::default()
+    };
+    let mut rects = Vec::new();
+    let mut texts = Vec::new();
+    for _ in 0..4 {
+        let mut output = ctx.run_ui(input.clone(), |ui| {
+            rects = render_window(ui, app, layout).1;
+        });
+        texts.clear();
+        for clipped in &output.shapes {
+            painted_texts(&clipped.shape, &mut texts);
+        }
+        output.textures_delta.clear();
+    }
+
+    let near = |a: f32, b: f32| (a - b).abs() <= 1.0;
+    let widths = card_widths_for_app(app);
+    assert_eq!(rects.len(), widths.len(), "{case}");
+    for (rect, width) in rects.iter().zip(&widths) {
+        assert!(near(rect.width(), *width), "{case}: {rect:?} vs {width}");
+        assert!(near(rect.height(), rects[0].height()), "{case}: {rects:?}");
+    }
+    for row in rects.chunks(layout.columns) {
+        let (left, right) = (row[0].left(), layout.width - row[row.len() - 1].right());
+        assert!(left >= OUTER_MARGIN_PX - 1.0, "{case}: cut {row:?}");
+        assert!(near(left, right), "{case}: margins {left} {right}");
+        for pair in row.windows(2) {
+            let gap = pair[1].left() - pair[0].right();
+            assert!(near(gap, CARD_GAP), "{case}: gap {gap}");
+        }
+    }
+
+    // Version and "Coming soon" badges share one line inside their cards.
+    let soon = crate::editor::i18n::tr(app.cli.locale, "Coming soon");
+    let tops: Vec<f32> = texts
+        .iter()
+        .filter(|(text, _)| {
+            text == soon || CATALOG.iter().any(|e| *text == format!("v{}", e.version))
+        })
+        .map(|(text, badge)| {
+            let card = rects
+                .iter()
+                .find(|card| card.contains(badge.center()))
+                .expect("badge inside a card");
+            if text == soon {
+                assert!(near(badge.center().x, card.center().x), "{case}");
+            }
+            badge.top() - card.top()
+        })
+        .collect();
+    assert_eq!(tops.len(), rects.len(), "{case}: {texts:?}");
+    assert!(
+        tops.iter().all(|top| near(*top, tops[0])),
+        "{case}: {tops:?}"
+    );
+}
+
+#[test]
+fn painted_cards_fit_the_window_in_every_locale_state_and_scale() {
+    let installed = crate::editor::plugins::PluginsState::from_value(
+        &json!({ "installed": { "world-gen": {}, "texture-upscale": {} }, "enabled": [] }),
+    );
+    for locale in ["en", "es", "de", "ja", "pt-BR", "zh-Hans"] {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            // Full width and two editors too narrow for one row.
+            for max_width in [1920.0, 500.0, 240.0] {
+                let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+                app.cli.locale = Locale::parse(locale);
+                let case = format!("{locale} x{scale} max {max_width}");
+                assert_cards_fit(&mut app, max_width, scale, &format!("{case} not installed"));
+
+                app.plugins_modal.plugins = installed.clone();
+                assert_cards_fit(&mut app, max_width, scale, &format!("{case} installed"));
+
+                app.plugins_modal.plugins = Default::default();
+                for entry in CATALOG {
+                    for phase in ["preparing", "artifact", "extracting"] {
+                        app.plugins_modal.busy_id = Some(entry.id.to_string());
+                        app.plugins_modal.progress =
+                            Some(crate::editor::plugins::DownloadProgress {
+                                plugin_id: entry.id.to_string(),
+                                phase: phase.to_string(),
+                                overall_percent: 47,
+                                bytes_received: 1_234_567_890,
+                                bytes_total: 2_345_678_901,
+                            });
+                        let case = format!("{case} {} {phase}", entry.id);
+                        assert_cards_fit(&mut app, max_width, scale, &case);
+                    }
+                }
+            }
+        }
+    }
 }
