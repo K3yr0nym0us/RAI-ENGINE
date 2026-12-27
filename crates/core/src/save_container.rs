@@ -46,11 +46,15 @@
 //! LZ4 and fall back to stored when compression does not shrink the data;
 //! baked models (`.raiasset`, already LZ4/BC compressed) are always stored.
 //!
+//! Saving replaces the file atomically (temporary in the same folder, flush,
+//! read-back check, rename); no backup copies are kept.
+//!
 //! Legacy policy: a pre-container project is a plain ZIP (`.save`, with a
 //! `manifest.json` entry). That is *not* a `RAIS` container; the editor
 //! detects the ZIP signature and applies a one-time import (extract, then
 //! re-save as `.raisave`). Anything else is rejected with a clear error.
 
+mod atomic;
 mod dir;
 mod read;
 mod types;

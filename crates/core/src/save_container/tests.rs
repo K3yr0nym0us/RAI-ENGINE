@@ -358,3 +358,31 @@ fn manifest_entry_stays_opaque_to_the_container() {
         .expect("a bare manifest is not a container");
     assert!(error.contains("contenedor .raisave"), "{error}");
 }
+
+#[test]
+fn saving_from_a_folder_replaces_the_project_and_keeps_it_on_failure() {
+    let root = std::env::temp_dir().join(format!("rai-container-atomic-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let staging = root.join("staging");
+    fs::create_dir_all(&staging).unwrap();
+    let out = root.join("out");
+    let target = out.join("game.raisave");
+    fs::write(staging.join(MANIFEST_ENTRY), b"first").unwrap();
+    write_container_from_dir(&staging, &target, |_| EntryKind::Asset).unwrap();
+    fs::write(staging.join(MANIFEST_ENTRY), b"second").unwrap();
+    write_container_from_dir(&staging, &target, |_| EntryKind::Asset).unwrap();
+
+    // A save that cannot replace the file leaves it, and nothing else, behind.
+    let original = fs::metadata(&target).unwrap().permissions();
+    let mut locked = original.clone();
+    locked.set_readonly(true);
+    fs::set_permissions(&target, locked).unwrap();
+    fs::write(staging.join(MANIFEST_ENTRY), b"third").unwrap();
+    assert!(write_container_from_dir(&staging, &target, |_| EntryKind::Asset).is_err());
+    fs::set_permissions(&target, original).unwrap();
+
+    let mut reader = ContainerReader::open(fs::File::open(&target).unwrap()).unwrap();
+    assert_eq!(reader.read_entry(MANIFEST_ENTRY).unwrap(), b"second");
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 1);
+    let _ = fs::remove_dir_all(root);
+}
