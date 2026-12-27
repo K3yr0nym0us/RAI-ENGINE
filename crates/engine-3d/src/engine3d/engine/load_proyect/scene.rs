@@ -335,7 +335,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
     let mut step_started = Instant::now();
     state.cancel_scene_stream();
     // Play-time level changes stay synchronous: their scripts run right away.
-    let progressive = !state.keep_player_ui_on_load && !state.preview_playing;
+    let progressive = !state.synchronous_scene_mount && !state.preview_playing;
     state.restoring_save_manifest = true;
     let view = match forced_scene {
         Some(scene) => active_view_from_saved_scene(scene),
@@ -1012,7 +1012,10 @@ pub fn apply_loaded_proyect_3d_with_scene(
         state.reconcile_entity_physics_with_mesh(id);
     }
 
+    // The User Interface lives in memory across scene switches; only a project
+    // load reads it.
     if forced_scene.is_none() {
+        state.ui_scopes.reset(view.sceneId, &[]);
         state.import_player_ui_text_boxes_from_save(&project.player_ui_text_boxes);
         state.import_player_ui_buttons_from_save(&project.player_ui_buttons);
         state.import_player_ui_images_from_save(&project.player_ui_images);
@@ -1034,6 +1037,8 @@ pub fn apply_loaded_proyect_3d_with_scene(
             &project.player_ui_life_bars,
         );
         state.import_ui_menus_from_save(&project.menuUiScreens);
+        let menu_screens = state.ui_menu_catalog(&project.menuUiScreens);
+        state.set_ui_screen_catalog("menu", &menu_screens);
         let player_screens: Vec<crate::engine3d::ipc::PlayerUiScreenInfo> = project
             .playerUiScreens
             .iter()
@@ -1044,9 +1049,10 @@ pub fn apply_loaded_proyect_3d_with_scene(
                 enabled: s.enabled,
                 script_rhai: s.script_rhai.clone(),
                 open_key: s.open_key.clone(),
+                scene_id: s.scene_id,
             })
             .collect();
-        state.sync_player_ui_screens(&player_screens);
+        state.set_ui_screen_catalog("player", &player_screens);
     }
     restore_entity_sockets_after_scene_load(state, &view);
     restore_entity_bone_physics_after_scene_load(state, &view);

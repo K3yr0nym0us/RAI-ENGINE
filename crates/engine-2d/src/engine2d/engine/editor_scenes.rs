@@ -203,6 +203,7 @@ fn send_project_loaded_2d_for_store(
                     enabled: s.enabled,
                     script_rhai: s.script_rhai.clone(),
                     open_key: s.open_key.clone(),
+                    scene_id: s.scene_id,
                 })
                 .collect()
         },
@@ -262,6 +263,7 @@ impl State {
         store.active_scene_id = 1;
         store.next_scene_id = 2;
         self.editor_scenes = store;
+        self.set_ui_scene(1);
         self.clear_editor_undo_redo();
         self.emit_editor_scenes_updated("boot");
     }
@@ -367,6 +369,7 @@ impl State {
         }
         let was_active = self.editor_scenes.active_scene_id == scene_id;
         self.editor_scenes.records.remove(&scene_id);
+        self.drop_ui_scene(scene_id);
         if was_active {
             let next_id = *self
                 .editor_scenes
@@ -441,6 +444,7 @@ impl State {
 
         scene_store::apply_saved_scene(self, &target_scene);
         self.editor_scenes.active_scene_id = target_id;
+        self.set_ui_scene(target_id);
         if let Some(rec) = self.editor_scenes.records.get_mut(&target_id) {
             if rec.committed.is_none() {
                 rec.committed = Some(target_scene.clone());

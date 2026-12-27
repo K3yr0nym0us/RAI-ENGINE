@@ -175,12 +175,15 @@ impl State {
 
     fn mount_scene(&mut self, project: &ProjectSaveData, scene: &SavedScene) {
         self.script_engine.clear_entity_scripts();
-        // The HUD and menus belong to the project, not to the scene.
-        self.keep_player_ui_on_load = true;
+        // Play-time level changes load synchronously.
+        self.synchronous_scene_mount = true;
         let applied = load_proyect::apply_editor_scene_switch(self, project, scene);
-        self.keep_player_ui_on_load = false;
+        self.synchronous_scene_mount = false;
         match applied {
-            Ok(_) => self.load_play_scene_script(scene.id),
+            Ok(_) => {
+                self.set_ui_scene(scene.id);
+                self.load_play_scene_script(scene.id);
+            }
             Err(error) => log::error!("[play] no se pudo cargar la escena: {error}"),
         }
     }

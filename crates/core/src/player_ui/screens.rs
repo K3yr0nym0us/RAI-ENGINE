@@ -73,19 +73,6 @@ macro_rules! player_ui_screens_impl {
                     == self.player_ui_active_player_screen_id
             }
 
-            /// Removes every element of a deleted screen.
-            pub(crate) fn drop_player_ui_elements(&mut self, key: &str) {
-                self.player_ui_text_boxes.remove(key);
-                self.player_ui_buttons.remove(key);
-                self.player_ui_images.remove(key);
-                self.player_ui_objects.remove(key);
-                self.player_ui_text_inputs.remove(key);
-                self.player_ui_ranges.remove(key);
-                self.player_ui_selects.remove(key);
-                self.player_ui_radios.remove(key);
-                self.player_ui_life_bars.remove(key);
-            }
-
             pub(crate) fn sync_player_ui_screens(
                 &mut self,
                 screens: &[$crate::ipc::PlayerUiScreenInfo],
@@ -101,13 +88,6 @@ macro_rules! player_ui_screens_impl {
                 let prev_ids: std::collections::HashSet<String> =
                     self.player_ui_player_screen_names.keys().cloned().collect();
 
-                for id in prev_ids
-                    .iter()
-                    .filter(|id| !screens.iter().any(|s| &s.id == *id))
-                {
-                    self.drop_player_ui_elements(&format!("player:{id}"));
-                }
-
                 self.player_ui_player_screen_names.clear();
                 for s in screens {
                     self.player_ui_player_screen_names
@@ -116,6 +96,8 @@ macro_rules! player_ui_screens_impl {
 
                 self.player_ui_active_player_screen_id =
                     Self::player_ui_active_screen_from_list(screens);
+
+                self.ui_arrange();
 
                 if self.preview_playing {
                     let structure_changed = screens.len() != prev_len
@@ -132,6 +114,7 @@ macro_rules! player_ui_screens_impl {
                     return;
                 }
                 self.player_ui_active_player_screen_id = None;
+                self.ui_arrange();
                 if self.preview_playing {
                     self.rebuild_player_ui_overlay();
                 }
@@ -152,6 +135,7 @@ macro_rules! player_ui_screens_impl {
                     return Ok(());
                 }
                 self.player_ui_active_player_screen_id = Some(screen_id.to_string());
+                self.ui_arrange();
                 if self.preview_playing {
                     self.rebuild_player_ui_overlay();
                 }

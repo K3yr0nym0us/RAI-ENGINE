@@ -284,6 +284,16 @@ pub enum EngineEvent {
         element_kind: String,
         id: u32,
     },
+    /// Scope overrides of the User Interface elements that exist.
+    PlayerUiElementScopes {
+        scopes: Vec<rai_engine_core::player_ui::scope::UiElementScope>,
+    },
+    /// Undo or redo removed (`screen = None`) or restored a duplicated screen.
+    PlayerUiScreenCopyChanged {
+        kind: String,
+        screen_id: String,
+        screen: Option<rai_engine_core::ipc::PlayerUiScreenInfo>,
+    },
     PlayerUiActiveScreenChanged {
         #[serde(skip_serializing_if = "Option::is_none")]
         screen_id: Option<String>,

@@ -55,8 +55,18 @@ impl State {
                 }
             }
             EngineCommand::Common(EngineCommandCommon::AddPlayerUiTemplate { template }) => {
+                let before = self.ui_all_elements().ids();
                 if let Err(message) = self.add_player_ui_template(&template) {
                     send_event(&EngineEvent::Error { message });
+                } else if template == "belt" {
+                    // The belt has its own globe: it starts in the scene.
+                    let added: Vec<u32> = self
+                        .ui_all_elements()
+                        .ids()
+                        .difference(&before)
+                        .copied()
+                        .collect();
+                    self.ui_keep_in_scene(&added);
                 }
             }
             EngineCommand::Common(EngineCommandCommon::AddPlayerUiTextInput { font_path }) => {
@@ -103,8 +113,9 @@ impl State {
                 self.set_authored_max_life(max_health);
             }
             EngineCommand::Common(EngineCommandCommon::AddPlayerUiLifeBar) => {
-                if let Err(message) = self.add_player_ui_life_bar() {
-                    send_event(&EngineEvent::Error { message });
+                match self.add_player_ui_life_bar() {
+                    Ok(id) => self.ui_keep_in_scene(&[id]),
+                    Err(message) => send_event(&EngineEvent::Error { message }),
                 }
             }
             EngineCommand::Common(EngineCommandCommon::RemovePlayerUiLifeBar { id }) => {
@@ -310,10 +321,27 @@ impl State {
                 }
             }
             EngineCommand::Common(EngineCommandCommon::SyncPlayerUiScreens { screens }) => {
-                self.sync_player_ui_screens(&screens);
+                self.set_ui_screen_catalog("player", &screens);
             }
             EngineCommand::Common(EngineCommandCommon::SyncUiMenus { screens }) => {
-                self.sync_ui_menus(&screens);
+                self.set_ui_screen_catalog("menu", &screens);
+            }
+            EngineCommand::Common(EngineCommandCommon::SetPlayerUiElementScope {
+                target,
+                id,
+                global,
+            }) => {
+                self.set_player_ui_element_scope(&target, id, global);
+            }
+            EngineCommand::Common(EngineCommandCommon::DuplicatePlayerUiScreen {
+                kind,
+                source,
+                screen,
+            }) => {
+                self.duplicate_player_ui_screen(&kind, &source, screen);
+            }
+            EngineCommand::Common(EngineCommandCommon::DuplicatePlayerUiLifeBar { id, key }) => {
+                self.duplicate_player_ui_life_bar(id, &key);
             }
             EngineCommand::Common(EngineCommandCommon::SetActivePlayerUiScreen { screen_id }) => {
                 match screen_id.filter(|id| !id.is_empty()) {

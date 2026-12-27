@@ -39,6 +39,10 @@ pub enum UndoAction {
         snapshot: EntityUndoSnapshot,
     },
     /// Deshacer cambios en el HUD de la pantalla UI en edición (texto, botones, imágenes, objetos, dibujo).
+    /// A duplicated screen or life bar; undoing removes the copy.
+    UiCopy {
+        copy: Box<rai_engine_core::player_ui::scope::UiCopy>,
+    },
     RestorePlayerUiHud {
         snapshot: Box<crate::engine3d::config_3d::player_ui::hud_undo::PlayerUiHudUndoSnapshot>,
     },

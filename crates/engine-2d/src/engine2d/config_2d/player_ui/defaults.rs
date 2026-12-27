@@ -47,6 +47,7 @@ pub fn default_2d_project_ui_screens_info() -> Vec<PlayerUiScreenInfo> {
         enabled: true,
         script_rhai: String::new(),
         open_key: String::new(),
+        scene_id: None,
     }]
 }
 
@@ -64,5 +65,6 @@ pub fn default_2d_project_menu_screens_info() -> Vec<SaveUiScreenSnapshot> {
         enabled: true,
         script_rhai: String::new(),
         open_key: DEFAULT_INVENTORY_OPEN_KEY.to_string(),
+        scene_id: None,
     }]
 }

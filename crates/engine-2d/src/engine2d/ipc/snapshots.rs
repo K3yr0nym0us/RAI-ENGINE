@@ -131,6 +131,9 @@ pub struct SaveUiScreenSnapshot {
     pub script_rhai: String,
     #[serde(default, alias = "openKey")]
     pub open_key: String,
+    /// Owning scene; `None` = shown in every scene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scene_id: Option<u32>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

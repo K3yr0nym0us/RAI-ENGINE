@@ -331,6 +331,7 @@ pub struct State {
         String,
         Vec<crate::engine3d::config_3d::player_ui::PlayerUiRadioGroup>,
     >,
+    pub ui_scopes: rai_engine_core::player_ui::scope::UiScopes,
     pub player_ui_life_bars: std::collections::HashMap<
         String,
         Vec<crate::engine3d::config_3d::player_ui::PlayerUiLifeBar>,
@@ -350,8 +351,8 @@ pub struct State {
     pub script_hud: rai_engine_core::player_ui::script_hud::ScriptHud,
     /// Level changes requested by scripts and the way back to the edited scene.
     pub play_scenes: crate::engine3d::engine::play_scenes::PlayScenes,
-    /// Set while a scene is loaded during play: the HUD stays as it is.
-    pub keep_player_ui_on_load: bool,
+    /// Set while a scene is loaded during play: it loads synchronously.
+    pub synchronous_scene_mount: bool,
     pub player_ui_text_overlay_buffer: crate::engine3d::gizmo::GizmoBuffer,
 
     /// Atlas Vulkan compartido por texto, botones, imágenes y objetos del HUD.

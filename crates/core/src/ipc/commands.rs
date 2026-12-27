@@ -546,6 +546,26 @@ pub enum EngineCommandCommon {
     SyncUiMenus {
         screens: Vec<PlayerUiScreenInfo>,
     },
+    /// Shares the belt or a life bar of the shown HUD with the whole project,
+    /// or keeps it in the current scene.
+    SetPlayerUiElementScope {
+        /// `belt` or `life_bar`.
+        target: String,
+        #[serde(default)]
+        id: Option<u32>,
+        global: bool,
+    },
+    /// Copies a screen and its content into the new catalog entry `screen`.
+    DuplicatePlayerUiScreen {
+        kind: String,
+        source: String,
+        screen: PlayerUiScreenInfo,
+    },
+    /// Copies a life bar of the shown HUD under the key `key`.
+    DuplicatePlayerUiLifeBar {
+        id: u32,
+        key: String,
+    },
     SetActivePlayerUiScreen {
         #[serde(default)]
         screen_id: Option<String>,

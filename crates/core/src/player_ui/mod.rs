@@ -12,6 +12,8 @@ pub mod hud_props;
 pub mod hud_text_helpers;
 pub mod hud_undo;
 pub mod ndc_draw;
+pub mod scope;
+pub mod scope_state;
 pub mod screen_hud_atlas;
 pub mod screens;
 pub mod script_hud;

@@ -171,6 +171,12 @@ impl State {
                 let inverse = self.revert_group(actions);
                 self.redo_stack.push(UndoAction::Group(inverse));
             }
+            UndoAction::UiCopy { copy } => {
+                let inverse = self.toggle_ui_copy(*copy);
+                self.redo_stack.push(UndoAction::UiCopy {
+                    copy: Box::new(inverse),
+                });
+            }
             UndoAction::RestorePlayerUiHud { snapshot } => {
                 if let Some(current) =
                     self.capture_player_ui_hud_undo_snapshot_with_key(&snapshot.key)
@@ -352,6 +358,12 @@ impl State {
                     id,
                 }));
                 self.undo_stack.push(UndoAction::RestoreEntity { snapshot });
+            }
+            UndoAction::UiCopy { copy } => {
+                let inverse = self.toggle_ui_copy(*copy);
+                self.undo_stack.push(UndoAction::UiCopy {
+                    copy: Box::new(inverse),
+                });
             }
             UndoAction::RestorePlayerUiHud { snapshot } => {
                 if let Some(current) =

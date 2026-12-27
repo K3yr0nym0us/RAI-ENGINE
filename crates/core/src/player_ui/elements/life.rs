@@ -288,7 +288,7 @@ macro_rules! impl_player_ui_life {
 
             pub fn export_player_ui_life_bars_snapshot(&self) -> Vec<SavePlayerUiLifeBarSnapshot> {
                 let mut out = Vec::new();
-                for (key, items) in &self.player_ui_life_bars {
+                for (key, items) in &self.ui_all_elements().life_bars {
                     let Some((scope, screen_id)) = key.split_once(':') else {
                         continue;
                     };

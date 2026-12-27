@@ -172,6 +172,7 @@ pub struct State {
         HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiSelect>>,
     pub player_ui_radios:
         HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiRadioGroup>>,
+    pub ui_scopes: rai_engine_core::player_ui::scope::UiScopes,
     pub player_ui_life_bars:
         HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiLifeBar>>,
     /// Global player life; the HUD life bars only display it.
@@ -493,6 +494,12 @@ impl State {
                 self.restore_entity_from_undo_snapshot(&snapshot);
                 self.redo_stack.push(UndoAction::RemoveEntity { snapshot });
             }
+            UndoAction::UiCopy { copy } => {
+                let inverse = self.toggle_ui_copy(*copy);
+                self.redo_stack.push(UndoAction::UiCopy {
+                    copy: Box::new(inverse),
+                });
+            }
             UndoAction::RestorePlayerUiHud { snapshot } => {
                 if let Some(current) =
                     self.capture_player_ui_hud_undo_snapshot_with_key(&snapshot.key)
@@ -581,6 +588,12 @@ impl State {
                     id,
                 }));
                 self.undo_stack.push(UndoAction::RestoreEntity { snapshot });
+            }
+            UndoAction::UiCopy { copy } => {
+                let inverse = self.toggle_ui_copy(*copy);
+                self.undo_stack.push(UndoAction::UiCopy {
+                    copy: Box::new(inverse),
+                });
             }
             UndoAction::RestorePlayerUiHud { snapshot } => {
                 if let Some(current) =

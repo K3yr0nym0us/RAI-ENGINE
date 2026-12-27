@@ -32,6 +32,10 @@ pub enum UndoAction {
     RestoreEntity {
         snapshot: EntityUndoSnapshot,
     },
+    /// A duplicated screen or life bar; undoing removes the copy.
+    UiCopy {
+        copy: Box<rai_engine_core::player_ui::scope::UiCopy>,
+    },
     RestorePlayerUiHud {
         snapshot: Box<crate::engine2d::config_2d::player_ui::hud_undo::PlayerUiHudUndoSnapshot>,
     },

@@ -94,15 +94,6 @@ impl State {
             .and_then(|id| self.player_ui_menu_screen_scripts.get(id))
             .cloned();
 
-        let deleted: Vec<String> = self
-            .player_ui_menu_screen_names
-            .keys()
-            .filter(|id| !screens.iter().any(|screen| &screen.id == *id))
-            .cloned()
-            .collect();
-        for id in deleted {
-            self.drop_player_ui_elements(&format!("menu:{id}"));
-        }
         self.player_ui_menu_screen_names.clear();
         self.player_ui_menu_screen_scripts.clear();
         self.player_ui_menu_screen_open_keys.clear();
@@ -146,7 +137,16 @@ impl State {
         self.player_ui_active_menu_screen_id = None;
         self.player_ui_menu_focused_key = None;
         self.player_ui_menu_pressed_key = None;
-        let infos: Vec<PlayerUiScreenInfo> = screens
+        let catalog = self.ui_menu_catalog(screens);
+        self.sync_ui_menus(&catalog);
+    }
+
+    /// Menu catalog of a loaded project.
+    pub(crate) fn ui_menu_catalog(
+        &self,
+        screens: &[SaveUiScreenSnapshot],
+    ) -> Vec<PlayerUiScreenInfo> {
+        screens
             .iter()
             .map(|screen| PlayerUiScreenInfo {
                 id: screen.id.clone(),
@@ -155,9 +155,9 @@ impl State {
                 enabled: screen.enabled,
                 script_rhai: screen.script_rhai.clone(),
                 open_key: screen.open_key.clone(),
+                scene_id: screen.scene_id,
             })
-            .collect();
-        self.sync_ui_menus(&infos);
+            .collect()
     }
 
     pub fn ui_menu_open(&self) -> bool {

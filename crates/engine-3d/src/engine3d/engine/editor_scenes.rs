@@ -148,6 +148,7 @@ impl State {
         store.active_scene_id = 1;
         store.next_scene_id = 2;
         self.editor_scenes = store;
+        self.set_ui_scene(1);
         self.clear_editor_undo_redo();
         self.emit_editor_scenes_updated("boot");
     }
@@ -260,6 +261,7 @@ impl State {
             return;
         }
         self.editor_scenes.records.remove(&scene_id);
+        self.drop_ui_scene(scene_id);
         if was_active {
             let next_id = *self
                 .editor_scenes
@@ -365,6 +367,7 @@ impl State {
         match load_proyect::apply_editor_scene_switch(self, &project, &target_scene) {
             Ok(view) => {
                 self.editor_scenes.active_scene_id = target_id;
+                self.set_ui_scene(target_id);
                 if let Some(r) = self.editor_scenes.records.get_mut(&target_id)
                     && r.committed.is_none()
                 {

@@ -119,7 +119,7 @@ impl State {
 
     fn export_player_ui_text_boxes_snapshot(&self) -> Vec<SavePlayerUiTextBoxSnapshot> {
         let mut out = Vec::new();
-        for (key, boxes) in &self.player_ui_text_boxes {
+        for (key, boxes) in &self.ui_all_elements().text_boxes {
             let Some((scope, screen_id)) = key.split_once(':') else {
                 continue;
             };
@@ -156,7 +156,7 @@ impl State {
 
     fn export_player_ui_buttons_snapshot(&self) -> Vec<SavePlayerUiButtonSnapshot> {
         let mut out = Vec::new();
-        for (key, buttons) in &self.player_ui_buttons {
+        for (key, buttons) in &self.ui_all_elements().buttons {
             let Some((scope, screen_id)) = key.split_once(':') else {
                 continue;
             };
@@ -210,7 +210,7 @@ impl State {
 
     fn export_player_ui_text_inputs_snapshot(&self) -> Vec<SavePlayerUiTextInputSnapshot> {
         let mut out = Vec::new();
-        for (key, items) in &self.player_ui_text_inputs {
+        for (key, items) in &self.ui_all_elements().text_inputs {
             let Some((scope, screen_id)) = key.split_once(':') else {
                 continue;
             };
@@ -253,7 +253,7 @@ impl State {
 
     fn export_player_ui_ranges_snapshot(&self) -> Vec<SavePlayerUiRangeSnapshot> {
         let mut out = Vec::new();
-        for (key, items) in &self.player_ui_ranges {
+        for (key, items) in &self.ui_all_elements().ranges {
             let Some((scope, screen_id)) = key.split_once(':') else {
                 continue;
             };
@@ -291,7 +291,7 @@ impl State {
 
     fn export_player_ui_selects_snapshot(&self) -> Vec<SavePlayerUiSelectSnapshot> {
         let mut out = Vec::new();
-        for (key, items) in &self.player_ui_selects {
+        for (key, items) in &self.ui_all_elements().selects {
             let Some((scope, screen_id)) = key.split_once(':') else {
                 continue;
             };
@@ -332,7 +332,7 @@ impl State {
 
     fn export_player_ui_radios_snapshot(&self) -> Vec<SavePlayerUiRadioGroupSnapshot> {
         let mut out = Vec::new();
-        for (key, items) in &self.player_ui_radios {
+        for (key, items) in &self.ui_all_elements().radios {
             let Some((scope, screen_id)) = key.split_once(':') else {
                 continue;
             };
@@ -373,7 +373,7 @@ impl State {
 
     fn export_player_ui_images_snapshot(&self) -> Vec<SavePlayerUiImageSnapshot> {
         let mut out = Vec::new();
-        for (key, images) in &self.player_ui_images {
+        for (key, images) in &self.ui_all_elements().images {
             let Some((scope, screen_id)) = key.split_once(':') else {
                 continue;
             };
@@ -407,7 +407,7 @@ impl State {
 
     fn export_player_ui_objects_snapshot(&self) -> Vec<SavePlayerUiObjectSnapshot> {
         let mut out = Vec::new();
-        for (key, objects) in &self.player_ui_objects {
+        for (key, objects) in &self.ui_all_elements().objects {
             let Some((scope, screen_id)) = key.split_once(':') else {
                 continue;
             };

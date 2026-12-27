@@ -375,7 +375,9 @@ pub(in crate::engine2d::engine) fn load_project_asset_stores(
 pub(in crate::engine2d::engine) fn import_player_ui_from_project(
     state: &mut State,
     project: &ProjectSaveData,
+    scene_id: u32,
 ) {
+    state.ui_scopes.reset(scene_id, &[]);
     state.import_player_ui_text_boxes_from_save(&project.player_ui_text_boxes);
     state.import_player_ui_buttons_from_save(&project.player_ui_buttons);
     state.import_player_ui_images_from_save(&project.player_ui_images);
@@ -407,9 +409,12 @@ pub(in crate::engine2d::engine) fn import_player_ui_from_project(
             enabled: s.enabled,
             script_rhai: s.script_rhai.clone(),
             open_key: s.open_key.clone(),
+            scene_id: s.scene_id,
         })
         .collect();
-    state.sync_player_ui_screens(&player_screens);
+    let menu_screens = state.ui_menu_catalog(&project.menuUiScreens);
+    state.set_ui_screen_catalog("menu", &menu_screens);
+    state.set_ui_screen_catalog("player", &player_screens);
 }
 
 pub(in crate::engine2d::engine) fn log_load_step(
@@ -449,7 +454,7 @@ pub(in crate::engine2d::engine) fn apply_loaded_proyect_2d(
             step_started,
             &format!("Escena importada ({total} entidades)"),
         );
-        import_player_ui_from_project(state, project);
+        import_player_ui_from_project(state, project, view.sceneId);
         return Ok(view);
     }
 
@@ -507,7 +512,7 @@ pub(in crate::engine2d::engine) fn apply_loaded_proyect_2d(
         }));
     }
 
-    import_player_ui_from_project(state, project);
+    import_player_ui_from_project(state, project, view.sceneId);
 
     state.suppress_scene_setup_logs = false;
     log_load_step(load_started_at, step_started, "Proyecto 2D vacío listo");
@@ -614,6 +619,7 @@ pub(in crate::engine2d::engine) fn send_project_loaded_2d(
                 enabled: s.enabled,
                 script_rhai: s.script_rhai.clone(),
                 open_key: s.open_key.clone(),
+                scene_id: s.scene_id,
             })
             .collect(),
         menuUiScreens: project.menuUiScreens.clone(),
