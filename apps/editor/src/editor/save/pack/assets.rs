@@ -178,6 +178,29 @@ fn rewrite_box_shape_texture_path(
         .unwrap_or("")
         .to_ascii_lowercase();
 
+    // A library figure may be saved while its textures are still being prepared.
+    if let Some(material) = rai_engine_core::texture_library::material_for_project_path(&raw)
+        && raw == material.project_path()
+        && let Some(extract_dir) = extract_dir
+        && let Err(err) =
+            rai_engine_3d::engine3d::assets::library_cook::install_now(material, extract_dir)
+    {
+        // Not worth losing the save over: the engine prepares it again on load.
+        log::warn!(
+            "[save] no se pudo preparar la textura {}: {err}",
+            material.id
+        );
+    }
+
+    // An unresolved library reference gets the same prepared copy.
+    if let Some(material) = rai_engine_core::texture_library::material_for_reference(&raw) {
+        rai_engine_3d::engine3d::assets::library_cook::install_now(material, staging)
+            .map_err(|err| format!("no se pudo preparar la textura {}: {err}", material.id))?;
+        report.packed_assets += 5;
+        *text = material.project_path();
+        return Ok(());
+    }
+
     if ext == "raiasset" {
         // Already imported .raiasset: relative paths are packed (including tier
         // siblings) by the generic relative-asset walker below. Absolute .raiasset
@@ -217,12 +240,6 @@ fn rewrite_box_shape_texture_path(
 }
 
 fn resolve_shape_texture_source(path: &Path, extract_dir: Option<&Path>) -> Option<PathBuf> {
-    if let Some(material) = path
-        .to_str()
-        .and_then(rai_engine_core::texture_library::material_for_reference)
-    {
-        return material.color_path();
-    }
     if path.is_absolute() {
         return path.is_file().then(|| path.to_path_buf());
     }

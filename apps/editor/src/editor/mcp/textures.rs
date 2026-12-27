@@ -19,7 +19,7 @@ pub(crate) fn list_textures(category: Option<&str>, name: Option<&str>) -> Value
                 "category": m.category,
                 "tile_meters": m.tile_meters,
                 "texture_path": format!("{REFERENCE_PREFIX}{}", m.id),
-                "downloaded": m.color_path().is_some(),
+                "downloaded": m.sources().is_some(),
                 "source": format!("ambientCG {}", m.asset),
                 "license": texture_library::license(),
             })

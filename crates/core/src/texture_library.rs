@@ -35,11 +35,23 @@ pub struct Material {
     extra: serde_json::Map<String, serde_json::Value>,
 }
 
+/// Downloaded images of a material.
+#[derive(Debug, Clone)]
+pub struct Sources {
+    pub color: PathBuf,
+    /// OpenGL convention (+Y up), as glTF.
+    pub normal: PathBuf,
+    pub roughness: PathBuf,
+    pub metalness: Option<PathBuf>,
+}
+
 /// One image of a material, pinned by size and hash.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibraryFile {
     /// File name inside the library folder.
     pub name: String,
+    /// Archive holding it.
+    pub url: String,
     /// Entry name inside the archive; never used as a path.
     pub entry: String,
     /// Uncompressed size.
@@ -71,7 +83,7 @@ fn is_slug(value: &str) -> bool {
 
 impl Material {
     /// Every downloadable image: each manifest object with `entry`, `size` and
-    /// `sha256`. `color` is saved as `<id>.<ext>`, `thumb` as `<id>.<ext>` and
+    /// `sha256`, read from its own `url` or else the material's. `color` is saved as `<id>.<ext>`, `thumb` as `<id>.<ext>` and
     /// any other key (normal, roughness...) as `<id>_<key>.<ext>`.
     pub fn files(&self) -> Vec<LibraryFile> {
         if !is_slug(&self.id) {
@@ -94,6 +106,11 @@ impl Material {
                 };
                 Some(LibraryFile {
                     name,
+                    url: value
+                        .get("url")
+                        .and_then(|url| url.as_str())
+                        .unwrap_or(&self.url)
+                        .to_owned(),
                     entry: entry.to_owned(),
                     size: value.get("size")?.as_u64()?,
                     sha256: value.get("sha256")?.as_str()?.to_owned(),
@@ -105,6 +122,35 @@ impl Material {
     /// 4K colour map on this machine, if it was fetched.
     pub fn color_path(&self) -> Option<PathBuf> {
         find_file(&format!("{}.jpg", self.id))
+    }
+
+    /// Every map on this machine, if all of them were fetched.
+    pub fn sources(&self) -> Option<Sources> {
+        let find = |suffix: &str| find_file(&format!("{}{suffix}.jpg", self.id));
+        Some(Sources {
+            color: find("")?,
+            normal: find("_normal")?,
+            roughness: find("_roughness")?,
+            metalness: match self.extra.contains_key("metalness") {
+                true => Some(find("_metalness")?),
+                false => None,
+            },
+        })
+    }
+
+    /// Project-relative path of the cooked copy used by figures. The `_pbr`
+    /// name keeps older colour-only copies (`lib_<id>.raiasset`) untouched.
+    pub fn project_path(&self) -> String {
+        format!("textures/shapes/lib_{}_pbr.raiasset", self.id)
+    }
+
+    /// Changes whenever a pinned source image does.
+    pub fn source_key(&self) -> String {
+        self.files()
+            .iter()
+            .filter(|file| !file.name.ends_with(".png"))
+            .filter_map(|file| file.sha256.get(..8))
+            .collect()
     }
 
     /// Small preview for pickers, if it was fetched.
@@ -123,7 +169,7 @@ fn manifest() -> &'static Manifest {
     static MANIFEST_DATA: OnceLock<Manifest> = OnceLock::new();
     MANIFEST_DATA.get_or_init(|| {
         serde_json::from_str(MANIFEST).unwrap_or_else(|err| {
-            log::error!("[textures] manifiesto de la librería inválido: {err}");
+            log::error!("[textures] manifiesto de la librer├¡a inv├ílido: {err}");
             Manifest {
                 license: String::new(),
                 materials: Vec::new(),
@@ -144,6 +190,19 @@ pub fn license() -> &'static str {
 pub fn material_for_reference(path: &str) -> Option<&'static Material> {
     let id = path.trim().strip_prefix(REFERENCE_PREFIX)?;
     materials().iter().find(|material| material.id == id)
+}
+
+/// Material of a project copy (`.../lib_<id>[_pbr].raiasset`).
+pub fn material_for_project_path(path: &str) -> Option<&'static Material> {
+    let file = path.rsplit(['/', '\\']).next()?;
+    let stem = file.strip_prefix("lib_")?.strip_suffix(".raiasset")?;
+    let id = stem.strip_suffix("_pbr").unwrap_or(stem);
+    materials().iter().find(|material| material.id == id)
+}
+
+/// Where the cooked copies shared by every project are kept.
+pub fn cooked_dir() -> PathBuf {
+    download_dir().join("cooked")
 }
 
 /// A packaged copy next to the executable wins over the user-data download.
@@ -223,7 +282,10 @@ mod tests {
                     .iter()
                     .any(|f| f.name == format!("{}.png", material.id))
             );
+            assert!(files.iter().any(|f| f.name.ends_with("_normal.jpg")));
+            assert!(files.iter().any(|f| f.name.ends_with("_roughness.jpg")));
             for file in files {
+                assert!(file.url.starts_with("https://"));
                 assert!(file.size > 0 && file.size <= 64 * 1024 * 1024);
                 assert_eq!(file.sha256.len(), 64);
                 assert!(names.insert(file.name));
@@ -249,6 +311,24 @@ mod tests {
         assert!(material_for_reference("library:brick").is_some());
         assert!(material_for_reference("brick").is_none());
         assert!(material_for_reference("library:nope").is_none());
+    }
+
+    #[test]
+    fn project_copies_name_their_material() {
+        let brick = material_for_reference("library:brick").expect("brick");
+        assert_eq!(
+            brick.project_path(),
+            "textures/shapes/lib_brick_pbr.raiasset"
+        );
+        for path in [
+            brick.project_path().as_str(),
+            "C:\\p\\textures\\shapes\\lib_brick.raiasset",
+        ] {
+            let found = material_for_project_path(path).map(|m| m.id.as_str());
+            assert_eq!(found, Some("brick"));
+        }
+        assert!(material_for_project_path("textures/shapes/brick.raiasset").is_none());
+        assert!(materials().iter().all(|m| m.source_key().len() >= 24));
     }
 
     #[test]

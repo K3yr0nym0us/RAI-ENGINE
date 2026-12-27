@@ -265,7 +265,7 @@ impl State {
         }
     }
 
-    fn pack_cached_chain(
+    pub(crate) fn pack_cached_chain(
         &mut self,
         cache_key: &str,
         source: crate::engine3d::texture::TextureChainSource<'_>,

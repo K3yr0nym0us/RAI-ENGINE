@@ -9398,6 +9398,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Preparing textures"
+      },
+      "source": "Preparing textures",
+      "template": {
+        "text": "Preparing textures"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Some library textures are not downloaded yet"
       },
       "source": "Some library textures are not downloaded yet",

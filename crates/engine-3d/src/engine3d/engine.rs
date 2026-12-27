@@ -34,7 +34,7 @@ mod ui_capture;
 /// bloques). Un cambio de tier **nunca**: BC7 a 4K son segundos por textura en
 /// el hilo del motor, y el bake por tier ya deja la cadena al lado del array.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ChainPackMode {
+pub(crate) enum ChainPackMode {
     Load,
     TierSwitch,
 }
@@ -665,6 +665,11 @@ pub struct State {
     pub shadow_darkness: f32,
     /// path absoluto de imagen → capa en `texture_array` (dedup).
     pub texture_path_layers: HashMap<String, crate::engine3d::texture::TextureLayer>,
+    /// Figure textures by project path; their `tex_idx` never changes.
+    pub(crate) figure_textures:
+        HashMap<String, crate::engine3d::config_3d::figure_textures::FigureTexture>,
+    /// Material maps of the figure textures that have them, by albedo `tex_idx`.
+    pub(crate) figure_maps: HashMap<usize, crate::engine3d::config_3d::figure_textures::FigureMaps>,
     /// Lado de origen por clave de caché (para saber si el tier pide re-subir).
     pub texture_cache_source_side: HashMap<String, u32>,
     /// Lado efectivo ya subido por clave de caché (mip elegido por el tier).

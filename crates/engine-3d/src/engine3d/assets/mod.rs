@@ -5,6 +5,7 @@ pub mod bcn;
 pub mod bundled;
 pub mod image_decode;
 pub mod import;
+pub mod library_cook;
 pub mod load;
 pub mod model_asset_blob;
 pub mod raptor_bake;

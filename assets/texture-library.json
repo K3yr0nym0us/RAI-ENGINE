@@ -18,6 +18,18 @@
         "entry": "Wood049.png",
         "size": 294018,
         "sha256": "0da3942730e92eafc63c97c20d860038273e816460aff2403385d23e0dbbf644"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Wood049_2K-JPG.zip",
+        "entry": "Wood049_2K-JPG_NormalGL.jpg",
+        "size": 6538352,
+        "sha256": "8f2d5697c79927c85a10e48e82701a7054df77166d4654a2931e650f7f4c77f6"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Wood049_2K-JPG.zip",
+        "entry": "Wood049_2K-JPG_Roughness.jpg",
+        "size": 2988190,
+        "sha256": "bb20736bb4b18533cce8c1f36ea8fff7216653b3516ec60f1aedb83362151691"
       }
     },
     {
@@ -25,7 +37,7 @@
       "name": "Wooden planks",
       "category": "wood",
       "asset": "Planks012",
-      "tileMeters": 2.0,
+      "tileMeters": 2,
       "url": "https://ambientcg.com/get?file=Planks012_4K-JPG.zip",
       "color": {
         "entry": "Planks012_4K-JPG_Color.jpg",
@@ -36,6 +48,24 @@
         "entry": "Planks012.png",
         "size": 304346,
         "sha256": "523e8210b701752ceb5083d66bf2730480e4ab5d3dee6974ee079a1e887954da"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Planks012_2K-JPG.zip",
+        "entry": "Planks012_2K-JPG_NormalGL.jpg",
+        "size": 8460724,
+        "sha256": "a8631f107473ebd51a5aa12ffd694d393dd08557dc6c508a07d5c87f4b11cc5c"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Planks012_2K-JPG.zip",
+        "entry": "Planks012_2K-JPG_Roughness.jpg",
+        "size": 2583685,
+        "sha256": "b6c13c9607a1ecaad23718cc78b62accc270e9db70cbbd0c456931caa5c89a93"
+      },
+      "metalness": {
+        "url": "https://ambientcg.com/get?file=Planks012_2K-JPG.zip",
+        "entry": "Planks012_2K-JPG_Metalness.jpg",
+        "size": 66611,
+        "sha256": "2c8213d8922735c30efe5b36963a264974e589d7f16907688fdf199fb0408407"
       }
     },
     {
@@ -43,7 +73,7 @@
       "name": "Rock",
       "category": "stone",
       "asset": "Rock051",
-      "tileMeters": 2.0,
+      "tileMeters": 2,
       "url": "https://ambientcg.com/get?file=Rock051_4K-JPG.zip",
       "color": {
         "entry": "Rock051_4K-JPG_Color.jpg",
@@ -54,6 +84,24 @@
         "entry": "Rock051.png",
         "size": 462708,
         "sha256": "bd1dc60f1819b7bf959bad47ee1f21e613aab0b32ad29977d5929bba314d80cf"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Rock051_2K-JPG.zip",
+        "entry": "Rock051_2K-JPG_NormalGL.jpg",
+        "size": 8365941,
+        "sha256": "3ce30cda8bf3f8652de9df97f61e74cab3d5e23d3e3537cb2faf02e281b118e5"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Rock051_2K-JPG.zip",
+        "entry": "Rock051_2K-JPG_Roughness.jpg",
+        "size": 2197649,
+        "sha256": "aa23e66b4f7a354151a6d728a4ed83842fb1d5e034462ea55ead8ecaa48dad91"
+      },
+      "metalness": {
+        "url": "https://ambientcg.com/get?file=Rock051_2K-JPG.zip",
+        "entry": "Rock051_2K-JPG_Metalness.jpg",
+        "size": 17515,
+        "sha256": "8e7903d8a7e8ab8a09cb0f1b5c32730680238dc1d6053dc51b5c89347817234b"
       }
     },
     {
@@ -72,6 +120,18 @@
         "entry": "Bricks059.png",
         "size": 391908,
         "sha256": "05d71a7af206d8e11555f2c5bd187a1851a4fb16ff5ab60d4cb5d60231f13efc"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Bricks059_2K-JPG.zip",
+        "entry": "Bricks059_2K-JPG_NormalGL.jpg",
+        "size": 7390319,
+        "sha256": "f2175fed2bbf9db77507d8c1b74b0bd74acc4bac24a181fc3926c0587ff8a4ad"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Bricks059_2K-JPG.zip",
+        "entry": "Bricks059_2K-JPG_Roughness.jpg",
+        "size": 2344441,
+        "sha256": "9f5d3c99dc24397965f0927b785fae5401dde66fe22b9a67ec5e3484ddff53b4"
       }
     },
     {
@@ -79,7 +139,7 @@
       "name": "Concrete",
       "category": "masonry",
       "asset": "Concrete042A",
-      "tileMeters": 2.0,
+      "tileMeters": 2,
       "url": "https://ambientcg.com/get?file=Concrete042A_4K-JPG.zip",
       "color": {
         "entry": "Concrete042A_4K-JPG_Color.jpg",
@@ -90,6 +150,24 @@
         "entry": "Concrete042A.png",
         "size": 316483,
         "sha256": "b586c243649ddc625dc7d0bfa41a60356f369d33660820872d7d80618ed62bc1"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Concrete042A_2K-JPG.zip",
+        "entry": "Concrete042A_2K-JPG_NormalGL.jpg",
+        "size": 7376213,
+        "sha256": "ae024e882a35d9da57393cbd1c7d25b61cf50540b76ebe4e1de802734b5dacc0"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Concrete042A_2K-JPG.zip",
+        "entry": "Concrete042A_2K-JPG_Roughness.jpg",
+        "size": 3022675,
+        "sha256": "2a41ce461bcd60b45b4a09dcebdd6cf38730a832efa5b0f80d60ded76720b308"
+      },
+      "metalness": {
+        "url": "https://ambientcg.com/get?file=Concrete042A_2K-JPG.zip",
+        "entry": "Concrete042A_2K-JPG_Metalness.jpg",
+        "size": 17515,
+        "sha256": "8e7903d8a7e8ab8a09cb0f1b5c32730680238dc1d6053dc51b5c89347817234b"
       }
     },
     {
@@ -97,7 +175,7 @@
       "name": "Plaster",
       "category": "masonry",
       "asset": "Plaster001",
-      "tileMeters": 2.0,
+      "tileMeters": 2,
       "url": "https://ambientcg.com/get?file=Plaster001_4K-JPG.zip",
       "color": {
         "entry": "Plaster001_4K-JPG_Color.jpg",
@@ -108,6 +186,18 @@
         "entry": "Plaster001.png",
         "size": 329146,
         "sha256": "d9676ddccd68d0acd7ff314d0b974d50556378b140a429c96c6376038861f638"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Plaster001_2K-JPG.zip",
+        "entry": "Plaster001_2K-JPG_NormalGL.jpg",
+        "size": 9042548,
+        "sha256": "3474c779968a42112240695fd4da5281d646b3bbf1e15c29e37df1476a58f598"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Plaster001_2K-JPG.zip",
+        "entry": "Plaster001_2K-JPG_Roughness.jpg",
+        "size": 1282590,
+        "sha256": "3a6b46ab479fa6410f65387a7345647b8d1baa3d63a6e9f5285a74ccaf0cde52"
       }
     },
     {
@@ -115,7 +205,7 @@
       "name": "Floor tiles",
       "category": "masonry",
       "asset": "Tiles141",
-      "tileMeters": 2.0,
+      "tileMeters": 2,
       "url": "https://ambientcg.com/get?file=Tiles141_4K-JPG.zip",
       "color": {
         "entry": "Tiles141_4K-JPG_Color.jpg",
@@ -126,6 +216,18 @@
         "entry": "Tiles141.png",
         "size": 279185,
         "sha256": "d5d9cc19ac2b328aa2e8f67793ebce82e7b1bf8094e36ee2a10fb7b2ba696b42"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Tiles141_2K-JPG.zip",
+        "entry": "Tiles141_2K-JPG_NormalGL.jpg",
+        "size": 3616167,
+        "sha256": "e07e652683e5db1c5369af74251fd72937fbe0cd584e5e8d58f86dffb31db8c2"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Tiles141_2K-JPG.zip",
+        "entry": "Tiles141_2K-JPG_Roughness.jpg",
+        "size": 2415771,
+        "sha256": "2db6a7228d15f2e56f7db6d957aacf4518c41d17440afe6e0b1bf195a2776a4e"
       }
     },
     {
@@ -144,6 +246,18 @@
         "entry": "Marble012.png",
         "size": 332034,
         "sha256": "1786e5bf4904c009001d8f58627e3463b14c6bdf63b8e924c03259207d702bd2"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Marble012_2K-JPG.zip",
+        "entry": "Marble012_2K-JPG_NormalGL.jpg",
+        "size": 1418258,
+        "sha256": "0e295859c9e55ba2dd147aed37a674aba90decaf91d3622d5aa8386441020649"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Marble012_2K-JPG.zip",
+        "entry": "Marble012_2K-JPG_Roughness.jpg",
+        "size": 2166701,
+        "sha256": "d4a906a9739f30f386914a8b8393e64100f340851dc50328e5b91e24fa95ce7a"
       }
     },
     {
@@ -162,6 +276,18 @@
         "entry": "RoofingTiles006.png",
         "size": 204072,
         "sha256": "f8ce697cb601886d01f1bc5ff388776c7b5d27c3f475fb23258f7b69bc8e1570"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=RoofingTiles006_2K-JPG.zip",
+        "entry": "RoofingTiles006_2K-JPG_NormalGL.jpg",
+        "size": 7658890,
+        "sha256": "38fc141dee86d672588221b3b275ea541ad58099f783beabb879cf7137d30134"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=RoofingTiles006_2K-JPG.zip",
+        "entry": "RoofingTiles006_2K-JPG_Roughness.jpg",
+        "size": 2871964,
+        "sha256": "91b38cedb14c808092f4f1a3181a6b61929c341ee37fd74f51244bc232da0798"
       }
     },
     {
@@ -169,7 +295,7 @@
       "name": "Brushed metal",
       "category": "metal",
       "asset": "Metal009",
-      "tileMeters": 1.0,
+      "tileMeters": 1,
       "url": "https://ambientcg.com/get?file=Metal009_4K-JPG.zip",
       "color": {
         "entry": "Metal009_4K-JPG_Color.jpg",
@@ -180,6 +306,24 @@
         "entry": "Metal009.png",
         "size": 213941,
         "sha256": "4b179c01eeac995dc5593b180302fbae4af1220959b129d6d277f1449037b10d"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Metal009_2K-JPG.zip",
+        "entry": "Metal009_2K-JPG_NormalGL.jpg",
+        "size": 4120356,
+        "sha256": "8773d9e97a4b057ced3e538d8ecc6069d27c8948191d61daf79b9ad93d93e3b3"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Metal009_2K-JPG.zip",
+        "entry": "Metal009_2K-JPG_Roughness.jpg",
+        "size": 1891607,
+        "sha256": "e802f013b93cb1bd4b55cd91f02a1863233475a7f8bd0e6755cfaa447a729674"
+      },
+      "metalness": {
+        "url": "https://ambientcg.com/get?file=Metal009_2K-JPG.zip",
+        "entry": "Metal009_2K-JPG_Metalness.jpg",
+        "size": 16545,
+        "sha256": "b65d6b9091747bd81ee58adedcb6209d8ee21b2bde9298d7216989ada85ef622"
       }
     },
     {
@@ -187,7 +331,7 @@
       "name": "Rusty metal",
       "category": "metal",
       "asset": "Rust009",
-      "tileMeters": 1.0,
+      "tileMeters": 1,
       "url": "https://ambientcg.com/get?file=Rust009_4K-JPG.zip",
       "color": {
         "entry": "Rust009_4K-JPG_Color.jpg",
@@ -198,6 +342,18 @@
         "entry": "Rust009.png",
         "size": 389760,
         "sha256": "288c036ab4e8be620bb8d05f35d8ab9d5ce0380f71290a8578c760b8879e7a72"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Rust009_2K-JPG.zip",
+        "entry": "Rust009_2K-JPG_NormalGL.jpg",
+        "size": 6615948,
+        "sha256": "d25abf8ab2e6a78a9ee32ff0105a5e7d7cda5b94f8406ffc24d034f37b1c9cac"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Rust009_2K-JPG.zip",
+        "entry": "Rust009_2K-JPG_Roughness.jpg",
+        "size": 2270196,
+        "sha256": "d15f6fc391742d43cc6677130826f0e9f71baea69f2a3f1ac7b63cbfbb295643"
       }
     },
     {
@@ -216,6 +372,18 @@
         "entry": "Ground106.png",
         "size": 466740,
         "sha256": "b531e0d004cade2b387b2b582c78017c70f315fe385a579f36afd38dca074b8e"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Ground106_2K-JPG.zip",
+        "entry": "Ground106_2K-JPG_NormalGL.jpg",
+        "size": 9047576,
+        "sha256": "6d0d31fdd6c0f7941740da51e6479005adc1dd46bc91a8e9ff144ac621ccc1fd"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Ground106_2K-JPG.zip",
+        "entry": "Ground106_2K-JPG_Roughness.jpg",
+        "size": 2837148,
+        "sha256": "435f549cf116e84f40db784b0efd306acbb8d74c848ef04801117412f427e751"
       }
     },
     {
@@ -223,7 +391,7 @@
       "name": "Sand",
       "category": "ground",
       "asset": "Ground080",
-      "tileMeters": 2.0,
+      "tileMeters": 2,
       "url": "https://ambientcg.com/get?file=Ground080_4K-JPG.zip",
       "color": {
         "entry": "Ground080_4K-JPG_Color.jpg",
@@ -234,6 +402,18 @@
         "entry": "Ground080.png",
         "size": 346102,
         "sha256": "1302b0c3623d24acf64100d29b60b353e8a943c41149f5715495f79dc5a49828"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Ground080_2K-JPG.zip",
+        "entry": "Ground080_2K-JPG_NormalGL.jpg",
+        "size": 6646952,
+        "sha256": "3b850541cd1d3757f43b6673ede5eb862ff2de72b3d93a600b3798c531eeb95f"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Ground080_2K-JPG.zip",
+        "entry": "Ground080_2K-JPG_Roughness.jpg",
+        "size": 2045452,
+        "sha256": "773546e350717f45c9a1597d459cbaac6c1059bc390e20ab79a56f40ee73f0fc"
       }
     },
     {
@@ -252,6 +432,18 @@
         "entry": "Grass004.png",
         "size": 546989,
         "sha256": "51d6670492f11df271a4746ab80a047f01ed229bbd25bbe1da938e79db7e5a4c"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Grass004_2K-JPG.zip",
+        "entry": "Grass004_2K-JPG_NormalGL.jpg",
+        "size": 10015079,
+        "sha256": "15ccad231764049d6581a52076d02bb6b627df77895cb0508e4017d8a4877fef"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Grass004_2K-JPG.zip",
+        "entry": "Grass004_2K-JPG_Roughness.jpg",
+        "size": 3413801,
+        "sha256": "c449fdf1e779eb7be5a19c1d58ee28cc155ed0523a141b151f3cbc843c4ae2e3"
       }
     },
     {
@@ -270,6 +462,18 @@
         "entry": "Gravel041.png",
         "size": 554705,
         "sha256": "83f352e575b0378c38f86ff87c1872808bbe8d86f2313b1c468a66b9f60435b0"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Gravel041_2K-JPG.zip",
+        "entry": "Gravel041_2K-JPG_NormalGL.jpg",
+        "size": 8304689,
+        "sha256": "24813a2497d4a234167274cffbd661556ab335f69fb7519e3306735c33e46fe7"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Gravel041_2K-JPG.zip",
+        "entry": "Gravel041_2K-JPG_Roughness.jpg",
+        "size": 2787946,
+        "sha256": "2fd3b3b65ae0691d9e8d1b9ba1d603e9a8ed9e808fff3fcb9d87f0658bf07668"
       }
     },
     {
@@ -288,6 +492,18 @@
         "entry": "Asphalt031.png",
         "size": 413063,
         "sha256": "1ab97dd163e785823128b93f062dfbf90325a89627b3257436d4cef4a56961d6"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Asphalt031_2K-JPG.zip",
+        "entry": "Asphalt031_2K-JPG_NormalGL.jpg",
+        "size": 8527476,
+        "sha256": "26f2295ef43517b66475f5ec525578ae1bf73a541b78671a1e912168bd13a144"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Asphalt031_2K-JPG.zip",
+        "entry": "Asphalt031_2K-JPG_Roughness.jpg",
+        "size": 3264169,
+        "sha256": "7514d94c7dbadf8d81f9b795f536adedaabb6fd0e25d5a24f9e03d77e2424078"
       }
     },
     {
@@ -295,7 +511,7 @@
       "name": "Snow",
       "category": "ground",
       "asset": "Snow010A",
-      "tileMeters": 2.0,
+      "tileMeters": 2,
       "url": "https://ambientcg.com/get?file=Snow010A_4K-JPG.zip",
       "color": {
         "entry": "Snow010A_4K-JPG_Color.jpg",
@@ -306,6 +522,18 @@
         "entry": "Snow010A.png",
         "size": 236582,
         "sha256": "892851e852f8606445298b55932c67a4e1b50206b9b2a1b656d39cadc3cd6573"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Snow010A_2K-JPG.zip",
+        "entry": "Snow010A_2K-JPG_NormalGL.jpg",
+        "size": 6250828,
+        "sha256": "5f8ac9fcc1eb9f40b1e8dfc37ab1bb3ba4fbb71f16af0181ca6372798a7f20c7"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Snow010A_2K-JPG.zip",
+        "entry": "Snow010A_2K-JPG_Roughness.jpg",
+        "size": 3551078,
+        "sha256": "e2b90d7ee366cdc1af96a44c0ed08429f5bffa02c550d8e544780d251a719d73"
       }
     },
     {
@@ -313,7 +541,7 @@
       "name": "Tree bark",
       "category": "organic",
       "asset": "Bark012",
-      "tileMeters": 1.0,
+      "tileMeters": 1,
       "url": "https://ambientcg.com/get?file=Bark012_4K-JPG.zip",
       "color": {
         "entry": "Bark012_4K-JPG_Color.jpg",
@@ -324,6 +552,18 @@
         "entry": "Bark012.png",
         "size": 528450,
         "sha256": "1f829607d5da815ba3e994644cc033dc05da5b53c9337960e93e824fbbe9a296"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Bark012_2K-JPG.zip",
+        "entry": "Bark012_2K-JPG_NormalGL.jpg",
+        "size": 9276070,
+        "sha256": "1ebe7bf53baaf58d48acef9046697cf7a73bc228b5700f12eaff60168533d2ad"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Bark012_2K-JPG.zip",
+        "entry": "Bark012_2K-JPG_Roughness.jpg",
+        "size": 2520615,
+        "sha256": "b0503fd7694f7c84ef82c960129f3e23b191267b625c4ca209296ea6ae758519"
       }
     },
     {
@@ -342,6 +582,18 @@
         "entry": "Fabric062.png",
         "size": 381343,
         "sha256": "8db4ab3ff84dc668fcc201ca5de3450ddf13a4af9477c58ed114a2289a385b21"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Fabric062_2K-JPG.zip",
+        "entry": "Fabric062_2K-JPG_NormalGL.jpg",
+        "size": 8572110,
+        "sha256": "efbd0a443e08c99f57252eabbf123554cd578510db7544d62d97d1673f358a64"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Fabric062_2K-JPG.zip",
+        "entry": "Fabric062_2K-JPG_Roughness.jpg",
+        "size": 2181149,
+        "sha256": "ae7f212169590b354050313d1ec7d5666ed1189853a9feefdb9e5ca941fc8d35"
       }
     },
     {
@@ -360,6 +612,18 @@
         "entry": "Leather030.png",
         "size": 278852,
         "sha256": "a1a641627b94e89900543685611250e0cc48ea7e08b8b614cef459f663b4b9d2"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Leather030_2K-JPG.zip",
+        "entry": "Leather030_2K-JPG_NormalGL.jpg",
+        "size": 7373466,
+        "sha256": "ad32aebc74211b9b23229693977f50d498b967893889147b24388a00b4f8ffc7"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Leather030_2K-JPG.zip",
+        "entry": "Leather030_2K-JPG_Roughness.jpg",
+        "size": 3912079,
+        "sha256": "a98cbc31585eb8e9853a8e5bfd9e999955cec77940b575001b9b0fca8f51dd59"
       }
     }
   ]

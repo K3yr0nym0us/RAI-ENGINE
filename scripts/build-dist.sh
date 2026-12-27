@@ -76,7 +76,7 @@ cp -R "assets/Models" "$dist/Models"
 cp "assets/Brick_Wall_BaseColor.jpg" "$dist/assets/"
 cp "assets/FootBall_BaseColor.jpg" "$dist/assets/"
 
-# Opt-in: ship the CC0 figure textures inside the package (about 370 MiB more).
+# Opt-in: ship the CC0 figure textures inside the package (about 560 MiB more).
 if [ "${RAI_BUNDLE_TEXTURES:-}" = "1" ]; then
     node "$root/scripts/fetch-textures.mjs" "$dist/texture-library"
 fi

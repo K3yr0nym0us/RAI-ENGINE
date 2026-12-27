@@ -215,6 +215,23 @@ vec3 sample_normal_map(float encoded, vec2 uv, float normal_scale) {
     return vec3(signed_nm.xy * s, signed_nm.z);
 }
 
+// Figures carry no usable tangents (and their meshes can be edited freely), so
+// their frame comes from screen derivatives. Library maps are OpenGL style:
+// +Y points to the top of the image, towards decreasing v.
+mat3 derivative_frame(vec3 n) {
+    vec3 dp1 = dFdx(v_world);
+    vec3 dp2 = dFdy(v_world);
+    vec2 duv1 = dFdx(v_uv);
+    vec2 duv2 = dFdy(v_uv);
+    vec3 dp2perp = cross(dp2, n);
+    vec3 dp1perp = cross(n, dp1);
+    float facing = dot(dp1, dp2perp) < 0.0 ? -1.0 : 1.0;
+    vec3 t = (dp2perp * duv1.x + dp1perp * duv2.x) * facing;
+    vec3 b = -(dp2perp * duv1.y + dp1perp * duv2.y) * facing;
+    float scale = inversesqrt(max(max(dot(t, t), dot(b, b)), 1e-20));
+    return mat3(t * scale, b * scale, n);
+}
+
 float hash12(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -354,11 +371,15 @@ void main() {
             ao = sample_material_map(v_material_maps.y, v_uv).r;
         }
         if (has_material_map(v_material_maps.w)) {
-            vec3 t = normalize(v_tangent.xyz);
-            t = normalize(t - n * dot(n, t));
-            vec3 b = cross(n, t) * (v_tangent.w < 0.0 ? -1.0 : 1.0);
             vec3 nm = sample_normal_map(v_material_maps.w, v_uv, v_emissive_factor.w);
-            n = normalize(mat3(t, b, n) * nm);
+            if (v_alpha_params.z > 0.5) {
+                n = normalize(derivative_frame(n) * nm);
+            } else {
+                vec3 t = normalize(v_tangent.xyz);
+                t = normalize(t - n * dot(n, t));
+                vec3 b = cross(n, t) * (v_tangent.w < 0.0 ? -1.0 : 1.0);
+                n = normalize(mat3(t, b, n) * nm);
+            }
         }
     }
     float roughness = clamp(v_flag.w < 0.0 ? 0.5 : v_flag.w, 0.04, 1.0);

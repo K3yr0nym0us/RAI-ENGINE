@@ -105,6 +105,8 @@ impl State {
         self.texture_path_layers.clear();
         self.texture_cache_source_side.clear();
         self.texture_cache_effective_side.clear();
+        self.figure_textures.clear();
+        self.figure_maps.clear();
         // Cancela cualquier re-subida de tier pendiente de la escena anterior y
         // libera el loader del editor.
         if self.texture_tier_job.take().is_some() {
@@ -1154,7 +1156,7 @@ impl State {
             .texture_path
             .as_deref()
             .filter(|p| !p.trim().is_empty())
-            && let Some(tex) = self.load_box_texture_from_path(path)
+            && let Some(tex) = self.load_box_texture_from_path(path, shape.color)
         {
             return tex;
         }
@@ -1173,7 +1175,10 @@ impl State {
         tex_idx
     }
 
-    fn resolve_shape_texture_tier_path(path: &std::path::Path, desired: u32) -> std::path::PathBuf {
+    pub(crate) fn resolve_shape_texture_tier_path(
+        path: &std::path::Path,
+        desired: u32,
+    ) -> std::path::PathBuf {
         let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
             return path.to_path_buf();
         };
@@ -1206,7 +1211,7 @@ impl State {
         path.to_path_buf()
     }
 
-    fn resolve_shape_texture_path(&self, path: &str) -> Option<std::path::PathBuf> {
+    pub(crate) fn resolve_shape_texture_path(&self, path: &str) -> Option<std::path::PathBuf> {
         let raw = std::path::PathBuf::from(path);
         if raw.is_absolute() {
             return raw.is_file().then_some(raw);
@@ -1262,16 +1267,20 @@ impl State {
         }
     }
 
-    /// Project-relative copy of a library material, imported only once.
+    /// Project-relative path of a library material. The files are prepared in
+    /// the background; figures show their colour until then.
     fn import_library_texture(reference: &str) -> Option<String> {
         let material = rai_engine_core::texture_library::material_for_reference(reference)?;
         let extract = Self::shape_texture_project_dir()?;
-        crate::engine3d::assets::shape_texture::import_library_texture(material, &extract)
-            .map_err(|err| log::warn!("Textura {}: {err}", material.id))
-            .ok()
+        let relative = material.project_path();
+        if !extract.join(&relative).is_file() {
+            material.sources()?;
+            crate::engine3d::assets::library_cook::request_install(material, &extract);
+        }
+        Some(relative)
     }
 
-    fn shape_texture_project_dir() -> Option<std::path::PathBuf> {
+    pub(crate) fn shape_texture_project_dir() -> Option<std::path::PathBuf> {
         rai_engine_core::startup_config::extract_dir()
             .or_else(|| {
                 rai_engine_core::startup_config::save_path().and_then(|p| {
@@ -1306,88 +1315,6 @@ impl State {
             crate::engine3d::assets::shape_texture::import_shape_texture_raiasset(&raw, &extract)
                 .ok()?;
         Some(imported.relative_path)
-    }
-
-    fn load_box_texture_from_path(&mut self, path: &str) -> Option<usize> {
-        let p = self.resolve_shape_texture_path(path)?;
-        let cap = self.texture_source_cap();
-        let ext = p
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        let p = if ext == "raiasset" {
-            Self::resolve_shape_texture_tier_path(&p, cap)
-        } else {
-            p
-        };
-        let cache_key = format!(
-            "shape_tex:{}:cap{}",
-            p.to_string_lossy().replace('\\', "/"),
-            cap
-        );
-        let ext = p
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        let layer = if ext == "raiasset" {
-            let bytes = std::fs::read(&p).ok()?;
-            let file = rai_engine_core::assets::read_raiasset(bytes).ok()?;
-            let tex_entry = file
-                .chunks
-                .iter()
-                .find(|e| e.chunk_type == rai_engine_core::assets::ChunkType::Texture)?;
-            let start = tex_entry.offset as usize;
-            let end = start.checked_add(tex_entry.size as usize)?;
-            let body = file.raw_bytes.get(start..end)?;
-            let mut cursor = std::io::Cursor::new(body);
-            let rtex = rai_engine_core::assets::read_rtex(&mut cursor).ok()?;
-            if rtex.texture_format == rai_engine_core::assets::TextureFormat::Rgba8UnormSrgb {
-                let mip0 = rtex.mips.first().cloned().unwrap_or_default();
-                self.pack_texture_layer_kind(
-                    Some(&cache_key),
-                    &mip0,
-                    rtex.width,
-                    rtex.height,
-                    crate::engine3d::texture::MaterialTextureKind::Color,
-                    crate::engine3d::texture::MaterialTextureRole::Albedo,
-                )
-            } else {
-                let chain = crate::engine3d::texture::EncodedMipChain::new(
-                    rtex.width.max(rtex.height),
-                    rtex.texture_format,
-                    rtex.mips,
-                )?;
-                let source = crate::engine3d::texture::TextureChainSource::Encoded(&chain);
-                self.pack_texture_chain_layer_kind(
-                    source,
-                    crate::engine3d::texture::MaterialTextureKind::Color,
-                )
-            }
-        } else {
-            let img = crate::engine3d::assets::image_decode::decode_image_file(&p)?;
-            let img = img.to_rgba8();
-            let (w, h) = img.dimensions();
-            self.pack_texture_layer_kind(
-                Some(&cache_key),
-                img.as_raw(),
-                w,
-                h,
-                crate::engine3d::texture::MaterialTextureKind::Color,
-                crate::engine3d::texture::MaterialTextureRole::Albedo,
-            )
-        };
-
-        let tex_idx = self
-            .tex_layers
-            .iter()
-            .rposition(|&l| l == layer)
-            .unwrap_or_else(|| {
-                self.tex_layers.push(layer);
-                self.tex_layers.len() - 1
-            });
-        Some(tex_idx)
     }
 
     pub(crate) fn capture_box_shape_undo_snapshot(

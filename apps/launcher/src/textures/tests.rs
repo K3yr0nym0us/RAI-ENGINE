@@ -55,6 +55,7 @@ fn fixture(name: &str) -> (PathBuf, Archive, Vec<Job>) {
     let jobs = vec![Job {
         url: "https://example.invalid/a.zip".to_owned(),
         files: vec![LibraryFile {
+            url: "https://example.invalid/a.zip".into(),
             name: "a.jpg".to_owned(),
             entry: "A_Color.jpg".to_owned(),
             size: content().len() as u64,

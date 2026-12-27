@@ -3,7 +3,7 @@ param(
     [switch]$SkipPack,
     # Velopack channel: stable (win) or beta (win-beta). See docs/RELEASE.md.
     [string]$Channel = "stable",
-    # Ship the CC0 figure textures inside the package (adds about 370 MiB).
+    # Ship the CC0 figure textures inside the package (adds about 560 MiB).
     [switch]$IncludeTextures
 )
 

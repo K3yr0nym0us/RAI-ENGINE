@@ -1,0 +1,291 @@
+//! Textures of figures and merged surfaces.
+//!
+//! Each project texture is uploaded once and keeps its `tex_idx`: tier changes
+//! and library materials finishing in the background only swap the layer behind
+//! it, so every mesh, ghost and blueprint follows.
+
+use std::path::{Path, PathBuf};
+
+use rai_engine_core::assets::{ChunkType, RtexData, TextureFormat};
+use rai_engine_core::texture_library::{self, Material};
+
+use crate::engine3d::assets::library_cook;
+use crate::engine3d::engine::State;
+use crate::engine3d::texture::{
+    BlockArraySlot, EncodedMipChain, MaterialTextureKind, MaterialTextureRole, TextureChainSource,
+    TextureLayer, layer_block_array_slot,
+};
+
+pub(crate) struct FigureTexture {
+    tex_idx: usize,
+    /// Base `.raiasset` of the project.
+    path: PathBuf,
+    /// Library material still being prepared.
+    pending: Option<&'static Material>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct FigureMaps {
+    pub normal_tex_idx: usize,
+    pub mr_tex_idx: usize,
+}
+
+/// Colour, then optionally normal and metallic-roughness.
+fn read_textures(path: &Path) -> Option<Vec<RtexData>> {
+    let bytes = std::fs::read(path).ok()?;
+    let file = rai_engine_core::assets::read_raiasset(bytes).ok()?;
+    file.chunks_of_type(ChunkType::Texture)
+        .into_iter()
+        .take(3)
+        .map(|entry| {
+            let data = file.chunk_data(entry).ok()?;
+            rai_engine_core::assets::read_rtex(&mut std::io::Cursor::new(data)).ok()
+        })
+        .collect()
+}
+
+/// Linear mean colour from the smallest mip, for the ray tracing materials.
+fn mean_color(texture: &RtexData) -> Option<[f32; 3]> {
+    let level = texture.mips.len().checked_sub(1)?;
+    let (width, height) =
+        rai_engine_core::assets::mip_dimensions(texture.width, texture.height, level);
+    let smallest = RtexData {
+        width,
+        height,
+        texture_format: texture.texture_format,
+        compression_type: texture.compression_type,
+        mips: vec![texture.mips[level].clone()],
+    };
+    let rgba = rai_engine_core::assets::decode_rtex_mips_rgba(&smallest)?;
+    Some(crate::engine3d::texture::rgba_mip0_average_linear(
+        rgba.first()?,
+    ))
+}
+
+impl State {
+    pub(crate) fn load_box_texture_from_path(
+        &mut self,
+        path: &str,
+        color: [f32; 4],
+    ) -> Option<usize> {
+        let key = path.replace('\\', "/");
+        if let Some(entry) = self.figure_textures.get(&key) {
+            return Some(entry.tex_idx);
+        }
+        let Some(file) = self.resolve_shape_texture_path(path) else {
+            return self.pending_library_texture(key, color);
+        };
+        if !file
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("raiasset"))
+        {
+            return self.load_box_image(&file);
+        }
+        let tex_idx = self.push_tex_slot(self.fallback_layer);
+        if !self.upload_figure_texture(&key, &file, tex_idx) {
+            return None;
+        }
+        self.figure_textures.insert(
+            key,
+            FigureTexture {
+                tex_idx,
+                path: file,
+                pending: None,
+            },
+        );
+        Some(tex_idx)
+    }
+
+    /// Loose image that could not be imported into a project.
+    fn load_box_image(&mut self, file: &Path) -> Option<usize> {
+        let img = crate::engine3d::assets::image_decode::decode_image_file(file)?.to_rgba8();
+        let (width, height) = img.dimensions();
+        let cache_key = format!("shape_tex:{}", file.to_string_lossy().replace('\\', "/"));
+        let layer = self.pack_texture_layer_kind(
+            Some(&cache_key),
+            img.as_raw(),
+            width,
+            height,
+            MaterialTextureKind::Color,
+            MaterialTextureRole::Albedo,
+        );
+        Some(self.ensure_tex_idx_for_layer(layer))
+    }
+
+    /// Flat colour slot for a library material that is not in the project yet.
+    fn pending_library_texture(&mut self, key: String, color: [f32; 4]) -> Option<usize> {
+        let material = texture_library::material_for_project_path(&key)?;
+        if key != material.project_path() || material.sources().is_none() {
+            return None;
+        }
+        let project = Self::shape_texture_project_dir()?;
+        library_cook::request_install(material, &project);
+        let rgba = color.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
+        let layer = self.texture_array.pack(&self.vulkan, &rgba, 1, 1).ok()?;
+        let tex_idx = self.push_tex_slot(layer);
+        self.figure_textures.insert(
+            key,
+            FigureTexture {
+                tex_idx,
+                path: project.join(material.project_path()),
+                pending: Some(material),
+            },
+        );
+        Some(tex_idx)
+    }
+
+    fn push_tex_slot(&mut self, layer: TextureLayer) -> usize {
+        let idx = self.tex_layers.len();
+        self.tex_layers.push(layer);
+        idx
+    }
+
+    fn set_tex_slot(&mut self, idx: usize, layer: TextureLayer) {
+        self.tex_layers[idx] = layer;
+        self.hi_res_tex_indices.remove(&idx);
+        self.mid_res_tex_indices.remove(&idx);
+        match layer_block_array_slot(layer) {
+            Some(BlockArraySlot::Main) => {
+                self.hi_res_tex_indices.insert(idx);
+            }
+            Some(BlockArraySlot::Mid) => {
+                self.mid_res_tex_indices.insert(idx);
+            }
+            None => {}
+        }
+    }
+
+    /// Uploads one texture of a figure for the current tier.
+    fn upload_figure_chain(
+        &mut self,
+        cache_key: &str,
+        texture: RtexData,
+        kind: MaterialTextureKind,
+        role: MaterialTextureRole,
+    ) -> Option<TextureLayer> {
+        if texture.texture_format == TextureFormat::Rgba8UnormSrgb {
+            let mip0 = texture.mips.first()?;
+            return Some(self.pack_texture_layer_kind(
+                Some(cache_key),
+                mip0,
+                texture.width,
+                texture.height,
+                kind,
+                role,
+            ));
+        }
+        let chain = EncodedMipChain::new(
+            texture.width.max(texture.height),
+            texture.texture_format,
+            texture.mips,
+        )?;
+        Some(self.pack_cached_chain(
+            cache_key,
+            TextureChainSource::Encoded(&chain),
+            kind,
+            role,
+            crate::engine3d::engine::inner::ChainPackMode::TierSwitch,
+        ))
+    }
+
+    /// Fills `tex_idx` (and the material map slots) from the tier file.
+    fn upload_figure_texture(&mut self, key: &str, base: &Path, tex_idx: usize) -> bool {
+        let file = Self::resolve_shape_texture_tier_path(base, self.texture_source_cap());
+        let Some(mut textures) = read_textures(&file) else {
+            log::warn!("[textura] no se pudo leer {}", file.display());
+            return false;
+        };
+        if textures.is_empty() {
+            return false;
+        }
+        let maps: Vec<RtexData> = textures.split_off(1);
+        let Some(color) = textures.pop() else {
+            return false;
+        };
+        let mean = mean_color(&color);
+        let Some(layer) = self.upload_figure_chain(
+            &format!("figure:{key}"),
+            color,
+            MaterialTextureKind::Color,
+            MaterialTextureRole::Albedo,
+        ) else {
+            return false;
+        };
+        self.set_tex_slot(tex_idx, layer);
+        if self.tex_layer_albedo.len() <= tex_idx {
+            self.tex_layer_albedo.resize(tex_idx + 1, [0.75; 3]);
+        }
+        self.tex_layer_albedo[tex_idx] = mean.unwrap_or([0.75; 3]);
+
+        let [normal, mr] = <[RtexData; 2]>::try_from(maps)
+            .map(|maps| maps.map(Some))
+            .unwrap_or_default();
+        let (Some(normal), Some(mr)) = (normal, mr) else {
+            return true;
+        };
+        let normal = self.upload_figure_chain(
+            &format!("figure:{key}#normal"),
+            normal,
+            MaterialTextureKind::Normal,
+            MaterialTextureRole::Map,
+        );
+        let mr = self.upload_figure_chain(
+            &format!("figure:{key}#mr"),
+            mr,
+            MaterialTextureKind::Color,
+            MaterialTextureRole::Map,
+        );
+        let (Some(normal), Some(mr)) = (normal, mr) else {
+            return true;
+        };
+        // A failed upload returns the checker, which is not a valid map.
+        if normal == self.fallback_layer || mr == self.fallback_layer {
+            return true;
+        }
+        let slots = match self.figure_maps.get(&tex_idx) {
+            Some(slots) => *slots,
+            None => FigureMaps {
+                normal_tex_idx: self.push_tex_slot(normal),
+                mr_tex_idx: self.push_tex_slot(mr),
+            },
+        };
+        self.set_tex_slot(slots.normal_tex_idx, normal);
+        self.set_tex_slot(slots.mr_tex_idx, mr);
+        self.figure_maps.insert(tex_idx, slots);
+        true
+    }
+
+    /// Re-uploads every figure texture after a quality tier change.
+    pub(crate) fn reload_figure_textures(&mut self) {
+        let loaded: Vec<(String, PathBuf, usize)> = self
+            .figure_textures
+            .iter()
+            .filter(|(_, entry)| entry.pending.is_none())
+            .map(|(key, entry)| (key.clone(), entry.path.clone(), entry.tex_idx))
+            .collect();
+        for (key, path, tex_idx) in loaded {
+            self.upload_figure_texture(&key, &path, tex_idx);
+        }
+    }
+
+    /// Swaps in one library material that finished preparing. Once per frame.
+    pub(crate) fn poll_figure_textures(&mut self) {
+        let Some((key, material, path, tex_idx)) =
+            self.figure_textures.iter().find_map(|(key, entry)| {
+                let material = entry.pending?;
+                (entry.path.is_file() || library_cook::failed(&material.id))
+                    .then(|| (key.clone(), material, entry.path.clone(), entry.tex_idx))
+            })
+        else {
+            return;
+        };
+        if path.is_file() {
+            self.upload_figure_texture(&key, &path, tex_idx);
+        } else {
+            log::warn!("Textura de librería no disponible: {}", material.id);
+        }
+        if let Some(entry) = self.figure_textures.get_mut(&key) {
+            entry.pending = None;
+        }
+    }
+}

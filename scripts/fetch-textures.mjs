@@ -3,10 +3,16 @@
  *
  * Usage: node scripts/fetch-textures.mjs <destination directory>
  *
- * Only the colour map and the preview of each ambientCG archive are downloaded
- * (HTTP ranges into the ZIP), so nothing is ever extracted from a path chosen by
- * the archive. Files are verified against pinned SHA-256 hashes, partial
- * downloads resume, and existing files are skipped.
+ * Only the listed entries of each ambientCG archive are downloaded (HTTP ranges
+ * into the ZIP), so nothing is ever extracted from a path chosen by the archive.
+ * Files are verified against pinned SHA-256 hashes, partial downloads resume,
+ * and existing files are skipped.
+ *
+ * Manifest, per material: every `{ entry, size, sha256, url? }` object is a
+ * file, read from its own `url` or else the material's. `color` -> <id>.jpg,
+ * `thumb` -> <id>.png and any other key -> <id>_<key>.jpg (normal, roughness,
+ * metalness; taken from the 2K archive, the largest side the renderer uses
+ * for maps).
  */
 import { createHash } from 'node:crypto'
 import {
@@ -109,10 +115,14 @@ export async function seedTextureLibrary(destDir) {
   const pending = []
   for (const material of materials) {
     if (!/^[a-z0-9_]+$/.test(material.id)) throw new Error(`invalid material id: ${material.id}`)
-    const files = [
-      { ...material.color, dest: path.join(destDir, `${material.id}.jpg`) },
-      { ...material.thumb, dest: path.join(destDir, `${material.id}.png`) },
-    ].filter((file) => statSync(file.dest, { throwIfNoEntry: false })?.size !== file.size)
+    const files = Object.entries(material)
+      .filter(([, file]) => typeof file?.entry === 'string')
+      .map(([key, file]) => {
+        const suffix = key === 'color' || key === 'thumb' ? '' : `_${key}`
+        const name = material.id + suffix + path.extname(file.entry).toLowerCase()
+        return { ...file, url: file.url ?? material.url, dest: path.join(destDir, name) }
+      })
+      .filter((file) => statSync(file.dest, { throwIfNoEntry: false })?.size !== file.size)
     if (files.length > 0) pending.push({ material, files })
   }
   if (pending.length === 0) {
@@ -129,8 +139,11 @@ export async function seedTextureLibrary(destDir) {
   let failuresInARow = 0
   for (const { material, files } of pending) {
     try {
-      const entries = await readDirectory(material.url)
-      for (const file of files) await fetchEntry(material.url, entries, file, file.dest)
+      const directories = new Map()
+      for (const file of files) {
+        if (!directories.has(file.url)) directories.set(file.url, await readDirectory(file.url))
+        await fetchEntry(file.url, directories.get(file.url), file, file.dest)
+      }
       missing -= 1
       failuresInARow = 0
       console.log(`    ${material.id} (${material.asset})`)

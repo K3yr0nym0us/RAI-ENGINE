@@ -255,7 +255,7 @@ impl State {
         }
     }
 
-    pub(super) fn ensure_tex_idx_for_layer(
+    pub(crate) fn ensure_tex_idx_for_layer(
         &mut self,
         layer: crate::engine3d::texture::TextureLayer,
     ) -> usize {

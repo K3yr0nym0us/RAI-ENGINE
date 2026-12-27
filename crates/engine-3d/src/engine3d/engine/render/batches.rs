@@ -48,6 +48,26 @@ fn apply_material_maps(
     inst.material_maps[3] = tex_layer_f32(state, part.normal_tex_idx);
 }
 
+/// Normal and metallic-roughness maps of a figure or merged surface. Without a
+/// surface preset the maps alone give roughness and metalness.
+fn apply_figure_maps(
+    state: &super::State,
+    inst: &mut crate::engine3d::mesh::InstanceData,
+    tex_idx: usize,
+) {
+    let Some(maps) = state.figure_maps.get(&tex_idx) else {
+        return;
+    };
+    inst.material_maps[0] = tex_layer_f32(state, maps.mr_tex_idx);
+    inst.material_maps[3] = tex_layer_f32(state, maps.normal_tex_idx);
+    // Tangent frame from screen derivatives (see `forward.frag`).
+    inst.alpha_params[2] = 1.0;
+    if inst.flag_pad[3] < 0.0 {
+        inst.flag_pad[3] = 1.0;
+        inst.tex_layer_pad[1] = 1.0;
+    }
+}
+
 /// Lote de instancias de una misma malla/capa/probe.
 ///
 /// Tras `partition_scene_batches`, los opacos que proyectan sombra quedan
@@ -258,6 +278,7 @@ pub fn build_scene_instance_batches(
                 apply_surface_pbr_to_instance(&mut inst, pbr);
             }
         }
+        apply_figure_maps(state, &mut inst, *tex_idx);
         // Ranura de sonda de la entidad: la más cercana cuyo volumen la contiene (`-1` = ninguna →
         // el shader cae al cielo procedural). Se resuelve por entidad y entra en la clave de lote,
         // así dos entidades con la misma malla pero distinta sonda no comparten instancing.
@@ -365,6 +386,7 @@ pub fn append_static_model_part_batches(
                 part.alpha_mode,
                 part.alpha_cutoff,
             );
+            apply_figure_maps(state, &mut inst, part.tex_idx);
             inst.tex_layer_pad[2] = probe_layer as f32;
             let key = (part.mesh_idx, layer, probe_layer, albedo);
             let batch = grouped.entry(key).or_insert_with(|| SceneInstanceBatch {

@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use rai_engine_3d::engine3d::assets::library_cook;
 use rai_engine_3d::engine3d::ipc::BoxShapeSnapshot;
 use rai_engine_core::texture_library::{self, Material, REFERENCE_PREFIX};
 
@@ -19,12 +20,9 @@ type Thumbnails = HashMap<&'static str, Option<egui::TextureHandle>>;
 
 /// Name of the library material `path` points to (reference or project copy).
 pub(super) fn selected_material(path: Option<&str>) -> Option<&'static Material> {
-    let path = path?.replace('\\', "/");
-    texture_library::material_for_reference(&path).or_else(|| {
-        let file = path.rsplit('/').next()?;
-        let id = file.strip_prefix("lib_")?.strip_suffix(".raiasset")?;
-        texture_library::materials().iter().find(|m| m.id == id)
-    })
+    let path = path?;
+    texture_library::material_for_reference(path)
+        .or_else(|| texture_library::material_for_project_path(path))
 }
 
 /// Returns `true` when a material was picked and written into `shape`.
@@ -35,7 +33,7 @@ pub(super) fn texture_picker(
 ) -> bool {
     let available: Vec<&'static Material> = texture_library::materials()
         .iter()
-        .filter(|material| material.color_path().is_some())
+        .filter(|material| material.sources().is_some())
         .collect();
     if available.len() < texture_library::materials().len() {
         let status = if available.is_empty() {
@@ -56,7 +54,17 @@ pub(super) fn texture_picker(
         return false;
     }
 
+    // Picks up materials downloaded since the editor started.
     let store = egui::Id::new("shape_texture_library");
+    if ui.data(|data| data.get_temp::<Thumbnails>(store)).is_none() {
+        library_cook::prepare_all();
+    }
+    if let Some((done, total)) = library_cook::progress() {
+        let status = t(locale, "Preparing textures");
+        ui.label(muted(&format!("{status} {done}/{total}"), 11.0));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(500));
+    }
     let mut thumbnails: Thumbnails = ui.data(|data| data.get_temp(store)).unwrap_or_default();
     let mut loads = LOADS_PER_FRAME;
     let selected = selected_material(shape.texture_path.as_deref()).map(|m| m.id.as_str());

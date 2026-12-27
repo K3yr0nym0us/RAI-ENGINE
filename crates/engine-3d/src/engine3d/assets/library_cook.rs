@@ -1,0 +1,388 @@
+//! Prepares the built-in texture library off the main thread.
+//!
+//! Block-compressing a material takes seconds, so each one is cooked once into
+//! a shared cache (`texture-library/cooked/`) and projects get a file copy. A
+//! single worker does both; callers poll [`progress`], [`failed`] or the
+//! existence of the project file, which is written last.
+
+use std::collections::{HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use rai_engine_core::assets::{
+    BakeInput, MaterialDesc, RtexData, SourceExt, TextureCompressionProfile, compress_rtex_image,
+};
+use rai_engine_core::texture_library::{self, Material, Sources};
+
+use super::shape_texture::{TIERS, downscale_rgba_to_max_side, tier_path};
+
+/// Bump when the cooked bytes change for the same source images.
+const COOK_VERSION: u32 = 1;
+/// The renderer never samples material maps above this side.
+const MAX_MAP_SIDE: u32 = 2048;
+
+struct Task {
+    material: &'static Material,
+    /// Project directory to copy into; `None` only fills the cache.
+    project: Option<PathBuf>,
+}
+
+#[derive(Default)]
+struct Queue {
+    tasks: VecDeque<Task>,
+    failed: HashSet<&'static str>,
+    /// Cache-only tasks queued and finished since the worker was last idle.
+    prepare_total: usize,
+    prepare_done: usize,
+    running: bool,
+}
+
+static QUEUE: Mutex<Option<Queue>> = Mutex::new(None);
+/// Serializes encoding between the worker and [`install_now`].
+static COOKING: Mutex<()> = Mutex::new(());
+
+fn with_queue<R>(run: impl FnOnce(&mut Queue) -> R) -> R {
+    let mut guard: MutexGuard<'_, Option<Queue>> =
+        QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
+    run(guard.get_or_insert_default())
+}
+
+/// Queues every downloaded material that is not cooked yet. Cheap to repeat.
+pub fn prepare_all() {
+    let pending: Vec<&'static Material> = texture_library::materials()
+        .iter()
+        .filter(|m| !cache_dir(m).is_dir() && m.sources().is_some())
+        .collect();
+    with_queue(|queue| {
+        for material in pending {
+            let queued = queue.tasks.iter().any(|t| t.material.id == material.id);
+            if !queued && !queue.failed.contains(material.id.as_str()) {
+                queue.tasks.push_back(Task {
+                    material,
+                    project: None,
+                });
+                queue.prepare_total += 1;
+            }
+        }
+        start_worker(queue);
+    });
+}
+
+/// Puts the material in `project` ahead of the background preparation.
+pub fn request_install(material: &'static Material, project: &Path) {
+    with_queue(|queue| {
+        queue.failed.remove(material.id.as_str());
+        let queued = queue
+            .tasks
+            .iter()
+            .any(|t| t.material.id == material.id && t.project.as_deref() == Some(project));
+        if !queued {
+            queue.tasks.push_front(Task {
+                material,
+                project: Some(project.to_path_buf()),
+            });
+        }
+        start_worker(queue);
+    });
+}
+
+/// Blocking variant for saving and packaging.
+pub fn install_now(material: &Material, project: &Path) -> Result<(), String> {
+    if project.join(material.project_path()).is_file() {
+        return Ok(());
+    }
+    install(material, &cooked(material)?, project)
+}
+
+/// `(done, total)` of the background preparation, while it is running.
+pub fn progress() -> Option<(usize, usize)> {
+    with_queue(|queue| {
+        (queue.prepare_done < queue.prepare_total)
+            .then_some((queue.prepare_done, queue.prepare_total))
+    })
+}
+
+/// The last request for this material could not be completed.
+pub fn failed(id: &str) -> bool {
+    with_queue(|queue| queue.failed.contains(id))
+}
+
+fn start_worker(queue: &mut Queue) {
+    if queue.running || queue.tasks.is_empty() {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("texture-library".to_string())
+        .spawn(work);
+    match spawned {
+        Ok(_) => queue.running = true,
+        Err(err) => log::error!("[textures] no se pudo lanzar la preparación: {err}"),
+    }
+}
+
+fn work() {
+    loop {
+        let task = with_queue(|queue| {
+            let task = queue.tasks.pop_front();
+            if task.is_none() {
+                queue.running = false;
+                queue.prepare_total = 0;
+                queue.prepare_done = 0;
+            }
+            task
+        });
+        let Some(task) = task else {
+            return;
+        };
+        let started = std::time::Instant::now();
+        let result = cooked(task.material).and_then(|cache| match &task.project {
+            Some(project) => install(task.material, &cache, project),
+            None => Ok(()),
+        });
+        match &result {
+            Ok(()) => log::info!(
+                "[textures] {} preparada en {:.1} s",
+                task.material.id,
+                started.elapsed().as_secs_f32()
+            ),
+            Err(err) => log::warn!("[textures] {}: {err}", task.material.id),
+        }
+        with_queue(|queue| {
+            if result.is_err() {
+                queue.failed.insert(task.material.id.as_str());
+            }
+            if task.project.is_none() {
+                queue.prepare_done += 1;
+            }
+        });
+    }
+}
+
+fn cache_dir(material: &Material) -> PathBuf {
+    texture_library::cooked_dir().join(format!(
+        "{}-v{COOK_VERSION}-{}",
+        material.id,
+        material.source_key()
+    ))
+}
+
+/// Cache directory of a material, cooking it first if needed.
+fn cooked(material: &Material) -> Result<PathBuf, String> {
+    let dir = cache_dir(material);
+    let _cooking = COOKING.lock().unwrap_or_else(PoisonError::into_inner);
+    if dir.is_dir() {
+        return Ok(dir);
+    }
+    let sources = material
+        .sources()
+        .ok_or_else(|| "library images not downloaded".to_string())?;
+    let partial = dir.with_extension(format!("part{}", std::process::id()));
+    std::fs::create_dir_all(&partial).map_err(|e| e.to_string())?;
+    let result = cook(&sources, &partial.join(base_name(material)), &TIERS)
+        .and_then(|()| std::fs::rename(&partial, &dir).map_err(|e| e.to_string()));
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(&partial);
+    }
+    // Another process may have finished the same material first.
+    if dir.is_dir() {
+        Ok(dir)
+    } else {
+        result.map(|()| dir)
+    }
+}
+
+fn base_name(material: &Material) -> String {
+    format!("lib_{}_pbr.raiasset", material.id)
+}
+
+/// Copies the tiers into the project; the base (largest tier) goes last.
+fn install(material: &Material, cache: &Path, project: &Path) -> Result<(), String> {
+    let base = project.join(material.project_path());
+    let shapes = base.parent().ok_or("invalid project directory")?;
+    std::fs::create_dir_all(shapes).map_err(|e| e.to_string())?;
+    let source = cache.join(base_name(material));
+    let largest = TIERS[TIERS.len() - 1];
+    let copies = TIERS
+        .iter()
+        .map(|&tier| {
+            (
+                tier_path(&source, tier.into()),
+                tier_path(&base, tier.into()),
+            )
+        })
+        .chain([(tier_path(&source, largest.into()), base.clone())]);
+    for (from, to) in copies {
+        let partial = to.with_extension("part");
+        std::fs::copy(&from, &partial)
+            .and_then(|_| std::fs::rename(&partial, &to))
+            .map_err(|e| format!("{}: {e}", to.display()))?;
+    }
+    Ok(())
+}
+
+struct Image {
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+}
+
+impl Image {
+    fn open(path: &Path) -> Result<Self, String> {
+        let img = rai_engine_core::assets::image_decode::decode_image_file(path)
+            .ok_or_else(|| format!("invalid image or out of limits: {}", path.display()))?
+            .to_rgba8();
+        let (width, height) = img.dimensions();
+        Ok(Self {
+            width,
+            height,
+            pixels: img.into_raw(),
+        })
+    }
+
+    fn compress(&self, side: u32, profile: TextureCompressionProfile) -> Result<RtexData, String> {
+        let (w, h, pixels) =
+            downscale_rgba_to_max_side(&self.pixels, self.width, self.height, side);
+        compress_rtex_image(&pixels, w, h, profile)
+    }
+}
+
+/// glTF packing: G = roughness, B = metalness.
+fn metallic_roughness(roughness: &Image, metalness: Option<&Image>) -> Result<Image, String> {
+    if metalness.is_some_and(|m| (m.width, m.height) != (roughness.width, roughness.height)) {
+        return Err("roughness and metalness sizes differ".into());
+    }
+    let mut pixels = vec![255u8; roughness.pixels.len()];
+    for (at, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        pixel[1] = roughness.pixels[at * 4];
+        pixel[2] = metalness.map_or(0, |m| m.pixels[at * 4]);
+    }
+    Ok(Image {
+        width: roughness.width,
+        height: roughness.height,
+        pixels,
+    })
+}
+
+/// Writes one `.raiasset` per tier holding colour, normal and MR, in that order.
+fn cook(sources: &Sources, base: &Path, tiers: &[u16]) -> Result<(), String> {
+    let color = Image::open(&sources.color)?;
+    let normal = Image::open(&sources.normal)?;
+    let roughness = Image::open(&sources.roughness)?;
+    let metalness = sources.metalness.as_deref().map(Image::open).transpose()?;
+    let mr = metallic_roughness(&roughness, metalness.as_ref())?;
+    drop((roughness, metalness));
+
+    for &tier in tiers {
+        let side = u32::from(tier);
+        let map_side = side.min(MAX_MAP_SIDE);
+        let textures = std::thread::scope(|scope| {
+            let normal = scope.spawn(|| normal.compress(map_side, TextureCompressionProfile::Bc5));
+            let mr = scope.spawn(|| mr.compress(map_side, TextureCompressionProfile::Bc7Opaque));
+            let color = color.compress(side, TextureCompressionProfile::Bc7Alpha);
+            let join = |handle: std::thread::ScopedJoinHandle<'_, Result<RtexData, String>>| {
+                handle
+                    .join()
+                    .unwrap_or_else(|_| Err("texture encoder panicked".into()))
+            };
+            Ok::<_, String>(vec![color?, join(normal)?, join(mr)?])
+        })?;
+        let input = BakeInput {
+            category: 0,
+            source_ext: SourceExt::Unknown,
+            source_size: 0,
+            source_mtime_secs: 0,
+            source_sha256: None,
+            bake_tier: tier,
+            textures,
+            // Names the role of each texture for the build cook.
+            materials: vec![MaterialDesc {
+                material_index: 0,
+                texture_chunk_index: 0,
+                normal_texture_chunk_index: 1,
+                metallic_roughness_texture_chunk_index: 2,
+                occlusion_texture_chunk_index: u32::MAX,
+                emissive_texture_chunk_index: u32::MAX,
+                name: "library".to_string(),
+                base_color_factor: [1.0; 4],
+                emissive_factor: [0.0; 3],
+                normal_scale: 1.0,
+                alpha_mode: 0,
+                alpha_cutoff: 0.5,
+            }],
+            editor_parts: Vec::new(),
+            play_parts: None,
+            skinned_parts: None,
+            skeleton: None,
+            clips: Vec::new(),
+        };
+        rai_engine_core::assets::write_raiasset_atomic(&tier_path(base, side), &input)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rai_engine_core::assets::{
+        ChunkType, PlatformTextureProfile, TextureFormat, read_raiasset, read_rtex,
+        transcode_raiasset_textures,
+    };
+
+    fn textures(bytes: Vec<u8>) -> Vec<(u32, RtexData)> {
+        let file = read_raiasset(bytes).unwrap();
+        file.chunks_of_type(ChunkType::Texture)
+            .into_iter()
+            .map(|entry| {
+                let data = file.chunk_data(entry).unwrap();
+                let rtex = read_rtex(&mut std::io::Cursor::new(data)).unwrap();
+                (entry.chunk_index, rtex)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn cooks_the_three_maps_with_their_roles() {
+        let dir = std::env::temp_dir().join(format!("rai-lib-cook-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |name: &str, color: [u8; 3]| {
+            let path = dir.join(name);
+            image::RgbImage::from_pixel(64, 64, image::Rgb(color))
+                .save(&path)
+                .unwrap();
+            path
+        };
+        let sources = Sources {
+            color: write("c.png", [200, 40, 40]),
+            normal: write("n.png", [128, 128, 255]),
+            roughness: write("r.png", [90, 90, 90]),
+            metalness: Some(write("m.png", [255, 255, 255])),
+        };
+        let base = dir.join("lib_x_pbr.raiasset");
+
+        cook(&sources, &base, &[64]).unwrap();
+
+        let bytes = std::fs::read(tier_path(&base, 64)).unwrap();
+        let baked = textures(bytes.clone());
+        let formats: Vec<_> = baked.iter().map(|(i, t)| (*i, t.texture_format)).collect();
+        assert_eq!(
+            formats,
+            [
+                (0, TextureFormat::Bc7Unorm),
+                (1, TextureFormat::Bc5Unorm),
+                (2, TextureFormat::Bc7Unorm)
+            ]
+        );
+        let mr = rai_engine_core::assets::decode_rtex_mips_rgba(&baked[2].1).unwrap();
+        assert!(mr[0][1].abs_diff(90) <= 2 && mr[0][2] >= 253);
+
+        let android =
+            transcode_raiasset_textures(&bytes, PlatformTextureProfile::AndroidAstc).unwrap();
+        assert!(
+            textures(android)
+                .iter()
+                .all(|(_, t)| t.texture_format == TextureFormat::Astc6x6Unorm)
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

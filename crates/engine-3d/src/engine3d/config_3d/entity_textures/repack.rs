@@ -58,6 +58,7 @@ impl State {
         self.graphics_texture_tier = tier;
 
         self.apply_texture_source_cap();
+        self.reload_figure_textures();
 
         // Un asset por tier: se re-apunta cada modelo al archivo del tier nuevo
         // (o al más cercano) antes de re-subir texturas.

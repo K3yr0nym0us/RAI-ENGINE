@@ -500,6 +500,8 @@ impl State {
             light_intensity: DEFAULT_LIGHT_INTENSITY,
             shadow_darkness: DEFAULT_SHADOW_DARKNESS,
             texture_path_layers: HashMap::new(),
+            figure_textures: HashMap::new(),
+            figure_maps: HashMap::new(),
             texture_cache_source_side: HashMap::new(),
             texture_cache_effective_side: HashMap::new(),
             texture_tier_job: None,

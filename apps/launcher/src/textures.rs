@@ -196,17 +196,22 @@ fn set(phase: &Mutex<TexturePhase>, next: TexturePhase) {
 }
 
 fn pending_jobs() -> Vec<Job> {
-    texture_library::materials()
-        .iter()
-        .filter_map(|material| {
-            let mut files = material.files();
-            files.retain(|file| !file.is_present());
-            (!files.is_empty()).then(|| Job {
-                url: material.url.clone(),
-                files,
-            })
-        })
-        .collect()
+    let mut jobs: Vec<Job> = Vec::new();
+    for material in texture_library::materials() {
+        for file in material.files() {
+            if file.is_present() {
+                continue;
+            }
+            match jobs.iter_mut().find(|job| job.url == file.url) {
+                Some(job) => job.files.push(file),
+                None => jobs.push(Job {
+                    url: file.url.clone(),
+                    files: vec![file],
+                }),
+            }
+        }
+    }
+    jobs
 }
 
 fn pending_bytes(jobs: &[Job]) -> u64 {
