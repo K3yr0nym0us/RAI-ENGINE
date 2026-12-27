@@ -88,9 +88,9 @@ fn bundled_source_path() -> Option<PathBuf> {
 
 /// Estado de un `.raiasset` precocido empaquetado frente a su fuente.
 ///
-/// `Reuse` exige cabecera legible, versión actual del importador, huella de
-/// la fuente (tamaño + `mtime` guardados en la cabecera) coincidente cuando
-/// la fuente existe, y tabla de chunks íntegra dentro del archivo.
+/// `Reuse` exige cabecera legible, versión actual del importador, mismo tamaño
+/// de la fuente cuando existe y tabla de chunks íntegra. El `mtime` no cuenta:
+/// git no lo conserva y cada checkout marcaría el precocido como obsoleto.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BundledBakeState {
     /// El precocido sirve tal cual: no se vuelve a importar la fuente.
@@ -101,7 +101,7 @@ pub(crate) enum BundledBakeState {
     Corrupt,
     /// Horneado con otra versión del importador.
     StaleVersion,
-    /// La fuente cambió desde el horneado (tamaño o `mtime` distintos).
+    /// La fuente cambió desde el horneado (tamaño distinto).
     StaleFingerprint,
 }
 
@@ -116,8 +116,8 @@ fn bundled_bake_state_inner(precocido: &Path, source: &Path, structural: bool) -
         return BundledBakeState::StaleVersion;
     }
     if source.is_file() {
-        let (size, mtime) = source_fingerprint(source);
-        if header.source_size != size || header.source_mtime_secs != mtime {
+        let (size, _mtime) = source_fingerprint(source);
+        if header.source_size != size {
             return BundledBakeState::StaleFingerprint;
         }
     }
@@ -162,48 +162,36 @@ pub(crate) fn bake_model_source_to_raiasset(
     }
     let options = ModelPreloadOptions::library(Some(category));
     let (parts, anim_asset, play_parts) = preload_model_cpu_bundle(source, options)?;
-    let input = build_bake_input(
+    let mut input = build_bake_input(
         source,
         Some(category),
         &parts,
         play_parts.as_deref(),
         anim_asset.as_deref(),
     );
+    // Misma fuente, mismos bytes: el `mtime` cambia en cada checkout.
+    input.source_mtime_secs = 0;
     bake_to_raiasset(out, &input)
 }
 
-fn dir_is_writable(dir: &Path) -> bool {
-    if std::fs::create_dir_all(dir).is_err() {
-        return false;
-    }
-    let probe = dir.join(format!(".rai_write_probe_{}", std::process::id()));
-    let ok = std::fs::write(&probe, b"").is_ok();
-    if ok {
-        let _ = std::fs::remove_file(&probe);
-    }
-    ok
-}
-
-/// Verifica el precocido empaquetado y lo (re)genera si falta o no sirve.
+/// Devuelve el precocido empaquetado y, si no sirve, lo genera en la caché.
 ///
-/// Candidatos en orden: el precocido junto a la fuente (`models_dir`, la
-/// carpeta `assets/Models` en dev o `Models` empaquetada) y, si esa carpeta
-/// no es escribible (instalación de solo lectura), la caché de importados.
-/// Un precocido válido se reutiliza sin tocar la fuente; si ninguno sirve y
-/// la fuente existe, se hornea una sola vez y se persiste (atómico) en el
-/// primer destino escribible. Devuelve la ruta reutilizable, si la hay.
+/// Se reutiliza el de `models_dir` (`assets/Models` en dev o `Models`
+/// empaquetada) o, en su defecto, el de `cache_dir`. Si ninguno sirve y la
+/// fuente existe, se hornea en `cache_dir`: `models_dir` está versionada y
+/// solo la reescriben las herramientas de mantenimiento.
 pub(crate) fn ensure_bundled_bake(
     models_dir: &Path,
     source_name: &str,
     precocido_name: &str,
     category: &str,
-    fallback_dir: &Path,
+    cache_dir: &Path,
 ) -> Option<PathBuf> {
     let source = models_dir.join(source_name);
     let bundled = models_dir.join(precocido_name);
-    let fallback = fallback_dir.join(precocido_name);
+    let cached = cache_dir.join(precocido_name);
 
-    for candidate in [&bundled, &fallback] {
+    for candidate in [&bundled, &cached] {
         if bundled_bake_state(candidate, &source) == BundledBakeState::Reuse {
             return Some(candidate.clone());
         }
@@ -213,37 +201,23 @@ pub(crate) fn ensure_bundled_bake(
         return None;
     }
 
-    let primary = if dir_is_writable(models_dir) {
-        bundled.clone()
-    } else {
-        fallback.clone()
-    };
-    let secondary = if primary == bundled {
-        fallback.clone()
-    } else {
-        bundled.clone()
-    };
-
-    for target in [primary, secondary] {
-        match bake_model_source_to_raiasset(&source, &target, category) {
-            Ok(()) if bundled_bake_state(&target, &source) == BundledBakeState::Reuse => {
-                return Some(target);
-            }
-            Ok(()) => {
-                log::warn!(
-                    "[Assets] El precocido generado no es reutilizable: {}",
-                    target.display()
-                );
-            }
-            Err(error) => {
-                log::warn!(
-                    "[Assets] No se pudo generar el precocido en {}: {error}",
-                    target.display()
-                );
-            }
+    match bake_model_source_to_raiasset(&source, &cached, category) {
+        Ok(()) if bundled_bake_state(&cached, &source) == BundledBakeState::Reuse => Some(cached),
+        Ok(()) => {
+            log::warn!(
+                "[Assets] El precocido generado no es reutilizable: {}",
+                cached.display()
+            );
+            None
+        }
+        Err(error) => {
+            log::warn!(
+                "[Assets] No se pudo generar el precocido en {}: {error}",
+                cached.display()
+            );
+            None
         }
     }
-    None
 }
 
 /// Versión real con la que se horneó el `.raiasset` empaquetado.
@@ -330,9 +304,7 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
     }
 
     // Arranque en frío: reutilizar el precocido si sirve; si falta o está
-    // corrupto/obsoleto, hornearlo desde el GLB y persistirlo junto a él
-    // (o en la caché de importados si la carpeta empaquetada es de solo
-    // lectura). El `.raiasset` ya contiene malla, materiales y, si existen,
+    // corrupto/obsoleto, hornearlo desde el GLB en la caché de importados. El `.raiasset` ya contiene malla, materiales y, si existen,
     // esqueleto y clips: es la fuente de runtime.
     let models_dir = engine_models_dir_for_bake();
     if let Some(raiasset_path) = ensure_bundled_bake(
@@ -646,9 +618,10 @@ mod bake_load_tests {
         std::fs::create_dir_all(&models_dir).expect("crear Models temporal");
         let source = models_dir.join(DEFAULT_PLAY_CHARACTER_SOURCE);
         std::fs::copy(&shipped_source, &source).expect("copiar GLB a temporal");
-        let precocido = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        let precocido = fallback_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        let beside_source = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
 
-        // Sin precocido: se genera y persiste junto a la fuente.
+        // Sin precocido: se genera en la caché, nunca junto a la fuente.
         let generated = ensure_bundled_bake(
             &models_dir,
             DEFAULT_PLAY_CHARACTER_SOURCE,
@@ -658,6 +631,8 @@ mod bake_load_tests {
         )
         .expect("generar precocido ausente");
         assert_eq!(generated, precocido);
+        assert!(!beside_source.exists());
+        let first_bytes = std::fs::read(&precocido).expect("leer precocido");
         assert_eq!(
             bundled_bake_state(&precocido, &source),
             BundledBakeState::Reuse
@@ -697,6 +672,10 @@ mod bake_load_tests {
         )
         .expect("regenerar precocido corrupto");
         assert_eq!(regenerated, precocido);
+        assert!(
+            std::fs::read(&precocido).expect("leer precocido") == first_bytes,
+            "el bake debe ser determinista"
+        );
         assert_eq!(
             bundled_bake_state(&precocido, &source),
             BundledBakeState::Reuse

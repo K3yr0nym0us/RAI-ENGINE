@@ -65,6 +65,9 @@ editor_contract:
     código nuevo (o al revés) sin ningún error visible. Si cambian los bytes del archivo o de un
     chunk, sube además `RAI_FORMAT_VERSION`. Al subir cualquiera de las dos, rehornear los
     precocidos empaquetados (`bake_demo_raptor_raiasset`, `bake_default_player_raiasset`).
+    Los empaquetados se validan por versión y tamaño de la fuente (git no conserva el
+    `mtime`, que se guarda a 0) y el motor nunca los reescribe: si no sirven, hornea
+    en la caché de importados. El bake es determinista.
   source_pristine: |
     Importar nunca escribe la fuente: se lee el GLB tal cual y solo se escriben
     los derivados `.raiasset` por tier en la caché de importados. La copia

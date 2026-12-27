@@ -176,14 +176,19 @@ pub fn serialize_skeleton(asset: &ModelAsset) -> Vec<u8> {
 
     let parent_count = u16::try_from(asset.gltf_scene_parents.len()).unwrap();
     buf.write_all(&parent_count.to_le_bytes()).unwrap();
-    for (node, parent) in &asset.gltf_scene_parents {
+    // Sorted: `HashMap` order would change the baked bytes on every run.
+    let mut parents: Vec<_> = asset.gltf_scene_parents.iter().collect();
+    parents.sort_unstable_by_key(|(node, _)| **node);
+    for (node, parent) in parents {
         buf.write_all(&(*node as u32).to_le_bytes()).unwrap();
         buf.write_all(&(*parent as u32).to_le_bytes()).unwrap();
     }
 
     let bind_local_count = u16::try_from(asset.gltf_bind_node_local.len()).unwrap();
     buf.write_all(&bind_local_count.to_le_bytes()).unwrap();
-    for (node, mat) in &asset.gltf_bind_node_local {
+    let mut bind_locals: Vec<_> = asset.gltf_bind_node_local.iter().collect();
+    bind_locals.sort_unstable_by_key(|(node, _)| **node);
+    for (node, mat) in bind_locals {
         buf.write_all(&(*node as u32).to_le_bytes()).unwrap();
         write_mat4(&mut buf, mat).unwrap();
     }
