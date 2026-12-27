@@ -265,6 +265,7 @@ pub fn upload_dynamic(gpu: &SharedGpu, vertices: &[Vertex], indices: &[u32], lab
         rt_index_buffer: None,
         gpu_vertices: Vec::new(),
     };
-    debug_assert!(mesh.update_dynamic(vertices, indices));
+    let written = mesh.update_dynamic(vertices, indices);
+    debug_assert!(written);
     mesh
 }
