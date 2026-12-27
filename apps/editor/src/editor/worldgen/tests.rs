@@ -110,9 +110,29 @@ impl Drop for PluginDir {
 }
 
 #[test]
-fn no_biome_preselects_a_model() {
+fn default_entries_are_allowed_in_their_biome_and_stay_light() {
     let entries = default_biome_scatter_entries(&[true; 5]);
-    assert!(entries.iter().all(Vec::is_empty));
+    for (biome, list) in entries.iter().enumerate() {
+        assert!(!list.is_empty());
+        let allowed = worldgen_env_models_for_biome(biome);
+        assert!(list.iter().all(|e| allowed.contains(&e.model_id.as_str())));
+        let total: u32 = list.iter().map(|e| e.rules.max_instances).sum();
+        assert!(total <= 450, "biome {biome}: {total} instances");
+    }
+}
+
+#[test]
+fn every_catalog_model_ships_with_the_plugin() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../plugins/worldgen/assets/models");
+    for model in WORLDGEN_ENV_MODELS {
+        assert!(root.join(model.relative_path).is_file(), "{}", model.id);
+        assert!(
+            (0..5).any(|biome| worldgen_env_models_for_biome(biome).contains(&model.id)),
+            "{} is in no biome",
+            model.id
+        );
+    }
 }
 
 #[test]

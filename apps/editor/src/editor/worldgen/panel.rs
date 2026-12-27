@@ -1,9 +1,11 @@
 use serde_json::{Value, json};
 
 use super::biomes::{
-    BIOME_IDS, SIZE_DEFAULT, SIZE_MAX, SIZE_MIN, clamp_biomes,
-    default_worldgen_env_model_for_biome, feature_caps, feature_sizes, height_for_radius,
-    normalize_biome_shares, size_to_radius, worldgen_env_models_for_biome,
+    BIOME_IDS, SIZE_DEFAULT, SIZE_MAX, SIZE_MIN, clamp_biomes, feature_caps, feature_sizes,
+    height_for_radius, normalize_biome_shares, size_to_radius,
+};
+use super::catalog::{
+    default_worldgen_env_models_for_biome, model_scatter_rules, worldgen_env_models_for_biome,
 };
 
 /// Panel principal: valores por defecto equivalentes a `DEFAULT_PANEL`.
@@ -233,14 +235,15 @@ pub fn default_biome_scatter_entries(biomes: &[bool; 5]) -> [Vec<BiomeScatterEnt
         if !biomes[i] {
             return Vec::new();
         }
-        let Some(model_id) = default_worldgen_env_model_for_biome(i) else {
-            return Vec::new();
-        };
-        vec![BiomeScatterEntry {
-            id: format!("wg-biome-{i}-0"),
-            model_id: model_id.to_string(),
-            rules: biome_scatter_rules(i),
-        }]
+        default_worldgen_env_models_for_biome(i)
+            .iter()
+            .enumerate()
+            .map(|(n, model_id)| BiomeScatterEntry {
+                id: format!("wg-biome-{i}-{n}"),
+                model_id: (*model_id).to_string(),
+                rules: model_scatter_rules(model_id, i),
+            })
+            .collect()
     })
 }
 

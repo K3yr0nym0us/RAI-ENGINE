@@ -309,7 +309,10 @@ pub(super) fn distribute_blueprints(ui: &mut egui::Ui, app: &mut EditorApp) {
                                         worldgen::BiomeScatterEntry {
                                             id: format!("wg-biome-{biome_index}-{next_n}"),
                                             model_id: model_id.to_string(),
-                                            rules: worldgen::biome_scatter_rules(biome_index),
+                                            rules: worldgen::model_scatter_rules(
+                                                model_id,
+                                                biome_index,
+                                            ),
                                         },
                                     );
                                     changed = true;
@@ -356,9 +359,16 @@ pub(super) fn distribute_blueprints(ui: &mut egui::Ui, app: &mut EditorApp) {
                                                         .selectable_label(is_selected, model.name)
                                                         .clicked()
                                                     {
-                                                        app.worldgen.panel.biome_scatter_entries
-                                                            [biome_index][entry_index]
-                                                            .model_id = model.id.to_string();
+                                                        let entry = &mut app
+                                                            .worldgen
+                                                            .panel
+                                                            .biome_scatter_entries[biome_index]
+                                                            [entry_index];
+                                                        entry.model_id = model.id.to_string();
+                                                        entry.rules = worldgen::model_scatter_rules(
+                                                            model.id,
+                                                            biome_index,
+                                                        );
                                                         changed = true;
                                                     }
                                                 }

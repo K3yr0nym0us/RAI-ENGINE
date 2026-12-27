@@ -5,10 +5,12 @@
 //! (`world_gen_*`).
 
 mod biomes;
+mod catalog;
 mod panel;
 mod state;
 
 pub use biomes::*;
+pub use catalog::*;
 pub use panel::*;
 pub use state::*;
 

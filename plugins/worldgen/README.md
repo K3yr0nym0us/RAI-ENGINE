@@ -84,10 +84,14 @@ puede usarla.
 
 ## Modelos de entorno
 
-El único modelo incluido es `assets/models/grass_vegitation_mix_gltf/`
-(CC BY 4.0, ver `ATTRIBUTION.txt` y `THIRD_PARTY_NOTICES.md`), disponible en la
-pradera y sin preseleccionar. Los demás biomas generan solo terreno. No añadir
-modelos cuya licencia no permita redistribuir los archivos fuente.
+`assets/models/polyhaven/` contiene 22 modelos de Poly Haven (CC0, ver su
+`LICENSE.md`), a escala real y con la base en el origen. `grass_vegitation_mix_gltf/`
+(CC BY 4.0, ver `ATTRIBUTION.txt` y `THIRD_PARTY_NOTICES.md`) se ofrece en la
+pradera sin preseleccionar. El catálogo, el reparto por bioma, las entradas por
+defecto y las reglas de cada modelo están en
+`apps/editor/src/editor/worldgen/catalog.rs`; `max_instances` es el total para
+todo el mundo. No añadir modelos cuya licencia no permita redistribuir los
+archivos fuente.
 
 ## Consumo en el engine
 

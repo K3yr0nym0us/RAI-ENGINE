@@ -3,7 +3,8 @@ use serde_json::{Value, json};
 use crate::editor::app::EditorApp;
 use crate::editor::assets::AssetEntry;
 
-use super::biomes::{BIOME_IDS, resolve_worldgen_env_model_path, worldgen_env_model};
+use super::biomes::{BIOME_IDS, resolve_worldgen_env_model_path};
+use super::catalog::worldgen_env_model;
 use super::panel::{PanelState, ScatterRules};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

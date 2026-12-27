@@ -1,4 +1,5 @@
-//! Manual CPU benchmark of the worldgen default models (no GPU, no editor).
+//! Headless checks and a manual CPU benchmark of the worldgen models (no GPU,
+//! no editor).
 //!
 //! `cargo test --release -p rai-engine-3d --lib worldgen_bench -- --ignored --nocapture`
 //! `RAI_WG_BENCH_TIER` picks the baked tier side (default 2048) and
@@ -18,6 +19,57 @@ fn ms(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
 }
 
+/// Every bundled Poly Haven model goes through the library import pipeline
+/// (import, bake, reload) keeping its metric size and a small texture set.
+#[test]
+fn worldgen_polyhaven_models_import_and_bake() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../plugins/worldgen/assets/models/polyhaven");
+    let out = std::env::temp_dir().join(format!("rai-wg-import-{}", std::process::id()));
+    std::fs::create_dir_all(&out).expect("temp dir");
+
+    let mut models = 0;
+    let mut layers = 0;
+    for entry in std::fs::read_dir(&root).expect("models dir") {
+        let folder = entry.expect("entry").path();
+        let Some(id) = folder.is_dir().then(|| folder.file_name()).flatten() else {
+            continue;
+        };
+        let id = id.to_string_lossy().into_owned();
+        let source = folder.join(format!("{id}.gltf"));
+        let (parts, anim, play) =
+            preload_model_cpu_bundle(&source, ModelPreloadOptions::library(None))
+                .unwrap_or_else(|error| panic!("{id}: {error}"));
+        assert!(!parts.is_empty() && anim.is_none(), "{id}");
+
+        let mut min = [f32::MAX; 3];
+        let mut max = [f32::MIN; 3];
+        for vertex in parts.iter().flat_map(|part| &part.vertices) {
+            for axis in 0..3 {
+                min[axis] = min[axis].min(vertex.position[axis]);
+                max[axis] = max[axis].max(vertex.position[axis]);
+            }
+        }
+        // Base at the origin and real-world metres, so scale 100 % is life size.
+        assert!(min[1].abs() < 0.05, "{id}: base at {}", min[1]);
+        let extent = (0..3).map(|a| max[a] - min[a]).fold(0.0, f32::max);
+        assert!((0.1..30.0).contains(&extent), "{id}: {extent} m");
+        let tris: usize = parts.iter().map(|part| part.indices.len() / 3).sum();
+        assert!(tris <= 25_000, "{id}: {tris} triangles");
+
+        let path = out.join(format!("{id}.raiasset"));
+        let prepared = PreparedBake::new(&source, None, &parts, play.as_deref(), None);
+        layers += prepared.texture_count();
+        bake_to_raiasset(&path, &prepared.input_for_tier(512)).expect("bake");
+        load_raiasset_cpu(&path).expect("load");
+        std::fs::remove_file(&path).expect("remove");
+        models += 1;
+    }
+    let _ = std::fs::remove_dir_all(&out);
+    assert_eq!(models, 22);
+    // Each texture takes one of the 256 shared array layers.
+    assert!(layers <= 64, "{layers} textures");
+}
 #[test]
 #[ignore = "manual benchmark over the plugin model assets"]
 fn worldgen_default_models_cpu_cost() {

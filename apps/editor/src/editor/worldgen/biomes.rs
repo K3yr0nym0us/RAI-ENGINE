@@ -11,38 +11,7 @@ pub const MIN_BIOME_SHARE: u32 = 10;
 /// Orden de prioridad de la UI (distinto del índice canónico del crate worldgen).
 pub const BIOME_IDS: [&str; 5] = ["grassland", "forest", "snow", "desert", "volcanic"];
 
-#[derive(Debug, Clone, Copy)]
-pub struct WorldgenEnvModel {
-    pub id: &'static str,
-    pub name: &'static str,
-    /// Ruta relativa dentro de `plugins/worldgen/assets/models/`.
-    pub relative_path: &'static str,
-}
-
-pub const WORLDGEN_ENV_MODELS: &[WorldgenEnvModel] = &[WorldgenEnvModel {
-    id: "grass_vegitation_mix",
-    name: "Grass Vegetation Mix",
-    relative_path: "grass_vegitation_mix_gltf/scene.gltf",
-}];
-
-pub fn worldgen_env_model(id: &str) -> Option<&'static WorldgenEnvModel> {
-    WORLDGEN_ENV_MODELS.iter().find(|model| model.id == id)
-}
-
-pub fn worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'static str] {
-    match biome_index {
-        0 => &["grass_vegitation_mix"],
-        _ => &[],
-    }
-}
-
-/// No biome preselects a model: the only bundled one is a ~196k triangle pack,
-/// too heavy to scatter without the user asking for it.
-pub fn default_worldgen_env_model_for_biome(_biome_index: usize) -> Option<&'static str> {
-    None
-}
-
-// (legacy single-model helpers removed; scatter uses per-biome entries)
+use super::catalog::worldgen_env_model;
 
 pub fn resolve_worldgen_env_model_path(
     library_path: &str,

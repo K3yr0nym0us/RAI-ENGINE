@@ -152,6 +152,17 @@ Las ecuaciones del solver de fluidos
 
 ---
 
+## Poly Haven (modelos 3D de worldgen)
+
+- **Uso en RAI-ENGINE:** `plugins/worldgen/assets/models/polyhaven/`, vegetación,
+  troncos y rocas de los biomas. La lista de assets y los cambios aplicados están
+  en su `LICENSE.md`.
+- **Origen:** https://polyhaven.com
+- **Licencia:** CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+  (no exige atribución).
+
+---
+
 ## Grass Vegitation Mix (modelo 3D de worldgen)
 
 - **Uso en RAI-ENGINE:** `plugins/worldgen/assets/models/grass_vegitation_mix_gltf/`,
