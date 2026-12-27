@@ -46,7 +46,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         ui.separator();
         ui.add_space(8.0);
 
-        // Three stacked full-width buttons.
+        // Stacked full-width buttons; cancelling is the window X or Esc.
         let width = ui.available_width();
         if ui_kit::modal_button(
             ui,
@@ -68,17 +68,6 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             !saving,
         ) {
             action = Some(ExitAction::Discard);
-        }
-        ui.add_space(6.0);
-        if ui_kit::modal_button(
-            ui,
-            icons::X,
-            tr(locale, "Cancel"),
-            ModalButtonStyle::Secondary,
-            width,
-            !saving,
-        ) {
-            action = Some(ExitAction::Cancel);
         }
 
         if saving {
