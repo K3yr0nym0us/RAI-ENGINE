@@ -291,3 +291,34 @@ fn play_mode_neither_saves_nor_mirrors_the_running_game() {
     app.preview_playing = false;
     assert!(app.can_save());
 }
+
+#[test]
+fn a_new_players_scripts_are_listed_once_and_deletions_stick() {
+    let mut app = EditorApp::new(Cli::default());
+    let script = serde_json::json!({ "name": "fp_crouch", "source": "x" });
+    let scene = serde_json::json!({
+        "player": {
+            "id": 7,
+            "name": "Player",
+            "model": "[Player]",
+            "controls": { "keyboard_mouse": { "CTRL": script }, "gamepad": {} },
+            "scripts": [script],
+        }
+    });
+    app.apply_world_snapshot(&scene);
+    let meta = &app.project_state.entity_meta["7"];
+    assert_eq!(meta["controlBindings"]["keyboard_mouse"]["CTRL"], script);
+    assert_eq!(meta["scripts"][0], script);
+
+    app.project_state.entity_meta.insert(
+        "7".to_string(),
+        serde_json::json!({ "controlBindings": { "keyboard_mouse": {}, "gamepad": {} } }),
+    );
+    app.apply_world_snapshot(&scene);
+    let meta = &app.project_state.entity_meta["7"];
+    assert_eq!(
+        meta["controlBindings"]["keyboard_mouse"],
+        serde_json::json!({})
+    );
+    assert!(meta.get("scripts").is_none());
+}

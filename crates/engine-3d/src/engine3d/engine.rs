@@ -463,6 +463,12 @@ pub struct State {
     pub play_controller_script_walk_speed: Option<f32>,
     pub play_controller_script_sprint_multiplier: Option<f32>,
     pub play_controller_script_jump_speed: Option<f32>,
+    pub play_controller_script_crouch_speed: Option<f32>,
+    /// What the player did in the last controller step, read by the scripts.
+    pub play_character_motion: rai_engine_core::scripting::PlayCharacterMotion,
+    /// Metres the camera is lowered while crouching.
+    pub play_crouch_drop: f32,
+    pub animation_arbiter: crate::engine3d::config_3d::player_animation::AnimationArbiter,
     /// Entidad `[Player]` principal de la escena 3D.
     pub play_character_entity: Option<EntityId>,
     /// Cámara orbital del editor 3D (ECS separada del jugador FP).

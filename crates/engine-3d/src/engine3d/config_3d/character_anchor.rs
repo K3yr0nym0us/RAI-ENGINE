@@ -5,6 +5,9 @@ use crate::engine3d::engine::State;
 
 pub const PLAY_CHARACTER_KEYBOARD_SPEED: f32 = 4.0;
 pub const PLAY_CHARACTER_SPRINT_MULTIPLIER: f32 = 3.0;
+pub const PLAY_CHARACTER_CROUCH_SPEED: f32 = 2.0;
+/// Share of the standing capsule that is left while crouching.
+pub const PLAY_CHARACTER_CROUCH_HEIGHT_SCALE: f32 = 0.65;
 pub const PLAY_CHARACTER_MOUSE_SPEED: f32 = 0.0020;
 pub const PLAY_CHARACTER_COLLIDER_RADIUS: f32 = 0.40;
 /// Altura del ojo de la cámara de juego (~94% del cuerpo de 1.7 m).

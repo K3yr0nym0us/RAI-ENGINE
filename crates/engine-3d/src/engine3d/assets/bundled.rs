@@ -454,6 +454,7 @@ mod bake_load_tests {
                 "Hit_Head",
                 "PickUp_Table",
                 "Hit_Knockback",
+                "Idle_Loop",
             ],
             "ver assets/Models/player_demo_model.LICENSE.txt"
         );

@@ -359,6 +359,26 @@ engine_3d_only:
       description: Multiplicador al sprintar.
     - function: engine.fp_set_jump_speed(speed)
       description: Impulso de salto.
+    - function: engine.fp_set_crouch_speed(speed)
+      description: Velocidad agachado (por defecto 2).
+    - function: engine.request_animation(entity_id, name, priority)
+      description: |
+        Pide un clip en bucle para este frame. Por entidad gana la prioridad más alta y
+        se mezcla en ~0,15 s; al dejar de pedirlo se vuelve a lo que siga pedido.
+    - function: engine.request_animation_ex(entity_id, name, priority, speed, loop)
+      description: |
+        Igual, con velocidad (negativa = al revés) y bucle. Sin bucle, el último
+        fotograma se mantiene mientras se siga pidiendo.
+    - function: engine.play_animation_once(entity_id, name, priority)
+      description: Reproduce el clip una vez entero, salvo que otro de más prioridad lo corte.
+    - function: engine.fp_is_crouching() / fp_is_moving() / fp_is_moving_back()
+      description: Estado del jugador en el último paso del controlador.
+    - function: engine.fp_is_on_floor() / fp_is_rising()
+      description: En el suelo / en el aire y subiendo.
+    - function: engine.fp_air_time() / fp_ground_time() / fp_last_air_time()
+      description: Segundos en el aire, desde el aterrizaje y duración del último salto o caída.
+    - function: engine.fp_look_pitch()
+      description: Inclinación de la mirada en radianes, positiva hacia arriba.
     - function: engine.set_reflection_tier(tier)
       description: |
         Tier de SSR: "off", "low", "medium", "high", "ultra".
@@ -571,6 +591,14 @@ engine_3d_only:
         let JUMP_SPEED = 6;
         engine.fp_set_jump_speed(JUMP_SPEED);
         engine.fp_jump();
+      defaults: |
+        El jugador 3D de un proyecto o escena nuevos trae scripts editables en W, S, A, D,
+        SHIFT, SPACE, CTRL (agacharse), E (recoger) y MOUSE_RIGHT (apuntar), más el script
+        de entidad player_base_animation (quieto, aire y aterrizaje). Se siembran solo al
+        crear: borrarlos los deja borrados.
+        Prioridades: quieto 0, agachado 5, lateral 10, atrás 20, adelante 30, apuntar 35,
+        recoger 36, sprint 40, aterrizar 45, salto 60, aire 61.
+        CTRL, E y MOUSE_RIGHT se reasignan en el menú del juego (pestaña Controles).
 
 # ── Programación visual (editor de nodos) ─────────────────────────────────────
 

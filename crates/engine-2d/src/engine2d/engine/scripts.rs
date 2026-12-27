@@ -97,6 +97,7 @@ impl State {
                 .play_mouse_px
                 .and_then(|(px, py)| self.screen_to_world_2d(px, py)),
             play_aim_dir_3d: None,
+            character: Default::default(),
         }
     }
 
@@ -626,6 +627,8 @@ impl State {
                 | ScriptCmd::PlayControllerSetWalkSpeed(_)
                 | ScriptCmd::PlayControllerSetSprintMultiplier(_)
                 | ScriptCmd::PlayControllerSetJumpSpeed(_)
+                | ScriptCmd::PlayControllerSetCrouchSpeed(_)
+                | ScriptCmd::RequestAnimation { .. }
                 | ScriptCmd::SetTaa { .. }
                 | ScriptCmd::SetCameraFilter { .. }
                 | ScriptCmd::SetCameraFilterParam { .. }

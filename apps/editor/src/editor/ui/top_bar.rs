@@ -111,7 +111,8 @@ fn handle_shortcuts(ui: &egui::Ui, app: &mut EditorApp) {
     }
     // Ctrl+S antes de la guarda de texto: guardar mientras se teclea es lo
     // esperado; la modal de arriba sí lo bloquea. Mismo handler que el botón.
-    if key_just_pressed(ui, egui::Key::S, true) && app.can_save() {
+    // Not while playing: Ctrl crouches and S walks back.
+    if !app.preview_playing && key_just_pressed(ui, egui::Key::S, true) && app.can_save() {
         app.begin_save(false);
     }
     if ui.ctx().egui_wants_keyboard_input() {

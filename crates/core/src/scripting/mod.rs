@@ -16,7 +16,7 @@ pub use control::ControlScriptDispatch;
 pub use entity_snapshot::{EntitySnapshot, cached_clip_names};
 pub use i18n::{I18nChange, ScriptI18nSnapshot, ScriptI18nState};
 pub use interaction::InteractionState;
-pub use play_script_input::PlayScriptInput;
+pub use play_script_input::{PlayCharacterMotion, PlayScriptInput};
 pub use script_cmd::ScriptCmd;
 pub use script_engine::{ScriptEngine, ScriptResult, check_script_syntax};
 pub use script_state::GameState;

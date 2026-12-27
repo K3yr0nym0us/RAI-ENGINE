@@ -235,6 +235,37 @@ pub fn saved_scene_from_snapshot_payload(
     }
 }
 
+fn default_player_script() -> SavedScript {
+    let (name, source) =
+        rai_engine_core::editor_defaults::controls::default_play_character_script();
+    SavedScript {
+        name: name.to_string(),
+        source: source.to_string(),
+    }
+}
+
+/// A new scene's player starts with the same editable controls as a new project.
+fn default_player_controls() -> SavedControlBindings {
+    let bindings =
+        rai_engine_core::editor_defaults::controls::default_play_character_control_bindings();
+    let convert =
+        |map: std::collections::HashMap<String, rai_engine_core::ipc::ControlScriptData>| {
+            map.into_iter()
+                .map(|(key, script)| {
+                    let script = SavedScript {
+                        name: script.name,
+                        source: script.source,
+                    };
+                    (key, script)
+                })
+                .collect()
+        };
+    SavedControlBindings {
+        keyboard_mouse: convert(bindings.keyboard_mouse),
+        gamepad: convert(bindings.gamepad),
+    }
+}
+
 /// Escena 3D recién creada: suelo, sol (luz), jugador y cámaras. Sin plantilla demo.
 pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
     use crate::engine3d::config_3d::character_anchor::{
@@ -398,8 +429,8 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
         is_npc: false,
         npc_ai: None,
         animations: None,
-        scripts: None,
-        controls: None,
+        scripts: Some(vec![default_player_script()]),
+        controls: Some(default_player_controls()),
         blueprint_id: None,
         texture_lod: None,
         model_id: Some(
@@ -491,6 +522,11 @@ mod tests {
     #[test]
     fn new_fp_placeholder_is_empty_except_ground_sun_player_and_camera() {
         let scene = build_fp_placeholder_saved_scene(2, "Scene-02");
+        let player = scene.player.as_ref().expect("player");
+        let controls = player.controls.as_ref().expect("controls");
+        assert!(controls.keyboard_mouse.contains_key("CTRL"));
+        assert_eq!(controls.keyboard_mouse.len(), 9);
+        assert_eq!(player.scripts.as_ref().map(Vec::len), Some(1));
         assert_eq!(scene.id, 2);
         assert_eq!(scene.name, "Scene-02");
         assert_eq!(scene.entities.len(), 2);

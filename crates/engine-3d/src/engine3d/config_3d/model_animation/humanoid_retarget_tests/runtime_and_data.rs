@@ -106,6 +106,8 @@ fn blending_interpolates_rotation_with_slerp_and_translation_with_lerp() {
         loop_: true,
         playing: true,
         finished: false,
+        speed: 1.0,
+        held: false,
         blend_from: Some(ClipBlendState {
             clip_name: "walk".to_string(),
             time_s: 0.2,

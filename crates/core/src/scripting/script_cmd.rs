@@ -87,6 +87,17 @@ pub enum ScriptCmd {
     PlayControllerSetWalkSpeed(f32),
     PlayControllerSetSprintMultiplier(f32),
     PlayControllerSetJumpSpeed(f32),
+    PlayControllerSetCrouchSpeed(f32),
+    /// Asks for a clip this frame; the highest priority per entity plays.
+    RequestAnimation {
+        id: u32,
+        name: String,
+        priority: i32,
+        speed: f32,
+        loop_: bool,
+        /// Keeps asking on its own until the clip ends or is outranked.
+        once: bool,
+    },
     SetVsync {
         enabled: bool,
     },

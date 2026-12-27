@@ -439,30 +439,14 @@ fn model_clips_ready_feeds_animations_into_entity_meta() {
 }
 
 #[test]
-fn control_summary_lists_3d_defaults_when_player_has_no_saved_bindings() {
-    // Snapshot del player 3D por defecto: el motor no exporta `controls`
-    // (ning├║n binding insertado), pero el runtime aplica W/S/A/D/SHIFT/
-    // SPACE por hardware. El accordion debe listar esos defaults.
-    let player = json!({ "name": "Player", "model": "[Player]" });
-    let summary = control_summary(&player, true).expect("summary");
-    assert_eq!(summary.keyboard, ["W", "S", "A", "D", "SHIFT", "SPACE"]);
+fn control_summary_lists_only_saved_bindings() {
+    let summary = control_summary(&json!({ "name": "Player" })).expect("summary");
+    assert!(summary.keyboard.is_empty());
     assert!(summary.gamepad.is_empty());
-
-    // Bindings guardados con maps vac├¡os o fuentes vac├¡as: el runtime
-    // sigue en modo hardware, as├¡ que mandan los defaults efectivos.
-    let player = json!({
-        "name": "Player",
-        "controls": {
-            "keyboard_mouse": { "W": { "name": "fp_move", "source": "" } },
-            "gamepad": {}
-        }
-    });
-    let summary = control_summary(&player, true).expect("summary");
-    assert_eq!(summary.keyboard, ["W", "S", "A", "D", "SHIFT", "SPACE"]);
 }
 
 #[test]
-fn control_summary_custom_bindings_win_and_2d_has_no_defaults() {
+fn control_summary_lists_each_device() {
     let player = json!({
         "name": "Player",
         "controls": {
@@ -472,12 +456,7 @@ fn control_summary_custom_bindings_win_and_2d_has_no_defaults() {
             "gamepad": { "A": { "name": "jump", "source": "engine.fp_jump();" } }
         }
     });
-    let summary = control_summary(&player, true).expect("summary");
+    let summary = control_summary(&player).expect("summary");
     assert_eq!(summary.keyboard, ["W"]);
     assert_eq!(summary.gamepad, ["A"]);
-
-    // 2D no tiene defaults del motor: sin bindings guardados, vac├¡o.
-    let summary = control_summary(&json!({ "name": "Player" }), false).expect("summary");
-    assert!(summary.keyboard.is_empty());
-    assert!(summary.gamepad.is_empty());
 }

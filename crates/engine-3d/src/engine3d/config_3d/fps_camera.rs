@@ -279,6 +279,7 @@ impl State {
 
     pub fn play_character_head_world(&self) -> Vec3 {
         self.play_character_feet_position() + self.play_character_eye_world_offset()
+            - Vec3::Y * self.play_crouch_drop
     }
 
     pub fn play_character_body_yaw(&self) -> f32 {

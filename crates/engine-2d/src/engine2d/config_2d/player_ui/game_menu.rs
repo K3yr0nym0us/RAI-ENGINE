@@ -13,7 +13,7 @@ use crate::engine2d::engine::{DecodedAudio, State};
 
 impl State {
     /// Movement keys no control script of the project listens to.
-    fn unused_menu_keys(&self) -> u8 {
+    fn unused_menu_keys(&self) -> u16 {
         KeyAction::ALL.into_iter().fold(0, |unused, action| {
             let used = self.control_bindings_by_entity.values().any(|bindings| {
                 bindings

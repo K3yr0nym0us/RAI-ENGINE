@@ -3,8 +3,8 @@ use std::collections::HashSet;
 use glam::Vec3;
 
 use crate::engine3d::config_3d::character_anchor::{
-    PLAY_CHARACTER_GROUND_PROBE, PLAY_CHARACTER_JUMP_SPEED, PLAY_CHARACTER_KEYBOARD_SPEED,
-    PLAY_CHARACTER_SPRINT_MULTIPLIER,
+    PLAY_CHARACTER_CROUCH_HEIGHT_SCALE, PLAY_CHARACTER_CROUCH_SPEED, PLAY_CHARACTER_GROUND_PROBE,
+    PLAY_CHARACTER_JUMP_SPEED, PLAY_CHARACTER_KEYBOARD_SPEED, PLAY_CHARACTER_SPRINT_MULTIPLIER,
 };
 use crate::engine3d::ecs::Transform;
 use crate::engine3d::engine::State;
@@ -15,6 +15,7 @@ impl State {
         self.play_controller_script_walk_speed = None;
         self.play_controller_script_sprint_multiplier = None;
         self.play_controller_script_jump_speed = None;
+        self.play_controller_script_crouch_speed = None;
     }
 
     pub fn uses_scripted_play_controller(&self) -> bool {
@@ -54,7 +55,12 @@ impl State {
         self.preview_playing
     }
 
-    fn play_controller_move_speed(&self, pressed_inputs: &HashSet<String>) -> f32 {
+    fn play_controller_move_speed(&self, pressed_inputs: &HashSet<String>, crouching: bool) -> f32 {
+        if crouching {
+            return self
+                .play_controller_script_crouch_speed
+                .unwrap_or(PLAY_CHARACTER_CROUCH_SPEED);
+        }
         let mut speed = self
             .play_controller_script_walk_speed
             .unwrap_or(PLAY_CHARACTER_KEYBOARD_SPEED);
@@ -73,6 +79,26 @@ impl State {
         self.play_controller_jump_queued = false;
         self.play_controller_jump_request_active = false;
         self.play_controller_jump_request_prev = false;
+        self.set_play_crouch_drop(0.0);
+        self.play_character_motion = Default::default();
+        self.animation_arbiter.clear();
+    }
+
+    /// Lowers or raises the play camera with the crouch.
+    fn set_play_crouch_drop(&mut self, drop: f32) {
+        let delta = drop - self.play_crouch_drop;
+        if delta == 0.0 {
+            return;
+        }
+        self.play_crouch_drop = drop;
+        match self.play_camera_follow_mode {
+            crate::engine3d::ipc::PlayCameraFollowMode::MoveWithCharacter => {
+                self.play_camera_eye_position.y -= delta;
+            }
+            crate::engine3d::ipc::PlayCameraFollowMode::FollowCharacter => {
+                self.apply_follow_character_camera_snap();
+            }
+        }
     }
 
     /// Solicita salto. NO aplica velocidad aquí (eso lo decide `apply_play_controller_keyboard`).
@@ -99,7 +125,6 @@ impl State {
         let exclude = self.play_character_movement_excluded_colliders();
 
         let dt = delta_time.min(0.05);
-        let move_speed = self.play_controller_move_speed(pressed_inputs);
         let mut feet = self.play_character_feet_position();
         let old_feet = feet;
         let mut velocity = self.play_controller_velocity;
@@ -121,9 +146,37 @@ impl State {
         self.play_controller_jump_request_active = false;
 
         let mut on_floor = self.play_controller_on_floor;
+        // Crouching shrinks the capsule; standing back up needs headroom.
+        let standing = 2.0 * (half_height + radius);
+        let crouched_half =
+            (standing * PLAY_CHARACTER_CROUCH_HEIGHT_SCALE * 0.5 - radius).max(0.01);
+        let rise = standing - 2.0 * (crouched_half + radius);
+        let swimming = self
+            .water
+            .surface_at(feet.x, feet.z)
+            .is_some_and(|(level, floor)| {
+                feet.y >= floor - 0.5 && level - feet.y >= standing * FLOAT_DEPTH * 0.8
+            });
+        let was_crouching = self.play_character_motion.crouching;
+        let crouching = !swimming
+            && (pressed_inputs.contains("CTRL")
+                || (was_crouching
+                    && !self.physics.capsule_can_rise(
+                        feet,
+                        radius,
+                        crouched_half,
+                        rise,
+                        &exclude,
+                    )));
+        let capsule_half = if crouching {
+            crouched_half
+        } else {
+            half_height
+        };
+        let move_speed = self.play_controller_move_speed(pressed_inputs, crouching);
         let gravity = self.physics.gravity_magnitude();
 
-        if jump_just_pressed && on_floor {
+        if jump_just_pressed && on_floor && !crouching {
             velocity.y = self.play_controller_jump_speed();
             on_floor = false;
         }
@@ -192,7 +245,7 @@ impl State {
             velocity,
             dt,
             radius,
-            half_height,
+            capsule_half,
             PLAY_CHARACTER_GROUND_PROBE,
             &exclude,
         );
@@ -208,6 +261,32 @@ impl State {
         self.play_controller_velocity = velocity;
         self.play_controller_on_floor = on_floor;
         self.play_controller_jump_queued = false;
+
+        let blend = (dt * 12.0).min(1.0);
+        let target = if crouching { rise } else { 0.0 };
+        let mut drop = self.play_crouch_drop + (target - self.play_crouch_drop) * blend;
+        if (drop - target).abs() < 0.005 {
+            drop = target;
+        }
+        self.set_play_crouch_drop(drop);
+
+        let motion = &mut self.play_character_motion;
+        motion.crouching = crouching;
+        motion.moving = wish.length_squared() > f32::EPSILON;
+        motion.moving_back = pressed_inputs.contains("S") && !pressed_inputs.contains("W");
+        motion.on_floor = on_floor;
+        motion.rising = !on_floor && velocity.y > 0.0;
+        if on_floor {
+            if motion.air_time > 0.0 {
+                motion.last_air_time = motion.air_time;
+                motion.air_time = 0.0;
+                motion.ground_time = 0.0;
+            }
+            motion.ground_time += dt;
+        } else {
+            motion.air_time += dt;
+            motion.ground_time = 0.0;
+        }
     }
 }
 

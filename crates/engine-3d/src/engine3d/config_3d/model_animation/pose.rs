@@ -116,6 +116,10 @@ pub struct ActiveModelClip {
     pub loop_: bool,
     pub playing: bool,
     pub finished: bool,
+    /// Playback rate; negative plays backwards.
+    pub speed: f32,
+    /// Keeps showing the last frame of a finished clip while still asked for.
+    pub held: bool,
     pub blend_from: Option<ClipBlendState>,
 }
 
@@ -157,7 +161,13 @@ pub(super) fn advance_model_clip_time(
     duration_s: f32,
     loop_: bool,
 ) -> (f32, bool) {
-    let mut new_time = time_s + dt;
+    let mut new_time = time_s.min(duration_s) + dt;
+    if new_time < 0.0 {
+        if !loop_ {
+            return (0.0, true);
+        }
+        new_time = new_time.rem_euclid(duration_s.max(1e-6));
+    }
     if new_time >= duration_s {
         if loop_ {
             new_time %= duration_s.max(1e-6);

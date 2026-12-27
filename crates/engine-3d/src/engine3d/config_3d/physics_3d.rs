@@ -693,6 +693,28 @@ impl PhysicsWorld {
         (feet_pos, on_floor)
     }
 
+    /// Whether a crouched capsule at `feet` has `rise` metres free above it.
+    pub fn capsule_can_rise(
+        &mut self,
+        feet: Vec3,
+        radius: f32,
+        half_height: f32,
+        rise: f32,
+        exclude_colliders: &[ColliderHandle],
+    ) -> bool {
+        // Start just above the floor so it does not count as a hit.
+        let start = feet + Vec3::Y * 0.03;
+        let moved = self.move_capsule_at_feet(
+            start,
+            Vec3::Y,
+            Vec3::Y * rise,
+            radius.max(0.05),
+            half_height.max(0.01),
+            exclude_colliders,
+        );
+        moved.y - start.y >= rise - 0.01
+    }
+
     fn move_capsule_at_feet(
         &mut self,
         feet: Vec3,
@@ -874,5 +896,20 @@ mod tests {
             "la bola cruzó el muro este: x={}",
             body.translation().x
         );
+    }
+
+    #[test]
+    fn a_crouched_capsule_only_stands_up_with_headroom() {
+        let mut physics = PhysicsWorld::new();
+        physics.add_static_ground();
+        // Slab whose underside is 1.4 m above the floor.
+        physics.add_static_oriented_box([0.0, 1.5, 0.0], Rotation::IDENTITY, [1.0, 0.1, 1.0]);
+        physics.step(1.0 / 60.0, &mut World::new(), &[]);
+
+        let (radius, half_height, rise) = (0.35, 0.235, 0.63);
+        let mut can_rise =
+            |x| physics.capsule_can_rise(Vec3::new(x, 0.0, 0.0), radius, half_height, rise, &[]);
+        assert!(!can_rise(0.0));
+        assert!(can_rise(5.0));
     }
 }

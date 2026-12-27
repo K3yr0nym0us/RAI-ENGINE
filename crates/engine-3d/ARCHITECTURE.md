@@ -278,6 +278,7 @@ Registro de rutas/tipos: `entity_save_meta` + actualizacion en spawn/load/replac
 - Callbacks Rhai usan **invoke pattern** en `crates/core/src/scripting/script_engine.rs` (mismo contrato que 2D).
 - **Triggers 3D:** `on_trigger_enter(trigger, actor)` en execution areas planas; detección en `execution_areas_3d.rs`.
 - **Control scripts play character:** tras ejecutar el script del binding, `engine/scripts.rs` auto-inyecta `fp_press_key` con la tecla del binding cuando el script no lo hace. Scripts típicos: solo `fp_set_walk_speed`, `fp_set_sprint_multiplier`, `fp_jump`.
+- **Animaciones por control:** los scripts piden clips con `request_animation*`; `config_3d/player_animation.rs` elige por prioridad al final de `update_scripts`.
 - Referencia: [`docs/yaml/scripting/RHAI_API.yaml`](../../../../docs/yaml/scripting/RHAI_API.yaml).
 
 ### Fisica

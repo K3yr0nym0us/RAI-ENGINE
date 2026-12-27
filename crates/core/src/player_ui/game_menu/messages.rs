@@ -193,6 +193,27 @@ pub const GAME_MENU_MESSAGES: &[(&str, &str, [&str; 5])] = &[
         ["Saltar", "Springen", "Pular", "跳跃", "ジャンプ"],
     ),
     (
+        "menu.bind_crouch",
+        "Crouch",
+        ["Agacharse", "Ducken", "Agachar", "下蹲", "しゃがむ"],
+    ),
+    (
+        "menu.bind_aim",
+        "Aim",
+        ["Apuntar", "Zielen", "Mirar", "瞄准", "狙う"],
+    ),
+    (
+        "menu.bind_interact",
+        "Interact / pick up",
+        [
+            "Interactuar / recoger",
+            "Interagieren / aufheben",
+            "Interagir / pegar",
+            "互动 / 拾取",
+            "調べる / 拾う",
+        ],
+    ),
+    (
         "menu.language",
         "Language",
         ["Idioma", "Sprache", "Idioma", "语言", "言語"],

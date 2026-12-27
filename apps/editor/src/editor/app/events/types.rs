@@ -217,7 +217,7 @@ fn number_field(event: &Value, key: &str) -> Option<f64> {
     event.get(key).and_then(Value::as_f64)
 }
 
-pub(super) fn control_summary(player: &Value, is_3d: bool) -> Option<ControlSummary> {
+pub(super) fn control_summary(player: &Value) -> Option<ControlSummary> {
     let bindings = player
         .get("controls")
         .or_else(|| player.get("control_bindings"));
@@ -228,21 +228,7 @@ pub(super) fn control_summary(player: &Value, is_3d: bool) -> Option<ControlSumm
             .map(|map| map.keys().cloned().collect::<Vec<_>>())
             .unwrap_or_default()
     };
-    // Same source of truth as the runtime: with no scripted bindings saved,
-    // the 3D play controller applies its built-in hardware defaults, so the
-    // accordion lists those effective keys instead of the empty saved
-    // bindings. Any custom scripted binding wins wholesale. 2D has no
-    // engine defaults and always lists only the saved bindings.
-    let scripted =
-        bindings.is_some_and(crate::editor::control_bindings::value_has_scripted_bindings);
-    let keyboard = if is_3d && !scripted {
-        rai_engine_core::editor_defaults::controls::DEFAULT_PLAY_CHARACTER_KEYBOARD_KEYS
-            .iter()
-            .map(|key| key.to_string())
-            .collect()
-    } else {
-        keys("keyboard_mouse")
-    };
+    let keyboard = keys("keyboard_mouse");
     Some(ControlSummary {
         player_name: player
             .get("name")

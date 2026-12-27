@@ -383,7 +383,12 @@ impl State {
         let vw = self.size.width.max(1) as f32;
         let vh = self.size.height.max(1) as f32;
         let (prefix, action) = self.interaction_prompt_text(cfg);
-        let key = cfg.key.trim();
+        // The prompt names the key the player bound, not the game's.
+        let key = rai_engine_core::player_ui::game_menu::displayed_key(
+            &self.game_menu.settings,
+            cfg.key.trim(),
+        );
+        let key = key.as_str();
 
         let width_px = (prefix.chars().count().max(action.chars().count()) as f32 * 12.0 + 64.0)
             .clamp(200.0, 560.0);

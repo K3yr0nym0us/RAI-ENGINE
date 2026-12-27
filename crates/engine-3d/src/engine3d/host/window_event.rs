@@ -342,6 +342,14 @@ impl App {
                 } => {
                     let pressed = btn_state == ElementState::Pressed;
                     if state.is_preview_playing() && state.ui_menu_open() {
+                        // Side buttons can be bound while a row waits for a key.
+                        if pressed
+                            && state.game_menu.capturing.is_some()
+                            && matches!(button, MouseButton::Right | MouseButton::Middle)
+                            && let Some(control_key) = map_mouse_control_key(button)
+                        {
+                            state.handle_ui_menu_key(control_key);
+                        }
                         // El HUD egui del juego ya recibió el evento (arriba,
                         // antes de este match) y resuelve clicks/valores
                         // desde su Response: el host no hace hit-test propio
@@ -355,8 +363,10 @@ impl App {
                         state.window().focus_window();
                     }
                     if state.is_preview_playing()
-                        && let Some(control_key) = map_mouse_control_key(button)
+                        && let Some(control_key) =
+                            map_mouse_control_key(button).and_then(|key| state.remap_play_key(key))
                     {
+                        let control_key = control_key.as_str();
                         if pressed {
                             self.keyboard_mouse_pressed.insert(control_key.to_string());
                             state.dispatch_on_press("keyboard_mouse", control_key);
@@ -961,6 +971,8 @@ impl App {
                                 state.player_ui_on_shift_released();
                             }
                         }
+                        // While playing Ctrl crouches: no editor shortcut may fire with it.
+                        _ if state.is_preview_playing() => {}
                         KeyCode::KeyZ if pressed && !repeat => {
                             let ctrl_active = self.ctrl_held || query_ctrl_held_os();
                             if self.entity_grab.is_some() && !ctrl_active {

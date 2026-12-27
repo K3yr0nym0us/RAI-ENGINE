@@ -489,9 +489,34 @@ impl State {
         if self.play_character_entity.is_none() {
             self.spawn_play_character();
         }
+        self.seed_default_player_controls();
         self.seed_default_3d_player_ui();
         self.seed_default_3d_ui_menu();
         self.sync_fps_camera_mode();
+    }
+
+    /// Editable controls and animation script of a new project's player.
+    fn seed_default_player_controls(&mut self) {
+        let Some(id) = self.play_character_entity else {
+            return;
+        };
+        if self.control_bindings_by_entity.contains_key(&id) {
+            return;
+        }
+        use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon};
+        use rai_engine_core::editor_defaults::controls;
+        self.cmd_scripts(EngineCommand::Common(
+            EngineCommandCommon::SetControlBindings {
+                id,
+                bindings: controls::default_play_character_control_bindings(),
+            },
+        ));
+        let (name, source) = controls::default_play_character_script();
+        self.cmd_scripts(EngineCommand::Common(EngineCommandCommon::LoadScript {
+            id,
+            path: name.to_string(),
+            source: source.to_string(),
+        }));
     }
 
     fn has_physics_ball(&self) -> bool {

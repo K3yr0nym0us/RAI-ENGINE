@@ -160,38 +160,123 @@ pub mod controls {
 
     use crate::ipc::types::{ControlBindingsData, ControlScriptData};
 
-    /// Keyboard keys applied by default for the 3D play character, in
-    /// display order.
-    pub const DEFAULT_PLAY_CHARACTER_KEYBOARD_KEYS: [&str; 6] =
-        ["W", "S", "A", "D", "SHIFT", "SPACE"];
+    /// Keys bound on a new 3D play character, in display order.
+    pub const DEFAULT_PLAY_CHARACTER_KEYBOARD_KEYS: [&str; 9] = [
+        "W",
+        "S",
+        "A",
+        "D",
+        "SHIFT",
+        "SPACE",
+        "CTRL",
+        "E",
+        "MOUSE_RIGHT",
+    ];
 
-    fn fp_move() -> String {
-        "let WALK_SPEED = 4;\nengine.fp_set_walk_speed(WALK_SPEED);\n".to_string()
+    /// Name of the entity script that animates idle, jumps and falls.
+    pub const DEFAULT_PLAY_CHARACTER_SCRIPT: &str = "player_base_animation";
+
+    // Animation priorities: idle 0, crouch 5, strafe 10, back 20, walk 30,
+    // aim 35, pick up 36, sprint 40, land 45, jump 60, air 61.
+
+    /// Walking script; `priority` and `speed` tell the directions apart.
+    fn fp_walk(priority: u32, speed: &str) -> String {
+        format!(
+            r#"let WALK_SPEED = 4;
+engine.fp_set_walk_speed(WALK_SPEED);
+let clip = if engine.fp_is_crouching() {{ "Crouch_Fwd_Loop" }} else {{ "Walk_Loop" }};
+engine.request_animation_ex(entity.id, clip, {priority}, {speed}, true);
+"#
+        )
     }
 
-    fn fp_sprint() -> String {
-        "let SPRINT_MULTIPLIER = 3;\nengine.fp_set_sprint_multiplier(SPRINT_MULTIPLIER);\n"
-            .to_string()
-    }
+    const FP_SPRINT: &str = r#"let SPRINT_MULTIPLIER = 3;
+engine.fp_set_sprint_multiplier(SPRINT_MULTIPLIER);
+if engine.fp_is_moving() && !engine.fp_is_moving_back() && !engine.fp_is_crouching() {
+    engine.request_animation(entity.id, "Sprint_Loop", 40);
+}
+"#;
 
-    fn fp_jump() -> String {
-        "let JUMP_SPEED = 6;\nengine.fp_set_jump_speed(JUMP_SPEED);\nengine.fp_jump();\n"
-            .to_string()
-    }
+    const FP_JUMP: &str = r#"let JUMP_SPEED = 6;
+engine.fp_set_jump_speed(JUMP_SPEED);
+engine.fp_jump();
+if engine.fp_is_on_floor() && !engine.fp_is_crouching() {
+    engine.request_animation_ex(entity.id, "Jump_Start", 60, 1.0, false);
+}
+"#;
 
-    /// Effective default bindings of the 3D play character: movement,
-    /// sprint and jump on keyboard/mouse; no gamepad defaults.
-    pub fn default_play_character_control_bindings() -> ControlBindingsData {
-        let script = |name: &str, source: String| ControlScriptData {
-            name: name.to_string(),
-            source,
-        };
-        let mut keyboard_mouse = HashMap::new();
-        for key in ["W", "S", "A", "D"] {
-            keyboard_mouse.insert(key.to_string(), script("fp_move", fp_move()));
+    const FP_CROUCH: &str = r#"let CROUCH_SPEED = 2;
+engine.fp_set_crouch_speed(CROUCH_SPEED);
+engine.request_animation(entity.id, "Crouch_Idle_Loop", 5);
+"#;
+
+    const FP_PICKUP: &str = r#"fn on_press(entity, control_key) {
+    if !engine.fp_is_crouching() {
+        engine.play_animation_once(entity.id, "PickUp_Table", 36);
+    }
+}
+"#;
+
+    const FP_AIM: &str = r#"if !engine.fp_is_crouching() {
+    let pitch = engine.fp_look_pitch();
+    let clip = if pitch > 0.35 {
+        "Pistol_Aim_Up"
+    } else if pitch < -0.35 {
+        "Pistol_Aim_Down"
+    } else {
+        "Pistol_Aim_Neutral"
+    };
+    engine.request_animation(entity.id, clip, 35);
+}
+"#;
+
+    const FP_BASE_ANIMATION: &str = r#"fn update(entity, dt) {
+    if !engine.fp_is_on_floor() && (engine.fp_is_rising() || engine.fp_air_time() > 0.15) {
+        if engine.fp_is_rising() && engine.fp_air_time() < 0.2 {
+            engine.request_animation_ex(entity.id, "Jump_Start", 60, 1.0, false);
+        } else {
+            engine.request_animation(entity.id, "Jump_Loop", 61);
         }
-        keyboard_mouse.insert("SHIFT".to_string(), script("fp_sprint", fp_sprint()));
-        keyboard_mouse.insert("SPACE".to_string(), script("fp_jump", fp_jump()));
+    } else if engine.fp_is_crouching() {
+        engine.request_animation(entity.id, "Crouch_Idle_Loop", 5);
+    } else if !engine.fp_is_moving() && engine.fp_last_air_time() > 0.25 && engine.fp_ground_time() < 0.25 {
+        engine.request_animation_ex(entity.id, "Jump_Land", 45, 1.0, false);
+    } else {
+        engine.request_animation(entity.id, "Idle_Loop", 0);
+    }
+}
+"#;
+
+    /// Entity script of a new 3D play character: `(name, source)`.
+    #[must_use]
+    pub fn default_play_character_script() -> (&'static str, &'static str) {
+        (DEFAULT_PLAY_CHARACTER_SCRIPT, FP_BASE_ANIMATION)
+    }
+
+    /// Controls of a new 3D play character, on keyboard and mouse only.
+    /// They are ordinary project content from then on.
+    #[must_use]
+    pub fn default_play_character_control_bindings() -> ControlBindingsData {
+        let keyboard_mouse = [
+            ("W", "fp_walk_forward", fp_walk(30, "1.0")),
+            ("S", "fp_walk_back", fp_walk(20, "-1.0")),
+            ("A", "fp_strafe_left", fp_walk(10, "1.0")),
+            ("D", "fp_strafe_right", fp_walk(10, "1.0")),
+            ("SHIFT", "fp_sprint", FP_SPRINT.to_string()),
+            ("SPACE", "fp_jump", FP_JUMP.to_string()),
+            ("CTRL", "fp_crouch", FP_CROUCH.to_string()),
+            ("E", "fp_pickup", FP_PICKUP.to_string()),
+            ("MOUSE_RIGHT", "fp_aim", FP_AIM.to_string()),
+        ]
+        .into_iter()
+        .map(|(key, name, source)| {
+            let script = ControlScriptData {
+                name: name.to_string(),
+                source,
+            };
+            (key.to_string(), script)
+        })
+        .collect::<HashMap<_, _>>();
         ControlBindingsData {
             keyboard_mouse,
             gamepad: HashMap::new(),
@@ -274,22 +359,125 @@ mod tests {
     }
 
     #[test]
-    fn default_play_character_bindings_cover_movement_sprint_and_jump() {
+    fn default_play_character_scripts_ask_for_their_clips() {
+        use crate::scripting::api::ScriptEngineProfile;
+        use crate::scripting::script_cmd::ScriptCmd;
+        use crate::scripting::script_engine::ScriptEngine;
+        use crate::scripting::{PlayCharacterMotion, PlayScriptInput};
+
+        use crate::editor_defaults::controls::default_play_character_script;
+
+        fn clips(commands: Vec<ScriptCmd>) -> Vec<(String, f32, bool)> {
+            commands
+                .into_iter()
+                .filter_map(|cmd| match cmd {
+                    ScriptCmd::RequestAnimation {
+                        name, speed, once, ..
+                    } => Some((name, speed, once)),
+                    _ => None,
+                })
+                .collect()
+        }
+        let ask = |name: &str| vec![(name.to_string(), 1.0, false)];
+
+        let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+        let grounded = PlayCharacterMotion {
+            on_floor: true,
+            moving: true,
+            ground_time: 1.0,
+            ..Default::default()
+        };
+        let set = |engine: &ScriptEngine, character| {
+            engine.set_play_script_input(PlayScriptInput {
+                character,
+                ..Default::default()
+            });
+        };
+        set(&engine, grounded);
+
+        let bindings = default_play_character_control_bindings();
+        let held = |engine: &mut ScriptEngine, key: &str| {
+            let script = &bindings.keyboard_mouse[key];
+            clips(
+                engine
+                    .run_control_script_while_held(1, key, &script.name, &script.source, None)
+                    .unwrap(),
+            )
+        };
+        assert_eq!(held(&mut engine, "W"), ask("Walk_Loop"));
+        assert_eq!(
+            held(&mut engine, "S"),
+            [("Walk_Loop".to_string(), -1.0, false)]
+        );
+        assert_eq!(held(&mut engine, "SHIFT"), ask("Sprint_Loop"));
+        assert_eq!(held(&mut engine, "CTRL"), ask("Crouch_Idle_Loop"));
+        assert_eq!(held(&mut engine, "MOUSE_RIGHT"), ask("Pistol_Aim_Neutral"));
+        assert!(held(&mut engine, "E").is_empty());
+        assert_eq!(held(&mut engine, "SPACE").len(), 1);
+
+        let pickup = &bindings.keyboard_mouse["E"];
+        let pressed = engine
+            .run_control_script_just_pressed(1, "E", &pickup.name, &pickup.source, None)
+            .unwrap();
+        assert_eq!(clips(pressed), [("PickUp_Table".to_string(), 1.0, true)]);
+
+        set(
+            &engine,
+            PlayCharacterMotion {
+                crouching: true,
+                ..grounded
+            },
+        );
+        assert_eq!(held(&mut engine, "A"), ask("Crouch_Fwd_Loop"));
+        assert!(held(&mut engine, "SHIFT").is_empty());
+
+        let (name, source) = default_play_character_script();
+        engine.attach_script(1, name, source).unwrap();
+        for (character, clip) in [
+            (grounded, "Idle_Loop"),
+            (
+                PlayCharacterMotion {
+                    rising: true,
+                    air_time: 0.1,
+                    ..Default::default()
+                },
+                "Jump_Start",
+            ),
+            (
+                PlayCharacterMotion {
+                    air_time: 0.4,
+                    ..Default::default()
+                },
+                "Jump_Loop",
+            ),
+            (
+                PlayCharacterMotion {
+                    moving: false,
+                    ground_time: 0.1,
+                    last_air_time: 0.6,
+                    ..grounded
+                },
+                "Jump_Land",
+            ),
+        ] {
+            set(&engine, character);
+            let asked = clips(engine.tick(0.016, &Default::default(), None));
+            assert_eq!(asked, ask(clip));
+        }
+    }
+
+    #[test]
+    fn default_play_character_bindings_cover_every_control() {
         let bindings = default_play_character_control_bindings();
         let mut keys: Vec<&str> = bindings.keyboard_mouse.keys().map(String::as_str).collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["A", "D", "S", "SHIFT", "SPACE", "W"]);
         let mut listed = DEFAULT_PLAY_CHARACTER_KEYBOARD_KEYS.to_vec();
         listed.sort_unstable();
         assert_eq!(listed, keys);
         assert!(bindings.gamepad.is_empty());
         assert!(bindings.has_scripted_bindings());
-        assert_eq!(
-            bindings.keyboard_mouse["W"].source,
-            "let WALK_SPEED = 4;\nengine.fp_set_walk_speed(WALK_SPEED);\n"
-        );
-        assert_eq!(bindings.keyboard_mouse["SHIFT"].name, "fp_sprint");
-        assert_eq!(bindings.keyboard_mouse["SPACE"].name, "fp_jump");
+        assert_eq!(bindings.keyboard_mouse["CTRL"].name, "fp_crouch");
+        assert_eq!(bindings.keyboard_mouse["MOUSE_RIGHT"].name, "fp_aim");
     }
 
     #[test]

@@ -38,11 +38,11 @@ impl EditorApp {
             .get("background_path")
             .and_then(Value::as_str)
             .map(str::to_string);
-        let is_3d = self.cli.context.is_3d();
+        self.adopt_player_scripts(scene);
         self.player_controls = scene
             .get("player")
             .filter(|player| player.is_object())
-            .and_then(|player| control_summary(player, is_3d));
+            .and_then(control_summary);
         // Espeja las entidades del snapshot en la escena activa del estado
         // del proyecto: es la fuente que bloquea borrar assets en uso.
         let active_scene_id = if self.scenes.active_scene_id != 0 {
@@ -205,6 +205,43 @@ impl EditorApp {
     /// Removes `entity_meta` entries whose entity is not present in any known
     /// scene tab after a world snapshot (stale ids from deleted entities or
     /// previous scenes).
+    /// A player the engine just created brings its controls and scripts:
+    /// list them so the author can edit them. What the editor already holds
+    /// wins, so a deleted script stays deleted.
+    fn adopt_player_scripts(&mut self, scene: &Value) {
+        let Some(player) = scene.get("player") else {
+            return;
+        };
+        let Some(id) = player.get("id").and_then(Value::as_u64) else {
+            return;
+        };
+        if player.get("controls").is_none_or(Value::is_null) {
+            return;
+        }
+        let meta = self
+            .project_state
+            .entity_meta
+            .entry(id.to_string())
+            .or_insert_with(|| {
+                json!({
+                    "kind": "character",
+                    "path": player.get("model").cloned().unwrap_or(Value::Null),
+                    "name": player.get("name").cloned().unwrap_or(Value::Null),
+                })
+            });
+        let Some(meta) = meta.as_object_mut() else {
+            return;
+        };
+        if meta.contains_key("controlBindings") || meta.contains_key("controls") {
+            return;
+        }
+        for (source, target) in [("controls", "controlBindings"), ("scripts", "scripts")] {
+            if let Some(value) = player.get(source).filter(|value| !value.is_null()) {
+                meta.entry(target).or_insert_with(|| value.clone());
+            }
+        }
+    }
+
     fn prune_orphan_entity_meta(&mut self) {
         if self.project_state.scenes.is_empty() {
             return;

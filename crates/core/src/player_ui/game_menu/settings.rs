@@ -50,16 +50,22 @@ pub enum KeyAction {
     Right,
     Sprint,
     Jump,
+    Crouch,
+    Aim,
+    Interact,
 }
 
 impl KeyAction {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
         Self::Forward,
         Self::Back,
         Self::Left,
         Self::Right,
         Self::Sprint,
         Self::Jump,
+        Self::Crouch,
+        Self::Aim,
+        Self::Interact,
     ];
 
     /// The key the game logic expects, and the default binding.
@@ -72,6 +78,9 @@ impl KeyAction {
             Self::Right => "D",
             Self::Sprint => "SHIFT",
             Self::Jump => "SPACE",
+            Self::Crouch => "CTRL",
+            Self::Aim => "MOUSE_RIGHT",
+            Self::Interact => "E",
         }
     }
 
@@ -84,6 +93,9 @@ impl KeyAction {
             Self::Right => MenuSetting::BindRight,
             Self::Sprint => MenuSetting::BindSprint,
             Self::Jump => MenuSetting::BindJump,
+            Self::Crouch => MenuSetting::BindCrouch,
+            Self::Aim => MenuSetting::BindAim,
+            Self::Interact => MenuSetting::BindInteract,
         }
     }
 }
@@ -108,6 +120,9 @@ pub enum MenuSetting {
     BindRight,
     BindSprint,
     BindJump,
+    BindCrouch,
+    BindAim,
+    BindInteract,
     Language,
     Hud,
     Fov,
@@ -127,7 +142,7 @@ const FPS_LIMITS: &[&str] = &["30", "60", "90", "120", "144", "240", "0"];
 const FOVS: &[&str] = &["40", "45", "50", "55", "60", "65", "70", "75", "80", "85"];
 
 impl MenuSetting {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 25] = [
         Self::Quality,
         Self::Textures,
         Self::Shadows,
@@ -146,6 +161,9 @@ impl MenuSetting {
         Self::BindRight,
         Self::BindSprint,
         Self::BindJump,
+        Self::BindCrouch,
+        Self::BindAim,
+        Self::BindInteract,
         Self::Language,
         Self::Hud,
         Self::Fov,
@@ -173,6 +191,9 @@ impl MenuSetting {
             Self::BindRight => "bind_right",
             Self::BindSprint => "bind_sprint",
             Self::BindJump => "bind_jump",
+            Self::BindCrouch => "bind_crouch",
+            Self::BindAim => "bind_aim",
+            Self::BindInteract => "bind_interact",
             Self::Language => "language",
             Self::Hud => "hud",
             Self::Fov => "fov",
@@ -204,7 +225,10 @@ impl MenuSetting {
             | Self::BindLeft
             | Self::BindRight
             | Self::BindSprint
-            | Self::BindJump => MenuTab::Controls,
+            | Self::BindJump
+            | Self::BindCrouch
+            | Self::BindAim
+            | Self::BindInteract => MenuTab::Controls,
             Self::Language | Self::Hud | Self::Fov | Self::UiMotion => MenuTab::Game,
         }
     }
@@ -245,6 +269,9 @@ impl MenuSetting {
                 | Self::Fov
                 | Self::Sensitivity
                 | Self::InvertY
+                | Self::BindCrouch
+                | Self::BindAim
+                | Self::BindInteract
         )
     }
 
@@ -388,6 +415,15 @@ pub fn bound_key(settings: &PlayerSettings, action: KeyAction) -> String {
         .get(action.setting())
         .unwrap_or_else(|| action.game_key())
         .to_string()
+}
+
+/// The key a player presses for what the game calls `key`.
+#[must_use]
+pub fn displayed_key(settings: &PlayerSettings, key: &str) -> String {
+    KeyAction::ALL
+        .into_iter()
+        .find(|action| action.game_key().eq_ignore_ascii_case(key))
+        .map_or_else(|| key.to_string(), |action| bound_key(settings, action))
 }
 
 /// Binds `key` to `action`; the action that held it takes the old key.

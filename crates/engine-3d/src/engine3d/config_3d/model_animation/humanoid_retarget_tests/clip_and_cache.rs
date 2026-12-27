@@ -45,6 +45,8 @@ fn active_model_clip_drives_pose_and_finish_returns_to_bind() {
         loop_: false,
         playing: true,
         finished: false,
+        speed: 1.0,
+        held: false,
         blend_from: None,
     };
     // A script calling play_animation("walk") every tick must not restart

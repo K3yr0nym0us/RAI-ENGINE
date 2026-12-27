@@ -102,6 +102,10 @@ impl State {
             is_play: self.preview_playing,
             mouse_world_2d: None,
             play_aim_dir_3d,
+            character: rai_engine_core::scripting::PlayCharacterMotion {
+                look_pitch: self.camera.view_forward().y.clamp(-1.0, 1.0).asin(),
+                ..self.play_character_motion
+            },
         }
     }
 
@@ -149,6 +153,7 @@ impl State {
         self.script_engine
             .set_particle_emitter_ids(self.particles.ids());
 
+        self.prepare_control_script_input();
         let active_ui = self.player_ui_active_player_screen_id.clone();
         let commands = self.script_engine.tick(
             self.delta_time,
@@ -156,6 +161,7 @@ impl State {
             active_ui.as_deref(),
         );
         self.apply_script_commands(commands);
+        self.apply_animation_requests();
         self.drain_i18n_changes();
     }
 
@@ -252,6 +258,7 @@ impl State {
         if !self.preview_playing {
             return;
         }
+        self.prepare_control_script_input();
 
         let bindings: Vec<(u32, String, String)> = self
             .control_bindings_by_entity
@@ -495,6 +502,28 @@ impl State {
                 }
                 ScriptCmd::PlayControllerSetJumpSpeed(speed) => {
                     self.play_controller_script_jump_speed = Some(speed.max(0.0));
+                }
+                ScriptCmd::PlayControllerSetCrouchSpeed(speed) => {
+                    self.play_controller_script_crouch_speed = Some(speed.max(0.0));
+                }
+                ScriptCmd::RequestAnimation {
+                    id,
+                    name,
+                    priority,
+                    speed,
+                    loop_,
+                    once,
+                } => {
+                    self.animation_arbiter.request(
+                        id,
+                        crate::engine3d::config_3d::player_animation::AnimRequest {
+                            name,
+                            priority,
+                            speed,
+                            loop_,
+                            once,
+                        },
+                    );
                 }
                 ScriptCmd::SetVsync { enabled } => {
                     self.set_vsync(enabled);

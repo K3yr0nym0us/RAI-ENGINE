@@ -493,6 +493,25 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
             ScriptCmd::PlayControllerSetJumpSpeed(speed as f32)
         });
 
+        register_num_fn1!(engine, ctx, "__engine_fp_set_crouch_speed", |speed| {
+            ScriptCmd::PlayControllerSetCrouchSpeed(speed as f32)
+        });
+
+        let c = ctx.clone();
+        engine.register_fn(
+            "__engine_request_animation",
+            move |id: i64, name: String, priority: i64, speed: f64, loop_: bool, once: bool| {
+                c.push(ScriptCmd::RequestAnimation {
+                    id: id as u32,
+                    name,
+                    priority: priority.clamp(i32::MIN.into(), i32::MAX.into()) as i32,
+                    speed: speed as f32,
+                    loop_,
+                    once,
+                });
+            },
+        );
+
         let c = ctx.clone();
         engine.register_fn("__engine_set_taa", move |enabled: bool| {
             c.push(ScriptCmd::SetTaa { enabled });
@@ -694,6 +713,25 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
                 .map(|g| g.clone())
                 .unwrap_or_else(|| "off".to_string())
         });
+
+        macro_rules! motion {
+            ($name:literal, |$m:ident| $value:expr) => {
+                let input = ctx.play_input.clone();
+                engine.register_fn($name, move || {
+                    let $m = input.lock().map(|g| g.character).unwrap_or_default();
+                    $value
+                });
+            };
+        }
+        motion!("__engine_fp_is_crouching", |m| m.crouching);
+        motion!("__engine_fp_is_moving", |m| m.moving);
+        motion!("__engine_fp_is_moving_back", |m| m.moving_back);
+        motion!("__engine_fp_is_on_floor", |m| m.on_floor);
+        motion!("__engine_fp_is_rising", |m| m.rising);
+        motion!("__engine_fp_air_time", |m| f64::from(m.air_time));
+        motion!("__engine_fp_ground_time", |m| f64::from(m.ground_time));
+        motion!("__engine_fp_last_air_time", |m| f64::from(m.last_air_time));
+        motion!("__engine_fp_look_pitch", |m| f64::from(m.look_pitch));
 
         let play_input_ctx = ctx.play_input.clone();
         engine.register_fn("__engine_play_aim_dir_x", move || {

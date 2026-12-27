@@ -15,6 +15,8 @@ use super::{
 const ACCENT: [f32; 4] = [0.30, 0.66, 1.0, 1.0];
 const ROW_TOP: f32 = 0.37;
 const ROW_STEP: f32 = 0.114;
+/// Lowest row centre; a long tab tightens its rows to stay above it.
+const ROW_BOTTOM: f32 = -0.54;
 
 struct Look {
     fill: [f32; 4],
@@ -126,6 +128,9 @@ const fn setting_text(setting: MenuSetting) -> &'static str {
         MenuSetting::BindRight => "menu.bind_right",
         MenuSetting::BindSprint => "menu.bind_sprint",
         MenuSetting::BindJump => "menu.bind_jump",
+        MenuSetting::BindCrouch => "menu.bind_crouch",
+        MenuSetting::BindAim => "menu.bind_aim",
+        MenuSetting::BindInteract => "menu.bind_interact",
         MenuSetting::Language => "menu.language",
         MenuSetting::Hud => "menu.hud",
         MenuSetting::Fov => "menu.fov",
@@ -206,10 +211,13 @@ pub fn default_game_menu(first_id: u32, flat: bool) -> Vec<PlayerUiButton> {
     }
 
     for tab in MenuTab::ALL {
-        let rows = MenuSetting::ALL
+        let rows: Vec<_> = MenuSetting::ALL
             .into_iter()
-            .filter(|s| s.tab() == tab && (!flat || s.flat_supported()));
-        for (index, setting) in rows.enumerate() {
+            .filter(|s| s.tab() == tab && (!flat || s.flat_supported()))
+            .collect();
+        let step =
+            ROW_STEP.min((ROW_TOP - ROW_BOTTOM) / rows.len().saturating_sub(1).max(1) as f32);
+        for (index, setting) in rows.into_iter().enumerate() {
             push(
                 format!("{OPTION_PREFIX}{}", setting.id()),
                 match setting {
@@ -218,7 +226,12 @@ pub fn default_game_menu(first_id: u32, flat: bool) -> Vec<PlayerUiButton> {
                     MenuSetting::BindBack if flat => "menu.bind_down",
                     _ => setting_text(setting),
                 },
-                [0.0, ROW_TOP - ROW_STEP * index as f32, 1.04, 0.098],
+                [
+                    0.0,
+                    ROW_TOP - step * index as f32,
+                    1.04,
+                    0.098_f32.min(step - 0.012),
+                ],
                 4,
                 Look {
                     enter: (

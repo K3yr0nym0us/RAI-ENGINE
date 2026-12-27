@@ -85,7 +85,7 @@ impl State {
         let blend_from = if blend_s > 1e-4 {
             self.active_model_clips
                 .get(&id)
-                .filter(|active| active.is_playing() && active.clip_name != name)
+                .filter(|active| (active.playing || active.finished) && active.clip_name != name)
                 .map(|active| ClipBlendState {
                     clip_name: active.clip_name.clone(),
                     time_s: active.time_s,
@@ -104,6 +104,8 @@ impl State {
                 loop_,
                 playing: true,
                 finished: false,
+                speed: 1.0,
+                held: false,
                 blend_from,
             },
         );
@@ -199,7 +201,7 @@ impl State {
             let active_snapshot = self
                 .active_model_clips
                 .get(&id)
-                .filter(|active| active.is_playing())
+                .filter(|active| active.is_playing() || active.held)
                 .cloned();
             let Some(active_snapshot) = active_snapshot else {
                 // Pose bind estática: basta con subirla una vez por enlace. Recalcular
@@ -240,8 +242,9 @@ impl State {
             };
             let duration_s = effective.clip.duration_s;
             let prev_time = time_s;
-            let (new_time, finished) = advance_model_clip_time(time_s, dt, duration_s, loop_);
-            if finished {
+            let (new_time, finished) =
+                advance_model_clip_time(time_s, dt * active_snapshot.speed, duration_s, loop_);
+            if finished && !active_snapshot.finished {
                 finished_ids.push(id);
             }
 

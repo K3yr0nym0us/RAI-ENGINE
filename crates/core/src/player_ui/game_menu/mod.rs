@@ -11,8 +11,8 @@ mod template;
 pub use host::{GameMenu, GameMenuHost, flag_value, stored_setting_value};
 pub use messages::{GAME_MENU_MESSAGES, NAMESPACE, game_text, message_source};
 pub use settings::{
-    KeyAction, MenuSetting, MenuTab, PlayerSettings, ValueText, bind_key, bound_key, remap_key,
-    step_choice,
+    KeyAction, MenuSetting, MenuTab, PlayerSettings, ValueText, bind_key, bound_key, displayed_key,
+    remap_key, step_choice,
 };
 pub use sound::{MenuSound, SOUND_SAMPLE_RATE, tone};
 pub use template::default_game_menu;
@@ -68,7 +68,7 @@ pub struct MenuPlatform {
     /// 2D engine: no scene lighting, camera lens or mouse look.
     pub flat: bool,
     /// Bit per [KeyAction::ALL] entry that nothing in the project listens to.
-    pub unused_keys: u8,
+    pub unused_keys: u16,
 }
 
 #[must_use]
