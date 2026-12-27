@@ -31,6 +31,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { seedTextureLibrary } from './fetch-textures.mjs'
+import { stopOrphanedOpenCode } from './stop-orphans.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const manifest = path.join(root, 'Cargo.toml')
@@ -604,6 +605,7 @@ if (skipBuild) {
   }
   console.log('==> reutilizando los artefactos existentes (sin compilar)')
 } else {
+  stopOrphanedOpenCode(root)
   if (mode === 'dev') pruneCheckCache()
   if (cleanFirst) {
     const cleanArgs = ['clean', '--manifest-path', manifest]

@@ -3332,6 +3332,7 @@ dependencies = [
  "serde_json",
  "sysinfo",
  "ureq 2.12.1",
+ "windows",
  "winit",
  "zip",
 ]

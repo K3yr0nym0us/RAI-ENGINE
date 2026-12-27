@@ -4,6 +4,7 @@
 //! Las operaciones largas se ejecutan en un hilo y publican su avance y result
 //! through `UserEvent::PluginProgress` / `UserEvent::PluginFinished`.
 
+mod child_guard;
 mod install;
 mod paths;
 mod process;

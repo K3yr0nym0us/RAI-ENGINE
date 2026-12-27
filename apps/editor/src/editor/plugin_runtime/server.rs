@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use super::super::process::apply_no_window;
 use super::ASSISTANT_ID;
+use super::child_guard::{ProcessTreeGuard, spawn_tied};
 use super::install::activate_assistant;
 use super::paths::{assistant_bin_dir, opencode_exe, workspace_dir, xdg_dir};
 use super::process::{
@@ -23,6 +24,9 @@ use super::state::{is_enabled, is_installed};
 #[derive(Default)]
 pub(super) struct RuntimeState {
     child: Option<Child>,
+    /// Kills the child and its descendants when dropped or when the editor
+    /// dies, however it dies.
+    guard: Option<ProcessTreeGuard>,
     /// PIDs registered for the server spawned by this session (the spawned
     /// child plus any `--service` daemon discovered under it).
     session_pids: Vec<u32>,
@@ -108,6 +112,7 @@ fn start_server_inner() -> Result<(), String> {
     let mut runtime = RUNTIME.lock().expect("runtime");
     // The reap may have terminated the child this session was tracking.
     runtime.child = None;
+    runtime.guard = None;
     runtime.session_pids.clear();
     runtime.session_exe = None;
     runtime.endpoint = None;
@@ -140,11 +145,11 @@ fn start_server_inner() -> Result<(), String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    apply_no_window(&mut command);
-    let child = command.spawn().map_err(|error| error.to_string())?;
+    let (child, guard) = spawn_tied(&mut command).map_err(|error| error.to_string())?;
     let child_pid = child.id();
     register_server(child_pid, &exe, port);
     runtime.child = Some(child);
+    runtime.guard = Some(guard);
     runtime.session_pids = vec![child_pid];
     runtime.session_exe = Some(exe.clone());
     runtime.status = "starting".to_string();
@@ -189,10 +194,11 @@ fn start_server_inner() -> Result<(), String> {
 }
 
 pub(super) fn stop_server() -> Result<(), String> {
-    let (child, session_pids, session_exe) = {
+    let (child, guard, session_pids, session_exe) = {
         let mut runtime = RUNTIME.lock().expect("runtime");
         (
             runtime.child.take(),
+            runtime.guard.take(),
             std::mem::take(&mut runtime.session_pids),
             runtime.session_exe.take(),
         )
@@ -217,6 +223,8 @@ pub(super) fn stop_server() -> Result<(), String> {
         }
         let _ = child.wait();
     }
+    // Whatever the pid kills missed goes with the guard.
+    drop(guard);
     unregister_servers(&session_pids);
     let mut runtime = RUNTIME.lock().expect("runtime");
     runtime.endpoint = None;
