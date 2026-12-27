@@ -9,10 +9,31 @@
 
 use crate::editor::app::EditorApp;
 use crate::editor::cli::Locale;
+use crate::editor::i18n::tr;
 use crate::editor::screen_preview;
 use egui_phosphor::regular as icons;
 
 use super::{bottom_bar, sidebar_left, sidebar_right, top_bar, widgets};
+
+/// Side of the uploaded logo, enough for the loading indicator on HiDPI.
+const LOADING_LOGO_PIXELS: u32 = 128;
+
+/// App icon as a texture. The bytes are embedded and checked by a test, so a
+/// decode failure only leaves a blank square.
+fn loading_logo(ctx: &egui::Context) -> egui::TextureHandle {
+    let image = rai_engine_core::assets::image_decode::decode_image_bytes(
+        rai_engine_core::platform::APP_ICON_PNG,
+    )
+    .map(|image| {
+        let resized = image
+            .thumbnail(LOADING_LOGO_PIXELS, LOADING_LOGO_PIXELS)
+            .to_rgba8();
+        let size = [resized.width() as usize, resized.height() as usize];
+        egui::ColorImage::from_rgba_unmultiplied(size, resized.as_raw())
+    })
+    .unwrap_or_else(|| egui::ColorImage::filled([1, 1], egui::Color32::TRANSPARENT));
+    ctx.load_texture("loading-logo", image, egui::TextureOptions::LINEAR)
+}
 
 pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let text = app.text();
@@ -73,21 +94,21 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
             app.viewport_rect = Some(screen);
             app.central_rect = Some(central);
             screen_preview::paint_bars(ui.painter(), central, screen);
+            if !app.engine_loading {
+                app.loading_logo = None;
+            }
             if app.engine_loading {
-                // Spinner + texto centrados solo en el área del viewport.
-                let center = central.center();
-                let spinner = egui::Rect::from_center_size(
-                    center - egui::vec2(0.0, 22.0),
-                    egui::vec2(28.0, 28.0),
-                );
-                ui.put(spinner, egui::Spinner::new().size(26.0));
-                ui.painter().text(
-                    center + egui::vec2(0.0, 16.0),
-                    egui::Align2::CENTER_CENTER,
-                    text.loading_engine,
-                    egui::FontId::proportional(16.0),
-                    crate::editor::theme::TEXT_MUTED,
-                );
+                // Centrado solo en el área del viewport.
+                let source = if app.cli.context.is_3d() {
+                    "Starting 3D engine..."
+                } else {
+                    "Starting 2D engine..."
+                };
+                let logo = app
+                    .loading_logo
+                    .get_or_insert_with(|| loading_logo(ui.ctx()))
+                    .id();
+                widgets::loading_indicator(ui, central, Some(logo), tr(app.cli.locale, source));
             } else if let Some(error) = app.engine_error.as_deref() {
                 ui.painter().text(
                     central.center(),
@@ -432,6 +453,12 @@ fn hud_edit_hint(locale: Locale) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_embedded_logo_decodes_for_the_loading_indicator() {
+        let side = LOADING_LOGO_PIXELS as usize;
+        assert_eq!(loading_logo(&egui::Context::default()).size(), [side, side]);
+    }
 
     #[test]
     fn console_is_thirty_percent_of_the_height() {

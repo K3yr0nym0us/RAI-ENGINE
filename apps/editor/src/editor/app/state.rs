@@ -165,6 +165,8 @@ pub struct EditorApp {
     pub pending_engine: std::cell::RefCell<Vec<Value>>,
     /// El motor del proyecto se está construyendo; el viewport muestra un placeholder.
     pub engine_loading: bool,
+    /// Logo of the loading indicator, kept only while the engine loads.
+    pub loading_logo: Option<egui::TextureHandle>,
     /// Error de arranque del motor, mostrado en el viewport.
     pub engine_error: Option<String>,
     /// Texto flotante sobre el viewport mientras una herramienta de colocación
@@ -366,6 +368,7 @@ impl EditorApp {
             screen_preview: Default::default(),
             pending_engine: std::cell::RefCell::new(Vec::new()),
             engine_loading: false,
+            loading_logo: None,
             engine_error: None,
             placement_hint: None,
             monitor_max_fps: 60,

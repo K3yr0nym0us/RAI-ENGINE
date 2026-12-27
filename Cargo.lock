@@ -3471,6 +3471,7 @@ dependencies = [
  "log",
  "rai-engine-core",
  "rai-engine-vulkan",
+ "unicode-segmentation",
 ]
 
 [[package]]

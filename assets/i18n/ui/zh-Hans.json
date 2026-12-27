@@ -615,6 +615,26 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Starting 2D engine..."
+      },
+      "source": "Starting 2D engine...",
+      "template": {
+        "text": "正在启动 2D 引擎..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Starting 3D engine..."
+      },
+      "source": "Starting 3D engine...",
+      "template": {
+        "text": "正在启动 3D 引擎..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "assignments"
       },
       "source": "assignments",
@@ -3490,16 +3510,6 @@
       "source": "Loading",
       "template": {
         "text": "加载中"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Loading engine…"
-      },
-      "source": "Loading engine…",
-      "template": {
-        "text": "正在加载引擎..."
       }
     },
     {

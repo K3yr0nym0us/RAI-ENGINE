@@ -42,6 +42,7 @@
 //! | Fila de tarjetas de distinta altura | [`top_row`] | `ui.horizontal` (escalera) |
 //! | Tarjeta de herramienta | [`tool_card_click`] | `egui::Button` grande |
 //! | Aviso sobre el viewport | [`viewport_notification`] | una ventana flotante de egui |
+//! | Carga del motor (logo giratorio + texto en ola) | [`loading_indicator`] | `egui::Spinner` + texto |
 //! | Aviso flotante animado | [`floating_toast`] + [`ToastKind`] | `ui.label` de estado |
 //! | Idioma | [`language_combo`] | botón o `ComboBox` genérico |
 //! | Color | `crate::editor::theme::*` | `Color32::from_rgb` nuevo |

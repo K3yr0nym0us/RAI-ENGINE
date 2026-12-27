@@ -7,7 +7,6 @@ use crate::editor::cli::Locale;
 pub use rai_engine_ui::i18n::{t as tr, t_ctx};
 
 pub struct Text {
-    pub loading_engine: &'static str,
     pub engine_error: &'static str,
     pub play_game: &'static str,
     pub debug: &'static str,
@@ -25,7 +24,6 @@ pub struct Text {
 
 pub fn text(locale: Locale) -> Text {
     Text {
-        loading_engine: tr(locale, "Loading engine…"),
         engine_error: tr(locale, "The engine could not start"),
         play_game: tr(locale, "Play game"),
         debug: tr(locale, "Debug"),
