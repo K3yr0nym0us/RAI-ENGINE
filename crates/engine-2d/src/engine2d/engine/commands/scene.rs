@@ -27,6 +27,7 @@ impl State {
                             ) {
                                 Ok(dir) => {
                                     self.load_proyect_from_save_path(&dir.to_string_lossy());
+                                    self.seed_default_player_ui();
                                 }
                                 Err(err) => {
                                     log::warn!(

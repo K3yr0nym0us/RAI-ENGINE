@@ -258,7 +258,6 @@ impl State {
         } else {
             self.live_fps * 0.9 + instant_fps * 0.1
         };
-        self.tick_fp_baseline_defer();
         // Plugin worldgen: avanza la cola de chunks con presupuesto por frame.
         self.worldgen_tick();
         self.advance_scene_stream();

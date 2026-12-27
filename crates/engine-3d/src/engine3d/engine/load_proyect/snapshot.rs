@@ -1,12 +1,5 @@
 use super::*;
 
-pub fn is_3d_placeholder_saved_scene(scene: &SavedScene) -> bool {
-    scene.player.is_some()
-        && scene.models.is_empty()
-        && scene.entities.iter().any(|e| e.category == "sun")
-        && scene.entities.iter().any(|e| e.category == "ground")
-}
-
 pub fn active_view_from_saved_scene(scene: &SavedScene) -> ActiveSaveView {
     ActiveSaveView {
         world: scene.world.clone(),
@@ -477,15 +470,12 @@ pub fn build_minimal_project_from_store(
         scenes: scenes.to_vec(),
         blueprints: Vec::new(),
         i18n: rai_engine_core::i18n::I18nConfig::default(),
-        playerUiScreens:
-            crate::engine3d::config_3d::player_ui::defaults::default_3d_project_ui_screens(),
+        playerUiScreens: Vec::new(),
         menuUiScreens: Vec::new(),
         player_ui_text_boxes: Vec::new(),
-        player_ui_buttons:
-            crate::engine3d::config_3d::player_ui::defaults::default_3d_project_ui_buttons(),
+        player_ui_buttons: Vec::new(),
         player_ui_images: Vec::new(),
-        player_ui_objects:
-            crate::engine3d::config_3d::player_ui::defaults::default_3d_project_ui_objects(),
+        player_ui_objects: Vec::new(),
         player_ui_text_inputs: Vec::new(),
         player_ui_ranges: Vec::new(),
         player_ui_selects: Vec::new(),
@@ -505,7 +495,6 @@ mod tests {
     #[test]
     fn new_fp_placeholder_is_empty_except_ground_sun_player_and_camera() {
         let scene = build_fp_placeholder_saved_scene(2, "Scene-02");
-        assert!(is_3d_placeholder_saved_scene(&scene));
         assert_eq!(scene.id, 2);
         assert_eq!(scene.name, "Scene-02");
         assert_eq!(scene.entities.len(), 2);

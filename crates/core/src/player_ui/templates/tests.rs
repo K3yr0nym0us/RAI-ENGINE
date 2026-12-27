@@ -4,19 +4,11 @@ pub(super) use super::super::config::{
     HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX, PlayerUiButton, PlayerUiTextBox,
     source_aspect_from_ndc_rect,
 };
-pub(super) use super::builders::template_button;
-pub(super) use super::constants::{
-    INVENTORY_CLOSE_PX, INVENTORY_PANEL_TOP_PX, PREVIOUS_INVENTORY_SLOT_PX, px_to_ndc_y,
-};
-pub(super) use super::inventory::{
-    intermediate_inventory_hud_elements, previous_inventory_hud_elements,
-    tall_inventory_hud_elements,
-};
+pub(super) use super::constants::{INVENTORY_PANEL_TOP_PX, px_to_ndc_y};
 pub(super) use super::*;
 
 mod belt;
 mod inventory;
-mod repair;
 
 pub(super) fn all_ids(buttons: &[PlayerUiButton], texts: &[PlayerUiTextBox]) -> Vec<u32> {
     buttons
@@ -111,24 +103,4 @@ pub(super) fn assert_label_inside_slot(text: &PlayerUiTextBox, slot: &PlayerUiBu
         text.center_y + text.height * 0.5 <= slot.center_y + slot.height * 0.5 + eps,
         "{what}"
     );
-}
-
-/// Reproduce la geometría guardada por el bug anterior: centros y
-/// anchos en X con la escala isotrópica 2/1080, aspecto en cociente de
-/// px y alto ya recalcuado por el sync a 1920×1080 (el estado que el
-/// snapshot persistía tras el primer rebuild).
-pub(super) fn legacyfy(buttons: &mut [PlayerUiButton], texts: &mut [PlayerUiTextBox]) {
-    for button in buttons.iter_mut() {
-        let (w_px, h_px) = (width_px(button), height_px(button));
-        button.center_x *= HUD_REFERENCE_WIDTH_PX / HUD_REFERENCE_HEIGHT_PX;
-        button.width = w_px * 2.0 / HUD_REFERENCE_HEIGHT_PX;
-        button.source_aspect = w_px / h_px.max(0.01);
-        button.height = button.width * HUD_REFERENCE_HEIGHT_PX
-            / (HUD_REFERENCE_WIDTH_PX * button.source_aspect);
-    }
-    for text in texts.iter_mut() {
-        let w_px = text.width * HUD_REFERENCE_WIDTH_PX * 0.5;
-        text.center_x *= HUD_REFERENCE_WIDTH_PX / HUD_REFERENCE_HEIGHT_PX;
-        text.width = w_px * 2.0 / HUD_REFERENCE_HEIGHT_PX;
-    }
 }

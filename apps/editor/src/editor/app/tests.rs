@@ -752,3 +752,28 @@ fn scripts_loaded_by_command_replace_the_saved_copy() {
     app.apply_engine_command(&json!({ "cmd": "unload_script", "id": 7 }));
     assert!(app.project_state.entity_meta["7"].get("scripts").is_none());
 }
+
+/// A saved project lists exactly what it has: nothing deleted is re-created.
+#[test]
+fn reopening_a_project_seeds_no_screens_or_tooltips() {
+    for project_type in ["2D", "3D"] {
+        let app = EditorApp::new(Cli::parse_from([
+            "rai_engine_editor",
+            "--project-type",
+            project_type,
+            "--save-path",
+            "C:/does-not-exist/project.raisave",
+        ]));
+        assert!(app.ui_screens.player.is_empty());
+        assert!(app.ui_screens.menu.is_empty());
+        assert!(app.project_state.interaction_tooltips.is_empty());
+    }
+}
+
+#[test]
+fn removed_library_assets_leave_the_project_document() {
+    let mut app = test_app();
+    app.project_state.sounds = vec![json!({ "path": "a.ogg" }), json!({ "path": "b.ogg" })];
+    app.handle_engine_event(&json!({ "event": "sound_removed", "path": "a.ogg" }));
+    assert_eq!(app.project_state.sounds, [json!({ "path": "b.ogg" })]);
+}

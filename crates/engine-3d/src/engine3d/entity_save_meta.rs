@@ -35,7 +35,7 @@ const ENTITY_MARKERS: &[&str] = &[
 /// partículas), la fila demo de interacción con sus letreros y los muros demo
 /// de esquina `[DemoInvisibleWall]` / `[DemoTriggerWall]` (construcción de las
 /// herramientas de muro/trigger, marcador propio para que «Limpiar escena» los
-/// borre y el guardado los excluya sin tocar los `[Colisionador]` /
+/// borre sin tocar los `[Colisionador]` /
 /// `[ExecutionArea]` del usuario).
 /// No incluye primitivas creadas por comandos del editor/MCP (`[Box]`) ni sondas
 /// de reflexión creadas por el usuario (`[ReflectionProbe]`): esas son contenido

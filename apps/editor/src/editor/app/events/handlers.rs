@@ -64,6 +64,21 @@ impl EditorApp {
         }
     }
 
+    /// A removed library asset also leaves the project document, so the next
+    /// save cannot bring it back from what was loaded.
+    fn forget_removed_asset(&mut self, name: &str, event: &Value) {
+        let project = &mut self.project_state;
+        let list = match name {
+            "sound_removed" => &mut project.sounds,
+            "font_removed" => &mut project.fonts,
+            "hud_image_removed" => &mut project.hud_images,
+            "background_asset_removed" => &mut project.backgrounds,
+            _ => return,
+        };
+        let path = event.get("path");
+        list.retain(|asset| asset.get("path") != path);
+    }
+
     fn sync_project_state_scenes_from_event(&mut self, event: &Value) {
         let active = event
             .get("active_scene_id")
@@ -128,6 +143,7 @@ impl EditorApp {
             self.sync_project_state_scenes_from_event(event);
         }
         self.assets.apply_event(event);
+        self.forget_removed_asset(name, event);
         self.socket_config.apply_event(event);
         if name.starts_with("world_gen_") {
             self.worldgen.apply_event(name, event);

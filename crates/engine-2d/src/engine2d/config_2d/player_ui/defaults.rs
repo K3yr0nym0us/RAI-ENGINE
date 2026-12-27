@@ -10,14 +10,9 @@ use crate::engine2d::ipc::{PlayerUiScreenInfo, SaveUiScreenSnapshot};
 rai_engine_core::impl_player_ui_default_hud!(State, 1u32);
 
 impl State {
-    /// Pantalla HUD vac�a si el proyecto 2D a�n no tiene Player UI (idempotente).
-    /// En la pantalla por defecto ya existente se garantiza adem�s una barra
-    /// de vida arriba a la izquierda si no hay ninguna (idempotente por
-    /// presencia: si el usuario la borra a mano, el siguiente `ensure` la
-    /// recrea). La misma pantalla por defecto garantiza el cintur�n
-    /// (`belt_*`) y el proyecto garantiza la pantalla de men� �Inventory�
-    /// (plantilla de inventario, `open_key` TAB), tambi�n por presencia.
-    pub fn ensure_default_player_ui(&mut self) {
+    /// HUD screen, belt, life bar and `Inventory` menu of a new 2D project.
+    /// Never called when a saved project is loaded.
+    pub fn seed_default_player_ui(&mut self) {
         let key = format!("player:{DEFAULT_2D_PLAYER_UI_SCREEN_ID}");
         let fresh = self.player_ui_player_screen_names.is_empty();
 
@@ -35,11 +30,11 @@ impl State {
                 .player_ui_player_screen_names
                 .contains_key(DEFAULT_2D_PLAYER_UI_SCREEN_ID);
         if default_screen_exists {
-            self.ensure_default_belt(&key);
+            self.seed_default_belt(&key);
         }
-        self.ensure_default_inventory_menu();
+        self.seed_default_inventory_menu();
         if default_screen_exists {
-            self.ensure_default_life_bar(&key);
+            self.seed_default_life_bar(&key);
         }
     }
 }

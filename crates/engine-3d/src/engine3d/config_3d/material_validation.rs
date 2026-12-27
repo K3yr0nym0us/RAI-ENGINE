@@ -246,7 +246,7 @@ fn spawn_particle_demo_label(state: &mut State, text: &str, accent: [f32; 3], or
         id,
         EntitySaveMeta {
             kind: "model".to_string(),
-            path: PARTICLE_DEMO_LABEL_PATH.to_string(),
+            path: format!("{text}/{PARTICLE_DEMO_LABEL_PATH}"),
             visual_model_path: None,
             entity_category: Some("object".to_string()),
             box_shape: None,
@@ -306,6 +306,13 @@ pub fn ensure_particle_demo_labels(state: &mut State) {
     }
 }
 
+const SPHERE_RADIUS: f32 = 0.55;
+const SPHERE_Y: f32 = SPHERE_RADIUS + 0.05;
+const SPHERE_Z: f32 = -14.0;
+const LABEL_W: f32 = 2.0;
+const LABEL_H: f32 = 0.45;
+const LABEL_Y: f32 = SPHERE_Y + SPHERE_RADIUS + 0.1 + LABEL_H * 0.5;
+
 /// Escena comparativa: 1 esfera por material en fila, letrero arriba, pared entre cada una.
 pub fn ensure_material_comparison_demo(state: &mut State) {
     if material_comparison_sphere_ids(state).len() != MAT_VAL_ROW_COUNT {
@@ -320,12 +327,6 @@ pub fn spawn_material_comparison_scene(state: &mut State) {
     clear_validation_scene(state);
     clear_material_comparison(state);
 
-    const SPHERE_RADIUS: f32 = 0.55;
-    const SPHERE_Y: f32 = SPHERE_RADIUS + 0.05;
-    const SPHERE_Z: f32 = -14.0;
-    const LABEL_Y: f32 = SPHERE_Y + SPHERE_RADIUS + 0.1 + LABEL_H * 0.5;
-    const LABEL_W: f32 = 2.0;
-    const LABEL_H: f32 = 0.45;
     const WALL_Z: f32 = -14.0;
     const WALL_H: f32 = LABEL_Y + LABEL_H * 0.5;
     const WALL_D: f32 = 2.0;
@@ -333,106 +334,9 @@ pub fn spawn_material_comparison_scene(state: &mut State) {
 
     for i in 0..MAT_VAL_ROW_COUNT {
         let preset = &MATERIAL_VALIDATION_ROWS[i];
-        let x = MAT_COMP_X_POSITIONS[i];
-        let tex_idx = state.mat_val_texture_for_preset(preset);
-        let roughness = preset.roughness_min;
-
-        // ── Esfera ──
-        let name = format!("MatComp · {}", preset.label);
-        let id = state.world.spawn(Some(&name));
-        state.apply_mat_val_sphere_visual(id, tex_idx);
-        if let Some(t) = state.world.get_mut::<Transform>(id) {
-            t.position = Vec3::new(x, SPHERE_Y, SPHERE_Z);
-            t.scale = Vec3::splat(SPHERE_RADIUS * 2.0);
+        for kind in ["sphere", "label", "quad"] {
+            state.spawn_material_comparison_part(kind, i);
         }
-        state
-            .world
-            .insert(id, surface_pbr_from_preset(preset, roughness));
-        state.entity_colision.insert(id, false);
-        state.scenario_entities.push(id);
-        state.save_registry.register_meta(
-            id,
-            EntitySaveMeta {
-                kind: "model".to_string(),
-                path: MATERIAL_COMPARISON_PATH.to_string(),
-                visual_model_path: None,
-                entity_category: Some("object".to_string()),
-                box_shape: None,
-                merged_mesh: None,
-            },
-        );
-        state.scenario_entities.push(id);
-
-        // ── Letrero ──
-        let label_name = format!("MatCompLabel · {}", preset.label);
-        let label_id = state.world.spawn(Some(&label_name));
-        let mesh_idx = state.mat_val_label_mesh_idx();
-        let label_tex_idx = state.mat_val_texture_for_label(preset);
-        state.world.insert(
-            label_id,
-            MeshComponent {
-                mesh_idx,
-                tex_idx: label_tex_idx,
-            },
-        );
-        state.world.insert(label_id, NonSelectable);
-        state.world.insert(
-            label_id,
-            SurfacePbr {
-                roughness: 0.62,
-                metallic: 0.0,
-                ior: 0.0,
-                opacity: 1.0,
-            },
-        );
-        if let Some(t) = state.world.get_mut::<Transform>(label_id) {
-            t.position = Vec3::new(x, LABEL_Y, SPHERE_Z);
-            t.scale = Vec3::new(LABEL_W, LABEL_H, 1.0);
-        }
-        state.save_registry.register_meta(
-            label_id,
-            EntitySaveMeta {
-                kind: "model".to_string(),
-                path: MATERIAL_COMPARISON_PATH.to_string(),
-                visual_model_path: None,
-                entity_category: Some("object".to_string()),
-                box_shape: None,
-                merged_mesh: None,
-            },
-        );
-
-        // ── Cuadro plano en el suelo ──
-        let quad_name = format!("MatCompQuad · {}", preset.label);
-        let quad_id = state.world.spawn(Some(&quad_name));
-        let quad_mesh_idx = state.mat_val_label_mesh_idx();
-        state.world.insert(
-            quad_id,
-            MeshComponent {
-                mesh_idx: quad_mesh_idx,
-                tex_idx,
-            },
-        );
-        state.world.insert(quad_id, NonSelectable);
-        state
-            .world
-            .insert(quad_id, surface_pbr_from_preset(preset, roughness));
-        state
-            .world
-            .insert(quad_id, crate::engine3d::ecs::RenderLayer { value: 1 });
-        if let Some(t) = state.world.get_mut::<Transform>(quad_id) {
-            apply_mat_comp_quad_transform(t, x);
-        }
-        state.save_registry.register_meta(
-            quad_id,
-            EntitySaveMeta {
-                kind: "model".to_string(),
-                path: MATERIAL_COMPARISON_PATH.to_string(),
-                visual_model_path: None,
-                entity_category: Some("object".to_string()),
-                box_shape: None,
-                merged_mesh: None,
-            },
-        );
 
         // ── Pared divisoria ──
         if i + 1 < MAT_VAL_ROW_COUNT {
@@ -462,6 +366,100 @@ pub fn spawn_material_comparison_scene(state: &mut State) {
 }
 
 impl State {
+    /// Sphere, sign or floor quad of one material preset.
+    fn spawn_material_comparison_part(&mut self, kind: &str, i: usize) -> Option<EntityId> {
+        let preset = MATERIAL_VALIDATION_ROWS.get(i)?;
+        let x = *MAT_COMP_X_POSITIONS.get(i)?;
+        let prefix = match kind {
+            "sphere" => "MatComp",
+            "label" => "MatCompLabel",
+            "quad" => "MatCompQuad",
+            _ => return None,
+        };
+        let id = self
+            .world
+            .spawn(Some(&format!("{prefix} \u{2014} {}", preset.label)));
+        let pbr = surface_pbr_from_preset(preset, preset.roughness_min);
+        if kind == "sphere" {
+            let tex_idx = self.mat_val_texture_for_preset(preset);
+            self.apply_mat_val_sphere_visual(id, tex_idx);
+            if let Some(t) = self.world.get_mut::<Transform>(id) {
+                t.position = Vec3::new(x, SPHERE_Y, SPHERE_Z);
+                t.scale = Vec3::splat(SPHERE_RADIUS * 2.0);
+            }
+            self.world.insert(id, pbr);
+            self.entity_colision.insert(id, false);
+            self.scenario_entities.push(id);
+        } else {
+            let mesh_idx = self.mat_val_label_mesh_idx();
+            let tex_idx = if kind == "label" {
+                self.mat_val_texture_for_label(preset)
+            } else {
+                self.mat_val_texture_for_preset(preset)
+            };
+            self.world.insert(id, MeshComponent { mesh_idx, tex_idx });
+            self.world.insert(id, NonSelectable);
+            if kind == "label" {
+                self.world.insert(
+                    id,
+                    SurfacePbr {
+                        roughness: 0.62,
+                        metallic: 0.0,
+                        ior: 0.0,
+                        opacity: 1.0,
+                    },
+                );
+                if let Some(t) = self.world.get_mut::<Transform>(id) {
+                    t.position = Vec3::new(x, LABEL_Y, SPHERE_Z);
+                    t.scale = Vec3::new(LABEL_W, LABEL_H, 1.0);
+                }
+            } else {
+                self.world.insert(id, pbr);
+                self.world
+                    .insert(id, crate::engine3d::ecs::RenderLayer { value: 1 });
+                if let Some(t) = self.world.get_mut::<Transform>(id) {
+                    apply_mat_comp_quad_transform(t, x);
+                }
+            }
+        }
+        self.save_registry.register_meta(
+            id,
+            EntitySaveMeta {
+                kind: "model".to_string(),
+                path: format!("{kind}/{i}/{MATERIAL_COMPARISON_PATH}"),
+                visual_model_path: None,
+                entity_category: Some("object".to_string()),
+                box_shape: None,
+                merged_mesh: None,
+            },
+        );
+        Some(id)
+    }
+
+    /// Rebuilds a saved template prop (demo sign, material sample or
+    /// interaction box) from its marker path. Transform, scripts and
+    /// interaction are applied afterwards from the save.
+    pub(crate) fn restore_template_prop(&mut self, name: &str, path: &str) -> Option<EntityId> {
+        let (variant, marker) = path.rsplit_once('/')?;
+        match marker {
+            MATERIAL_COMPARISON_PATH => {
+                let (kind, index) = variant.split_once('/')?;
+                self.spawn_material_comparison_part(kind, index.parse().ok()?)
+            }
+            PARTICLE_DEMO_LABEL_PATH => {
+                let slot = crate::engine3d::particles::particle_demo_slots()
+                    .into_iter()
+                    .find(|slot| slot.label == variant)?;
+                spawn_particle_demo_label(self, slot.label, slot.accent, slot.config.origin);
+                // The sign spawned last owns the highest id of its marker.
+                particle_demo_label_ids(self).into_iter().max()
+            }
+            _ => crate::engine3d::config_3d::interaction_demo::restore_interaction_prop(
+                self, name, variant, marker,
+            ),
+        }
+    }
+
     pub fn mat_val_label_mesh_idx(&mut self) -> usize {
         if let Some(idx) = self.mat_val_label_mesh_idx {
             return idx;

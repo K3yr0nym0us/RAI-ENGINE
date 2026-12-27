@@ -151,7 +151,12 @@ fn demo_current(state: &State) -> bool {
     ids.len() == 5 && demo_entity_ids(state, INTERACTION_DEMO_LABEL_PATH).len() == 5
 }
 
-fn spawn_demo_label(state: &mut State, label: &str, accent: [f32; 3], z: f32) {
+fn spawn_demo_label(
+    state: &mut State,
+    label: &str,
+    accent: [f32; 3],
+    z: f32,
+) -> crate::engine3d::ecs::EntityId {
     let position = Vec3::new(INTERACTION_DEMO_X + LABEL_FRONT, LABEL_H * 0.5, z);
     // Quad XY mira +Z; +90° en Y lo orienta hacia +X (el frente de esta fila).
     let rotation = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
@@ -181,13 +186,49 @@ fn spawn_demo_label(state: &mut State, label: &str, accent: [f32; 3], z: f32) {
         id,
         EntitySaveMeta {
             kind: "model".to_string(),
-            path: INTERACTION_DEMO_LABEL_PATH.to_string(),
+            path: format!("{label}/{INTERACTION_DEMO_LABEL_PATH}"),
             visual_model_path: None,
             entity_category: Some("object".to_string()),
             box_shape: None,
             merged_mesh: None,
         },
     );
+    id
+}
+
+/// Rebuilds a saved box or sign of the interaction row. The raptor is a model
+/// entity and restores like any other.
+pub(super) fn restore_interaction_prop(
+    state: &mut State,
+    name: &str,
+    variant: &str,
+    marker: &str,
+) -> Option<crate::engine3d::ecs::EntityId> {
+    match marker {
+        INTERACTION_DEMO_LABEL_PATH => {
+            let slot = demo_slots()
+                .into_iter()
+                .find(|slot| slot.label == variant)?;
+            Some(spawn_demo_label(state, slot.label, slot.accent, 0.0))
+        }
+        INTERACTION_DEMO_PATH => {
+            let id = state.spawn_editor_box(name, [0.0; 3], [1.0; 3]);
+            if let Some(meta) = state.save_registry.meta.get_mut(&id) {
+                meta.path = format!("{variant}/{INTERACTION_DEMO_PATH}");
+            }
+            state.world.insert(
+                id,
+                SurfacePbr {
+                    roughness: 0.32,
+                    metallic: 0.12,
+                    ior: 0.0,
+                    opacity: 1.0,
+                },
+            );
+            Some(id)
+        }
+        _ => None,
+    }
 }
 
 /// Siembra (o repara) la fila demo de interacción de la plantilla 3D.
@@ -248,7 +289,7 @@ pub fn ensure_interaction_demo(state: &mut State) {
             id,
             EntitySaveMeta {
                 kind: "model".to_string(),
-                path: INTERACTION_DEMO_PATH.to_string(),
+                path: format!("box/{INTERACTION_DEMO_PATH}"),
                 visual_model_path,
                 entity_category: Some("object".to_string()),
                 box_shape: None,

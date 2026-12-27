@@ -36,6 +36,20 @@ pub fn is_execution_area_path(p: &str) -> bool {
     entity_path_marker(p) == Some("[ExecutionArea]")
 }
 
+/// Demo sign, material sample or interaction box, rebuilt from its marker path.
+pub fn is_template_prop_path(p: &str) -> bool {
+    p.contains('/')
+        && matches!(
+            entity_path_marker(p),
+            Some(
+                "[MatComparison]"
+                    | "[ParticleDemoLabel]"
+                    | "[InteractDemo]"
+                    | "[InteractDemoLabel]"
+            )
+        )
+}
+
 pub fn is_demo_invisible_wall_path(p: &str) -> bool {
     entity_path_marker(p) == Some("[DemoInvisibleWall]")
 }
@@ -466,5 +480,25 @@ mod tests {
             restore_route(&loaded),
             crate::engine3d::merge::MERGED_MARKER
         );
+    }
+}
+
+#[cfg(test)]
+mod template_prop_tests {
+    use super::*;
+
+    #[test]
+    fn template_props_are_told_apart_from_other_content() {
+        for path in [
+            "sphere/0/[MatComparison]",
+            "FIRE/[ParticleDemoLabel]",
+            "box/[InteractDemo]",
+            "MOVE/[InteractDemoLabel]",
+        ] {
+            assert!(is_template_prop_path(path), "{path}");
+        }
+        for path in ["[Box]", "[Ball]", "models/hero.glb", "C:/x/[Player]"] {
+            assert!(!is_template_prop_path(path), "{path}");
+        }
     }
 }

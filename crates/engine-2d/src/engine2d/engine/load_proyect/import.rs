@@ -397,23 +397,18 @@ pub(in crate::engine2d::engine) fn import_player_ui_from_project(
         &project.player_ui_life_bars,
     );
     state.import_ui_menus_from_save(&project.menuUiScreens);
-    state.ensure_default_player_ui();
-    let player_screens: Vec<PlayerUiScreenInfo> = if project.playerUiScreens.is_empty() {
-        crate::engine2d::config_2d::player_ui::defaults::default_2d_project_ui_screens_info()
-    } else {
-        project
-            .playerUiScreens
-            .iter()
-            .map(|s| PlayerUiScreenInfo {
-                id: s.id.clone(),
-                name: s.name.clone(),
-                active: s.active,
-                enabled: s.enabled,
-                script_rhai: s.script_rhai.clone(),
-                open_key: s.open_key.clone(),
-            })
-            .collect()
-    };
+    let player_screens: Vec<PlayerUiScreenInfo> = project
+        .playerUiScreens
+        .iter()
+        .map(|s| PlayerUiScreenInfo {
+            id: s.id.clone(),
+            name: s.name.clone(),
+            active: s.active,
+            enabled: s.enabled,
+            script_rhai: s.script_rhai.clone(),
+            open_key: s.open_key.clone(),
+        })
+        .collect();
     state.sync_player_ui_screens(&player_screens);
 }
 
@@ -609,22 +604,18 @@ pub(in crate::engine2d::engine) fn send_project_loaded_2d(
                 height: meta.height_px,
             })
             .collect(),
-        playerUiScreens: if project.playerUiScreens.is_empty() {
-            crate::engine2d::config_2d::player_ui::defaults::default_2d_project_ui_screens_info()
-        } else {
-            project
-                .playerUiScreens
-                .iter()
-                .map(|s| PlayerUiScreenInfo {
-                    id: s.id.clone(),
-                    name: s.name.clone(),
-                    active: s.active,
-                    enabled: s.enabled,
-                    script_rhai: s.script_rhai.clone(),
-                    open_key: s.open_key.clone(),
-                })
-                .collect()
-        },
+        playerUiScreens: project
+            .playerUiScreens
+            .iter()
+            .map(|s| PlayerUiScreenInfo {
+                id: s.id.clone(),
+                name: s.name.clone(),
+                active: s.active,
+                enabled: s.enabled,
+                script_rhai: s.script_rhai.clone(),
+                open_key: s.open_key.clone(),
+            })
+            .collect(),
         menuUiScreens: project.menuUiScreens.clone(),
         blueprints,
         world,

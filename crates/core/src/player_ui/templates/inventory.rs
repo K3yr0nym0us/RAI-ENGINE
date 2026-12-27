@@ -3,12 +3,8 @@ use super::builders::{template_button, template_text};
 use super::constants::{
     INVENTORY_COLUMNS, INVENTORY_HEADER_GAP_PX, INVENTORY_HEADER_HEIGHT_PX,
     INVENTORY_PANEL_PADDING_BOTTOM_PX, INVENTORY_PANEL_PADDING_X_PX, INVENTORY_PANEL_TOP_PX,
-    INVENTORY_ROWS, INVENTORY_SLOT_GAP_PX, INVENTORY_SLOT_PX, PANEL_BACKGROUND,
-    PREVIOUS_INVENTORY_HEADER_GAP_PX, PREVIOUS_INVENTORY_PANEL_PADDING_BOTTOM_PX,
-    PREVIOUS_INVENTORY_PANEL_PADDING_X_PX, PREVIOUS_INVENTORY_PANEL_TOP_PX,
-    PREVIOUS_INVENTORY_SLOT_GAP_PX, PREVIOUS_INVENTORY_SLOT_PX,
-    PREVIOUS_TALL_INVENTORY_PANEL_PADDING_BOTTOM_PX, PREVIOUS_TALL_INVENTORY_PANEL_TOP_PX,
-    TEMPLATE_LABEL_PX, px_to_ndc_x, px_to_ndc_y,
+    INVENTORY_ROWS, INVENTORY_SLOT_GAP_PX, INVENTORY_SLOT_PX, PANEL_BACKGROUND, TEMPLATE_LABEL_PX,
+    px_to_ndc_x, px_to_ndc_y,
 };
 
 /// Inventario: panel central semitransparente con título centrado y una
@@ -33,61 +29,6 @@ pub fn inventory_hud_elements(start_id: u32) -> (Vec<PlayerUiButton>, Vec<Player
         INVENTORY_PANEL_TOP_PX,
         INVENTORY_HEADER_GAP_PX,
         INVENTORY_PANEL_PADDING_BOTTOM_PX,
-    )
-}
-
-/// Plantilla de inventario anterior (56 px, gap 8, panel 344×324): solo
-/// sirve como firma exacta para migrar proyectos ya creados. (El antiguo
-/// botón cerrar no forma parte de la firma: su geometría nunca afectó a la
-/// del resto de elementos y el `ensure` lo elimina por clave.)
-pub(super) fn previous_inventory_hud_elements(
-    start_id: u32,
-) -> (Vec<PlayerUiButton>, Vec<PlayerUiTextBox>) {
-    inventory_elements_with_geometry(
-        start_id,
-        PREVIOUS_INVENTORY_SLOT_PX,
-        PREVIOUS_INVENTORY_SLOT_GAP_PX,
-        PREVIOUS_INVENTORY_PANEL_PADDING_X_PX,
-        PREVIOUS_INVENTORY_PANEL_TOP_PX,
-        PREVIOUS_INVENTORY_HEADER_GAP_PX,
-        PREVIOUS_INVENTORY_PANEL_PADDING_BOTTOM_PX,
-    )
-}
-
-/// Estado intermedio de la plantilla (72 px con el panel corto de 456×412 y
-/// aires de 16/24 px): firma del inventario ya migrado una vez pero con el
-/// panel quedándose corto en pantalla tras el sync por aspecto. Solo sirve
-/// como firma exacta para normalizar proyectos ya creados.
-pub(super) fn intermediate_inventory_hud_elements(
-    start_id: u32,
-) -> (Vec<PlayerUiButton>, Vec<PlayerUiTextBox>) {
-    inventory_elements_with_geometry(
-        start_id,
-        INVENTORY_SLOT_PX,
-        INVENTORY_SLOT_GAP_PX,
-        INVENTORY_PANEL_PADDING_X_PX,
-        16.0,
-        INVENTORY_HEADER_GAP_PX,
-        24.0,
-    )
-}
-
-/// Estado alto de la plantilla (72 px con el panel holgado de 456×548 px y
-/// aires de 88/88 px): firma del inventario creado con el aire vertical
-/// generoso, antes de compactarlo. Solo sirve como firma exacta para
-/// normalizar proyectos ya creados a la altura vigente (456×452 px),
-/// recolocando título y rejilla desde el panel.
-pub(super) fn tall_inventory_hud_elements(
-    start_id: u32,
-) -> (Vec<PlayerUiButton>, Vec<PlayerUiTextBox>) {
-    inventory_elements_with_geometry(
-        start_id,
-        INVENTORY_SLOT_PX,
-        INVENTORY_SLOT_GAP_PX,
-        INVENTORY_PANEL_PADDING_X_PX,
-        PREVIOUS_TALL_INVENTORY_PANEL_TOP_PX,
-        INVENTORY_HEADER_GAP_PX,
-        PREVIOUS_TALL_INVENTORY_PANEL_PADDING_BOTTOM_PX,
     )
 }
 

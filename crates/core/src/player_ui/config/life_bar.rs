@@ -74,27 +74,6 @@ pub fn life_bar_key_for_new(id: u32, existing: &[PlayerUiLifeBar]) -> String {
     }
 }
 
-/// Migración de la clave autogenerada histórica a la canónica: si ninguna
-/// barra usa [`DEFAULT_LIFE_BAR_KEY`] y existe una cuya clave es exactamente
-/// `life_<su propio id>` (la huella del alta automática anterior), se renombra
-/// a `"life"` y devuelve `true`. Idempotente; no toca claves puestas por el
-/// usuario ni renombra si `"life"` ya está ocupada por otra barra. Si el
-/// usuario renombra la barra a mano después, su clave manda (esta función ya
-/// no la reconoce como autogenerada).
-pub fn migrate_default_life_bar_key(bars: &mut [PlayerUiLifeBar]) -> bool {
-    if bars.iter().any(|bar| bar.key == DEFAULT_LIFE_BAR_KEY) {
-        return false;
-    }
-    let Some(bar) = bars
-        .iter_mut()
-        .find(|bar| bar.key == format!("life_{}", bar.id))
-    else {
-        return false;
-    };
-    bar.key = DEFAULT_LIFE_BAR_KEY.to_string();
-    true
-}
-
 /// Sanea un máximo de salud: finito y `> 0` se conserva; cualquier otro
 /// valor (≤ 0 o no finito) cae al máximo por defecto.
 pub fn sanitized_life_max_health(max_health: f32) -> f32 {

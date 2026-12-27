@@ -355,6 +355,11 @@ impl State {
             load_proyect::build_minimal_project_from_store(&self.editor_scenes.game_style, &scenes)
         };
 
+        // The world belongs to the project: a removed one must not come back
+        // from the last save.
+        let mut project = project;
+        project.worldGen3d = self.build_save_scene_snapshot().world_gen_3d;
+
         // Entity scripts belong to the scene being left; the target reloads its own.
         self.script_engine.clear_entity_scripts();
         match load_proyect::apply_editor_scene_switch(self, &project, &target_scene) {
@@ -364,6 +369,10 @@ impl State {
                     && r.committed.is_none()
                 {
                     r.committed = Some(load_proyect::saved_scene_from_active_view(&view));
+                    // Initial framing of a scene nobody has opened yet.
+                    if r.baseline_kind == BaselineKind::FpPlaceholder {
+                        self.frame_new_editor_scene();
+                    }
                 }
                 self.clear_editor_undo_redo();
                 self.when_scene_ready(move |state| {

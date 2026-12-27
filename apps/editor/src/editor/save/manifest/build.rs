@@ -2,7 +2,6 @@ use serde_json::{Map, Value, json};
 
 use crate::editor::project_state::{ProjectState, now_iso8601};
 
-use super::demo::strip_demo_from_scenes;
 use super::entity::map_engine_entity;
 use super::models::{
     attach_model_ids, attach_model_ids_to_scene, build_resources_models, merge_library_assets,
@@ -56,13 +55,6 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
             })
             .collect()
     };
-
-    if input.project_type == "3D" {
-        let removed = strip_demo_from_scenes(&mut scenes);
-        if removed > 0 {
-            log::info!("[save] {removed} elementos DEMO excluidos del .save");
-        }
-    }
 
     let merged_models = merged_models(&state.models, engine_scene);
 
@@ -157,16 +149,10 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
         "menuUiScreens".into(),
         Value::Array(state.menu_ui_screens.clone()),
     );
-    let tooltips = state
-        .interaction_tooltips
-        .iter()
-        .filter(|tooltip| {
-            !(input.project_type == "3D"
-                && crate::editor::ui::sidebar_left::is_demo_tooltip(tooltip))
-        })
-        .cloned()
-        .collect();
-    root.insert("interactionTooltips".into(), Value::Array(tooltips));
+    root.insert(
+        "interactionTooltips".into(),
+        Value::Array(state.interaction_tooltips.clone()),
+    );
 
     copy_engine_list(
         &mut root,

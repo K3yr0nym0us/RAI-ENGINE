@@ -523,7 +523,6 @@ impl State {
             mount_save_on_empty_world: false,
             restoring_save_manifest: false,
             scene_stream: Default::default(),
-            fp_baseline_defer_frames: 0,
             editor_scenes: crate::engine3d::engine::editor_scenes::EditorSceneStore::new(),
         };
         // El bake del raptor de la demo se registra al arrancar el motor, no al

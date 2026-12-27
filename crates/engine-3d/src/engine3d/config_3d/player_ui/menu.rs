@@ -35,6 +35,15 @@ impl State {
             .and_then(|id| self.player_ui_menu_screen_scripts.get(id))
             .cloned();
 
+        let deleted: Vec<String> = self
+            .player_ui_menu_screen_names
+            .keys()
+            .filter(|id| !screens.iter().any(|screen| &screen.id == *id))
+            .cloned()
+            .collect();
+        for id in deleted {
+            self.drop_player_ui_elements(&format!("menu:{id}"));
+        }
         self.player_ui_menu_screen_names.clear();
         self.player_ui_menu_screen_scripts.clear();
         self.player_ui_menu_screen_open_keys.clear();
@@ -89,10 +98,6 @@ impl State {
             })
             .collect();
         self.sync_ui_menus(&infos);
-        // Tras el sync (que reconstruye los mapas desde el save), garantizar
-        // la pantalla de inventario por defecto si el save no la trae: su
-        // registro sobreviviría mal si solo se creara antes de importar.
-        self.ensure_default_inventory_menu();
     }
 
     pub fn ui_menu_open(&self) -> bool {

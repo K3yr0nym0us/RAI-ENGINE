@@ -35,29 +35,6 @@ pub(super) const INVENTORY_PANEL_TOP_PX: f32 = 40.0;
 pub(super) const INVENTORY_HEADER_HEIGHT_PX: f32 = 32.0;
 /// Hueco entre la cabecera y la primera fila de la rejilla, en px.
 pub(super) const INVENTORY_HEADER_GAP_PX: f32 = 16.0;
-/// Lado del antiguo botón cerrar del inventario, en px de referencia. Solo
-/// queda como firma de la plantilla anterior en la reparación del bug
-/// isotrópico: la plantilla vigente ya no crea ese botón (el cierre real es
-/// TAB/ESC del menú) y el `ensure` de los motores lo elimina de los
-/// proyectos existentes.
-pub(super) const INVENTORY_CLOSE_PX: f32 = 32.0;
-
-// Geometría de la plantilla de inventario ANTERIOR (slots de 56 px con gap
-// de 8 px y panel de 344×324 px): solo se usa como firma exacta del upgrade
-// en `repair_legacy_template_geometry`, nunca para crear elementos nuevos.
-pub(super) const PREVIOUS_INVENTORY_SLOT_PX: f32 = 56.0;
-pub(super) const PREVIOUS_INVENTORY_SLOT_GAP_PX: f32 = 8.0;
-pub(super) const PREVIOUS_INVENTORY_PANEL_PADDING_X_PX: f32 = 16.0;
-pub(super) const PREVIOUS_INVENTORY_PANEL_TOP_PX: f32 = 16.0;
-pub(super) const PREVIOUS_INVENTORY_HEADER_GAP_PX: f32 = 12.0;
-pub(super) const PREVIOUS_INVENTORY_PANEL_PADDING_BOTTOM_PX: f32 = 16.0;
-
-// Aire vertical de la plantilla alta intermedia (panel 456×548 px con
-// 88 px arriba/abajo): solo se usa como firma exacta para bajar esos
-// paneles ya creados a la altura compacta vigente (456×452 px).
-pub(super) const PREVIOUS_TALL_INVENTORY_PANEL_TOP_PX: f32 = 88.0;
-pub(super) const PREVIOUS_TALL_INVENTORY_PANEL_PADDING_BOTTOM_PX: f32 = 88.0;
-
 /// Fondo de un slot vacío (translúcido para no tapar la escena).
 pub(super) const SLOT_BACKGROUND: [f32; 4] = [0.10, 0.11, 0.14, 0.92];
 /// Borde normal de un slot.

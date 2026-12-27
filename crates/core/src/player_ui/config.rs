@@ -20,8 +20,7 @@ pub use image_object::{PlayerUiImage, PlayerUiObject, source_aspect_from_vertice
 pub use life_bar::{
     DEFAULT_LIFE_BACKGROUND_COLOR, DEFAULT_LIFE_BAR_KEY, DEFAULT_LIFE_BORDER_COLOR,
     DEFAULT_LIFE_FILL_COLOR, DEFAULT_LIFE_MAX_HEALTH, PlayerUiLifeBar, clamped_life_current_health,
-    format_life_value, life_bar_key_for_new, migrate_default_life_bar_key,
-    sanitized_life_max_health,
+    format_life_value, life_bar_key_for_new, sanitized_life_max_health,
 };
 pub use player_life::{
     LegacyLifeBar, LifeChangeScript, PLAYER_LIFE_READBACK_KEY, PlayerLife, PlayerLifeSnapshot,

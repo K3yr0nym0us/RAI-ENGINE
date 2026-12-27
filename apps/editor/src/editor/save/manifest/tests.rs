@@ -753,58 +753,7 @@ fn two_d_entities_are_normalized() {
 }
 
 #[test]
-fn demo_entities_never_reach_the_manifest() {
-    let mut scene = engine_scene();
-    let demo_paths = [
-        "[EditorBox]",
-        "[Ball]",
-        "[MatComparison]",
-        "[MatVal]",
-        "[MatValLabel]",
-        "[ParticleDemoLabel]",
-        "[InteractDemo]",
-        "[InteractDemoLabel]",
-        "[DemoInvisibleWall]",
-        "[DemoTriggerWall]",
-    ];
-    let mut entities = Vec::new();
-    for (index, path) in demo_paths.iter().enumerate() {
-        entities.push(json!({
-            "id": 100 + index,
-            "name": path,
-            "model": path,
-            "position": [0.0, 0.0, 0.0],
-            "rotation": [0.0, 0.0, 0.0, 1.0],
-            "scale": [1.0, 1.0, 1.0],
-        }));
-    }
-    entities.push(json!({
-        "id": 200,
-        "name": "Roca",
-        "model": "model_rock",
-        "position": [1.0, 0.0, 2.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0],
-    }));
-    scene["entities"] = json!(entities);
-
-    let manifest = build_manifest(&ManifestInput {
-        engine_scene: &scene,
-        state: &state(),
-        project_type: "3D",
-        game_style: "first-person",
-    });
-    let saved = manifest["scenes"][0]["entities"].as_array().unwrap();
-    assert_eq!(
-        saved.len(),
-        1,
-        "solo la entidad del usuario debe persistirse"
-    );
-    assert_eq!(saved[0]["model"], json!("model_rock"));
-}
-
-#[test]
-fn user_command_box_persists_but_demo_editor_box_is_excluded() {
+fn user_and_template_boxes_are_saved() {
     let mut scene = engine_scene();
     scene["entities"] = json!([
         {
@@ -843,59 +792,14 @@ fn user_command_box_persists_but_demo_editor_box_is_excluded() {
         game_style: "first-person",
     });
     let saved = manifest["scenes"][0]["entities"].as_array().unwrap();
-    assert_eq!(
-        saved.len(),
-        2,
-        "la caja de usuario y la sonda deben persistir"
-    );
+    assert_eq!(saved.len(), 3, "every entity of the scene is saved");
     assert_eq!(saved[0]["model"], json!("[Box]"));
     assert_eq!(saved[0]["name"], json!("Mi caja"));
     assert_eq!(saved[0]["position"], json!([3.0, 1.0, -2.0]));
     assert_eq!(saved[0]["scale"], json!([2.0, 3.0, 4.0]));
     assert_eq!(saved[0]["physics"]["type"], json!("static"));
-    assert_eq!(saved[1]["model"], json!("[ReflectionProbe]"));
-}
-
-#[test]
-fn demo_raptor_with_visual_model_path_never_reaches_the_manifest() {
-    // El snapshot real del raptor demo serializa `model` como la ruta del
-    // GLB bundled (no el marcador `[InteractDemo]`): el strip por marcador
-    // no lo veía y el raptor reaparecía al reabrir el proyecto. Un raptor
-    // del usuario con el mismo mesh bundled sí debe persistirse.
-    let mut scene = engine_scene();
-    scene["entities"] = json!([
-        {
-            "id": 301,
-            "name": "InteractDemo · Velociraptor",
-            "category": "animal",
-            "model": "C:/engine/Models/pbr_velociraptor_animated.glb",
-            "model_id": rai_engine_3d::assets::raptor_bake::DEMO_RAPTOR_MODEL_ID,
-            "position": [8.0, 0.0, -4.0],
-            "rotation": [0.0, 0.0, 0.0, 1.0],
-            "scale": [1.0, 1.0, 1.0],
-            "interactable": { "tooltip_id": "demo_anim" }
-        },
-        {
-            "id": 302,
-            "name": "Mi Raptor",
-            "category": "animal",
-            "model": "C:/engine/Models/pbr_velociraptor_animated.glb",
-            "model_id": rai_engine_3d::assets::raptor_bake::DEMO_RAPTOR_MODEL_ID,
-            "position": [2.0, 0.0, 3.0],
-            "rotation": [0.0, 0.0, 0.0, 1.0],
-            "scale": [1.0, 1.0, 1.0]
-        }
-    ]);
-
-    let manifest = build_manifest(&ManifestInput {
-        engine_scene: &scene,
-        state: &state(),
-        project_type: "3D",
-        game_style: "first-person",
-    });
-    let saved = manifest["scenes"][0]["entities"].as_array().unwrap();
-    assert_eq!(saved.len(), 1, "solo el raptor del usuario sobrevive");
-    assert_eq!(saved[0]["name"], json!("Mi Raptor"));
+    assert_eq!(saved[1]["model"], json!("[EditorBox]"));
+    assert_eq!(saved[2]["model"], json!("[ReflectionProbe]"));
 }
 
 #[test]
@@ -931,102 +835,6 @@ fn player_entity_is_preserved_verbatim_in_the_manifest() {
         json!([0.0, half_sqrt2, 0.0, half_sqrt2])
     );
     assert_eq!(player["model_id"], json!(bundled_id));
-}
-
-#[test]
-fn demo_particle_emitters_never_reach_the_manifest() {
-    let mut scene = engine_scene();
-    let mut emitters = Vec::new();
-    for index in 0..5 {
-        emitters.push(json!({
-            "id": rai_engine_3d::particles::demo_emitter_id(index),
-            "material": "fire",
-            "position": [10.0, 0.35, -1.0 + index as f32 * 2.0],
-        }));
-    }
-    // Id de usuario pero pose de la fila demo: también debe descartarse.
-    emitters.push(json!({
-        "id": 9000,
-        "material": "fire",
-        "position": [13.8, 0.35, -7.6],
-    }));
-    emitters.push(json!({
-        "id": 9001,
-        "material": "smoke",
-        "position": [2.0, 0.5, 3.0],
-    }));
-    scene["world"]["particles"] = json!({
-        "weather": { "kind": "rain", "intensity": 0.5, "fall_speed": 1.0, "wind_x": 0.0 },
-        "emitters": emitters,
-    });
-
-    let manifest = build_manifest(&ManifestInput {
-        engine_scene: &scene,
-        state: &state(),
-        project_type: "3D",
-        game_style: "first-person",
-    });
-    let particles = &manifest["scenes"][0]["world"]["particles"];
-    let saved = particles["emitters"].as_array().unwrap();
-    assert_eq!(
-        saved.len(),
-        1,
-        "solo el emisor del usuario debe persistirse"
-    );
-    assert_eq!(saved[0]["id"], json!(9001));
-    assert!(particles["weather"].is_object());
-}
-
-#[test]
-fn demo_entities_in_inactive_scene_tabs_are_stripped() {
-    let mut s = state();
-    s.scenes.push(json!({
-        "id": 2,
-        "name": "Nivel 2",
-        "world": { "worldWidth": 10 },
-        "entities": [
-            { "id": 1, "name": "Demo", "model": "[EditorBox]",
-              "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1] },
-            { "id": 2, "name": "Roca", "model": "model_rock",
-              "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1] },
-        ],
-        "player": null,
-        "sprites": [],
-        "models": [],
-    }));
-    let manifest = build_manifest(&ManifestInput {
-        engine_scene: &engine_scene(),
-        state: &s,
-        project_type: "3D",
-        game_style: "third-person",
-    });
-    let scenes = manifest["scenes"].as_array().unwrap();
-    let scene2 = scenes.iter().find(|scene| scene["id"] == 2).unwrap();
-    let saved = scene2["entities"].as_array().unwrap();
-    assert_eq!(saved.len(), 1);
-    assert_eq!(saved[0]["model"], json!("model_rock"));
-}
-
-#[test]
-fn demo_interaction_tooltips_never_reach_the_manifest() {
-    let mut s = state();
-    s.interaction_tooltips = crate::editor::ui::sidebar_left::demo_tooltips();
-    s.interaction_tooltips
-        .push(json!({ "id": "my_tooltip", "name": "Custom" }));
-
-    let manifest = build_manifest(&ManifestInput {
-        engine_scene: &engine_scene(),
-        state: &s,
-        project_type: "3D",
-        game_style: "first-person",
-    });
-    let saved = manifest["interactionTooltips"].as_array().unwrap();
-    assert_eq!(
-        saved.len(),
-        1,
-        "solo el tooltip del usuario debe persistirse"
-    );
-    assert_eq!(saved[0]["id"], json!("my_tooltip"));
 }
 
 #[test]
@@ -1098,4 +906,45 @@ fn an_untouched_scene_keeps_the_manifest_tab_and_fills_a_bare_one() {
     assert_eq!(document["scenes"][0]["extra"], true);
     assert_eq!(document["scenes"][1]["world"]["worldWidth"], 40.0);
     assert!(document["scenes"][1].get("untouched").is_none());
+}
+
+/// Template content is ordinary project content: edits to it are saved and
+/// what is not in the engine or the editor is not written back.
+#[test]
+fn template_entities_and_tooltips_are_saved_as_edited() {
+    let mut scene = engine_scene();
+    scene["entities"] = json!([{
+        "id": 100,
+        "name": "Ball moved",
+        "category": "object",
+        "model": "[Ball]",
+        "position": [4.0, 1.0, 2.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0],
+    }]);
+    let mut s = state();
+    s.interaction_tooltips = crate::editor::ui::sidebar_left::demo_tooltips();
+    s.interaction_tooltips[0]["name"] = json!("Edited");
+    s.interaction_tooltips.truncate(1);
+    // Demo particle emitters are content too.
+    scene["world"]["particles"] = json!({ "emitters": [{
+        "id": rai_engine_3d::particles::demo_emitter_id(0),
+        "material": "fire",
+        "position": [10.0, 0.35, -1.0],
+    }] });
+
+    let manifest = build_manifest(&ManifestInput {
+        engine_scene: &scene,
+        state: &s,
+        project_type: "3D",
+        game_style: "first-person",
+    });
+    let saved = manifest["scenes"][0]["entities"].as_array().unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0]["position"], json!([4.0, 1.0, 2.0]));
+    let tooltips = manifest["interactionTooltips"].as_array().unwrap();
+    assert_eq!(tooltips.len(), 1);
+    assert_eq!(tooltips[0]["name"], json!("Edited"));
+    let emitters = &manifest["scenes"][0]["world"]["particles"]["emitters"];
+    assert_eq!(emitters.as_array().unwrap().len(), 1);
 }

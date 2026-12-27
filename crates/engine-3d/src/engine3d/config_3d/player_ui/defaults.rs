@@ -4,9 +4,6 @@ use rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_ID;
 use rai_engine_core::i18n::TextValue;
 
 use crate::engine3d::engine::State;
-use crate::engine3d::ipc::{
-    SavePlayerUiButtonSnapshot, SavePlayerUiObjectSnapshot, SaveUiScreenSnapshot,
-};
 
 use super::config::{
     HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX, PlayerUiButton, PlayerUiObject,
@@ -24,10 +21,9 @@ const FIRST_ID_AFTER_RESERVED_DEMO: u32 = 12;
 rai_engine_core::impl_player_ui_default_hud!(State, FIRST_ID_AFTER_RESERVED_DEMO);
 
 impl State {
-    /// Pantalla HUD + crosshair + barra de vida si el proyecto 3D a�n no tiene
-    /// Player UI (idempotente); la barra tambi�n se garantiza por presencia
-    /// en la pantalla por defecto ya existente.
-    pub fn ensure_default_3d_player_ui(&mut self) {
+    /// HUD screen, crosshair, life bar, belt and `Inventory` menu of a new 3D
+    /// project. Never called when a saved project or a scene is loaded.
+    pub fn seed_default_3d_player_ui(&mut self) {
         use rai_engine_core::editor_defaults::player_ui::{
             DEFAULT_3D_PLAYER_UI_SCREEN_ID, DEFAULT_3D_PLAYER_UI_SCREEN_NAME,
             DEFAULT_CROSSHAIR_FILL, DEFAULT_CROSSHAIR_H_OBJECT_ID, DEFAULT_CROSSHAIR_V_OBJECT_ID,
@@ -35,29 +31,14 @@ impl State {
         };
 
         let key = format!("player:{DEFAULT_3D_PLAYER_UI_SCREEN_ID}");
-        let fresh = self.player_ui_player_screen_names.is_empty()
-            && !self
-                .player_ui_objects
-                .get(&key)
-                .is_some_and(|objects| !objects.is_empty());
-
-        if fresh {
-            self.player_ui_player_screen_names.insert(
-                DEFAULT_3D_PLAYER_UI_SCREEN_ID.to_string(),
-                DEFAULT_3D_PLAYER_UI_SCREEN_NAME.to_string(),
-            );
-            self.player_ui_active_player_screen_id =
-                Some(DEFAULT_3D_PLAYER_UI_SCREEN_ID.to_string());
-        }
-
-        if !fresh {
-            // La pantalla por defecto ya existe: solo falta garantizar su
-            // barra de vida (abajo), sin tocar crosshair ni activaci�n.
-            self.ensure_default_life_bar(&key);
-            self.ensure_default_belt(&key);
-            self.ensure_default_inventory_menu();
+        if !self.player_ui_player_screen_names.is_empty() {
             return;
         }
+        self.player_ui_player_screen_names.insert(
+            DEFAULT_3D_PLAYER_UI_SCREEN_ID.to_string(),
+            DEFAULT_3D_PLAYER_UI_SCREEN_NAME.to_string(),
+        );
+        self.player_ui_active_player_screen_id = Some(DEFAULT_3D_PLAYER_UI_SCREEN_ID.to_string());
 
         let crosshair_h_vertices = default_crosshair_horizontal_vertices();
         let crosshair_v_vertices = default_crosshair_vertical_vertices();
@@ -107,16 +88,16 @@ impl State {
         self.player_ui_text_next_id = self
             .player_ui_text_next_id
             .max(DEFAULT_CROSSHAIR_V_OBJECT_ID.saturating_add(1));
-        self.ensure_default_life_bar(&key);
-        self.ensure_default_belt(&key);
-        self.ensure_default_inventory_menu();
+        self.seed_default_life_bar(&key);
+        self.seed_default_belt(&key);
+        self.seed_default_inventory_menu();
     }
 
     /// Men� de configuraci�n de ejemplo (pantalla `menu`), editable en el editor.
     ///
     /// Es solo contenido de plantilla: los valores son texto editable y la l�gica
     /// de configuraci�n vive en el script Rhai de escena, no en el motor.
-    pub fn ensure_default_3d_ui_menu(&mut self) {
+    pub fn seed_default_3d_ui_menu(&mut self) {
         let key = menu_key();
         let has_content = self
             .player_ui_text_boxes
@@ -285,125 +266,6 @@ fn menu_button(
         exit_animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
         exit_animation_loop: false,
     }
-}
-
-fn object_snapshot(object: &PlayerUiObject) -> SavePlayerUiObjectSnapshot {
-    SavePlayerUiObjectSnapshot {
-        scope: "menu".to_string(),
-        screen_id: DEFAULT_3D_MENU_SCREEN_ID.to_string(),
-        id: object.id,
-        vertices: object.vertices.clone(),
-        source_aspect: object.source_aspect,
-        fill_color: object.fill_color,
-        texture_path: object.texture_path.clone(),
-        z_index: object.z_index,
-        locked: object.locked,
-        animations: object.animation_fields(),
-    }
-}
-
-fn button_snapshot(button: &PlayerUiButton) -> SavePlayerUiButtonSnapshot {
-    SavePlayerUiButtonSnapshot {
-        scope: "menu".to_string(),
-        screen_id: DEFAULT_3D_MENU_SCREEN_ID.to_string(),
-        id: button.id,
-        key: button.key.clone(),
-        visible: button.visible,
-        script_rhai: button.script_rhai.clone(),
-        shape_type: button.shape_type.clone(),
-        round: button.round,
-        background_color: button.background_color,
-        texture_path: button.texture_path.clone(),
-        transparency_background: button.transparency_background,
-        text: button.text.clone(),
-        text_color: button.text_color,
-        transparency_text: button.transparency_text,
-        font_path: button.font_path.clone(),
-        font_name: button.font_name.clone(),
-        border_color: button.border_color,
-        border_weight: button.border_weight,
-        center_x: button.center_x,
-        center_y: button.center_y,
-        width: button.width,
-        height: button.height,
-        source_aspect: Some(button.source_aspect),
-        z_index: button.z_index,
-        locked: button.locked,
-        animations: button.animation_fields(),
-        hover_background_color: button.hover_background_color,
-        pressed_background_color: button.pressed_background_color,
-        hover_text_color: button.hover_text_color,
-        pressed_text_color: button.pressed_text_color,
-        font_size: button.font_size,
-        padding_x: button.padding_x,
-        padding_y: button.padding_y,
-    }
-}
-
-pub fn default_3d_project_ui_screens() -> Vec<SaveUiScreenSnapshot> {
-    use rai_engine_core::editor_defaults::player_ui::{
-        DEFAULT_3D_PLAYER_UI_SCREEN_ID, DEFAULT_3D_PLAYER_UI_SCREEN_NAME,
-    };
-    vec![SaveUiScreenSnapshot {
-        id: DEFAULT_3D_PLAYER_UI_SCREEN_ID.to_string(),
-        name: DEFAULT_3D_PLAYER_UI_SCREEN_NAME.to_string(),
-        active: true,
-        enabled: true,
-        script_rhai: String::new(),
-        open_key: String::new(),
-    }]
-}
-
-pub fn default_3d_project_ui_objects() -> Vec<SavePlayerUiObjectSnapshot> {
-    use rai_engine_core::editor_defaults::player_ui::{
-        DEFAULT_3D_PLAYER_UI_SCREEN_ID, DEFAULT_CROSSHAIR_FILL, DEFAULT_CROSSHAIR_H_OBJECT_ID,
-        DEFAULT_CROSSHAIR_V_OBJECT_ID, default_crosshair_horizontal_vertices,
-        default_crosshair_vertical_vertices,
-    };
-    let crosshair_h_vertices = default_crosshair_horizontal_vertices();
-    let crosshair_v_vertices = default_crosshair_vertical_vertices();
-    let mut objects = vec![
-        SavePlayerUiObjectSnapshot {
-            scope: "player".to_string(),
-            screen_id: DEFAULT_3D_PLAYER_UI_SCREEN_ID.to_string(),
-            id: DEFAULT_CROSSHAIR_H_OBJECT_ID,
-            source_aspect: source_aspect_from_vertices(
-                &crosshair_h_vertices,
-                HUD_REFERENCE_WIDTH_PX,
-                HUD_REFERENCE_HEIGHT_PX,
-            ),
-            vertices: crosshair_h_vertices,
-            fill_color: DEFAULT_CROSSHAIR_FILL,
-            texture_path: None,
-            z_index: 1000,
-            locked: false,
-            animations: rai_engine_core::player_ui::HudElementAnimationFields::default(),
-        },
-        SavePlayerUiObjectSnapshot {
-            scope: "player".to_string(),
-            screen_id: DEFAULT_3D_PLAYER_UI_SCREEN_ID.to_string(),
-            id: DEFAULT_CROSSHAIR_V_OBJECT_ID,
-            source_aspect: source_aspect_from_vertices(
-                &crosshair_v_vertices,
-                HUD_REFERENCE_WIDTH_PX,
-                HUD_REFERENCE_HEIGHT_PX,
-            ),
-            vertices: crosshair_v_vertices,
-            fill_color: DEFAULT_CROSSHAIR_FILL,
-            texture_path: None,
-            z_index: 1000,
-            locked: false,
-            animations: rai_engine_core::player_ui::HudElementAnimationFields::default(),
-        },
-    ];
-    let (menu_objects, _) = default_3d_menu_elements();
-    objects.extend(menu_objects.iter().map(object_snapshot));
-    objects
-}
-
-pub fn default_3d_project_ui_buttons() -> Vec<SavePlayerUiButtonSnapshot> {
-    let (_, menu_buttons) = default_3d_menu_elements();
-    menu_buttons.iter().map(button_snapshot).collect()
 }
 
 #[cfg(test)]

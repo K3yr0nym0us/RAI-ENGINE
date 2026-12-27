@@ -440,7 +440,7 @@ impl State {
 
         send_load_progress("Insertando Character (Player)", None, None);
         let _ = crate::engine3d::assets::bundled::ensure_bundled_default_player_model(self);
-        self.apply_3d_placeholder_sun_and_player();
+        self.apply_3d_template_content();
         // Solo la demo que arranca sin `.save` siembra la fila de partículas.
         // Los proyectos `.save` restauran sus emisores desde el manifest.
         self.ensure_particle_demo_row();
@@ -477,9 +477,9 @@ impl State {
         self.clear_color = [0.72, 0.86, 0.98, 1.0f32];
     }
 
-    /// Suelo checker + sol + jugador + pelota de prueba y muros demo de esquina
-    /// de la plantilla FP.
-    pub fn apply_3d_placeholder_sun_and_player(&mut self) {
+    /// Content of a new 3D project: ground, sun, player, demo props and HUD.
+    /// From then on it is ordinary project content.
+    fn apply_3d_template_content(&mut self) {
         self.ensure_ground_plane();
         self.ensure_default_sun();
         self.ensure_default_physics_ball();
@@ -489,8 +489,8 @@ impl State {
         if self.play_character_entity.is_none() {
             self.spawn_play_character();
         }
-        self.ensure_default_3d_player_ui();
-        self.ensure_default_3d_ui_menu();
+        self.seed_default_3d_player_ui();
+        self.seed_default_3d_ui_menu();
         self.sync_fps_camera_mode();
     }
 
@@ -602,8 +602,8 @@ impl State {
         crate::engine3d::config_3d::material_validation::ensure_particle_demo_labels(self);
     }
 
-    /// Tras cargar escena FP placeholder (switch sin guardar): alinear sol, luz y cámara orbital del editor.
-    pub fn finalize_3d_placeholder_editor_scene(&mut self) {
+    /// Default light, sun and editor orbit of a scene opened for the first time.
+    pub fn frame_new_editor_scene(&mut self) {
         use crate::engine3d::config_3d::character_anchor::{
             PLAY_CHARACTER_EDITOR_ORBIT_PITCH, PLAY_CHARACTER_EDITOR_ORBIT_YAW,
         };
@@ -645,60 +645,6 @@ impl State {
             None,
             None,
         );
-    }
-
-    pub fn cancel_fp_baseline_defer(&mut self) {
-        self.fp_baseline_defer_frames = 0;
-    }
-
-    pub fn tick_fp_baseline_defer(&mut self) {
-        if self.fp_baseline_defer_frames == 0 {
-            return;
-        }
-        self.fp_baseline_defer_frames -= 1;
-        if self.fp_baseline_defer_frames == 0 {
-            self.try_apply_3d_placeholder_sun_and_player();
-        }
-    }
-
-    fn prune_stale_fp_entity_refs(&mut self) {
-        if let Some(id) = self.play_character_entity
-            && self
-                .world
-                .get::<crate::engine3d::ecs::Transform>(id)
-                .is_none()
-        {
-            self.play_character_entity = None;
-        }
-        if let Some(id) = self.sun_entity
-            && self
-                .world
-                .get::<crate::engine3d::ecs::Transform>(id)
-                .is_none()
-        {
-            self.sun_entity = None;
-        }
-        if let Some(id) = self.editor_camera_entity
-            && self
-                .world
-                .get::<crate::engine3d::ecs::Transform>(id)
-                .is_none()
-        {
-            self.editor_camera_entity = None;
-        }
-    }
-
-    fn try_apply_3d_placeholder_sun_and_player(&mut self) {
-        self.prune_stale_fp_entity_refs();
-        if self.play_character_entity.is_some() || self.sun_entity.is_some() {
-            return;
-        }
-        if !self.scenario_entities.is_empty() || !self.character_entities.is_empty() {
-            return;
-        }
-        log::info!("Escena FP vacía: insertando suelo, sol y jugador placeholder");
-        self.apply_3d_placeholder_sun_and_player();
-        self.cancel_fp_baseline_defer();
     }
 
     /// Arranque 3D al abrir `.save`: el ECS ya viene vacío de `State::new`; sin plantilla FP ni suelo.

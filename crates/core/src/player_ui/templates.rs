@@ -15,7 +15,6 @@ mod constants;
 mod dispatch;
 mod helpers;
 mod inventory;
-mod repair;
 mod template_macro;
 
 #[cfg(test)]
@@ -29,4 +28,3 @@ pub use constants::{
 };
 pub use dispatch::template_elements;
 pub use inventory::inventory_hud_elements;
-pub use repair::{remove_inventory_close_button, repair_legacy_template_geometry};

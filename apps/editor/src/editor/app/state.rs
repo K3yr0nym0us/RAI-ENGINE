@@ -195,28 +195,22 @@ impl EditorApp {
             .and_then(ProjectState::from_manifest_dir);
         let has_manifest = loaded_state.is_some();
         let mut project_state = loaded_state.unwrap_or_default();
-        // Plantilla 3D nueva: los tooltips de la fila demo ya están creados y
-        // se pueden editar/borrar desde el accordion del SidebarLeft.
-        // El launcher no pasa `--extract-dir` (sesión nueva), así que el
-        // criterio de proyecto nuevo es que no haya `--save-path`.
-        if cli.context.is_3d()
-            && cli.save_path.is_none()
-            && project_state.interaction_tooltips.is_empty()
-        {
+        // Template content is seeded only when the project is created; a saved
+        // project lists exactly what it has. El launcher no pasa
+        // `--extract-dir`, así que proyecto nuevo = sin `.save` ni manifest.
+        let new_project = cli.save_path.is_none() && !has_manifest;
+        if cli.context.is_3d() && new_project {
             project_state.interaction_tooltips = crate::editor::ui::sidebar_left::demo_tooltips();
         }
         // A new project starts in the editor's language; saved ones keep theirs.
-        if cli.save_path.is_none()
-            && !has_manifest
-            && let Ok(language) = cli.locale.as_str().parse()
-        {
+        if new_project && let Ok(language) = cli.locale.as_str().parse() {
             project_state.i18n.default_language = language;
         }
         let mut ui_screens = UiScreenLists::from_state(&project_state);
         // Plantilla nueva (2D o 3D): el motor ya crea un HUD por defecto al
         // arrancar, así que el catálogo del sidebar debe reflejarlo para poder
         // editarlo o borrarlo.
-        if cli.save_path.is_none() && ui_screens.player.is_empty() {
+        if new_project {
             let (id, name) = if cli.context.is_3d() {
                 (
                     rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_PLAYER_UI_SCREEN_ID,
@@ -239,7 +233,7 @@ impl EditorApp {
         }
         // Plantilla 3D nueva: el motor siembra el menú de configuración de
         // ejemplo; el catálogo del sidebar debe listarlo para poder editarlo.
-        if cli.context.is_3d() && cli.save_path.is_none() && ui_screens.menu.is_empty() {
+        if cli.context.is_3d() && new_project {
             ui_screens.menu.push(UiScreenEntry {
                 id: rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_ID
                     .to_string(),
@@ -251,18 +245,7 @@ impl EditorApp {
                 open_key: "ESC".to_string(),
             });
         }
-        // Pantalla de inventario por defecto (2D y 3D): el motor la garantiza
-        // en cada carga igual que el crosshair; el catálogo del sidebar debe
-        // reflejarla siempre que falte (proyecto nuevo o existente sin ella;
-        // si el usuario la borra y guarda, vuelve a aparecer al recargar).
-        let has_inventory_screen = ui_screens.menu.iter().any(|screen| {
-            screen.id
-                == rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID
-                || rai_engine_core::editor_defaults::player_ui::is_inventory_screen_name(
-                    &screen.name,
-                )
-        });
-        if !has_inventory_screen {
+        if new_project {
             ui_screens.menu.push(UiScreenEntry {
                 id: rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID
                     .to_string(),

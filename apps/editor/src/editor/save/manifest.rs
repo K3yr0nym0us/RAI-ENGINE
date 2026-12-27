@@ -6,7 +6,6 @@
 //! idioma).
 
 mod build;
-mod demo;
 mod entity;
 mod models;
 #[cfg(test)]
