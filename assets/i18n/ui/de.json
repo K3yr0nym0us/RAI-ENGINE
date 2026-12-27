@@ -9424,6 +9424,26 @@
       "template": {
         "text": "Entfernt nur Demo-Elemente: Demo-Wände und -Würfel, Physikball, Materialtests, Partikelreihe mit Schildern, Interaktionsreihe mit Tooltips. Deine Objekte, Boden, Sonne, Spieler und Kameras bleiben."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Game language"
+      },
+      "source": "Game language",
+      "template": {
+        "text": "Spielsprache"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Language the game starts in. The editor language is chosen in the sidebar footer."
+      },
+      "source": "Language the game starts in. The editor language is chosen in the sidebar footer.",
+      "template": {
+        "text": "Sprache, in der das Spiel startet. Die Editorsprache wird unten in der Seitenleiste gewählt."
+      }
     }
   ]
 }

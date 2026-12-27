@@ -5,7 +5,6 @@ use super::types::{
     DebugMetrics, PlayView, SelectedEntity, hud_element_kind, hud_probe_screen_id,
     placement_hint_text, play_state_assignment,
 };
-use rai_engine_core::i18n::LocaleId;
 
 use rai_engine_3d::water::WaterLimit;
 
@@ -166,24 +165,6 @@ impl EditorApp {
             }
             "model_split_analysis" => {
                 self.handle_model_split_analysis(event);
-            }
-            "locale_changed" => {
-                let Some(raw_language) = event.get("activeLanguage").and_then(Value::as_str) else {
-                    return;
-                };
-                let Ok(language) = LocaleId::parse(raw_language) else {
-                    return;
-                };
-                self.project_state.i18n.default_language = language.clone();
-
-                // Solo se cambia la interfaz cuando existe un catálogo de UI para
-                // ese idioma; el resto se conserva en el proyecto sin falsear la UI.
-                if let Some(editor_locale) = crate::editor::cli::Locale::from_locale_id(&language)
-                    && editor_locale != self.cli.locale
-                {
-                    self.cli.locale = editor_locale;
-                    crate::editor::cli::save_locale(editor_locale);
-                }
             }
             "stopped" => {
                 self.status = EditorStatus::Starting;

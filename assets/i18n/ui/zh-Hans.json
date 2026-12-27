@@ -9424,6 +9424,26 @@
       "template": {
         "text": "仅移除演示元素：演示墙和方块、物理球、材质测试、粒子行及其标签、交互行及其工具提示。保留你的对象、地面、太阳、玩家和相机。"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Game language"
+      },
+      "source": "Game language",
+      "template": {
+        "text": "游戏语言"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Language the game starts in. The editor language is chosen in the sidebar footer."
+      },
+      "source": "Language the game starts in. The editor language is chosen in the sidebar footer.",
+      "template": {
+        "text": "游戏启动时使用的语言。编辑器语言在侧边栏底部选择。"
+      }
     }
   ]
 }

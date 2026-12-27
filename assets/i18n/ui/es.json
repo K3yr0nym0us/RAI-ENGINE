@@ -9674,6 +9674,26 @@
       "template": {
         "text": "Quita solo los elementos demo: muros y cubos demo, bola de física, pruebas de materiales, fila de partículas y sus letreros, fila de interacción y sus tooltips. Conserva tus objetos, suelo, sol, jugador y cámaras."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Game language"
+      },
+      "source": "Game language",
+      "template": {
+        "text": "Idioma del juego"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Language the game starts in. The editor language is chosen in the sidebar footer."
+      },
+      "source": "Language the game starts in. The editor language is chosen in the sidebar footer.",
+      "template": {
+        "text": "Idioma en el que arranca el juego. El idioma del editor se elige al pie de la barra lateral."
+      }
     }
   ]
 }

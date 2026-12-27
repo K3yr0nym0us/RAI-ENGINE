@@ -1,4 +1,45 @@
 use super::*;
+use rai_engine_core::i18n::LocaleId;
+
+/// Default language of the game, independent of the editor's own language.
+pub(super) fn game_language_field(
+    ui: &mut egui::Ui,
+    current: &LocaleId,
+    locale: Locale,
+    actions: &mut Vec<LeftAction>,
+) {
+    let mut codes: Vec<String> = Locale::all()
+        .map(|item| item.as_str().to_string())
+        .collect();
+    let mut names: Vec<String> = Locale::all()
+        .map(|item| item.native_name().to_string())
+        .collect();
+    let code = current.to_string();
+    // A project may use a language the editor has no translation for.
+    let mut selected = codes
+        .iter()
+        .position(|item| *item == code)
+        .unwrap_or_else(|| {
+            codes.push(code.clone());
+            names.push(code.clone());
+            codes.len() - 1
+        });
+    widgets::caption(ui, crate::editor::i18n::tr(locale, "Game language"));
+    ui.add_space(4.0);
+    let width = ui.available_width();
+    if widgets::select_index(ui, "game_language", width, &names, &mut selected) {
+        actions.push(LeftAction::SetGameLanguage(codes[selected].clone()));
+    }
+    ui.add_space(4.0);
+    widgets::hint(
+        ui,
+        crate::editor::i18n::tr(
+            locale,
+            "Language the game starts in. The editor language is chosen in the sidebar footer.",
+        ),
+    );
+    ui.add_space(8.0);
+}
 
 /// Upper bound of the maximum life input.
 const MAX_LIFE_LIMIT: f32 = 1_000_000_000.0;

@@ -24,35 +24,23 @@ fn play_state_assignment_only_applies_to_the_props_entity() {
 }
 
 #[test]
-fn locale_changed_updates_project_language_without_inventing_editor_translations() {
+fn game_language_and_editor_language_are_independent() {
     let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+    let editor = app.cli.locale;
 
+    app.apply_engine_command(&json!({ "cmd": "set_language", "language": "ar" }));
+    assert_eq!(app.project_state.i18n.default_language.to_string(), "ar");
+    assert_eq!(app.cli.locale, editor);
+
+    // A language change at runtime (scripts in play) is not authoring.
     app.handle_engine_event(&json!({
         "event": "locale_changed",
         "activeLanguage": "es-MX",
         "formattingLocale": "es-MX",
         "epoch": 1,
     }));
-    assert_eq!(app.project_state.i18n.default_language.to_string(), "es-MX");
-    assert_eq!(app.cli.locale, crate::editor::cli::Locale::parse("es"));
-
-    app.handle_engine_event(&json!({
-        "event": "locale_changed",
-        "activeLanguage": "ar",
-        "formattingLocale": "ar-EG",
-        "epoch": 2,
-    }));
     assert_eq!(app.project_state.i18n.default_language.to_string(), "ar");
-    assert_eq!(app.cli.locale, crate::editor::cli::Locale::parse("es"));
-
-    app.handle_engine_event(&json!({
-        "event": "locale_changed",
-        "activeLanguage": "en-US",
-        "formattingLocale": "en-US",
-        "epoch": 3,
-    }));
-    assert_eq!(app.project_state.i18n.default_language.to_string(), "en-US");
-    assert_eq!(app.cli.locale, crate::editor::cli::Locale::parse("en"));
+    assert_eq!(app.cli.locale, editor);
 }
 
 #[test]

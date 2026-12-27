@@ -1,5 +1,6 @@
 use super::super::*;
 use super::types::control_summary;
+use rai_engine_core::i18n::LocaleId;
 
 impl EditorApp {
     /// Pide al motor un snapshot para sincronizar los ajustes de mundo.
@@ -247,6 +248,15 @@ impl EditorApp {
     pub fn apply_engine_command(&mut self, command: &Value) {
         self.world.apply_command(command);
         self.mirror_script_command(command);
+        // `set_language` is the game language; the editor's own one is a preference.
+        if command.get("cmd").and_then(Value::as_str) == Some("set_language")
+            && let Some(language) = command
+                .get("language")
+                .and_then(Value::as_str)
+                .and_then(|language| LocaleId::parse(language).ok())
+        {
+            self.project_state.i18n.default_language = language;
+        }
     }
 
     /// The editor's scripts of an entity win over the engine's when saving, so

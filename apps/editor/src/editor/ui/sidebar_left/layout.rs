@@ -1,6 +1,5 @@
 use egui::RichText;
 use egui_phosphor::regular as icons;
-use serde_json::json;
 
 use crate::editor::app::{EditorApp, EditorStatus};
 use crate::editor::ui::widgets;
@@ -29,6 +28,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         app.selected_entity.as_ref(),
     );
     let ui_screens = app.ui_screens.clone();
+    let game_language = app.project_state.i18n.default_language.clone();
     let hud_elements = app.hud_elements.clone();
     let hud_elements_by_screen = app.hud_elements_by_screen.clone();
     let quick_build_active = app.quick_build_active.clone();
@@ -54,14 +54,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         });
     if let Some(next) = next_locale {
         app.cli.locale = next;
-        app.project_state.i18n.default_language =
-            next.as_str().parse().expect("editor locale must be valid");
         crate::editor::cli::save_locale(next);
         crate::editor::theme::set_font_language(ui.ctx(), next);
-        app.send_engine(json!({
-            "cmd": "set_language",
-            "language": next.as_str(),
-        }));
     }
 
     egui::ScrollArea::vertical()
@@ -140,6 +134,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         crate::editor::i18n::tr(locale, "User interface"),
                         enabled,
                         |ui, state| {
+                            game_language_field(ui, &game_language, locale, &mut actions);
                             ui_body(
                                 ui,
                                 state,

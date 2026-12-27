@@ -9424,6 +9424,26 @@
       "template": {
         "text": "デモ要素のみを削除します：デモの壁と立方体、物理ボール、マテリアルテスト、パーティクル列とラベル、インタラクション列とツールチップ。自分のオブジェクト、地面、太陽、プレイヤー、カメラは残ります。"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Game language"
+      },
+      "source": "Game language",
+      "template": {
+        "text": "ゲームの言語"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Language the game starts in. The editor language is chosen in the sidebar footer."
+      },
+      "source": "Language the game starts in. The editor language is chosen in the sidebar footer.",
+      "template": {
+        "text": "ゲーム開始時の言語です。エディターの言語はサイドバー下部で選びます。"
+      }
     }
   ]
 }

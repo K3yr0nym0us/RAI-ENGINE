@@ -199,6 +199,13 @@ impl EditorApp {
         {
             project_state.interaction_tooltips = crate::editor::ui::sidebar_left::demo_tooltips();
         }
+        // A new project starts in the editor's language; saved ones keep theirs.
+        if cli.save_path.is_none()
+            && cli.extract_dir.is_none()
+            && let Ok(language) = cli.locale.as_str().parse()
+        {
+            project_state.i18n.default_language = language;
+        }
         let mut ui_screens = UiScreenLists::from_state(&project_state);
         // Plantilla nueva (2D o 3D): el motor ya crea un HUD por defecto al
         // arrancar, así que el catálogo del sidebar debe reflejarlo para poder

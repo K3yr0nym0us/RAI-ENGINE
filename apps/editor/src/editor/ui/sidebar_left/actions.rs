@@ -63,6 +63,7 @@ pub(crate) enum LeftAction {
     SetBeltActive(bool),
     /// Habilita/deshabilita una pantalla de menú «Inventory» (acordeón
     /// «Inventory», check): deshabilitada no abre por su tecla en play.
+    SetGameLanguage(String),
     SetInventoryEnabled {
         id: String,
         enabled: bool,
@@ -526,6 +527,11 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
                     );
                 }
             }
+        }
+        LeftAction::SetGameLanguage(language) => {
+            let command = json!({ "cmd": "set_language", "language": language });
+            app.apply_engine_command(&command);
+            app.send_engine(command);
         }
         LeftAction::SetInventoryEnabled { id, enabled } => {
             for screen in &mut app.ui_screens.menu {

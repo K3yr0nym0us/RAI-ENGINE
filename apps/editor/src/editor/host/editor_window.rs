@@ -233,7 +233,7 @@ impl EditorWindow {
         self.app.engine_error = None;
         self.app.send_engine(serde_json::json!({
             "cmd": "set_language",
-            "language": self.app.cli.locale.as_str(),
+            "language": self.app.project_state.i18n.default_language.to_string(),
         }));
         self.mount_saved_scene();
         self.window.request_redraw();
@@ -248,7 +248,7 @@ impl EditorWindow {
         self.app.engine_error = None;
         self.app.send_engine(serde_json::json!({
             "cmd": "set_language",
-            "language": self.app.cli.locale.as_str(),
+            "language": self.app.project_state.i18n.default_language.to_string(),
         }));
         self.mount_saved_scene();
         self.window.request_redraw();
