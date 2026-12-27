@@ -1,8 +1,8 @@
 //! Built-in CC0 texture library for figures.
 //!
 //! The manifest (`assets/texture-library.json`) is committed and embedded; the
-//! images are fetched by `scripts/fetch-textures.mjs`, so a material is only
-//! available when its file is present. A figure refers to one with
+//! images are fetched on demand (launcher, or `scripts/fetch-textures.mjs` in
+//! development), so a material is only available when its file is present. A figure refers to one with
 //! `library:<id>` as texture path, which the engine replaces with a copy
 //! imported into the project.
 
@@ -28,9 +28,80 @@ pub struct Material {
     pub asset: String,
     /// Real-world side covered by one repetition of the image.
     pub tile_meters: f32,
+    /// ambientCG ZIP holding the files.
+    pub url: String,
+    /// Remaining keys; see [`Material::files`].
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// One image of a material, pinned by size and hash.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryFile {
+    /// File name inside the library folder.
+    pub name: String,
+    /// Entry name inside the archive; never used as a path.
+    pub entry: String,
+    /// Uncompressed size.
+    pub size: u64,
+    pub sha256: String,
+}
+
+impl LibraryFile {
+    /// Whether a complete copy is packaged or downloaded.
+    pub fn is_present(&self) -> bool {
+        search_dirs().any(|dir| {
+            std::fs::metadata(dir.join(&self.name))
+                .is_ok_and(|meta| meta.is_file() && meta.len() == self.size)
+        })
+    }
+}
+
+/// Per-user download folder; outside the install, so it survives updates.
+pub fn download_dir() -> PathBuf {
+    crate::platform::user_data_dir().join(DIR_NAME)
+}
+
+fn is_slug(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 impl Material {
+    /// Every downloadable image: each manifest object with `entry`, `size` and
+    /// `sha256`. `color` is saved as `<id>.<ext>`, `thumb` as `<id>.<ext>` and
+    /// any other key (normal, roughness...) as `<id>_<key>.<ext>`.
+    pub fn files(&self) -> Vec<LibraryFile> {
+        if !is_slug(&self.id) {
+            return Vec::new();
+        }
+        self.extra
+            .iter()
+            .filter(|(key, _)| is_slug(key))
+            .filter_map(|(key, value)| {
+                let entry = value.get("entry")?.as_str()?;
+                let (_, extension) = entry.rsplit_once('.')?;
+                let extension = extension.to_ascii_lowercase();
+                if !is_slug(&extension) {
+                    return None;
+                }
+                let id = &self.id;
+                let name = match key.as_str() {
+                    "color" | "thumb" => format!("{id}.{extension}"),
+                    _ => format!("{id}_{key}.{extension}"),
+                };
+                Some(LibraryFile {
+                    name,
+                    entry: entry.to_owned(),
+                    size: value.get("size")?.as_u64()?,
+                    sha256: value.get("sha256")?.as_str()?.to_owned(),
+                })
+            })
+            .collect()
+    }
+
     /// 4K colour map on this machine, if it was fetched.
     pub fn color_path(&self) -> Option<PathBuf> {
         find_file(&format!("{}.jpg", self.id))
@@ -77,14 +148,18 @@ pub fn material_for_reference(path: &str) -> Option<&'static Material> {
 
 /// A packaged copy next to the executable wins over the user-data download.
 fn find_file(name: &str) -> Option<PathBuf> {
-    let bundled = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(Path::to_path_buf));
-    bundled
-        .into_iter()
-        .chain([crate::platform::user_data_dir()])
-        .map(|dir| dir.join(DIR_NAME).join(name))
+    search_dirs()
+        .map(|dir| dir.join(name))
         .find(|path| path.is_file())
+}
+
+fn search_dirs() -> impl Iterator<Item = PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .map(|dir| dir.join(DIR_NAME))
+        .into_iter()
+        .chain([download_dir()])
 }
 
 /// UV repeat that keeps a material at its real size on a figure of `size`
@@ -130,6 +205,43 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), materials().len());
+    }
+
+    #[test]
+    fn manifest_files_are_pinned_and_safe() {
+        let mut names = std::collections::HashSet::new();
+        for material in materials() {
+            assert!(material.url.starts_with("https://"));
+            let files = material.files();
+            assert!(
+                files
+                    .iter()
+                    .any(|f| f.name == format!("{}.jpg", material.id))
+            );
+            assert!(
+                files
+                    .iter()
+                    .any(|f| f.name == format!("{}.png", material.id))
+            );
+            for file in files {
+                assert!(file.size > 0 && file.size <= 64 * 1024 * 1024);
+                assert_eq!(file.sha256.len(), 64);
+                assert!(names.insert(file.name));
+            }
+        }
+    }
+
+    #[test]
+    fn extra_maps_are_listed_without_code_changes() {
+        let material: Material = serde_json::from_value(serde_json::json!({
+            "id": "m", "name": "M", "category": "c", "asset": "A", "tileMeters": 1.0,
+            "url": "https://example.invalid/a.zip", "note": "ignored",
+            "normal": { "entry": "../../A_Normal.JPG", "size": 3, "sha256": "x" }
+        }))
+        .unwrap();
+        let files = material.files();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].name, "m_normal.jpg");
     }
 
     #[test]

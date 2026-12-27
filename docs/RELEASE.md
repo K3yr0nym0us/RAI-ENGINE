@@ -48,7 +48,7 @@ bash scripts/build-dist.sh 0.2.0 --channel beta
 bash scripts/build-dist.sh 0.2.0 --skip-pack        # solo preparar dist/
 ```
 
-**Figure textures** (`assets/texture-library.json`, CC0 from ambientCG) are not in the package by default: `build-dist.ps1 -IncludeTextures` (Linux: `RAI_BUNDLE_TEXTURES=1`) fetches them into `dist/texture-library/`, adding about 370 MiB (JPG, so the installer grows by about as much). Without it, an installed engine shows no library unless `{userData}/texture-library` has the files; `yarn dev` / `yarn start` fill that folder (skip with `RAI_SKIP_TEXTURE_LIBRARY=1`).
+**Figure textures** (`assets/texture-library.json`, CC0 from ambientCG) are not in the package by default: `build-dist.ps1 -IncludeTextures` (Linux: `RAI_BUNDLE_TEXTURES=1`) fetches them into `dist/texture-library/`, adding about 370 MiB (JPG, so the installer grows by about as much). Without it, an installed engine downloads them on demand from the launcher ("Download textures": resumable, verified against the manifest) into `{userData}/texture-library`, which survives updates; `yarn dev` / `yarn start` fill that folder (skip with `RAI_SKIP_TEXTURE_LIBRARY=1`).
 
 Qué hacen, en orden:
 

@@ -3493,6 +3493,7 @@ dependencies = [
  "ash",
  "egui",
  "egui-winit",
+ "flate2",
  "glam 0.33.1",
  "hex",
  "image",

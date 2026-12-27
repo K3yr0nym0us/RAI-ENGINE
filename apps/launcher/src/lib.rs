@@ -11,6 +11,8 @@ mod gpu;
 mod i18n;
 mod opencode_updater;
 mod project;
+mod textures;
+mod textures_panel;
 mod theme;
 mod ui;
 mod updater;

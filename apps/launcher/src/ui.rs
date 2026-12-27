@@ -14,6 +14,8 @@ use glam::{Mat3, Vec3};
 
 use crate::i18n::{self, Locale};
 use crate::project::ProjectType;
+use crate::textures::TexturePhase;
+use crate::textures_panel;
 use crate::theme;
 use crate::updater::{UpdatePhase, UpdateStatus};
 
@@ -21,6 +23,8 @@ pub enum UiAction {
     NewProject(ProjectType),
     OpenSave,
     ApplyUpdate,
+    DownloadTextures,
+    CancelTextures,
 }
 
 #[derive(Clone, Copy)]
@@ -46,13 +50,14 @@ pub fn show(
     logo: &egui::TextureHandle,
     locale: &mut Locale,
     update: &UpdateStatus,
+    textures: &TexturePhase,
     error: Option<&str>,
 ) -> Option<UiAction> {
     let screen = ui.max_rect();
     ui.painter()
         .rect_filled(screen, CornerRadius::ZERO, theme::BACKGROUND);
 
-    let mut action = None;
+    let mut action = textures_panel::show(ui, screen, *locale, textures);
     let language_rect = Rect::from_min_size(
         pos2(
             screen.right() - theme::TOGGLE_RIGHT - 150.0,

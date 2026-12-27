@@ -27,10 +27,15 @@ ash.workspace = true
 image.workspace = true
 rfd.workspace = true
 velopack.workspace = true
+# On-demand texture library (textures.rs): HTTP ranges into the CC0 archives.
+ureq.workspace = true
+flate2 = "1"
+sha2.workspace = true
+hex.workspace = true
 # Background OpenCode check at startup (opencode_updater.rs): HTTPS download,
 # ZIP extraction and SHA-256 comparison. Same workspace pins as plugin-host.
 [target.'cfg(windows)'.dependencies]
-ureq.workspace = true
 zip.workspace = true
-sha2.workspace = true
-hex.workspace = true
+
+[dev-dependencies]
+zip.workspace = true

@@ -37,11 +37,22 @@ pub(super) fn texture_picker(
         .iter()
         .filter(|material| material.color_path().is_some())
         .collect();
-    if available.is_empty() {
-        ui.label(body(
-            &t(locale, "Library textures are not downloaded yet"),
+    if available.len() < texture_library::materials().len() {
+        let status = if available.is_empty() {
+            "Library textures are not downloaded yet"
+        } else {
+            "Some library textures are not downloaded yet"
+        };
+        ui.label(body(&t(locale, status), 11.0));
+        ui.label(muted(
+            &t(
+                locale,
+                "Close the editor and use \"Download textures\" in the launcher to get them.",
+            ),
             11.0,
         ));
+    }
+    if available.is_empty() {
         return false;
     }
 
