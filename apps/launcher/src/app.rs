@@ -14,7 +14,6 @@ use crate::editor;
 use crate::gpu::LauncherGpu;
 use crate::i18n;
 use crate::project::LaunchRequest;
-use crate::textures::{TextureDownload, TexturePhase};
 use crate::theme;
 use crate::ui::{self, UiAction};
 use crate::updater::{UpdateStatus, Updater};
@@ -27,7 +26,6 @@ pub struct LauncherApplication {
     cli: Cli,
     proxy: EventLoopProxy<UserEvent>,
     updater: Updater,
-    textures: TextureDownload,
     window: Option<LauncherWindow>,
     exit_code: i32,
     occluded: bool,
@@ -49,7 +47,6 @@ impl LauncherApplication {
             cli,
             proxy,
             updater,
-            textures: TextureDownload::new(),
             window: None,
             exit_code: 0,
             occluded: false,
@@ -91,8 +88,6 @@ impl LauncherApplication {
                 self.launch(LaunchRequest::new_project(project_type));
             }
             UiAction::OpenSave => self.spawn_save_dialog(),
-            UiAction::DownloadTextures => self.textures.start(),
-            UiAction::CancelTextures => self.textures.cancel(),
             UiAction::ApplyUpdate => {
                 // Never apply while the editor child is alive: its unsaved
                 // changes would be lost and Velopack could not replace the
@@ -284,11 +279,10 @@ impl ApplicationHandler<UserEvent> for LauncherApplication {
                 }
                 let status = self.updater.status();
                 let error = self.error.clone();
-                let textures = self.textures.phase();
                 let render = self
                     .window
                     .as_mut()
-                    .map(|window| window.render(&status, &textures, error.as_deref()));
+                    .map(|window| window.render(&status, error.as_deref()));
                 match render {
                     Some(Ok(Some(action))) => self.handle_action(event_loop, action),
                     Some(Ok(None)) => {}
@@ -393,7 +387,6 @@ impl LauncherWindow {
     fn render(
         &mut self,
         update: &UpdateStatus,
-        textures: &TexturePhase,
         error: Option<&str>,
     ) -> Result<Option<UiAction>, String> {
         let Self {
@@ -406,7 +399,7 @@ impl LauncherWindow {
         } = self;
         let mut action = None;
         gpu.render(window.as_ref(), egui_ctx, egui_state, |ui| {
-            action = ui::show(ui, logo, locale, update, textures, error);
+            action = ui::show(ui, logo, locale, update, error);
         })?;
         Ok(action)
     }

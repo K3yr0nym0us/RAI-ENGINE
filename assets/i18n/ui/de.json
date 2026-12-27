@@ -8938,16 +8938,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Library textures are not downloaded yet"
-      },
-      "source": "Library textures are not downloaded yet",
-      "template": {
-        "text": "Die Texturen der Bibliothek wurden noch nicht heruntergeladen"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Oak wood"
       },
       "source": "Oak wood",
@@ -9138,91 +9128,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Download textures"
-      },
-      "source": "Download textures",
-      "template": {
-        "text": "Texturen herunterladen"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Resume texture download"
-      },
-      "source": "Resume texture download",
-      "template": {
-        "text": "Texturdownload fortsetzen"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Downloading textures"
-      },
-      "source": "Downloading textures",
-      "template": {
-        "text": "Texturen werden geladen"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Textures installed"
-      },
-      "source": "Textures installed",
-      "template": {
-        "text": "Texturen installiert"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Could not download the textures"
-      },
-      "source": "Could not download the textures",
-      "template": {
-        "text": "Texturen konnten nicht geladen werden"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Optional 4K textures for figures (CC0, from ambientCG). They are kept across updates."
-      },
-      "source": "Optional 4K textures for figures (CC0, from ambientCG). They are kept across updates.",
-      "template": {
-        "text": "Optionale 4K-Texturen für Figuren (CC0, von ambientCG). Sie bleiben bei Updates erhalten."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Close the editor and use \"Download textures\" in the launcher to get them."
-      },
-      "source": "Close the editor and use \"Download textures\" in the launcher to get them.",
-      "template": {
-        "text": "Schließe den Editor und nutze „Texturen herunterladen“ im Launcher, um sie zu erhalten."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Preparing textures"
       },
       "source": "Preparing textures",
       "template": {
         "text": "Texturen werden vorbereitet"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Some library textures are not downloaded yet"
-      },
-      "source": "Some library textures are not downloaded yet",
-      "template": {
-        "text": "Einige Bibliothekstexturen wurden noch nicht heruntergeladen"
       }
     },
     {

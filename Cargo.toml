@@ -3,6 +3,7 @@ members = [
 	"crates/*",
 	"apps/*",
 	"plugins/*",
+	"tools/*",
 ]
 resolver = "2"
 
@@ -121,6 +122,10 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Built-in textures are WebP: an unoptimized decoder takes seconds per 4K map.
+[profile.dev.package.image-webp]
+opt-level = 3
 
 [workspace.lints.rust]
 

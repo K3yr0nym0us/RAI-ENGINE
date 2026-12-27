@@ -109,57 +109,6 @@ pub fn update_failed_tooltip(locale: Locale) -> &'static str {
     )
 }
 
-pub fn textures_button(locale: Locale, resume: bool, bytes: u64) -> String {
-    let label = if resume {
-        tr(locale, "Resume texture download")
-    } else {
-        tr(locale, "Download textures")
-    };
-    format!("{label} ({} MB)", megabytes(bytes))
-}
-
-pub fn textures_progress(locale: Locale, received: u64, total: u64) -> String {
-    let percent = received.min(total) * 100 / total.max(1);
-    format!(
-        "{} {percent}% ({}/{} MB)",
-        tr(locale, "Downloading textures"),
-        megabytes(received),
-        megabytes(total)
-    )
-}
-
-/// Size of the whole library; less pending means part of it is already here.
-pub fn textures_full_size() -> u64 {
-    rai_engine_core::texture_library::materials()
-        .iter()
-        .flat_map(|material| material.files())
-        .map(|file| file.size)
-        .sum()
-}
-
-fn megabytes(bytes: u64) -> u64 {
-    bytes.div_ceil(1024 * 1024)
-}
-
-pub fn textures_installed(locale: Locale) -> &'static str {
-    tr(locale, "Textures installed")
-}
-
-pub fn textures_failed(locale: Locale) -> &'static str {
-    tr(locale, "Could not download the textures")
-}
-
-pub fn textures_tooltip(locale: Locale) -> &'static str {
-    tr(
-        locale,
-        "Optional 4K textures for figures (CC0, from ambientCG). They are kept across updates.",
-    )
-}
-
-pub fn cancel(locale: Locale) -> &'static str {
-    tr(locale, "Cancel")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

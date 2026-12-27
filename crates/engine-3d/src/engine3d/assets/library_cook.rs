@@ -10,14 +10,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use rai_engine_core::assets::{
-    BakeInput, MaterialDesc, RtexData, SourceExt, TextureCompressionProfile, compress_rtex_image,
+    BakeInput, MaterialDesc, RtexData, SourceExt, TextureCompressionProfile,
+    compress_rtex_bc7_parallel, compress_rtex_image, mip_dimensions,
 };
 use rai_engine_core::texture_library::{self, Material, Sources};
 
 use super::shape_texture::{TIERS, downscale_rgba_to_max_side, tier_path};
 
 /// Bump when the cooked bytes change for the same source images.
-const COOK_VERSION: u32 = 1;
+const COOK_VERSION: u32 = 2;
 /// The renderer never samples material maps above this side.
 const MAX_MAP_SIDE: u32 = 2048;
 
@@ -47,7 +48,7 @@ fn with_queue<R>(run: impl FnOnce(&mut Queue) -> R) -> R {
     run(guard.get_or_insert_default())
 }
 
-/// Queues every downloaded material that is not cooked yet. Cheap to repeat.
+/// Queues every packaged material that is not cooked yet. Cheap to repeat.
 pub fn prepare_all() {
     let pending: Vec<&'static Material> = texture_library::materials()
         .iter()
@@ -175,7 +176,7 @@ fn cooked(material: &Material) -> Result<PathBuf, String> {
     }
     let sources = material
         .sources()
-        .ok_or_else(|| "library images not downloaded".to_string())?;
+        .ok_or_else(|| "library images are missing".to_string())?;
     let partial = dir.with_extension(format!("part{}", std::process::id()));
     std::fs::create_dir_all(&partial).map_err(|e| e.to_string())?;
     let result = cook(&sources, &partial.join(base_name(material)), &TIERS)
@@ -239,10 +240,28 @@ impl Image {
         })
     }
 
-    fn compress(&self, side: u32, profile: TextureCompressionProfile) -> Result<RtexData, String> {
-        let (w, h, pixels) =
-            downscale_rgba_to_max_side(&self.pixels, self.width, self.height, side);
-        compress_rtex_image(&pixels, w, h, profile)
+    /// Pixels no larger than `side`.
+    fn fit(&self, side: u32) -> (u32, u32, Vec<u8>) {
+        downscale_rgba_to_max_side(&self.pixels, self.width, self.height, side)
+    }
+}
+
+/// The mip chain of `full` starting at its first level that fits in `side`.
+fn tail(full: &RtexData, side: u32) -> RtexData {
+    let size = |level| mip_dimensions(full.width, full.height, level);
+    let first = (0..full.mips.len())
+        .find(|&level| {
+            let (w, h) = size(level);
+            w.max(h) <= side
+        })
+        .unwrap_or(0);
+    let (width, height) = size(first);
+    RtexData {
+        width,
+        height,
+        texture_format: full.texture_format,
+        compression_type: full.compression_type,
+        mips: full.mips[first..].to_vec(),
     }
 }
 
@@ -263,29 +282,55 @@ fn metallic_roughness(roughness: &Image, metalness: Option<&Image>) -> Result<Im
     })
 }
 
+fn join<T>(handle: std::thread::ScopedJoinHandle<'_, Result<T, String>>) -> Result<T, String> {
+    handle
+        .join()
+        .unwrap_or_else(|_| Err("texture encoder panicked".into()))
+}
+
 /// Writes one `.raiasset` per tier holding colour, normal and MR, in that order.
+/// Only the largest tier is encoded; the others reuse its smaller mips.
 fn cook(sources: &Sources, base: &Path, tiers: &[u16]) -> Result<(), String> {
-    let color = Image::open(&sources.color)?;
-    let normal = Image::open(&sources.normal)?;
-    let roughness = Image::open(&sources.roughness)?;
-    let metalness = sources.metalness.as_deref().map(Image::open).transpose()?;
+    let (color, normal, roughness, metalness) = std::thread::scope(|scope| {
+        let normal = scope.spawn(|| Image::open(&sources.normal));
+        let roughness = scope.spawn(|| Image::open(&sources.roughness));
+        let metalness = sources
+            .metalness
+            .as_deref()
+            .map(|path| scope.spawn(move || Image::open(path)));
+        let color = Image::open(&sources.color);
+        Ok::<_, String>((
+            color?,
+            join(normal)?,
+            join(roughness)?,
+            metalness.map(join).transpose()?,
+        ))
+    })?;
     let mr = metallic_roughness(&roughness, metalness.as_ref())?;
     drop((roughness, metalness));
+
+    let largest = u32::from(tiers.iter().copied().max().unwrap_or(0));
+    let map_side = largest.min(MAX_MAP_SIDE);
+    let (color, normal, mr) = std::thread::scope(|scope| {
+        let normal = scope.spawn(|| {
+            let (w, h, pixels) = normal.fit(map_side);
+            compress_rtex_image(&pixels, w, h, TextureCompressionProfile::Bc5)
+        });
+        let (w, h, pixels) = color.fit(largest);
+        let color = compress_rtex_bc7_parallel(&pixels, w, h);
+        let (w, h, pixels) = mr.fit(map_side);
+        let mr = compress_rtex_bc7_parallel(&pixels, w, h);
+        Ok::<_, String>((color?, join(normal)?, mr?))
+    })?;
 
     for &tier in tiers {
         let side = u32::from(tier);
         let map_side = side.min(MAX_MAP_SIDE);
-        let textures = std::thread::scope(|scope| {
-            let normal = scope.spawn(|| normal.compress(map_side, TextureCompressionProfile::Bc5));
-            let mr = scope.spawn(|| mr.compress(map_side, TextureCompressionProfile::Bc7Opaque));
-            let color = color.compress(side, TextureCompressionProfile::Bc7Alpha);
-            let join = |handle: std::thread::ScopedJoinHandle<'_, Result<RtexData, String>>| {
-                handle
-                    .join()
-                    .unwrap_or_else(|_| Err("texture encoder panicked".into()))
-            };
-            Ok::<_, String>(vec![color?, join(normal)?, join(mr)?])
-        })?;
+        let textures = vec![
+            tail(&color, side),
+            tail(&normal, map_side),
+            tail(&mr, map_side),
+        ];
         let input = BakeInput {
             category: 0,
             source_ext: SourceExt::Unknown,
@@ -339,6 +384,24 @@ mod tests {
                 (entry.chunk_index, rtex)
             })
             .collect()
+    }
+
+    /// Timing of the whole library on this machine:
+    /// `cargo test --release -p rai-engine-3d cooks_the_library -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "slow; needs the packaged library"]
+    fn cooks_the_library_in_reasonable_time() {
+        let dir = std::env::temp_dir().join(format!("rai-lib-all-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let total = std::time::Instant::now();
+        for material in texture_library::materials() {
+            let started = std::time::Instant::now();
+            let sources = material.sources().expect("packaged material");
+            cook(&sources, &dir.join(base_name(material)), &TIERS).unwrap();
+            println!("{}: {:.2} s", material.id, started.elapsed().as_secs_f32());
+        }
+        println!("total: {:.1} s", total.elapsed().as_secs_f32());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

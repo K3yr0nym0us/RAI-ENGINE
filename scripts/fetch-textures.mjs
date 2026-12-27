@@ -1,12 +1,14 @@
 /**
- * Fetches the built-in CC0 texture library listed in assets/texture-library.json.
+ * Maintainer tool: regenerates the texture library committed to
+ * assets/texture-library from the CC0 sources in assets/texture-library.json.
+ * Builds and installs never download anything: they use the committed files.
  *
- * Usage: node scripts/fetch-textures.mjs <destination directory>
+ * Usage: node scripts/fetch-textures.mjs [originals cache directory]
  *
  * Only the listed entries of each ambientCG archive are downloaded (HTTP ranges
  * into the ZIP), so nothing is ever extracted from a path chosen by the archive.
  * Files are verified against pinned SHA-256 hashes, partial downloads resume,
- * and existing files are skipped.
+ * and existing files are skipped. tools/texture-pack then compresses them.
  *
  * Manifest, per material: every `{ entry, size, sha256, url? }` object is a
  * file, read from its own `url` or else the material's. `color` -> <id>.jpg,
@@ -14,6 +16,7 @@
  * metalness; taken from the 2K archive, the largest side the renderer uses
  * for maps).
  */
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   appendFileSync,
@@ -27,7 +30,7 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -110,7 +113,7 @@ async function fetchEntry(url, entries, file, dest) {
 }
 
 /** Returns the number of materials still missing. Never throws on network errors. */
-export async function seedTextureLibrary(destDir) {
+async function fetchOriginals(destDir) {
   const { materials } = JSON.parse(readFileSync(manifestPath, 'utf8'))
   const pending = []
   for (const material of materials) {
@@ -160,12 +163,32 @@ export async function seedTextureLibrary(destDir) {
   return missing
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const destination = process.argv[2]
-  if (!destination) {
-    console.error('usage: node scripts/fetch-textures.mjs <destination directory>')
-    process.exit(2)
-  }
-  // Packaging must not ship a partial library.
-  process.exit((await seedTextureLibrary(path.resolve(destination))) === 0 ? 0 : 1)
+function writeLicense(libraryDir) {
+  const { materials, source, license } = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  const lines = materials.map((m) => `${m.id}: ${source}/view?id=${m.asset}`)
+  writeFileSync(
+    path.join(libraryDir, 'LICENSE.txt'),
+    [
+      `Textures from ambientCG (${source}), released under ${license}`,
+      '(https://creativecommons.org/publicdomain/zero/1.0/). Recompressed for RAI-ENGINE.',
+      '',
+      ...lines,
+      '',
+    ].join('\n'),
+  )
 }
+
+const originals = path.resolve(
+  process.argv[2] ?? path.join(root, 'target-release', 'texture-originals'),
+)
+const library = path.join(root, 'assets', 'texture-library')
+// A partial library is never packed.
+if ((await fetchOriginals(originals)) !== 0) process.exit(1)
+rmSync(library, { recursive: true, force: true })
+const packed = spawnSync(
+  'cargo',
+  ['run', '--release', '--locked', '-p', 'rai-texture-pack', '--', originals, library],
+  { cwd: root, stdio: 'inherit' },
+)
+if (packed.status !== 0) process.exit(packed.status ?? 1)
+writeLicense(library)

@@ -22,10 +22,6 @@ Package `rai-launcher` → `rai_engine_launcher`: entry point and project select
 - Apply updates only after window, swapchain and Vulkan objects are dropped (`lib::run`).
 - Network I/O only in the updater thread; never block the winit/egui loop.
 
-## Texture library
-- `textures.rs`: on-demand download of `assets/texture-library.json` into `{userData}/texture-library` (HTTP ranges, resumable `.part`, pinned SHA-256, generic User-Agent). Files come from `Material::files()`; new maps need no launcher change.
-- Network I/O only in its own thread; `textures_panel.rs` sits top-left.
-
 ## UI
 - Visual parity with the original selector except size (user-requested smaller, same 1.6 ratio): `1152x720`, min `789x677.86` (content-imposed: 741px card row + 24px side padding; update line + 56px top clearance + 24px bottom; the minimum breaks 1.6). Logo `200x200`, cards `220px`, Inter fonts, palette in `theme.rs`.
 - Window centered on the primary monitor (if none detected, the OS decides).

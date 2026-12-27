@@ -8938,16 +8938,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Library textures are not downloaded yet"
-      },
-      "source": "Library textures are not downloaded yet",
-      "template": {
-        "text": "ライブラリのテクスチャはまだダウンロードされていません"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Oak wood"
       },
       "source": "Oak wood",
@@ -9138,91 +9128,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Download textures"
-      },
-      "source": "Download textures",
-      "template": {
-        "text": "テクスチャをダウンロード"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Resume texture download"
-      },
-      "source": "Resume texture download",
-      "template": {
-        "text": "テクスチャのダウンロードを再開"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Downloading textures"
-      },
-      "source": "Downloading textures",
-      "template": {
-        "text": "テクスチャをダウンロード中"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Textures installed"
-      },
-      "source": "Textures installed",
-      "template": {
-        "text": "テクスチャをインストールしました"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Could not download the textures"
-      },
-      "source": "Could not download the textures",
-      "template": {
-        "text": "テクスチャをダウンロードできませんでした"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Optional 4K textures for figures (CC0, from ambientCG). They are kept across updates."
-      },
-      "source": "Optional 4K textures for figures (CC0, from ambientCG). They are kept across updates.",
-      "template": {
-        "text": "図形用の任意の 4K テクスチャ（CC0、ambientCG 提供）。アップデート後も保持されます。"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Close the editor and use \"Download textures\" in the launcher to get them."
-      },
-      "source": "Close the editor and use \"Download textures\" in the launcher to get them.",
-      "template": {
-        "text": "エディターを閉じ、ランチャーの「テクスチャをダウンロード」で取得してください。"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Preparing textures"
       },
       "source": "Preparing textures",
       "template": {
         "text": "テクスチャを準備中"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Some library textures are not downloaded yet"
-      },
-      "source": "Some library textures are not downloaded yet",
-      "template": {
-        "text": "ライブラリの一部のテクスチャは未ダウンロードです"
       }
     },
     {

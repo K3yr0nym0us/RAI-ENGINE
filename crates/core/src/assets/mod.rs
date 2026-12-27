@@ -8,10 +8,10 @@ mod rtex;
 mod transcode;
 
 pub use bcn::{
-    Bc7AlphaMode, TextureCompressionProfile, compress_rtex_image, decode_astc6x6_level,
-    decode_bc_level, decode_bc1_level, decode_bc5_level, decode_bc7_level, decode_rtex_mips_rgba,
-    encode_astc6x6_level, encode_bc1_level, encode_bc5_level, encode_bc7_level, mip_dimensions,
-    normal_z_byte, pack_orm, pad_to_blocks, rgba_mip_chain,
+    Bc7AlphaMode, TextureCompressionProfile, compress_rtex_bc7_parallel, compress_rtex_image,
+    decode_astc6x6_level, decode_bc_level, decode_bc1_level, decode_bc5_level, decode_bc7_level,
+    decode_rtex_mips_rgba, encode_astc6x6_level, encode_bc1_level, encode_bc5_level,
+    encode_bc7_level, mip_dimensions, normal_z_byte, pack_orm, pad_to_blocks, rgba_mip_chain,
 };
 pub use mesh::{SkinnedMeshVertex, StaticMeshVertex};
 pub use raiasset::{

@@ -1,12 +1,13 @@
 //! Built-in CC0 texture library for figures.
 //!
-//! The manifest (`assets/texture-library.json`) is committed and embedded; the
-//! images are fetched on demand (launcher, or `scripts/fetch-textures.mjs` in
-//! development), so a material is only available when its file is present. A figure refers to one with
-//! `library:<id>` as texture path, which the engine replaces with a copy
-//! imported into the project.
+//! The manifest (`assets/texture-library.json`) is embedded and the images
+//! ship with the engine: next to the executable in a package, in
+//! `assets/texture-library` in a checkout (both written by the maintainer tool
+//! `scripts/fetch-textures.mjs`). A figure refers to one with `library:<id>` as
+//! texture path, which the engine replaces with a copy imported into the
+//! project.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use serde::Deserialize;
@@ -16,6 +17,7 @@ pub const REFERENCE_PREFIX: &str = "library:";
 
 const MANIFEST: &str = include_str!("../../../assets/texture-library.json");
 const DIR_NAME: &str = "texture-library";
+const CHECKOUT_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/texture-library");
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,14 +30,14 @@ pub struct Material {
     pub asset: String,
     /// Real-world side covered by one repetition of the image.
     pub tile_meters: f32,
-    /// ambientCG ZIP holding the files.
+    /// ambientCG ZIP holding the original files.
     pub url: String,
-    /// Remaining keys; see [`Material::files`].
+    /// Remaining keys: the pinned original images.
     #[serde(flatten)]
     extra: serde_json::Map<String, serde_json::Value>,
 }
 
-/// Downloaded images of a material.
+/// Packaged images of a material.
 #[derive(Debug, Clone)]
 pub struct Sources {
     pub color: PathBuf,
@@ -45,94 +47,21 @@ pub struct Sources {
     pub metalness: Option<PathBuf>,
 }
 
-/// One image of a material, pinned by size and hash.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LibraryFile {
-    /// File name inside the library folder.
-    pub name: String,
-    /// Archive holding it.
-    pub url: String,
-    /// Entry name inside the archive; never used as a path.
-    pub entry: String,
-    /// Uncompressed size.
-    pub size: u64,
-    pub sha256: String,
-}
-
-impl LibraryFile {
-    /// Whether a complete copy is packaged or downloaded.
-    pub fn is_present(&self) -> bool {
-        search_dirs().any(|dir| {
-            std::fs::metadata(dir.join(&self.name))
-                .is_ok_and(|meta| meta.is_file() && meta.len() == self.size)
-        })
-    }
-}
-
-/// Per-user download folder; outside the install, so it survives updates.
-pub fn download_dir() -> PathBuf {
-    crate::platform::user_data_dir().join(DIR_NAME)
-}
-
-fn is_slug(value: &str) -> bool {
-    !value.is_empty()
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-}
-
 impl Material {
-    /// Every downloadable image: each manifest object with `entry`, `size` and
-    /// `sha256`, read from its own `url` or else the material's. `color` is saved as `<id>.<ext>`, `thumb` as `<id>.<ext>` and
-    /// any other key (normal, roughness...) as `<id>_<key>.<ext>`.
-    pub fn files(&self) -> Vec<LibraryFile> {
-        if !is_slug(&self.id) {
-            return Vec::new();
-        }
-        self.extra
-            .iter()
-            .filter(|(key, _)| is_slug(key))
-            .filter_map(|(key, value)| {
-                let entry = value.get("entry")?.as_str()?;
-                let (_, extension) = entry.rsplit_once('.')?;
-                let extension = extension.to_ascii_lowercase();
-                if !is_slug(&extension) {
-                    return None;
-                }
-                let id = &self.id;
-                let name = match key.as_str() {
-                    "color" | "thumb" => format!("{id}.{extension}"),
-                    _ => format!("{id}_{key}.{extension}"),
-                };
-                Some(LibraryFile {
-                    name,
-                    url: value
-                        .get("url")
-                        .and_then(|url| url.as_str())
-                        .unwrap_or(&self.url)
-                        .to_owned(),
-                    entry: entry.to_owned(),
-                    size: value.get("size")?.as_u64()?,
-                    sha256: value.get("sha256")?.as_str()?.to_owned(),
-                })
-            })
-            .collect()
-    }
-
-    /// 4K colour map on this machine, if it was fetched.
+    /// 4K colour map, if the library has it.
     pub fn color_path(&self) -> Option<PathBuf> {
-        find_file(&format!("{}.jpg", self.id))
+        find_file(&format!("{}.webp", self.id))
     }
 
-    /// Every map on this machine, if all of them were fetched.
+    /// Every map, if the library has all of them.
     pub fn sources(&self) -> Option<Sources> {
-        let find = |suffix: &str| find_file(&format!("{}{suffix}.jpg", self.id));
+        let find = |name: &str| find_file(&format!("{}_{name}", self.id));
         Some(Sources {
-            color: find("")?,
-            normal: find("_normal")?,
-            roughness: find("_roughness")?,
+            color: self.color_path()?,
+            normal: find("normal.jpg")?,
+            roughness: find("roughness.webp")?,
             metalness: match self.extra.contains_key("metalness") {
-                true => Some(find("_metalness")?),
+                true => Some(find("metalness.webp")?),
                 false => None,
             },
         })
@@ -144,18 +73,18 @@ impl Material {
         format!("textures/shapes/lib_{}_pbr.raiasset", self.id)
     }
 
-    /// Changes whenever a pinned source image does.
+    /// Changes whenever a pinned original image does.
     pub fn source_key(&self) -> String {
-        self.files()
+        self.extra
             .iter()
-            .filter(|file| !file.name.ends_with(".png"))
-            .filter_map(|file| file.sha256.get(..8))
+            .filter(|(key, _)| key.as_str() != "thumb")
+            .filter_map(|(_, file)| file.get("sha256")?.as_str()?.get(..8))
             .collect()
     }
 
-    /// Small preview for pickers, if it was fetched.
+    /// Small preview for pickers, if the library has it.
     pub fn thumbnail_path(&self) -> Option<PathBuf> {
-        find_file(&format!("{}.png", self.id))
+        find_file(&format!("{}_thumb.webp", self.id))
     }
 }
 
@@ -202,23 +131,20 @@ pub fn material_for_project_path(path: &str) -> Option<&'static Material> {
 
 /// Where the cooked copies shared by every project are kept.
 pub fn cooked_dir() -> PathBuf {
-    download_dir().join("cooked")
+    crate::platform::user_data_dir()
+        .join(DIR_NAME)
+        .join("cooked")
 }
 
-/// A packaged copy next to the executable wins over the user-data download.
+/// The copy next to the executable wins over the checkout's.
 fn find_file(name: &str) -> Option<PathBuf> {
-    search_dirs()
-        .map(|dir| dir.join(name))
-        .find(|path| path.is_file())
-}
-
-fn search_dirs() -> impl Iterator<Item = PathBuf> {
     std::env::current_exe()
         .ok()
-        .and_then(|exe| exe.parent().map(Path::to_path_buf))
-        .map(|dir| dir.join(DIR_NAME))
+        .and_then(|exe| exe.parent().map(|dir| dir.join(DIR_NAME)))
         .into_iter()
-        .chain([download_dir()])
+        .chain([PathBuf::from(CHECKOUT_DIR)])
+        .map(|dir| dir.join(name))
+        .find(|path| path.is_file())
 }
 
 /// UV repeat that keeps a material at its real size on a figure of `size`
@@ -268,42 +194,32 @@ mod tests {
 
     #[test]
     fn manifest_files_are_pinned_and_safe() {
-        let mut names = std::collections::HashSet::new();
         for material in materials() {
             assert!(material.url.starts_with("https://"));
-            let files = material.files();
-            assert!(
-                files
-                    .iter()
-                    .any(|f| f.name == format!("{}.jpg", material.id))
-            );
-            assert!(
-                files
-                    .iter()
-                    .any(|f| f.name == format!("{}.png", material.id))
-            );
-            assert!(files.iter().any(|f| f.name.ends_with("_normal.jpg")));
-            assert!(files.iter().any(|f| f.name.ends_with("_roughness.jpg")));
-            for file in files {
-                assert!(file.url.starts_with("https://"));
-                assert!(file.size > 0 && file.size <= 64 * 1024 * 1024);
-                assert_eq!(file.sha256.len(), 64);
-                assert!(names.insert(file.name));
+            for key in ["color", "thumb", "normal", "roughness"] {
+                assert!(material.extra.contains_key(key), "{}: {key}", material.id);
+            }
+            for (key, file) in &material.extra {
+                let url = file
+                    .get("url")
+                    .map_or(Some(material.url.as_str()), |u| u.as_str());
+                assert!(url.is_some_and(|url| url.starts_with("https://")), "{key}");
+                assert!(file["entry"].is_string());
+                let size = file["size"].as_u64().unwrap_or(0);
+                assert!(size > 0 && size <= 64 * 1024 * 1024);
+                assert_eq!(file["sha256"].as_str().map(str::len), Some(64));
             }
         }
     }
 
     #[test]
-    fn extra_maps_are_listed_without_code_changes() {
-        let material: Material = serde_json::from_value(serde_json::json!({
-            "id": "m", "name": "M", "category": "c", "asset": "A", "tileMeters": 1.0,
-            "url": "https://example.invalid/a.zip", "note": "ignored",
-            "normal": { "entry": "../../A_Normal.JPG", "size": 3, "sha256": "x" }
-        }))
-        .unwrap();
-        let files = material.files();
-        assert_eq!(files.len(), 1);
-        assert_eq!(files[0].name, "m_normal.jpg");
+    fn checkout_ships_every_material() {
+        let dir = std::path::Path::new(CHECKOUT_DIR);
+        assert!(dir.join("LICENSE.txt").is_file());
+        for material in materials() {
+            assert!(material.sources().is_some(), "{}", material.id);
+            assert!(material.thumbnail_path().is_some(), "{}", material.id);
+        }
     }
 
     #[test]

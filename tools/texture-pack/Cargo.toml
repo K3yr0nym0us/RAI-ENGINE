@@ -1,0 +1,14 @@
+[package]
+name = "rai-texture-pack"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+image.workspace = true
+jpeg-encoder = "0.7"
+webp = { version = "0.3", default-features = false }
