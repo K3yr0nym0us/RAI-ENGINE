@@ -34,12 +34,15 @@ impl crate::engine3d::engine::State {
 
     pub fn water_clear(&mut self) {
         self.water.clear();
+        self.water.mass.clear_elements();
         self.water_step_once();
     }
 
     /// Engine update. Water at rest is not computed, meshed nor uploaded.
     pub fn water_tick(&mut self, dt: f32) {
         self.water.clock = (self.water.clock + dt) % 3600.0;
+        let rate = |clock: f32| (clock / super::constants::TICK_INTERVAL) as i64;
+        self.mass_water_tick(rate(self.water.clock) != rate(self.water.clock - dt));
         let mut stale = self.water.advance(&self.physics, dt);
         if !self.water.is_empty() {
             let eye = self.camera_world_position();
@@ -80,7 +83,7 @@ impl crate::engine3d::engine::State {
     pub fn water_send_state(&mut self, position: Option<[f32; 3]>) {
         let surface = position.and_then(|p| self.water.surface_at(p[0], p[2]));
         let mut sources = Vec::new();
-        self.water.export_into(&mut sources);
+        self.water_export_into(&mut sources);
         send_event(&EngineEvent::WaterState {
             sources,
             bodies: self.water.body_count(),
@@ -100,7 +103,7 @@ impl crate::engine3d::engine::State {
     /// Tint of the screen while the camera is under water.
     pub(crate) fn underwater_tint(&self, eye: Vec3) -> Option<[f32; 3]> {
         self.water.depth_at(eye)?;
-        Some(liquid_surface_rgb(self.water.color()))
+        Some(liquid_surface_rgb(self.water.color_at(eye.x, eye.z)))
     }
 
     /// Depth tint texture, packed once per liquid color.
@@ -201,5 +204,6 @@ impl crate::engine3d::engine::State {
     /// juntas) con material `liquid_cube`.
     pub fn water_export_into(&self, emitters: &mut Vec<SaveParticleEmitterSnapshot>) {
         self.water.export_into(emitters);
+        self.mass_water_export_into(emitters);
     }
 }

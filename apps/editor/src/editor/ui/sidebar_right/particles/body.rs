@@ -204,7 +204,9 @@ pub(in crate::editor::ui::sidebar_right) fn particles_body(
                             theme::DANGER,
                             t_ctx(locale, "Remove", "emitter"),
                         ) {
-                            if row.material == "liquid_cube" {
+                            if row.material == "mass_water" {
+                                actions.push(WorldAction::RemoveMassWater(row.id));
+                            } else if row.material == "liquid_cube" {
                                 actions.push(WorldAction::RemoveWaterSource(row.id));
                             } else {
                                 actions.push(WorldAction::RemoveParticleEmitter(row.id));

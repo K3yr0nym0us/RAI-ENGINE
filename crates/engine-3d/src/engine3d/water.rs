@@ -9,6 +9,7 @@
 
 mod constants;
 mod floors;
+pub mod mass;
 mod mesh;
 mod model;
 mod rest;
@@ -25,6 +26,7 @@ pub use constants::{
     MAX_TOTAL_COLUMNS, MAX_TOTAL_CUBES, REACH_PER_CUBE, TICK_INTERVAL,
 };
 pub use floors::Column;
+pub use mass::{MASS_WIRE, MAX_MASS_WATERS, MassWater, MassWaters};
 pub use model::{WaterLimit, WaterSource, WaterStats};
 pub use solver::WetColumn;
 pub use system::WaterSystem;

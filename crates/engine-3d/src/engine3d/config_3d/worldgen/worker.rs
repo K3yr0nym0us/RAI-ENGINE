@@ -46,6 +46,60 @@ impl Drop for MeshBuffersGuard {
     }
 }
 
+struct WaterGuard {
+    api: rai_plugin_api::WorldgenWaterApiV1,
+    out: rai_plugin_api::WgWater,
+}
+
+impl Drop for WaterGuard {
+    fn drop(&mut self) {
+        // # Safety: the output comes from this library and is released once.
+        unsafe { (self.api.free_water)(&self.out) };
+    }
+}
+
+/// Copies the lakes and rivers of a world out of the plugin.
+///
+/// # Safety
+///
+/// `handle` must be a live world of the library of `api`, used by no one else.
+unsafe fn read_water(
+    api: rai_plugin_api::WorldgenWaterApiV1,
+    handle: *mut std::ffi::c_void,
+) -> Result<(Vec<rai_plugin_api::WgWaterColumn>, f32), String> {
+    let mut guard = WaterGuard {
+        api,
+        out: rai_plugin_api::WgWater::empty(),
+    };
+    // # Safety: live handle and writable output, as required above.
+    let status = unsafe { (api.water)(handle, &mut guard.out) };
+    if status != Status::Ok as i32 {
+        return Err(format!("wg_water = {status}"));
+    }
+    let (data, len, cell) = (guard.out.data, guard.out.len, guard.out.cell_size);
+    if len == 0 {
+        return Ok((Vec::new(), cell));
+    }
+    if data.is_null()
+        || !(data as usize).is_multiple_of(std::mem::align_of::<rai_plugin_api::WgWaterColumn>())
+        || len > rai_plugin_api::WORLDGEN_WATER_MAX_COLUMNS
+        || !(0.25..=8.0).contains(&cell)
+    {
+        return Err(format!("wg_water: invalid output (len={len}, cell={cell})"));
+    }
+    // # Safety: non-null, aligned and capped; copied before the guard frees it.
+    let mut columns = unsafe { std::slice::from_raw_parts(data, len) }.to_vec();
+    columns.retain(|c| {
+        // Indices far outside any world would only allocate tiles.
+        c.x.unsigned_abs() < 8192
+            && c.z.unsigned_abs() < 8192
+            && c.floor.is_finite()
+            && c.level.is_finite()
+            && c.flow.iter().all(|v| v.is_finite())
+    });
+    Ok((columns, cell))
+}
+
 struct ChunkTexturesGuard {
     ffi: WorldgenFfi,
     buffers: WgChunkTextures,
@@ -110,6 +164,8 @@ pub struct WorldgenRunJob {
     pub handle: usize,
     pub create_json: Option<String>,
     pub ffi: WorldgenFfi,
+    /// Set when the lakes and rivers have to be computed after the meshes.
+    pub water: Option<rai_plugin_api::WorldgenWaterApiV1>,
     pub scan: Option<ScanCursor>,
     pub pending: Vec<PendingChunk>,
     pub origin: [f32; 3],
@@ -147,6 +203,11 @@ pub enum WorldgenWorkerMsg {
     ChunkReady {
         generation: u64,
         chunk: PendingCpuChunk,
+    },
+    Water {
+        generation: u64,
+        columns: Vec<rai_plugin_api::WgWaterColumn>,
+        cell: f32,
     },
     Failed {
         generation: u64,
@@ -336,6 +397,23 @@ fn run_job_inner(
                 });
                 return;
             }
+        }
+    }
+
+    if let Some(api) = job.water
+        && still_current(live, generation)
+    {
+        // # Safety: live world; the engine leaves it alone until this job ends.
+        match unsafe { read_water(api, handle) } {
+            Ok((columns, cell)) => {
+                let _ = msg_tx.send(WorldgenWorkerMsg::Water {
+                    generation,
+                    columns,
+                    cell,
+                });
+            }
+            // The world is still good without its water.
+            Err(error) => log::warn!("[agua] {error}"),
         }
     }
 

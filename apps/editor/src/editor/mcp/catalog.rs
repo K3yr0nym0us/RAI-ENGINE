@@ -417,6 +417,8 @@ fn only3d_commands() -> &'static [&'static str] {
         "add_water_source",
         "remove_water_source",
         "clear_water",
+        "add_mass_water",
+        "remove_mass_water",
         "query_water",
         "set_particle_environment",
         "terraform_ground",

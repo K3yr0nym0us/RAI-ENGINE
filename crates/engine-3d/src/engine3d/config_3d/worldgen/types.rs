@@ -329,6 +329,9 @@ pub struct WorldgenState {
     pub terrain_prep_token: u64,
     /// Capa de textura de fallback (checker) mientras no haya texturas.
     pub fallback_tex_idx: Option<usize>,
+    /// Lake and river columns of the generation in progress and their size.
+    pub water: Option<(Vec<rai_plugin_api::WgWaterColumn>, f32)>,
+    pub water_done: bool,
     /// Colocaciones de blueprints registradas por el scatter (persistencia F8).
     pub placements: Vec<WorldgenPlacement>,
     /// Instancias de scatter pendientes de spawn (presupuesto por frame).
@@ -391,6 +394,8 @@ impl Default for WorldgenState {
             terrain_prep_rx: None,
             terrain_prep_token: 0,
             fallback_tex_idx: None,
+            water: None,
+            water_done: false,
             placements: Vec::new(),
             scatter_jobs: VecDeque::new(),
             scatter_rules: Vec::new(),

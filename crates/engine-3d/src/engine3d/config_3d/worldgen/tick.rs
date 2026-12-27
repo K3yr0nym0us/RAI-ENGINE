@@ -210,11 +210,23 @@ impl crate::engine3d::engine::State {
             .live_generation
             .store(generation, Ordering::Release);
         self.worldgen.gpu_queue.clear();
+        // A world computes its water once; a job cut short asks again.
+        if create_json.is_some() {
+            self.worldgen.water_done = false;
+        }
+        let water = self
+            .worldgen
+            .config_json
+            .as_deref()
+            .filter(|json| !self.worldgen.water_done && super::commands::fills_water(json))
+            .and(self.worldgen.library.as_ref())
+            .and_then(WorldgenLibrary::water);
         let job = WorldgenJob::Run(Box::new(WorldgenRunJob {
             generation,
             handle,
             create_json,
             ffi,
+            water,
             scan: self.worldgen.scan.take(),
             pending: std::mem::take(&mut self.worldgen.pending),
             origin: self.worldgen.scene_offset.to_array(),
@@ -311,6 +323,14 @@ impl crate::engine3d::engine::State {
             WorldgenWorkerMsg::ChunkReady { generation, chunk } if generation == live => {
                 self.worldgen.gpu_queue.push_back(chunk);
             }
+            WorldgenWorkerMsg::Water {
+                generation,
+                columns,
+                cell,
+            } if generation == live => {
+                self.worldgen.water = Some((columns, cell));
+                self.worldgen.water_done = true;
+            }
             WorldgenWorkerMsg::Failed {
                 generation,
                 message,
@@ -377,6 +397,9 @@ impl crate::engine3d::engine::State {
             self.remove_default_ground();
         }
         self.water_resettle();
+        if let Some((columns, cell)) = self.worldgen.water.take() {
+            self.mass_water_set_generated(&columns, cell);
+        }
         self.rescue_from_terrain();
         send_event(&EngineEvent::WorldGenStatus {
             state: self.worldgen.status.as_str().to_string(),
@@ -414,6 +437,7 @@ impl crate::engine3d::engine::State {
         for key in keys {
             self.worldgen_remove_spawned_chunk(key);
         }
+        self.mass_water_clear_generated();
         let placements = std::mem::take(&mut self.worldgen.placements);
         for placement in placements {
             if placement.entity_id != 0 {
@@ -531,6 +555,7 @@ impl crate::engine3d::engine::State {
         self.worldgen_despawn_scene();
         self.worldgen_release_world();
         self.worldgen.scatter_jobs.clear();
+        self.worldgen.water = None;
         self.worldgen.pending.clear();
         self.worldgen.scan = None;
         self.worldgen.column_epoch = self.worldgen.column_epoch.wrapping_add(1);

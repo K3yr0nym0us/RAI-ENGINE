@@ -46,7 +46,23 @@ pub(crate) fn particle_properties_fields(
     let mask = field_mask(draft.material);
     let ranges = field_ranges(draft.material);
     // Los campos que el material no usa NO se renderizan: así la UI solo enseña lo que aplica.
-    if mask.cell_size {
+    if draft.material == "mass_water" {
+        for (label, at) in [("Width (m)", 0), ("Length (m)", 1)] {
+            slider_row(ui, locale, label, &mut draft.area[at], ranges.area, 32.0);
+        }
+        widgets::tiny(
+            ui,
+            tr(locale, "A width or length of 0 covers the whole world."),
+        );
+        slider_row(
+            ui,
+            locale,
+            "Water depth (m)",
+            &mut draft.depth,
+            ranges.depth,
+            2.0,
+        );
+    } else if mask.cell_size {
         // Cubo de líquidos: el backend de rejilla solo añade el tamaño de celda;
         // el resto de propiedades líquidas se comparten abajo.
         slider_row(

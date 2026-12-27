@@ -467,6 +467,7 @@ impl ParticleSystem {
                 cell_size: None,
                 color: None,
                 viscosity: None,
+                area: None,
             });
         }
         SaveParticlesSnapshot { weather, emitters }

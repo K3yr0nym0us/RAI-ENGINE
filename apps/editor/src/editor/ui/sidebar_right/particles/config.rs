@@ -18,13 +18,15 @@ pub(crate) fn is_liquid_material(material: &str) -> bool {
     matches!(material, "water" | "liquid_cube")
 }
 
-pub(crate) const MATERIAL_OPTIONS: [(&str, &str, &str); 6] = [
+/// `mass_water` is not an emitter either: level-defined water in bulk.
+pub(crate) const MATERIAL_OPTIONS: [(&str, &str, &str); 7] = [
     ("fire", "Fuego", "Fire"),
     ("smoke", "Humo", "Smoke"),
     ("fog", "Niebla", "Fog"),
     ("sand", "Arena", "Arena"),
     ("water", "Agua", "Water"),
     ("liquid_cube", "Cubo de l�quidos", "Liquid cube"),
+    ("mass_water", "Agua en masa", "Mass water"),
 ];
 
 /// Valores planos de un emisor (preset o snapshot). Los borradores de la UI se
@@ -52,8 +54,11 @@ pub(crate) struct EmitterValues {
     pub viscosity: f32,
     /// Liquid cube only: water cubes (volume).
     pub amount: f32,
-    /// Liquid cube only: fill the closed basin this deep (m); 0 = off.
+    /// Liquid cube: fill the closed basin this deep (m); 0 = off. Mass water:
+    /// height of the surface over the placed point.
     pub depth: f32,
+    /// Mass water only: width and length (m); 0 = the whole world.
+    pub area: [f32; 2],
 }
 
 /// Preset de valores por material para la alta nueva. Los emisores coinciden
@@ -66,6 +71,7 @@ pub(crate) fn preset_values(material: &'static str) -> EmitterValues {
         "sand" => ([0.0, 2.0, 0.0], 160.0, 0.010, 1.5, -9.8, 0.35, 0.3, 0.0),
         "water" => ([0.0, 2.0, 0.0], 380.0, 0.06, 3.5, -9.8, 0.35, 0.2, 0.5),
         "liquid_cube" => ([0.0, 0.0, 0.0], 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.35),
+        "mass_water" => ([0.0, 0.0, 0.0], 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0),
         // fuego - coincide con `EmitterConfig::fire_demo()` del motor.
         _ => ([0.0, 0.35, 0.0], 120.0, 0.35, 0.50, 7.9, 0.50, 5.1, 0.0),
     };
@@ -89,9 +95,12 @@ pub(crate) fn preset_values(material: &'static str) -> EmitterValues {
         splash: material == "water",
         cell_size: 0.5,
         amount: 1.0,
-        depth: 0.0,
+        depth: if material == "mass_water" { 2.0 } else { 0.0 },
+        area: [32.0, 32.0],
         color: match material {
             "liquid_cube" => [0.22, 0.55, 0.87],
+            // The engine default of the liquid surface.
+            "mass_water" => [0.08, 0.28, 0.42],
             // Azul del preset GPU `EmitterConfig::water()`.
             "water" => [0.62, 0.82, 1.0],
             _ => [1.0, 1.0, 1.0],
@@ -126,6 +135,21 @@ pub(crate) struct EmitterFieldMask {
 
 pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
     match material {
+        "mass_water" => EmitterFieldMask {
+            rate: false,
+            gravity: false,
+            drag: false,
+            turbulence: false,
+            cohesion: false,
+            ground_y: false,
+            wind: false,
+            ground_collision: false,
+            accumulate: false,
+            splash: false,
+            cell_size: false,
+            color: true,
+            viscosity: false,
+        },
         "liquid_cube" => EmitterFieldMask {
             rate: false,
             gravity: false,
@@ -260,6 +284,7 @@ pub(crate) struct EmitterRanges {
     pub viscosity: FieldRange,
     pub amount: FieldRange,
     pub depth: FieldRange,
+    pub area: FieldRange,
 }
 
 /// Construye el comando de alta/upsert para una fila de emisor.
@@ -268,6 +293,16 @@ pub(crate) fn emitter_command_for(row: &EmitterRow) -> serde_json::Value {
     let mut row = row.clone();
     row.pin_inapplicable_fields();
     let values = row.values();
+    if row.material == "mass_water" {
+        return json!({
+            "cmd": "add_mass_water",
+            "id": row.id,
+            "position": values.position,
+            "size": values.area,
+            "level": values.position[1] + values.depth,
+            "color": values.color,
+        });
+    }
     if row.material == "liquid_cube" {
         let fill_level = (values.depth > 0.0).then(|| values.position[1] + values.depth);
         return json!({
@@ -380,7 +415,7 @@ pub(crate) fn field_ranges(material: &str) -> EmitterRanges {
         ),
         // Cubo de l�quidos: el aut�mata no tiene emisi�n ni tama�o de part�cula;
         // sus campos se fijan al preset y solo se edita `cell_size`.
-        "liquid_cube" => (
+        "liquid_cube" | "mass_water" => (
             FieldRange {
                 min: 0.0,
                 max: 0.0,
@@ -465,10 +500,23 @@ pub(crate) fn field_ranges(material: &str) -> EmitterRanges {
             max: 64.0,
             step: 1.0,
         },
-        depth: FieldRange {
+        depth: if material == "mass_water" {
+            FieldRange {
+                min: -20.0,
+                max: 60.0,
+                step: 0.25,
+            }
+        } else {
+            FieldRange {
+                min: 0.0,
+                max: 8.0,
+                step: 0.25,
+            }
+        },
+        area: FieldRange {
             min: 0.0,
-            max: 8.0,
-            step: 0.25,
+            max: 2048.0,
+            step: 1.0,
         },
     }
 }

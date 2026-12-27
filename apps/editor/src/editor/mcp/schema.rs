@@ -45,6 +45,17 @@ const RANGES: &[(&str, &str, &str)] = &[
         "fill_level",
         "world Y; fills the closed basin at `position`, reports water_limit if open",
     ),
+    ("add_mass_water", "color", "RGB, each 0..1"),
+    (
+        "add_mass_water",
+        "size",
+        "[width, length] m around `position`; 0 on either = the whole world (sea); 16 elements",
+    ),
+    (
+        "add_mass_water",
+        "level",
+        "world Y of the surface; never simulated, terrain above it stays dry",
+    ),
     ("*", "fill_color", "RGBA, each 0..1"),
     ("*", "background_color", "RGBA, each 0..1"),
     ("*", "text_color", "RGBA, each 0..1"),

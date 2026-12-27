@@ -1,5 +1,7 @@
 name: Water_3D
-scope: 3D liquid cube (rivers, lakes, pools). Sea is not covered.
+scope: >
+  3D water: the liquid cube (pools, puddles; reacts to walls) and mass water
+  (lakes, rivers, seas; level defined, never simulated).
 code: crates/engine-3d/src/engine3d/water/
 
 model:
@@ -69,10 +71,57 @@ gameplay:
 mcp:
   add_water_source: "id?, position, amount, fill_level?, cell_size, color"
   remove_water_source: id
-  clear_water: none
+  clear_water: removes liquid cubes and placed mass water
   query_water: "position? -> `water_state` event (wait_for_event)"
 
 not_supported:
   - More than one water layer per column (water above and below a bridge).
   - Walls thinner than a column that miss the column centers.
-  - Pressure (U tubes), waterfalls (use particles), flow currents.
+  - Pressure (U tubes), waterfalls (use particles), flow currents (the liquid cube).
+
+mass_water:
+  model: >
+    Columns (floor, level, flow) in tiles of 32x32. Nothing is computed while the
+    water and the terrain are still.
+  element:
+    wire: 'material "mass_water" in the emitter list; `area` = [width, length], `fill_level` = level'
+    area: "Centered on the placed point, clipped to the world. 0 on either side = whole world (sea)."
+    column_m: "max(1, ceil(longest side / 512)); cost stops growing with the size."
+    coverage: >
+      The floor is the topmost terrain triangle mesh (worldgen chunks, editor
+      ground), cast from the sky, so enclosed air under terrain is never filled.
+      Terrain above the level stays dry. Without terrain: floor 0, or 5 m under
+      the level. Scene objects do not shape it. Filled and meshed with a budget
+      of 3 ms + 3 ms per frame.
+    limits: { elements: 16, side_m: 4096, columns_per_side: 512 }
+    editing: >
+      Adding, editing and removing are undoable. Copy/paste and blueprints follow
+      the emitters and the liquid cube: only "copy id".
+  generated:
+    source: >
+      Lakes and rivers of the worldgen plugin (`WorldgenWaterApiV1`, capability
+      bit; a plugin without it gives a dry world). Computed from the density
+      field in the `rai-worldgen` thread after the chunks.
+    toggle: '`water.fill` of the config (default true); switch in the generator window.'
+    lifetime: >
+      Not saved: regenerated from seed and config. "Replace current world",
+      clearing the world and loading another scene remove it; placed water stays.
+      Not individually editable.
+    lakes: "Flat, at the planned level or at the rim where they would spill."
+    rivers: >
+      Flat steps of 0.25 m following the channel, drawn as a sloped surface;
+      drops over 0.6 m get a vertical side. The ripples scroll downstream. There
+      is no current: swimming is the same as in a lake.
+    terrain_edits: >
+      Floors are read again under the edit and water extends into ground that
+      falls below the level next to it (4096 columns per edit). It does not drain
+      and breaking a shore does not turn it into simulated water.
+    limits: { columns: 600000, column_m: "1, or 2 over 1024 m worlds" }
+  rendering: >
+    One `WaterSurface` entity per tile with the liquid cube material (depth tint,
+    foam edge, reflections of the active mode), frustum culled. One column per
+    cell up to 96 m, 2 up to 256 m, 4 beyond. Waves are normals only.
+  gameplay: "Swim, float and underwater tint like the liquid cube."
+  mcp:
+    add_mass_water: "id?, position, size, level?, color"
+    remove_mass_water: id

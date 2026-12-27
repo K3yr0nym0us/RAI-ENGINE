@@ -81,7 +81,7 @@ El alcance actual es el editor y el preview de juego; guardar `.raisave` no equi
 | [MSAA_3D.yaml](./yaml/rendering/MSAA_3D.yaml) | MSAA forward 3D por tier, resolve a G-buffers 1×, IPC |
 | [Shadows_3D.yaml](./yaml/rendering/Shadows_3D.yaml) | Shadow map único, tiers de resolución, IPC |
 | [Model_LOD_3D.yaml](./yaml/rendering/Model_LOD_3D.yaml) | LOD de mallas GLB estáticas por distancia (vertex clustering, `set_model_lod`); anidado en el acordeón «Texture quality» |
-| [Water_3D.yaml](./yaml/rendering/Water_3D.yaml) | Cubo de líquidos 3D: volumen por columnas, reposo, límites, nado y comandos MCP |
+| [Water_3D.yaml](./yaml/rendering/Water_3D.yaml) | Agua 3D: cubo de líquidos y agua en masa (lagos, ríos, mar), límites, nado y comandos MCP |
 | [Texture_Array_3D.yaml](./yaml/rendering/Texture_Array_3D.yaml) | Array de texturas compartido (1K) + array 4K bajo demanda: crecimiento 32→256, copia GPU 1:1, tope por tier (`select_mip_for_cap`), re-subida en caliente, presupuesto VRAM |
 
 ---

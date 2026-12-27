@@ -410,6 +410,14 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                             .color(theme::TEXT),
                     );
                 });
+                widgets::top_row(ui, |ui| {
+                    widgets::switch_value(ui, &mut panel.fill_water, "");
+                    ui.label(
+                        RichText::new(t(locale, "Fill lakes and rivers with water"))
+                            .size(12.0)
+                            .color(theme::TEXT),
+                    );
+                });
             },
         );
     }

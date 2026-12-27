@@ -160,6 +160,13 @@ impl State {
             UndoAction::RestoreEntity { .. } => {}
             // Only recorded inside a group.
             UndoAction::SunHidden { .. } => {}
+            UndoAction::MassWater { id, previous } => {
+                let current = self.mass_water_revert(id, previous);
+                self.redo_stack.push(UndoAction::MassWater {
+                    id,
+                    previous: current,
+                });
+            }
             UndoAction::Group(actions) => {
                 let inverse = self.revert_group(actions);
                 self.redo_stack.push(UndoAction::Group(inverse));
@@ -357,6 +364,13 @@ impl State {
                 self.restore_player_ui_hud_undo_snapshot(*snapshot);
             }
             UndoAction::RemoveEntitySocket { .. } => {}
+            UndoAction::MassWater { id, previous } => {
+                let current = self.mass_water_revert(id, previous);
+                self.undo_stack.push(UndoAction::MassWater {
+                    id,
+                    previous: current,
+                });
+            }
             // Only recorded inside a group.
             UndoAction::SunHidden { .. } => {}
             UndoAction::RestoreEntitySocket { entity_id, socket } => {

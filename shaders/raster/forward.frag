@@ -482,6 +482,19 @@ void main() {
         float a = dot(p, vec2(2.1, 1.3)) + t * 1.6;
         float b = dot(p, vec2(-1.1, 2.7)) + t * 2.3;
         vec2 slope = vec2(2.1, 1.3) * cos(a) * 0.025 + vec2(-1.1, 2.7) * cos(b) * 0.018;
+        // Rivers carry their direction in the tangent, with negative handedness:
+        // two half-period offset samples scroll downstream without seams.
+        if (v_tangent.w < 0.0) {
+            vec2 flow = v_tangent.xz / max(length(v_tangent.xz), 1e-4) * 3.0;
+            slope = vec2(0.0);
+            for (int i = 0; i < 2; ++i) {
+                float phase = fract(t * 0.6 + 0.5 * float(i));
+                vec2 q = p - flow * phase + 1.7 * float(i);
+                float weight = 1.0 - abs(2.0 * phase - 1.0);
+                slope += weight * (vec2(2.1, 1.3) * cos(dot(q, vec2(2.1, 1.3))) * 0.035 +
+                                   vec2(-1.1, 2.7) * cos(dot(q, vec2(-1.1, 2.7))) * 0.025);
+            }
+        }
         n = normalize(n - vec3(slope.x, 0.0, slope.y));
     }
     float roughness = clamp(v_flag.w < 0.0 ? 0.5 : v_flag.w, 0.04, 1.0);

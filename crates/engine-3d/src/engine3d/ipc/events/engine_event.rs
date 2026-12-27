@@ -513,6 +513,11 @@ pub enum EngineEvent {
         #[serde(default)]
         ground_y: f32,
     },
+    /// Undo or redo changed a mass water element; `None` = it is gone.
+    MassWaterRestored {
+        id: u64,
+        element: Option<Box<crate::engine3d::ipc::SaveParticleEmitterSnapshot>>,
+    },
     /// El editor hizo click (sin arrastre) sobre un emisor de partículas en el
     /// viewport: la UI abre sus propiedades directamente.
     EmitterPicked {

@@ -10334,6 +10334,76 @@
       "template": {
         "text": "ワールド生成プラグインがインストールされていません"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mass water"
+      },
+      "source": "Mass water",
+      "template": {
+        "text": "大量の水"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Width (m)"
+      },
+      "source": "Width (m)",
+      "template": {
+        "text": "幅 (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Length (m)"
+      },
+      "source": "Length (m)",
+      "template": {
+        "text": "長さ (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water depth (m)"
+      },
+      "source": "Water depth (m)",
+      "template": {
+        "text": "水の高さ (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "A width or length of 0 covers the whole world."
+      },
+      "source": "A width or length of 0 covers the whole world.",
+      "template": {
+        "text": "幅または長さを0にするとワールド全体を覆います。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fill lakes and rivers with water"
+      },
+      "source": "Fill lakes and rivers with water",
+      "template": {
+        "text": "湖と川を水で満たす"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water limit: too many mass water elements in the scene"
+      },
+      "source": "Water limit: too many mass water elements in the scene",
+      "template": {
+        "text": "水の制限: シーン内の大量の水が多すぎます"
+      }
     }
   ]
 }

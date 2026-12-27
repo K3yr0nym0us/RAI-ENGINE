@@ -29,6 +29,8 @@ pub struct PanelState {
     /// Entradas de scatter por bioma (modelo del plugin + reglas configurables).
     pub biome_scatter_entries: [Vec<BiomeScatterEntry>; 5],
     pub replace_world: bool,
+    /// Lakes and rivers come filled with mass water.
+    pub fill_water: bool,
 }
 
 fn random_seed() -> u32 {
@@ -65,6 +67,7 @@ impl Default for PanelState {
             biome_texture_overrides: std::array::from_fn(|_| None),
             biome_scatter_entries: default_biome_scatter_entries(&biomes),
             replace_world: true,
+            fill_water: true,
         }
     }
 }
@@ -135,6 +138,7 @@ impl PanelState {
                 "enabled": self.waterfalls > 0, "maxCount": self.waterfalls, "minDrop": 6,
             },
             "biomes": Value::Object(biome_object),
+            "water": { "fill": self.fill_water },
         })
         .to_string()
     }

@@ -68,6 +68,7 @@ impl State {
         self.runtime_lods.clear();
         self.tex_layers.clear();
         self.tex_layer_albedo.clear();
+        self.water.mass.forget_gpu();
         self.editor_box_mesh_idx = None;
         self.editor_box_tex_idx = None;
         self.mat_val_label_mesh_idx = None;
@@ -711,6 +712,7 @@ impl State {
     pub fn clear_scene_entities_for_save_load(&mut self) {
         self.stop_audio_internal();
         self.cancel_scene_stream();
+        self.mass_water_drop();
         self.physics = PhysicsWorld::new();
         self.world.clear();
         self.pending_load_models.clear();

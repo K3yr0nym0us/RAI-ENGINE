@@ -893,6 +893,12 @@ impl EditorApp {
                     false,
                 );
             }
+            "mass_water_restored" => {
+                if let Some(id) = event.get("id").and_then(Value::as_u64) {
+                    let element = event.get("element").filter(|v| !v.is_null());
+                    self.right_sidebar.particles.apply_restored(id, element);
+                }
+            }
             "emitter_picked" => {
                 // Click sobre un emisor en el viewport: abrir el inspector de
                 // propiedades de siempre con su pestaña exclusiva de partículas.

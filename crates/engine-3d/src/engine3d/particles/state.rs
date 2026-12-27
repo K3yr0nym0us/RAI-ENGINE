@@ -134,6 +134,7 @@ impl crate::engine3d::engine::State {
                 // Las fuentes de agua viven en el snapshot de partículas pero no
                 // son emisores GPU: se restauran en su propio sistema.
                 self.water.restore(&snapshot.emitters);
+                self.mass_water_restore(&snapshot.emitters);
                 self.water_step_once();
             }
             Err(error) => log::warn!("[partículas] snapshot ilegible, se descarta: {error}"),

@@ -7,6 +7,8 @@ use std::collections::HashMap;
 use glam::Vec3;
 use rapier3d::prelude::*;
 
+use crate::engine3d::ecs::EntityId;
+
 use super::PhysicsWorld;
 
 /// Identity and placement of a non-dynamic solid collider.
@@ -22,6 +24,19 @@ pub struct SolidStamp {
 
 pub type StaticSolids = HashMap<ColliderHandle, SolidStamp>;
 
+fn stamp_of(collider: &Collider) -> SolidStamp {
+    let pose = collider.position();
+    let (t, r) = (pose.translation, pose.rotation);
+    let aabb = collider.compute_aabb();
+    SolidStamp {
+        pose: [t.x, t.y, t.z, r.x, r.y, r.z, r.w],
+        shape: std::sync::Arc::as_ptr(&collider.shared_shape().0) as *const u8 as usize,
+        min: aabb.mins,
+        max: aabb.maxs,
+        terrain: collider.shape().as_trimesh().is_some(),
+    }
+}
+
 impl PhysicsWorld {
     /// Every solid collider that is not moved by the simulation.
     pub fn static_solids(&self) -> StaticSolids {
@@ -34,20 +49,37 @@ impl PhysicsWorld {
                         .and_then(|body| self.bodies.get(body))
                         .is_none_or(|body| !body.is_dynamic())
             })
-            .map(|(handle, collider)| {
-                let pose = collider.position();
-                let (t, r) = (pose.translation, pose.rotation);
-                let aabb = collider.compute_aabb();
-                let stamp = SolidStamp {
-                    pose: [t.x, t.y, t.z, r.x, r.y, r.z, r.w],
-                    shape: std::sync::Arc::as_ptr(&collider.shared_shape().0) as *const u8 as usize,
-                    min: aabb.mins,
-                    max: aabb.maxs,
-                    terrain: collider.shape().as_trimesh().is_some(),
-                };
-                (handle, stamp)
+            .map(|(handle, collider)| (handle, stamp_of(collider)))
+            .collect()
+    }
+
+    /// Stamps of the triangle meshes of these entities.
+    pub fn entity_solids(&self, entities: impl Iterator<Item = EntityId>) -> StaticSolids {
+        entities
+            .filter_map(|entity| {
+                let &handle = self.entity_colliders.get(&entity)?;
+                let collider = self.colliders.get(handle)?;
+                collider.shape().as_trimesh()?;
+                Some((handle, stamp_of(collider)))
             })
             .collect()
+    }
+
+    /// Height of the highest surface of these colliders on the vertical line
+    /// `(x, z)`: what an open sky sees. Cave air under it is never reached.
+    pub fn top_surface(&self, handles: &[ColliderHandle], x: f32, z: f32) -> Option<f32> {
+        const SKY: f32 = 4096.0;
+        let ray = Ray::new(Vector::new(x, SKY, z), Vector::new(0.0, -1.0, 0.0));
+        handles
+            .iter()
+            .filter_map(|&handle| {
+                let collider = self.colliders.get(handle)?;
+                let time = collider
+                    .shape()
+                    .cast_ray(collider.position(), &ray, SKY * 2.0, true)?;
+                Some(SKY - time)
+            })
+            .reduce(f32::max)
     }
 
     /// Height of the first static surface at or below `top` on the vertical

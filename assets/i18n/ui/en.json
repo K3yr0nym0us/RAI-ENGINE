@@ -10584,6 +10584,76 @@
       "template": {
         "text": "Worldgen plugin not installed"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mass water"
+      },
+      "source": "Mass water",
+      "template": {
+        "text": "Mass water"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Width (m)"
+      },
+      "source": "Width (m)",
+      "template": {
+        "text": "Width (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Length (m)"
+      },
+      "source": "Length (m)",
+      "template": {
+        "text": "Length (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water depth (m)"
+      },
+      "source": "Water depth (m)",
+      "template": {
+        "text": "Water depth (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "A width or length of 0 covers the whole world."
+      },
+      "source": "A width or length of 0 covers the whole world.",
+      "template": {
+        "text": "A width or length of 0 covers the whole world."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fill lakes and rivers with water"
+      },
+      "source": "Fill lakes and rivers with water",
+      "template": {
+        "text": "Fill lakes and rivers with water"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water limit: too many mass water elements in the scene"
+      },
+      "source": "Water limit: too many mass water elements in the scene",
+      "template": {
+        "text": "Water limit: too many mass water elements in the scene"
+      }
     }
   ]
 }

@@ -125,7 +125,8 @@ pub struct SaveWeatherSnapshot {
 pub struct SaveParticleEmitterSnapshot {
     /// Id del emisor; la UI usa ids altos (0x6000…) para no chocar con los del motor.
     pub id: u64,
-    /// `fire | smoke | fog | rain | snow | sand | water | liquid_cube`.
+    /// `fire | smoke | fog | rain | snow | sand | water | liquid_cube |
+    /// mass_water`.
     pub material: String,
     pub position: [f32; 3],
     #[serde(default)]
@@ -197,6 +198,9 @@ pub struct SaveParticleEmitterSnapshot {
     /// Solo `liquid_cube`: viscosidad (0..1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub viscosity: Option<f32>,
+    /// `mass_water` only: width and length (m); zero reaches the world limits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<[f32; 2]>,
 }
 
 pub(super) fn default_true() -> bool {

@@ -51,6 +51,8 @@ catalog:
       copia `rai_worldgen.dll` (Windows) o `librai_worldgen.so` (Linux) a install_dir
      . La publicación on-demand Linux queda
       pendiente hasta disponer de artefacto y SHA-256 verificados.
+      Agua de lagos y ríos: tabla opcional `WorldgenWaterApiV1` (bit de capacidad,
+      sin subir la ABI); un plugin sin ella genera el mundo sin agua.
 
 ffi_contract:
   principle: |
@@ -72,7 +74,8 @@ ffi_contract:
   worldgen: |
     `WorldgenFfi` valida punteros no nulos/alineados y topes: `MAX_CHUNK_VERTICES = 524288`,
     `MAX_CHUNK_INDICES = 2097152` (múltiplo de 3), `MAX_TEXTURE_DIM = 1024` /
-    `MAX_TEXTURE_BYTES = 4 MiB` con `len == dim² * 4`, y `MAX_SCATTER_PLACEMENTS = 200_000`.
+    `MAX_TEXTURE_BYTES = 4 MiB` con `len == dim² * 4`, `MAX_SCATTER_PLACEMENTS = 200_000`
+    y `WORLDGEN_WATER_MAX_COLUMNS = 600_000`.
     Las salidas se liberan con guards RAII (`MeshBuffersGuard`, `ChunkTexturesGuard`,
     `NewWorldGuard`, guard de scatter). No hay mutación de entorno: la configuración de
     arranque usa `rai_engine_core::startup_config`.

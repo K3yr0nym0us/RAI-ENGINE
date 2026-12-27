@@ -10334,6 +10334,76 @@
       "template": {
         "text": "Weltgenerator-Plugin nicht installiert"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mass water"
+      },
+      "source": "Mass water",
+      "template": {
+        "text": "Wassermasse"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Width (m)"
+      },
+      "source": "Width (m)",
+      "template": {
+        "text": "Breite (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Length (m)"
+      },
+      "source": "Length (m)",
+      "template": {
+        "text": "Länge (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water depth (m)"
+      },
+      "source": "Water depth (m)",
+      "template": {
+        "text": "Wasserhöhe (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "A width or length of 0 covers the whole world."
+      },
+      "source": "A width or length of 0 covers the whole world.",
+      "template": {
+        "text": "Breite oder Länge 0 bedeckt die ganze Welt."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fill lakes and rivers with water"
+      },
+      "source": "Fill lakes and rivers with water",
+      "template": {
+        "text": "Seen und Flüsse mit Wasser füllen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water limit: too many mass water elements in the scene"
+      },
+      "source": "Water limit: too many mass water elements in the scene",
+      "template": {
+        "text": "Wasserlimit: zu viele Wassermassen in der Szene"
+      }
     }
   ]
 }

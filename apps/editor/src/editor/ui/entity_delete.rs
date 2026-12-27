@@ -68,6 +68,7 @@ pub(crate) fn emitter_dialog(locale: Locale, id: u64, material: &str) -> Confirm
         action: ConfirmAction::RemoveEmitter {
             id,
             liquid_source: material == "liquid_cube",
+            mass_water: material == "mass_water",
         },
         ..single_dialog(locale, id, false)
     }
@@ -126,8 +127,14 @@ pub(crate) fn delete_command(action: &ConfirmAction) -> Option<Value> {
     match action {
         ConfirmAction::RemoveEntity(id) => Some(json!({ "cmd": "remove_entity", "id": id })),
         ConfirmAction::RemoveMultiple(ids) => Some(json!({ "cmd": "delete_entities", "ids": ids })),
-        ConfirmAction::RemoveEmitter { id, liquid_source } => {
-            let cmd = if *liquid_source {
+        ConfirmAction::RemoveEmitter {
+            id,
+            liquid_source,
+            mass_water,
+        } => {
+            let cmd = if *mass_water {
+                "remove_mass_water"
+            } else if *liquid_source {
                 "remove_water_source"
             } else {
                 "remove_particle_emitter"
@@ -167,6 +174,7 @@ mod tests {
         for (material, cmd) in [
             ("fire", "remove_particle_emitter"),
             ("liquid_cube", "remove_water_source"),
+            ("mass_water", "remove_mass_water"),
         ] {
             let dialog = emitter_dialog(Locale::parse("en"), id, material);
             let command = delete_command(&dialog.action).expect("command");

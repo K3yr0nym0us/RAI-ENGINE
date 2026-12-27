@@ -102,6 +102,45 @@ impl State {
                 self.water_clear();
                 log::info!("[agua] agua eliminada");
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::AddMassWater {
+                position,
+                size,
+                level,
+                color,
+                id,
+            }) => {
+                let id = id.unwrap_or_else(|| {
+                    // Above the default ids of both kinds of water.
+                    let first = self.water.next_source_id();
+                    self.water
+                        .mass
+                        .elements()
+                        .iter()
+                        .filter(|w| w.id >= first)
+                        .map(|w| w.id.saturating_add(1))
+                        .fold(first, u64::max)
+                });
+                let water = crate::engine3d::water::MassWater {
+                    id,
+                    position,
+                    size,
+                    level: level.unwrap_or(position[1] + 1.0),
+                    color,
+                };
+                if self.mass_water_set(water, true) {
+                    log::info!(
+                        "[agua] masa de agua {id}: nivel {:.2}, área {size:?}",
+                        water.level
+                    );
+                }
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::RemoveMassWater { id }) => {
+                self.mass_water_remove(id, true);
+                if self.hovered_emitter == Some(id) {
+                    self.hovered_emitter = None;
+                }
+                log::info!("[agua] masa de agua {id} eliminada");
+            }
             EngineCommand::Only3d(EngineCommand3dOnly::QueryWater { position }) => {
                 self.water_send_state(position);
             }

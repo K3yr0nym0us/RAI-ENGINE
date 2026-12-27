@@ -48,6 +48,7 @@ const DYNAMIC_COMMANDS: &[&str] = &[
     "remove_sound",
     "remove_sprite",
     "remove_water_source",
+    "remove_mass_water",
     "set_directional_light",
 ];
 

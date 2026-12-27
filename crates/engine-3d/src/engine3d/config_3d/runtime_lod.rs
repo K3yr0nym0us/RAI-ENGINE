@@ -86,6 +86,7 @@ impl crate::engine3d::engine::State {
                 break;
             }
             if Some(idx) == water
+                || self.water.mass.is_surface_mesh(idx)
                 || self.runtime_lods.contains_key(&idx)
                 || self.mesh_lod_variants.contains_key(&idx)
             {

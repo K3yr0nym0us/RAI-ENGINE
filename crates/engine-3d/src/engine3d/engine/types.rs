@@ -14,6 +14,11 @@ use super::DecodedAudio;
 pub type EntityTransformSnapshot = (u32, [f32; 3], [f32; 4], [f32; 3]);
 
 pub enum UndoAction {
+    /// Mass water element before an add, edit or removal.
+    MassWater {
+        id: u64,
+        previous: Option<crate::engine3d::water::MassWater>,
+    },
     /// Several entity insertions/removals undone as one step.
     Group(Vec<UndoAction>),
     RestoreTransform {

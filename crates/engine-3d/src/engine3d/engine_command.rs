@@ -604,6 +604,24 @@ pub enum EngineCommand3dOnly {
         id: u64,
     },
     ClearWater,
+    /// Mass water (lake, sea): a level over an area, never simulated. Upsert
+    /// by id. `size` zero reaches the limits of the world.
+    AddMassWater {
+        #[serde(default)]
+        position: [f32; 3],
+        #[serde(default)]
+        size: [f32; 2],
+        /// World height of the surface; defaults to 1 m above `position`.
+        #[serde(default)]
+        level: Option<f32>,
+        #[serde(default = "default_water_color")]
+        color: [f32; 3],
+        #[serde(default)]
+        id: Option<u64>,
+    },
+    RemoveMassWater {
+        id: u64,
+    },
     /// Emits `water_state`; `position` also reports the water at that point.
     QueryWater {
         #[serde(default)]

@@ -36,6 +36,7 @@ pub(crate) struct EmitterRow {
     pub(crate) viscosity: NumberDraft,
     pub(crate) amount: NumberDraft,
     pub(crate) depth: NumberDraft,
+    pub(crate) area: [NumberDraft; 2],
 }
 
 impl EmitterRow {
@@ -73,6 +74,7 @@ impl EmitterRow {
             viscosity: NumberDraft::default(),
             amount: NumberDraft::default(),
             depth: NumberDraft::default(),
+            area: [NumberDraft::default(), NumberDraft::default()],
         };
         row.apply_values(values);
         row
@@ -102,6 +104,8 @@ impl EmitterRow {
         self.viscosity.sync(values.viscosity);
         self.amount.sync(values.amount);
         self.depth.sync(values.depth);
+        self.area[0].sync(values.area[0]);
+        self.area[1].sync(values.area[1]);
     }
 
     /// Aplica una posici�n elegida con el ghost del viewport a los drafts X/Y/Z.
@@ -191,6 +195,8 @@ impl EmitterRow {
         clamp(&mut self.viscosity, ranges.viscosity);
         clamp(&mut self.amount, ranges.amount);
         clamp(&mut self.depth, ranges.depth);
+        clamp(&mut self.area[0], ranges.area);
+        clamp(&mut self.area[1], ranges.area);
     }
 
     /// Valores actuales (lo escrito en los drafts, con respaldo si est�n vac�os),
@@ -230,8 +236,109 @@ impl EmitterRow {
             viscosity: parse(&self.viscosity, 0.15, ranges.viscosity),
             amount: parse(&self.amount, 1.0, ranges.amount),
             depth: parse(&self.depth, 0.0, ranges.depth),
+            area: [
+                parse(&self.area[0], 0.0, ranges.area),
+                parse(&self.area[1], 0.0, ranges.area),
+            ],
         }
     }
+}
+
+/// UI row of one saved emitter or water element.
+fn row_from_saved(saved: &serde_json::Value) -> Option<EmitterRow> {
+    let material = saved.get("material").and_then(serde_json::Value::as_str);
+    let material = MATERIAL_OPTIONS
+        .iter()
+        .find(|(wire, _, _)| Some(*wire) == material)
+        .map(|option| option.0)?;
+    let get_f = |key: &str, fallback: f32| {
+        saved
+            .get(key)
+            .and_then(serde_json::Value::as_f64)
+            .unwrap_or(fallback as f64) as f32
+    };
+    let get_bool = |key: &str| {
+        saved
+            .get(key)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    };
+    let position = saved
+        .get("position")
+        .and_then(serde_json::Value::as_array)
+        .map(|axis| {
+            [
+                axis.first()
+                    .and_then(serde_json::Value::as_f64)
+                    .unwrap_or(0.0) as f32,
+                axis.get(1)
+                    .and_then(serde_json::Value::as_f64)
+                    .unwrap_or(0.0) as f32,
+                axis.get(2)
+                    .and_then(serde_json::Value::as_f64)
+                    .unwrap_or(0.0) as f32,
+            ]
+        })
+        .unwrap_or([0.0; 3]);
+    let wind = saved
+        .get("wind")
+        .and_then(serde_json::Value::as_array)
+        .map(|axis| {
+            [
+                axis.first()
+                    .and_then(serde_json::Value::as_f64)
+                    .unwrap_or(0.0) as f32,
+                axis.get(1)
+                    .and_then(serde_json::Value::as_f64)
+                    .unwrap_or(0.0) as f32,
+            ]
+        })
+        .unwrap_or([0.0, 0.0]);
+    let mut row = EmitterRow::from_values(&EmitterValues {
+        position,
+        rate: get_f("rate", 100.0),
+        size: get_f("size", 0.3),
+        life: get_f("life", 3.0),
+        gravity: get_f("gravity", -9.8),
+        drag: get_f("drag", 0.5),
+        turbulence: get_f("turbulence", 0.0),
+        cohesion: get_f("cohesion", 0.0),
+        ground_y: get_f("ground_y", 0.0),
+        wind,
+        ground_collision: get_bool("ground_collision"),
+        accumulate: get_bool("accumulate"),
+        splash: get_bool("splash"),
+        cell_size: get_f("cell_size", 0.5),
+        color: saved
+            .get("color")
+            .and_then(serde_json::Value::as_array)
+            .and_then(|rgb| {
+                let channel = |index| {
+                    rgb.get(index)
+                        .and_then(serde_json::Value::as_f64)
+                        .map(|value| value as f32)
+                };
+                Some([channel(0)?, channel(1)?, channel(2)?])
+            })
+            .unwrap_or_else(|| preset_values(material).color),
+        viscosity: get_f("viscosity", preset_values(material).viscosity),
+        amount: get_f("amount", 1.0),
+        depth: saved
+            .get("fill_level")
+            .and_then(serde_json::Value::as_f64)
+            .map_or(0.0, |level| level as f32 - position[1]),
+        area: saved
+            .get("area")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or([0.0, 0.0]),
+    });
+    row.id = saved
+        .get("id")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    row.material = material;
+    row.pin_inapplicable_fields();
+    Some(row)
 }
 
 #[derive(Default)]
@@ -298,100 +405,20 @@ impl ParticlesUiState {
                 .unwrap_or(0.0) as f32;
         }
         if let Some(list) = map.get("emitters").and_then(serde_json::Value::as_array) {
-            for saved in list {
-                let material = saved.get("material").and_then(serde_json::Value::as_str);
-                let Some(material) = MATERIAL_OPTIONS
-                    .iter()
-                    .find(|(wire, _, _)| Some(*wire) == material)
-                    .map(|option| option.0)
-                else {
-                    continue;
-                };
-                let get_f = |key: &str, fallback: f32| {
-                    saved
-                        .get(key)
-                        .and_then(serde_json::Value::as_f64)
-                        .unwrap_or(fallback as f64) as f32
-                };
-                let get_bool = |key: &str| {
-                    saved
-                        .get(key)
-                        .and_then(serde_json::Value::as_bool)
-                        .unwrap_or(false)
-                };
-                let position = saved
-                    .get("position")
-                    .and_then(serde_json::Value::as_array)
-                    .map(|axis| {
-                        [
-                            axis.first()
-                                .and_then(serde_json::Value::as_f64)
-                                .unwrap_or(0.0) as f32,
-                            axis.get(1)
-                                .and_then(serde_json::Value::as_f64)
-                                .unwrap_or(0.0) as f32,
-                            axis.get(2)
-                                .and_then(serde_json::Value::as_f64)
-                                .unwrap_or(0.0) as f32,
-                        ]
-                    })
-                    .unwrap_or([0.0; 3]);
-                let wind = saved
-                    .get("wind")
-                    .and_then(serde_json::Value::as_array)
-                    .map(|axis| {
-                        [
-                            axis.first()
-                                .and_then(serde_json::Value::as_f64)
-                                .unwrap_or(0.0) as f32,
-                            axis.get(1)
-                                .and_then(serde_json::Value::as_f64)
-                                .unwrap_or(0.0) as f32,
-                        ]
-                    })
-                    .unwrap_or([0.0, 0.0]);
-                let mut row = EmitterRow::from_values(&EmitterValues {
-                    position,
-                    rate: get_f("rate", 100.0),
-                    size: get_f("size", 0.3),
-                    life: get_f("life", 3.0),
-                    gravity: get_f("gravity", -9.8),
-                    drag: get_f("drag", 0.5),
-                    turbulence: get_f("turbulence", 0.0),
-                    cohesion: get_f("cohesion", 0.0),
-                    ground_y: get_f("ground_y", 0.0),
-                    wind,
-                    ground_collision: get_bool("ground_collision"),
-                    accumulate: get_bool("accumulate"),
-                    splash: get_bool("splash"),
-                    cell_size: get_f("cell_size", 0.5),
-                    color: saved
-                        .get("color")
-                        .and_then(serde_json::Value::as_array)
-                        .and_then(|rgb| {
-                            let channel = |index| {
-                                rgb.get(index)
-                                    .and_then(serde_json::Value::as_f64)
-                                    .map(|value| value as f32)
-                            };
-                            Some([channel(0)?, channel(1)?, channel(2)?])
-                        })
-                        .unwrap_or_else(|| preset_values(material).color),
-                    viscosity: get_f("viscosity", preset_values(material).viscosity),
-                    amount: get_f("amount", 1.0),
-                    depth: saved
-                        .get("fill_level")
-                        .and_then(serde_json::Value::as_f64)
-                        .map_or(0.0, |level| (level as f32 - position[1]).max(0.0)),
-                });
-                row.id = saved
-                    .get("id")
-                    .and_then(serde_json::Value::as_u64)
-                    .unwrap_or(0);
-                row.material = material;
-                row.pin_inapplicable_fields();
-                self.emitters.push(row);
+            self.emitters.extend(list.iter().filter_map(row_from_saved));
+        }
+    }
+
+    /// Upserts or removes the row of an element changed by undo or redo.
+    pub(crate) fn apply_restored(&mut self, id: u64, saved: Option<&serde_json::Value>) {
+        let row = saved.and_then(row_from_saved);
+        match (self.emitters.iter().position(|r| r.id == id), row) {
+            (Some(index), Some(row)) => self.emitters[index] = row,
+            (Some(index), None) => {
+                self.emitters.remove(index);
             }
+            (None, Some(row)) => self.emitters.push(row),
+            (None, None) => {}
         }
     }
 

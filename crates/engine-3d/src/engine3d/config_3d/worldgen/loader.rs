@@ -33,6 +33,12 @@ impl WorldgenLibrary {
         &self.inner.api
     }
 
+    /// Generated-water table of plugins that have it.
+    #[must_use]
+    pub fn water(&self) -> Option<rai_plugin_api::WorldgenWaterApiV1> {
+        self.inner.water
+    }
+
     /// Reads the last plugin error for a handle (or the global error).
     #[must_use]
     pub(crate) fn last_error_text(&self, world: *const c_void) -> String {

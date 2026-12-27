@@ -121,6 +121,7 @@ enum WorldAction {
     RemoveParticleEmitter(u64),
     /// Cubo de líquidos (F5): baja de una fuente creada desde el sidebar.
     RemoveWaterSource(u64),
+    RemoveMassWater(u64),
 }
 
 mod fps;
@@ -806,6 +807,14 @@ fn apply_action(app: &mut EditorApp, action: WorldAction) {
                 .emitters
                 .retain(|row| row.id != id);
             app.push_log(format!("[Partículas] Emisor {id} eliminado"), false);
+        }
+        WorldAction::RemoveMassWater(id) => {
+            app.send_engine(json!({ "cmd": "remove_mass_water", "id": id }));
+            app.right_sidebar
+                .particles
+                .emitters
+                .retain(|row| row.id != id);
+            app.push_log(format!("[Agua] Masa de agua {id} eliminada"), false);
         }
         WorldAction::RemoveWaterSource(id) => {
             app.send_engine(json!({ "cmd": "remove_water_source", "id": id }));

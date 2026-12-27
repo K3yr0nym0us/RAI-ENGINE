@@ -60,6 +60,14 @@ pub(super) struct WgResolutionLite {
     pub(super) lod_enabled: bool,
 }
 
+/// `water.fill` of the config; on unless turned off.
+pub(super) fn fills_water(config_json: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(config_json)
+        .ok()
+        .and_then(|config| config.get("water")?.get("fill")?.as_bool())
+        .unwrap_or(true)
+}
+
 impl crate::engine3d::engine::State {
     // -- Comandos IPC ---------------------------------------------------------
 

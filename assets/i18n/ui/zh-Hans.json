@@ -10334,6 +10334,76 @@
       "template": {
         "text": "未安装世界生成插件"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mass water"
+      },
+      "source": "Mass water",
+      "template": {
+        "text": "大面积水体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Width (m)"
+      },
+      "source": "Width (m)",
+      "template": {
+        "text": "宽度 (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Length (m)"
+      },
+      "source": "Length (m)",
+      "template": {
+        "text": "长度 (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water depth (m)"
+      },
+      "source": "Water depth (m)",
+      "template": {
+        "text": "水位高度 (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "A width or length of 0 covers the whole world."
+      },
+      "source": "A width or length of 0 covers the whole world.",
+      "template": {
+        "text": "宽度或长度为 0 时覆盖整个世界。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fill lakes and rivers with water"
+      },
+      "source": "Fill lakes and rivers with water",
+      "template": {
+        "text": "用水填充湖泊和河流"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water limit: too many mass water elements in the scene"
+      },
+      "source": "Water limit: too many mass water elements in the scene",
+      "template": {
+        "text": "水体限制：场景中的大面积水体过多"
+      }
     }
   ]
 }

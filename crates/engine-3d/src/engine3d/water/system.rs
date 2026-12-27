@@ -38,6 +38,8 @@ pub struct WaterSystem {
     pub(super) limits: Vec<WaterLimit>,
     pub(super) entity: Option<crate::engine3d::ecs::EntityId>,
     pub(super) mesh_idx: Option<usize>,
+    /// Lakes, rivers and seas: level defined, never simulated.
+    pub mass: super::mass::MassWaters,
     pub(super) ramp_tex: Option<([f32; 3], usize)>,
 }
 
@@ -78,6 +80,11 @@ impl WaterSystem {
         self.clock
     }
 
+    /// Surface entities of both kinds of water.
+    pub fn is_surface(&self, entity: crate::engine3d::ecs::EntityId) -> bool {
+        self.entity == Some(entity) || self.mass.is_surface(entity)
+    }
+
     pub fn color(&self) -> [f32; 3] {
         self.color
     }
@@ -114,7 +121,20 @@ impl WaterSystem {
     pub fn surface_at(&self, x: f32, z: f32) -> Option<(f32, f32)> {
         let cs = self.cell_size();
         let column = ((x / cs).floor() as i32, (z / cs).floor() as i32);
-        self.surface.get(&column).map(|c| (c.level, c.floor))
+        self.surface
+            .get(&column)
+            .map(|c| (c.level, c.floor))
+            .or_else(|| self.mass.surface_at(x, z).map(|s| (s.0, s.1)))
+    }
+
+    /// Color of the water at a world XZ position.
+    pub fn color_at(&self, x: f32, z: f32) -> [f32; 3] {
+        let cs = self.cell_size();
+        let column = ((x / cs).floor() as i32, (z / cs).floor() as i32);
+        match self.mass.surface_at(x, z) {
+            Some(mass) if !self.surface.contains_key(&column) => mass.2,
+            _ => self.color,
+        }
     }
 
     /// How deep a point is under the surface (`None` = not in water).
@@ -160,6 +180,7 @@ impl WaterSystem {
         self.sources
             .iter()
             .map(|source| (source.id, source.position))
+            .chain(self.mass.elements().iter().map(|w| (w.id, w.position)))
             .collect()
     }
 

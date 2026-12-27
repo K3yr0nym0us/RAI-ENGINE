@@ -34,6 +34,7 @@ pub(crate) enum ConfirmAction {
     RemoveEmitter {
         id: u64,
         liquid_source: bool,
+        mass_water: bool,
     },
     DeleteAnimation(usize),
     DeleteScript(String),
