@@ -264,3 +264,16 @@ fn preload_requests_each_missing_model_of_the_enabled_biomes_once() {
         .collect();
     assert_eq!(names, ["Grass Vegetation Mix"]);
 }
+
+#[test]
+fn distribution_reports_how_many_objects_fit() {
+    let plugin = PluginDir::new("fit", true);
+    let mut state = plugin.state();
+    state.start_distribution(&[plugin.ready_model()]);
+    let requested = state.requested_instances;
+    assert!(requested > 3);
+    state.apply_event("world_gen_scatter_done", &json!({"count": 3}));
+    let toast = state.toast.expect("toast");
+    assert_eq!(toast.kind, WorldGenToastKind::Info);
+    assert!(toast.message.contains(&format!("3 of {requested}")));
+}

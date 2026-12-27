@@ -244,3 +244,60 @@ fn cluster_mode_places_grouped_instances() {
         "el modo clúster debe concentrar más los objetos ({min_pair} vs {min_pair_uniform})"
     );
 }
+
+/// Editor setup of a 256 m world: a 768 m generation area around it.
+fn visible_config() -> WorldGenConfig {
+    let mut config = scatter_config();
+    config.bounds.width = 768.0;
+    config.bounds.length = 768.0;
+    config.bounds.visible_width = 256.0;
+    config.bounds.visible_length = 256.0;
+    config.bounds.visible_offset_x = 256.0;
+    config.bounds.visible_offset_z = 256.0;
+    config
+}
+
+#[test]
+fn max_instances_land_inside_the_visible_world() {
+    let config = visible_config();
+    let field = DensityField::new(&config);
+    for clustered in [false, true] {
+        let rules = ScatterRules {
+            max_instances: 25,
+            min_distance: 6.0,
+            cluster: ScatterCluster {
+                enabled: clustered,
+                size: 5,
+                radius: 0.0,
+            },
+            ..base_rules()
+        };
+        let out = scatter(&field, &config, &rules, blueprint_hash("bp"));
+        assert_eq!(out.len(), 25);
+        for p in &out {
+            assert!((256.0..=512.0).contains(&p.position[0]));
+            assert!((256.0..=512.0).contains(&p.position[2]));
+        }
+    }
+}
+
+#[test]
+fn a_full_world_keeps_the_minimum_distance() {
+    let config = visible_config();
+    let field = DensityField::new(&config);
+    let rules = ScatterRules {
+        max_instances: 5_000,
+        min_distance: 20.0,
+        ..base_rules()
+    };
+    let out = scatter(&field, &config, &rules, blueprint_hash("bp"));
+    // A maximal packing of 256 m at 20 m spacing.
+    assert!(out.len() > 90 && out.len() < 250, "{}", out.len());
+    for (i, a) in out.iter().enumerate() {
+        for b in &out[i + 1..] {
+            let a = Vec2::new(a.position[0], a.position[2]);
+            let b = Vec2::new(b.position[0], b.position[2]);
+            assert!(a.distance(b) >= 20.0);
+        }
+    }
+}

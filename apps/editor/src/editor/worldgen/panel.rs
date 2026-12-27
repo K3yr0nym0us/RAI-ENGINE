@@ -174,6 +174,13 @@ impl Default for ScatterRules {
     }
 }
 
+impl ScatterRules {
+    /// Instances the plugin aims for: `max_instances` scaled by the density.
+    pub fn quota(&self) -> u32 {
+        (self.max_instances as f32 * (self.density.min(100) as f32 / 100.0)).round() as u32
+    }
+}
+
 pub fn biome_scatter_rules(biome_index: usize) -> ScatterRules {
     match biome_index {
         // Grassland: clumps/flowers/shrubs.

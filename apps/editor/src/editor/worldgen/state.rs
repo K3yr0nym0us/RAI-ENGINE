@@ -134,6 +134,9 @@ pub struct WorldGenState {
     pub library_path: Option<String>,
     pub pending_scatter: u32,
     pub finish_handled: bool,
+    /// Instances asked for and actually placed by the current distribution.
+    pub requested_instances: u32,
+    pub placed_instances: u32,
     pub commands: Vec<Value>,
     /// Índice de bioma cuya textura se está previsualizando en modal.
     pub biome_texture_preview: Option<usize>,
@@ -244,15 +247,29 @@ impl WorldGenState {
             }
             "world_gen_scatter_done" => {
                 self.pending_scatter = self.pending_scatter.saturating_sub(1);
+                let count = event.get("count").and_then(Value::as_u64).unwrap_or(0);
+                self.placed_instances = self.placed_instances.saturating_add(count as u32);
                 if self.pending_scatter == 0
                     && self.pending_scatters.is_empty()
                     && !self.needs_distribution
                 {
                     self.distributing = false;
-                    self.show_toast(WorldGenToastKind::Success, "World ready");
+                    self.show_world_ready();
                 }
             }
             _ => {}
+        }
+    }
+
+    fn show_world_ready(&mut self) {
+        let (placed, requested) = (self.placed_instances, self.requested_instances);
+        if placed < requested {
+            self.show_toast(
+                WorldGenToastKind::Info,
+                format!("World ready: {placed} of {requested} objects placed (no room for more)"),
+            );
+        } else {
+            self.show_toast(WorldGenToastKind::Success, "World ready");
         }
     }
 
@@ -317,6 +334,8 @@ impl WorldGenState {
         self.needs_distribution = false;
         self.pending_scatters.clear();
         self.pending_import_paths.clear();
+        self.requested_instances = 0;
+        self.placed_instances = 0;
 
         let mut commands = Vec::new();
         let mut pending_count: u32 = 0;
@@ -354,6 +373,9 @@ impl WorldGenState {
                     blueprint_id,
                     rules: entry.rules.clone(),
                 };
+                self.requested_instances = self
+                    .requested_instances
+                    .saturating_add(scatter.rules.quota());
                 if model_ready_for_source(models, &model_path) {
                     commands.extend(scatter_commands(&scatter));
                     pending_count += 1;
@@ -379,7 +401,7 @@ impl WorldGenState {
 
         if pending_count == 0 && self.pending_scatters.is_empty() {
             self.distributing = false;
-            self.show_toast(WorldGenToastKind::Success, "World ready");
+            self.show_world_ready();
             return;
         }
 
@@ -402,7 +424,7 @@ impl WorldGenState {
         if self.pending_scatters.is_empty() {
             if self.distributing && self.pending_scatter == 0 {
                 self.distributing = false;
-                self.show_toast(WorldGenToastKind::Success, "World ready");
+                self.show_world_ready();
             }
             return;
         }
@@ -456,7 +478,7 @@ impl WorldGenState {
         if self.pending_scatters.is_empty() && self.pending_scatter == 0 && !saw_importing {
             self.distributing = false;
             if failed_names.is_empty() {
-                self.show_toast(WorldGenToastKind::Success, "World ready");
+                self.show_world_ready();
             }
         } else {
             self.distributing =

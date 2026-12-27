@@ -35,7 +35,7 @@ pub struct ScatterRules {
     pub max_slope_deg: f32,
     /// Cantidad máxima de instancias (límite duro).
     pub max_instances: u32,
-    /// Densidad relativa `[0, 1]`: fracción de celdas válidas que se rellenan.
+    /// Densidad relativa `[0, 1]`: fracción de `max_instances` que se busca.
     pub density: f32,
     /// Escala mínima (uniforme).
     pub scale_min: f32,
@@ -96,6 +96,10 @@ pub const SALT_SCATTER: u32 = 10_000;
 
 /// Intentos de colocación por instancia (dart-throwing con rechazo).
 const ATTEMPTS_PER_INSTANCE: u32 = 24;
+const CENTER_ATTEMPTS: usize = 200;
+const MAX_CENTER_ATTEMPTS: usize = 20_000;
+/// Cap of the exhaustive fill pass.
+const MAX_FILL_CELLS: f32 = 70_000.0;
 
 /// Genera las colocaciones de un blueprint según las reglas.
 ///
@@ -108,29 +112,32 @@ pub fn scatter(
     rules: &ScatterRules,
     blueprint_hash: u64,
 ) -> Vec<Placement> {
-    let mut out = Vec::new();
     let quota = ((rules.max_instances as f32) * rules.density.clamp(0.0, 1.0)).round() as u32;
     if quota == 0 {
-        return out;
+        return Vec::new();
     }
-    let extent = Vec2::new(config.bounds.width, config.bounds.length);
+    // Only the visible rectangle: the engine discards anything outside it.
+    let area = Area::visible(config);
     let rng_seed = domain_seed(
         config.seed,
         SALT_SCATTER.wrapping_add(mix_u32(blueprint_hash as u32)),
     );
     let mut rng = Rng::new(rng_seed ^ (blueprint_hash >> 32) as i32);
-
-    let min_distance = rules.min_distance.max(0.01);
-    let mut grid: HashMap<(i32, i32), Vec<Vec2>> = HashMap::new();
+    let mut terrain = Terrain {
+        field,
+        config,
+        rules,
+        biomes: None,
+    };
+    let mut placed = Placed::new(rules.min_distance.max(0.01));
     let attempts = quota.saturating_mul(ATTEMPTS_PER_INSTANCE);
 
-    // Centros de clúster si el agrupamiento está activo: dart-throwing con
-    // separación amplia para que los clústeres no se fusionen del todo.
+    // Cluster centres must stand on valid ground, or their share is lost.
     let cluster_size = rules.cluster.size.max(1);
     let cluster_radius = if rules.cluster.radius > 0.0 {
         rules.cluster.radius
     } else {
-        (min_distance * cluster_size as f32 * 0.5).max(min_distance * 2.0)
+        (placed.min_distance * cluster_size as f32 * 0.5).max(placed.min_distance * 2.0)
     };
     let cluster_count = if rules.cluster.enabled {
         ((quota as f32 / cluster_size as f32).ceil().max(1.0)) as usize
@@ -138,86 +145,203 @@ pub fn scatter(
         0
     };
     let mut cluster_centers: Vec<Vec2> = Vec::new();
-    for _ in 0..cluster_count.saturating_mul(12) {
+    for _ in 0..cluster_count
+        .saturating_mul(CENTER_ATTEMPTS)
+        .min(MAX_CENTER_ATTEMPTS)
+    {
         if cluster_centers.len() >= cluster_count {
             break;
         }
-        let pos = Vec2::new(rng.range_f32(0.0, extent.x), rng.range_f32(0.0, extent.y));
+        let pos = area.random(&mut rng);
         if cluster_centers
             .iter()
             .all(|c| (*c - pos).length() >= cluster_radius * 2.0)
+            && terrain.ground(pos).is_some()
         {
             cluster_centers.push(pos);
         }
     }
 
-    let mut biome_cache: Option<BiomeMap> = None;
-    for _ in 0..attempts {
-        if out.len() as u32 >= quota {
-            break;
-        }
-
-        // Posición candidata: alrededor de un clúster o uniforme en el mundo.
-        let (x, z) = if !cluster_centers.is_empty() {
+    if !cluster_centers.is_empty() {
+        for _ in 0..attempts {
+            if placed.len() >= quota {
+                break;
+            }
             let index = ((rng.next_f32() * cluster_centers.len() as f32) as usize)
                 .min(cluster_centers.len() - 1);
-            let center = cluster_centers[index];
             let offset = Vec2::from_angle(rng.range_f32(0.0, std::f32::consts::TAU))
                 * rng.gaussian(cluster_radius * 0.5);
-            (center.x + offset.x, center.y + offset.y)
-        } else {
-            (rng.range_f32(0.0, extent.x), rng.range_f32(0.0, extent.y))
-        };
+            let pos = cluster_centers[index] + offset;
+            if area.contains(pos) {
+                placed.try_add(pos, &mut terrain, &mut rng);
+            }
+        }
+    }
+    // Uniform placement, also for whatever the clusters could not hold.
+    for _ in 0..attempts {
+        if placed.len() >= quota {
+            break;
+        }
+        let pos = area.random(&mut rng);
+        placed.try_add(pos, &mut terrain, &mut rng);
+    }
+    // Scarce biomes: visit every cell once so the room that exists is used.
+    if placed.len() < quota {
+        fill_cells(&area, quota, &mut placed, &mut terrain, &mut rng);
+    }
+    placed.out
+}
 
-        // Altura y validaciones de terreno.
+fn fill_cells(
+    area: &Area,
+    quota: u32,
+    placed: &mut Placed,
+    terrain: &mut Terrain<'_>,
+    rng: &mut Rng,
+) {
+    let cell = (placed.min_distance * 0.7)
+        .max(1.0)
+        .max((area.size.x * area.size.y / MAX_FILL_CELLS).sqrt());
+    let nx = (area.size.x / cell).ceil() as u32;
+    let nz = (area.size.y / cell).ceil() as u32;
+    let mut cells: Vec<u32> = (0..nx.saturating_mul(nz)).collect();
+    for i in (1..cells.len()).rev() {
+        let j = ((rng.next_f32() * (i + 1) as f32) as usize).min(i);
+        cells.swap(i, j);
+    }
+    for index in cells {
+        if placed.len() >= quota {
+            break;
+        }
+        let jitter = Vec2::new(rng.next_f32(), rng.next_f32());
+        let pos = area.min + (Vec2::new((index % nx) as f32, (index / nx) as f32) + jitter) * cell;
+        if area.contains(pos) {
+            placed.try_add(pos, terrain, rng);
+        }
+    }
+}
+
+/// XZ rectangle that receives instances, in generation coordinates.
+struct Area {
+    min: Vec2,
+    size: Vec2,
+}
+
+impl Area {
+    fn visible(config: &WorldGenConfig) -> Self {
+        let bounds = &config.bounds;
+        let axis = |visible: f32, offset: f32, total: f32| {
+            if visible > 0.0 {
+                (offset, visible)
+            } else {
+                (0.0, total)
+            }
+        };
+        let (x, width) = axis(bounds.visible_width, bounds.visible_offset_x, bounds.width);
+        let (z, length) = axis(
+            bounds.visible_length,
+            bounds.visible_offset_z,
+            bounds.length,
+        );
+        Self {
+            min: Vec2::new(x, z),
+            size: Vec2::new(width, length),
+        }
+    }
+
+    fn contains(&self, pos: Vec2) -> bool {
+        pos.cmpge(self.min).all() && pos.cmple(self.min + self.size).all()
+    }
+
+    fn random(&self, rng: &mut Rng) -> Vec2 {
+        Vec2::new(
+            self.min.x + rng.range_f32(0.0, self.size.x),
+            self.min.y + rng.range_f32(0.0, self.size.y),
+        )
+    }
+}
+
+/// Terrain filters of one scatter call.
+struct Terrain<'a> {
+    field: &'a DensityField,
+    config: &'a WorldGenConfig,
+    rules: &'a ScatterRules,
+    biomes: Option<BiomeMap>,
+}
+
+impl Terrain<'_> {
+    /// Surface height at `pos` if altitude, biome and slope allow an instance.
+    fn ground(&mut self, pos: Vec2) -> Option<f32> {
+        let (field, config, rules) = (self.field, self.config, self.rules);
+        let (x, z) = (pos.x, pos.y);
         let y = field.height_at(x, z);
         if !(rules.altitude_min..=rules.altitude_max).contains(&y) {
-            continue;
+            return None;
         }
-        // Pendiente por gradiente numérico de la altura con plan.
+        if !rules.biomes.is_empty() {
+            let biome = self
+                .biomes
+                .get_or_insert_with(|| BiomeMap::for_field(config, field))
+                .biome_at(x, z, y);
+            if !rules.biomes.iter().any(|name| name == biome_name(biome)) {
+                return None;
+            }
+        }
+        // Numeric gradient of the planned height.
         let eps = 2.0;
         let gx = (field.height_at(x + eps, z) - field.height_at(x - eps, z)) / (2.0 * eps);
         let gz = (field.height_at(x, z + eps) - field.height_at(x, z - eps)) / (2.0 * eps);
-        let slope_deg = gx.hypot(gz).atan().to_degrees();
-        if slope_deg > rules.max_slope_deg {
-            continue;
-        }
-        // Bioma compatible.
-        let biome = biome_cache
-            .get_or_insert_with(|| BiomeMap::for_field(config, field))
-            .biome_at(x, z, y);
-        if !rules.biomes.is_empty() && !rules.biomes.iter().any(|name| name == biome_name(biome)) {
-            continue;
-        }
-        // Densidad: probabilidad de aceptar la celda.
-        if !rng.chance(rules.density.clamp(0.0, 1.0)) {
-            continue;
-        }
-        // Distancia mínima (grid hash 3×3).
-        let pos = Vec2::new(x, z);
-        if !far_enough(&grid, pos, min_distance) {
-            continue;
-        }
+        (gx.hypot(gz).atan().to_degrees() <= rules.max_slope_deg).then_some(y)
+    }
+}
 
+/// Accepted instances with a hash grid for the minimum distance.
+struct Placed {
+    min_distance: f32,
+    grid: HashMap<(i32, i32), Vec<Vec2>>,
+    out: Vec<Placement>,
+}
+
+impl Placed {
+    fn new(min_distance: f32) -> Self {
+        Self {
+            min_distance,
+            grid: HashMap::new(),
+            out: Vec::new(),
+        }
+    }
+
+    fn len(&self) -> u32 {
+        self.out.len() as u32
+    }
+
+    fn try_add(&mut self, pos: Vec2, terrain: &mut Terrain<'_>, rng: &mut Rng) {
+        if !far_enough(&self.grid, pos, self.min_distance) {
+            return;
+        }
+        let Some(y) = terrain.ground(pos) else {
+            return;
+        };
+        let rules = terrain.rules;
         let scale = rng.range_f32(rules.scale_min, rules.scale_max).max(0.01);
         let yaw = if rules.random_rotation {
             rng.range_f32(0.0, std::f32::consts::TAU)
         } else {
             0.0
         };
-        grid.entry((
-            x.div_euclid(min_distance) as i32,
-            z.div_euclid(min_distance) as i32,
-        ))
-        .or_default()
-        .push(pos);
-        out.push(Placement {
-            position: [x, y, z],
+        self.grid
+            .entry((
+                pos.x.div_euclid(self.min_distance) as i32,
+                pos.y.div_euclid(self.min_distance) as i32,
+            ))
+            .or_default()
+            .push(pos);
+        self.out.push(Placement {
+            position: [pos.x, y, pos.y],
             yaw,
             scale: [scale, scale, scale],
         });
     }
-    out
 }
 
 /// Hash determinista de un `blueprint_id` (FNV-1a sobre bytes UTF-8).
