@@ -33,6 +33,11 @@ pub const MAX_DECOMPRESSED_CHUNK_BYTES: usize = 64 * 1024 * 1024;
 /// `.raiasset`. Evita que muchos chunks individuales válidos (cada uno bajo el
 /// tope por chunk) expandan a memoria excesiva en conjunto.
 pub const MAX_DECOMPRESSED_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// Bit set on the stored `chunk_type` of a vertex chunk that uses the compact
+/// layout of [`crate::assets::vertex_codec`]. Chunks without it are the legacy
+/// `f32` layout. Older readers reject the unknown type instead of misreading it.
+pub(crate) const PACKED_VERTEX_FLAG: u32 = 0x100;
+
 /// Prefijo `u32` LE con el tamaño sin comprimir que añade `compress_prepend_size`.
 pub(super) const LZ4_SIZE_PREFIX_BYTES: usize = 4;
 
@@ -101,6 +106,19 @@ pub enum ChunkType {
 }
 
 impl ChunkType {
+    pub(crate) fn holds_vertices(self) -> bool {
+        matches!(
+            self,
+            Self::MeshEditorVert
+                | Self::MeshPlayVert
+                | Self::MeshSkinnedVert
+                | Self::MeshEditorLod1Vert
+                | Self::MeshEditorLod2Vert
+                | Self::MeshPlayLod1Vert
+                | Self::MeshPlayLod2Vert
+        )
+    }
+
     /// Chunks `(vértices, índices)` de la variante LOD `level` (`1`/`2`) para
     /// `play` (variante de personaje) o para editor. `None` si el nivel no existe.
     pub fn lod_chunks(play: bool, level: usize) -> Option<(ChunkType, ChunkType)> {
@@ -138,8 +156,22 @@ pub struct ChunkEntry {
     pub chunk_index: u32,
     /// El cuerpo va comprimido con LZ4 (`compress_prepend_size`).
     pub compressed: bool,
+    /// Vertex chunk stored in the compact layout (see `PACKED_VERTEX_FLAG`).
+    pub packed_vertices: bool,
     pub offset: u64,
     pub size: u64,
+}
+
+impl ChunkEntry {
+    /// `chunk_type` as written in the directory.
+    pub(crate) fn stored_type(&self) -> u32 {
+        let flag = if self.packed_vertices {
+            PACKED_VERTEX_FLAG
+        } else {
+            0
+        };
+        self.chunk_type as u32 | flag
+    }
 }
 
 #[derive(Clone, Debug)]

@@ -6,6 +6,7 @@ mod mesh;
 mod raiasset;
 mod rtex;
 mod transcode;
+pub mod vertex_codec;
 
 pub use bcn::{
     Bc7AlphaMode, TextureCompressionProfile, compress_rtex_bc7_parallel, compress_rtex_image,

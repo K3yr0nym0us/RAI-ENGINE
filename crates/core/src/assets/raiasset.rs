@@ -7,6 +7,8 @@ mod write;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod vertex_tests;
 
 pub use self::codec::{read_material_chunk, write_string};
 pub use self::read::{RaiassetFile, read_raiasset};

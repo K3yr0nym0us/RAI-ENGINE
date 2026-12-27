@@ -149,7 +149,7 @@ fn tangent_from_bitangent_derives_handedness() {
 
 #[test]
 fn gpu_vertex_layouts_are_half_the_cpu_ones() {
-    // CPU (autoría y `.raiasset`): 48 / 80 B, intactos.
+    // CPU (autoría y carga): 48 / 80 B.
     assert_eq!(std::mem::size_of::<Vertex>(), 48);
     assert_eq!(std::mem::size_of::<SkinnedVertex>(), 80);
     // GPU: la mitad, que es el objetivo del cambio.

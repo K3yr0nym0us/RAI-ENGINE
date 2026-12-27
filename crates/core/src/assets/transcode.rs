@@ -444,7 +444,7 @@ fn assemble(file: &RaiassetFile, payloads: &[Payload]) -> Result<Vec<u8>, String
         file.chunks.iter().zip(records.iter()).enumerate()
     {
         let base = HEADER_SIZE + i * ENTRY_SIZE;
-        out[base..base + 4].copy_from_slice(&(entry.chunk_type as u32).to_le_bytes());
+        out[base..base + 4].copy_from_slice(&entry.stored_type().to_le_bytes());
         out[base + 4..base + 8].copy_from_slice(&entry.chunk_index.to_le_bytes());
         out[base + 8] = u8::from(*compressed);
         out[base + 16..base + 24].copy_from_slice(&offset.to_le_bytes());
@@ -461,6 +461,52 @@ mod tests {
     };
     use super::super::rtex::{CompressionType, RtexData, TextureFormat};
     use super::*;
+
+    #[test]
+    fn transcode_keeps_compact_vertex_chunks() {
+        let input = sample_raiasset_with_vertices();
+        let out = transcode_raiasset_textures(&input, PlatformTextureProfile::AndroidAstc)
+            .expect("transcode");
+        let file = read_raiasset(out).expect("read out");
+        let entry = file.chunks_of_type(ChunkType::MeshEditorVert)[0];
+        assert!(entry.packed_vertices);
+        assert_eq!(file.read_editor_vertices(entry).expect("vertices").len(), 3);
+    }
+
+    fn sample_raiasset_with_vertices() -> Vec<u8> {
+        let vertex = crate::assets::StaticMeshVertex {
+            position: [1.0, 2.0, 3.0],
+            normal: [0.0, 1.0, 0.0],
+            uv: [0.5, 0.5],
+            tangent: [1.0, 0.0, 0.0, 1.0],
+        };
+        let input = BakeInput {
+            category: 0,
+            source_ext: SourceExt::Glb,
+            source_size: 1,
+            source_mtime_secs: 1,
+            source_sha256: None,
+            bake_tier: 0,
+            textures: Vec::new(),
+            materials: Vec::new(),
+            editor_parts: vec![crate::assets::BakeMeshPart {
+                part_index: 0,
+                material_index: 0,
+                forward_xz: [0.0, 1.0],
+                local_bounds: ([0.0; 3], [1.0; 3]),
+                vertices: vec![vertex; 3],
+                indices: vec![0, 1, 2],
+                lods: [None, None],
+            }],
+            play_parts: None,
+            skinned_parts: None,
+            skeleton: None,
+            clips: Vec::new(),
+        };
+        let mut buf = Vec::new();
+        write_raiasset(&mut buf, &input).expect("write_raiasset");
+        buf
+    }
 
     fn gradient(w: u32, h: u32, alpha: bool) -> Vec<u8> {
         let mut out = Vec::with_capacity((w * h * 4) as usize);

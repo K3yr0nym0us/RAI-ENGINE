@@ -254,6 +254,7 @@ fn malformed_chunk_bounds_are_rejected_as_invalid_data() {
             chunk_type: ChunkType::MeshEditorVert,
             chunk_index: 0,
             compressed: false,
+            packed_vertices: false,
             offset,
             size,
         };

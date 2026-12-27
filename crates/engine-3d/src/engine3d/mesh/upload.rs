@@ -122,7 +122,7 @@ pub fn upload_skinned(
     let vbo_name = format!("{label}-skinned-vbo");
     let ibo_name = format!("{label}-skinned-ibo");
     // El VBO se sube en el layout compacto de GPU (40 B); la conversión se hace aquí
-    // para que el `.raiasset` siga guardando el vértice en `f32`.
+    // para que la edición en CPU siga en `f32`.
     let gpu_vertices: Vec<GpuSkinnedVertex> = vertices.iter().map(GpuSkinnedVertex::from).collect();
     // VBO e IBO en una sola tanda: un staging, un submit y una espera.
     let mut buffers = gpu

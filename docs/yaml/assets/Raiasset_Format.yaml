@@ -201,8 +201,11 @@ raiasset:
     - Skeleton (SKEL) y clips de animación (ANIM) desde importer v2.
     - LOD1 y LOD2 horneados con `meshopt::simplify` (ratios 0.5 y 0.25, `LockBorder`)
       desde importer v12; el decimado en carga es solo respaldo.
-    - El chunk de vértice guarda el layout de **CPU** (48 B estático, 80 B skinned).
-      La cuantización a 24/40 B ocurre en la subida a GPU, no en el contenedor.
+    - Los chunks de vértices se escriben compactos (24 B estático, 40 B skinned): posición f32,
+      normal/tangente octaédricas snorm16 (handedness en el bit 0), UV y pesos f16, joints u16.
+      Se marcan con el bit 0x100 en chunk_type; sin él son el layout f32 antiguo (48/80 B), que se
+      sigue leyendo. En CPU se expanden a 48/80 B al cargar. Por eso no sube importer_version.
+      Error máximo medido: normal 0.0037°, tangente 0.0077°, UV y pesos 0.00025 (para |uv| <= 1).
     - Rebake automático si cambia size/mtime del fuente o importer_version del .raiasset
       es menor. Un asset empaquetado no se regenera solo, lo cubre un test.
     - importer_version versiona el importador del formato .raiasset, no el manifiesto ni el proyecto.

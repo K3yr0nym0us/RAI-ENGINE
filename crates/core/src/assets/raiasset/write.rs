@@ -1,9 +1,10 @@
 use std::io::Write;
 
-use bytemuck::cast_slice;
+use bytemuck::{Pod, cast_slice};
 
 use crate::assets::mesh::{SkinnedMeshVertex, StaticMeshVertex};
 use crate::assets::rtex::{RtexData, rtex_encoded_len, write_rtex};
+use crate::assets::vertex_codec::{PackedSkinnedVertex, PackedStaticVertex};
 
 use super::codec::{write_material_chunk, write_mesh_part_meta};
 use super::types::{
@@ -216,6 +217,7 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
             chunk_type: *ctype,
             chunk_index: *cindex,
             compressed: compressed_flags[i],
+            packed_vertices: ctype.holds_vertices(),
             offset,
             size,
         });
@@ -240,7 +242,7 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
     w.write_all(&[0u8; 56])?; // reserved → header 128 bytes
 
     for entry in &directory {
-        w.write_all(&(entry.chunk_type as u32).to_le_bytes())?;
+        w.write_all(&entry.stored_type().to_le_bytes())?;
         w.write_all(&entry.chunk_index.to_le_bytes())?;
         w.write_all(&[u8::from(entry.compressed), 0, 0, 0])?;
         w.write_all(&[0u8; 4])?; // align → offset 16 (entrada de 32 B)
@@ -280,8 +282,8 @@ impl ChunkBody<'_> {
             ChunkBody::Owned(bytes) => bytes.len(),
             ChunkBody::Slice(bytes) => bytes.len(),
             ChunkBody::Texture(tex) => rtex_encoded_len(tex),
-            ChunkBody::StaticVerts(verts) => std::mem::size_of_val(*verts),
-            ChunkBody::SkinnedVerts(verts) => std::mem::size_of_val(*verts),
+            ChunkBody::StaticVerts(verts) => verts.len() * size_of::<PackedStaticVertex>(),
+            ChunkBody::SkinnedVerts(verts) => verts.len() * size_of::<PackedSkinnedVertex>(),
             ChunkBody::Indices(indices) => std::mem::size_of_val(*indices),
         }
     }
@@ -291,8 +293,8 @@ impl ChunkBody<'_> {
             ChunkBody::Owned(bytes) => w.write_all(bytes),
             ChunkBody::Slice(bytes) => w.write_all(bytes),
             ChunkBody::Texture(tex) => write_rtex(w, tex),
-            ChunkBody::StaticVerts(verts) => w.write_all(cast_slice(verts)),
-            ChunkBody::SkinnedVerts(verts) => w.write_all(cast_slice(verts)),
+            ChunkBody::StaticVerts(verts) => write_packed::<_, PackedStaticVertex>(w, verts),
+            ChunkBody::SkinnedVerts(verts) => write_packed::<_, PackedSkinnedVertex>(w, verts),
             ChunkBody::Indices(indices) => w.write_all(cast_slice(indices)),
         }
     }
@@ -303,6 +305,20 @@ impl ChunkBody<'_> {
         self.write_to(&mut out)?;
         Ok(out)
     }
+}
+
+/// Encodes vertices in bounded batches, without a second full copy of the mesh.
+fn write_packed<V, P>(w: &mut impl Write, vertices: &[V]) -> std::io::Result<()>
+where
+    P: Pod + for<'a> From<&'a V>,
+{
+    let mut batch: Vec<P> = Vec::with_capacity(vertices.len().min(4096));
+    for chunk in vertices.chunks(4096) {
+        batch.clear();
+        batch.extend(chunk.iter().map(P::from));
+        w.write_all(cast_slice(&batch))?;
+    }
+    Ok(())
 }
 
 /// Escritura atómica: `.tmp` → rename.
