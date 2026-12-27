@@ -441,8 +441,8 @@ impl State {
         send_load_progress("Insertando Character (Player)", None, None);
         let _ = crate::engine3d::assets::bundled::ensure_bundled_default_player_model(self);
         self.apply_3d_template_content();
-        // Solo la demo que arranca sin `.save` siembra la fila de partículas.
-        // Los proyectos `.save` restauran sus emisores desde el manifest.
+        // Solo la demo que arranca sin proyecto siembra la fila de partículas.
+        // Los proyectos guardados restauran sus emisores desde el manifest.
         self.ensure_particle_demo_row();
 
         send_load_progress("Plantilla 3D lista", None, None);
@@ -647,7 +647,7 @@ impl State {
         );
     }
 
-    /// Arranque 3D al abrir `.save`: el ECS ya viene vacío de `State::new`; sin plantilla FP ni suelo.
+    /// Arranque 3D al abrir un proyecto: el ECS ya viene vacío de `State::new`; sin plantilla FP ni suelo.
     pub fn setup_empty_3d(&mut self) {
         self.cancel_scene_stream();
         self.mount_save_on_empty_world = true;
