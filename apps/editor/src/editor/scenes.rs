@@ -39,7 +39,9 @@ impl SceneList {
             "project_loaded_2d"
             | "project_load_2d_complete"
             | "project_loaded_3d"
-            | "project_load_3d_complete" => {
+            | "project_load_3d_complete"
+            // A rejected switch only reports an error.
+            | "error" => {
                 self.loading = false;
                 self.switching_to = None;
             }

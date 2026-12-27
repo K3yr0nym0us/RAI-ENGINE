@@ -54,7 +54,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
 }
 
 fn left_group(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Text) {
-    let can_use = app.status == EditorStatus::Ready;
+    let can_use = engine_idle(app);
     let play_tip = format!("{} · F2", text.play_game);
     let debug_tip = format!("{} · F3", text.debug_hint);
     let play_label = if compact {
@@ -119,13 +119,22 @@ fn handle_shortcuts(ui: &egui::Ui, app: &mut EditorApp) {
     }
     let f2 = key_just_pressed(ui, egui::Key::F2, false);
     let f3 = key_just_pressed(ui, egui::Key::F3, false);
-    let can_use = app.status == EditorStatus::Ready;
-    if f2 && can_use {
+    let can_use = engine_idle(app);
+    // Stopping stays available while a running game loads a scene.
+    if f2 && (can_use || app.preview_playing && app.status == EditorStatus::Ready) {
         set_preview_playing(app, !app.preview_playing);
     }
     if f3 && can_use {
         toggle_debug_mode(app);
     }
+}
+
+/// The engine is ready and no engine, project or scene load is in progress.
+fn engine_idle(app: &EditorApp) -> bool {
+    app.status == EditorStatus::Ready
+        && !app.engine_loading
+        && !app.scene_loading
+        && !app.scenes.loading
 }
 
 /// Pulsación de una tecla en este frame, sin repetición por mantenerla
@@ -261,9 +270,9 @@ fn orientation_button(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool) {
         icon,
         label,
         Some(tooltip),
-        true,
+        engine_idle(app),
         app.screen_preview != ScreenPreview::Monitor,
-        crate::editor::theme::INFO,
+        crate::editor::theme::OUTLINE_SECONDARY,
     ) {
         app.screen_preview = app.screen_preview.toggled();
     }
@@ -444,4 +453,32 @@ fn badge(
     frame.show(ui, |ui| {
         ui.label(RichText::new(label).size(12.0).color(text_color));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn controls_wait_for_every_load() {
+        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+        assert!(!engine_idle(&app));
+        app.status = EditorStatus::Ready;
+        assert!(engine_idle(&app));
+
+        app.engine_loading = true;
+        assert!(!engine_idle(&app));
+        app.engine_loading = false;
+
+        app.scene_loading = true;
+        assert!(!engine_idle(&app));
+        app.scene_loading = false;
+
+        app.scenes.begin_switch(2);
+        assert!(!engine_idle(&app));
+        // A rejected switch must not leave the controls blocked.
+        app.scenes
+            .apply_event(&json!({ "event": "error", "message": "rejected" }));
+        assert!(engine_idle(&app));
+    }
 }
