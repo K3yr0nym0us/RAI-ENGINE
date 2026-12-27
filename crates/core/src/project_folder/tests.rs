@@ -250,13 +250,22 @@ fn round_trip(tag: &str, document: &Value) -> Value {
 }
 
 #[test]
-fn interface_scope_survives_the_round_trip() {
+fn interface_screens_and_selections_survive_the_round_trip() {
     let mut document = manifest("fn a() {}");
     document["playerUiScreens"] = json!([{ "id": "hud", "scene_id": 2 }, { "id": "shared" }]);
     document["menuUiScreens"] = json!([{ "id": "pause", "scene_id": 1 }]);
-    document["playerUiElementScopes"] = json!([{ "id": 4, "scene_id": 2 }, { "id": 5 }]);
-    let loaded = round_trip("scope", &document);
-    for key in ["playerUiScreens", "menuUiScreens", "playerUiElementScopes"] {
+    document["beltUiScreens"] = json!([{ "id": "belt", "scene_id": 1 }]);
+    document["lifeUiScreens"] = json!([{ "id": "life" }]);
+    document["uiSelections"] =
+        json!([{ "scene_id": 1, "hud": "shared", "belt": "belt", "life": "life" }]);
+    let loaded = round_trip("interface", &document);
+    for key in [
+        "playerUiScreens",
+        "menuUiScreens",
+        "beltUiScreens",
+        "lifeUiScreens",
+        "uiSelections",
+    ] {
         assert_eq!(loaded[key], document[key], "{key}");
     }
 }
