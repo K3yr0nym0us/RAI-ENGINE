@@ -22,6 +22,19 @@ fn nothing_closes_the_editor_while_a_save_runs() {
 }
 
 #[test]
+fn a_save_waiting_for_streamed_entities_does_not_time_out() {
+    let mut app = ready_app();
+    app.choose_exit(ExitAction::Save);
+    let id = app.pending_save.as_ref().unwrap().id;
+    app.scene_stream = Some((1, 3));
+    app.timeout_save(id);
+    assert!(app.saving);
+    app.scene_stream = None;
+    app.timeout_save(id);
+    assert!(!app.saving);
+}
+
+#[test]
 fn save_and_exit_leaves_once_the_save_succeeds() {
     let mut app = ready_app();
     app.choose_exit(ExitAction::Save);

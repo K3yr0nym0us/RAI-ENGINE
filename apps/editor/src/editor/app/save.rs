@@ -218,6 +218,11 @@ impl EditorApp {
         if pending.writing {
             return;
         }
+        // The engine holds the snapshot until every entity of the scene exists.
+        if self.scene_stream.is_some() {
+            self.spawn_save_timeout(id);
+            return;
+        }
         let was_build = pending.build_target;
         self.pending_save = None;
         if was_build {
