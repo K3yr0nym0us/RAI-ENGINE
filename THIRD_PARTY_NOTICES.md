@@ -152,6 +152,20 @@ Las ecuaciones del solver de fluidos
 
 ---
 
+## Grass Vegitation Mix (modelo 3D de worldgen)
+
+- **Uso en RAI-ENGINE:** `plugins/worldgen/assets/models/grass_vegitation_mix_gltf/`,
+  opción de vegetación del bioma de pradera.
+- **Autor:** UJJWAL CHAUHAN.
+- **Origen:**
+  https://sketchfab.com/3d-models/grass-vegitation-mix-81317d6bbe0244acad3de44046d077df
+- **Licencia:** Creative Commons Attribution 4.0 International (CC BY 4.0),
+  https://creativecommons.org/licenses/by/4.0/
+- **Cambios:** convertido a glTF por el servicio de descarga; los archivos se
+  distribuyen sin otras modificaciones.
+
+---
+
 ## Inter (fuentes del editor y del HUD)
 
 - **Uso en RAI-ENGINE:** `assets/fonts/` contiene

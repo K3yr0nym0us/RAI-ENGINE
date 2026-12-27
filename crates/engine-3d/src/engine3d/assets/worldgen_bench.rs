@@ -12,17 +12,7 @@ use super::load::load_raiasset_cpu;
 use crate::engine3d::config_3d::mesh_3d::{ModelPreloadOptions, preload_model_cpu_bundle};
 
 /// Mirror of the editor catalog (`apps/editor/src/editor/worldgen/biomes.rs`).
-const MODELS: &[&str] = &[
-    "boxwood_wfypfa3ha_high/Boxwood_wfypfa3ha_High_wfypfa3ha_VarA_LOD1.fbx",
-    "grass_clumps_rbdoo_high/Grass_Clumps_rbdoo_High_rbdoo_VarA_LOD1.fbx",
-    "grass_vegitation_mix_gltf/scene.gltf",
-    "lady_fern_wdvlditia_high/Lady_Fern_wdvlditia_High_wdvlditia_VarA_LOD1.fbx",
-    "mossy_log_tjrtcibda_high/Mossy_Log_tjrtcibda_High.fbx",
-    "mossy_stump_ti3mdirda_high/Mossy_Stump_ti3mdirda_High.fbx",
-    "tundra_grass_wk2oaeyqx_high/Tundra_Grass_wk2oaeyqx_High_wk2oaeyqx_VarA_LOD1.fbx",
-    "vegetation/Vegetation/Models/Vegetation.fbx",
-    "violet_wood_sorrel_uchkajuia_high/Violet_Wood_Sorrel_uchkajuia_High_uchkajuia_VarA_LOD1.fbx",
-];
+const MODELS: &[&str] = &["grass_vegitation_mix_gltf/scene.gltf"];
 
 fn ms(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0

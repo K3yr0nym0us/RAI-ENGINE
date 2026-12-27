@@ -19,53 +19,11 @@ pub struct WorldgenEnvModel {
     pub relative_path: &'static str,
 }
 
-pub const WORLDGEN_ENV_MODELS: &[WorldgenEnvModel] = &[
-    WorldgenEnvModel {
-        id: "boxwood",
-        name: "Boxwood",
-        relative_path: "boxwood_wfypfa3ha_high/Boxwood_wfypfa3ha_High_wfypfa3ha_VarA_LOD1.fbx",
-    },
-    WorldgenEnvModel {
-        id: "grass_clumps",
-        name: "Grass Clumps",
-        relative_path: "grass_clumps_rbdoo_high/Grass_Clumps_rbdoo_High_rbdoo_VarA_LOD1.fbx",
-    },
-    WorldgenEnvModel {
-        id: "grass_vegitation_mix",
-        name: "Grass Vegetation Mix",
-        relative_path: "grass_vegitation_mix_gltf/scene.gltf",
-    },
-    WorldgenEnvModel {
-        id: "lady_fern",
-        name: "Lady Fern",
-        relative_path: "lady_fern_wdvlditia_high/Lady_Fern_wdvlditia_High_wdvlditia_VarA_LOD1.fbx",
-    },
-    WorldgenEnvModel {
-        id: "mossy_log",
-        name: "Mossy Log",
-        relative_path: "mossy_log_tjrtcibda_high/Mossy_Log_tjrtcibda_High.fbx",
-    },
-    WorldgenEnvModel {
-        id: "mossy_stump",
-        name: "Mossy Stump",
-        relative_path: "mossy_stump_ti3mdirda_high/Mossy_Stump_ti3mdirda_High.fbx",
-    },
-    WorldgenEnvModel {
-        id: "tundra_grass",
-        name: "Tundra Grass",
-        relative_path: "tundra_grass_wk2oaeyqx_high/Tundra_Grass_wk2oaeyqx_High_wk2oaeyqx_VarA_LOD1.fbx",
-    },
-    WorldgenEnvModel {
-        id: "vegetation",
-        name: "Vegetation",
-        relative_path: "vegetation/Vegetation/Models/Vegetation.fbx",
-    },
-    WorldgenEnvModel {
-        id: "violet_wood_sorrel",
-        name: "Violet Wood Sorrel",
-        relative_path: "violet_wood_sorrel_uchkajuia_high/Violet_Wood_Sorrel_uchkajuia_High_uchkajuia_VarA_LOD1.fbx",
-    },
-];
+pub const WORLDGEN_ENV_MODELS: &[WorldgenEnvModel] = &[WorldgenEnvModel {
+    id: "grass_vegitation_mix",
+    name: "Grass Vegetation Mix",
+    relative_path: "grass_vegitation_mix_gltf/scene.gltf",
+}];
 
 pub fn worldgen_env_model(id: &str) -> Option<&'static WorldgenEnvModel> {
     WORLDGEN_ENV_MODELS.iter().find(|model| model.id == id)
@@ -73,32 +31,15 @@ pub fn worldgen_env_model(id: &str) -> Option<&'static WorldgenEnvModel> {
 
 pub fn worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'static str] {
     match biome_index {
-        0 => &[
-            "grass_clumps",
-            "grass_vegitation_mix",
-            "violet_wood_sorrel",
-            "boxwood",
-        ],
-        1 => &[
-            "lady_fern",
-            "mossy_log",
-            "mossy_stump",
-            "boxwood",
-            "vegetation",
-            "violet_wood_sorrel",
-        ],
-        2 => &["tundra_grass"],
+        0 => &["grass_vegitation_mix"],
         _ => &[],
     }
 }
 
-pub fn default_worldgen_env_model_for_biome(biome_index: usize) -> Option<&'static str> {
-    match biome_index {
-        0 => Some("grass_clumps"),
-        1 => Some("lady_fern"),
-        2 => Some("tundra_grass"),
-        _ => None,
-    }
+/// No biome preselects a model: the only bundled one is a ~196k triangle pack,
+/// too heavy to scatter without the user asking for it.
+pub fn default_worldgen_env_model_for_biome(_biome_index: usize) -> Option<&'static str> {
+    None
 }
 
 // (legacy single-model helpers removed; scatter uses per-biome entries)

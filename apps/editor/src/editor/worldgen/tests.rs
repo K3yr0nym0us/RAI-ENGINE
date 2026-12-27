@@ -42,77 +42,101 @@ fn config_json_has_expected_shape() {
     assert!(config["mountains"].is_object());
 }
 
+const MODEL: &str = "grass_vegitation_mix";
+
+/// Plugin install in a temp dir, optionally holding the bundled model file.
+struct PluginDir(std::path::PathBuf);
+
+impl PluginDir {
+    fn new(tag: &str, with_model: bool) -> Self {
+        let dir = std::env::temp_dir().join(format!("rai-wg-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let plugin = Self(dir);
+        if with_model {
+            let model = plugin.model_path();
+            std::fs::create_dir_all(std::path::Path::new(&model).parent().unwrap()).unwrap();
+            std::fs::write(model, "{}").unwrap();
+        }
+        plugin
+    }
+
+    fn library(&self) -> String {
+        self.0
+            .join("rai_worldgen.dll")
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn model_path(&self) -> String {
+        resolve_worldgen_env_model_path(&self.library(), MODEL)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn ready_model(&self) -> AssetEntry {
+        AssetEntry {
+            name: "Grass Vegetation Mix".to_string(),
+            path: self.model_path(),
+            model_id: Some(MODEL.to_string()),
+            asset: None,
+            category: Some("environment".to_string()),
+            state: Some("ready".to_string()),
+            scene_id: None,
+        }
+    }
+
+    /// Grassland with one entry of the bundled model.
+    fn state(&self) -> WorldGenState {
+        let mut state = WorldGenState {
+            library_path: Some(self.library()),
+            ..WorldGenState::default()
+        };
+        state.panel.biomes = [true, false, false, false, false];
+        state.panel.biome_scatter_entries = std::array::from_fn(|_| Vec::new());
+        state.panel.biome_scatter_entries[0] = vec![BiomeScatterEntry {
+            id: "wg-biome-0-0".to_string(),
+            model_id: MODEL.to_string(),
+            rules: biome_scatter_rules(0),
+        }];
+        state
+    }
+}
+
+impl Drop for PluginDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 #[test]
-fn scatter_distribution_enqueues_one_model_per_active_biome() {
-    let mut state = WorldGenState {
-        library_path: Some("/plugins/world-gen/rai_worldgen.dll".to_string()),
-        ..WorldGenState::default()
-    };
-    state.panel.biomes = [true, false, true, false, false];
-    state.panel.biome_scatter_entries = default_biome_scatter_entries(&state.panel.biomes);
-    let models = vec![
-        AssetEntry {
-            name: "Grass Clumps".to_string(),
-            path: resolve_worldgen_env_model_path(
-                "/plugins/world-gen/rai_worldgen.dll",
-                "grass_clumps",
-            )
-            .unwrap()
-            .to_string_lossy()
-            .into_owned(),
-            model_id: Some("grass_clumps".to_string()),
-            asset: None,
-            category: Some("environment".to_string()),
-            state: Some("ready".to_string()),
-            scene_id: None,
-        },
-        AssetEntry {
-            name: "Tundra Grass".to_string(),
-            path: resolve_worldgen_env_model_path(
-                "/plugins/world-gen/rai_worldgen.dll",
-                "tundra_grass",
-            )
-            .unwrap()
-            .to_string_lossy()
-            .into_owned(),
-            model_id: Some("tundra_grass".to_string()),
-            asset: None,
-            category: Some("environment".to_string()),
-            state: Some("ready".to_string()),
-            scene_id: None,
-        },
-    ];
-    state.start_distribution(&models);
-    assert!(state.distributing);
-    assert!(state.toast.is_none());
-    assert_eq!(state.commands.len(), 4);
-    assert_eq!(state.commands[0]["cmd"], json!("register_blueprint"));
-    assert_eq!(state.commands[1]["cmd"], json!("world_gen_scatter"));
-    let rules: Value =
-        serde_json::from_str(state.commands[1]["rules_json"].as_str().unwrap()).unwrap();
-    assert_eq!(rules["biomes"], json!(["grassland"]));
-    assert!(
-        state.commands[0]["blueprint"]["model"]
-            .as_str()
-            .unwrap()
-            .contains("grass_clumps")
-    );
-    let rules2: Value =
-        serde_json::from_str(state.commands[3]["rules_json"].as_str().unwrap()).unwrap();
-    assert_eq!(rules2["biomes"], json!(["snow"]));
+fn no_biome_preselects_a_model() {
+    let entries = default_biome_scatter_entries(&[true; 5]);
+    assert!(entries.iter().all(Vec::is_empty));
+}
+
+#[test]
+fn removed_models_of_saved_projects_are_dropped() {
+    let mut entries: [Vec<BiomeScatterEntry>; 5] = std::array::from_fn(|_| Vec::new());
+    for model in ["boxwood", MODEL] {
+        entries[0].push(BiomeScatterEntry {
+            id: model.to_string(),
+            model_id: model.to_string(),
+            rules: biome_scatter_rules(0),
+        });
+    }
+    let normalized = normalize_biome_scatter_entries(&entries, &[true; 5]);
+    assert_eq!(normalized[0].len(), 1);
+    assert_eq!(normalized[0][0].model_id, MODEL);
 }
 
 #[test]
 fn scatter_distribution_uses_configured_entry_rules() {
-    let mut state = WorldGenState {
-        library_path: Some("/plugins/world-gen/rai_worldgen.dll".to_string()),
-        ..WorldGenState::default()
-    };
-    state.panel.biomes = [true, false, false, false, false];
-    state.panel.biome_scatter_entries = std::array::from_fn(|_| Vec::new());
+    let plugin = PluginDir::new("rules", true);
+    let mut state = plugin.state();
     state.panel.biome_scatter_entries[0] = vec![BiomeScatterEntry {
         id: "wg-biome-0-custom".to_string(),
-        model_id: "boxwood".to_string(),
+        model_id: MODEL.to_string(),
         rules: ScatterRules {
             max_instances: 77,
             density: 25,
@@ -127,25 +151,17 @@ fn scatter_distribution_uses_configured_entry_rules() {
             cluster_size: 4,
         },
     }];
-    let models = vec![AssetEntry {
-        name: "Boxwood".to_string(),
-        path: resolve_worldgen_env_model_path("/plugins/world-gen/rai_worldgen.dll", "boxwood")
-            .unwrap()
-            .to_string_lossy()
-            .into_owned(),
-        model_id: Some("boxwood".to_string()),
-        asset: None,
-        category: Some("environment".to_string()),
-        state: Some("ready".to_string()),
-        scene_id: None,
-    }];
-    state.start_distribution(&models);
+    state.start_distribution(&[plugin.ready_model()]);
+    assert!(state.distributing);
+    assert!(state.toast.is_none());
     assert_eq!(state.commands.len(), 2);
+    assert_eq!(state.commands[0]["cmd"], json!("register_blueprint"));
+    assert_eq!(state.commands[1]["cmd"], json!("world_gen_scatter"));
     let rules: Value =
         serde_json::from_str(state.commands[1]["rules_json"].as_str().unwrap()).unwrap();
     assert_eq!(
         rules["blueprintId"],
-        json!("worldgen:biome:grassland:boxwood:wg-biome-0-custom")
+        json!("worldgen:biome:grassland:grass_vegitation_mix:wg-biome-0-custom")
     );
     assert_eq!(rules["biomes"], json!(["grassland"]));
     assert_eq!(rules["maxInstances"], json!(77));
@@ -179,19 +195,20 @@ fn empty_distribution_toasts_world_ready() {
 }
 
 #[test]
+fn missing_model_file_is_skipped() {
+    let plugin = PluginDir::new("missing", false);
+    let mut state = plugin.state();
+    state.preload_scatter_models(&[]);
+    state.start_distribution(&[]);
+    assert!(state.commands.is_empty());
+    assert!(!state.distributing);
+    assert_eq!(state.toast.expect("toast").message, "World ready");
+}
+
+#[test]
 fn scatter_distribution_imports_missing_plugin_models_before_scatter() {
-    let library_path = "/plugins/world-gen/rai_worldgen.dll".to_string();
-    let mut state = WorldGenState {
-        library_path: Some(library_path.clone()),
-        ..WorldGenState::default()
-    };
-    state.panel.biomes = [true, false, false, false, false];
-    state.panel.biome_scatter_entries = std::array::from_fn(|_| Vec::new());
-    state.panel.biome_scatter_entries[0] = vec![BiomeScatterEntry {
-        id: "wg-biome-0-0".to_string(),
-        model_id: "grass_clumps".to_string(),
-        rules: biome_scatter_rules(0),
-    }];
+    let plugin = PluginDir::new("import", true);
+    let mut state = plugin.state();
 
     state.start_distribution(&[]);
     assert!(state.distributing);
@@ -199,27 +216,8 @@ fn scatter_distribution_imports_missing_plugin_models_before_scatter() {
     assert_eq!(state.pending_scatters.len(), 1);
     assert_eq!(state.commands.len(), 1);
     assert_eq!(state.commands[0]["cmd"], json!("load_model_asset"));
-    assert!(
-        state.commands[0]["path"]
-            .as_str()
-            .unwrap()
-            .contains("Grass_Clumps")
-    );
 
-    let source_path = resolve_worldgen_env_model_path(&library_path, "grass_clumps")
-        .unwrap()
-        .to_string_lossy()
-        .into_owned();
-    let models = vec![AssetEntry {
-        name: "Grass Clumps".to_string(),
-        path: source_path,
-        model_id: Some("grass_clumps".to_string()),
-        asset: None,
-        category: Some("environment".to_string()),
-        state: Some("ready".to_string()),
-        scene_id: None,
-    }];
-    state.sync_pending_models(&models);
+    state.sync_pending_models(&[plugin.ready_model()]);
     assert_eq!(state.pending_scatters.len(), 0);
     assert_eq!(state.pending_scatter, 1);
     assert_eq!(state.commands.len(), 3);
@@ -229,21 +227,10 @@ fn scatter_distribution_imports_missing_plugin_models_before_scatter() {
 
 #[test]
 fn preload_requests_each_missing_model_of_the_enabled_biomes_once() {
-    let mut state = WorldGenState {
-        library_path: Some("/plugins/world-gen/rai_worldgen.dll".to_string()),
-        ..WorldGenState::default()
-    };
-    let entry = |biome: usize, model: &str| BiomeScatterEntry {
-        id: format!("wg-biome-{biome}-{model}"),
-        model_id: model.to_string(),
-        rules: biome_scatter_rules(biome),
-    };
-    state.panel.biomes = [true, true, false, false, false];
-    state.panel.biome_scatter_entries = std::array::from_fn(|_| Vec::new());
-    state.panel.biome_scatter_entries[0] = vec![entry(0, "boxwood"), entry(0, "grass_clumps")];
-    state.panel.biome_scatter_entries[1] = vec![entry(1, "boxwood")];
-    // Disabled biome: its models are not needed.
-    state.panel.biome_scatter_entries[2] = vec![entry(2, "tundra_grass")];
+    let plugin = PluginDir::new("preload", true);
+    let mut state = plugin.state();
+    let entry = state.panel.biome_scatter_entries[0][0].clone();
+    state.panel.biome_scatter_entries[0].push(entry);
 
     state.preload_scatter_models(&[]);
     state.preload_scatter_models(&[]);
@@ -255,5 +242,5 @@ fn preload_requests_each_missing_model_of_the_enabled_biomes_once() {
             command["name"].as_str().unwrap()
         })
         .collect();
-    assert_eq!(names, ["Boxwood", "Grass Clumps"]);
+    assert_eq!(names, ["Grass Vegetation Mix"]);
 }

@@ -76,6 +76,13 @@ de la biblioteca nativa). El engine solo las sube a GPU; el shader `forward.frag
 mezcla esas capas con el splat. El vaso de un lago usa `Mud.jpg` (resto de los
 pesos RGBA). Capa 0 del array = checker del editor; Grass no puede usarla.
 
+## Modelos de entorno
+
+El único modelo incluido es `assets/models/grass_vegitation_mix_gltf/`
+(CC BY 4.0, ver `ATTRIBUTION.txt` y `THIRD_PARTY_NOTICES.md`), disponible en la
+pradera y sin preseleccionar. Los demás biomas generan solo terreno. No añadir
+modelos cuya licencia no permita redistribuir los archivos fuente.
+
 ## Consumo en el engine
 
 `crates/engine-3d/src/engine3d/config_3d/worldgen/`:

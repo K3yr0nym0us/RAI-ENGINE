@@ -263,6 +263,7 @@ impl WorldGenState {
                     .iter()
                     .any(|p| normalized_model_path(p) == normalized_model_path(&path));
                 if requested
+                    || !std::path::Path::new(&path).is_file()
                     || model_ready_for_source(models, &path)
                     || model_importing_for_source(models, &path)
                 {
@@ -311,6 +312,12 @@ impl WorldGenState {
                     continue;
                 };
                 let model_path = model_path.to_string_lossy().into_owned();
+                // A plugin install without this model would wait forever on its import.
+                if !model_ready_for_source(models, &model_path)
+                    && !std::path::Path::new(&model_path).is_file()
+                {
+                    continue;
+                }
                 let entry_key = if entry.id.trim().is_empty() {
                     format!("{entry_index}")
                 } else {
