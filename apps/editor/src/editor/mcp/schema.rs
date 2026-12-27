@@ -26,10 +26,130 @@ const NESTED: &[&str] = &[
     include_str!("../../../../../crates/engine-2d/src/engine2d/ipc/project_loaded.rs"),
 ];
 
-/// Accepted ranges or values enforced by the engine. `"*"` applies to any command.
+/// Accepted ranges or values enforced by the engine, or "unbounded" when it
+/// takes any value. `"*"` applies to any command without its own entry.
 const RANGES: &[(&str, &str, &str)] = &[
+    ("*", "id", "id of an existing item"),
+    ("*", "entity_id", "existing entity ids"),
+    ("*", "host_id", "existing entity ids"),
+    ("*", "child_id", "existing entity ids"),
+    ("*", "child_ids", "existing entity ids"),
+    ("*", "target_id", "existing entity ids"),
+    ("*", "from_id", "existing entity ids"),
+    ("*", "template_id", "existing entity ids"),
+    ("*", "ids", "existing entity ids"),
+    ("*", "scene_id", "existing scene id; null = whole project"),
+    (
+        "*",
+        "screens.scene_id",
+        "existing scene id; null = whole project",
+    ),
+    (
+        "*",
+        "screen.scene_id",
+        "existing scene id; null = whole project",
+    ),
+    ("*", "position", "[x,y,z] world units, unbounded"),
+    ("*", "local_position", "[x,y,z] world units, unbounded"),
+    ("*", "strokes.position", "[x,y,z] world units, unbounded"),
+    ("*", "transform.position", "[x,y,z] world units, unbounded"),
+    ("*", "local_rotation", "unit quaternion [x,y,z,w]"),
+    ("*", "rotation", "unit quaternion [x,y,z,w]"),
+    ("*", "transform.rotation", "unit quaternion [x,y,z,w]"),
+    ("*", "blueprint.rotation", "unit quaternion [x,y,z,w]"),
+    ("*", "preview_rotation", "unit quaternion [x,y,z,w]"),
+    ("*", "body_rotation", "unit quaternion [x,y,z,w]"),
+    ("*", "scale", "per axis multiplier, unbounded"),
+    ("*", "transform.scale", "per axis multiplier, unbounded"),
+    ("*", "blueprint.scale", "per axis multiplier, unbounded"),
+    ("*", "preview_scale", "per axis multiplier, unbounded"),
+    ("*", "body_scale", "per axis multiplier, unbounded"),
     ("*", "color", "RGBA, each 0..1"),
+    ("*", "fill_color", "RGBA, each 0..1"),
+    ("*", "background_color", "RGBA, each 0..1"),
+    ("*", "text_color", "RGBA, each 0..1"),
+    ("*", "border_color", "RGBA, each 0..1"),
+    ("*", "box_color", "RGBA, each 0..1"),
+    ("*", "shape.color", "RGBA, each 0..1"),
+    ("*", "blueprint.box_shape.color", "RGBA, each 0..1"),
+    ("*", "camera_filters.border_color", "RGBA, each 0..1"),
+    (
+        "*",
+        "hover_background_color",
+        "RGBA, each 0..1; null clears it",
+    ),
+    (
+        "*",
+        "pressed_background_color",
+        "RGBA, each 0..1; null clears it",
+    ),
+    ("*", "hover_text_color", "RGBA, each 0..1; null clears it"),
+    ("*", "pressed_text_color", "RGBA, each 0..1; null clears it"),
+    ("*", "shape.width", "metres, unbounded"),
+    ("*", "shape.height", "metres, unbounded"),
+    ("*", "shape.depth", "metres, unbounded"),
+    ("*", "blueprint.box_shape.width", "metres, unbounded"),
+    ("*", "blueprint.box_shape.height", "metres, unbounded"),
+    ("*", "blueprint.box_shape.depth", "metres, unbounded"),
+    ("*", "shape.steps", "1..64 (stairs)"),
+    ("*", "blueprint.box_shape.steps", "1..64 (stairs)"),
+    ("*", "shape.texture_repeat", "[u,v] tiles, unbounded"),
+    (
+        "*",
+        "blueprint.box_shape.texture_repeat",
+        "[u,v] tiles, unbounded",
+    ),
+    ("*", "texture_repeat", "[u,v] tiles, unbounded"),
+    ("*", "box_texture_repeat", "[u,v] tiles, unbounded"),
+    ("*", "frames.src_x", "sprite sheet pixels, unbounded"),
+    ("*", "frames.src_y", "sprite sheet pixels, unbounded"),
+    ("*", "frames.src_w", "sprite sheet pixels, unbounded"),
+    ("*", "frames.src_h", "sprite sheet pixels, unbounded"),
+    (
+        "*",
+        "animations.frames.src_x",
+        "sprite sheet pixels, unbounded",
+    ),
+    (
+        "*",
+        "animations.frames.src_y",
+        "sprite sheet pixels, unbounded",
+    ),
+    (
+        "*",
+        "animations.frames.src_w",
+        "sprite sheet pixels, unbounded",
+    ),
+    (
+        "*",
+        "animations.frames.src_h",
+        "sprite sheet pixels, unbounded",
+    ),
+    ("*", "frames.pivot_x", "fraction of the frame, unbounded"),
+    ("*", "frames.pivot_y", "fraction of the frame, unbounded"),
+    (
+        "*",
+        "animations.frames.pivot_x",
+        "fraction of the frame, unbounded",
+    ),
+    (
+        "*",
+        "animations.frames.pivot_y",
+        "fraction of the frame, unbounded",
+    ),
+    (
+        "*",
+        "blueprint.animations.fps",
+        "frames per second, unbounded",
+    ),
+    ("*", "animations.fps", "frames per second, unbounded"),
+    ("*", "blueprint.animations.logical_w", "pixels, unbounded"),
+    ("*", "blueprint.animations.logical_h", "pixels, unbounded"),
+    ("*", "position_axis.axis", "0=x, 1=y, 2=z"),
+    ("*", "scale_axis.axis", "0=x, 1=y, 2=z"),
+    ("*", "rotation_euler_delta.axis", "0=x, 1=y, 2=z"),
     ("add_water_source", "color", "RGB, each 0..1"),
+    ("add_mass_water", "color", "RGB, each 0..1"),
     (
         "add_water_source",
         "amount",
@@ -43,24 +163,326 @@ const RANGES: &[(&str, &str, &str)] = &[
     (
         "add_water_source",
         "fill_level",
-        "world Y; fills the closed basin at `position`, reports water_limit if open",
+        "world Y, unbounded; fills the closed basin at `position`, reports water_limit if open",
     ),
-    ("add_mass_water", "color", "RGB, each 0..1"),
+    ("add_water_source", "viscosity", "0..1"),
+    ("add_water_source", "cohesion", "0..1"),
     (
         "add_mass_water",
         "size",
-        "[width, length] m around `position`; 0 on either = the whole world (sea); 16 elements",
+        "[width, length] m around `position`, each 0..4096; 0 on either = the whole world (sea); 16 elements",
     ),
     (
         "add_mass_water",
         "level",
-        "world Y of the surface; never simulated, terrain above it stays dry",
+        "world Y of the surface, unbounded; never simulated, terrain above it stays dry",
     ),
-    ("*", "fill_color", "RGBA, each 0..1"),
-    ("*", "background_color", "RGBA, each 0..1"),
-    ("*", "text_color", "RGBA, each 0..1"),
-    ("*", "border_color", "RGBA, each 0..1"),
-    ("*", "rotation", "unit quaternion [x,y,z,w]"),
+    ("add_particle_emitter", "color", "RGB, each 0..1"),
+    ("add_particle_emitter", "radius", "metres, unbounded"),
+    ("add_particle_emitter", "size", "metres, unbounded"),
+    (
+        "add_particle_emitter",
+        "rate",
+        "particles per second, unbounded",
+    ),
+    (
+        "add_particle_emitter",
+        "max_particles",
+        ">= 64 (raised if lower); all emitters share 32768",
+    ),
+    ("add_particle_emitter", "velocity", "m/s, unbounded"),
+    ("add_particle_emitter", "wind", "m/s, unbounded"),
+    ("add_particle_emitter", "life", "seconds, unbounded"),
+    ("add_particle_emitter", "gravity", "unbounded"),
+    ("add_particle_emitter", "drag", "unbounded"),
+    ("add_particle_emitter", "turbulence", "unbounded"),
+    ("add_particle_emitter", "ground_y", "world Y, unbounded"),
+    (
+        "add_particle_emitter",
+        "billboard",
+        "0=camera, 1=velocity, 2=stretched",
+    ),
+    ("add_particle_emitter", "cohesion", "0..1"),
+    ("set_particle_environment", "intensity", "1..10"),
+    (
+        "set_particle_environment",
+        "fall_speed",
+        "0.25..3 (multiplier)",
+    ),
+    ("set_particle_environment", "wind_x", "m/s, unbounded"),
+    ("set_world_size", "width", "3D: 30..2000 m; 2D: unbounded"),
+    ("set_world_size", "depth", "3D: 30..2000 m; 2D: unbounded"),
+    ("set_world_size", "height", "3D: 48..640 m; 2D: unbounded"),
+    ("set_world_bounds", "north", "15..1000 m from the centre"),
+    ("set_world_bounds", "south", "15..1000 m from the centre"),
+    ("set_world_bounds", "east", "15..1000 m from the centre"),
+    ("set_world_bounds", "west", "15..1000 m from the centre"),
+    ("set_world_bounds", "height", "48..640 m"),
+    ("set_world_radius", "radius", "15..1000 m"),
+    (
+        "set_gravity",
+        "gravity",
+        "m/s2, unbounded; 3D ignores the sign",
+    ),
+    ("set_grid_cell_size", "size", "0.05..100 m"),
+    ("set_directional_light", "ambient", "0..1"),
+    ("set_directional_light", "intensity", "0.05..4"),
+    ("set_directional_light", "shadow_darkness", "0.9..1"),
+    (
+        "set_directional_light",
+        "sun_cycle_day",
+        "duration units, unbounded; a phase lasts at least 1 s",
+    ),
+    (
+        "set_directional_light",
+        "sun_cycle_night",
+        "duration units, unbounded; a phase lasts at least 1 s",
+    ),
+    (
+        "set_directional_light",
+        "sun_cycle_phase",
+        "unbounded, wraps into 0..1",
+    ),
+    ("set_clear_color", "r", "0..1"),
+    ("set_clear_color", "g", "0..1"),
+    ("set_clear_color", "b", "0..1"),
+    ("set_target_fps", "fps", "0 (unlimited) or 1..1000"),
+    ("set_taa", "blend", "0..1"),
+    ("set_taa", "jitter_scale", "0..2"),
+    ("set_model_lod", "lod1_distance_m", "5..1000 m"),
+    (
+        "set_model_lod",
+        "lod2_distance_m",
+        "lod1_distance_m..1000 m",
+    ),
+    ("set_texture_detail_distance", "distance_m", "1..500 m"),
+    ("render_model_thumbnail", "size", "32..128 px"),
+    (
+        "render_model_thumbnail",
+        "request_id",
+        "any; echoed back to the caller",
+    ),
+    (
+        "resize",
+        "width",
+        "pixels, unbounded; ignored when the editor hosts the engine",
+    ),
+    (
+        "resize",
+        "height",
+        "pixels, unbounded; ignored when the editor hosts the engine",
+    ),
+    ("set_camera_fov", "fov_y", "radians, 0.1..1.56"),
+    ("set_play_editor_frustum_distance", "distance", "0.5..50 m"),
+    (
+        "set_play_character_view",
+        "position",
+        "[x,y,z] world units, unbounded",
+    ),
+    (
+        "set_play_character_view",
+        "camera_eye_position",
+        "[x,y,z] world units, unbounded",
+    ),
+    (
+        "set_play_character_view",
+        "position_axis.value",
+        "world units, unbounded",
+    ),
+    ("set_play_character_view", "yaw", "radians, unbounded"),
+    (
+        "set_play_character_view",
+        "fps_camera_yaw",
+        "radians, unbounded",
+    ),
+    (
+        "set_play_character_view",
+        "pitch",
+        "radians, clamped to the play camera limits",
+    ),
+    (
+        "set_play_character_view",
+        "fps_camera_pitch",
+        "radians, clamped to the play camera limits",
+    ),
+    ("set_play_character_view", "fov_y", "radians, 0.1..1.56"),
+    ("set_play_character_view", "frustum_distance", "0.5..50 m"),
+    ("set_play_character_view", "camera_clip_radius", "0..1 m"),
+    (
+        "set_play_character_view",
+        "camera_filters.pixel_scale",
+        "1..16",
+    ),
+    (
+        "set_play_character_view",
+        "camera_filters.vhs_intensity",
+        "0..1",
+    ),
+    (
+        "set_play_character_view",
+        "camera_filters.blur_radius",
+        "0..16",
+    ),
+    (
+        "set_play_character_view",
+        "camera_filters.border_thickness",
+        "0..128 px",
+    ),
+    ("set_play_character_spawn", "yaw", "radians, unbounded"),
+    ("set_play_character_spawn", "pitch", "radians, unbounded"),
+    ("set_camera2d", "x", "world units, unbounded"),
+    ("set_camera2d", "y", "world units, unbounded"),
+    ("set_camera2d", "half_h", "1..50 world units"),
+    ("set_transform", "position_axis.value", "unbounded"),
+    ("set_transform", "scale_axis.value", "unbounded"),
+    (
+        "set_transform",
+        "rotation_euler_degrees",
+        "[x,y,z] degrees, unbounded",
+    ),
+    (
+        "set_transform",
+        "rotation_euler_delta.degrees",
+        "degrees, unbounded",
+    ),
+    ("set_character_scale", "scale", "0.05..20"),
+    ("set_scenario_scale", "scale", "0.05..20"),
+    ("set_logical_area_mode", "w", "pixels, unbounded"),
+    ("set_logical_area_mode", "h", "pixels, unbounded"),
+    (
+        "set_pivot_edit_mode",
+        "pivot_x",
+        "fraction of the sprite, unbounded",
+    ),
+    (
+        "set_pivot_edit_mode",
+        "pivot_y",
+        "fraction of the sprite, unbounded",
+    ),
+    ("set_animation", "logical_w", "pixels, unbounded"),
+    ("set_animation", "logical_h", "pixels, unbounded"),
+    ("play_animation_frame", "logical_w", "pixels, unbounded"),
+    ("play_animation_frame", "logical_h", "pixels, unbounded"),
+    (
+        "play_animation_frame",
+        "pivot_x",
+        "fraction of the frame, unbounded",
+    ),
+    (
+        "play_animation_frame",
+        "pivot_y",
+        "fraction of the frame, unbounded",
+    ),
+    (
+        "play_animation_frame",
+        "src_x",
+        "sprite sheet pixels, unbounded",
+    ),
+    (
+        "play_animation_frame",
+        "src_y",
+        "sprite sheet pixels, unbounded",
+    ),
+    (
+        "play_animation_frame",
+        "src_w",
+        "sprite sheet pixels, unbounded",
+    ),
+    (
+        "play_animation_frame",
+        "src_h",
+        "sprite sheet pixels, unbounded",
+    ),
+    ("set_animation", "fps", "frames per second, unbounded"),
+    (
+        "paste_entities",
+        "screen",
+        "[x,y] viewport pixels, unbounded",
+    ),
+    (
+        "place_quick_build_at_cursor",
+        "pixel_x",
+        "viewport pixels, unbounded",
+    ),
+    (
+        "place_quick_build_at_cursor",
+        "pixel_y",
+        "viewport pixels, unbounded",
+    ),
+    (
+        "load_model_asset",
+        "groups.parts",
+        "mesh part indices of the model",
+    ),
+    ("set_entity_hardness", "hardness", "any integer >= 0"),
+    ("set_interactable", "max_distance", "0.5..100 m"),
+    ("set_interactable", "tooltip_distance", "0.5..100 m"),
+    ("set_interactable", "highlight_color", "RGB, each 0..255"),
+    ("set_npc_ai", "config.speed", "0..20 m/s"),
+    ("set_npc_ai", "config.vision_range", "0..200 m"),
+    ("set_npc_ai", "config.patrol_radius", "0..100 m"),
+    ("set_npc_ai", "config.damage", "0..10000"),
+    ("set_player_max_life", "max_health", "> 0"),
+    ("set_projectile_config", "speed", ">= 0 m/s"),
+    ("set_projectile_config", "lifetime_s", ">= 0.05 s"),
+    ("set_projectile_config", "gravity_scale", ">= 0"),
+    ("set_projectile_config", "max_bounces", "0..64"),
+    ("set_projectile_config", "bounce_speed_loss", "0..1"),
+    ("set_projectile_config", "hardness", "any integer >= 0"),
+    ("fire_projectile", "dir_x", "direction vector, unbounded"),
+    ("fire_projectile", "dir_y", "direction vector, unbounded"),
+    ("fire_projectile", "dir_z", "direction vector, unbounded"),
+    ("spawn_editor_box", "scale", "each >= 0.05 m"),
+    ("spawn_editor_box", "steps", "1..64"),
+    (
+        "spawn_plane_area",
+        "size",
+        "[width,height] in metres, each > 0 (min 0.05)",
+    ),
+    ("spawn_plane_area", "yaw_degrees", "degrees, unbounded"),
+    (
+        "create_collider_from_points",
+        "points",
+        "4 [x,y] points, unbounded",
+    ),
+    (
+        "create_execution_area_from_points",
+        "points",
+        "4 [x,y] points, unbounded",
+    ),
+    (
+        "set_active_tool",
+        "preview_src_rect",
+        "[x,y,w,h] pixels, unbounded",
+    ),
+    ("set_active_tool", "box_width", "metres, unbounded"),
+    ("set_active_tool", "box_height", "metres, unbounded"),
+    ("set_active_tool", "box_depth", "metres, unbounded"),
+    ("set_active_tool", "box_steps", "1..64"),
+    ("set_active_tool", "box_rotation_axis", "0=x, 1=y, 2=z"),
+    ("set_active_tool", "box_yaw_deg", "degrees, unbounded"),
+    ("set_active_tool", "box_rotation_deg", "degrees, unbounded"),
+    ("set_sculpt_tool", "radius", "0.02..50 m"),
+    ("set_sculpt_tool", "strength", "0..1"),
+    ("set_sculpt_tool", "falloff", "0..1"),
+    ("sculpt_object", "strokes.radius", "0.02..50 m"),
+    ("sculpt_object", "strokes.strength", "0..1"),
+    ("sculpt_object", "strokes.falloff", "0..1"),
+    ("sculpt_object", "strokes.repeat", "1..32"),
+    (
+        "sculpt_object",
+        "strokes.direction",
+        "direction vector, unbounded",
+    ),
+    ("terraform_ground", "size", "0.5..500 m"),
+    ("terraform_ground", "center_x", "world units, unbounded"),
+    ("terraform_ground", "center_z", "world units, unbounded"),
+    ("terraform_ground", "rotation", "radians, unbounded"),
+    (
+        "terraform_ground",
+        "delta_height",
+        "metres, unbounded; heights stay inside the world",
+    ),
     (
         "add_player_ui_button",
         "backgroundColor",
@@ -83,6 +505,8 @@ const RANGES: &[(&str, &str, &str)] = &[
         "type",
         "rect|circle|diamond|triangle",
     ),
+    ("add_player_ui_button", "round", "px, unbounded"),
+    ("add_player_ui_button", "borderWeight", "px, unbounded"),
     (
         "set_player_ui_hud_element_props",
         "element_kind",
@@ -124,33 +548,70 @@ const RANGES: &[(&str, &str, &str)] = &[
         "padding_y",
         "0..64 px at 1080p",
     ),
-    ("set_player_max_life", "max_health", "> 0"),
-    ("set_target_fps", "fps", "0 (unlimited) or 1..1000"),
-    ("set_grid_cell_size", "size", "0.05..100 m"),
-    ("set_camera_fov", "fov_y", "radians, 0.1..1.56"),
-    ("set_play_editor_frustum_distance", "distance", "0.5..50 m"),
-    ("set_interactable", "max_distance", "0.5..100 m"),
-    ("set_interactable", "tooltip_distance", "0.5..100 m"),
-    ("set_interactable", "trigger", "press|hold"),
-    ("spawn_editor_box", "steps", "1..64"),
-    ("spawn_plane_area", "kind", "wall|trigger"),
     (
-        "spawn_plane_area",
-        "size",
-        "[width,height] in metres, each > 0 (min 0.05)",
+        "set_player_ui_hud_element_props",
+        "animation_duration",
+        "0.05..10 s",
     ),
-    ("spawn_editor_box", "scale", "each >= 0.05 m"),
+    (
+        "set_player_ui_hud_element_props",
+        "exit_animation_duration",
+        "0.05..10 s",
+    ),
+    (
+        "set_player_ui_hud_element_props",
+        "animation_delay",
+        "0..10 s",
+    ),
+    (
+        "set_player_ui_hud_element_props",
+        "exit_animation_delay",
+        "0..10 s",
+    ),
+    (
+        "set_player_ui_hud_element_props",
+        "range_min",
+        "unbounded; the value snaps to min..max by step",
+    ),
+    (
+        "set_player_ui_hud_element_props",
+        "range_max",
+        "unbounded; the value snaps to min..max by step",
+    ),
+    (
+        "set_player_ui_hud_element_props",
+        "range_step",
+        "unbounded; the value snaps to min..max by step",
+    ),
+    (
+        "set_player_ui_hud_element_props",
+        "range_value",
+        "unbounded; the value snaps to min..max by step",
+    ),
+    (
+        "set_player_ui_hud_element_props",
+        "max_length",
+        "characters, >= 0",
+    ),
+    (
+        "set_player_ui_hud_element_props",
+        "selected_index",
+        "index of an existing option",
+    ),
+    (
+        "set_player_ui_hud_element_props",
+        "z_index",
+        "any integer, higher draws on top",
+    ),
+    ("set_interactable", "trigger", "press|hold"),
+    ("spawn_plane_area", "kind", "wall|trigger"),
     ("set_shadow_tier", "tier", "off|low|medium|high|ultra"),
+    ("set_reflection_tier", "tier", "off|low|medium|high|ultra"),
+    ("set_rt_tier", "tier", "off|low|medium|high|ultra"),
     ("set_msaa_tier", "tier", "low|medium|high|ultra"),
     ("set_ssaa_tier", "tier", "low|medium|high|ultra"),
     ("set_graphics_texture_tier", "tier", "low|medium|high|ultra"),
-    ("set_reflection_tier", "tier", "off|low|medium|high|ultra"),
-    ("set_rt_tier", "tier", "off|low|medium|high|ultra"),
     ("set_reflection_mode", "mode", "off|ssr|rt"),
-    ("set_npc_ai", "config.speed", "0..20 m/s"),
-    ("set_npc_ai", "config.vision_range", "0..200 m"),
-    ("set_npc_ai", "config.patrol_radius", "0..100 m"),
-    ("set_npc_ai", "config.damage", "0..10000"),
 ];
 
 #[derive(Debug, Clone, Default)]
@@ -263,8 +724,6 @@ fn describe_nested(cmd: &str, path: &str, field: &Field, depth: u8) -> Value {
         .or_else(|| RANGES.iter().find(|(c, f, _)| *c == "*" && *f == path));
     if let Some((_, _, range)) = range {
         out.insert("range".into(), json!(range));
-    } else if base_type(&field.ty).starts_with('u') && !field.ty.contains('[') {
-        out.insert("range".into(), json!(">= 0"));
     }
     match schema().types.get(base_type(&field.ty)) {
         Some(TypeDef::Struct(fields)) if depth < 2 => {
@@ -686,12 +1145,60 @@ mod tests {
     #[test]
     fn ranges_point_at_real_fields() {
         for (cmd, path, _) in RANGES.iter().filter(|(c, _, _)| *c != "*") {
-            let item = command(cmd, true).unwrap_or_else(|| panic!("command {cmd}"));
+            let item = command(cmd, true)
+                .or_else(|| command(cmd, false))
+                .unwrap_or_else(|| panic!("command {cmd}"));
             let root = path.split('.').next().unwrap();
             assert!(
                 item.fields.iter().any(|f| f.name == root),
                 "{cmd} has no field {root}"
             );
         }
+    }
+
+    fn is_numeric(ty: &str) -> bool {
+        ty.split(|c: char| !c.is_alphanumeric()).any(|part| {
+            matches!(
+                part,
+                "f32"
+                    | "f64"
+                    | "u8"
+                    | "u16"
+                    | "u32"
+                    | "u64"
+                    | "usize"
+                    | "i8"
+                    | "i16"
+                    | "i32"
+                    | "i64"
+                    | "isize"
+            )
+        })
+    }
+
+    fn missing_ranges(cmd: &str, described: &Value, path: &str, out: &mut Vec<String>) {
+        let ty = described["type"].as_str().unwrap_or_default();
+        if is_numeric(ty) && described.get("range").is_none() {
+            out.push(format!("{cmd} {path}: {ty}"));
+        }
+        for nested in described["fields"].as_array().into_iter().flatten() {
+            let name = nested["name"].as_str().unwrap_or_default();
+            missing_ranges(cmd, nested, &format!("{path}.{name}"), out);
+        }
+    }
+
+    /// A new numeric field needs its engine limit, or "unbounded", in `RANGES`.
+    #[test]
+    fn every_numeric_field_documents_its_range() {
+        let mut missing = Vec::new();
+        for is_3d in [true, false] {
+            for item in commands(is_3d) {
+                for field in &item.fields {
+                    let described = describe_field(&item.name, field);
+                    missing_ranges(&item.name, &described, &field.name, &mut missing);
+                }
+            }
+        }
+        assert!(missing.is_empty(), "no range for:\n{}", missing.join("\n"));
     }
 }
