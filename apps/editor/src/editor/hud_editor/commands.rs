@@ -1,4 +1,5 @@
 use rai_engine_core::i18n::TextValue;
+use rai_engine_core::player_ui::game_menu::NAMESPACE;
 use serde_json::{Value, json};
 
 use rai_engine_core::player_ui::scope::{self, UI_KINDS, UiSlot};
@@ -316,6 +317,18 @@ pub fn toggle_draw(app: &mut EditorApp, active: bool) {
     app.send_engine(json!({ "cmd": "set_player_ui_object_draw", "active": active }));
 }
 
+/// The game menu's built-in texts follow the player's language until the
+/// author writes their own.
+fn replaces_menu_text(text: &TextValue, typed: &str) -> bool {
+    matches!(
+        text,
+        TextValue::Localized(localized)
+            if localized.id.namespace == NAMESPACE
+                && localized.id.key.starts_with("menu.")
+                && localized.source != typed
+    )
+}
+
 pub(super) fn hud_element_props_command(element: &HudElement, props: Value) -> Value {
     let mut command = json!({
         "cmd": "set_player_ui_hud_element_props",
@@ -331,7 +344,7 @@ pub(super) fn hud_element_props_command(element: &HudElement, props: Value) -> V
                 value = match element
                     .text_value
                     .as_ref()
-                    .filter(|text| text.is_localized())
+                    .filter(|text| text.is_localized() && !replaces_menu_text(text, source))
                 {
                     Some(localized) => json!(localized),
                     None => json!(TextValue::literal(source)),
