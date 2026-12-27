@@ -387,6 +387,101 @@
       }
     },
     {
+      "id": "clay",
+      "name": "Clay",
+      "category": "ground",
+      "asset": "Ground100",
+      "tileMeters": 2,
+      "url": "https://ambientcg.com/get?file=Ground100_4K-JPG.zip",
+      "color": {
+        "entry": "Ground100_4K-JPG_Color.jpg",
+        "size": 17882184,
+        "sha256": "11f52fd0fb4335f7c7af99655628f76d8b28b36aab9ede1d29e64a733fc28356"
+      },
+      "thumb": {
+        "entry": "Ground100.png",
+        "size": 307446,
+        "sha256": "abf5b50d109c7f303dfeea4501c56854d7ec9b155d5490bb410d0afc0061dcdc"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Ground100_2K-JPG.zip",
+        "entry": "Ground100_2K-JPG_NormalGL.jpg",
+        "size": 5602699,
+        "sha256": "db87e27784bb6a1e0fe11f3134e325320a7a357fb86e33a8a7c401304aebf13d"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Ground100_2K-JPG.zip",
+        "entry": "Ground100_2K-JPG_Roughness.jpg",
+        "size": 2865324,
+        "sha256": "cada9f91b75759d1df1c4953514d8c34e85df5287e3a39381770de452cd996f7"
+      }
+    },
+    {
+      "id": "mud",
+      "name": "Mud",
+      "category": "ground",
+      "asset": "Ground050",
+      "tileMeters": 2,
+      "colorGain": [
+        0.55,
+        0.45,
+        0.36
+      ],
+      "url": "https://ambientcg.com/get?file=Ground050_4K-JPG.zip",
+      "color": {
+        "entry": "Ground050_4K-JPG_Color.jpg",
+        "size": 14592915,
+        "sha256": "acfcecfe58547ec44cbc00b5d6736629f631d6dea2d77cc8872bdcd4d0893861"
+      },
+      "thumb": {
+        "entry": "Ground050.png",
+        "size": 377197,
+        "sha256": "c762c62f48a3711be458eb357587a497c717e2c557620ef0775a42c1e0f5eb64"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Ground050_2K-JPG.zip",
+        "entry": "Ground050_2K-JPG_NormalGL.jpg",
+        "size": 7812593,
+        "sha256": "c2b22c5e9d44ac587b672ed9483afa6748a639c1ef7418553cc19b6d2302bfa5"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Ground050_2K-JPG.zip",
+        "entry": "Ground050_2K-JPG_Roughness.jpg",
+        "size": 1538607,
+        "sha256": "d50c37c48eb814c84dee751a6abeeb444c117f5a99343bc781ac1fb7c60204ca"
+      }
+    },
+    {
+      "id": "forest_floor",
+      "name": "Forest floor",
+      "category": "ground",
+      "asset": "Ground023",
+      "tileMeters": 2,
+      "url": "https://ambientcg.com/get?file=Ground023_4K-JPG.zip",
+      "color": {
+        "entry": "Ground023_4K-JPG_Color.jpg",
+        "size": 23368666,
+        "sha256": "fd0543a049c51c7ae52e99d7161f80100d66e646df9fd0aaa709ba3afe79862a"
+      },
+      "thumb": {
+        "entry": "Ground023.png",
+        "size": 511200,
+        "sha256": "0d504268ffa10858c6048b879a55705c373e960bece690fdba294044ba48c329"
+      },
+      "normal": {
+        "url": "https://ambientcg.com/get?file=Ground023_2K-JPG.zip",
+        "entry": "Ground023_2K-JPG_NormalGL.jpg",
+        "size": 9740522,
+        "sha256": "ebaa7bbf0271dc64e8086026cce9411029f07280041020e744858a5a06140f5d"
+      },
+      "roughness": {
+        "url": "https://ambientcg.com/get?file=Ground023_2K-JPG.zip",
+        "entry": "Ground023_2K-JPG_Roughness.jpg",
+        "size": 3005729,
+        "sha256": "492628f2623ca5fda0434d9d4181c35b37ff81129df8874ea0422546ef24953b"
+      }
+    },
+    {
       "id": "sand",
       "name": "Sand",
       "category": "ground",

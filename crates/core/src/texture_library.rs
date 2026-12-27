@@ -35,6 +35,8 @@ pub struct Material {
     pub tile_meters: f32,
     /// ambientCG ZIP holding the original files.
     pub url: String,
+    /// RGB factors the packer applied to the shipped colour and thumbnail.
+    pub color_gain: Option<[f32; 3]>,
     /// Remaining keys: the pinned original images.
     #[serde(flatten)]
     extra: serde_json::Map<String, serde_json::Value>,

@@ -9308,6 +9308,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Clay"
+      },
+      "source": "Clay",
+      "template": {
+        "text": "Clay"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mud"
+      },
+      "source": "Mud",
+      "template": {
+        "text": "Mud"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Forest floor"
+      },
+      "source": "Forest floor",
+      "template": {
+        "text": "Forest floor"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Sand"
       },
       "source": "Sand",

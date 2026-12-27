@@ -9,12 +9,13 @@ pub struct TerrainLayer {
     pub name: &'static str,
     /// Library material that supplies the colour map.
     pub material: &'static str,
-    /// Mean colour the layer is graded to. The terrain shader reads these
-    /// bytes without sRGB decoding, so they are calibrated, not photographic.
-    pub mean: [u8; 3],
+    /// Mean colour the layer is graded to; `None` keeps the colour of the
+    /// material. The terrain shader reads these bytes without sRGB decoding,
+    /// so graded means are calibrated, not photographic.
+    pub mean: Option<[u8; 3]>,
 }
 
-const fn layer(name: &'static str, material: &'static str, mean: [u8; 3]) -> TerrainLayer {
+const fn layer(name: &'static str, material: &'static str, mean: Option<[u8; 3]>) -> TerrainLayer {
     TerrainLayer {
         name,
         material,
@@ -22,17 +23,16 @@ const fn layer(name: &'static str, material: &'static str, mean: [u8; 3]) -> Ter
     }
 }
 
-/// In the order of `terrain_materials` in `forward.frag`. The library has no
-/// clay, mud or forest floor material: those three are graded dirt.
+/// In the order of `terrain_materials` in `forward.frag`.
 pub const TERRAIN_LAYERS: [TerrainLayer; 8] = [
-    layer("Grass", "grass", [43, 63, 8]),
-    layer("Dirt", "dirt", [135, 114, 92]),
-    layer("Clay", "dirt", [98, 81, 39]),
-    layer("Sand", "sand", [143, 108, 64]),
-    layer("Stone", "rock", [117, 114, 103]),
-    layer("Snow", "snow", [221, 221, 221]),
-    layer("Mud", "dirt", [27, 26, 23]),
-    layer("Forest", "dirt", [63, 57, 13]),
+    layer("Grass", "grass", Some([43, 63, 8])),
+    layer("Dirt", "dirt", Some([135, 114, 92])),
+    layer("Clay", "clay", None),
+    layer("Sand", "sand", Some([143, 108, 64])),
+    layer("Stone", "rock", Some([117, 114, 103])),
+    layer("Snow", "snow", Some([221, 221, 221])),
+    layer("Mud", "mud", None),
+    layer("Forest", "forest_floor", None),
 ];
 
 impl TerrainLayer {
@@ -44,6 +44,9 @@ impl TerrainLayer {
 
     /// Scales each channel of an RGBA image so its mean becomes [`Self::mean`].
     pub fn grade(&self, rgba: &mut [u8]) {
+        let Some(target) = self.mean else {
+            return;
+        };
         let pixels = rgba.as_chunks_mut::<4>().0;
         let mut sum = [0u64; 3];
         for pixel in pixels.iter() {
@@ -54,7 +57,7 @@ impl TerrainLayer {
         let count = pixels.len() as u64;
         let tables: [[u8; 256]; 3] = std::array::from_fn(|channel| {
             let mean = sum[channel] as f32 / count.max(1) as f32;
-            let gain = f32::from(self.mean[channel]) / mean.max(1.0);
+            let gain = f32::from(target[channel]) / mean.max(1.0);
             std::array::from_fn(|value| (value as f32 * gain).round().min(255.0) as u8)
         });
         for pixel in pixels {
@@ -79,7 +82,9 @@ mod tests {
     #[test]
     fn grading_moves_the_mean_and_keeps_alpha() {
         let mut rgba = [100, 100, 100, 7, 200, 200, 200, 9];
-        layer("x", "grass", [75, 150, 0]).grade(&mut rgba);
+        layer("x", "grass", Some([75, 150, 0])).grade(&mut rgba);
+        assert_eq!(rgba, [50, 100, 0, 7, 100, 200, 0, 9]);
+        layer("x", "grass", None).grade(&mut rgba);
         assert_eq!(rgba, [50, 100, 0, 7, 100, 200, 0, 9]);
     }
 }

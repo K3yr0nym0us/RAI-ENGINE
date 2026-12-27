@@ -24,7 +24,7 @@ fn a_prepared_layer_is_a_full_mip_chain_graded_to_its_colour() {
         assert!(crate::engine3d::texture::layer_mip_chain_valid_for_array(
             &chain
         ));
-        for (channel, target) in layer.mean.iter().enumerate() {
+        for (channel, target) in layer.mean.iter().flatten().enumerate() {
             let sum: u64 = chain[0]
                 .as_chunks::<4>()
                 .0

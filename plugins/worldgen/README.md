@@ -73,9 +73,9 @@ compartidas con modelos): las columnas van a un **atlas** (16×16 tiles de
 Las capas de suelo (Grass, Dirt, Clay, Sand, Stone, Snow, Mud, Forest) salen de
 la librería de texturas del engine (`assets/texture-library`): el plugin no
 trae texturas. La tabla está en
-`crates/core/src/texture_library/terrain.rs`; cada capa se gradúa a su color y
-se repite al tamaño real del material. Arcilla, barro y suelo de bosque no
-tienen material propio y usan la tierra graduada. Solo se usa el mapa de color:
+`crates/core/src/texture_library/terrain.rs`; cada capa se repite al tamaño
+real del material y se gradúa a su color, salvo arcilla, barro y suelo de
+bosque, que conservan el de su textura. Solo se usa el mapa de color:
 el shader de terreno no muestrea normal ni rugosidad. El vaso de un lago usa
 Mud (resto de los pesos RGBA). Capa 0 del array = checker del editor; Grass no
 puede usarla.

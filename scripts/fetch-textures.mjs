@@ -14,7 +14,8 @@
  * file, read from its own `url` or else the material's. `color` -> <id>.jpg,
  * `thumb` -> <id>.png and any other key -> <id>_<key>.jpg (normal, roughness,
  * metalness; taken from the 2K archive, the largest side the renderer uses
- * for maps).
+ * for maps). An optional `colorGain` [r, g, b] darkens the packed colour map
+ * and thumbnail.
  */
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -165,7 +166,9 @@ async function fetchOriginals(destDir) {
 
 function writeLicense(libraryDir) {
   const { materials, source, license } = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  const lines = materials.map((m) => `${m.id}: ${source}/view?id=${m.asset}`)
+  const lines = materials.map(
+    (m) => `${m.id}: ${source}/view?id=${m.asset}${m.colorGain ? ' (colour darkened)' : ''}`,
+  )
   writeFileSync(
     path.join(libraryDir, 'LICENSE.txt'),
     [
@@ -182,12 +185,15 @@ const originals = path.resolve(
   process.argv[2] ?? path.join(root, 'target-release', 'texture-originals'),
 )
 const library = path.join(root, 'assets', 'texture-library')
+const gains = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  .materials.filter((m) => m.colorGain)
+  .map((m) => `${m.id}=${m.colorGain.join(',')}`)
 // A partial library is never packed.
 if ((await fetchOriginals(originals)) !== 0) process.exit(1)
 rmSync(library, { recursive: true, force: true })
 const packed = spawnSync(
   'cargo',
-  ['run', '--release', '--locked', '-p', 'rai-texture-pack', '--', originals, library],
+  ['run', '--release', '--locked', '-p', 'rai-texture-pack', '--', originals, library, ...gains],
   { cwd: root, stdio: 'inherit' },
 )
 if (packed.status !== 0) process.exit(packed.status ?? 1)

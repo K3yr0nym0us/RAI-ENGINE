@@ -9058,6 +9058,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Clay"
+      },
+      "source": "Clay",
+      "template": {
+        "text": "粘土"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mud"
+      },
+      "source": "Mud",
+      "template": {
+        "text": "泥"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Forest floor"
+      },
+      "source": "Forest floor",
+      "template": {
+        "text": "森の地面"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Sand"
       },
       "source": "Sand",
