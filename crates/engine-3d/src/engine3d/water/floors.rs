@@ -35,6 +35,11 @@ impl FloorCache {
         gone
     }
 
+    /// `None`: never asked. `Some(None)`: solid wherever it was looked at.
+    pub fn column(&self, column: Column) -> Option<Option<f32>> {
+        self.0.contains_key(&column).then(|| self.known(column))
+    }
+
     /// Lowest real floor known for the column.
     pub fn known(&self, column: Column) -> Option<f32> {
         self.0

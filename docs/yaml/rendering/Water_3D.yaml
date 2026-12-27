@@ -44,9 +44,19 @@ limits:
 rendering:
   mesh: >
     One transparent entity `WaterSurface`. Interior columns merge into
-    rectangles up to 16x16, shore columns are single quads with rounded
-    corners, sides only where water stands over open air.
-  transition: 1 s after a change, rebuilt at 20 Hz into new buffers (no GPU wait).
+    rectangles up to 16x16. The shore is marching squares on a half-column
+    lattice over a smoothed occupancy field (`shore.rs`), with welded vertices.
+  contour: >
+    On open ground the edge is the reach circle of the sources (close circles
+    merge smoothly); where geometry shapes the water it follows the smoothed
+    columns. Against walls it runs half a column into the solid.
+  edge: >
+    Rounded lip up to 10 cm with a translucent foam rim; a smooth side follows
+    the contour where the water stands over open air.
+  lod: "Beyond 128 m the lattice is one step per column (8 m hysteresis)."
+  transition: >
+    1 s after a change, rebuilt at 20 Hz into new buffers (no GPU wait); the
+    contour grows or fades continuously.
   ripples: "`forward.frag`, render kind 6, time in `aura_color.w`; normals only."
   underwater: "`present.frag`, `d.w == 2`: tint of the whole view."
 

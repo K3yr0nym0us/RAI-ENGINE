@@ -8,14 +8,14 @@ use crate::engine3d::ipc::SaveParticleEmitterSnapshot;
 
 const CS: f32 = 0.5;
 
-struct Scene {
-    water: WaterSystem,
-    physics: PhysicsWorld,
+pub(super) struct Scene {
+    pub water: WaterSystem,
+    pub physics: PhysicsWorld,
     ecs: World,
 }
 
 impl Scene {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             water: WaterSystem::default(),
             physics: PhysicsWorld::new(),
@@ -24,7 +24,7 @@ impl Scene {
     }
 
     /// Static box; returns its entity so it can be moved or removed.
-    fn boxed(&mut self, center: [f32; 3], half: [f32; 3]) -> u32 {
+    pub fn boxed(&mut self, center: [f32; 3], half: [f32; 3]) -> u32 {
         let entity = self.ecs.spawn(Some("Box"));
         self.physics
             .set_entity_physics(entity, true, "static", center, half);
@@ -33,7 +33,7 @@ impl Scene {
 
     /// Basin with its floor at `floor_y`, 2 m walls and an inner area of
     /// `size`×`size` columns from the origin. Returns the +X wall.
-    fn basin(&mut self, floor_y: f32, size: i32) -> u32 {
+    pub fn basin(&mut self, floor_y: f32, size: i32) -> u32 {
         let side = size as f32 * CS;
         let mid = side * 0.5;
         let y = floor_y + 1.0;
@@ -44,7 +44,7 @@ impl Scene {
         self.boxed([side + 0.25, y, mid], [0.25, 1.0, mid + CS])
     }
 
-    fn pour(&mut self, id: u64, position: [f32; 3], amount: f32) {
+    pub fn pour(&mut self, id: u64, position: [f32; 3], amount: f32) {
         self.water.add_liquid_source(
             WaterSource {
                 id,
@@ -60,17 +60,17 @@ impl Scene {
     }
 
     /// One frame as the engine runs it; `true` = the mesh is rebuilt.
-    fn frame(&mut self) -> bool {
+    pub fn frame(&mut self) -> bool {
         self.water.advance(&self.physics, 0.05)
     }
 
     /// One geometry check.
-    fn tick(&mut self) -> bool {
+    pub fn tick(&mut self) -> bool {
         self.water.tick_accum = TICK_INTERVAL - 0.01;
         self.frame()
     }
 
-    fn settle(&mut self) {
+    pub fn settle(&mut self) {
         for _ in 0..2_000 {
             self.tick();
             if self.water.is_asleep() {
@@ -307,7 +307,7 @@ fn terrain_raised_over_the_water_lifts_it() {
     scene.assert_volume(1.0);
 }
 
-fn top_area(water: &WaterSystem) -> f32 {
+pub(super) fn top_area(water: &WaterSystem) -> f32 {
     let (vertices, indices, _, _) = water.build_mesh();
     indices
         .chunks(3)
@@ -323,7 +323,9 @@ fn contained_pool_is_drawn_whole_with_few_vertices() {
     let mut scene = Scene::new();
     scene.basin(0.0, 32);
     scene.pour(1, [0.25, 0.25, 0.25], 32.0);
-    assert!((top_area(&scene.water) - 256.0).abs() < 0.5, "upward faces");
+    // The surface runs half a column into the walls.
+    let area = top_area(&scene.water);
+    assert!(area > 255.5 && area < 272.5, "upward faces {area}");
     let (vertices, ..) = scene.water.build_mesh();
     assert!(vertices.len() < 1024, "{} vertices", vertices.len());
 }

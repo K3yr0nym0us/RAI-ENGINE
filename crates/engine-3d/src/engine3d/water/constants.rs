@@ -30,6 +30,10 @@ pub const MAX_AWAKE_BODIES: usize = 4;
 /// Floor queries per tick: larger floods continue on the following ones.
 pub(super) const FLOOR_QUERIES_PER_TICK: usize = 3_000;
 
+/// Camera distance (m) from which the shoreline is drawn coarser.
+pub(super) const FAR_DISTANCE: f32 = 128.0;
+pub(super) const FAR_MARGIN: f32 = 8.0;
+
 /// Rate of the geometry checks (s).
 pub const TICK_INTERVAL: f32 = 0.2;
 /// Duration of the transition to a new shape (s) and its mesh rate.
@@ -53,7 +57,7 @@ pub(super) fn liquid_surface_rgb(color: [f32; 3]) -> [f32; 3] {
 }
 
 /// Rampa vertical (1×64) de tinte por profundidad: la fila 0 es la orilla
-/// somera (clara y translúcida) y la última la zona honda. El vértice lleva la
+/// somera (borde translucido con espuma, clara y translúcida) y la última la zona honda. El vértice lleva la
 /// profundidad en `uv.y`.
 pub(super) fn liquid_depth_ramp_rgba(color: [f32; 3]) -> Vec<u8> {
     let base = liquid_surface_rgb(color);
@@ -74,8 +78,12 @@ pub(super) fn liquid_depth_ramp_rgba(color: [f32; 3]) -> Vec<u8> {
             let k = smooth((t - 0.5) * 2.0);
             (base, deep, k, 205.0 + 50.0 * k)
         };
+        // First rows: the rim fades in and carries a thin line of foam.
+        let foam = (1.0 - (row as f32 - 4.0).abs() / 5.0).max(0.0) * 0.55;
+        let alpha = alpha * (0.35 + 0.65 * (row as f32 / 4.0).min(1.0)) + 60.0 * foam;
         for channel in 0..3 {
             let value = from[channel] + (to[channel] - from[channel]) * k;
+            let value = value + (0.95 - value) * foam;
             rgba.push((value * 255.0).round().clamp(0.0, 255.0) as u8);
         }
         rgba.push(alpha.round().clamp(0.0, 255.0) as u8);

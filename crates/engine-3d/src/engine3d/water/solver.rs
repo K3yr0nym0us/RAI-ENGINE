@@ -197,11 +197,14 @@ pub(super) fn flood(request: &Request<'_>, floors: &mut dyn FloorSource) -> Resu
             if seen.contains(&column) {
                 continue;
             }
+            let probe = snap_up(level.min(height + 1.5 * cs).max(height + 0.5 * cs), cs);
             if !within_reach(column) {
+                // Still looked at: the shoreline must tell a wall from open ground.
+                floors.floor(column, probe).ok_or(Pending)?;
+                seen.insert(column);
                 closed = false;
                 continue;
             }
-            let probe = snap_up(level.min(height + 1.5 * cs).max(height + 0.5 * cs), cs);
             let floor = floors.floor(column, probe).ok_or(Pending)?;
             seen.insert(column);
             let solid = floor >= probe - EPS;

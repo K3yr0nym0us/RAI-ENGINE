@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use crate::engine3d::config_3d::physics_3d::StaticSolids;
 
 use super::constants::{
-    CUBE_CELLS, DEFAULT_CELL_SIZE, DEFAULT_LIQUID_COLOR, DEFAULT_VISCOSITY, MAX_CELL,
-    MAX_CUBES_PER_SOURCE, MAX_SOURCES, MAX_TOTAL_CUBES, MIN_CELL,
+    CUBE_CELLS, DEFAULT_CELL_SIZE, DEFAULT_LIQUID_COLOR, DEFAULT_VISCOSITY, FAR_DISTANCE,
+    FAR_MARGIN, MAX_CELL, MAX_CUBES_PER_SOURCE, MAX_SOURCES, MAX_TOTAL_CUBES, MIN_CELL,
 };
 use super::floors::{Column, FloorCache};
 use super::model::{Body, WaterLimit, WaterSource, WaterStats};
@@ -31,6 +31,8 @@ pub struct WaterSystem {
     /// Progress of the current transition, `1.0` when at rest.
     pub(super) flow: f32,
     pub(super) flow_mesh_accum: f32,
+    /// Camera far away: coarser shoreline.
+    pub(super) far: bool,
     /// The mesh no longer matches the bodies.
     pub(super) dirty: bool,
     pub(super) limits: Vec<WaterLimit>,
@@ -108,6 +110,32 @@ impl WaterSystem {
     pub fn depth_at(&self, point: glam::Vec3) -> Option<f32> {
         let (level, floor) = self.surface_at(point.x, point.z)?;
         (point.y <= level && point.y >= floor - 0.5).then_some(level - point.y)
+    }
+
+    /// Distance LOD of the shoreline, with hysteresis. `true` = mesh again.
+    pub(super) fn update_detail(&mut self, eye: glam::Vec3) -> bool {
+        let cs = self.cell_size();
+        let distance = self
+            .bodies
+            .iter()
+            .filter_map(|body| body.bounds)
+            .map(|(min, max)| {
+                let gap = |p: f32, a: i32, b: i32| {
+                    (a as f32 * cs - p).max(p - (b + 1) as f32 * cs).max(0.0)
+                };
+                gap(eye.x, min.0, max.0).hypot(gap(eye.z, min.1, max.1))
+            })
+            .fold(f32::MAX, f32::min);
+        if distance == f32::MAX {
+            return false;
+        }
+        let threshold = if self.far {
+            FAR_DISTANCE - FAR_MARGIN
+        } else {
+            FAR_DISTANCE + FAR_MARGIN
+        };
+        let far = distance.hypot(eye.y) > threshold;
+        std::mem::replace(&mut self.far, far) != far
     }
 
     /// Water at rest: nothing to compute or draw again.

@@ -12,6 +12,7 @@ use super::constants::{
 };
 use super::floors::{Column, FloorSource, PhysicsFloors};
 use super::model::{Body, WaterLimit, WaterSource};
+use super::shore::Reach;
 use super::solver::{Amount, Pending, Pool, Request, flood};
 use super::system::WaterSystem;
 
@@ -152,7 +153,7 @@ impl WaterSystem {
         ids: &[u64],
         physics: &PhysicsWorld,
         budget: &mut usize,
-    ) -> Result<(Pool, bool), Pending> {
+    ) -> Result<(Pool, bool, Option<f32>), Pending> {
         let cs = self.cell_size();
         let cube = self.cube_volume();
         let solids = std::mem::take(&mut self.solids);
@@ -216,7 +217,7 @@ impl WaterSystem {
                 request.film = FILM;
                 pool = flood(&request, &mut floors)?;
             }
-            Ok((pool, basin_open))
+            Ok((pool, basin_open, request.reach))
         });
         self.floors = cache;
         self.solids = solids;
@@ -232,8 +233,8 @@ impl WaterSystem {
     ) -> Result<bool, Pending> {
         let mut ids = self.bodies[index].sources.clone();
         let cs = self.cell_size();
-        let (pool, basin_open, absorbed) = loop {
-            let (pool, basin_open) = self.pour(&ids, physics, budget)?;
+        let (pool, basin_open, reach, absorbed) = loop {
+            let (pool, basin_open, reach) = self.pour(&ids, physics, budget)?;
             let wet: std::collections::HashSet<Column> =
                 pool.cells.iter().map(|c| c.column).collect();
             let touched: Vec<usize> = self
@@ -260,7 +261,7 @@ impl WaterSystem {
                     })
                     .map(|(other, _)| other)
                     .collect();
-                break (pool, basin_open, absorbed);
+                break (pool, basin_open, reach, absorbed);
             }
             for other in touched {
                 ids.extend(self.bodies[other].sources.iter().copied());
@@ -308,12 +309,25 @@ impl WaterSystem {
             .map(|(min, max)| ((min.0 - 1, min.1 - 1), (max.0 + 1, max.1 + 1)));
 
         let mut previous: HashMap<Column, _> = HashMap::new();
+        let mut previous_reaches = Vec::new();
         for &other in absorbed.iter().chain([&index]) {
+            previous_reaches.extend(self.bodies[other].reach.clone());
             previous.extend(self.bodies[other].cells.iter().map(|c| (c.column, *c)));
         }
         let moved = previous.len() != cells.len()
             || cells.iter().any(|c| previous.get(&c.column) != Some(c));
+        let reach = reach.map(|reach| Reach {
+            centers: self
+                .sources
+                .iter()
+                .filter(|s| ids.contains(&s.id))
+                .map(|s| s.column(cs))
+                .collect(),
+            limit: reach / cs,
+        });
         let body = &mut self.bodies[index];
+        body.reach = reach;
+        body.previous_reaches = previous_reaches;
         body.sources = ids;
         body.previous = previous.into_values().collect();
         body.previous.sort_by_key(|c| c.column);

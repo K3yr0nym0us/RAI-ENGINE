@@ -40,7 +40,12 @@ impl crate::engine3d::engine::State {
     /// Engine update. Water at rest is not computed, meshed nor uploaded.
     pub fn water_tick(&mut self, dt: f32) {
         self.water.clock = (self.water.clock + dt) % 3600.0;
-        if self.water.advance(&self.physics, dt) {
+        let mut stale = self.water.advance(&self.physics, dt);
+        if !self.water.is_empty() {
+            let eye = self.camera_world_position();
+            stale |= self.water.update_detail(eye);
+        }
+        if stale {
             self.water_sync_mesh();
         }
         self.water_report_limits();

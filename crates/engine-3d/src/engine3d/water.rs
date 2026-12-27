@@ -12,6 +12,7 @@ mod floors;
 mod mesh;
 mod model;
 mod rest;
+mod shore;
 mod solver;
 mod state;
 mod system;

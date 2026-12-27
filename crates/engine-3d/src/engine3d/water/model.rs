@@ -1,4 +1,5 @@
 use super::floors::Column;
+use super::shore::Reach;
 use super::solver::WetColumn;
 
 /// Water placed in the scene. Only the sources are saved: where the water
@@ -30,6 +31,10 @@ pub(super) struct Body {
     pub cells: Vec<WetColumn>,
     /// Shape before the last change, drawn while flowing into the new one.
     pub previous: Vec<WetColumn>,
+    /// Circle that limits the spread on open ground, and the ones of the
+    /// shape before the last change.
+    pub reach: Option<Reach>,
+    pub previous_reaches: Vec<Reach>,
     /// Columns looked at, to know which geometry changes matter.
     pub bounds: Option<(Column, Column)>,
     /// Must be computed again.
