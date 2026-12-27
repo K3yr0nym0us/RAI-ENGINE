@@ -370,6 +370,7 @@ pub(super) fn max_local_matrix_delta(a: &[Mat4], b: &[Mat4]) -> f32 {
 
 mod clip_and_cache;
 mod core_retarget;
+mod fidelity;
 mod gltf_and_bind;
 mod phase3b;
 mod runtime_and_data;

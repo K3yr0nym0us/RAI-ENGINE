@@ -307,7 +307,7 @@ fn root_selection_ignores_limbs_and_props_when_gltf_hierarchy_is_used() {
 }
 
 #[test]
-fn mirrored_hips_translation_reflects_lateral_axis() {
+fn swapped_side_names_keep_the_hips_travel_direction() {
     let canonical_names: Vec<String> = HumanoidBone::ALL
         .iter()
         .map(|bone| bone.as_str().to_string())
@@ -375,7 +375,8 @@ fn mirrored_hips_translation_reflects_lateral_axis() {
     ));
     let globals = asset_joint_globals_with_locals(&target, &locals);
     let (_, _, hips_pos) = globals[target_hips].to_scale_rotation_translation();
-    assert_vec_close(hips_pos, Vec3::new(-0.2, 1.0, 0.0));
+    // Both characters face +Z (toes): the sway goes to the same side.
+    assert_vec_close(hips_pos, Vec3::new(0.2, 1.0, 0.0));
 }
 
 /// Real GLB self-retarget stability for the engine-bundled player model.

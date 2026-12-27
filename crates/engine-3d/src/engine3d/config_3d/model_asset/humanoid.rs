@@ -286,12 +286,73 @@ impl HumanoidMap {
         map
     }
 
-    /// Resolve from a loaded model asset's joint names.
+    /// Resolve from a loaded model asset's joint names and hierarchy.
     pub fn resolve_asset(asset: &ModelAsset) -> Self {
-        Self::resolve_joint_names(&asset.joint_names)
+        let mut map = Self::resolve_joint_names(&asset.joint_names);
+        map.raise_hips_to_body_root(asset);
+        map
+    }
+
+    /// Hips must carry both the legs and the torso. Rigs with a `Hip` root
+    /// and a `Pelvis` child that only holds the legs (Character Creator)
+    /// would otherwise leave the spine behind when the Hips move.
+    fn raise_hips_to_body_root(&mut self, asset: &ModelAsset) {
+        let (Some(hips), Some(head), Some(left), Some(right)) = (
+            self.get(HumanoidBone::Hips),
+            self.get(HumanoidBone::Head),
+            self.get(HumanoidBone::UpperLegL),
+            self.get(HumanoidBone::UpperLegR),
+        ) else {
+            return;
+        };
+        let head_chain = joint_ancestors(asset, head);
+        if head_chain.is_empty() || head_chain.contains(&hips) {
+            return;
+        }
+        let right_chain = joint_ancestors(asset, right);
+        let body_root = joint_ancestors(asset, left)
+            .into_iter()
+            .find(|joint| right_chain.contains(joint) && head_chain.contains(joint));
+        // Only a joint that is itself a hips candidate, never an armature.
+        if let Some(joint) = body_root
+            && asset
+                .joint_names
+                .get(joint)
+                .and_then(|name| classify_joint_name(name))
+                == Some(HumanoidBone::Hips)
+        {
+            self.joints[HumanoidBone::Hips.index()] = Some(joint);
+        }
     }
 }
 
+/// Joints above `joint`, nearest first, following the glTF node chain when the
+/// asset has one.
+fn joint_ancestors(asset: &ModelAsset, joint: usize) -> Vec<usize> {
+    let mut out = Vec::new();
+    if let Some(&start) = asset.joint_gltf_nodes.get(joint) {
+        let mut node = start;
+        for _ in 0..512 {
+            let Some(&parent) = asset.gltf_scene_parents.get(&node) else {
+                break;
+            };
+            node = parent;
+            if let Some(ancestor) = asset.joint_gltf_nodes.iter().position(|&n| n == node) {
+                out.push(ancestor);
+            }
+        }
+        return out;
+    }
+    let mut current = joint;
+    for _ in 0..asset.joint_parents.len() {
+        let Some(parent) = asset.joint_parents.get(current).copied().flatten() else {
+            break;
+        };
+        out.push(parent);
+        current = parent;
+    }
+    out
+}
 /// Lowercase ASCII alphanumerics only: `mixamorig:LeftArm` ->
 /// `mixamorigleftarm`, `DEF-upper_arm.L` -> `defupperarml`,
 /// `J_Bip_C_Hips` -> `jbipchips`, `spine_01` -> `spine01`.

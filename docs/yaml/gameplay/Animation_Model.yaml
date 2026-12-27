@@ -131,17 +131,22 @@ gltf_clips:
       `missing_bones` y `missing_required`; `RetargetDiagnostics` (gate_passed,
       rejection_reason, mapped_bones, height_ratio, mirrored, alignment,
       source/target resolved/missing, bind_pose_from_ibm) resume el gate para logs y
-      tests data-driven. Postura de bind: si el rig FBX/glTF guarda la pose de nodo
-      en postura posada, se usa la bind real reconstruida de la inverse bind matrix
-      (`bind_pose_from_ibm`).
+      tests data-driven. Si el rig tiene un `Hip` raíz y un `Pelvis` hijo que solo
+      cuelga las piernas (Character Creator), Hips es la raíz que carga piernas y
+      torso.
     retarget_alignment: |
-      Retarget en espacio de mundo por delta: frame/yaw alignment, compensación de
-      espejo L/R sin robar `Toes` cuando hay `Foot*`, lock planar del hueso raíz
-      cuando el clip no es root motion y ratio de escala relativo a la altura de los
-      rigs (invariante a offsets de origen). Las rotaciones de raíz del clip se
-      aplican al jugador; el clip de origen se muestrea por nombre retargeteado.
+      Cada hueso mapeado toma la orientación de mundo del hueso de origen, sin
+      depender de la pose de reposo: `target = A * source_anim * offset`. `offset`
+      sale de la bind de la piel (inverse bind matrices; la pose de nodo solo si no
+      son utilizables) y, en brazos, piernas y dedos, corrige la diferencia de pose
+      de modelado (A-pose vs T-pose); torso, clavículas y pies conservan su forma.
+      `A` alinea ejes y orientación de ambos personajes (incluye binds Z-up bajo un
+      armature rotado). Izquierda/derecha van por nombre, salvo que las puntas de
+      los pies indiquen que un rig los nombra al revés (`mirrored`). Hips escala
+      por la longitud de pierna: el desplazamiento desde el reposo y la altura
+      sobre la postura erguida.
     retarget_plan_cache: |
-      `RetargetPlan` (mapeos, bind globals, ratio de altura, alineación) se memoiza
+      `RetargetPlan` (mapeos, offsets por hueso, datos de Hips, alineación) se memoiza
       por par de assets (`instance_id` de `ModelAsset`) y se reutiliza entre frames
       del mismo clip; no se reconstruye por tick.
   save_shape:

@@ -3,35 +3,21 @@ use super::*;
 /// Apply `clip` (authored on `source_asset`) onto the target rig's locals
 /// with bind-pose compensation, and report whether the retarget ran.
 ///
-/// Space justification: a joint local here is the parent-space matrix
-/// (`global = parent_global * local`, see `compute_joint_globals`), and
-/// `apply_clip_to_locals` replaces its TRS with the clip's absolute TRS.
-/// Copying that TRS verbatim breaks whenever the two rigs bind a bone with
-/// different rotations, so rotations transfer as a **world-space delta**
-/// instead: per mapped bone, from the full scene chains
-/// ([`asset_joint_globals_with_locals`] on bind and animated locals),
+/// Every mapped target bone takes the world orientation of its source bone,
+/// independently of how either rig is posed at rest:
 ///
-/// `delta_rot = anim_source_world_rot * bind_source_world_rot^-1`
-/// `aligned_delta = A * delta_rot * A^-1`
-/// `target_world_rot = aligned_delta * bind_target_world_rot`
+/// `target_world = A * source_anim_world * offset`
 ///
-/// `A` maps the source bind frame (up/forward axes from the bind skeleton)
-/// onto the target bind frame, so a target armature/rig rotated PI or ±90°
-/// receives the delta in its own frame. The same `A` rotates the Hips
-/// translation delta (and mirrored L/R rigs reflect its lateral component).
-/// Bind pose and animated globals are evaluated in the SAME space by
-/// [`retarget_asset_globals`]: scene/glTF hierarchy locals for normal rigs
-/// (node-rest is the animation reference pose, even when the skin IBM lives
-/// in another axis/frame) and the IBM formula for `bind_pose_from_ibm` rigs
-/// whose hierarchy is collapsed. The height ratio projects Head/feet onto
-/// the bind `up` axis (not fixed world Y). A cached `RetargetPlan` per asset
-/// pair holds maps, bind rotations, hierarchy, mirror flag, alignment and
-/// relative height ratio.
-///
-/// Decomposing keeps the target's bind translation/scale (bone length/offset
-/// and proportions) for every bone except `Hips`, whose animated translation
-/// is re-based on the target bind and scaled by the relative bind-height
-/// ratio. `REQUIRED_FOR_RETARGET` only demands core bones: `Spine` (Chest
+/// `offset` is built per bone from the skin bind of both rigs (see
+/// `retarget_reference`): it changes between the two bone-axis conventions
+/// and, on limbs and fingers, removes the modelling-pose difference (A-pose
+/// vs T-pose), so bone directions match the source on every frame. `A` turns
+/// source animation space into target animation space (facing and axes).
+/// Animated globals are evaluated in the same space as the renderer by
+/// [`retarget_asset_globals`]. Hips position is scaled by the leg length
+/// ratio; a cached `RetargetPlan` per asset pair holds all of it.
+////// The target keeps its own bind translation/scale (bone lengths and
+/// proportions) for every bone except `Hips`. `REQUIRED_FOR_RETARGET` only demands core bones: `Spine` (Chest
 /// covers torso), `Foot*`, `Spine1`, fingers and other optional bones absent
 /// on a side stay in the target bind pose.
 ///
@@ -123,46 +109,29 @@ pub fn apply_clip_to_locals_retargeted_with_options(
             continue;
         }
         let source_anim_rot = source_anim_rot.normalize();
-        let delta = source_anim_rot * link.source_bind_rot.inverse();
-        // Align source bind frame (up/forward) onto the target bind frame:
-        // `A * delta * A^-1`, so a target armature/rig rotated PI or ±90°
-        // receives the delta in its own frame.
-        let aligned = plan.alignment * delta * plan.alignment.inverse();
-        let desired = (yaw_inverse * aligned * link.target_bind_rot).normalize();
+        let aligned = plan.alignment * source_anim_rot * link.offset;
+        let desired = (yaw_inverse * aligned).normalize();
         if desired.is_finite() {
             desired_world[link.bone.index()] = Some(desired);
         }
     }
 
-    let hips_world_delta = match (plan.hips_source_joint, plan.hips_target_joint) {
-        (Some(source_hips), Some(_)) => Some((
-            plan.hips_source_bind_pos,
-            source_anim_globals[source_hips].transform_point3(Vec3::ZERO),
-            plan.hips_target_bind_pos,
-        )),
-        _ => None,
-    };
-    let hips_desired_world_pos = |target_bind: Vec3| -> Vec3 {
-        match hips_world_delta {
-            Some((source_bind, source_anim, _)) => {
-                let mut delta = source_anim - source_bind;
-                if let Some(axis) = plan.mirror_lateral_axis {
-                    // Mirrored L/R rigs need the lateral component reflected
-                    // across the sagittal plane; otherwise Hips translation
-                    // runs to the wrong side while limb bones are cross-mapped.
-                    delta -= axis * (2.0 * delta.dot(axis));
-                }
-                let desired = target_bind + plan.alignment * (delta * plan.height_ratio);
-                if desired.is_finite() {
-                    desired
-                } else {
-                    target_bind
-                }
-            }
-            None => target_bind,
-        }
-    };
-
+    // Ground position follows the source's travel from its rest position;
+    // height follows the source's height over its standing height. Both are
+    // scaled by the leg length ratio.
+    let hips_position = plan.hips.as_ref().and_then(|hips| {
+        let anim = source_anim_globals[hips.source_joint].transform_point3(Vec3::ZERO);
+        let travel = anim - hips.source_rest;
+        let planar = travel - hips.source_up * travel.dot(hips.source_up);
+        let planar = plan.alignment * (planar * hips.scale);
+        let planar = planar - hips.target_up * planar.dot(hips.target_up);
+        let height =
+            hips.target_standing + (anim.dot(hips.source_up) - hips.source_standing) * hips.scale;
+        let rest_planar = hips.target_rest - hips.target_up * hips.target_rest.dot(hips.target_up);
+        let desired = rest_planar + planar + hips.target_up * height;
+        desired.is_finite().then_some(desired)
+    });
+    let hips_desired_world_pos = |target_bind: Vec3| hips_position.unwrap_or(target_bind);
     if plan.target_ibm {
         let mut desired_globals = vec![Mat4::IDENTITY; target_count];
         for &ji in &plan.order {
@@ -313,9 +282,8 @@ pub fn apply_clip_to_locals_retargeted_with_options(
                 // bone; only Hips carries a retargeted world translation.
                 let scale = bind_target_scale;
                 let translation = if bone == HumanoidBone::Hips {
-                    match hips_world_delta {
-                        Some((_, _, target_bind)) => {
-                            let desired_world_pos = hips_desired_world_pos(target_bind);
+                    match hips_position {
+                        Some(desired_world_pos) => {
                             let local_pos =
                                 eff_parent.inverse().transform_point3(desired_world_pos);
                             if local_pos.is_finite() {

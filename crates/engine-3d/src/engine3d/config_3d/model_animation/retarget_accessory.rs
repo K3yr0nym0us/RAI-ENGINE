@@ -145,10 +145,7 @@ pub(super) fn accessory_desired_global(
                 let delta_unit = delta_rot.normalize();
                 let aligned = plan.alignment * delta_rot * plan.alignment.inverse();
                 let desired_rot = (yaw_inverse * aligned * bind_rot).normalize();
-                let mut delta_pos = src_anim_pos - src_bind_pos;
-                if let Some(axis) = plan.mirror_lateral_axis {
-                    delta_pos -= axis * (2.0 * delta_pos.dot(axis));
-                }
+                let delta_pos = src_anim_pos - src_bind_pos;
                 let desired_pos = bind_pos + plan.alignment * (delta_pos * plan.height_ratio);
                 let mut scale = bind_scale;
                 for k in 0..3 {

@@ -85,7 +85,7 @@ fn active_model_clip_drives_pose_and_finish_returns_to_bind() {
 }
 
 #[test]
-fn retarget_mirror_detection_falls_back_without_toes() {
+fn without_toes_the_side_names_are_trusted() {
     let mut source_bind = vec![Mat4::IDENTITY; JOINTS];
     source_bind[HIPS] = Mat4::from_translation(Vec3::new(0.0, 1.0, 0.0));
     source_bind[HEAD] = Mat4::from_translation(Vec3::new(0.0, 1.8, 0.0));
@@ -100,7 +100,7 @@ fn retarget_mirror_detection_falls_back_without_toes() {
     let mut target = simple_rig(&target_names(), target_bind.clone());
     target.facing_forward_xz = glam::Vec2::new(0.0, 1.0);
     assert!(source_map_has_no_toes(&source));
-    assert!(retarget_diagnostics(&source, &target).mirrored);
+    assert!(!retarget_diagnostics(&source, &target).mirrored);
 
     let clip = AnimationClip {
         name: "raise".to_string(),
@@ -119,9 +119,8 @@ fn retarget_mirror_detection_falls_back_without_toes() {
         0.0,
         &mut locals
     ));
-    // Source Left drives target Right under mirrored mapping.
-    assert_eq!(locals[UPPER_ARM_L], target.bind_local[UPPER_ARM_L]);
-    assert_ne!(locals[UPPER_ARM_R], target.bind_local[UPPER_ARM_R]);
+    assert_ne!(locals[UPPER_ARM_L], target.bind_local[UPPER_ARM_L]);
+    assert_eq!(locals[UPPER_ARM_R], target.bind_local[UPPER_ARM_R]);
 }
 
 #[test]

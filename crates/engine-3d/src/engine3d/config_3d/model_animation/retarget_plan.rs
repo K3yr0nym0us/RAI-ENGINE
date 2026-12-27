@@ -27,7 +27,7 @@ pub fn can_retarget(source_asset: &ModelAsset, target_asset: &ModelAsset) -> boo
 
 /// Diagnostics of a retarget pair (bones resolved/missing, gate verdict and
 /// stable rejection reason, IBM bind flags, mirrored L/R mapping, alignment
-/// yaw and height ratio). Public for logs and ignored data-driven tests.
+/// rotation and height ratio). Public for logs and ignored data-driven tests.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RetargetDiagnostics {
     pub gate_passed: bool,
@@ -93,8 +93,21 @@ pub fn retarget_diagnostics(
 pub(super) struct RetargetBoneLink {
     pub(super) bone: HumanoidBone,
     pub(super) source_joint: usize,
-    pub(super) source_bind_rot: Quat,
-    pub(super) target_bind_rot: Quat,
+    /// `target_world = alignment * source_anim_world * offset`.
+    pub(super) offset: Quat,
+}
+
+/// How the animated source Hips position maps onto the target.
+pub(super) struct RetargetHips {
+    pub(super) source_joint: usize,
+    pub(super) source_rest: Vec3,
+    pub(super) source_up: Vec3,
+    pub(super) source_standing: f32,
+    pub(super) target_rest: Vec3,
+    pub(super) target_up: Vec3,
+    pub(super) target_standing: f32,
+    /// Target over source leg length.
+    pub(super) scale: f32,
 }
 
 /// Non-humanoid target joint (prop/accessory) left out of the humanoid map.
@@ -118,9 +131,6 @@ pub(super) struct RetargetPlan {
     pub(super) height_ratio: f32,
     pub(super) source_height: f32,
     pub(super) target_height: f32,
-    /// Source-world lateral axis to reflect the Hips translation across when
-    /// the rigs are L/R mirrored (source Left bone sits on the opposite side).
-    pub(super) mirror_lateral_axis: Option<Vec3>,
     pub(super) links: Vec<RetargetBoneLink>,
     /// Target joint index -> canonical bone (for the target top-down pass).
     pub(super) target_bone: Vec<Option<HumanoidBone>>,
@@ -131,9 +141,8 @@ pub(super) struct RetargetPlan {
     /// Target joint index -> index into `accessories` when the joint belongs
     /// to an accessory subtree (root itself or its unmapped descendants).
     pub(super) accessory_of_joint: Vec<Option<usize>>,
-    pub(super) hips_source_joint: Option<usize>,
+    pub(super) hips: Option<RetargetHips>,
     pub(super) hips_target_joint: Option<usize>,
-    pub(super) hips_source_bind_pos: Vec3,
     pub(super) hips_target_bind_pos: Vec3,
     pub(super) parents: Vec<Option<usize>>,
     pub(super) between: Vec<Mat4>,
@@ -156,15 +165,14 @@ impl RetargetPlan {
             height_ratio: 1.0,
             source_height: 0.0,
             target_height: 0.0,
-            mirror_lateral_axis: None,
+
             links: Vec::new(),
             target_bone: Vec::new(),
             link_of_target: Vec::new(),
             accessories: Vec::new(),
             accessory_of_joint: Vec::new(),
-            hips_source_joint: None,
+            hips: None,
             hips_target_joint: None,
-            hips_source_bind_pos: Vec3::ZERO,
             hips_target_bind_pos: Vec3::ZERO,
             parents: Vec::new(),
             between: Vec::new(),
@@ -234,42 +242,21 @@ pub(super) fn build_retarget_plan(
         let global = *target_bind_globals.get(joint)?;
         Some(bind_global_position(global))
     };
-    plan.mirrored = retarget_skeleton_mirrored(
-        source_asset,
-        &source_map,
-        &source_pos_for,
-        target_asset,
-        &target_map,
-        &target_pos_for,
-    );
-    plan.mirror_lateral_axis = if plan.mirrored {
-        humanoid_lateral_axis(&source_pos_for)
-    } else {
-        None
-    };
-    let source_axes = bind_frame_axes(source_asset, &source_map, &source_pos_for);
-    let target_axes = bind_frame_axes(target_asset, &target_map, &target_pos_for);
-    plan.alignment = match (source_axes, target_axes) {
-        (Some((up_s, fwd_s)), Some((up_t, fwd_t))) => {
-            let q_s = axes_rotation(up_s, fwd_s);
-            let q_t = axes_rotation(up_t, fwd_t);
-            let aligned = (q_t * q_s.inverse()).normalize();
-            if aligned.is_finite() {
-                aligned
-            } else {
-                Quat::IDENTITY
-            }
-        }
+    let source = RigReference::new(source_asset, source_map, source_count);
+    let target = RigReference::new(target_asset, target_map, target_count);
+    plan.mirrored = source.sides_swapped != target.sides_swapped;
+    let skin_alignment = match (source.frame(), target.frame()) {
+        (Some(s), Some(t)) => (t * s.inverse()).normalize(),
         _ => Quat::IDENTITY,
     };
-    let source_up = source_axes
-        .map(|(up, _)| up)
-        .or_else(|| bind_up_axis(&source_pos_for))
-        .unwrap_or(Vec3::Y);
-    let target_up = target_axes
-        .map(|(up, _)| up)
-        .or_else(|| bind_up_axis(&target_pos_for))
-        .unwrap_or(Vec3::Y);
+    let alignment = target.skin_to_scene() * skin_alignment * source.skin_to_scene().inverse();
+    plan.alignment = if alignment.is_finite() {
+        alignment.normalize()
+    } else {
+        Quat::IDENTITY
+    };
+    let source_up = bind_up_axis(&source_pos_for).unwrap_or(Vec3::Y);
+    let target_up = bind_up_axis(&target_pos_for).unwrap_or(Vec3::Y);
     let source_height = humanoid_bind_height(source_up, &source_pos_for);
     let target_height = humanoid_bind_height(target_up, &target_pos_for);
     plan.source_height = source_height.unwrap_or(0.0);
@@ -314,14 +301,17 @@ pub(super) fn build_retarget_plan(
         {
             continue;
         }
-        let source_bind_rot = bind_global_rotation(source_bind_globals[source_joint]);
-        let target_bind_rot = bind_global_rotation(target_bind_globals[target_joint]);
+        let correction = aim_correction(&source, &target, skin_alignment, plan.mirrored, bone);
+        let offset = (source.skin_rotation(source_joint).inverse()
+            * skin_alignment.inverse()
+            * correction
+            * target.skin_rotation(target_joint))
+        .normalize();
         let link_index = plan.links.len();
         plan.links.push(RetargetBoneLink {
             bone,
             source_joint,
-            source_bind_rot,
-            target_bind_rot,
+            offset,
         });
         plan.target_bone[target_joint] = Some(bone);
         plan.link_of_target[target_joint] = Some(link_index);
@@ -338,10 +328,28 @@ pub(super) fn build_retarget_plan(
     ) && target_hips < target_count
         && source_hips < source_count
     {
-        plan.hips_source_joint = Some(source_hips);
         plan.hips_target_joint = Some(target_hips);
-        plan.hips_source_bind_pos = src_pos;
         plan.hips_target_bind_pos = tgt_pos;
+        let source_up = source.scene_up();
+        let target_up = target.scene_up();
+        let scale = match (source.leg_length(), target.leg_length()) {
+            (Some(s), Some(t)) => t / s,
+            _ => plan.height_ratio,
+        };
+        plan.hips = Some(RetargetHips {
+            source_joint: source_hips,
+            source_rest: src_pos,
+            source_up,
+            source_standing: source
+                .standing_hips_height()
+                .unwrap_or_else(|| src_pos.dot(source_up)),
+            target_rest: tgt_pos,
+            target_up,
+            target_standing: target
+                .standing_hips_height()
+                .unwrap_or_else(|| tgt_pos.dot(target_up)),
+            scale,
+        });
     }
     plan
 }

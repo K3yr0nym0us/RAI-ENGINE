@@ -24,6 +24,7 @@ mod pose;
 mod retarget_accessory;
 mod retarget_humanoid;
 mod retarget_plan;
+mod retarget_reference;
 mod state_binding;
 mod state_playback;
 mod state_retarget;
@@ -43,6 +44,7 @@ use pose::*;
 use retarget_accessory::*;
 use retarget_humanoid::*;
 use retarget_plan::*;
+use retarget_reference::*;
 
 pub use binding::{
     EntityRetarget, ModelAnimationBinding, RetargetClipBinding, RetargetModelWideBinding,

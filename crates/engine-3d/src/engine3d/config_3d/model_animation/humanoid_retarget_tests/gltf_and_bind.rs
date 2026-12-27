@@ -170,10 +170,11 @@ fn gltf_scene_hierarchy_retarget_changes_pose_and_matches_world_delta() {
 
 /// Regression for FBX/Sketchfab glTF rigs: joint nodes
 /// sit in a posed stance while the skin bind pose encoded in IBM differs
-/// (and may live in another axis/frame). The retarget bind MUST share the
+/// (and may live in another axis/frame). Positions MUST come from the
 /// space of the animated hierarchy globals (`node-rest` when
 /// `bind_pose_from_ibm == false`); taking `inv(IBM)` here used to mix
-/// spaces and fold a constant static delta into every frame.
+/// spaces and fold a constant static delta into every frame. The IBM only
+/// tells which pose the mesh was modelled in.
 #[test]
 fn retarget_uses_same_bind_space_as_animated_globals() {
     // Source node-rest stance: Spine bent 90° around X; UpperArmL child of
@@ -217,51 +218,39 @@ fn retarget_uses_same_bind_space_as_animated_globals() {
     let target_bind = asset_joint_globals_with_locals(&target, &target.bind_local);
     target = mark_as_skin_bound(target, &target_bind);
 
-    // Clip equal to the source node-rest pose -> identity delta on target.
-    let bind_clip = AnimationClip {
+    let spine_world = |clip: &AnimationClip| {
+        let mut locals = target.bind_local.clone();
+        assert!(apply_clip_to_locals_retargeted(
+            &source,
+            clip,
+            &target,
+            0.0,
+            &mut locals,
+        ));
+        let globals = asset_joint_globals_with_locals(&target, &locals);
+        globals[SPINE].to_scale_rotation_translation().1
+    };
+    // The node-rest stance is just another pose: the target takes it.
+    let bent = spine_world(&AnimationClip {
         name: "rest".to_string(),
         duration_s: 1.0,
         fps: 30.0,
-        channels: vec![
-            rotation_channel(SPINE, Quat::from_axis_angle(Vec3::X, FRAC_PI_2)),
-            rotation_channel(UPPER_ARM_L, Quat::IDENTITY),
-        ],
-    };
-    let mut locals = target.bind_local.clone();
-    assert!(apply_clip_to_locals_retargeted(
-        &source,
-        &bind_clip,
-        &target,
-        0.0,
-        &mut locals,
-    ));
-    assert_matrices_close(&locals, &target.bind_local);
-    let globals = asset_joint_globals_with_locals(&target, &locals);
-    let (_, spine_bind_rot, _) = globals[SPINE].to_scale_rotation_translation();
-    assert_vec_close(spine_bind_rot * Vec3::Y, Vec3::Y);
-    assert_vec_close(spine_bind_rot * Vec3::X, Vec3::X);
-
-    // Clip that straightens Spine to identity is a -90° X delta relative
-    // to the node-rest Spine (not zero relative to the IBM T-pose).
-    let straight_clip = AnimationClip {
+        channels: vec![rotation_channel(
+            SPINE,
+            Quat::from_axis_angle(Vec3::X, FRAC_PI_2),
+        )],
+    });
+    let expected = Quat::from_axis_angle(Vec3::X, FRAC_PI_2);
+    assert_vec_close(bent * Vec3::Y, expected * Vec3::Y);
+    // And the pose the mesh was modelled in leaves the target in its own.
+    let straight = spine_world(&AnimationClip {
         name: "straight".to_string(),
         duration_s: 1.0,
         fps: 30.0,
         channels: vec![rotation_channel(SPINE, Quat::IDENTITY)],
-    };
-    let mut locals = target.bind_local.clone();
-    assert!(apply_clip_to_locals_retargeted(
-        &source,
-        &straight_clip,
-        &target,
-        0.0,
-        &mut locals,
-    ));
-    let globals = asset_joint_globals_with_locals(&target, &locals);
-    let (_, spine_rot, _) = globals[SPINE].to_scale_rotation_translation();
-    let expected = Quat::from_axis_angle(Vec3::X, -FRAC_PI_2);
-    assert_vec_close(spine_rot * Vec3::Y, expected * Vec3::Y);
-    assert_vec_close(spine_rot * Vec3::Z, expected * Vec3::Z);
+    });
+    assert_vec_close(straight * Vec3::Y, Vec3::Y);
+    assert_vec_close(straight * Vec3::Z, Vec3::Z);
 }
 
 /// Regression for rotated-armature glTF chains: the source Hips
@@ -313,12 +302,13 @@ fn retarget_maps_hips_translation_through_world_frame() {
         &mut locals,
     ));
     let (_, _, hips_local) = locals[HIPS].to_scale_rotation_translation();
-    // Source armature rotates local +Z to world +X; height ratio is 0.5.
-    assert_vec_close(hips_local, Vec3::new(0.1, 0.5, 0.0));
+    // The source armature turns the character towards +X, so its local +Z is
+    // forward: the target, facing +Z, moves forward too. Height ratio is 0.5.
+    assert_vec_close(hips_local, Vec3::new(0.0, 0.5, 0.1));
 
     let globals = asset_joint_globals_with_locals(&target, &locals);
     let (_, _, hips_world) = globals[HIPS].to_scale_rotation_translation();
-    assert_vec_close(hips_world, Vec3::new(0.1, 0.5, 0.0));
+    assert_vec_close(hips_world, Vec3::new(0.0, 0.5, 0.1));
 }
 
 /// Regression for left/right-mirrored humanoid rigs: when the target's
@@ -348,6 +338,10 @@ fn retarget_cross_maps_left_right_on_mirrored_rest_skeletons() {
         Mat4::from_translation(Vec3::new(0.25, 1.4, 0.0));
     source_bind[bone_index(&canonical_names, HumanoidBone::UpperArmR)] =
         Mat4::from_translation(Vec3::new(-0.25, 1.4, 0.0));
+    source_bind[bone_index(&canonical_names, HumanoidBone::LowerArmL)] =
+        Mat4::from_translation(Vec3::new(0.5, 1.4, 0.0));
+    source_bind[bone_index(&canonical_names, HumanoidBone::LowerArmR)] =
+        Mat4::from_translation(Vec3::new(-0.5, 1.4, 0.0));
     source_bind[bone_index(&canonical_names, HumanoidBone::FootL)] =
         Mat4::from_translation(Vec3::new(0.1, 0.1, 0.0));
     source_bind[bone_index(&canonical_names, HumanoidBone::FootR)] =
@@ -367,6 +361,10 @@ fn retarget_cross_maps_left_right_on_mirrored_rest_skeletons() {
         Mat4::from_translation(Vec3::new(-0.15, 1.4, 0.0));
     target_bind[bone_index(&canonical_names, HumanoidBone::UpperArmR)] =
         Mat4::from_translation(Vec3::new(0.15, 1.4, 0.0));
+    target_bind[bone_index(&canonical_names, HumanoidBone::LowerArmL)] =
+        Mat4::from_translation(Vec3::new(-0.4, 1.4, 0.0));
+    target_bind[bone_index(&canonical_names, HumanoidBone::LowerArmR)] =
+        Mat4::from_translation(Vec3::new(0.4, 1.4, 0.0));
     target_bind[bone_index(&canonical_names, HumanoidBone::FootL)] =
         Mat4::from_translation(Vec3::new(-0.08, 0.1, 0.0));
     target_bind[bone_index(&canonical_names, HumanoidBone::FootR)] =
