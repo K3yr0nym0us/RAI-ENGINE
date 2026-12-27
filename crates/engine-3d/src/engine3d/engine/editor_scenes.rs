@@ -363,23 +363,25 @@ impl State {
                 {
                     r.committed = Some(load_proyect::saved_scene_from_active_view(&view));
                 }
-                let editor_tabs = self.editor_scene_list_items();
-                load_proyect::send_project_loaded_3d_with_editor_scenes(
-                    &project,
-                    &view,
-                    &editor_tabs,
-                    self.i18n.active_language().to_string(),
-                    self.i18n.formatting_locale().to_string(),
-                );
-                send_project_load_3d_complete_event();
                 self.clear_editor_undo_redo();
-                send_event(&EngineEvent::EditorSceneSwitched {
-                    active_scene_id: target_id,
-                    scenes: self.editor_scene_list_items(),
-                    demo_entities: self.demo_editor_entity_count(),
+                self.when_scene_ready(move |state| {
+                    let editor_tabs = state.editor_scene_list_items();
+                    load_proyect::send_project_loaded_3d_with_editor_scenes(
+                        &project,
+                        &view,
+                        &editor_tabs,
+                        state.i18n.active_language().to_string(),
+                        state.i18n.formatting_locale().to_string(),
+                    );
+                    send_project_load_3d_complete_event();
+                    send_event(&EngineEvent::EditorSceneSwitched {
+                        active_scene_id: target_id,
+                        scenes: state.editor_scene_list_items(),
+                        demo_entities: state.demo_editor_entity_count(),
+                    });
+                    // Selectors filter by scene: refresh `available_in_scene`.
+                    state.send_models_list();
                 });
-                // Los selectores filtran por escena: refrescar `available_in_scene`.
-                self.send_models_list();
             }
             Err(err) => log::error!("[editor_scenes] switch apply: {err}"),
         }

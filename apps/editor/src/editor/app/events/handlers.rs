@@ -779,6 +779,11 @@ impl EditorApp {
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
             }
+            "scene_stream_progress" => {
+                let number = |key: &str| event.get(key).and_then(Value::as_u64).unwrap_or(0);
+                let (loaded, total) = (number("loaded"), number("total"));
+                self.scene_stream = (loaded < total).then_some((loaded, total));
+            }
             "debug_metrics" => {
                 self.metrics = Some(DebugMetrics::from_event(event));
             }

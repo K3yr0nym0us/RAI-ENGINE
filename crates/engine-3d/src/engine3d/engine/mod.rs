@@ -15,6 +15,7 @@ pub mod render;
 #[path = "../save_snapshot.rs"]
 pub mod save_snapshot;
 pub mod scene_scripts;
+pub mod scene_stream;
 pub mod scripts;
 pub mod tick;
 pub mod types;

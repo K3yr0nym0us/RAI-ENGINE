@@ -1,5 +1,6 @@
 use super::super::*;
 use crate::engine3d::assets::texture_work::WorkKey;
+use crate::engine3d::engine::scene_stream::FRAME_BUDGET;
 use crate::engine3d::texture::MaterialTextureKind;
 
 impl State {
@@ -400,7 +401,15 @@ impl State {
         self.poll_tier_bakes();
         self.poll_model_preloads();
         self.poll_raiasset_reloads();
-        self.advance_gpu_model_preloads(gpu_parts_budget);
+        if self.scene_stream_active() {
+            // The world is on screen: upload by time, not by step count.
+            let started = Instant::now();
+            while !self.model_preload_gpu_queue.is_empty() && started.elapsed() < FRAME_BUDGET {
+                self.advance_gpu_model_preloads(1);
+            }
+        } else {
+            self.advance_gpu_model_preloads(gpu_parts_budget);
+        }
         // El swap del jugador se reparte también por frame: nada de esperar la
         // malla en el hilo del motor mientras la ventana debe seguir pintando.
         self.advance_pending_play_character_swap();

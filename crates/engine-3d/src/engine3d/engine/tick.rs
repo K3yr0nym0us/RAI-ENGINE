@@ -261,6 +261,7 @@ impl State {
         self.tick_fp_baseline_defer();
         // Plugin worldgen: avanza la cola de chunks con presupuesto por frame.
         self.worldgen_tick();
+        self.advance_scene_stream();
         // Cubo de líquidos: autómata celular a 5 Hz (independiente de worldgen).
         self.water_tick(self.delta_time);
         // Ciclo día/noche: el sol orbita la esfera del cielo (o sigue la fase manual).
@@ -305,7 +306,9 @@ impl State {
             self.metrics_frame_count = 0;
             self.warn_invalid_transforms();
         }
-        if self.autosave_enabled && now.duration_since(self.autosave_last_tick) >= AUTOSAVE_INTERVAL
+        if self.autosave_enabled
+            && !self.scene_stream_active()
+            && now.duration_since(self.autosave_last_tick) >= AUTOSAVE_INTERVAL
         {
             send_event(&EngineEvent::AutosaveTick);
             self.autosave_last_tick = now;

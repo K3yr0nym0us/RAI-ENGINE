@@ -2,7 +2,7 @@
 
 Este documento fija el contrato tecnico actual del motor 3D para que el codigo no siga siendo la unica fuente de verdad implicita. Las tareas de producto pendientes no viven en un checklist aparte: estan marcadas en el codigo (`pendiente`, `not ported`) y en las secciones `status: pendiente` de `docs/`.
 
-**Índice** (lee solo la sección que necesites, búscala por su título): Terminologia (modo 3D y camara) · Relacion con el motor 2D · Decisiones de arquitectura · Ventana única (editor) · Politica GPU · Tiers de calidad gráfica (qué hace cada uno de verdad) · Ventana standalone · Archivos fuente de verdad · Mapa de modulos (Fase 6) · Soporte interno 3D (no es IPC del otro motor) · Modos de camara y render · Contratos operativos (3D) · Worldgen (plugin).
+**Índice** (lee solo la sección que necesites, búscala por su título): Terminologia (modo 3D y camara) · Relacion con el motor 2D · Decisiones de arquitectura · Ventana única (editor) · Politica GPU · Tiers de calidad gráfica (qué hace cada uno de verdad) · Ventana standalone · Archivos fuente de verdad · Mapa de modulos (Fase 6) · Soporte interno 3D (no es IPC del otro motor) · Modos de camara y render · Contratos operativos (3D) · Progressive scene load · Worldgen (plugin).
 
 ## Terminologia (modo 3D y camara)
 
@@ -380,6 +380,16 @@ Lista unificada al editor: evento `player_ui_text_boxes_list` (texto, botones, i
 **Persistencia (`.save`):** `export_save_snapshot` incluye `player_ui_text_boxes`, `player_ui_buttons`, `player_ui_images`, `player_ui_objects` y `playerUiScreens`; restauración en `load_proyect/`.
 
 **Scripting:** `set_active_player_ui`, `set_active_player_ui_by_name`, `clear_active_player_ui` (`scripting.rs`).
+
+## Progressive scene load
+
+`engine/scene_stream/` (rules in `plan.rs`, classification in `load_proyect/urgency.rs`):
+
+- Before the first frame: settings, lights, camera, player, primitives, colliders, merged meshes and every model entity that moves, has behaviour or links, has an unknown size, or whose surface is within `NEAR_RADIUS` of the player or camera.
+- The other model entities and worldgen blueprint placements stream in nearest to the camera first: `.raiasset` decode on threads, instantiation and GPU upload under a per-frame budget.
+- While the stream runs, host commands outside `runs_while_streaming` are queued, so save, undo, listing and edits only ever see the whole world. `project_loaded_*` and load-complete events are emitted when it ends. A project load cancels it.
+- A built game enters play when the near ring and the terrain under the player exist; with scripts or moving entities it waits for the whole world.
+- Level changes made during play stay synchronous.
 
 ## Worldgen (plugin)
 

@@ -11,6 +11,11 @@ pub enum EngineEvent {
         gravity: f32,
     },
     Pong,
+    /// Distant models instantiated so far; loaded == total ends the stream.
+    SceneStreamProgress {
+        loaded: usize,
+        total: usize,
+    },
     /// Idioma de catálogos o locale de formato cambiado en el runtime.
     LocaleChanged {
         #[serde(rename = "activeLanguage")]

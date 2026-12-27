@@ -23,6 +23,7 @@ default = []
 profiling = ["dep:puffin"]
 
 [dependencies]
+lz4_flex.workspace = true
 winit.workspace = true
 pollster.workspace = true
 glam.workspace = true

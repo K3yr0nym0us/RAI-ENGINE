@@ -105,6 +105,7 @@ impl App {
             state.apply_editor_fly_input(&self.editor_keys, state.delta_time);
         }
         self.release_injected_taps();
+        self.run_scene_commands();
     }
 
     /// Input de mando y limpieza de teclas al salir de play. Una vez por frame.

@@ -301,6 +301,7 @@ impl EditorApp {
                 | "entity_hovered"
                 | "entity_unhovered"
                 | "autosave_tick"
+                | "scene_stream_progress"
                 | "player_ui_text_boxes_list"
                 // Catálogo de clips del modelo: se refleja en el meta de la
                 // entidad, pero como log es un volcado JSON enorme e inútil.

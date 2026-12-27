@@ -34,6 +34,7 @@ pub mod restore;
 pub mod scene;
 pub mod schema;
 pub mod snapshot;
+mod urgency;
 
 pub use self::events::send_project_loaded_3d_with_editor_scenes;
 pub use self::manifest::load_project_from_extract_dir;
@@ -67,19 +68,23 @@ impl State {
                 let extract_path = path.clone();
                 match apply_loaded_proyect_3d(self, &project, &extract_dir) {
                     Ok(view) => {
-                        events::send_project_loaded_3d(
-                            &project,
-                            &view,
-                            None,
-                            self.i18n.active_language().to_string(),
-                            self.i18n.formatting_locale().to_string(),
-                        );
                         self.editor_scenes_init_from_project(&project, &extract_path, &view);
-                        self.sync_active_editor_scene_committed();
                         self.clear_editor_undo_redo();
-                        self.emit_editor_scenes_updated("project_loaded");
-                        send_project_load_3d_complete_event();
-                        log::info!("[load-pack] carga .save completada");
+                        // The editor answers these events with commands that
+                        // need the whole world, so they wait for it.
+                        self.when_scene_ready(move |state| {
+                            events::send_project_loaded_3d(
+                                &project,
+                                &view,
+                                None,
+                                state.i18n.active_language().to_string(),
+                                state.i18n.formatting_locale().to_string(),
+                            );
+                            state.sync_active_editor_scene_committed();
+                            state.emit_editor_scenes_updated("project_loaded");
+                            send_project_load_3d_complete_event();
+                            log::info!("[load-pack] carga .save completada");
+                        });
                     }
                     Err(err) => {
                         log::error!("[load-pack] error al aplicar proyecto: {err}");

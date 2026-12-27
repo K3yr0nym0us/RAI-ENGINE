@@ -390,6 +390,7 @@ impl State {
 
     /// Plantilla 3D por defecto (proyecto nuevo): suelo checker y cámara play character a ras de editor.
     pub fn setup_default_3d_scene(&mut self) {
+        self.cancel_scene_stream();
         send_load_progress("Cargando plantilla 3D…", None, None);
         self.reset_runtime_scene_3d();
         send_load_progress("Insertando elementos de demostración", None, None);
@@ -698,6 +699,7 @@ impl State {
 
     /// Arranque 3D al abrir `.save`: el ECS ya viene vacío de `State::new`; sin plantilla FP ni suelo.
     pub fn setup_empty_3d(&mut self) {
+        self.cancel_scene_stream();
         self.mount_save_on_empty_world = true;
         log::info!("Motor 3D listo — montará escena desde .save (sin plantilla)");
     }
@@ -705,6 +707,7 @@ impl State {
     /// Vacía entidades y estado de juego sin resetear GPU, texturas ni caché de modelos precargados.
     pub fn clear_scene_entities_for_save_load(&mut self) {
         self.stop_audio_internal();
+        self.cancel_scene_stream();
         self.physics = PhysicsWorld::new();
         self.world.clear();
         self.pending_load_models.clear();

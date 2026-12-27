@@ -8,8 +8,11 @@ pub mod import;
 pub mod library_cook;
 pub mod load;
 pub mod model_asset_blob;
+pub mod model_radius;
 pub mod raptor_bake;
 pub mod registry;
+#[cfg(test)]
+mod scene_stream_bench;
 pub mod shape_texture;
 pub mod split;
 #[cfg(test)]

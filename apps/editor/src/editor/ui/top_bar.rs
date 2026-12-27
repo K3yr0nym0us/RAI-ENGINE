@@ -134,6 +134,7 @@ fn engine_idle(app: &EditorApp) -> bool {
     app.status == EditorStatus::Ready
         && !app.engine_loading
         && !app.scene_loading
+        && app.scene_stream.is_none()
         && !app.scenes.loading
 }
 
@@ -473,6 +474,11 @@ mod tests {
         app.scene_loading = true;
         assert!(!engine_idle(&app));
         app.scene_loading = false;
+
+        // Distant models still streaming in (the viewport shows the counter).
+        app.scene_stream = Some((1, 3));
+        assert!(!engine_idle(&app));
+        app.scene_stream = None;
 
         app.scenes.begin_switch(2);
         assert!(!engine_idle(&app));

@@ -6,6 +6,8 @@ pub struct EditorApp {
     pub preview_playing: bool,
     /// Aviso textual de snap durante el arrastre del gizmo 2D.
     pub snap_hint_visible: bool,
+    /// (instantiated, total) while the engine streams in distant models.
+    pub scene_stream: Option<(u64, u64)>,
     /// Authored maximum of the global player life, reported by the engine.
     pub player_max_life: f32,
     pub debug_mode: bool,
@@ -287,6 +289,7 @@ impl EditorApp {
             status: EditorStatus::Starting,
             preview_playing: false,
             snap_hint_visible: false,
+            scene_stream: None,
             player_max_life: rai_engine_core::player_ui::config::DEFAULT_LIFE_MAX_HEALTH,
             debug_mode: false,
             saving: false,

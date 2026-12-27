@@ -1,7 +1,9 @@
 use super::paths::*;
 use super::restore::*;
 use super::snapshot::*;
+use super::urgency::{load_anchors, scene_needs_full_world, split_by_urgency};
 use super::*;
+use crate::engine3d::engine::scene_stream::{DECODES_IN_FLIGHT, StreamItem};
 
 pub fn ensure_model_cached(state: &mut State, path: &str) -> bool {
     state.poll_and_advance_model_preloads(MODEL_GPU_PARTS_DURING_SAVE_LOAD);
@@ -353,6 +355,9 @@ pub fn apply_loaded_proyect_3d_with_scene(
 ) -> Result<ActiveSaveView, String> {
     let load_started_at = Instant::now();
     let mut step_started = Instant::now();
+    state.cancel_scene_stream();
+    // Play-time level changes stay synchronous: their scripts run right away.
+    let progressive = !state.keep_player_ui_on_load && !state.preview_playing;
     state.restoring_save_manifest = true;
     let view = match forced_scene {
         Some(scene) => active_view_from_saved_scene(scene),
@@ -592,11 +597,8 @@ pub fn apply_loaded_proyect_3d_with_scene(
                 if is_scene_scoped { "escena" } else { "global" }
             );
             let source_path = source_path_for_imported_model(project, &res.id, extract_path);
-            // Carga lazy: el mapa material→textura (lectura de disco) solo para
-            // la biblioteca global + recursos de la escena activa.
-            if belongs_to_active {
-                state.cache_raiasset_material_tex_map(&res.id, &asset_disk);
-            }
+            // The material→texture map arrives with the mesh decode: reading
+            // every asset here only duplicated that work on the engine thread.
             state
                 .imported_model_registry
                 .insert(crate::engine3d::assets::ImportedModelEntry {
@@ -667,7 +669,8 @@ pub fn apply_loaded_proyect_3d_with_scene(
         "Modelos importados: carga lazy al instanciar entidades",
     );
 
-    let mut model_load_queue: Vec<(String, PendingRestore)> = Vec::new();
+    let mut model_load_queue: Vec<(String, PendingRestore, &SavedEntity3D)> = Vec::new();
+    let mut deferred: Vec<StreamItem> = Vec::new();
 
     state
         .world
@@ -894,7 +897,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
                         continue;
                     }
                 };
-                model_load_queue.push((model_key.clone(), pending.clone()));
+                model_load_queue.push((model_key.clone(), pending.clone(), entity));
 
                 if !burst_load_planned {
                     if !ensure_model_cached(state, &model_key) {
@@ -940,14 +943,33 @@ pub fn apply_loaded_proyect_3d_with_scene(
     if burst_load_planned {
         state.poll_and_advance_model_preloads(MODEL_GPU_PARTS_DURING_SAVE_LOAD);
 
-        let queued_ids: Vec<String> = model_load_queue.iter().map(|(p, _)| p.clone()).collect();
-        for model_id in &queued_ids {
-            if !ensure_model_cached(state, model_id) {
-                log::error!("no se pudo cachear modelo '{model_id}' para burst load");
+        let essential = if progressive {
+            let (essential, far) = split_by_urgency(state, &view, model_load_queue);
+            deferred = far;
+            essential
+        } else {
+            model_load_queue
+        };
+
+        let mut queued_ids: Vec<String> = Vec::new();
+        for (model_id, _, _) in &essential {
+            if !queued_ids.contains(model_id) {
+                queued_ids.push(model_id.clone());
+            }
+        }
+        // Decode off the engine thread in small batches, then upload.
+        for batch in queued_ids.chunks(DECODES_IN_FLIGHT) {
+            for model_id in batch {
+                state.decode_model_in_background(model_id);
+            }
+            for model_id in batch {
+                if !ensure_model_cached(state, model_id) {
+                    log::error!("no se pudo cachear modelo '{model_id}' para burst load");
+                }
             }
         }
 
-        for (path, pending) in model_load_queue {
+        for (path, pending, _) in essential {
             state.poll_and_advance_model_preloads(MODEL_GPU_PARTS_DURING_SAVE_LOAD);
             if !ensure_model_cached(state, &path) {
                 continue;
@@ -1028,17 +1050,6 @@ pub fn apply_loaded_proyect_3d_with_scene(
         state.reconcile_entity_physics_with_mesh(id);
     }
 
-    let done_msg = format!(
-        "Carga terminada — escena «{}» ({} entidades)",
-        view.sceneName,
-        view.entities.len()
-    );
-    log::info!("[load-pack] {done_msg}");
-    send_load_progress(
-        &done_msg,
-        None,
-        Some(load_started_at.elapsed().as_millis() as u64),
-    );
     if !state.keep_player_ui_on_load {
         state.import_player_ui_text_boxes_from_save(&project.player_ui_text_boxes);
         state.import_player_ui_buttons_from_save(&project.player_ui_buttons);
@@ -1107,8 +1118,21 @@ pub fn apply_loaded_proyect_3d_with_scene(
     restore_entity_projectile_config_after_scene_load(state, &view);
     restore_entity_attachments_after_scene_load(state, &view);
     state.sanitize_reflection_probe_entities();
-    state.restore_worldgen_3d(project);
+    let anchors = progressive.then(|| load_anchors(state, &view));
+    deferred.extend(state.restore_worldgen_3d(project, anchors.as_deref()));
     state.restoring_save_manifest = false;
+    state.scene_stream.needs_full_world = scene_needs_full_world(state, project, &view);
+    state.begin_scene_stream(deferred);
+    let done_msg = format!(
+        "Carga terminada — escena «{}» ({} entidades)",
+        view.sceneName,
+        view.entities.len()
+    );
+    let elapsed_ms = load_started_at.elapsed().as_millis() as u64;
+    state.when_scene_ready(move |_| {
+        log::info!("[load-pack] {done_msg}");
+        send_load_progress(&done_msg, None, Some(elapsed_ms));
+    });
     Ok(view)
 }
 

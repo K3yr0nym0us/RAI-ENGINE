@@ -1,8 +1,11 @@
 use std::collections::VecDeque;
 
+use crate::engine3d::assets::model_radius::read_raiasset_radius;
 use crate::engine3d::config_3d::worldgen::types::{
     PendingScatterJob, PendingScatterPose, WorldgenPlacement, WorldgenStatus,
 };
+use crate::engine3d::engine::scene_stream::plan::{EntityFacts, is_essential};
+use crate::engine3d::engine::scene_stream::{PendingPlacement, StreamItem, StreamSpawn};
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
 use super::commands::{MAX_SCATTER_PLACEMENTS, ScatterBufferGuard};
@@ -247,6 +250,41 @@ impl crate::engine3d::engine::State {
         });
     }
 
+    pub(crate) fn worldgen_is_generating(&self) -> bool {
+        self.worldgen.status == WorldgenStatus::Generating
+    }
+
+    /// Instantiates a saved blueprint placement whose model is already cached.
+    pub(crate) fn spawn_worldgen_placement(
+        &mut self,
+        model_path: &str,
+        placement: PendingPlacement,
+    ) {
+        let Some(entity_id) = self.spawn_cached_model_entity_at(
+            model_path,
+            placement.position,
+            placement.rotation,
+            placement.scale,
+            &placement.name,
+            "model",
+            Some(placement.blueprint_id.clone()),
+            placement.category,
+            placement.physics_enabled,
+            &placement.physics_type,
+            None,
+            false,
+        ) else {
+            return;
+        };
+        self.worldgen.placements.push(WorldgenPlacement {
+            blueprint_id: placement.blueprint_id,
+            position: placement.position,
+            rotation: placement.rotation,
+            scale: placement.scale,
+            entity_id,
+        });
+    }
+
     /// Restaura la sección `worldGen3d` del `.save` (F8): config + colocaciones.
     ///
     /// La geometría NO se persiste: se regenera desde seed+config si el plugin
@@ -256,9 +294,11 @@ impl crate::engine3d::engine::State {
     pub fn restore_worldgen_3d(
         &mut self,
         project: &crate::engine3d::engine::load_proyect::ProjectSaveData,
-    ) {
+        anchors: Option<&[glam::Vec3]>,
+    ) -> Vec<StreamItem> {
+        let mut deferred = Vec::new();
         let Some(section) = &project.worldGen3d else {
-            return;
+            return deferred;
         };
 
         // 1) Config (se aplica si la DLL está cargada; si no, queda pendiente).
@@ -311,38 +351,54 @@ impl crate::engine3d::engine::State {
             let Some(model_path) = meta.model.clone() else {
                 continue;
             };
-            if let Err(error) = self.ensure_static_model_cached(&model_path) {
-                log::warn!("[worldgen] colocación sin modelo («{blueprint_id}»): {error}");
-                continue;
-            }
             let display = meta
                 .template_name
                 .clone()
                 .unwrap_or_else(|| blueprint_id.to_string());
-            let Some(entity_id) = self.spawn_cached_model_entity_at(
-                &model_path,
-                position,
-                rotation,
-                scale,
-                &format!("{display} (restaurado)"),
-                "model",
-                Some(blueprint_id.to_string()),
-                meta.category.clone(),
-                meta.physics_enabled
-                    .unwrap_or(meta.colision.unwrap_or(false)),
-                meta.physics_type.as_deref().unwrap_or("dynamic"),
-                None,
-                false,
-            ) else {
-                continue;
-            };
-            self.worldgen.placements.push(WorldgenPlacement {
+            let placement = PendingPlacement {
                 blueprint_id: blueprint_id.to_string(),
                 position,
                 rotation,
                 scale,
-                entity_id,
+                name: format!("{display} (restaurado)"),
+                category: meta.category.clone(),
+                physics_enabled: meta
+                    .physics_enabled
+                    .unwrap_or(meta.colision.unwrap_or(false)),
+                physics_type: meta
+                    .physics_type
+                    .clone()
+                    .unwrap_or_else(|| "dynamic".to_string()),
+            };
+            let far = anchors.and_then(|anchors| {
+                let moves = placement.physics_enabled && placement.physics_type != "static";
+                let key = self.model_cache_key(&model_path);
+                let entry = self.imported_model_registry.get(&key)?;
+                let [x, y, z] = scale;
+                let radius =
+                    read_raiasset_radius(&entry.raiasset_path)? * x.abs().max(y.abs()).max(z.abs());
+                let facts = EntityFacts {
+                    moves,
+                    ..EntityFacts::default()
+                };
+                let position = glam::Vec3::from_array(position);
+                (!is_essential(facts, position, Some(radius), anchors))
+                    .then_some((position, radius))
             });
+            if let Some((position, radius)) = far {
+                deferred.push(StreamItem {
+                    model: model_path,
+                    position,
+                    radius,
+                    spawn: StreamSpawn::Placement(Box::new(placement)),
+                });
+                continue;
+            }
+            if let Err(error) = self.ensure_static_model_cached(&model_path) {
+                log::warn!("[worldgen] colocación sin modelo («{blueprint_id}»): {error}");
+                continue;
+            }
+            self.spawn_worldgen_placement(&model_path, placement);
         }
 
         // 4) Generación del terreno: automática si el plugin está cargado.
@@ -383,6 +439,7 @@ impl crate::engine3d::engine::State {
         send_event(&EngineEvent::WorldGenStatus {
             state: self.worldgen.status.as_str().to_string(),
         });
+        deferred
     }
 }
 

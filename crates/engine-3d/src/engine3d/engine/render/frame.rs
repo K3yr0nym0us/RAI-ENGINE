@@ -646,7 +646,7 @@ impl State {
                 });
             }
         }
-        if self.player_ui_hud_visible() {
+        if self.player_ui_hud_visible() || (self.scene_stream_active() && !self.embedded) {
             if self.player_ui_text_overlay_buffer.vertex_count > 0 {
                 gizmos.push(crate::engine3d::vulkan::GizmoBatch {
                     vertices: &self.player_ui_text_overlay_buffer.vertex_buffer,

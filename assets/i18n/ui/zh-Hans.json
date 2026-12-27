@@ -3515,6 +3515,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Loading distant models"
+      },
+      "source": "Loading distant models",
+      "template": {
+        "text": "正在加载远处模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Loading model… wait before using it"
       },
       "source": "Loading model… wait before using it",

@@ -580,6 +580,36 @@ impl State {
         }
     }
 
+    /// Built games only: thin loading bar while distant models stream in (the
+    /// editor shows its own viewport pill).
+    fn scene_stream_bar(&self) -> Vec<crate::engine3d::gizmo::GizmoVertex> {
+        let Some((loaded, total)) = self.scene_stream_progress().filter(|_| !self.embedded) else {
+            return Vec::new();
+        };
+        let mut verts = Vec::with_capacity(12);
+        let fraction = loaded as f32 / total.max(1) as f32;
+        for (right, color) in [
+            (0.3, [0.0, 0.0, 0.0, 0.55]),
+            (-0.3 + 0.6 * fraction, [1.0, 1.0, 1.0, 0.85]),
+        ] {
+            let (left, top, bottom) = (-0.3, -0.92, -0.935);
+            for [x, y] in [
+                [left, top],
+                [right, top],
+                [right, bottom],
+                [left, top],
+                [right, bottom],
+                [left, bottom],
+            ] {
+                verts.push(crate::engine3d::gizmo::GizmoVertex {
+                    position: [x, y, 0.0],
+                    color,
+                });
+            }
+        }
+        verts
+    }
+
     /// Rebuild completo: resetea atlas y caché de texturas (alta/baja/edición de texto).
     pub fn rebuild_player_ui_overlay(&mut self) {
         self.rebuild_player_ui_overlay_inner(true);
@@ -605,10 +635,11 @@ impl State {
         if layers.is_empty() {
             // Se reutiliza el buffer en vez de reasignarlo: al salir de play el frame
             // anterior puede seguir leyéndolo y su `Drop` destruiría un VkBuffer en uso.
+            let bar = self.scene_stream_bar();
             crate::engine3d::gizmo::write_triangles(
                 &self.vulkan,
                 &mut self.player_ui_text_overlay_buffer,
-                &[],
+                &bar,
             );
             self.player_ui_glyph_instances.clear();
             return;
@@ -677,7 +708,7 @@ impl State {
         // de los objetos (siempre). El marco/selección de texto, botón,
         // imagen y comunes los pinta el pase egui en la posición por z de
         // cada elemento, sobre su widget.
-        let mut verts = Vec::new();
+        let mut verts = self.scene_stream_bar();
         // Selección efectiva de edición: marcas múltiples (Ctrl+click) o, si
         // no las hay, la selección única heredada (los discos de resize de
         // texto/botón/imagen/comunes los decide el snapshot egui).

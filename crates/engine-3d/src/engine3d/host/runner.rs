@@ -8,7 +8,7 @@ use winit::event::{DeviceEvent, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
-use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent};
+use crate::engine3d::ipc::{EngineCommand, EngineEvent};
 #[cfg(target_os = "linux")]
 use crate::engine3d::platform::X11MouseMotionFilter;
 use rai_engine_core::backend_policy::{EngineGpuProfile, resolve_backend};
@@ -56,12 +56,9 @@ impl ApplicationHandler<EngineCommand> for App {
                 log::info!(
                     "[editor] navegación del viewport: RMB mirar · WASD volar · Space/C subir/bajar · Shift sprint · MMB órbita · Shift+MMB paneo · Ctrl+MMB dolly · rueda zoom · Numpad. encuadrar selección"
                 );
+                // Play starts once the near world and its terrain exist.
+                state.scene_stream.play_pending = built_game;
                 self.state = Some(state);
-                if built_game {
-                    let _ = self.handle_command(EngineCommand::Common(
-                        EngineCommandCommon::SetPreviewPlaying { playing: true },
-                    ));
-                }
             }
             Err(e) => {
                 log::error!("Inicialización GPU fallida: {e}");

@@ -173,6 +173,21 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                 );
             }
 
+            if let Some((loaded, total)) = app.scene_stream.filter(|_| !app.engine_loading) {
+                widgets::viewport_notification(
+                    ui,
+                    egui::Align2::CENTER_CENTER,
+                    egui::pos2(central.center().x, central.min.y + 24.0),
+                    central.width() - 16.0,
+                    &format!(
+                        "{} {loaded}/{total}",
+                        tr(app.cli.locale, "Loading distant models")
+                    ),
+                    egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
+                    crate::editor::theme::TEXT,
+                );
+            }
+
             // Píldora de coordenadas de la cámara activa, arriba a la izquierda:
             // siempre en edición y en play solo con el modo debug (botón
             // Debug/F3). El texto es solo lectura y pasivo
