@@ -331,11 +331,11 @@ pub(super) fn proposal_card(ui: &mut egui::Ui, app: &mut EditorApp, locale: Loca
                     app.assistant.proposals.pop_front();
                     match result {
                         Ok(()) => {
-                            app.push_log(format!("[RAI-AGENT] {}", command.label(locale)), false);
+                            app.push_log(format!("[AI-AGENT] {}", command.label(locale)), false);
                         }
                         Err(error) => {
                             app.push_log(
-                                format!("[RAI-AGENT] {}: {error}", tr(locale, "Command failed")),
+                                format!("[AI-AGENT] {}: {error}", tr(locale, "Command failed")),
                                 true,
                             );
                         }

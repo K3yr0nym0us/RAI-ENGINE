@@ -15,6 +15,15 @@ impl EditorWindow {
         tool: &str,
         args: &Value,
     ) -> Result<UiResult, String> {
+        let result = self.dispatch_mcp_call(tool, args);
+        let error = result.as_ref().err().map(String::as_str);
+        if let Some(line) = crate::editor::mcp::activity::console_line(tool, args, error) {
+            self.app.push_log(line, error.is_some());
+        }
+        result
+    }
+
+    fn dispatch_mcp_call(&mut self, tool: &str, args: &Value) -> Result<UiResult, String> {
         match tool {
             "state" => {
                 let sections = state::parse_sections(args.get("sections"));

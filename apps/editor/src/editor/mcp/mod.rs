@@ -1,3 +1,4 @@
+pub(crate) mod activity;
 pub(crate) mod asset_files;
 pub(crate) mod authoring;
 pub(crate) mod catalog;
