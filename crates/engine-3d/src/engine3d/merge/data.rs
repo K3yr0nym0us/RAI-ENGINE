@@ -7,6 +7,7 @@ use glam::{Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::engine3d::config_3d::placement_solid::Obb;
+use crate::engine3d::ipc::BoxShapeSnapshot;
 
 /// Path marker of merged entities in the manifest.
 pub const MERGED_MARKER: &str = "[Merged]";
@@ -81,6 +82,17 @@ impl MergedPart {
 pub struct MergedMesh {
     pub submeshes: Vec<MergedSubmesh>,
     pub parts: Vec<MergedPart>,
+    /// Shape before sculpting; `None` while the mesh was never sculpted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<SculptOrigin>,
+}
+
+/// What "reset shape" brings back.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SculptOrigin {
+    Figure(BoxShapeSnapshot),
+    Merged(Box<MergedMesh>),
 }
 
 /// Cheap to clone: metadata and undo snapshots copy it around.
@@ -131,6 +143,12 @@ impl MergedMesh {
         };
         if !self.parts.iter().all(valid_part) {
             return Err("merged mesh: invalid part bounds".into());
+        }
+        if let Some(SculptOrigin::Merged(original)) = &self.origin {
+            if original.origin.is_some() {
+                return Err("merged mesh: nested sculpt origin".into());
+            }
+            original.validate()?;
         }
         Ok(())
     }

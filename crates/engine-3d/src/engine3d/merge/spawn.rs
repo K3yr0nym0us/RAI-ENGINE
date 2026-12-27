@@ -24,6 +24,26 @@ pub struct MergedSpawn {
     pub category: Option<String>,
 }
 
+/// Draw state of one material of a merged mesh.
+pub(crate) fn merged_part(mesh_idx: usize, tex_idx: usize) -> StaticModelPart {
+    StaticModelPart {
+        mesh_idx,
+        tex_idx,
+        mr_tex_idx: usize::MAX,
+        ao_tex_idx: usize::MAX,
+        emissive_tex_idx: usize::MAX,
+        normal_tex_idx: usize::MAX,
+        alpha_mode: 0,
+        alpha_cutoff: 0.5,
+        roughness: -1.0,
+        metallic: 0.0,
+        ior: 0.0,
+        base_color_factor: [1.0; 4],
+        emissive_factor: [0.0; 3],
+        normal_scale: 1.0,
+    }
+}
+
 impl State {
     /// Uploads one mesh per material and returns them as static model parts.
     pub(crate) fn upload_merged_mesh(&mut self, mesh: &SharedMergedMesh) -> Vec<StaticModelPart> {
@@ -50,22 +70,7 @@ impl State {
                 texture_path: sub.texture_path.clone(),
                 ..Default::default()
             });
-            parts.push(StaticModelPart {
-                mesh_idx,
-                tex_idx,
-                mr_tex_idx: usize::MAX,
-                ao_tex_idx: usize::MAX,
-                emissive_tex_idx: usize::MAX,
-                normal_tex_idx: usize::MAX,
-                alpha_mode: 0,
-                alpha_cutoff: 0.5,
-                roughness: -1.0,
-                metallic: 0.0,
-                ior: 0.0,
-                base_color_factor: [1.0; 4],
-                emissive_factor: [0.0; 3],
-                normal_scale: 1.0,
-            });
+            parts.push(merged_part(mesh_idx, tex_idx));
         }
         parts
     }

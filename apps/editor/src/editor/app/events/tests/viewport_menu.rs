@@ -105,3 +105,13 @@ fn sun_visibility_follows_the_engine() {
     app.handle_engine_event(&json!({ "event": "sun_visibility", "hidden": false }));
     assert!(!app.world.sun_hidden);
 }
+
+#[test]
+fn a_sculpted_figure_loses_its_figure_meta() {
+    let mut app = app_with_scripted_entity();
+    app.handle_engine_event(&json!({ "event": "object_sculpted", "id": 1, "sculpted": true }));
+    let meta = app.project_state.entity_meta_for(1).expect("meta");
+    assert!(meta.get("box_shape").is_none());
+    assert_eq!(meta["path"], "[Merged]");
+    assert_eq!(meta["scripts"][0]["name"], "a.rhai");
+}

@@ -102,6 +102,21 @@ fn import_box_shape_textures(
     })
 }
 
+fn walk_merged_mesh_textures(
+    mesh: &mut Value,
+    visit: &mut impl FnMut(&mut String) -> Result<(), String>,
+) -> Result<(), String> {
+    let Some(submeshes) = mesh.get_mut("submeshes").and_then(Value::as_array_mut) else {
+        return Ok(());
+    };
+    for submesh in submeshes.iter_mut().filter_map(Value::as_object_mut) {
+        if let Some(Value::String(text)) = submesh.get_mut("texture_path") {
+            visit(text)?;
+        }
+    }
+    Ok(())
+}
+
 fn walk_box_shape_texture_paths(
     value: &mut Value,
     visit: &mut impl FnMut(&mut String) -> Result<(), String>,
@@ -114,14 +129,17 @@ fn walk_box_shape_texture_paths(
             {
                 visit(text)?;
             }
-            if let Some(submeshes) = map
-                .get_mut("merged_mesh")
-                .and_then(|mesh| mesh.get_mut("submeshes"))
-                .and_then(Value::as_array_mut)
-            {
-                for submesh in submeshes.iter_mut().filter_map(Value::as_object_mut) {
-                    if let Some(Value::String(text)) = submesh.get_mut("texture_path") {
+            if let Some(mesh) = map.get_mut("merged_mesh") {
+                walk_merged_mesh_textures(mesh, visit)?;
+                if let Some(origin) = mesh.get_mut("origin") {
+                    if let Some(Value::String(text)) = origin
+                        .get_mut("figure")
+                        .and_then(|shape| shape.get_mut("texture_path"))
+                    {
                         visit(text)?;
+                    }
+                    if let Some(original) = origin.get_mut("merged") {
+                        walk_merged_mesh_textures(original, visit)?;
                     }
                 }
             }

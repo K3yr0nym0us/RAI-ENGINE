@@ -6,6 +6,7 @@ pub use mesh::GridConfig;
 use rai_engine_core::terraform::{TerraformRotateHeld, TerraformShape};
 
 use crate::engine3d::config_3d::plane_tools::PlaneToolKind;
+use crate::engine3d::config_3d::sculpt::{SculptBrush, tool::SculptCursor};
 
 #[derive(Debug, Default)]
 pub enum ActiveTool {
@@ -35,6 +36,13 @@ pub enum ActiveTool {
         rotate_held: TerraformRotateHeld,
         cursor_world: Option<[f32; 3]>,
     },
+    /// Sculpting figures and merged entities (right button inverts).
+    ObjectSculpt {
+        brush: SculptBrush,
+        /// Q/E held: more / less strength.
+        rotate_held: TerraformRotateHeld,
+        cursor: Option<SculptCursor>,
+    },
 }
 
 pub fn is_editor_placement_tool(tool: &ActiveTool) -> bool {
@@ -44,6 +52,7 @@ pub fn is_editor_placement_tool(tool: &ActiveTool) -> bool {
             | ActiveTool::PlacePlaneTool { .. }
             | ActiveTool::PlaceParticleEmitter { .. }
             | ActiveTool::Terraform { .. }
+            | ActiveTool::ObjectSculpt { .. }
     )
 }
 

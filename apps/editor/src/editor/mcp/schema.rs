@@ -17,6 +17,7 @@ const NESTED: &[&str] = &[
     include_str!("../../../../../crates/core/src/ipc/types.rs"),
     include_str!("../../../../../crates/core/src/camera_filters.rs"),
     include_str!("../../../../../crates/core/src/terraform.rs"),
+    include_str!("../../../../../crates/core/src/sculpt.rs"),
     include_str!("../../../../../crates/core/src/player_ui/animation/types.rs"),
     include_str!("../../../../../crates/core/src/player_ui/animation/preview.rs"),
     include_str!("../../../../../crates/engine-3d/src/engine3d/config_3d/npc_ai.rs"),

@@ -226,6 +226,48 @@ fn specs() -> &'static [CommandSpec] {
             example: || json!({"cmd":"capture_blueprint_geometry","id":1,"blueprint_id":"bp_1"}),
         },
         CommandSpec {
+            cmd: "sculpt_object",
+            scope: "3d",
+            summary: "Deform a figure or merged entity with brush strokes (world space); one call is one undo step. Imported models and characters are excluded. Answers object_sculpted; check the result with the screenshot tool.",
+            fields: &[
+                f("id", "Entity id."),
+                f(
+                    "strokes",
+                    "1..256 of {mode: push|pull|smooth|flatten|inflate|pinch, position [x,y,z] on the surface, radius m (0.35), strength 0..1 (0.5), falloff 0..1 (0.75), direction [x,y,z] for push/pull/flatten (default surface normal), invert, repeat 1..32}. push/pull/inflate move strength*radius/2 per dab.",
+                ),
+                f(
+                    "detail",
+                    "low|medium|high subdivision under the brush (medium).",
+                ),
+                f(
+                    "symmetry",
+                    "[x,y,z] booleans: mirror on the entity local axes.",
+                ),
+            ],
+            example: || json!({"cmd":"sculpt_object","id":1,"strokes":[{"mode":"pull","position":[0.0,1.0,0.0],"radius":0.4,"strength":0.6,"repeat":2}]}),
+        },
+        CommandSpec {
+            cmd: "reset_sculpt",
+            scope: "3d",
+            summary: "Bring a sculpted entity back to its original shape (undoable).",
+            fields: &[f("id", "Entity id.")],
+            example: || json!({"cmd":"reset_sculpt","id":1}),
+        },
+        CommandSpec {
+            cmd: "set_sculpt_tool",
+            scope: "3d",
+            summary: "Activate the viewport sculpt brush for the user. Agents should use sculpt_object instead.",
+            fields: &[
+                f("mode", "push|pull|smooth|flatten|inflate|pinch."),
+                f("radius", "Metres."),
+                f("strength", "0..1."),
+                f("falloff", "0..1."),
+                f("detail", "low|medium|high."),
+                f("symmetry", "[x,y,z] booleans."),
+            ],
+            example: || json!({"cmd":"set_sculpt_tool","mode":"pull"}),
+        },
+        CommandSpec {
             cmd: "set_world_bounds",
             scope: "3d",
             summary: "Set world bounds.",

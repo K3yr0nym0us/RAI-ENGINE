@@ -1,0 +1,48 @@
+feature: object_sculpt_3d
+scope: 3D editor and engine
+
+targets:
+  sculptable: [figures, merged entities]
+  excluded: [imported models (static or skinned), characters, NPC, player, terrain (has its own tool), colliders, triggers]
+
+tool:
+  card: Tools panel, next to terrain sculpt
+  window: native; radius, strength, falloff, detail (low/medium/high), symmetry X/Y/Z (entity local axes), mode, reset selected
+  modes: [push, pull, smooth, flatten, inflate, pinch]
+  viewport:
+    left: apply while held (30 dabs per second)
+    right: inverted (push<->pull, deflate, spread; smooth and flatten are unchanged)
+    wheel: radius
+    q_e: more / less strength while held
+    esc: exit
+  preview: disc and rim on the tangent plane of the surface under the cursor
+  undo: one step per held stroke, per command and per reset
+
+geometry:
+  subdivision: edges longer than the detail target inside the brush are split; neighbours split too (watertight)
+  target_edge_fraction_of_radius: { low: 0.45, medium: 0.25, high: 0.14 }
+  caps: { vertices: 60000, triangles: 80000 } # subdivision stops, brushes keep working
+  welding: vertices within 0.1 mm move together (hard edges, UV seams, materials)
+  attributes: UVs and material per submesh are interpolated; normals recomputed near changes with a 60 degree crease
+
+entity:
+  first_stroke: the figure becomes a "[Merged]" entity whose merged_mesh.origin holds the original
+  origin: figure snapshot or the merged mesh before sculpting (never nested)
+  shape_view: hidden; set_box_shape is rejected with an error so it cannot discard the sculpt
+  reset: restores the figure (sized from the current scale) or the unsculpted merged mesh
+  persistence: merged_mesh in the save manifest, validated by MergedMesh::validate (200k vertices, 600k indices)
+  collision: static trimesh of the real surface; non-static physics bodies keep a box
+  placement_obstacle: a single part box is refitted; several part boxes only grow
+  inherited: copy/paste, blueprints, merge, Play and built games use the merged entity paths
+
+commands: # 3D only, see describe_command
+  sculpt_object: { id, strokes: "1..256, world space", detail, symmetry }
+  reset_sculpt: { id }
+  set_sculpt_tool: { mode, radius, strength, falloff, detail, symmetry }
+  limits: 512 dabs per command counting repeats and mirrors
+  event: object_sculpted { id, sculpted, vertices, triangles, capped }
+
+limitations:
+  - strong strokes can make the surface cross itself; merging such a mesh may fail
+  - the brush does not collide with other objects in front of the target
+  - no dynamic remeshing; long push strokes stretch UVs

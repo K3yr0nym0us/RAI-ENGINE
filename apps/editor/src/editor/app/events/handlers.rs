@@ -782,6 +782,23 @@ impl EditorApp {
             "debug_metrics" => {
                 self.metrics = Some(DebugMetrics::from_event(event));
             }
+            "object_sculpted" => {
+                // A sculpted figure is no longer a figure: without this, the
+                // stale project meta would still offer its shape view.
+                let sculpted = event.get("sculpted").and_then(Value::as_bool) == Some(true);
+                if sculpted
+                    && let Some(id) = event.get("id").and_then(Value::as_u64)
+                    && let Some(meta) = self
+                        .project_state
+                        .entity_meta
+                        .get_mut(&id.to_string())
+                        .and_then(Value::as_object_mut)
+                {
+                    meta.remove("box_shape");
+                    meta.insert("path".to_string(), Value::from("[Merged]"));
+                }
+                self.request_world_sync();
+            }
             "tool_cancelled" | "collider_created" | "execution_area_created" => {
                 if self.left_sidebar.figure_placing {
                     crate::editor::ui::shape_tool_modal::finish_placement(self);

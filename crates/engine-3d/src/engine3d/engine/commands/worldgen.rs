@@ -56,6 +56,38 @@ impl State {
                 );
                 None
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetSculptTool {
+                mode,
+                radius,
+                strength,
+                falloff,
+                detail,
+                symmetry,
+            }) => {
+                self.cancel_active_editor_tool();
+                self.activate_sculpt(crate::engine3d::config_3d::sculpt::SculptBrush {
+                    mode,
+                    radius: radius.unwrap_or(rai_engine_core::sculpt::SCULPT_DEFAULT_RADIUS),
+                    strength: strength.unwrap_or(rai_engine_core::sculpt::SCULPT_DEFAULT_STRENGTH),
+                    falloff: falloff.unwrap_or(rai_engine_core::sculpt::SCULPT_DEFAULT_FALLOFF),
+                    detail,
+                    symmetry,
+                });
+                None
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SculptObject {
+                id,
+                strokes,
+                detail,
+                symmetry,
+            }) => {
+                self.sculpt_object_ipc(id, &strokes, detail, symmetry);
+                None
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::ResetSculpt { id }) => {
+                self.reset_sculpt_ipc(id);
+                None
+            }
             _ => Some(cmd),
         }
     }

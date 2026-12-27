@@ -616,7 +616,7 @@ impl State {
         // rebuilt on cursor moves into `tool_overlay_buffer`. It was built
         // but never batched here, so the tool showed no gizmo at all.
         if !self.preview_playing
-            && self.terraform_is_active()
+            && (self.terraform_is_active() || self.sculpt_is_active())
             && self.tool_overlay_buffer.vertex_count > 0
         {
             gizmos.push(crate::engine3d::vulkan::GizmoBatch {

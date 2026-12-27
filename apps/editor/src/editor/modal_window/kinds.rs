@@ -66,6 +66,8 @@ pub(crate) enum NativeModal {
     ElementConfig,
     /// Shape picker for the terraforming tool: Circle / Square / Triangle.
     TerraformShape,
+    /// Brush settings and mode of the object sculpt tool.
+    ObjectSculpt,
     /// Figure picker for the shape placement tool (one grid of cards).
     ShapeTool,
     /// Generic host-managed modal declared by a plugin (ui-modal capability).
@@ -209,6 +211,9 @@ pub(super) const TEXTURE_UPSCALE_REVIEW_HEIGHT: f64 = 560.0;
 /// Terraforming shape picker: intro line + three stacked full-width buttons.
 pub(super) const TERRAFORM_PICKER_WIDTH: f64 = 340.0;
 pub(super) const TERRAFORM_PICKER_HEIGHT: f64 = 300.0;
+/// Object sculpt window: brush settings, mode grid and reset.
+pub(super) const SCULPT_PICKER_WIDTH: f64 = 360.0;
+pub(super) const SCULPT_PICKER_HEIGHT: f64 = 580.0;
 /// Selector de personaje destino para enviar una animación: rejilla de
 /// tarjetas con miniatura, mismo ancho que la biblioteca de modelos.
 pub(super) const ANIMATION_SEND_WIDTH: f64 = 640.0;

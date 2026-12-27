@@ -193,6 +193,7 @@ mod tests {
         let mesh = SharedMergedMesh::new(crate::engine3d::merge::data::MergedMesh {
             submeshes: Vec::new(),
             parts: Vec::new(),
+            origin: None,
         });
         assert!(BlueprintGeometry::from_parts(None, Some(&mesh)).is_none());
     }

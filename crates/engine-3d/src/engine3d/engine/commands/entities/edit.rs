@@ -13,6 +13,20 @@ impl State {
                 );
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SetBoxShape { id, mut shape }) => {
+                // A figure shape would silently replace the sculpted mesh.
+                if self
+                    .save_registry
+                    .meta
+                    .get(&id)
+                    .is_some_and(|meta| meta.merged_mesh.is_some())
+                {
+                    send_event(&EngineEvent::Error {
+                        message: format!(
+                            "Entity {id} is sculpted or merged: reset its shape before editing it as a figure"
+                        ),
+                    });
+                    return None;
+                }
                 self.resolve_box_shape_texture(&mut shape);
                 if let Some((before, before_scale)) = self.capture_box_shape_undo_snapshot(id) {
                     if !self.is_applying_undo {

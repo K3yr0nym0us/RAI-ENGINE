@@ -59,6 +59,7 @@ pub(crate) mod remove_tooltip_script_modal;
 pub(crate) mod rename_ui_screen_modal;
 /// Cuerpo de la ventana nativa del script Rhai de escena.
 pub(crate) mod scene_script_modal;
+pub(crate) mod sculpt_modal;
 pub(crate) mod shape_tool_modal;
 pub(crate) mod sidebar_left;
 pub(crate) mod sidebar_right;

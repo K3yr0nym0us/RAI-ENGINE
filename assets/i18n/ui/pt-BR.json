@@ -9154,6 +9154,176 @@
       "template": {
         "text": "Algumas texturas da biblioteca ainda não foram baixadas"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Object sculpt tool"
+      },
+      "source": "Object sculpt tool",
+      "template": {
+        "text": "Ferramenta de escultura de objetos"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open object sculpt tool"
+      },
+      "source": "Open object sculpt tool",
+      "template": {
+        "text": "Abrir ferramenta de escultura de objetos"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Choose a brush and drag on a figure or merged entity."
+      },
+      "source": "Choose a brush and drag on a figure or merged entity.",
+      "template": {
+        "text": "Escolha um pincel e arraste sobre uma figura ou entidade fundida."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Radius (m)"
+      },
+      "source": "Radius (m)",
+      "template": {
+        "text": "Raio (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Strength"
+      },
+      "source": "Strength",
+      "template": {
+        "text": "Intensidade"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Falloff"
+      },
+      "source": "Falloff",
+      "template": {
+        "text": "Atenuação"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Detail"
+      },
+      "source": "Detail",
+      "template": {
+        "text": "Detalhe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Triangles added under the brush"
+      },
+      "source": "Triangles added under the brush",
+      "template": {
+        "text": "Triângulos adicionados sob o pincel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Symmetry"
+      },
+      "source": "Symmetry",
+      "template": {
+        "text": "Simetria"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mirror strokes on this local axis"
+      },
+      "source": "Mirror strokes on this local axis",
+      "template": {
+        "text": "Espelhar os traços neste eixo local"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Push"
+      },
+      "source": "Push",
+      "template": {
+        "text": "Empurrar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pull"
+      },
+      "source": "Pull",
+      "template": {
+        "text": "Puxar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Flatten"
+      },
+      "source": "Flatten",
+      "template": {
+        "text": "Achatar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Inflate"
+      },
+      "source": "Inflate",
+      "template": {
+        "text": "Inflar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pinch"
+      },
+      "source": "Pinch",
+      "template": {
+        "text": "Beliscar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset selected to original shape"
+      },
+      "source": "Reset selected to original shape",
+      "template": {
+        "text": "Restaurar a forma original do selecionado"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Left click apply · Right click invert · Wheel resize · Q/E strength · Esc exit"
+      },
+      "source": "Left click apply · Right click invert · Wheel resize · Q/E strength · Esc exit",
+      "template": {
+        "text": "Clique esquerdo aplica · Clique direito inverte · Roda redimensiona · Q/E intensidade · Esc sai"
+      }
     }
   ]
 }

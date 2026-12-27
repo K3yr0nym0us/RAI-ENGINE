@@ -9154,6 +9154,176 @@
       "template": {
         "text": "ライブラリの一部のテクスチャは未ダウンロードです"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Object sculpt tool"
+      },
+      "source": "Object sculpt tool",
+      "template": {
+        "text": "オブジェクト彫刻ツール"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open object sculpt tool"
+      },
+      "source": "Open object sculpt tool",
+      "template": {
+        "text": "オブジェクト彫刻ツールを開く"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Choose a brush and drag on a figure or merged entity."
+      },
+      "source": "Choose a brush and drag on a figure or merged entity.",
+      "template": {
+        "text": "ブラシを選び、図形または結合エンティティ上でドラッグします。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Radius (m)"
+      },
+      "source": "Radius (m)",
+      "template": {
+        "text": "半径 (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Strength"
+      },
+      "source": "Strength",
+      "template": {
+        "text": "強さ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Falloff"
+      },
+      "source": "Falloff",
+      "template": {
+        "text": "減衰"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Detail"
+      },
+      "source": "Detail",
+      "template": {
+        "text": "ディテール"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Triangles added under the brush"
+      },
+      "source": "Triangles added under the brush",
+      "template": {
+        "text": "ブラシ下に追加される三角形"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Symmetry"
+      },
+      "source": "Symmetry",
+      "template": {
+        "text": "対称"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mirror strokes on this local axis"
+      },
+      "source": "Mirror strokes on this local axis",
+      "template": {
+        "text": "このローカル軸でストロークを反転複製"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Push"
+      },
+      "source": "Push",
+      "template": {
+        "text": "押す"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pull"
+      },
+      "source": "Pull",
+      "template": {
+        "text": "引く"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Flatten"
+      },
+      "source": "Flatten",
+      "template": {
+        "text": "平坦化"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Inflate"
+      },
+      "source": "Inflate",
+      "template": {
+        "text": "膨張"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pinch"
+      },
+      "source": "Pinch",
+      "template": {
+        "text": "つまむ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset selected to original shape"
+      },
+      "source": "Reset selected to original shape",
+      "template": {
+        "text": "選択中を元の形に戻す"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Left click apply · Right click invert · Wheel resize · Q/E strength · Esc exit"
+      },
+      "source": "Left click apply · Right click invert · Wheel resize · Q/E strength · Esc exit",
+      "template": {
+        "text": "左クリックで適用 · 右クリックで反転 · ホイールでサイズ · Q/Eで強さ · Escで終了"
+      }
     }
   ]
 }

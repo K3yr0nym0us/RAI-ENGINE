@@ -9154,6 +9154,176 @@
       "template": {
         "text": "部分库纹理尚未下载"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Object sculpt tool"
+      },
+      "source": "Object sculpt tool",
+      "template": {
+        "text": "物体雕刻工具"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open object sculpt tool"
+      },
+      "source": "Open object sculpt tool",
+      "template": {
+        "text": "打开物体雕刻工具"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Choose a brush and drag on a figure or merged entity."
+      },
+      "source": "Choose a brush and drag on a figure or merged entity.",
+      "template": {
+        "text": "选择笔刷，然后在图形或合并实体上拖动。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Radius (m)"
+      },
+      "source": "Radius (m)",
+      "template": {
+        "text": "半径 (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Strength"
+      },
+      "source": "Strength",
+      "template": {
+        "text": "强度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Falloff"
+      },
+      "source": "Falloff",
+      "template": {
+        "text": "衰减"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Detail"
+      },
+      "source": "Detail",
+      "template": {
+        "text": "细节"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Triangles added under the brush"
+      },
+      "source": "Triangles added under the brush",
+      "template": {
+        "text": "笔刷下新增的三角形"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Symmetry"
+      },
+      "source": "Symmetry",
+      "template": {
+        "text": "对称"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mirror strokes on this local axis"
+      },
+      "source": "Mirror strokes on this local axis",
+      "template": {
+        "text": "沿此局部轴镜像笔画"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Push"
+      },
+      "source": "Push",
+      "template": {
+        "text": "推入"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pull"
+      },
+      "source": "Pull",
+      "template": {
+        "text": "拉出"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Flatten"
+      },
+      "source": "Flatten",
+      "template": {
+        "text": "压平"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Inflate"
+      },
+      "source": "Inflate",
+      "template": {
+        "text": "膨胀"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pinch"
+      },
+      "source": "Pinch",
+      "template": {
+        "text": "收缩"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset selected to original shape"
+      },
+      "source": "Reset selected to original shape",
+      "template": {
+        "text": "将所选恢复为原始形状"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Left click apply · Right click invert · Wheel resize · Q/E strength · Esc exit"
+      },
+      "source": "Left click apply · Right click invert · Wheel resize · Q/E strength · Esc exit",
+      "template": {
+        "text": "左键应用 · 右键反向 · 滚轮调整大小 · Q/E 强度 · Esc 退出"
+      }
     }
   ]
 }

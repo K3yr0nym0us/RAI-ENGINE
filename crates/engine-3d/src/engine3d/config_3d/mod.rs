@@ -43,6 +43,7 @@ pub mod projectiles;
 pub mod quick_build;
 pub mod reflection_graphics;
 pub mod reflection_settings;
+pub mod sculpt;
 pub mod shadow_cascades;
 pub mod shadow_graphics;
 pub mod shadow_settings;

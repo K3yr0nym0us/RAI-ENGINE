@@ -200,6 +200,7 @@ impl State {
                     }
                     self.deactivate_plane_tool();
                     self.deactivate_terraform();
+                    self.deactivate_sculpt();
                     self.quick_build_preview_path = None;
                     self.quick_build_preview_kind = None;
                     self.quick_build_preview_scale = None;
@@ -228,6 +229,7 @@ impl State {
                     if !plane_tool_cmd {
                         self.deactivate_plane_tool();
                     }
+                    self.deactivate_sculpt();
                     if tool.as_str() != "terraform" {
                         self.deactivate_terraform();
                     }

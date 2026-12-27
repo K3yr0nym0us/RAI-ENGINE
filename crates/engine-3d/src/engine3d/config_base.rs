@@ -158,6 +158,7 @@ impl State {
         self.quick_build_preview_kind = None;
         self.quick_build_preview_scale = None;
         self.pending_box_shape = None;
+        self.sculpt_stroke = None;
         self.pending_box_shape_name.clear();
         self.pending_box_shape_yaw_deg = 0.0;
         self.pending_box_shape_rotation_deg = [0.0, 0.0, 0.0];

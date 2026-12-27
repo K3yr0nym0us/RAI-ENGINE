@@ -199,6 +199,41 @@ pub fn upload(
     }
 }
 
+/// New host-visible buffers sized to the data: no submit and no wait, for
+/// meshes rebuilt while a brush is held. The replaced mesh retires deferred.
+pub fn upload_mapped(gpu: &SharedGpu, vertices: &[Vertex], indices: &[u32], label: &str) -> Mesh {
+    let buffer = |size: usize, usage, name: String| {
+        gpu.create_buffer(
+            size as u64,
+            usage,
+            gpu_allocator::MemoryLocation::CpuToGpu,
+            &name,
+        )
+        .expect("no se pudo crear el buffer de esculpido")
+    };
+    let mut mesh = Mesh {
+        vertex_buffer: buffer(
+            vertices.len() * std::mem::size_of::<GpuVertex>(),
+            VERTEX_USAGE_RAW,
+            format!("{label}-vbo"),
+        ),
+        index_buffer: buffer(
+            std::mem::size_of_val(indices),
+            INDEX_USAGE_RAW,
+            format!("{label}-ibo"),
+        ),
+        index_count: 0,
+        rt_positions: Vec::new(),
+        rt_uvs: Vec::new(),
+        rt_indices: Vec::new(),
+        rt_index_buffer: None,
+        gpu_vertices: Vec::new(),
+    };
+    let written = mesh.update_dynamic(vertices, indices);
+    debug_assert!(written);
+    mesh
+}
+
 /// Como `upload`, pero con capacidad de sobra para reescribir los buffers cada
 /// frame sin crear/destruir memoria Vulkan (lo usa el agua al interpolar ticks).
 pub fn upload_dynamic(gpu: &SharedGpu, vertices: &[Vertex], indices: &[u32], label: &str) -> Mesh {

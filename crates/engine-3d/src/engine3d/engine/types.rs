@@ -73,6 +73,11 @@ pub enum UndoAction {
         before: crate::engine3d::ipc::BoxShapeSnapshot,
         before_scale: [f32; 3],
     },
+    /// Geometry of a sculpted entity before a stroke or reset.
+    RestoreSculpt {
+        id: u32,
+        state: Box<crate::engine3d::config_3d::sculpt::SculptState>,
+    },
     /// Undo of one terraforming stroke: mesh positions before the stroke.
     RestoreTerraform {
         before: Vec<crate::engine3d::config_3d::terraform::TerraformMeshSnapshot>,

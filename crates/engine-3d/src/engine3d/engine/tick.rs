@@ -314,6 +314,7 @@ impl State {
         self.apply_plane_tool_held_rotation();
         // Terraforming: held-button sculpting at a constant rate.
         self.terraform_tick();
+        self.sculpt_tick();
         self.update_scene_scripts();
         self.update_texture_distance_lod();
         if self.preview_playing {

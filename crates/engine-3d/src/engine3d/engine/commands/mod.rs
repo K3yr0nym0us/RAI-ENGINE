@@ -86,6 +86,7 @@ impl State {
     }
 
     pub fn apply_undo(&mut self) {
+        self.sculpt_release();
         let Some(action) = self.undo_stack.pop() else {
             return;
         };
@@ -245,6 +246,12 @@ impl State {
                 }
                 self.apply_box_shape_snapshot(id, before, before_scale, true);
             }
+            UndoAction::RestoreSculpt { id, state } => {
+                if let Some(state) = self.swap_sculpt_state(id, &state) {
+                    self.redo_stack
+                        .push(UndoAction::RestoreSculpt { id, state });
+                }
+            }
             UndoAction::RestoreTerraform { before, stroke } => {
                 let current = self.terraform_current_snapshots(&before);
                 self.redo_stack.push(UndoAction::RestoreTerraform {
@@ -260,6 +267,7 @@ impl State {
     }
 
     pub fn apply_redo(&mut self) {
+        self.sculpt_release();
         let Some(action) = self.redo_stack.pop() else {
             return;
         };
@@ -405,6 +413,12 @@ impl State {
                     });
                 }
                 self.apply_box_shape_snapshot(id, before, before_scale, true);
+            }
+            UndoAction::RestoreSculpt { id, state } => {
+                if let Some(state) = self.swap_sculpt_state(id, &state) {
+                    self.undo_stack
+                        .push(UndoAction::RestoreSculpt { id, state });
+                }
             }
             UndoAction::RestoreTerraform { before, stroke } => {
                 let current = self.terraform_current_snapshots(&before);

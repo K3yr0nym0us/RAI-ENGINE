@@ -148,6 +148,16 @@ pub enum EngineEvent {
     },
     /// Emitido cuando una herramienta de dibujo fue cancelada desde el motor.
     ToolCancelled,
+    /// Geometry of an entity changed by sculpting, undo or reset.
+    ObjectSculpted {
+        id: u32,
+        /// `false` once it is back to its original shape.
+        sculpted: bool,
+        vertices: usize,
+        triangles: usize,
+        /// Subdivision stopped at the vertex or triangle cap.
+        capped: bool,
+    },
     /// Progreso de herramienta de dibujo por puntos (colisionador 2D u objeto HUD UI).
     DrawingProgress {
         count: u32,

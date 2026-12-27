@@ -400,7 +400,11 @@ pub fn union_solids(solids: &[SourceSolid], materials: &[Material]) -> Result<Un
             half: b.half.abs().as_vec3().to_array(),
         })
         .collect();
-    let mesh = MergedMesh { submeshes, parts };
+    let mesh = MergedMesh {
+        submeshes,
+        parts,
+        origin: None,
+    };
     mesh.validate()?;
     Ok(Union { mesh, pivot })
 }

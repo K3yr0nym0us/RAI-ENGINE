@@ -33,6 +33,8 @@ pub(crate) enum LeftAction {
     OpenSockets,
     /// Abre la ventana nativa de selección de forma de terraformación.
     OpenTerraformPicker,
+    /// Opens the native object sculpt window.
+    OpenSculptPicker,
     /// Abre el catálogo de plugins en su ventana nativa.
     OpenPlugins,
     OpenLegacyWindow(&'static str),
@@ -226,7 +228,12 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
         }
         LeftAction::OpenTerraformPicker => {
             // La ventana nativa elige la forma; al elegirla activa la herramienta.
+            app.left_sidebar.sculpt.picker_open = false;
             app.left_sidebar.terraform_picker_open = true;
+        }
+        LeftAction::OpenSculptPicker => {
+            app.left_sidebar.terraform_picker_open = false;
+            app.left_sidebar.sculpt.picker_open = true;
         }
         LeftAction::OpenLegacyWindow(kind) => {
             let scene_id = app.scenes.active_scene_id;

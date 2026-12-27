@@ -132,6 +132,7 @@ impl ModalWindow {
             NativeModal::TooltipScriptEditor => (TOOLTIP_SCRIPT_WIDTH, TOOLTIP_SCRIPT_HEIGHT),
             NativeModal::Profiler => (PROFILER_WIDTH, PROFILER_HEIGHT),
             NativeModal::TerraformShape => (TERRAFORM_PICKER_WIDTH, TERRAFORM_PICKER_HEIGHT),
+            NativeModal::ObjectSculpt => (SCULPT_PICKER_WIDTH, SCULPT_PICKER_HEIGHT),
             NativeModal::ShapeTool => {
                 use crate::editor::ui::shape_tool_modal::{WINDOW_HEIGHT, WINDOW_WIDTH};
                 // The editor's own title bar stands in for this window's.
@@ -528,6 +529,9 @@ impl ModalWindow {
                 }
                 NativeModal::TerraformShape => {
                     crate::editor::ui::terraform_modal::show_in_window(ui, app)
+                }
+                NativeModal::ObjectSculpt => {
+                    crate::editor::ui::sculpt_modal::show_in_window(ui, app)
                 }
                 NativeModal::ShapeTool => {
                     crate::editor::ui::shape_tool_modal::show_in_window(ui, app)

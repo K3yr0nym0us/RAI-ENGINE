@@ -112,6 +112,8 @@ pub struct SidebarLeftState {
     pub(crate) quick_build_open: bool,
     /// Selector de forma de terraformación abierto en su ventana nativa.
     pub(crate) terraform_picker_open: bool,
+    /// Object sculpt brush settings; its picker shares the terrain picker's window slot.
+    pub(crate) sculpt: crate::editor::ui::sculpt_modal::SculptToolState,
     /// Pestaña activa del selector de blueprints (persiste entre frames).
     pub(crate) quick_build_tab: usize,
     /// Biblioteca de modelos abierta en su ventana nativa.

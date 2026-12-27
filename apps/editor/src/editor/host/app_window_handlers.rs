@@ -95,6 +95,9 @@ impl EditorApplication {
             Some(NativeModal::TerraformShape) => {
                 editor.app.left_sidebar.terraform_picker_open = false;
             }
+            Some(NativeModal::ObjectSculpt) => {
+                editor.app.left_sidebar.sculpt.picker_open = false;
+            }
             Some(NativeModal::ConvertToBlueprint) => {
                 // Cerrar con la X equivale a cancelar: vuelve al inspector.
                 editor.app.entity_properties.convert_blueprint = None;
@@ -452,6 +455,7 @@ impl EditorApplication {
         if matches!(event, WindowEvent::CloseRequested) {
             if let Some(editor) = self.editor.as_mut() {
                 editor.app.left_sidebar.terraform_picker_open = false;
+                editor.app.left_sidebar.sculpt.picker_open = false;
                 editor.terraform_window = None;
             }
             return;

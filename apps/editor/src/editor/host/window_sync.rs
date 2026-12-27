@@ -199,29 +199,42 @@ impl EditorWindow {
     /// Mantiene abierta la ventana nativa del selector de forma de
     /// terraformaci├│n (auxiliar y coexistente, como el selector de modelos).
     pub(super) fn sync_terraform_window(&mut self, event_loop: &ActiveEventLoop) {
-        let wants = self.app.left_sidebar.terraform_picker_open;
-        if wants == self.terraform_window.is_some() {
+        // The object sculpt picker shares this auxiliary window slot.
+        let wants = if self.app.left_sidebar.terraform_picker_open {
+            Some(NativeModal::TerraformShape)
+        } else if self.app.left_sidebar.sculpt.picker_open {
+            Some(NativeModal::ObjectSculpt)
+        } else {
+            None
+        };
+        if self.terraform_window.as_ref().map(ModalWindow::kind) == wants {
             return;
         }
-        if !wants {
-            self.terraform_window = None;
+        self.terraform_window = None;
+        let Some(kind) = wants else {
             return;
-        }
+        };
         let locale = self.app.cli.locale;
-        let title = tr(locale, "Terraforming tool").to_string();
+        let title = if kind == NativeModal::ObjectSculpt {
+            tr(locale, "Object sculpt tool")
+        } else {
+            tr(locale, "Terraforming tool")
+        }
+        .to_string();
         let parent = self.window.as_ref();
         match ModalWindow::open(
             event_loop,
             self.gpu.shared_gpu(),
             parent,
             app_window_icon(),
-            NativeModal::TerraformShape,
+            kind,
             title,
         ) {
             Ok(window) => self.terraform_window = Some(window),
             Err(error) => {
                 log::error!("[editor] ventana de forma de terraformaci├│n: {error}");
                 self.app.left_sidebar.terraform_picker_open = false;
+                self.app.left_sidebar.sculpt.picker_open = false;
             }
         }
     }
@@ -402,6 +415,7 @@ impl EditorWindow {
             NativeModal::EntityProperties => tr(locale, "Entity properties").to_string(),
             NativeModal::ModelPicker => tr(locale, "Replace model").to_string(),
             NativeModal::TerraformShape => tr(locale, "Terraforming tool").to_string(),
+            NativeModal::ObjectSculpt => tr(locale, "Object sculpt tool").to_string(),
             NativeModal::ShapeTool => tr(locale, "Figures").to_string(),
             NativeModal::PluginUi => {
                 if !app.plugin_ui_modal.title.is_empty() {
@@ -738,6 +752,9 @@ impl EditorWindow {
                     }
                     NativeModal::TerraformShape => {
                         self.app.left_sidebar.terraform_picker_open = false;
+                    }
+                    NativeModal::ObjectSculpt => {
+                        self.app.left_sidebar.sculpt.picker_open = false;
                     }
                     NativeModal::ConvertToBlueprint => {
                         // La conversi├│n se cancela y se vuelve al inspector.

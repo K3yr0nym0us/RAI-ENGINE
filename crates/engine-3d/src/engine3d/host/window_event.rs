@@ -391,6 +391,9 @@ impl App {
                                             } => {
                                                 state.terraform_press(1);
                                             }
+                                            crate::engine3d::config_compat::ActiveTool::ObjectSculpt {
+                                                ..
+                                            } => state.sculpt_press(false),
                                             _ => {}
                                         }
                                     }
@@ -425,6 +428,7 @@ impl App {
                                     ) {
                                         state.terraform_release();
                                     }
+                                    state.sculpt_release();
                                 } else if self.entity_drag.is_some() {
                                     finish_entity_drag_fields(
                                         &mut self.entity_drag,
@@ -475,10 +479,12 @@ impl App {
                                 let arm = !state.is_preview_playing()
                                     && !state.player_ui_edit_active
                                     && self.entity_grab.is_none()
-                                    && !state.terraform_is_active();
+                                    && !state.terraform_is_active()
+                                    && !state.sculpt_is_active();
                                 if state.terraform_is_active() {
                                     state.terraform_press(-1);
                                 }
+                                state.sculpt_press(true);
                                 self.right_click_pos = if arm { self.last_cursor } else { None };
                                 self.right_click_motion = (0.0, 0.0);
                                 if arm {
@@ -536,11 +542,13 @@ impl App {
                                 if state.terraform_is_active() {
                                     state.terraform_release();
                                 }
+                                state.sculpt_release();
                                 // Right click without drag: entity context menu, or
                                 // the properties of a particle emitter.
                                 if !state.is_preview_playing()
                                     && !state.player_ui_edit_active
                                     && !state.terraform_is_active()
+                                    && !state.sculpt_is_active()
                                 {
                                     keep_cursor_after_click = self.right_click_pos.is_some();
                                     if let (Some(start), Some(cur)) =
@@ -823,6 +831,14 @@ impl App {
                         return false;
                     }
 
+                    // Sculpt brush: held Q/E change the strength.
+                    if state.sculpt_is_active()
+                        && let Some(q) = qe_rotate_key(physical_key, text.as_deref())
+                    {
+                        state.sculpt_key(q, pressed, repeat);
+                        return false;
+                    }
+
                     let Some(code) = key_code_from_physical(physical_key) else {
                         return false;
                     };
@@ -1003,6 +1019,14 @@ impl App {
                             if pressed
                                 && !repeat
                                 && !state.is_preview_playing()
+                                && state.sculpt_is_active() =>
+                        {
+                            state.cancel_sculpt_tool();
+                        }
+                        KeyCode::Escape
+                            if pressed
+                                && !repeat
+                                && !state.is_preview_playing()
                                 && crate::engine3d::config_compat::is_editor_placement_tool(
                                     &state.active_tool,
                                 ) =>
@@ -1029,6 +1053,8 @@ impl App {
                         state.box_shape_rotate_held.clear();
                         state.terraform_release();
                         state.terraform_clear_rotate_held();
+                        state.sculpt_release();
+                        state.sculpt_clear_keys();
                         if self.cursor_captured {
                             release_cursor_on_focus_loss = true;
                         }
@@ -1044,7 +1070,9 @@ impl App {
                         MouseScrollDelta::LineDelta(_, y) => y,
                         MouseScrollDelta::PixelDelta(p) => p.y as f32 * 0.05,
                     };
-                    if state.terraform_is_active() {
+                    if state.sculpt_is_active() {
+                        state.sculpt_wheel(scroll);
+                    } else if state.terraform_is_active() {
                         state.terraform_wheel(scroll);
                     } else if state.uses_editor_viewport_camera() {
                         state.zoom_editor_viewport(scroll);

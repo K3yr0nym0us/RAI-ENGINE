@@ -86,6 +86,15 @@ pub(super) fn tools_body(
             crate::editor::i18n::tr(locale, "Open terraforming tool"),
         ));
         cards.push((
+            Some("sculpt_object"),
+            icons::HAND_POINTING,
+            crate::editor::i18n::tr(locale, "Object"),
+            crate::editor::i18n::tr(locale, "Sculpt"),
+            crate::editor::i18n::tr(locale, "Object sculpt tool"),
+            crate::editor::theme::WARNING,
+            crate::editor::i18n::tr(locale, "Open object sculpt tool"),
+        ));
+        cards.push((
             Some("socket_config"),
             icons::TREE_STRUCTURE,
             "Socket",
@@ -136,6 +145,14 @@ pub(super) fn tools_body(
                                         ui, icon, top, bottom, label, *color, active, tooltip,
                                     ) {
                                         actions.push(LeftAction::OpenTerraformPicker);
+                                    }
+                                }
+                                Some("sculpt_object") => {
+                                    let active = state.active_tool == Some("sculpt_object");
+                                    if widgets::tool_card_click(
+                                        ui, icon, top, bottom, label, *color, active, tooltip,
+                                    ) {
+                                        actions.push(LeftAction::OpenSculptPicker);
                                     }
                                 }
                                 Some("socket_config") => {

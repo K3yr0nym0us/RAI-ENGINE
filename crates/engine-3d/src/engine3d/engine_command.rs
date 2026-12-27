@@ -618,6 +618,35 @@ pub enum EngineCommand3dOnly {
         #[serde(default)]
         rotation: f32,
     },
+    /// Activates the sculpt tool with a brush (viewport: left applies, right
+    /// inverts, wheel resizes, Q/E strength, Esc exits).
+    SetSculptTool {
+        mode: rai_engine_core::sculpt::SculptMode,
+        #[serde(default)]
+        radius: Option<f32>,
+        #[serde(default)]
+        strength: Option<f32>,
+        #[serde(default)]
+        falloff: Option<f32>,
+        #[serde(default)]
+        detail: rai_engine_core::sculpt::SculptDetail,
+        /// Mirror per local axis.
+        #[serde(default)]
+        symmetry: [bool; 3],
+    },
+    /// Sculpts a figure or merged entity: all strokes are one undo step.
+    SculptObject {
+        id: u32,
+        strokes: Vec<rai_engine_core::sculpt::SculptStroke>,
+        #[serde(default)]
+        detail: rai_engine_core::sculpt::SculptDetail,
+        #[serde(default)]
+        symmetry: [bool; 3],
+    },
+    /// Brings a sculpted entity back to its original shape.
+    ResetSculpt {
+        id: u32,
+    },
     /// Selects one entity as a viewport click would (answers `entity_selected`).
     SelectEntity {
         id: u32,

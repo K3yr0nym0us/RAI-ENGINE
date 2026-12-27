@@ -418,6 +418,9 @@ fn only3d_commands() -> &'static [&'static str] {
         "remove_water_source",
         "set_particle_environment",
         "terraform_ground",
+        "set_sculpt_tool",
+        "sculpt_object",
+        "reset_sculpt",
     ]
 }
 
