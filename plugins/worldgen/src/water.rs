@@ -34,13 +34,30 @@ const LAKE_PAD: f32 = 16.0;
 const MAX_DEPTH: f32 = 24.0;
 
 /// Water of a world.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct WaterColumns {
     pub cell_size: f32,
     /// Wet columns, sorted by `(x, z)`.
     pub columns: Vec<WgWaterColumn>,
     /// The column limit left part of the water out.
     pub truncated: bool,
+}
+
+impl WaterColumns {
+    /// Whether the column over `(x, z)`, in plugin coordinates, holds water.
+    #[must_use]
+    pub fn is_wet(&self, x: f32, z: f32) -> bool {
+        if self.columns.is_empty() {
+            return false;
+        }
+        let at = (
+            (x / self.cell_size).floor() as i32,
+            (z / self.cell_size).floor() as i32,
+        );
+        self.columns
+            .binary_search_by_key(&at, |column| (column.x, column.z))
+            .is_ok()
+    }
 }
 
 #[derive(Clone, Copy)]

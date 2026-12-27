@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use rai_plugin_api::worldgen::WorldgenApiV1;
 use rai_plugin_api::{
@@ -25,6 +25,7 @@ use crate::field::DensityField;
 use crate::mesher::mesh_chunk;
 use crate::scatter::{ScatterRules, blueprint_hash, scatter};
 use crate::splat::{SplatContext, chunk_splat};
+use crate::water::{WaterColumns, generate_water};
 
 /// Estado opaco del mundo generado, expuesto como handle `*mut WgWorld`.
 pub struct WgWorld {
@@ -35,9 +36,18 @@ pub struct WgWorld {
     /// Capas Y activas por columna XZ. El barrido pregunta cada (cx,cy,cz);
     /// sin esto el pruning 5×5 se recalcula por cada capa Y.
     column_cache: Mutex<HashMap<(i32, i32), Vec<i32>>>,
+    /// `water.fill` of the config; on unless turned off.
+    fills_water: bool,
+    /// Lakes and rivers, computed once: every scatter call needs them.
+    water: OnceLock<WaterColumns>,
 }
 
 impl WgWorld {
+    fn water(&self) -> &WaterColumns {
+        self.water
+            .get_or_init(|| generate_water(&self.field, &self.config))
+    }
+
     fn set_error(&self, message: String) {
         if let Ok(mut slot) = self.last_error.lock() {
             *slot = message;
@@ -68,6 +78,10 @@ pub unsafe extern "C" fn wg_world_create(config_json: *const u8, config_len: usi
             serde_json::from_str::<WorldGenConfig>(json).map_err(|err| err.to_string())?;
         config.validate().map_err(|err| err.to_string())?;
         crate::scale::fit_config_to_world(&mut config);
+        let fills_water = serde_json::from_str::<serde_json::Value>(json)
+            .ok()
+            .and_then(|config| config.get("water")?.get("fill")?.as_bool())
+            .unwrap_or(true);
         let field = DensityField::new(&config);
         let biomes = BiomeMap::for_field(&config, &field);
         let world = WgWorld {
@@ -76,6 +90,8 @@ pub unsafe extern "C" fn wg_world_create(config_json: *const u8, config_len: usi
             biomes,
             last_error: Mutex::new(String::new()),
             column_cache: Mutex::new(HashMap::new()),
+            fills_water,
+            water: OnceLock::new(),
         };
         Ok(Box::into_raw(Box::new(world)).cast::<c_void>())
     }));
@@ -354,6 +370,7 @@ pub unsafe extern "C" fn wg_scatter(
             &world.config,
             &rules,
             blueprint_hash(&blueprint_id),
+            world.fills_water.then(|| world.water()),
         );
         let placement_values: Vec<super::abi::WgPlacement> = placements
             .iter()
@@ -464,7 +481,7 @@ pub unsafe extern "C" fn wg_water(world: *mut c_void, out: *mut WgWater) -> i32 
         let world = unsafe { world.cast::<WgWorld>().as_ref() }.ok_or(Status::NullArgument)?;
         let out = unsafe { out.as_mut() }.ok_or(Status::NullArgument)?;
         *out = WgWater::empty();
-        *out = buffers::water_into_raw(crate::water::generate_water(&world.field, &world.config));
+        *out = buffers::water_into_raw(world.water().clone());
         Ok::<(), Status>(())
     }));
     match result {

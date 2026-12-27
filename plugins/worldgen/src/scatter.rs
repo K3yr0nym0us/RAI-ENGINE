@@ -19,6 +19,7 @@ use crate::biomes::{Biome, BiomeMap};
 use crate::config::WorldGenConfig;
 use crate::field::DensityField;
 use crate::seed::{Rng, domain_seed, mix_u32};
+use crate::water::WaterColumns;
 
 /// Reglas de distribución para un blueprint (JSON camelCase, espejo del editor).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -47,6 +48,8 @@ pub struct ScatterRules {
     pub min_distance: f32,
     /// Agrupación opcional en clústeres.
     pub cluster: ScatterCluster,
+    /// Aquatic models may stand under the water of lakes and rivers.
+    pub aquatic: bool,
 }
 
 impl Default for ScatterRules {
@@ -63,6 +66,7 @@ impl Default for ScatterRules {
             random_rotation: true,
             min_distance: 4.0,
             cluster: ScatterCluster::default(),
+            aquatic: false,
         }
     }
 }
@@ -111,6 +115,7 @@ pub fn scatter(
     config: &WorldGenConfig,
     rules: &ScatterRules,
     blueprint_hash: u64,
+    water: Option<&WaterColumns>,
 ) -> Vec<Placement> {
     let quota = ((rules.max_instances as f32) * rules.density.clamp(0.0, 1.0)).round() as u32;
     if quota == 0 {
@@ -127,6 +132,7 @@ pub fn scatter(
         field,
         config,
         rules,
+        water: water.filter(|_| !rules.aquatic),
         biomes: None,
     };
     let mut placed = Placed::new(rules.min_distance.max(0.01));
@@ -266,14 +272,20 @@ struct Terrain<'a> {
     field: &'a DensityField,
     config: &'a WorldGenConfig,
     rules: &'a ScatterRules,
+    /// Water that instances must stay out of.
+    water: Option<&'a WaterColumns>,
     biomes: Option<BiomeMap>,
 }
 
 impl Terrain<'_> {
-    /// Surface height at `pos` if altitude, biome and slope allow an instance.
+    /// Surface height at `pos` if water, altitude, biome and slope allow an
+    /// instance.
     fn ground(&mut self, pos: Vec2) -> Option<f32> {
         let (field, config, rules) = (self.field, self.config, self.rules);
         let (x, z) = (pos.x, pos.y);
+        if self.water.is_some_and(|water| water.is_wet(x, z)) {
+            return None;
+        }
         let y = field.height_at(x, z);
         if !(rules.altitude_min..=rules.altitude_max).contains(&y) {
             return None;

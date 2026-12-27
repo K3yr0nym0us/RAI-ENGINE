@@ -6,6 +6,7 @@ use glam::Vec2;
 use rai_worldgen::config::WorldGenConfig;
 use rai_worldgen::field::DensityField;
 use rai_worldgen::scatter::{ScatterCluster, ScatterRules, biome_name, blueprint_hash, scatter};
+use rai_worldgen::water::generate_water;
 
 fn scatter_config() -> WorldGenConfig {
     let mut config = WorldGenConfig {
@@ -36,6 +37,7 @@ fn base_rules() -> ScatterRules {
         random_rotation: true,
         min_distance: 6.0,
         cluster: ScatterCluster::default(),
+        aquatic: false,
     }
 }
 
@@ -45,11 +47,17 @@ fn scatter_is_deterministic_per_blueprint() {
     let field = DensityField::new(&config);
     let rules = base_rules();
     let hash = blueprint_hash("model_tree_oak_01");
-    let a = scatter(&field, &config, &rules, hash);
-    let b = scatter(&field, &config, &rules, hash);
+    let a = scatter(&field, &config, &rules, hash, None);
+    let b = scatter(&field, &config, &rules, hash, None);
     assert_eq!(a, b, "mismo seed+reglas ⇒ mismas colocaciones");
     // Blueprints distintos ⇒ secuencias distintas (mayormente).
-    let other = scatter(&field, &config, &rules, blueprint_hash("model_rock_02"));
+    let other = scatter(
+        &field,
+        &config,
+        &rules,
+        blueprint_hash("model_rock_02"),
+        None,
+    );
     let same_positions = a
         .iter()
         .zip(&other)
@@ -69,7 +77,7 @@ fn density_caps_the_instance_quota() {
     rules.max_instances = 80;
     rules.density = 0.5;
     rules.max_slope_deg = 90.0;
-    let out = scatter(&field, &config, &rules, blueprint_hash("bp-density"));
+    let out = scatter(&field, &config, &rules, blueprint_hash("bp-density"), None);
     assert!(
         out.len() <= 40,
         "density 0.5 debe recortar el cupo, devolvió {}",
@@ -87,11 +95,11 @@ fn max_instances_is_a_hard_limit() {
     let field = DensityField::new(&config);
     let mut rules = base_rules();
     rules.max_instances = 50;
-    let out = scatter(&field, &config, &rules, blueprint_hash("bp"));
+    let out = scatter(&field, &config, &rules, blueprint_hash("bp"), None);
     assert!(out.len() <= 50, "el scatter devolvió {} (> 50)", out.len());
     rules.max_instances = 10_000;
     rules.density = 1.0;
-    let out = scatter(&field, &config, &rules, blueprint_hash("bp"));
+    let out = scatter(&field, &config, &rules, blueprint_hash("bp"), None);
     assert!(out.len() <= 10_000);
 }
 
@@ -102,7 +110,7 @@ fn min_distance_is_respected() {
     let mut rules = base_rules();
     rules.min_distance = 10.0;
     rules.max_instances = 400;
-    let out = scatter(&field, &config, &rules, blueprint_hash("bp"));
+    let out = scatter(&field, &config, &rules, blueprint_hash("bp"), None);
     assert!(
         out.len() >= 50,
         "el mundo debería admitir >50 objetos a 10 m"
@@ -126,7 +134,7 @@ fn slope_constraint_is_respected() {
     let mut rules = base_rules();
     rules.max_slope_deg = 15.0; // Solo zonas llanas.
     rules.max_instances = 500;
-    let out = scatter(&field, &config, &rules, blueprint_hash("bp"));
+    let out = scatter(&field, &config, &rules, blueprint_hash("bp"), None);
     assert!(!out.is_empty());
     for p in &out {
         let eps = 2.0;
@@ -151,7 +159,7 @@ fn altitude_constraint_is_respected() {
     let mut rules = base_rules();
     rules.altitude_max = 50.0;
     rules.max_instances = 500;
-    let out = scatter(&field, &config, &rules, blueprint_hash("bp"));
+    let out = scatter(&field, &config, &rules, blueprint_hash("bp"), None);
     assert!(!out.is_empty());
     for p in &out {
         assert!(
@@ -169,7 +177,7 @@ fn biome_constraint_is_respected() {
     let mut rules = base_rules();
     rules.biomes = vec![biome_name(rai_worldgen::biomes::Biome::Snow).to_string()];
     rules.max_instances = 500;
-    let out = scatter(&field, &config, &rules, blueprint_hash("bp"));
+    let out = scatter(&field, &config, &rules, blueprint_hash("bp"), None);
     for p in &out {
         let biome = rai_worldgen::biomes::BiomeMap::new(&config).biome_at(
             p.position[0],
@@ -195,7 +203,7 @@ fn scale_and_rotation_follow_rules() {
     rules.scale_max = 1.25;
     rules.random_rotation = false;
     rules.max_instances = 100;
-    let out = scatter(&field, &config, &rules, blueprint_hash("bp"));
+    let out = scatter(&field, &config, &rules, blueprint_hash("bp"), None);
     for p in &out {
         let s = p.scale[0];
         assert!((0.78..=1.27).contains(&s), "escala {s} fuera de rango");
@@ -216,7 +224,7 @@ fn cluster_mode_places_grouped_instances() {
         size: 12,
         radius: 30.0,
     };
-    let out = scatter(&field, &config, &rules, blueprint_hash("bp"));
+    let out = scatter(&field, &config, &rules, blueprint_hash("bp"), None);
     assert!(!out.is_empty());
     // Con clústeres, las distancias medias son menores que en modo uniforme
     // (heurística robusta: hay pares muy cercanos).
@@ -230,7 +238,7 @@ fn cluster_mode_places_grouped_instances() {
     }
     let mut rules_uniform = rules.clone();
     rules_uniform.cluster.enabled = false;
-    let out_uniform = scatter(&field, &config, &rules_uniform, blueprint_hash("bp"));
+    let out_uniform = scatter(&field, &config, &rules_uniform, blueprint_hash("bp"), None);
     let mut min_pair_uniform = f32::MAX;
     for (i, a) in out_uniform.iter().enumerate() {
         for b in out_uniform.iter().skip(i + 1) {
@@ -272,7 +280,7 @@ fn max_instances_land_inside_the_visible_world() {
             },
             ..base_rules()
         };
-        let out = scatter(&field, &config, &rules, blueprint_hash("bp"));
+        let out = scatter(&field, &config, &rules, blueprint_hash("bp"), None);
         assert_eq!(out.len(), 25);
         for p in &out {
             assert!((256.0..=512.0).contains(&p.position[0]));
@@ -290,7 +298,7 @@ fn a_full_world_keeps_the_minimum_distance() {
         min_distance: 20.0,
         ..base_rules()
     };
-    let out = scatter(&field, &config, &rules, blueprint_hash("bp"));
+    let out = scatter(&field, &config, &rules, blueprint_hash("bp"), None);
     // A maximal packing of 256 m at 20 m spacing.
     assert!(out.len() > 90 && out.len() < 250, "{}", out.len());
     for (i, a) in out.iter().enumerate() {
@@ -300,4 +308,37 @@ fn a_full_world_keeps_the_minimum_distance() {
             assert!(a.distance(b) >= 20.0);
         }
     }
+}
+
+#[test]
+fn land_models_stay_out_of_water_and_still_fill_their_quota() {
+    let config = visible_config();
+    let field = DensityField::new(&config);
+    let water = generate_water(&field, &config);
+    let mut rules = ScatterRules {
+        max_instances: 5_000,
+        min_distance: 4.0,
+        ..base_rules()
+    };
+    let hash = blueprint_hash("bp");
+    let wet = |p: &rai_worldgen::scatter::Placement| water.is_wet(p.position[0], p.position[2]);
+
+    let ignoring = scatter(&field, &config, &rules, hash, None);
+    assert!(
+        ignoring.iter().any(wet),
+        "the fixture needs water in the visible world"
+    );
+    let dry = scatter(&field, &config, &rules, hash, Some(&water));
+    assert!(!dry.iter().any(wet));
+
+    rules.aquatic = true;
+    assert_eq!(
+        scatter(&field, &config, &rules, hash, Some(&water)),
+        ignoring
+    );
+
+    rules.aquatic = false;
+    rules.max_instances = 200;
+    let quota = scatter(&field, &config, &rules, hash, Some(&water));
+    assert_eq!(quota.len(), 200);
 }
