@@ -399,6 +399,7 @@ impl State {
         // en vuelo nunca se marca `ready` al procesar su precarga.
         self.poll_tier_bakes();
         self.poll_model_preloads();
+        self.poll_raiasset_reloads();
         self.advance_gpu_model_preloads(gpu_parts_budget);
         // El swap del jugador se reparte también por frame: nada de esperar la
         // malla en el hilo del motor mientras la ventana debe seguir pintando.

@@ -146,6 +146,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                         "cmd": "world_gen_start",
                                         "replace_world": app.worldgen.panel.replace_world,
                                     }));
+                                    app.worldgen.preload_scatter_models(&app.assets.models);
                                 }
                             }
                         }

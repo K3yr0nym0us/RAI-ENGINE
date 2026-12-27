@@ -234,6 +234,51 @@ impl WorldGenState {
         }
     }
 
+    /// Importa ya los modelos que pedirá la distribución (entradas de los
+    /// biomas activos que aún no están en Recursos), para que la importación
+    /// se solape con la generación del terreno en vez de ir detrás.
+    pub fn preload_scatter_models(&mut self, models: &[AssetEntry]) {
+        let Some(library_path) = self.library_path.clone() else {
+            return;
+        };
+        for (entries, enabled) in self
+            .panel
+            .biome_scatter_entries
+            .iter()
+            .zip(self.panel.biomes)
+        {
+            if !enabled {
+                continue;
+            }
+            for entry in entries {
+                let Some(model) = worldgen_env_model(&entry.model_id) else {
+                    continue;
+                };
+                let Some(path) = resolve_worldgen_env_model_path(&library_path, model.id) else {
+                    continue;
+                };
+                let path = path.to_string_lossy().into_owned();
+                let requested = self
+                    .pending_import_paths
+                    .iter()
+                    .any(|p| normalized_model_path(p) == normalized_model_path(&path));
+                if requested
+                    || model_ready_for_source(models, &path)
+                    || model_importing_for_source(models, &path)
+                {
+                    continue;
+                }
+                self.commands.push(json!({
+                    "cmd": "load_model_asset",
+                    "path": path,
+                    "name": model.name,
+                    "category": "environment",
+                }));
+                self.pending_import_paths.push(path);
+            }
+        }
+    }
+
     /// Encola los comandos de scatter: entradas por bioma activo (catálogo bundled del plugin).
     /// Si el modelo fuente no está importado como `.raiasset`, dispara la importación
     /// (comando `load_model_asset`, misma lógica que Recursos) y difiere el scatter

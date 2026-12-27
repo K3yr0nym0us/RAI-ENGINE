@@ -1,7 +1,10 @@
+use std::time::Instant;
+
 use glam::Vec3;
 
 use crate::engine3d::config_3d::worldgen::types::{
-    PLACEMENTS_PER_FRAME, WorldgenChunk, WorldgenPlacement,
+    MAX_PLACEMENTS_PER_FRAME, PLACEMENT_BUDGET, PLACEMENTS_PER_FRAME, WorldgenChunk,
+    WorldgenPlacement, frame_budget_allows,
 };
 use crate::engine3d::config_3d::worldgen::worker::PendingCpuChunk;
 use crate::engine3d::ecs::{MeshComponent, MeshLocalAabb, NonSelectable, SurfacePbr, Transform};
@@ -12,10 +15,18 @@ use super::lod::chunk_vertex_aabb;
 use super::splat::{clamp_chunk_uvs, worldgen_stamp_column_splat};
 
 impl crate::engine3d::engine::State {
-    /// Coloca como máximo [`PLACEMENTS_PER_FRAME`] instancias de scatter.
+    /// Coloca instancias de scatter con presupuesto por frame
+    /// ([`PLACEMENTS_PER_FRAME`] como mínimo).
     pub(super) fn worldgen_tick_scatter(&mut self) {
+        let started = Instant::now();
         let mut spawned = 0usize;
-        while spawned < PLACEMENTS_PER_FRAME {
+        while frame_budget_allows(
+            spawned,
+            PLACEMENTS_PER_FRAME,
+            MAX_PLACEMENTS_PER_FRAME,
+            started.elapsed(),
+            PLACEMENT_BUDGET,
+        ) {
             if self
                 .worldgen
                 .scatter_jobs
@@ -79,7 +90,8 @@ impl crate::engine3d::engine::State {
     }
 
     /// Sube a GPU un chunk ya mesheado en el worker. Recorta al mundo visible.
-    pub(super) fn worldgen_upload_cpu_chunk(&mut self, chunk: PendingCpuChunk) -> Result<(), ()> {
+    /// `true` si subió geometría.
+    pub(super) fn worldgen_upload_cpu_chunk(&mut self, chunk: PendingCpuChunk) -> Result<bool, ()> {
         let key = chunk.key;
         let (cx, cy, cz) = key;
         self.worldgen_remove_spawned_chunk(key);
@@ -128,7 +140,7 @@ impl crate::engine3d::engine::State {
                 cz,
                 entity_id: 0,
             });
-            return Ok(());
+            return Ok(false);
         }
 
         let column_epoch = self.worldgen.column_epoch;
@@ -205,6 +217,6 @@ impl crate::engine3d::engine::State {
             cz,
             entity_id,
         });
-        Ok(())
+        Ok(true)
     }
 }

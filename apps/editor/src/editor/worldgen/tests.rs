@@ -226,3 +226,34 @@ fn scatter_distribution_imports_missing_plugin_models_before_scatter() {
     assert_eq!(state.commands[1]["cmd"], json!("register_blueprint"));
     assert_eq!(state.commands[2]["cmd"], json!("world_gen_scatter"));
 }
+
+#[test]
+fn preload_requests_each_missing_model_of_the_enabled_biomes_once() {
+    let mut state = WorldGenState {
+        library_path: Some("/plugins/world-gen/rai_worldgen.dll".to_string()),
+        ..WorldGenState::default()
+    };
+    let entry = |biome: usize, model: &str| BiomeScatterEntry {
+        id: format!("wg-biome-{biome}-{model}"),
+        model_id: model.to_string(),
+        rules: biome_scatter_rules(biome),
+    };
+    state.panel.biomes = [true, true, false, false, false];
+    state.panel.biome_scatter_entries = std::array::from_fn(|_| Vec::new());
+    state.panel.biome_scatter_entries[0] = vec![entry(0, "boxwood"), entry(0, "grass_clumps")];
+    state.panel.biome_scatter_entries[1] = vec![entry(1, "boxwood")];
+    // Disabled biome: its models are not needed.
+    state.panel.biome_scatter_entries[2] = vec![entry(2, "tundra_grass")];
+
+    state.preload_scatter_models(&[]);
+    state.preload_scatter_models(&[]);
+    let names: Vec<_> = state
+        .commands
+        .iter()
+        .map(|command| {
+            assert_eq!(command["cmd"], json!("load_model_asset"));
+            command["name"].as_str().unwrap()
+        })
+        .collect();
+    assert_eq!(names, ["Boxwood", "Grass Clumps"]);
+}

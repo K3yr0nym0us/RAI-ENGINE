@@ -45,6 +45,21 @@ impl PreloadAnnouncements {
     }
 }
 
+type RaiassetReload = (String, bool, Result<super::load::LoadedRaiassetCpu, String>);
+
+/// Canal de las lecturas de `.raiasset` hechas fuera del hilo del motor.
+pub struct RaiassetReloadChannel {
+    tx: std::sync::mpsc::Sender<RaiassetReload>,
+    rx: std::sync::mpsc::Receiver<RaiassetReload>,
+}
+
+impl Default for RaiassetReloadChannel {
+    fn default() -> Self {
+        let (tx, rx) = std::sync::mpsc::channel();
+        Self { tx, rx }
+    }
+}
+
 impl State {
     pub fn start_imported_model_pipeline(
         &mut self,
@@ -153,7 +168,12 @@ impl State {
                     raiasset_path: Some(raiasset_path.to_string_lossy().into_owned()),
                 },
             );
-            self.enqueue_gpu_from_raiasset(&existing.model_id, &raiasset_path, name, is_character);
+            self.enqueue_gpu_from_raiasset_in_background(
+                &existing.model_id,
+                &raiasset_path,
+                name,
+                is_character,
+            );
             return;
         }
 
@@ -433,23 +453,88 @@ impl State {
         let loaded = match super::load::load_raiasset_cpu(raiasset_path) {
             Ok(cpu) => cpu,
             Err(e) => {
-                self.drain_texture_work_for_model(model_id);
-                self.release_model_preload_inflight(model_id);
-                send_event(&EngineEvent::ModelAssetLoadFailed {
-                    path: model_id.to_string(),
-                    message: e,
-                    model_id: Some(model_id.to_string()),
-                });
+                self.fail_raiasset_load(model_id, e);
                 return;
             }
         };
 
-        self.raiasset_material_tex
-            .insert(model_id.to_string(), loaded.material_tex_chunks.clone());
-
         self.model_preload_inflight.insert(model_id.to_string());
         self.announce_model_preload(model_id, name, category);
+        self.enqueue_loaded_raiasset(model_id, loaded, is_character);
+    }
 
+    /// Igual que [`Self::enqueue_gpu_from_raiasset`], pero lee y descomprime el
+    /// asset en un hilo: el modelo queda `inflight` hasta que
+    /// [`Self::poll_raiasset_reloads`] lo encola para GPU.
+    pub fn enqueue_gpu_from_raiasset_in_background(
+        &mut self,
+        model_id: &str,
+        raiasset_path: &std::path::Path,
+        name: &str,
+        is_character: bool,
+    ) {
+        if self.static_model_cache.contains_key(model_id)
+            || self.model_preload_inflight.contains(model_id)
+        {
+            // Sin lectura de disco: el camino directo solo avisa.
+            self.enqueue_gpu_from_raiasset(model_id, raiasset_path, name, is_character);
+            return;
+        }
+        let entry = self.imported_model_registry.get(model_id);
+        let category = entry.and_then(|entry| entry.category.clone());
+        let path = entry
+            .map(|entry| entry.raiasset_for_tier(self.graphics_texture_tier.max_dimension()))
+            .unwrap_or_else(|| raiasset_path.to_path_buf());
+        let tx = self.raiasset_reload.tx.clone();
+        let id = model_id.to_string();
+        let spawned = std::thread::Builder::new()
+            .name("raiasset-load".to_string())
+            .spawn(move || {
+                let loaded = std::panic::catch_unwind(|| super::load::load_raiasset_cpu(&path))
+                    .unwrap_or_else(|payload| Err(panic_payload_message(payload.as_ref())));
+                let _ = tx.send((id, is_character, loaded));
+            });
+        if spawned.is_err() {
+            self.enqueue_gpu_from_raiasset(model_id, raiasset_path, name, is_character);
+            return;
+        }
+        self.model_preload_inflight.insert(model_id.to_string());
+        self.announce_model_preload(model_id, name, category);
+    }
+
+    /// Recoge las lecturas de `.raiasset` en segundo plano ya terminadas.
+    pub(crate) fn poll_raiasset_reloads(&mut self) {
+        while let Ok((model_id, is_character, loaded)) = self.raiasset_reload.rx.try_recv() {
+            // Modelo quitado o escena reiniciada mientras se leía, o ya
+            // atendido por otra vía: el resultado sobra.
+            if !self.model_preload_inflight.contains(&model_id)
+                || self.static_model_cache.contains_key(&model_id)
+                || self
+                    .model_preload_gpu_queue
+                    .iter()
+                    .any(|pending| pending.path == model_id)
+            {
+                continue;
+            }
+            match loaded {
+                Ok(loaded) => self.enqueue_loaded_raiasset(&model_id, loaded, is_character),
+                Err(message) => {
+                    self.drop_pending_load_models_for_path(&model_id);
+                    self.drop_pending_entity_model_replaces_for_path(&model_id);
+                    self.fail_raiasset_load(&model_id, message);
+                }
+            }
+        }
+    }
+
+    fn enqueue_loaded_raiasset(
+        &mut self,
+        model_id: &str,
+        loaded: super::load::LoadedRaiassetCpu,
+        is_character: bool,
+    ) {
+        self.raiasset_material_tex
+            .insert(model_id.to_string(), loaded.material_tex_chunks);
         self.enqueue_model_preload_for_gpu(ModelPreloadCpuResult {
             path: model_id.to_string(),
             parts: loaded.editor_parts,
@@ -457,6 +542,16 @@ impl State {
             warm_play_character: is_character,
             play_character_parts: loaded.play_parts,
             play_only: false,
+        });
+    }
+
+    fn fail_raiasset_load(&mut self, model_id: &str, message: String) {
+        self.drain_texture_work_for_model(model_id);
+        self.release_model_preload_inflight(model_id);
+        send_event(&EngineEvent::ModelAssetLoadFailed {
+            path: model_id.to_string(),
+            message,
+            model_id: Some(model_id.to_string()),
         });
     }
 

@@ -277,18 +277,39 @@ pub(super) fn decode_terrain_layer(
     ))
 }
 
-/// Las 7 fotos de terreno preparadas en el orden de `TERRAIN_MATERIAL_FILES`.
-/// Corre en el hilo `rai-terrain-prep`; el primer error aborta el conjunto
-/// (como hacía la subida síncrona al arrancar la generación).
-pub(super) fn decode_terrain_layers(
+/// Fotos decodificándose a la vez: cada 4K ocupa unos 100 MB mientras se
+/// reduce, así que el pico de memoria queda acotado.
+const TERRAIN_DECODE_BATCH: usize = 4;
+
+/// Las fotos de terreno preparadas en el orden de `TERRAIN_MATERIAL_FILES`.
+/// Corre en el hilo `rai-terrain-prep`, por tandas en paralelo; el primer
+/// error (en ese orden) aborta el conjunto.
+pub(crate) fn decode_terrain_layers(
     dir: &std::path::Path,
     cap: u32,
     side: u32,
 ) -> Result<Vec<Vec<Vec<u8>>>, String> {
-    TERRAIN_MATERIAL_FILES
-        .iter()
-        .map(|name| decode_terrain_layer(&dir.join(name), cap, side))
-        .collect()
+    let mut layers = Vec::with_capacity(TERRAIN_MATERIAL_FILES.len());
+    for batch in TERRAIN_MATERIAL_FILES.chunks(TERRAIN_DECODE_BATCH) {
+        let decoded: Vec<_> = std::thread::scope(|scope| {
+            let handles: Vec<_> = batch
+                .iter()
+                .map(|name| scope.spawn(move || decode_terrain_layer(&dir.join(name), cap, side)))
+                .collect();
+            handles
+                .into_iter()
+                .map(|handle| {
+                    handle
+                        .join()
+                        .unwrap_or_else(|_| Err("pánico al decodificar el terreno".to_string()))
+                })
+                .collect()
+        });
+        for layer in decoded {
+            layers.push(layer?);
+        }
+    }
+    Ok(layers)
 }
 
 /// Fotos de suelo del plugin: `terrain/` al lado de la DLL, o el checkout

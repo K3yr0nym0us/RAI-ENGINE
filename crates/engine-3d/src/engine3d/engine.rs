@@ -515,6 +515,7 @@ pub struct State {
     pub model_preload_rx: crate::engine3d::config_3d::static_model_cache::ModelPreloadRx,
     pub model_preload_tx: crate::engine3d::config_3d::static_model_cache::ModelPreloadTx,
     pub model_preload_inflight: std::collections::HashSet<String>,
+    pub raiasset_reload: crate::engine3d::assets::import::RaiassetReloadChannel,
     /// `model_id`s whose `ModelAssetPreloadStarted` was already emitted and are
     /// still in flight (see [`crate::engine3d::assets::import::PreloadAnnouncements`]).
     pub model_preload_announced: crate::engine3d::assets::import::PreloadAnnouncements,

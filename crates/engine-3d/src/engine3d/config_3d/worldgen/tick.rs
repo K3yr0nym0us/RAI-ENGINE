@@ -1,5 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 use crate::engine3d::config_3d::WorldBounds3D;
 use crate::engine3d::config_3d::worldgen::loader::WorldgenLibrary;
@@ -10,13 +11,16 @@ use crate::engine3d::config_3d::worldgen::worker::{
 use crate::engine3d::ipc::{EngineEvent, send_event};
 use crate::engine3d::{MAX_WORLD_HEIGHT_3D, MIN_WORLD_HEIGHT_3D};
 
-use super::CHUNKS_PER_FRAME;
 use super::terrain_prep::terrain_prep_pending;
+use super::types::{
+    CHUNK_UPLOAD_BUDGET, CHUNKS_PER_FRAME, MAX_CHUNKS_PER_FRAME, frame_budget_allows,
+};
 
 impl crate::engine3d::engine::State {
     // -- Tick por frame -------------------------------------------------------
 
-    /// Drena el worker y sube como máximo [`CHUNKS_PER_FRAME`] mallas a GPU.
+    /// Drena el worker y sube mallas a GPU con presupuesto por frame
+    /// ([`CHUNKS_PER_FRAME`] como mínimo).
     /// Scan y `wg_mesh_chunk` corren en `rai-worldgen`, no en este hilo.
     /// El scatter se drena siempre (también tras Complete) para no congelar.
     pub fn worldgen_tick(&mut self) {
@@ -46,17 +50,29 @@ impl crate::engine3d::engine::State {
         } else {
             self.worldgen_drain_worker();
         }
+        let started = Instant::now();
+        let mut processed = 0usize;
+        // Los chunks sin geometría no suben nada: no gastan cupo.
         let mut uploaded = 0usize;
-        while !materials_pending && uploaded < CHUNKS_PER_FRAME {
+        while !materials_pending
+            && frame_budget_allows(
+                uploaded,
+                CHUNKS_PER_FRAME,
+                MAX_CHUNKS_PER_FRAME,
+                started.elapsed(),
+                CHUNK_UPLOAD_BUDGET,
+            )
+        {
             let Some(chunk) = self.worldgen.gpu_queue.pop_front() else {
                 break;
             };
-            if self.worldgen_upload_cpu_chunk(chunk).is_err() {
-                return;
+            match self.worldgen_upload_cpu_chunk(chunk) {
+                Ok(has_mesh) => uploaded += usize::from(has_mesh),
+                Err(()) => return,
             }
-            uploaded += 1;
+            processed += 1;
         }
-        if uploaded > 0 {
+        if processed > 0 {
             send_event(&EngineEvent::WorldGenProgress {
                 completed: self.worldgen.completed_chunks,
                 total: self.worldgen.total_chunks,

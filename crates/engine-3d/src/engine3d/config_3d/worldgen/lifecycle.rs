@@ -201,7 +201,7 @@ impl crate::engine3d::engine::State {
                 .push((blueprint_id.clone(), rules_json.to_string()));
         }
         let origin = self.worldgen.scene_offset;
-        let remaining: VecDeque<PendingScatterPose> = placements
+        let mut poses: Vec<PendingScatterPose> = placements
             .iter()
             .enumerate()
             .filter_map(|(index, placement)| {
@@ -221,6 +221,8 @@ impl crate::engine3d::engine::State {
                 })
             })
             .collect();
+        sort_nearest_first(&mut poses, self.camera_world_position());
+        let remaining = VecDeque::from(poses);
         if remaining.is_empty() {
             send_event(&EngineEvent::WorldGenScatterDone {
                 blueprint_id,
@@ -382,4 +384,14 @@ impl crate::engine3d::engine::State {
             state: self.worldgen.status.as_str().to_string(),
         });
     }
+}
+
+/// Lo que ve la cámara aparece primero.
+pub(super) fn sort_nearest_first(poses: &mut [PendingScatterPose], camera: glam::Vec3) {
+    poses.sort_by_cached_key(|pose| {
+        // La distancia al cuadrado no es negativa: sus bits ordenan igual.
+        camera
+            .distance_squared(glam::Vec3::from_array(pose.position))
+            .to_bits()
+    });
 }

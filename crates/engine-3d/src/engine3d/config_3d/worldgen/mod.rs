@@ -40,6 +40,8 @@ pub use lod::finalize_pending;
 pub use lod::{TERRAIN_LOD1_MIN_DISTANCE_M, TERRAIN_LOD2_MIN_DISTANCE_M, terrain_lod_for_distance};
 pub use terrain_prep::PreparedTerrainTierLayer;
 pub(crate) use terrain_prep::TERRAIN_MATERIAL_FILES;
+#[cfg(test)]
+pub(crate) use terrain_prep::decode_terrain_layers;
 
 #[cfg(test)]
 use bounds::{
@@ -59,6 +61,8 @@ use terrain_prep::{
 };
 #[cfg(test)]
 pub(super) use types::{GenerationArea, PendingChunk};
+#[cfg(test)]
+mod pacing_tests;
 #[cfg(test)]
 pub mod terrain_material_tests;
 #[cfg(test)]

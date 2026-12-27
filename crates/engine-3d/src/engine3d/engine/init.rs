@@ -400,6 +400,7 @@ impl State {
             model_preload_rx,
             model_preload_tx,
             model_preload_inflight: HashSet::new(),
+            raiasset_reload: Default::default(),
             model_preload_announced: Default::default(),
             tier_bake_tx,
             tier_bake_rx,

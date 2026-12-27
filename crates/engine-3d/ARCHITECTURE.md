@@ -386,7 +386,9 @@ Lista unificada al editor: evento `player_ui_text_boxes_list` (texto, botones, i
 La biblioteca se carga a través de `rai-plugin-host` y su contrato vive en
 `rai-plugin-api`. `wg_world_create`, scan (`wg_chunk_status`) y meshing (`wg_mesh_chunk` /
 `wg_chunk_textures`) corren en el hilo `rai-worldgen`. `State::update` drena CPU,
-sube como máximo `CHUNKS_PER_FRAME` mallas a GPU y coloca `PLACEMENTS_PER_FRAME`
-instancias de scatter. La DLL no se usa en paralelo: un generate nuevo cancela el
+sube mallas a GPU (mínimo `CHUNKS_PER_FRAME`, más mientras quede
+`CHUNK_UPLOAD_BUDGET`) y coloca instancias de scatter, cercanas a la cámara
+primero (mínimo `PLACEMENTS_PER_FRAME`, más mientras quede `PLACEMENT_BUDGET`).
+El editor pide la importación de los modelos de scatter al empezar a generar. La DLL no se usa en paralelo: un generate nuevo cancela el
 job anterior y el engine espera `Cancelled`/`Finished` antes de `world_free` /
 scatter. `world_gen_set_config` solo guarda el JSON; el handle se crea en el worker.

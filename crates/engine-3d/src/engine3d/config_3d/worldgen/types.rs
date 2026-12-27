@@ -9,18 +9,40 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 use std::sync::mpsc::{Receiver, Sender};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use rai_engine_core::terraform::TerraformSegment;
 
 use super::loader::WorldgenLibrary;
 use super::worker::{PendingCpuChunk, WorldgenJob, WorldgenWorkerMsg};
 
-/// Subidas de chunk a GPU por frame. El scan/mesh CPU va en el hilo
-/// `rai-worldgen`; este tope solo cubre `Mesh::upload` + ECS.
+/// Subidas de chunk a GPU garantizadas por frame. El scan/mesh CPU va en el
+/// hilo `rai-worldgen`; este tope solo cubre `Mesh::upload` + ECS.
 pub const CHUNKS_PER_FRAME: usize = 2;
-/// Instancias de scatter por frame. Colocar todas en un comando congelaba el
-/// editor al terminar la generación.
+/// Tope de subidas por frame cuando [`CHUNK_UPLOAD_BUDGET`] alcanza para más.
+pub const MAX_CHUNKS_PER_FRAME: usize = 16;
+/// Tiempo del frame dedicado a subir chunks por encima del mínimo.
+pub const CHUNK_UPLOAD_BUDGET: Duration = Duration::from_millis(6);
+/// Instancias de scatter garantizadas por frame. Colocar todas en un comando
+/// congelaba el editor al terminar la generación.
 pub const PLACEMENTS_PER_FRAME: usize = 8;
+/// Tope de instancias por frame cuando [`PLACEMENT_BUDGET`] alcanza para más.
+pub const MAX_PLACEMENTS_PER_FRAME: usize = 64;
+/// Tiempo del frame dedicado a colocar instancias por encima del mínimo.
+pub const PLACEMENT_BUDGET: Duration = Duration::from_millis(3);
+
+/// ¿Cabe otro elemento en este frame? Siempre hasta `min`; después, hasta
+/// `max` mientras no se agote `budget`.
+#[must_use]
+pub fn frame_budget_allows(
+    done: usize,
+    min: usize,
+    max: usize,
+    elapsed: Duration,
+    budget: Duration,
+) -> bool {
+    done < min || (done < max && elapsed < budget)
+}
 /// Columnas XZ entre eventos de progreso de scan (el worker ya no recorta el
 /// hilo de render; el UI sigue recibiendo `completed/total`).
 pub const SCAN_COLUMNS_PER_FRAME: usize = 512;
