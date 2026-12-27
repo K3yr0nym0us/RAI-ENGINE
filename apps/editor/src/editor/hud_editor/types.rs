@@ -231,7 +231,7 @@ pub fn resolve_active_player_hud_elements<'a>(
 /// activa (ver [`resolve_active_player_hud_elements`]).
 pub fn active_player_hud_elements(app: &EditorApp) -> Option<&HudElements> {
     resolve_active_player_hud_elements(
-        &app.ui_screens,
+        &app.shown_ui_screens(),
         &app.hud_elements,
         &app.hud_elements_by_screen,
     )

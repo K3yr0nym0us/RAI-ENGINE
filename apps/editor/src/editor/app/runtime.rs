@@ -72,38 +72,13 @@ impl EditorApp {
     /// Sincroniza el catálogo de pantallas del jugador con el motor. El editor
     /// nativo es la fuente de verdad.
     pub fn sync_player_ui_screens(&self) {
-        let screens: Vec<Value> = self
-            .ui_screens
-            .player
-            .iter()
-            .map(|screen| {
-                json!({
-                    "id": screen.id,
-                    "name": screen.name,
-                    "active": screen.active,
-                })
-            })
-            .collect();
+        let screens = crate::editor::ui_scope::infos(&self.ui_screens.player);
         self.send_engine(json!({ "cmd": "sync_player_ui_screens", "screens": screens }));
     }
 
     /// Sincroniza el catálogo de menús (nombre, script y tecla de apertura).
     pub fn sync_ui_menus(&self) {
-        let screens: Vec<Value> = self
-            .ui_screens
-            .menu
-            .iter()
-            .map(|screen| {
-                json!({
-                    "id": screen.id,
-                    "name": screen.name,
-                    "active": screen.active,
-                    "enabled": screen.enabled,
-                    "script_rhai": screen.script_rhai,
-                    "open_key": screen.open_key,
-                })
-            })
-            .collect();
+        let screens = crate::editor::ui_scope::infos(&self.ui_screens.menu);
         self.send_engine(json!({ "cmd": "sync_ui_menus", "screens": screens }));
     }
 }

@@ -17,6 +17,7 @@ fn activating_a_screen_reprobes_its_hud_list() {
             enabled: true,
             script_rhai: String::new(),
             open_key: String::new(),
+            scene_id: None,
         });
 
     apply_action(

@@ -72,6 +72,8 @@ pub struct SidebarLeftState {
     pub(crate) active_ui_screen: Option<String>,
     /// Globalización pendiente: la modal nativa confirma antes de enviar el comando.
     pub(crate) globalize_model: Option<GlobalizeModelDraft>,
+    /// Scope change of a User Interface row awaiting confirmation.
+    pub(crate) ui_scope: Option<crate::editor::ui_scope::UiScopeDraft>,
     /// Modal nativa «Cargar desde otra escena» abierta (lista de recursos ajenos).
     pub(crate) load_from_scene_open: bool,
     /// Categoría de la pestaña que abrió «Cargar desde otra escena»: la modal

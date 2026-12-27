@@ -415,6 +415,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Duplicate"
+      },
+      "source": "Duplicate",
+      "template": {
+        "text": "复制"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Enter animation"
       },
       "source": "Enter animation",
@@ -630,6 +640,36 @@
       "source": "Fill depth (m)",
       "template": {
         "text": "注水深度 (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "It will no longer belong to this scene: it is stored once in the project, appears in every scene and changes everywhere when edited."
+      },
+      "source": "It will no longer belong to this scene: it is stored once in the project, appears in every scene and changes everywhere when edited.",
+      "template": {
+        "text": "它将不再属于此场景：在项目中只保存一次，出现在所有场景中，编辑后处处生效。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "It will stay only in this scene and disappear from the others, together with anything those scenes added to it."
+      },
+      "source": "It will stay only in this scene and disappear from the others, together with anything those scenes added to it.",
+      "template": {
+        "text": "它将只保留在此场景中，并从其他场景消失，那些场景为其添加的内容也会一并删除。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Make local"
+      },
+      "source": "Make local",
+      "template": {
+        "text": "设为本地"
       }
     },
     {
@@ -2210,6 +2250,16 @@
       "source": "Debug: metrics, selection, play and internal events (noisy)",
       "template": {
         "text": "调试：指标、选择、播放和内部事件（嘈杂）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "copy"
+      },
+      "source": "copy",
+      "template": {
+        "text": "副本"
       }
     },
     {

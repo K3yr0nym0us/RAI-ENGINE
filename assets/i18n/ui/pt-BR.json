@@ -415,6 +415,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Duplicate"
+      },
+      "source": "Duplicate",
+      "template": {
+        "text": "Duplicar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Enter animation"
       },
       "source": "Enter animation",
@@ -630,6 +640,36 @@
       "source": "Fill depth (m)",
       "template": {
         "text": "Profundidade de enchimento (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "It will no longer belong to this scene: it is stored once in the project, appears in every scene and changes everywhere when edited."
+      },
+      "source": "It will no longer belong to this scene: it is stored once in the project, appears in every scene and changes everywhere when edited.",
+      "template": {
+        "text": "Deixará de pertencer a esta cena: é guardado uma única vez no projeto, aparece em todas as cenas e, ao ser editado, muda em todas."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "It will stay only in this scene and disappear from the others, together with anything those scenes added to it."
+      },
+      "source": "It will stay only in this scene and disappear from the others, together with anything those scenes added to it.",
+      "template": {
+        "text": "Ficará apenas nesta cena e desaparecerá das outras, junto com tudo o que essas cenas adicionaram a ele."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Make local"
+      },
+      "source": "Make local",
+      "template": {
+        "text": "Tornar local"
       }
     },
     {
@@ -2210,6 +2250,16 @@
       "source": "Debug: metrics, selection, play and internal events (noisy)",
       "template": {
         "text": "Depurar: métricas, seleção, reprodução e eventos internos (ruidosos)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "copy"
+      },
+      "source": "copy",
+      "template": {
+        "text": "cópia"
       }
     },
     {

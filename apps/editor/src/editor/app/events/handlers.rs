@@ -132,6 +132,35 @@ impl EditorApp {
 
         self.world.apply_event(event);
         self.scenes.apply_event(event);
+        match event.get("event").and_then(Value::as_str) {
+            Some("editor_scene_switched") => {
+                // Each scene shows its own elements: stale lists must not linger.
+                self.hud_elements_by_screen.clear();
+                self.hud_elements = Default::default();
+                let shown = self.shown_ui_screens();
+                if !shown
+                    .player
+                    .iter()
+                    .chain(&shown.menu)
+                    .any(|screen| screen.id == self.hud_editor.screen_id)
+                {
+                    self.hud_editor.open = false;
+                    self.hud_editor.mini_element = None;
+                }
+                self.prune_ui_screens();
+            }
+            Some("editor_scenes_updated") => self.prune_ui_screens(),
+            Some("player_ui_element_scopes") => {
+                self.ui_element_scopes = event
+                    .get("scopes")
+                    .and_then(|scopes| serde_json::from_value(scopes.clone()).ok())
+                    .unwrap_or_default();
+            }
+            Some("player_ui_screen_copy_changed") => {
+                crate::editor::ui_scope::apply_screen_copy_changed(self, event);
+            }
+            _ => {}
+        }
         if matches!(
             name,
             "editor_scenes_updated"
@@ -958,9 +987,7 @@ impl EditorApp {
                 // espeja y la caché de elementos se repide para la nueva
                 // activa, o los subs «Life»/«Belt» quedan listando la
                 // pantalla anterior (mismatch permanente).
-                for screen in &mut self.ui_screens.player {
-                    screen.active = screen_id.as_deref() == Some(screen.id.as_str());
-                }
+                self.set_active_hud(screen_id.as_deref());
                 self.left_sidebar.active_ui_screen = screen_id;
                 self.request_active_hud_elements_list();
             }

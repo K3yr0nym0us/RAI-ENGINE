@@ -209,7 +209,7 @@ fn ui_section(app: &EditorApp) -> Value {
             .iter()
             .map(|s| {
                 json!({
-                    "id": s.id, "name": s.name, "active": s.active, "enabled": s.enabled,
+                    "id": s.id, "name": s.name, "active": s.active, "enabled": s.enabled, "sceneId": s.scene_id,
                     "scriptRhai": s.script_rhai, "openKey": s.open_key,
                 })
             })

@@ -17,7 +17,9 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
         "list_screens" | "end_edit_screen" | "list_blueprints" | "list_tooltips" => &[],
         "create_screen" => &["scope", "name"],
         "update_screen" => &["id", "name", "active", "script", "open_key", "enabled"],
-        "delete_screen" | "edit_screen" | "delete_blueprint" | "delete_tooltip" => &["id"],
+        "delete_screen" | "duplicate_screen" | "edit_screen" | "delete_blueprint"
+        | "delete_tooltip" => &["id"],
+        "set_screen_scope" => &["id", "global"],
         "create_blueprint" => &["entity_id"],
         "update_blueprint" => &[
             "id",
@@ -50,6 +52,26 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
             }
             crate::editor::hud_editor::delete_screen(app, scope, &id);
             Ok(json!({ "ok": true, "id": id }))
+        }
+        "duplicate_screen" => {
+            let (scope, id) = find_screen(app, args)?;
+            let copy = crate::editor::ui_scope::duplicate_screen(app, &id)
+                .ok_or_else(|| format!("unknown screen id: {id}"))?;
+            Ok(json!({ "ok": true, "id": copy, "scope": scope }))
+        }
+        "set_screen_scope" => {
+            let (_, id) = find_screen(app, args)?;
+            let global = optional_bool(args, "global")?.ok_or("args.global is required")?;
+            if !global && app.ui_scene().is_none() {
+                return Err("no active scene".into());
+            }
+            let draft = crate::editor::ui_scope::UiScopeDraft {
+                target: crate::editor::ui_scope::UiTarget::Screen(id.clone()),
+                name: id.clone(),
+                global,
+            };
+            crate::editor::ui_scope::set_scope(app, &draft);
+            Ok(json!({ "ok": true, "id": id, "global": global }))
         }
         "edit_screen" => {
             let (scope, id) = find_screen(app, args)?;
@@ -140,6 +162,7 @@ fn list_screens(app: &EditorApp) -> Value {
                 json!({
                     "id": s.id, "name": s.name, "active": s.active, "enabled": s.enabled,
                     "script": s.script_rhai, "open_key": s.open_key,
+                    "scene_id": s.scene_id,
                 })
             })
             .collect()
@@ -194,10 +217,6 @@ fn update_screen(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value
     };
     for screen in screens.iter_mut() {
         if screen.id != id {
-            // Only one player screen is active at a time.
-            if active == Some(true) {
-                screen.active = false;
-            }
             continue;
         }
         if let Some(name) = name {
@@ -210,7 +229,13 @@ fn update_screen(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value
             screen.open_key = open_key.trim().to_uppercase();
         }
         screen.enabled = enabled.unwrap_or(screen.enabled);
-        screen.active = active.unwrap_or(screen.active);
+        if active == Some(false) {
+            screen.active = false;
+        }
+    }
+    // One HUD is shown per scene; other scenes keep their own choice.
+    if active == Some(true) {
+        app.set_active_hud(Some(&id));
     }
     if scope == "menu" {
         app.sync_ui_menus();

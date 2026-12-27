@@ -74,17 +74,13 @@ pub fn activate_screen(all: &mut [PlayerUiScreenInfo], scene: u32, id: Option<&s
         }
         return;
     };
-    let Some(global) = all
-        .iter()
-        .find(|s| s.id == id)
-        .map(|s| s.scene_id.is_none())
-    else {
+    let Some(owner) = all.iter().find(|s| s.id == id).map(|s| s.scene_id) else {
         return;
     };
     for screen in all.iter_mut() {
         if screen.id == id {
             screen.active = true;
-        } else if screen.scene_id == Some(scene) || (global && screen.scene_id.is_none()) {
+        } else if screen.scene_id == owner || (owner.is_none() && screen.scene_id == Some(scene)) {
             screen.active = false;
         }
     }

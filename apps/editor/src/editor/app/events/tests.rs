@@ -301,6 +301,7 @@ fn active_screen_changed_reprobes_the_new_active_screen() {
             enabled: true,
             script_rhai: String::new(),
             open_key: String::new(),
+            scene_id: None,
         });
 
     app.handle_engine_event(&json!({
@@ -453,6 +454,7 @@ fn active_screen_switch_resolves_the_new_screens_cached_list() {
             enabled: true,
             script_rhai: String::new(),
             open_key: String::new(),
+            scene_id: None,
         });
     let life_list = |app: &mut EditorApp, screen_id: &str, id: u32| {
         app.handle_engine_event(&json!({

@@ -105,6 +105,8 @@ pub struct EditorApp {
     /// subs «Belt»/«Life» leen de aquí la de la pantalla Player activa,
     /// para que editar otra pantalla (p. ej. un menú) no los vacíe.
     pub hud_elements_by_screen: crate::editor::hud_editor::HudElementsByScreen,
+    /// Scope overrides of HUD elements, as the engine reports them.
+    pub ui_element_scopes: Vec<rai_engine_core::player_ui::scope::UiElementScope>,
     /// Alto real del contenido de la ventana de definición de tooltip
     /// (recto del Frame en su `show_in_window`; sistema dinámico).
     pub tooltip_content_height: f32,
@@ -229,6 +231,7 @@ impl EditorApp {
                 enabled: true,
                 script_rhai: String::new(),
                 open_key: String::new(),
+                scene_id: None,
             });
         }
         // Plantilla 3D nueva: el motor siembra el menú de configuración de
@@ -243,6 +246,7 @@ impl EditorApp {
                 enabled: true,
                 script_rhai: crate::editor::ui_screens::DEMO_SETTINGS_MENU_SCRIPT.to_string(),
                 open_key: "ESC".to_string(),
+                scene_id: None,
             });
         }
         if new_project {
@@ -257,6 +261,7 @@ impl EditorApp {
                 script_rhai: String::new(),
                 open_key: rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_OPEN_KEY
                     .to_string(),
+                scene_id: None,
             });
         }
         let scene_scripts: std::collections::BTreeMap<u64, String> = project_state
@@ -335,6 +340,7 @@ impl EditorApp {
             hud_editor: crate::editor::hud_editor::HudEditorState::default(),
             hud_elements: crate::editor::hud_editor::HudElements::default(),
             hud_elements_by_screen: std::collections::HashMap::default(),
+            ui_element_scopes: Vec::new(),
             tooltip_content_height: 0.0,
             assets: AssetLists::default(),
             ui_screens,

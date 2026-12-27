@@ -51,11 +51,16 @@ pub fn new_text_screen(app: &EditorApp) -> Option<&str> {
     if app.hud_editor.open && !app.hud_editor.screen_id.is_empty() {
         return Some(&app.hud_editor.screen_id);
     }
+    let shown = app.shown_ui_screens().player;
+    let id = &shown
+        .iter()
+        .find(|screen| screen.active)
+        .or_else(|| shown.first())?
+        .id;
     app.ui_screens
         .player
         .iter()
-        .find(|screen| screen.active)
-        .or_else(|| app.ui_screens.player.first())
+        .find(|screen| &screen.id == id)
         .map(|screen| screen.id.as_str())
 }
 
@@ -234,6 +239,7 @@ fn screen_elements_for_resolve(app: &EditorApp) -> Option<Vec<HudElement>> {
 /// Registers a new HUD (`player`) or UI Menu (`menu`) screen and syncs the engine.
 pub fn create_screen(app: &mut EditorApp, scope: &str, name: &str) -> String {
     let id = app.ui_screens.next_id();
+    let scene_id = app.ui_scene();
     let list = if scope == "player" {
         &mut app.ui_screens.player
     } else {
@@ -246,6 +252,7 @@ pub fn create_screen(app: &mut EditorApp, scope: &str, name: &str) -> String {
         enabled: true,
         script_rhai: String::new(),
         open_key: String::new(),
+        scene_id,
     });
     if scope == "player" {
         app.sync_player_ui_screens();

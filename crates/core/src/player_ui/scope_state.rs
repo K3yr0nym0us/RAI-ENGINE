@@ -131,13 +131,9 @@ macro_rules! player_ui_scope_impl {
                 let live = self.ui_live();
                 let ids = match (target, id) {
                     ("belt", _) => self
-                        .player_ui_screen_key()
-                        .or_else(|| {
-                            self.player_ui_active_player_screen_id
-                                .as_ref()
-                                .map(|id| format!("player:{id}"))
-                        })
-                        .map(|key| live.belt_ids(&key))
+                        .player_ui_active_player_screen_id
+                        .as_ref()
+                        .map(|id| live.belt_ids(&format!("player:{id}")))
                         .unwrap_or_default(),
                     ("life_bar", Some(id)) => vec![id],
                     _ => Vec::new(),

@@ -88,6 +88,7 @@ pub(crate) enum ConfirmSource {
     SwitchScene,
     ClearScene,
     GlobalizeModel,
+    UiScope,
     ViewportDelete,
     EntityAction,
     TooltipDelete,

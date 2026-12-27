@@ -415,6 +415,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Duplicate"
+      },
+      "source": "Duplicate",
+      "template": {
+        "text": "複製"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Enter animation"
       },
       "source": "Enter animation",
@@ -630,6 +640,36 @@
       "source": "Fill depth (m)",
       "template": {
         "text": "注水の深さ (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "It will no longer belong to this scene: it is stored once in the project, appears in every scene and changes everywhere when edited."
+      },
+      "source": "It will no longer belong to this scene: it is stored once in the project, appears in every scene and changes everywhere when edited.",
+      "template": {
+        "text": "このシーン専用ではなくなります。プロジェクトに一度だけ保存され、すべてのシーンに表示され、編集するとすべてに反映されます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "It will stay only in this scene and disappear from the others, together with anything those scenes added to it."
+      },
+      "source": "It will stay only in this scene and disappear from the others, together with anything those scenes added to it.",
+      "template": {
+        "text": "このシーンだけに残り、他のシーンからは、そこで追加された内容とともに消えます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Make local"
+      },
+      "source": "Make local",
+      "template": {
+        "text": "ローカルにする"
       }
     },
     {
@@ -2210,6 +2250,16 @@
       "source": "Debug: metrics, selection, play and internal events (noisy)",
       "template": {
         "text": "デバッグ: メトリクス、選択、再生、内部イベント (ノイズが多い)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "copy"
+      },
+      "source": "copy",
+      "template": {
+        "text": "コピー"
       }
     },
     {

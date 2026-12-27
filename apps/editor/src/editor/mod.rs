@@ -35,6 +35,7 @@ mod socket_config;
 pub(crate) mod texture_upscale;
 mod theme;
 mod ui;
+mod ui_scope;
 mod ui_screens;
 mod user_event;
 pub(crate) mod visual_script;

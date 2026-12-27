@@ -1,5 +1,7 @@
 //! Catálogo de pantallas de UI gestionado por el editor nativo (fuente de verdad).
 
+use rai_engine_core::ipc::PlayerUiScreenInfo;
+use rai_engine_core::player_ui::scope;
 use serde_json::Value;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -14,6 +16,36 @@ pub struct UiScreenEntry {
     pub script_rhai: String,
     /// Tecla que abre/cierra el menú en play (p. ej. "ESC").
     pub open_key: String,
+    /// Owning scene; `None` = shown in every scene.
+    pub scene_id: Option<u32>,
+}
+
+impl UiScreenEntry {
+    pub fn info(&self) -> PlayerUiScreenInfo {
+        PlayerUiScreenInfo {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            active: self.active,
+            enabled: self.enabled,
+            script_rhai: self.script_rhai.clone(),
+            open_key: self.open_key.clone(),
+            scene_id: self.scene_id,
+        }
+    }
+}
+
+impl From<PlayerUiScreenInfo> for UiScreenEntry {
+    fn from(info: PlayerUiScreenInfo) -> Self {
+        Self {
+            id: info.id,
+            name: info.name,
+            active: info.active,
+            enabled: info.enabled,
+            script_rhai: info.script_rhai,
+            open_key: info.open_key,
+            scene_id: info.scene_id,
+        }
+    }
 }
 
 /// Script de ejemplo del menú Settings de la plantilla 3D.
@@ -141,6 +173,29 @@ impl UiScreenLists {
         }
     }
 
+    /// The screens a scene shows; `active` marks the HUD it uses.
+    pub fn shown_in(&self, scene: Option<u32>) -> Self {
+        let Some(scene) = scene else {
+            return self.clone();
+        };
+        let player: Vec<PlayerUiScreenInfo> = self.player.iter().map(UiScreenEntry::info).collect();
+        let shown = scope::effective_active(&player, scene);
+        let visible = |list: &[UiScreenEntry]| -> Vec<UiScreenEntry> {
+            list.iter()
+                .filter(|screen| scope::in_scene(screen.scene_id, scene))
+                .cloned()
+                .collect()
+        };
+        let mut player = visible(&self.player);
+        for screen in &mut player {
+            screen.active = shown.as_deref() == Some(screen.id.as_str());
+        }
+        Self {
+            player,
+            menu: visible(&self.menu),
+        }
+    }
+
     #[cfg(test)]
     pub fn apply_sync(&mut self, value: &Value) {
         self.player = parse_screens(value.get("player"));
@@ -200,6 +255,7 @@ fn parse_screens(value: Option<&Value>) -> Vec<UiScreenEntry> {
                             .and_then(Value::as_str)
                             .unwrap_or_default()
                             .to_string(),
+                        scene_id: None,
                         open_key: screen
                             .get("open_key")
                             .or_else(|| screen.get("openKey"))

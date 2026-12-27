@@ -1,4 +1,7 @@
+use super::helpers::belt_removal_ids;
+use super::scope_actions;
 use super::*;
+use crate::editor::ui_scope::UiTarget;
 use rai_engine_core::i18n::LocaleId;
 
 /// Default language of the game, independent of the editor's own language.
@@ -53,6 +56,7 @@ pub(super) fn ui_body(
     hud_elements: &crate::editor::hud_editor::HudElements,
     hud_elements_by_screen: &crate::editor::hud_editor::HudElementsByScreen,
     (player_max_life, preview_playing): (f32, bool),
+    local_elements: &std::collections::HashSet<u32>,
 ) {
     sub(
         ui,
@@ -168,7 +172,10 @@ pub(super) fn ui_body(
                     && is_belt_slot_key(&element.key)
             });
             if has_belt {
-                belt_row(ui, &active_elements.items, locale, actions);
+                let global = belt_removal_ids(&active_elements.items)
+                    .iter()
+                    .all(|(_, id)| !local_elements.contains(id));
+                belt_row(ui, &active_elements.items, global, locale, actions);
             } else {
                 widgets::caption(ui, crate::editor::i18n::tr(locale, "No belt yet"));
             }
@@ -299,7 +306,8 @@ pub(super) fn ui_body(
                     continue;
                 }
                 any = true;
-                life_bar_row(ui, element, locale, actions);
+                let global = !local_elements.contains(&element.id);
+                life_bar_row(ui, element, global, locale, actions);
             }
             if !any {
                 widgets::caption(ui, crate::editor::i18n::tr(locale, "No life bars yet"));
@@ -313,6 +321,7 @@ pub(super) fn ui_body(
 fn life_bar_row(
     ui: &mut egui::Ui,
     element: &crate::editor::hud_editor::HudElement,
+    global: bool,
     locale: Locale,
     actions: &mut Vec<LeftAction>,
 ) {
@@ -322,7 +331,7 @@ fn life_bar_row(
         .stroke(egui::Stroke::new(1.0, crate::editor::theme::BORDER))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                let name_width = (ui.available_width() - 48.0).max(0.0);
+                let name_width = (ui.available_width() - 48.0 - scope_actions::WIDTH).max(0.0);
                 ui.add_sized(
                     [name_width, 18.0],
                     egui::Label::new(
@@ -350,6 +359,11 @@ fn life_bar_row(
                 ) {
                     actions.push(LeftAction::RemoveLifeBar(element.id));
                 }
+                if scope_actions::duplicate(ui, locale) {
+                    actions.push(LeftAction::DuplicateLifeBar(element.id));
+                }
+                let target = UiTarget::LifeBar(element.id);
+                scope_actions::globe(ui, target, &element.key, global, locale, actions);
             });
         });
     ui.add_space(2.0);
@@ -361,6 +375,7 @@ fn life_bar_row(
 fn belt_row(
     ui: &mut egui::Ui,
     items: &[crate::editor::hud_editor::HudElement],
+    global: bool,
     locale: Locale,
     actions: &mut Vec<LeftAction>,
 ) {
@@ -370,7 +385,8 @@ fn belt_row(
         .stroke(egui::Stroke::new(1.0, crate::editor::theme::BORDER))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                let name_width = (ui.available_width() - 72.0).max(0.0);
+                let name_width =
+                    (ui.available_width() - 72.0 - scope_actions::WIDTH / 2.0).max(0.0);
                 ui.add_sized(
                     [name_width, 18.0],
                     egui::Label::new(
@@ -409,6 +425,8 @@ fn belt_row(
                 ) {
                     actions.push(LeftAction::RemoveBelt);
                 }
+                let name = crate::editor::i18n::tr(locale, "Belt");
+                scope_actions::globe(ui, UiTarget::Belt, name, global, locale, actions);
             });
         });
     ui.add_space(2.0);
@@ -438,7 +456,7 @@ fn inventory_screen_row(
         .stroke(egui::Stroke::new(1.0, crate::editor::theme::BORDER))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                let name_width = (ui.available_width() - 96.0).max(0.0);
+                let name_width = (ui.available_width() - 96.0 - scope_actions::WIDTH).max(0.0);
                 ui.add_sized(
                     [name_width, 18.0],
                     egui::Label::new(
@@ -501,6 +519,7 @@ fn inventory_screen_row(
                             enabled,
                         });
                     }
+                    screen_scope_actions(ui, screen, locale, actions);
                 });
             });
         });
@@ -514,7 +533,7 @@ fn screen_row(
     locale: Locale,
     actions: &mut Vec<LeftAction>,
 ) {
-    widgets::list_row(ui, &screen.name, 70.0, |ui| {
+    widgets::list_row(ui, &screen.name, 80.0 + scope_actions::WIDTH, |ui| {
         if widgets::icon_action(
             ui,
             icons::TRASH,
@@ -575,7 +594,23 @@ fn screen_row(
                 }));
             }
         }
+        screen_scope_actions(ui, screen, locale, actions);
     });
+}
+
+/// Copy and globe of a screen row.
+fn screen_scope_actions(
+    ui: &mut egui::Ui,
+    screen: &crate::editor::ui_screens::UiScreenEntry,
+    locale: Locale,
+    actions: &mut Vec<LeftAction>,
+) {
+    if scope_actions::duplicate(ui, locale) {
+        actions.push(LeftAction::DuplicateUiScreen(screen.id.clone()));
+    }
+    let target = UiTarget::Screen(screen.id.clone());
+    let global = screen.scene_id.is_none();
+    scope_actions::globe(ui, target, &screen.name, global, locale, actions);
 }
 
 #[cfg(test)]

@@ -415,6 +415,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Duplicate"
+      },
+      "source": "Duplicate",
+      "template": {
+        "text": "Duplizieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Enter animation"
       },
       "source": "Enter animation",
@@ -630,6 +640,36 @@
       "source": "Fill depth (m)",
       "template": {
         "text": "Fülltiefe (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "It will no longer belong to this scene: it is stored once in the project, appears in every scene and changes everywhere when edited."
+      },
+      "source": "It will no longer belong to this scene: it is stored once in the project, appears in every scene and changes everywhere when edited.",
+      "template": {
+        "text": "Es gehört dann nicht mehr zu dieser Szene: Es wird einmal im Projekt gespeichert, erscheint in jeder Szene und ändert sich beim Bearbeiten überall."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "It will stay only in this scene and disappear from the others, together with anything those scenes added to it."
+      },
+      "source": "It will stay only in this scene and disappear from the others, together with anything those scenes added to it.",
+      "template": {
+        "text": "Es bleibt nur in dieser Szene und verschwindet aus den anderen, zusammen mit allem, was diese Szenen hinzugefügt haben."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Make local"
+      },
+      "source": "Make local",
+      "template": {
+        "text": "Lokal machen"
       }
     },
     {
@@ -2210,6 +2250,16 @@
       "source": "Debug: metrics, selection, play and internal events (noisy)",
       "template": {
         "text": "Debug: Metriken, Auswahl, Spiel und interne Ereignisse (verrauscht)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "copy"
+      },
+      "source": "copy",
+      "template": {
+        "text": "Kopie"
       }
     },
     {

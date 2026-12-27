@@ -24,6 +24,7 @@ mod interaction_tooltips;
 mod interface;
 mod resources;
 mod scenes;
+mod scope_actions;
 mod tools;
 
 pub use self::layout::show;

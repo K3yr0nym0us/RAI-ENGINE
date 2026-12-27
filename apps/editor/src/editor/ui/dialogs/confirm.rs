@@ -72,6 +72,8 @@ pub(super) fn pending(app: &EditorApp) -> Option<ConfirmSource> {
         Some(ConfirmSource::ClearScene)
     } else if sidebar.globalize_model.is_some() {
         Some(ConfirmSource::GlobalizeModel)
+    } else if sidebar.ui_scope.is_some() {
+        Some(ConfirmSource::UiScope)
     } else if app.viewport_menu.confirm().is_some() {
         Some(ConfirmSource::ViewportDelete)
     } else if inspector.open && inspector.confirm.is_some() {
@@ -221,6 +223,29 @@ pub(super) fn content(app: &EditorApp, source: ConfirmSource) -> Option<Content>
                     accept(icons::GLOBE, "Globalize", ModalButtonStyle::Primary),
                     cancel(),
                 ],
+            )
+        }
+        ConfirmSource::UiScope => {
+            let draft = app.left_sidebar.ui_scope.as_ref()?;
+            let (title, body, icon, label) = if draft.global {
+                (
+                    "Globalize",
+                    "It will no longer belong to this scene: it is stored once in the project, appears in every scene and changes everywhere when edited.",
+                    icons::GLOBE,
+                    "Globalize",
+                )
+            } else {
+                (
+                    "Make local",
+                    "It will stay only in this scene and disappear from the others, together with anything those scenes added to it.",
+                    icons::GLOBE_X,
+                    "Make local",
+                )
+            };
+            content(
+                t(title),
+                vec![Line::Body(t(body)), Line::Subject(draft.name.clone())],
+                vec![accept(icon, label, ModalButtonStyle::Primary), cancel()],
             )
         }
         ConfirmSource::ViewportDelete => entity_content(app.viewport_menu.confirm()?, cancel()),
@@ -494,6 +519,13 @@ pub(super) fn apply(app: &mut EditorApp, source: ConfirmSource, choice: Choice) 
             {
                 app.send_engine(json!({ "cmd": "globalize_model", "path": path }));
                 app.push_log(format!("[Recursos] Modelo globalizado: {name}"), false);
+            }
+        }
+        ConfirmSource::UiScope => {
+            if let Some(draft) = app.left_sidebar.ui_scope.take()
+                && accepted
+            {
+                crate::editor::ui_scope::set_scope(app, &draft);
             }
         }
         ConfirmSource::ViewportDelete => {

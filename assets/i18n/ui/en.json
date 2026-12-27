@@ -415,6 +415,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Duplicate"
+      },
+      "source": "Duplicate",
+      "template": {
+        "text": "Duplicate"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Enter animation"
       },
       "source": "Enter animation",
@@ -630,6 +640,36 @@
       "source": "Fill depth (m)",
       "template": {
         "text": "Fill depth (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "It will no longer belong to this scene: it is stored once in the project, appears in every scene and changes everywhere when edited."
+      },
+      "source": "It will no longer belong to this scene: it is stored once in the project, appears in every scene and changes everywhere when edited.",
+      "template": {
+        "text": "It will no longer belong to this scene: it is stored once in the project, appears in every scene and changes everywhere when edited."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "It will stay only in this scene and disappear from the others, together with anything those scenes added to it."
+      },
+      "source": "It will stay only in this scene and disappear from the others, together with anything those scenes added to it.",
+      "template": {
+        "text": "It will stay only in this scene and disappear from the others, together with anything those scenes added to it."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Make local"
+      },
+      "source": "Make local",
+      "template": {
+        "text": "Make local"
       }
     },
     {
@@ -2210,6 +2250,16 @@
       "source": "Debug: metrics, selection, play and internal events (noisy)",
       "template": {
         "text": "Debug: metrics, selection, play and internal events (noisy)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "copy"
+      },
+      "source": "copy",
+      "template": {
+        "text": "copy"
       }
     },
     {

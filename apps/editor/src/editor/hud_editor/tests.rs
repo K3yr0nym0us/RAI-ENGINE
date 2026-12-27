@@ -38,6 +38,7 @@ fn font_selector_opens_active_hud_when_editor_is_closed() {
             enabled: true,
             script_rhai: String::new(),
             open_key: String::new(),
+            scene_id: None,
         },
         UiScreenEntry {
             id: "hud-active".to_owned(),
@@ -46,6 +47,7 @@ fn font_selector_opens_active_hud_when_editor_is_closed() {
             enabled: true,
             script_rhai: String::new(),
             open_key: String::new(),
+            scene_id: None,
         },
     ];
 

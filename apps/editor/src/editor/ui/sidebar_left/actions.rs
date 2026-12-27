@@ -4,6 +4,7 @@ use crate::editor::app::EditorApp;
 use crate::editor::assets::AssetKind;
 use crate::editor::control_bindings::{self, ControlDeviceMode};
 use crate::editor::script_editors::{self, ScriptKind};
+use crate::editor::ui_scope::{UiScopeDraft, UiTarget};
 use crate::editor::world::Camera2d;
 
 use super::helpers::{belt_first_slot_id, belt_removal_ids, unique_ui_screen_name};
@@ -98,6 +99,14 @@ pub(crate) enum LeftAction {
     },
     /// Activa/desactiva la pantalla HUD que se muestra en play.
     SetActiveUiScreen(Option<String>),
+    /// Shares a row with every scene, or keeps it in the current one (confirmed).
+    SetUiScope {
+        target: UiTarget,
+        name: String,
+        global: bool,
+    },
+    DuplicateUiScreen(String),
+    DuplicateLifeBar(u32),
     ImportAsset(AssetKind),
     /// Resources → modelos: abre la biblioteca de modelos en su ventana nativa.
     OpenModelLibrary,
@@ -301,25 +310,27 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
             // Solo una pantalla Player UI puede estar activa en play: el
             // cinturón va a la activa si la hay (sin tocarla); si no hay
             // ninguna, se crea «Belt» y queda activa.
-            let (screen_id, screen_name) = match app.ui_screens.player.iter().find(|s| s.active) {
-                Some(screen) => (screen.id.clone(), screen.name.clone()),
-                None => {
-                    let id = app.ui_screens.next_id();
-                    let name = unique_ui_screen_name(&app.ui_screens.player, "Belt");
-                    app.ui_screens
-                        .player
-                        .push(crate::editor::ui_screens::UiScreenEntry {
-                            id: id.clone(),
-                            name: name.clone(),
-                            active: true,
-                            enabled: true,
-                            script_rhai: String::new(),
-                            open_key: String::new(),
-                        });
-                    app.sync_player_ui_screens();
-                    (id, name)
-                }
-            };
+            let (screen_id, screen_name) =
+                match app.shown_ui_screens().player.iter().find(|s| s.active) {
+                    Some(screen) => (screen.id.clone(), screen.name.clone()),
+                    None => {
+                        let id = app.ui_screens.next_id();
+                        let name = unique_ui_screen_name(&app.ui_screens.player, "Belt");
+                        app.ui_screens
+                            .player
+                            .push(crate::editor::ui_screens::UiScreenEntry {
+                                id: id.clone(),
+                                name: name.clone(),
+                                active: true,
+                                enabled: true,
+                                script_rhai: String::new(),
+                                open_key: String::new(),
+                                scene_id: app.ui_scene(),
+                            });
+                        app.sync_player_ui_screens();
+                        (id, name)
+                    }
+                };
             crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
             app.send_engine(json!({ "cmd": "add_player_ui_template", "template": "belt" }));
             app.push_log(
@@ -343,6 +354,7 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
                     enabled: true,
                     script_rhai: String::new(),
                     open_key: "TAB".to_string(),
+                    scene_id: app.ui_scene(),
                 });
             app.sync_ui_menus();
             crate::editor::hud_editor::begin_edit(app, "menu", &id);
@@ -359,25 +371,27 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
         LeftAction::CreateLifeBar => {
             // Como el cinturón: la barra va a la pantalla Player UI activa
             // si la hay; si no hay ninguna, se crea «HUD» y queda activa.
-            let (screen_id, screen_name) = match app.ui_screens.player.iter().find(|s| s.active) {
-                Some(screen) => (screen.id.clone(), screen.name.clone()),
-                None => {
-                    let id = app.ui_screens.next_id();
-                    let name = unique_ui_screen_name(&app.ui_screens.player, "HUD");
-                    app.ui_screens
-                        .player
-                        .push(crate::editor::ui_screens::UiScreenEntry {
-                            id: id.clone(),
-                            name: name.clone(),
-                            active: true,
-                            enabled: true,
-                            script_rhai: String::new(),
-                            open_key: String::new(),
-                        });
-                    app.sync_player_ui_screens();
-                    (id, name)
-                }
-            };
+            let (screen_id, screen_name) =
+                match app.shown_ui_screens().player.iter().find(|s| s.active) {
+                    Some(screen) => (screen.id.clone(), screen.name.clone()),
+                    None => {
+                        let id = app.ui_screens.next_id();
+                        let name = unique_ui_screen_name(&app.ui_screens.player, "HUD");
+                        app.ui_screens
+                            .player
+                            .push(crate::editor::ui_screens::UiScreenEntry {
+                                id: id.clone(),
+                                name: name.clone(),
+                                active: true,
+                                enabled: true,
+                                script_rhai: String::new(),
+                                open_key: String::new(),
+                                scene_id: app.ui_scene(),
+                            });
+                        app.sync_player_ui_screens();
+                        (id, name)
+                    }
+                };
             crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
             // Techo de id para que la mini-modal se abra solo con la barra
             // recién creada (mismo flujo que el alta desde la modal HUD).
@@ -582,9 +596,7 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
         }
         LeftAction::SetActiveUiScreen(screen_id) => {
             // 100% nativo: el editor es la fuente de verdad del catálogo.
-            for screen in &mut app.ui_screens.player {
-                screen.active = screen_id.as_deref() == Some(screen.id.as_str());
-            }
+            app.set_active_hud(screen_id.as_deref());
             app.left_sidebar.active_ui_screen = screen_id.clone();
             app.sync_player_ui_screens();
             app.send_engine(json!({
@@ -604,6 +616,23 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
             // Refresca el espejo de entidades (snapshot existente del motor)
             // para que el bloqueo por uso de la biblioteca sea actual.
             app.request_world_sync();
+        }
+        LeftAction::SetUiScope {
+            target,
+            name,
+            global,
+        } => {
+            app.left_sidebar.ui_scope = Some(UiScopeDraft {
+                target,
+                name,
+                global,
+            });
+        }
+        LeftAction::DuplicateUiScreen(id) => {
+            crate::editor::ui_scope::duplicate_screen(app, &id);
+        }
+        LeftAction::DuplicateLifeBar(id) => {
+            crate::editor::ui_scope::duplicate_life_bar(app, id);
         }
         LeftAction::GlobalizeModel { path, name } => {
             // La modal nativa pide confirmación antes de enviar el comando.
