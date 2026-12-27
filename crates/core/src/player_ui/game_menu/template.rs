@@ -144,7 +144,7 @@ const fn tab_text(tab: MenuTab) -> &'static str {
 
 /// Elements in keyboard focus order: tabs, rows, actions.
 #[must_use]
-pub fn default_game_menu(first_id: u32) -> Vec<PlayerUiButton> {
+pub fn default_game_menu(first_id: u32, flat: bool) -> Vec<PlayerUiButton> {
     let mut buttons = Vec::new();
     let mut id = first_id;
     let mut push = |key: String, text, rect, z, look| {
@@ -206,11 +206,18 @@ pub fn default_game_menu(first_id: u32) -> Vec<PlayerUiButton> {
     }
 
     for tab in MenuTab::ALL {
-        let rows = MenuSetting::ALL.into_iter().filter(|s| s.tab() == tab);
+        let rows = MenuSetting::ALL
+            .into_iter()
+            .filter(|s| s.tab() == tab && (!flat || s.flat_supported()));
         for (index, setting) in rows.enumerate() {
             push(
                 format!("{OPTION_PREFIX}{}", setting.id()),
-                setting_text(setting),
+                match setting {
+                    // On a flat plane W and S move up and down.
+                    MenuSetting::BindForward if flat => "menu.bind_up",
+                    MenuSetting::BindBack if flat => "menu.bind_down",
+                    _ => setting_text(setting),
+                },
                 [0.0, ROW_TOP - ROW_STEP * index as f32, 1.04, 0.098],
                 4,
                 Look {
@@ -266,8 +273,17 @@ mod tests {
     use crate::player_ui::game_menu::{MenuRole, menu_role};
 
     #[test]
+    fn a_flat_game_gets_only_the_rows_it_can_honour() {
+        for button in default_game_menu(1, true) {
+            if let Some(MenuRole::Option(setting)) = menu_role(&button.key) {
+                assert!(setting.flat_supported(), "{setting:?}");
+            }
+        }
+    }
+
+    #[test]
     fn every_setting_has_a_row_with_a_translated_label() {
-        let buttons = default_game_menu(10);
+        let buttons = default_game_menu(10, false);
         for setting in MenuSetting::ALL {
             assert!(
                 buttons

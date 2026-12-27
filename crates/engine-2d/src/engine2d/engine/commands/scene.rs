@@ -1,3 +1,4 @@
+use rai_engine_core::player_ui::game_menu::GameMenuHost;
 use std::time::Instant;
 
 use glam::Vec3 as GlamVec3;
@@ -176,33 +177,18 @@ impl State {
                     // de cada entidad que tenga animaciones registradas.
                     // Limpiar caché de scripts compilados para que ediciones en el editor surtan efecto.
                     self.script_engine.clear_control_script_cache();
+                    self.play_start = self
+                        .world
+                        .entities()
+                        .iter()
+                        .filter_map(|&id| self.world.get::<Transform>(id).map(|t| (id, t.clone())))
+                        .collect();
                     self.run_scene_script_on_play_start();
-                    let entities_with_anims: Vec<u32> = self.animations.keys().copied().collect();
-                    let default_count = self.default_animation_by_entity.len();
-                    log::info!(
-                        "[SetPreviewPlaying] entidades con animaciones: {}, con default: {}",
-                        entities_with_anims.len(),
-                        default_count
-                    );
-                    for entity_id in entities_with_anims {
-                        let default_name =
-                            self.default_animation_by_entity.get(&entity_id).cloned();
-                        if let Some(name) = default_name {
-                            log::info!(
-                                "[SetPreviewPlaying] iniciando animación '{}' para entidad {}",
-                                name,
-                                entity_id
-                            );
-                            self.handle_command(EngineCommand::Common(
-                                EngineCommandCommon::PlayAnimation {
-                                    id: entity_id,
-                                    name,
-                                    loop_: true,
-                                },
-                            ));
-                        }
-                    }
+                    self.apply_player_settings();
+                    self.play_default_animations();
                 } else {
+                    self.play_start.clear();
+                    self.reset_preview_player_settings();
                     self.clear_active_projectiles();
                     self.script_engine.reset_scene_play_state();
                     // Al volver al modo editor, detener todas las animaciones activas
@@ -336,5 +322,26 @@ impl State {
             other => return Some(other),
         }
         None
+    }
+}
+
+impl State {
+    /// Starts the default animation of every entity that has one.
+    pub(crate) fn play_default_animations(&mut self) {
+        let entity_ids: Vec<u32> = self.animations.keys().copied().collect();
+        log::info!(
+            "[preview] entidades con animaciones: {}, con default: {}",
+            entity_ids.len(),
+            self.default_animation_by_entity.len()
+        );
+        for id in entity_ids {
+            if let Some(name) = self.default_animation_by_entity.get(&id).cloned() {
+                self.handle_command(EngineCommand::Common(EngineCommandCommon::PlayAnimation {
+                    id,
+                    name,
+                    loop_: true,
+                }));
+            }
+        }
     }
 }

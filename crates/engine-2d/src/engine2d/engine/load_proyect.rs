@@ -97,6 +97,7 @@ impl State {
             return false;
         };
         self.setup_2d_platformer();
+        self.game_menu.attach_store(&root);
         self.load_proyect_from_save_path(&root.to_string_lossy());
         true
     }

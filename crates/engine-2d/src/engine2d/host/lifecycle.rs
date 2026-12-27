@@ -10,7 +10,7 @@ use winit::window::{Window, WindowId};
 use crate::engine2d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent};
 use rai_engine_core::surface::SurfacePresentError;
 
-use super::input::{map_gamepad_control_key, monitor_refresh_hz};
+use super::input::{gamepad_menu_key, map_gamepad_control_key, monitor_refresh_hz};
 
 impl ApplicationHandler<EngineCommand> for super::App {
     /// Llamado al iniciar (y al volver de suspensión en móvil).
@@ -125,21 +125,13 @@ impl ApplicationHandler<EngineCommand> for super::App {
                             GamepadEventType::ButtonPressed(button, _) => {
                                 self.gamepad_pressed.insert(button);
                                 if state.ui_menu_open() {
-                                    match button {
-                                        GamepadButton::DPadUp => {
-                                            state.handle_ui_menu_key("UP");
-                                        }
-                                        GamepadButton::DPadDown => {
-                                            state.handle_ui_menu_key("DOWN");
-                                        }
-                                        GamepadButton::South => {
-                                            state.handle_ui_menu_key("ENTER");
-                                        }
-                                        GamepadButton::East => {
-                                            state.handle_ui_menu_key("ESC");
-                                        }
-                                        _ => {}
+                                    if let Some(key) = gamepad_menu_key(button) {
+                                        state.handle_ui_menu_key(key);
                                     }
+                                } else if button == GamepadButton::Start
+                                    && state.ui_menu_open_key("ESC").is_some()
+                                {
+                                    state.handle_ui_menu_key("ESC");
                                 } else if let Some(control_key) = map_gamepad_control_key(button) {
                                     state.dispatch_on_press("gamepad", control_key);
                                     state.dispatch_on_keep_key_down(control_key);
@@ -162,6 +154,14 @@ impl ApplicationHandler<EngineCommand> for super::App {
                 self.gamepad_pressed.clear();
                 state.clear_all_on_keep_horizontal_blocks();
             }
+        }
+
+        if self
+            .state
+            .as_mut()
+            .is_some_and(|state| std::mem::take(&mut state.game_menu.quit_requested))
+        {
+            event_loop.exit();
         }
 
         // «Sin límite» (0) se acota al refresco del monitor actual para evitar
@@ -215,6 +215,7 @@ impl super::App {
             keyboard_mouse_pressed: HashSet::new(),
             gilrs: Gilrs::new().ok(),
             gamepad_pressed: HashSet::new(),
+            touches: HashSet::new(),
             next_frame_at: std::time::Instant::now(),
             target_fps: 0,
         }
@@ -247,21 +248,13 @@ impl super::App {
                         GamepadEventType::ButtonPressed(button, _) => {
                             self.gamepad_pressed.insert(button);
                             if state.ui_menu_open() {
-                                match button {
-                                    gilrs::Button::DPadUp => {
-                                        state.handle_ui_menu_key("UP");
-                                    }
-                                    gilrs::Button::DPadDown => {
-                                        state.handle_ui_menu_key("DOWN");
-                                    }
-                                    gilrs::Button::South => {
-                                        state.handle_ui_menu_key("ENTER");
-                                    }
-                                    gilrs::Button::East => {
-                                        state.handle_ui_menu_key("ESC");
-                                    }
-                                    _ => {}
+                                if let Some(key) = gamepad_menu_key(button) {
+                                    state.handle_ui_menu_key(key);
                                 }
+                            } else if button == GamepadButton::Start
+                                && state.ui_menu_open_key("ESC").is_some()
+                            {
+                                state.handle_ui_menu_key("ESC");
                             } else if let Some(control_key) = map_gamepad_control_key(button) {
                                 state.dispatch_on_press("gamepad", control_key);
                                 state.dispatch_on_keep_key_down(control_key);
@@ -285,10 +278,17 @@ impl super::App {
             state.clear_all_on_keep_horizontal_blocks();
         }
         state.update();
+        let quit = std::mem::take(&mut state.game_menu.quit_requested);
         if state.ui_menu_open() {
             // El menú es modal: no aplica input de juego sostenido.
             self.keyboard_mouse_pressed.clear();
             self.gamepad_pressed.clear();
+        }
+        // In the editor "Quit game" just stops the preview.
+        if quit {
+            self.handle_command(EngineCommand::Common(
+                EngineCommandCommon::SetPreviewPlaying { playing: false },
+            ));
         }
     }
 

@@ -114,13 +114,26 @@ fn new_2d_project_seeds_default_hud_screen() {
         app.ui_active(UiSlot::Hud).as_deref(),
         Some(app.ui_screens.player[0].id.as_str())
     );
-    // Sin menú demo en 2D, pero con la pantalla de inventario por defecto.
-    assert_eq!(app.ui_screens.menu.len(), 1);
+    // The same settings and inventory menus as 3D.
+    let menus: Vec<(&str, &str)> = app
+        .ui_screens
+        .menu
+        .iter()
+        .map(|screen| (screen.id.as_str(), screen.open_key.as_str()))
+        .collect();
     assert_eq!(
-        app.ui_screens.menu[0].id,
-        rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID
+        menus,
+        [
+            (
+                rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_ID,
+                "ESC"
+            ),
+            (
+                rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID,
+                "TAB"
+            ),
+        ]
     );
-    assert_eq!(app.ui_screens.menu[0].open_key, "TAB");
 }
 
 #[test]

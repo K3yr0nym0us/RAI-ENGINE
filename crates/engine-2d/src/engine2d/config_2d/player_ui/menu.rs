@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use rai_engine_core::i18n::TextValue;
 use rai_engine_core::ipc::PlayerUiScreenInfo;
+use rai_engine_core::player_ui::game_menu::{GameMenuHost, MenuRole, MenuSound, menu_role};
 
 use super::PlayerUiButton;
 use crate::engine2d::engine::State;
@@ -228,6 +229,7 @@ impl State {
         self.player_ui_active_menu_screen_id = Some(screen_id.to_string());
         self.player_ui_menu_focused_key = None;
         self.player_ui_menu_pressed_key = None;
+        self.game_menu.capturing = None;
         self.clear_ui_common_play_state();
         self.reload_active_ui_menu_script(screen_id);
         self.script_engine.sync_ui_menu_readback(true);
@@ -239,6 +241,9 @@ impl State {
         }
         self.focus_first_ui_menu_button();
         self.rebuild_player_ui_overlay();
+        if self.game_menu_open() {
+            self.play_menu_sound(MenuSound::Open);
+        }
         send_event(&EngineEvent::UiMenuChanged {
             open: true,
             screen_id: Some(screen_id.to_string()),
@@ -305,9 +310,15 @@ impl State {
     /// Devuelve `true` si el menú consumió la tecla.
     pub fn handle_ui_menu_key(&mut self, key: &str) -> bool {
         if self.ui_menu_open() {
+            if self.game_menu.capturing.is_some() && self.game_menu_key(key) {
+                return true;
+            }
             if key == "ESC" || self.active_ui_menu_open_key_matches(key) {
+                if self.game_menu_open() {
+                    self.play_menu_sound(MenuSound::Back);
+                }
                 self.close_ui_menu();
-            } else {
+            } else if !self.game_menu_key(key) {
                 match key {
                     "UP" => self.focus_ui_menu_button(-1),
                     "DOWN" => self.focus_ui_menu_button(1),
@@ -332,26 +343,20 @@ impl State {
         }
     }
 
-    /// The game menu is 3D only: 2D menus have no setting rows.
-    pub(crate) fn run_ui_menu_step(&mut self, key: &str, _direction: i32) {
-        self.run_ui_menu_click(key);
-    }
-
-    pub(crate) fn player_ui_menu_item(
-        &mut self,
-        _screen_key: &str,
-        _key: &str,
-    ) -> Option<rai_engine_core::player_ui::game_menu::MenuItemView> {
-        None
-    }
-
-    pub(crate) fn on_ui_menu_hover(&mut self) {}
-
-    pub(crate) fn player_ui_edit_hidden_button(&self, _key: &str) -> bool {
-        false
-    }
-
     pub(crate) fn run_ui_menu_click(&mut self, key: &str) {
+        self.run_ui_menu_step(key, 1);
+    }
+
+    /// A click with the side of the row that was pressed (-1 or 1).
+    pub(crate) fn run_ui_menu_step(&mut self, key: &str, direction: i32) {
+        // Closing actions end here; settings and tabs still reach the scripts.
+        let closes = matches!(
+            menu_role(key),
+            Some(MenuRole::Resume | MenuRole::Restart | MenuRole::Quit)
+        );
+        if self.game_menu_click(key, direction) && closes {
+            return;
+        }
         let commands = self.script_engine.run_ui_click(key);
         self.apply_script_commands(commands);
         let element = self.active_ui_menu_key().and_then(|menu_key| {
@@ -378,7 +383,7 @@ impl State {
         self.player_ui_menu_pressed_key = None;
     }
 
-    fn focus_ui_menu_button(&mut self, delta: i32) {
+    pub(crate) fn focus_ui_menu_button(&mut self, delta: i32) {
         // Mover el foco consume el flash `pressed` de teclado (ver
         // `activate_focused_ui_menu_button`).
         self.player_ui_menu_pressed_key = None;
@@ -393,6 +398,9 @@ impl State {
             return;
         };
         self.player_ui_menu_focused_key = Some(keys[next].clone());
+        if self.game_menu_open() {
+            self.play_menu_sound(MenuSound::Hover);
+        }
         self.rebuild_player_ui_overlay();
     }
 
@@ -420,6 +428,7 @@ impl State {
                     .filter(|button| {
                         menu_button_is_target(&button.key, button.visible)
                             && !button.key.trim().is_empty()
+                            && self.game_menu_focusable(&button.key)
                     })
                     .map(|button| button.key.clone())
                     .collect()

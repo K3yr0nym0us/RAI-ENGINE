@@ -7,6 +7,7 @@ pub mod defaults;
 pub mod edit;
 pub mod egui_hud;
 pub mod font;
+pub mod game_menu;
 pub mod hud;
 pub mod hud_layers;
 pub mod hud_props;

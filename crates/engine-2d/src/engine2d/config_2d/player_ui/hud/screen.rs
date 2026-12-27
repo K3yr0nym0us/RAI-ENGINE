@@ -1,4 +1,5 @@
 use crate::engine2d::engine::State;
+use rai_engine_core::player_ui::game_menu::GameMenuHost;
 
 impl State {
     /// Clave `scope:screen_id` de la pantalla HUD activa (edición o play).
@@ -51,10 +52,13 @@ impl State {
             return Vec::new();
         }
         let mut layers = Vec::with_capacity(4);
-        if let Some(screen_id) = self.player_ui_play_screen_id() {
-            layers.push((format!("player:{screen_id}"), false));
+        // The player can hide the HUD, belt and life bar from the game menu.
+        if !self.hud_hidden_by_player() {
+            if let Some(screen_id) = self.player_ui_play_screen_id() {
+                layers.push((format!("player:{screen_id}"), false));
+            }
+            layers.extend(overlays());
         }
-        layers.extend(overlays());
         if let Some(id) = self.player_ui_active_menu_screen_id.as_ref() {
             layers.push((format!("menu:{id}"), true));
         }

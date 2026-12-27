@@ -218,12 +218,34 @@ impl MenuSetting {
 
     #[must_use]
     pub fn available(self, platform: MenuPlatform) -> bool {
-        match self {
-            Self::Fullscreen | Self::FpsLimit => !platform.embedded && !platform.mobile,
-            Self::Language => platform.languages > 1,
-            setting if setting.key_action().is_some() => !platform.mobile,
-            _ => true,
+        if platform.flat && !self.flat_supported() {
+            return false;
         }
+        match self {
+            // The editor owns the window, its pacing and its swapchain.
+            Self::Fullscreen | Self::FpsLimit => !platform.embedded && !platform.mobile,
+            Self::Vsync => !platform.embedded,
+            Self::Language => platform.languages > 1,
+            setting => setting.key_action().is_none_or(|action| {
+                !platform.mobile && platform.unused_keys & (1 << action as u8) == 0
+            }),
+        }
+    }
+
+    /// Whether the 2D engine has anything behind this row.
+    #[must_use]
+    pub const fn flat_supported(self) -> bool {
+        !matches!(
+            self,
+            Self::Quality
+                | Self::Textures
+                | Self::Shadows
+                | Self::Reflections
+                | Self::Antialiasing
+                | Self::Fov
+                | Self::Sensitivity
+                | Self::InvertY
+        )
     }
 
     /// Selectable values. Languages and key bindings are not a fixed list.

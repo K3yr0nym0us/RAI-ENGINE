@@ -2,15 +2,19 @@
 //! meaning (tabs, setting rows, actions). Authors restyle, move or delete the
 //! elements in the UI editor; the engine only supplies behaviour and values.
 
+mod host;
 mod messages;
 mod settings;
+mod sound;
 mod template;
 
+pub use host::{GameMenu, GameMenuHost, flag_value, stored_setting_value};
 pub use messages::{GAME_MENU_MESSAGES, NAMESPACE, game_text, message_source};
 pub use settings::{
     KeyAction, MenuSetting, MenuTab, PlayerSettings, ValueText, bind_key, bound_key, remap_key,
     step_choice,
 };
+pub use sound::{MenuSound, SOUND_SAMPLE_RATE, tone};
 pub use template::default_game_menu;
 
 pub const TAB_PREFIX: &str = "menu_tab_";
@@ -61,6 +65,10 @@ pub struct MenuPlatform {
     pub mobile: bool,
     pub ray_tracing: bool,
     pub languages: usize,
+    /// 2D engine: no scene lighting, camera lens or mouse look.
+    pub flat: bool,
+    /// Bit per [KeyAction::ALL] entry that nothing in the project listens to.
+    pub unused_keys: u8,
 }
 
 #[must_use]
@@ -68,6 +76,9 @@ pub fn role_available(role: MenuRole, platform: MenuPlatform) -> bool {
     match role {
         MenuRole::Option(setting) => setting.available(platform),
         MenuRole::Quit => !platform.mobile,
+        MenuRole::Tab(tab) => MenuSetting::ALL
+            .into_iter()
+            .any(|setting| setting.tab() == tab && setting.available(platform)),
         _ => true,
     }
 }
@@ -79,7 +90,8 @@ pub struct MenuItemView {
     /// Current value of a setting row.
     pub value: Option<String>,
     pub selected_tab: bool,
-    /// Replaces the authored position so hidden rows leave no gap.
+    /// Replace the authored position so hidden rows and tabs leave no gap.
+    pub center_x: Option<f32>,
     pub center_y: Option<f32>,
     /// `0..=1` entrance progress of the rows after a tab change.
     pub appear: f32,
@@ -91,6 +103,7 @@ impl Default for MenuItemView {
             hidden: false,
             value: None,
             selected_tab: false,
+            center_x: None,
             center_y: None,
             appear: 1.0,
         }
@@ -110,6 +123,23 @@ pub fn compact_rows(rows: &[(f32, bool)]) -> Vec<Option<f32>> {
         result[row] = Some(slot);
     }
     result
+}
+
+/// Like [compact_rows] for a horizontal strip, kept centred.
+#[must_use]
+pub fn center_slots(slots: &[(f32, bool)]) -> Vec<Option<f32>> {
+    let mirrored: Vec<(f32, bool)> = slots.iter().map(|(x, on)| (-x, *on)).collect();
+    let packed: Vec<Option<f32>> = compact_rows(&mirrored)
+        .into_iter()
+        .map(|x| x.map(|x| -x))
+        .collect();
+    let used: Vec<f32> = packed.iter().flatten().copied().collect();
+    if used.is_empty() {
+        return packed;
+    }
+    let shift = slots.iter().map(|(x, _)| x).sum::<f32>() / slots.len() as f32
+        - used.iter().sum::<f32>() / used.len() as f32;
+    packed.into_iter().map(|x| x.map(|x| x + shift)).collect()
 }
 
 #[cfg(test)]
@@ -148,6 +178,36 @@ mod tests {
         assert!(!role_available(option(MenuSetting::Language), preview));
         assert!(!role_available(MenuRole::Quit, mobile));
         assert!(role_available(MenuRole::Quit, preview));
+    }
+
+    #[test]
+    fn hidden_tabs_keep_the_strip_centred() {
+        let tabs = [(-0.3, false), (-0.1, true), (0.1, true), (0.3, true)];
+        let packed = center_slots(&tabs);
+        assert_eq!(packed[0], None);
+        let used: Vec<f32> = packed.iter().flatten().copied().collect();
+        assert!(used.iter().sum::<f32>().abs() < 1e-5);
+        assert!(used.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+
+    #[test]
+    fn flat_games_offer_no_3d_rows() {
+        let flat = MenuPlatform {
+            flat: true,
+            embedded: true,
+            unused_keys: 0b1,
+            ..MenuPlatform::default()
+        };
+        assert!(!role_available(MenuRole::Tab(MenuTab::Graphics), flat));
+        assert!(!role_available(MenuRole::Option(MenuSetting::Fov), flat));
+        assert!(!role_available(
+            MenuRole::Option(MenuSetting::BindForward),
+            flat
+        ));
+        assert!(role_available(
+            MenuRole::Option(MenuSetting::BindJump),
+            flat
+        ));
     }
 
     #[test]

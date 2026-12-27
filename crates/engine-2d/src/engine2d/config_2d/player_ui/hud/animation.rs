@@ -1,4 +1,5 @@
 use crate::engine2d::engine::State;
+use rai_engine_core::player_ui::game_menu::GameMenuHost;
 
 impl State {
     pub fn reset_player_ui_animations(&mut self) {
@@ -378,6 +379,12 @@ impl State {
             ));
         }
         let state = self.player_ui_anim_state(screen_key, kind, id)?;
+        if self.menu_motion_reduced() && screen_key.starts_with("menu:") {
+            return state.is_interactive().then_some((
+                rai_engine_core::player_ui::HudAnimationTransform::IDENTITY,
+                true,
+            ));
+        }
         state
             .is_drawn()
             .then(|| (state.transform(enter, exit), state.is_interactive()))

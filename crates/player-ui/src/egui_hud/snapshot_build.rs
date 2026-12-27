@@ -224,6 +224,9 @@ fn push_egui_hud_screen_items(
         text_base[3] *= btn.transparency_text.clamp(0.0, 1.0);
         let mut authored = btn.ui_hud_rect();
         let appear = view.as_ref().map_or(1.0, |view| view.appear);
+        if let Some(center_x) = view.as_ref().and_then(|view| view.center_x) {
+            authored.center_x = center_x;
+        }
         if let Some(center_y) = view.as_ref().and_then(|view| view.center_y) {
             authored.center_y = center_y;
         }

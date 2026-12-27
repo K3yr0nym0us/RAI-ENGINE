@@ -27,6 +27,8 @@ pub struct App {
     gizmo_drag_axis: Option<usize>, // eje activo (0=X,1=Y)
     gizmo_drag_start: Option<Vec<crate::engine2d::engine::types::EntityTransformSnapshot>>,
     // Teclas modificadoras
+    /// Fingers on the screen; three open the pause menu.
+    touches: HashSet<u64>,
     ctrl_held: bool, // Ctrl izquierdo o derecho presionado
     shift_held: bool,
     player_ui_left_press: Option<(f32, f32)>,
@@ -88,6 +90,7 @@ pub fn run() {
         keyboard_mouse_pressed: HashSet::new(),
         gilrs: Gilrs::new().ok(),
         gamepad_pressed: HashSet::new(),
+        touches: HashSet::new(),
         next_frame_at: std::time::Instant::now(),
         target_fps: 0,
     };

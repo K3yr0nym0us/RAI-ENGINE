@@ -256,7 +256,7 @@ player_life:
 
 game_menu:
   summary: >
-    The "Settings" menu seeded in new 3D projects. Ordinary UI Menu buttons whose
+    The "Settings" menu seeded in new 2D and 3D projects. Ordinary UI Menu buttons whose
     keys have a built-in meaning (crates/core/src/player_ui/game_menu); restyle,
     move, retext or delete them in the UI editor (deleted rows stay deleted).
   keys:
@@ -264,10 +264,17 @@ game_menu:
     rows: opt_{setting} (quality, textures, shadows, reflections, antialiasing, fps_limit, vsync, fullscreen, master_volume, ui_volume, sensitivity, invert_y, bind_{forward|back|left|right|sprint|jump}, language, hud, fov, ui_motion)
     actions: menu_resume, menu_restart, menu_quit
     decoration: menu_backdrop (always covers the viewport; its alpha is the dim strength), menu_panel, menu_title, menu_hint
+  engines: >
+    Behaviour is shared (game_menu/host.rs). 2D offers only fps_limit, vsync,
+    fullscreen, master_volume, ui_volume, bind_*, language, hud and ui_motion;
+    W/S are labelled up/down, and a bind row appears only when a control script
+    of the project listens to that key. A tab with no usable row is hidden.
+    Restart level in 2D restores entity transforms, player life, script state
+    and script HUD changes of the current scene. Three fingers open the ESC menu.
   editor: the rows shown while editing follow the tab of the last selected tab or row.
   effects: >
     Open/close transitions are each element's entry/exit animation; hover, focus
     and press use the element's hover/pressed/border colours.
-  visibility: fullscreen and fps_limit only in built desktop games; rt only with hardware ray tracing; key bindings and quit hidden on Android.
+  visibility: fullscreen, fps_limit and vsync only outside the editor preview; rt only with hardware ray tracing; key bindings and quit hidden on Android.
   persistence: built games store only changed values in <user data>/games/<build folder>/player_settings.json; the editor preview forgets them on Stop.
   input: arrows/Enter/Esc/Tab, gamepad D-pad/A/B/Start/LB/RB, pointer and touch.

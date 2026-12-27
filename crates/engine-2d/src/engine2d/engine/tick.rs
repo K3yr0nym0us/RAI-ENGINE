@@ -57,6 +57,9 @@ impl State {
             send_event(&EngineEvent::AutosaveTick);
             self.autosave_last_tick = now;
         }
+        if std::mem::take(&mut self.game_menu.restart_requested) {
+            self.restart_play_level();
+        }
         self.update_scripts();
         self.update_scene_scripts();
         self.tick_projectiles(self.delta_time);

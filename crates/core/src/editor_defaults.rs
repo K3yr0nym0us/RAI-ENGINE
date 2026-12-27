@@ -27,6 +27,7 @@ pub mod player_ui {
     pub const DEFAULT_2D_PLAYER_UI_SCREEN_NAME: &str = "Player UI 01";
     pub const DEFAULT_3D_PLAYER_UI_SCREEN_ID: &str = "player-hud-01";
     pub const DEFAULT_3D_PLAYER_UI_SCREEN_NAME: &str = "crosshair";
+    // The settings menu of both engines (the names predate the 2D one).
     pub const DEFAULT_3D_MENU_SCREEN_ID: &str = "menu-settings";
     pub const DEFAULT_3D_MENU_SCREEN_NAME: &str = "Settings";
     pub const DEFAULT_CROSSHAIR_H_OBJECT_ID: u32 = 1;

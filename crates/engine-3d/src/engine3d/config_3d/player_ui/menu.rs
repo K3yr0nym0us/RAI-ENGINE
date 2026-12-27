@@ -5,10 +5,9 @@
 
 use rai_engine_core::i18n::TextValue;
 use rai_engine_core::ipc::PlayerUiScreenInfo;
-use rai_engine_core::player_ui::game_menu::MenuRole;
+use rai_engine_core::player_ui::game_menu::{GameMenuHost, MenuRole, MenuSound};
 
 use crate::engine3d::config_3d::player_ui::PlayerUiButton;
-use crate::engine3d::config_3d::player_ui::menu_sounds::MenuSound;
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::{EngineEvent, SaveUiScreenSnapshot, send_event};
 

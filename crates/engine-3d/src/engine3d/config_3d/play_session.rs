@@ -2,6 +2,7 @@
 //! it stops, so that testing a level never alters it. Transforms and the camera
 //! views live in [`super::preview_editor`].
 
+use rai_engine_core::player_ui::game_menu::GameMenuHost;
 use std::collections::{HashMap, HashSet};
 
 use rai_engine_core::camera_filters::CameraFilters;

@@ -154,6 +154,9 @@ pub struct State {
     pub player_ui_active_menu_screen_id: Option<String>,
     pub player_ui_menu_focused_key: Option<String>,
     pub player_ui_menu_pressed_key: Option<String>,
+    pub game_menu: rai_engine_core::player_ui::game_menu::GameMenu,
+    /// Where every entity stood when play began, for "Restart level".
+    pub(crate) play_start: Vec<(EntityId, crate::engine2d::ecs::Transform)>,
     /// Text input común enfocado en play.
     pub player_ui_focused_text_input_id: Option<u32>,
     pub player_ui_text_boxes:

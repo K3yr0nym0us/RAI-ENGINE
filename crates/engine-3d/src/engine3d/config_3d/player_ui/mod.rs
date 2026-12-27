@@ -17,7 +17,6 @@ pub mod hud_undo;
 pub mod image;
 pub mod life;
 pub mod menu;
-pub mod menu_sounds;
 pub mod ndc_draw;
 pub mod object;
 pub mod screens;

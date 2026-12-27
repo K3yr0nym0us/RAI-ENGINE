@@ -1,3 +1,4 @@
+use rai_engine_core::player_ui::game_menu::GameMenuHost;
 use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
@@ -38,6 +39,21 @@ impl super::App {
             WindowEvent::Ime(Ime::Commit(text)) => {
                 let _ = state.player_ui_text_ime_commit(&text);
             }
+            WindowEvent::Touch(touch) => match touch.phase {
+                winit::event::TouchPhase::Started => {
+                    self.touches.insert(touch.id);
+                    if self.touches.len() == 3
+                        && state.is_preview_playing()
+                        && let Some(menu) = state.ui_menu_open_key("ESC")
+                    {
+                        state.toggle_ui_menu(&menu);
+                    }
+                }
+                winit::event::TouchPhase::Ended | winit::event::TouchPhase::Cancelled => {
+                    self.touches.remove(&touch.id);
+                }
+                winit::event::TouchPhase::Moved => {}
+            },
             // ── Input de ratón para editor 2D ─────────────────────────────────
             WindowEvent::MouseInput {
                 button,
@@ -406,7 +422,8 @@ impl super::App {
                     return;
                 }
                 if state.is_preview_playing()
-                    && let Some(control_key) = map_keyboard_control_key(code)
+                    && let Some(control_key) =
+                        map_keyboard_control_key(code).and_then(|key| state.remap_play_key(&key))
                 {
                     if pressed {
                         // Insertar siempre para que on_keep_frame la procese cada frame.

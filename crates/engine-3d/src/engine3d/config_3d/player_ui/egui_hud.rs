@@ -6,6 +6,7 @@
 pub use rai_engine_player_ui::egui_hud::{EguiHud, EguiHudInput};
 
 use crate::engine3d::engine::State;
+use rai_engine_core::player_ui::game_menu::GameMenuHost;
 
 rai_engine_player_ui::impl_hud_snapshot_source!(State);
 rai_engine_player_ui::impl_egui_hud_glue!(State, gpu(|s| s.vulkan.clone()), extra_common_play);

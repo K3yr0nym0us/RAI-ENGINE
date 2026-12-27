@@ -153,6 +153,16 @@ pub const GAME_MENU_MESSAGES: &[(&str, &str, [&str; 5])] = &[
         ],
     ),
     (
+        "menu.bind_up",
+        "Move up",
+        ["Subir", "Nach oben", "Subir", "上移", "上移動"],
+    ),
+    (
+        "menu.bind_down",
+        "Move down",
+        ["Bajar", "Nach unten", "Descer", "下移", "下移動"],
+    ),
+    (
         "menu.bind_forward",
         "Move forward",
         ["Avanzar", "Vorwärts", "Avançar", "前进", "前進"],

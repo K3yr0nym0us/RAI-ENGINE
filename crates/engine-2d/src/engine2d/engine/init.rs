@@ -192,6 +192,8 @@ impl State {
             player_ui_text_cache: HashMap::new(),
             player_ui_glyph_instances: Vec::new(),
             player_ui_selected_text_id: None,
+            game_menu: Default::default(),
+            play_start: Vec::new(),
             player_ui_selected_button_id: None,
             player_ui_selected_image_id: None,
             player_ui_selected_object_id: None,

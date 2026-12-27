@@ -220,7 +220,7 @@ impl EditorApp {
         // project lists exactly what it has. El launcher no pasa
         // `--extract-dir`, así que proyecto nuevo = sin `.save` ni manifest.
         let new_project = cli.save_path.is_none() && !has_manifest;
-        if cli.context.is_3d() && new_project {
+        if new_project {
             project_state.interaction_tooltips = crate::editor::ui::sidebar_left::demo_tooltips();
         }
         // A new project starts in the editor's language; saved ones keep theirs.
@@ -251,9 +251,9 @@ impl EditorApp {
                 scene_id: None,
             });
         }
-        // Plantilla 3D nueva: el motor siembra el menú de configuración de
+        // Plantilla nueva: el motor siembra el menú de configuración de
         // ejemplo; el catálogo del sidebar debe listarlo para poder editarlo.
-        if cli.context.is_3d() && new_project {
+        if new_project {
             ui_screens.menu.push(UiScreenEntry {
                 id: rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_ID
                     .to_string(),

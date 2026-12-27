@@ -86,6 +86,21 @@ pub(super) fn map_gamepad_control_key(button: GamepadButton) -> Option<&'static 
     }
 }
 
+/// What a pad button does while a menu is open.
+pub(super) fn gamepad_menu_key(button: GamepadButton) -> Option<&'static str> {
+    match button {
+        GamepadButton::DPadUp => Some("UP"),
+        GamepadButton::DPadDown => Some("DOWN"),
+        GamepadButton::DPadLeft => Some("LEFT"),
+        GamepadButton::DPadRight => Some("RIGHT"),
+        GamepadButton::South => Some("ENTER"),
+        GamepadButton::East | GamepadButton::Start => Some("ESC"),
+        GamepadButton::LeftTrigger => Some("PAGE_PREVIOUS"),
+        GamepadButton::RightTrigger => Some("PAGE_NEXT"),
+        _ => None,
+    }
+}
+
 pub(super) const ENTITY_CLICK_DRAG_THRESHOLD_PX: f32 = 5.0;
 
 pub(super) fn monitor_refresh_hz(window: &winit::window::Window) -> u32 {

@@ -113,7 +113,7 @@ impl State {
             return;
         }
 
-        let buttons = default_game_menu(FIRST_MENU_ID);
+        let buttons = default_game_menu(FIRST_MENU_ID, false);
         let next_id = FIRST_MENU_ID.saturating_add(buttons.len() as u32);
         self.player_ui_text_next_id = self.player_ui_text_next_id.max(next_id);
         self.player_ui_buttons.insert(key, buttons);
@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn belt_and_inventory_default_ids_start_after_the_reserved_menu() {
-        let buttons = default_game_menu(FIRST_MENU_ID);
+        let buttons = default_game_menu(FIRST_MENU_ID, false);
         let max_reserved = buttons.iter().map(|button| button.id).max().unwrap_or(0);
         assert!(FIRST_ID_AFTER_RESERVED_DEMO > max_reserved);
     }
