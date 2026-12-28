@@ -101,36 +101,48 @@ impl FrameRenderer {
             );
         let instance_plan = plan_unique_slices(instance_slices);
         let offset_of = |slice: &[u8]| slice_offset(&instance_plan.offsets, slice);
-        let static_offsets: Vec<u64> = input
-            .static_batches
-            .iter()
-            .map(|batch| offset_of(batch.instances))
-            .collect();
-        let shadow_offsets: Vec<u64> = input
-            .shadow_static_batches
-            .iter()
-            .map(|batch| offset_of(batch.instances))
-            .collect();
-        let static_transparent_offsets: Vec<u64> = input
-            .static_transparent_batches
-            .iter()
-            .map(|batch| offset_of(batch.instances))
-            .collect();
-        let skinned_offsets: Vec<u64> = input
-            .skinned_batches
-            .iter()
-            .map(|batch| offset_of(batch.instances))
-            .collect();
-        let shadow_skinned_offsets: Vec<u64> = input
-            .shadow_skinned_batches
-            .iter()
-            .map(|batch| offset_of(batch.instances))
-            .collect();
-        let skinned_transparent_offsets: Vec<u64> = input
-            .skinned_transparent_batches
-            .iter()
-            .map(|batch| offset_of(batch.instances))
-            .collect();
+        self.static_offsets.clear();
+        self.static_offsets.extend(
+            input
+                .static_batches
+                .iter()
+                .map(|batch| offset_of(batch.instances)),
+        );
+        self.shadow_offsets.clear();
+        self.shadow_offsets.extend(
+            input
+                .shadow_static_batches
+                .iter()
+                .map(|batch| offset_of(batch.instances)),
+        );
+        self.static_transparent_offsets.clear();
+        self.static_transparent_offsets.extend(
+            input
+                .static_transparent_batches
+                .iter()
+                .map(|batch| offset_of(batch.instances)),
+        );
+        self.skinned_offsets.clear();
+        self.skinned_offsets.extend(
+            input
+                .skinned_batches
+                .iter()
+                .map(|batch| offset_of(batch.instances)),
+        );
+        self.shadow_skinned_offsets.clear();
+        self.shadow_skinned_offsets.extend(
+            input
+                .shadow_skinned_batches
+                .iter()
+                .map(|batch| offset_of(batch.instances)),
+        );
+        self.skinned_transparent_offsets.clear();
+        self.skinned_transparent_offsets.extend(
+            input
+                .skinned_transparent_batches
+                .iter()
+                .map(|batch| offset_of(batch.instances)),
+        );
         self.hud_offset = align_up(instance_plan.total as u32, 256) as u64;
         let hud_offset = self.hud_offset as usize;
         let inst_need = (hud_offset + input.hud_instances.len()).max(4);
@@ -161,20 +173,24 @@ impl FrameRenderer {
         {
             let dst = self.instances[slot].mapped_slice_mut()?;
             instance_plan.write_into(dst);
-            for (batch, offset) in input.skinned_batches.iter().zip(skinned_offsets.iter()) {
+            for (batch, offset) in input
+                .skinned_batches
+                .iter()
+                .zip(self.skinned_offsets.iter())
+            {
                 patch_joint_bases(dst, *offset, batch.palettes, &palette_plan.bases);
             }
             for (batch, offset) in input
                 .skinned_transparent_batches
                 .iter()
-                .zip(skinned_transparent_offsets.iter())
+                .zip(self.skinned_transparent_offsets.iter())
             {
                 patch_joint_bases(dst, *offset, batch.palettes, &palette_plan.bases);
             }
             for (batch, offset) in input
                 .shadow_skinned_batches
                 .iter()
-                .zip(shadow_skinned_offsets.iter())
+                .zip(self.shadow_skinned_offsets.iter())
             {
                 patch_joint_bases(dst, *offset, batch.palettes, &palette_plan.bases);
             }
@@ -203,12 +219,6 @@ impl FrameRenderer {
             0,
             &self.joints[slot],
         )?;
-        self.static_offsets = static_offsets;
-        self.shadow_offsets = shadow_offsets;
-        self.static_transparent_offsets = static_transparent_offsets;
-        self.skinned_offsets = skinned_offsets;
-        self.shadow_skinned_offsets = shadow_skinned_offsets;
-        self.skinned_transparent_offsets = skinned_transparent_offsets;
         Ok(())
     }
 
@@ -538,9 +548,11 @@ impl FrameRenderer {
 /// misma alineación de 256 B que la versión `Vec`. El llamador crece el
 /// buffer de destino a `total` ANTES de [`Self::write_into`], que copia cada
 /// slice una sola vez directo en la memoria mapeada (sin segundo pase).
+type PointerMap<V> = crate::engine3d::ecs::FastHashMap<usize, V>;
+
 struct SlicePack<'a> {
     slices: Vec<&'a [u8]>,
-    offsets: std::collections::HashMap<usize, u64>,
+    offsets: PointerMap<u64>,
     total: usize,
 }
 
@@ -562,7 +574,7 @@ impl SlicePack<'_> {
 }
 
 fn plan_unique_slices<'a>(slices: impl IntoIterator<Item = &'a [u8]>) -> SlicePack<'a> {
-    let mut longest: std::collections::HashMap<usize, &'a [u8]> = std::collections::HashMap::new();
+    let mut longest: PointerMap<&'a [u8]> = PointerMap::default();
     let mut order = Vec::new();
     for slice in slices {
         if slice.is_empty() {
@@ -581,7 +593,7 @@ fn plan_unique_slices<'a>(slices: impl IntoIterator<Item = &'a [u8]>) -> SlicePa
         }
     }
     let mut unique = Vec::with_capacity(order.len());
-    let mut offsets = std::collections::HashMap::new();
+    let mut offsets = PointerMap::default();
     let mut total = 0usize;
     for key in order {
         let Some(slice) = longest.get(&key).copied() else {
@@ -602,11 +614,11 @@ fn plan_unique_slices<'a>(slices: impl IntoIterator<Item = &'a [u8]>) -> SlicePa
 /// Escribe la base de paleta de cada instancia en su campo `joint_base`
 /// (offset 160 de `SkinnedInstanceData`) dentro de los bytes ya empaquetados.
 /// Paleta vacía o ausente del plan → base 0.
-fn patch_joint_bases(
+fn patch_joint_bases<S: std::hash::BuildHasher>(
     dst: &mut [u8],
     batch_offset: u64,
     palettes: &[&[[[f32; 4]; 4]]],
-    bases: &std::collections::HashMap<usize, u32>,
+    bases: &std::collections::HashMap<usize, u32, S>,
 ) {
     use crate::engine3d::mesh::SkinnedInstanceData;
     let stride = std::mem::size_of::<SkinnedInstanceData>();
@@ -625,7 +637,7 @@ fn patch_joint_bases(
     }
 }
 
-fn slice_offset(offsets: &std::collections::HashMap<usize, u64>, slice: &[u8]) -> u64 {
+fn slice_offset(offsets: &PointerMap<u64>, slice: &[u8]) -> u64 {
     if slice.is_empty() {
         0
     } else {
@@ -643,7 +655,7 @@ fn slice_offset(offsets: &std::collections::HashMap<usize, u64>, slice: &[u8]) -
 /// buffer de destino a `total` antes de [`Self::write_into`].
 struct PalettePack<'a> {
     palettes: Vec<&'a [[[f32; 4]; 4]]>,
-    bases: std::collections::HashMap<usize, u32>,
+    bases: PointerMap<u32>,
     total: usize,
 }
 
@@ -667,7 +679,7 @@ fn plan_unique_palettes<'a>(
     palettes: impl IntoIterator<Item = &'a [[[f32; 4]; 4]]>,
 ) -> PalettePack<'a> {
     let mut unique: Vec<&'a [[[f32; 4]; 4]]> = Vec::new();
-    let mut bases = std::collections::HashMap::new();
+    let mut bases = PointerMap::default();
     let mut total = 0usize;
     for palette in palettes {
         if palette.is_empty() {

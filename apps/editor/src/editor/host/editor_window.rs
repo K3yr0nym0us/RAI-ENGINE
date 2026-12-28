@@ -602,12 +602,15 @@ impl EditorWindow {
         if let Some(engine) = engine.as_mut() {
             // Los comandos de la UI se aplican siempre, incluso pausado, para que
             // los botones sigan respondiendo (play, debug, guardar, etc.).
-            let mut pending: Vec<Value> = app.pending_engine.borrow_mut().drain(..).collect();
-            crate::editor::blueprint_inheritance::process_commands(app, &mut pending);
-            let inherited = std::mem::take(&mut app.blueprint_sync_commands);
-            for mut command in inherited.into_iter().chain(pending) {
-                crate::editor::library_import::adopt(app.extract_dir.as_deref(), &mut command);
-                engine.handle_command(&command);
+            {
+                crate::editor_profile_scope!("editor/host_commands");
+                let mut pending: Vec<Value> = app.pending_engine.borrow_mut().drain(..).collect();
+                crate::editor::blueprint_inheritance::process_commands(app, &mut pending);
+                let inherited = std::mem::take(&mut app.blueprint_sync_commands);
+                for mut command in inherited.into_iter().chain(pending) {
+                    crate::editor::library_import::adopt(app.extract_dir.as_deref(), &mut command);
+                    engine.handle_command(&command);
+                }
             }
 
             // Once per picked figure, after its ghost exists. The cursor stays
@@ -628,6 +631,7 @@ impl EditorWindow {
             // M├®tricas en caliente: se leen del motor cada frame, no del evento
             // `debug_metrics` (1 Hz). CPU sigue viniendo de ese evento porque
             // muestrearlo con sysinfo en cada frame es demasiado costoso.
+            crate::editor_profile_scope!("editor/host_metrics");
             if let Some((fps, frame_ms, draws, bodies, gpu_percent, water)) =
                 engine.live_frame_metrics()
             {

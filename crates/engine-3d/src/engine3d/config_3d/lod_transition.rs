@@ -1,10 +1,9 @@
 //! Level changes of the distance LOD: a hysteresis margin around every
 //! threshold and a short dithered cross-fade between the old and the new level.
 
-use std::collections::HashMap;
 use std::time::Instant;
 
-use crate::engine3d::ecs::EntityId;
+use crate::engine3d::ecs::{EntityId, EntityMap};
 
 /// Duration of the cross-fade.
 pub const LOD_FADE_SECONDS: f32 = 0.35;
@@ -44,7 +43,7 @@ struct Entry {
 
 #[derive(Default)]
 pub struct LodTransitions {
-    entries: HashMap<EntityId, Entry>,
+    entries: EntityMap<Entry>,
     frame: u64,
 }
 

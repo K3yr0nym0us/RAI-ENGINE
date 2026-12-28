@@ -12,9 +12,68 @@ use glam::{Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 use std::any::{Any, TypeId};
 use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 
 // â”€â”€ Tipos base â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 pub type EntityId = u32;
+
+/// Fast hasher for random `EntityId` keys: the hot ECS lookups run per entity
+/// every frame, where SipHash dominates the cost. Mixes with the Fx constant
+/// so both low buckets and hashbrown's high control bytes are well distributed.
+#[derive(Default, Clone, Copy)]
+pub struct EntityHasher(u64);
+
+impl EntityHasher {
+    #[inline]
+    fn mix(&mut self, value: u64) {
+        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+impl Hasher for EntityHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.mix(u64::from(byte));
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, value: u8) {
+        self.mix(u64::from(value));
+    }
+
+    #[inline]
+    fn write_u32(&mut self, value: u32) {
+        self.mix(u64::from(value));
+    }
+
+    #[inline]
+    fn write_u64(&mut self, value: u64) {
+        self.mix(value);
+    }
+
+    #[inline]
+    fn write_u128(&mut self, value: u128) {
+        self.mix(value as u64);
+        self.mix((value >> 64) as u64);
+    }
+
+    #[inline]
+    fn write_usize(&mut self, value: usize) {
+        self.mix(value as u64);
+    }
+}
+
+pub(crate) type EntityBuildHasher = BuildHasherDefault<EntityHasher>;
+pub(crate) type EntityMap<V> = HashMap<EntityId, V, EntityBuildHasher>;
+pub(crate) type EntitySet = HashSet<EntityId, EntityBuildHasher>;
+pub(crate) type FastHashMap<K, V> = HashMap<K, V, EntityBuildHasher>;
 
 /// Genera un EntityId aleatorio via CSPRNG (no secuencial, no predecible).
 /// Reintenta si colisiona con un ID ya existente (probabilidad astronÃ³micamente baja).
@@ -267,15 +326,15 @@ impl Default for Interactable {
 /// Los accesos son O(1) a travÃ©s del mapa entityâ†’Ã­ndice.
 pub struct ComponentStorage<T> {
     data: Vec<T>,
-    entity_map: HashMap<EntityId, usize>, // entity â†’ Ã­ndice en data
-    index_map: Vec<EntityId>,             // Ã­ndice â†’ entity (para iterar)
+    entity_map: EntityMap<usize>, // entity â†’ Ã­ndice en data
+    index_map: Vec<EntityId>,     // Ã­ndice â†’ entity (para iterar)
 }
 
 impl<T> Default for ComponentStorage<T> {
     fn default() -> Self {
         Self {
             data: Vec::new(),
-            entity_map: HashMap::new(),
+            entity_map: EntityMap::default(),
             index_map: Vec::new(),
         }
     }
@@ -381,7 +440,7 @@ pub struct World {
     /// Ids of saved entities: never handed out at random.
     reserved_ids: HashSet<EntityId>,
     next_id: Option<EntityId>,
-    storages: HashMap<TypeId, Box<dyn AnyStorage>>,
+    storages: FastHashMap<TypeId, Box<dyn AnyStorage>>,
 }
 
 impl Default for World {
@@ -391,7 +450,7 @@ impl Default for World {
             alive_ids: HashSet::new(),
             reserved_ids: HashSet::new(),
             next_id: None,
-            storages: HashMap::new(),
+            storages: FastHashMap::default(),
         };
         // Registrar almacenamientos estÃ¡ndar
         w.register::<Transform>();
@@ -547,11 +606,16 @@ impl World {
     }
 
     pub fn get<T: 'static + Send>(&self, entity: EntityId) -> Option<&T> {
+        self.storage::<T>()?.get(entity)
+    }
+
+    /// Typed component storage for a loop that looks up many entities: resolve
+    /// it once instead of hashing the `TypeId` on every `get`.
+    pub(crate) fn storage<T: 'static + Send>(&self) -> Option<&ComponentStorage<T>> {
         self.storages
             .get(&TypeId::of::<T>())?
             .as_any()
-            .downcast_ref::<ComponentStorage<T>>()?
-            .get(entity)
+            .downcast_ref::<ComponentStorage<T>>()
     }
 
     pub fn get_mut<T: 'static + Send>(&mut self, entity: EntityId) -> Option<&mut T> {

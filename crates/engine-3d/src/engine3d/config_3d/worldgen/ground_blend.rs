@@ -5,8 +5,6 @@
 //! and travel per instance to `forward.frag`, which paints the lower part of the
 //! model with the same terrain material.
 
-use std::collections::HashMap;
-
 use rai_engine_core::ground_blend::{BIOME_IDS, model_ground_blend};
 use rapier3d::prelude::ColliderHandle;
 
@@ -32,7 +30,7 @@ struct GroundContact {
 #[derive(Default)]
 pub struct GroundContacts {
     revision: u64,
-    by_entity: HashMap<EntityId, GroundContact>,
+    by_entity: crate::engine3d::ecs::EntityMap<GroundContact>,
 }
 
 impl GroundContacts {

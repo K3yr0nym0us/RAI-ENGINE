@@ -33,6 +33,25 @@ fn profiler_redraw_due(
     since_render.is_none_or(|age| age >= interval)
 }
 
+/// A heavy profiler UI buys proportionally more time before its next frame,
+/// capping the profiler at roughly `1 / PROFILER_BUDGET_DIVISOR` of the main
+/// thread even while its panel is being interacted with.
+const PROFILER_BUDGET_DIVISOR: u32 = 12;
+
+fn profiler_budget_due(
+    since_render: Option<std::time::Duration>,
+    last_render_cost: Option<std::time::Duration>,
+) -> bool {
+    use std::time::Duration;
+    let Some(cost) = last_render_cost else {
+        return true;
+    };
+    let gap = cost
+        .saturating_mul(PROFILER_BUDGET_DIVISOR)
+        .max(Duration::from_millis(30));
+    since_render.is_none_or(|age| age >= gap)
+}
+
 pub(crate) struct ModalWindow {
     egui_renderer: Option<OverlayRenderer>,
     textures: EguiTextureSync,
@@ -65,6 +84,7 @@ pub(crate) struct ModalWindow {
     /// `WindowEvent::Occluded`: DWM no va a completar un present FIFO de esta surface.
     occluded: bool,
     last_render: Option<std::time::Instant>,
+    last_render_duration: Option<std::time::Duration>,
     last_input: Option<std::time::Instant>,
     /// Button clicked (or Esc pressed) in a confirmation window, taken by the host.
     choice: Option<Choice>,
@@ -300,6 +320,7 @@ impl ModalWindow {
             textures,
             pending_texture_ops: Vec::new(),
             last_render: None,
+            last_render_duration: None,
             last_input: None,
             egui_ctx,
             egui_state,
@@ -390,13 +411,13 @@ impl ModalWindow {
         if !self.can_present() {
             return;
         }
-        if self.kind == NativeModal::Profiler
-            && !profiler_redraw_due(
-                self.last_render.map(|at| at.elapsed()),
-                self.last_input.map(|at| at.elapsed()),
-            )
-        {
-            return;
+        if self.kind == NativeModal::Profiler {
+            let since_render = self.last_render.map(|at| at.elapsed());
+            if !profiler_redraw_due(since_render, self.last_input.map(|at| at.elapsed()))
+                || !profiler_budget_due(since_render, self.last_render_duration)
+            {
+                return;
+            }
         }
         self.window.request_redraw();
     }
@@ -444,7 +465,8 @@ impl ModalWindow {
         crate::editor_profile_scope!("editor/aux_window");
         let _timing =
             rai_engine_3d::frame_timing::Span::new(rai_engine_3d::frame_timing::Stage::AuxWindows);
-        self.last_render = Some(std::time::Instant::now());
+        let render_started = std::time::Instant::now();
+        self.last_render = Some(render_started);
         let kind = self.kind;
         let raw_input = self.egui_state.take_egui_input(self.window.as_ref());
         // Plugins es flex: el layout se calcula antes de pintar para que las
@@ -487,163 +509,167 @@ impl ModalWindow {
         let mut content_height: Option<f32> = None;
         let mut world_gen_size: Option<egui::Vec2> = None;
         let mut choice = None;
-        let mut full_output = self.egui_ctx.run_ui(raw_input, |ui| {
-            // Read before the body draws: an open combo takes Esc for itself.
-            let closes_on_escape = matches!(
-                kind,
-                NativeModal::AssistantSettings
-                    | NativeModal::SceneScript
-                    | NativeModal::UiScreenScript
-                    | NativeModal::TooltipScriptEditor
-            );
-            if (kind.blocks_editor() || closes_on_escape)
-                && !egui::Popup::is_any_open(ui.ctx())
-                && ui.input(|input| input.key_pressed(egui::Key::Escape))
-            {
-                choice = Some(Choice::Cancel);
-            }
-            match kind {
-                NativeModal::EntityProperties => {
-                    crate::editor::ui::entity_properties_modal::show_in_window(ui, app)
+        let mut full_output = {
+            crate::editor_profile_scope!("editor/aux_ui");
+            self.egui_ctx.run_ui(raw_input, |ui| {
+                // Read before the body draws: an open combo takes Esc for itself.
+                let closes_on_escape = matches!(
+                    kind,
+                    NativeModal::AssistantSettings
+                        | NativeModal::SceneScript
+                        | NativeModal::UiScreenScript
+                        | NativeModal::TooltipScriptEditor
+                );
+                if (kind.blocks_editor() || closes_on_escape)
+                    && !egui::Popup::is_any_open(ui.ctx())
+                    && ui.input(|input| input.key_pressed(egui::Key::Escape))
+                {
+                    choice = Some(Choice::Cancel);
                 }
-                NativeModal::ModelPicker => {
-                    crate::editor::ui::entity_properties_modal::model_picker_window(ui, app)
-                }
-                NativeModal::ConvertToBlueprint => {
-                    crate::editor::ui::convert_blueprint_modal::show_in_window(ui, app)
-                }
-                NativeModal::AnimationSend => {
-                    crate::editor::ui::animation_send_modal::show_in_window(ui, app)
-                }
-                NativeModal::RemoveAsset => {
-                    crate::editor::ui::remove_asset_modal::show_in_window(ui, app)
-                }
-                NativeModal::ExitConfirm => {
-                    crate::editor::ui::exit_confirm_modal::show_in_window(ui, app)
-                }
-                NativeModal::DeleteScene => {
-                    crate::editor::ui::delete_scene_modal::show_in_window(ui, app)
-                }
-                NativeModal::CreateScene => {
-                    crate::editor::ui::create_scene_modal::show_in_window(ui, app)
-                }
-                NativeModal::DeleteUiScreen => {
-                    crate::editor::ui::delete_ui_screen_modal::show_in_window(ui, app)
-                }
-                NativeModal::CreateUiScreen => {
-                    crate::editor::ui::create_ui_screen_modal::show_in_window(ui, app)
-                }
-                NativeModal::RenameUiScreen => {
-                    crate::editor::ui::rename_ui_screen_modal::show_in_window(ui, app)
-                }
-                NativeModal::ControlBindings => {
-                    crate::editor::ui::control_bindings_modal::show_in_window(ui, app)
-                }
-                NativeModal::WorldGen => {
-                    let size = crate::editor::ui::worldgen_modal::show_in_window(ui, app);
-                    world_gen_size = Some(size.window);
-                }
-                NativeModal::WorldGenBiomeTexturePreview => {
-                    crate::editor::ui::worldgen_modal::show_texture_preview_in_window(ui, app)
-                }
-                NativeModal::BuildGame => {
-                    crate::editor::ui::build_game_modal::show_in_window(ui, app)
-                }
-                NativeModal::TextureUpscale => {
-                    crate::editor::ui::texture_upscale_modal::show_in_window(ui, app)
-                }
-                NativeModal::TextureUpscaleReview => {
-                    crate::editor::ui::texture_upscale_modal::show_review_in_window(ui, app)
-                }
-                NativeModal::TextureUpscaleProgress => {
-                    crate::editor::ui::texture_upscale_modal::show_progress_in_window(ui, app)
-                }
-                NativeModal::Plugins => {
-                    let layout = plugins_layout.unwrap_or_else(|| {
-                        crate::editor::ui::plugins_modal::initial_layout(f32::MAX)
-                    });
-                    content_height = Some(crate::editor::ui::plugins_modal::show_in_window(
-                        ui, app, layout,
-                    ));
-                }
-                NativeModal::HudEditor => {
-                    crate::editor::ui::hud_editor_modal::show_in_window(ui, app)
-                }
-                NativeModal::ElementConfig => {
-                    crate::editor::ui::hud_editor_modal::show_element_mini_in_window(ui, app)
-                }
-                NativeModal::QuickBuild => {
-                    crate::editor::ui::quick_build_modal::show_in_window(ui, app)
-                }
-                NativeModal::ModelLibrary => {
-                    crate::editor::ui::model_library_modal::show_in_window(ui, app)
-                }
-                NativeModal::TextureLibrary => {
-                    crate::editor::ui::texture_library_modal::show_in_window(ui, app)
-                }
-                NativeModal::CreateEntity => {
-                    crate::editor::ui::create_entity_modal::show_in_window(ui, app)
-                }
-                NativeModal::ModelSplit => {
-                    crate::editor::ui::model_split_modal::show_in_window(ui, app)
-                }
-                NativeModal::SocketConfig => {
-                    crate::editor::ui::socket_config_modal::show_in_window(ui, app)
-                }
-                NativeModal::TerraformShape => {
-                    crate::editor::ui::terraform_modal::show_in_window(ui, app)
-                }
-                NativeModal::ObjectSculpt => {
-                    crate::editor::ui::sculpt_modal::show_in_window(ui, app)
-                }
-                NativeModal::ShapeTool => {
-                    crate::editor::ui::shape_tool_modal::show_in_window(ui, app)
-                }
-                NativeModal::PluginUi => {
-                    crate::editor::ui::plugin_ui_modal::show_in_window(ui, app)
-                }
-                NativeModal::SceneScript => {
-                    crate::editor::ui::scene_script_modal::show_in_window(ui, app)
-                }
-                NativeModal::UiScreenScript => {
-                    crate::editor::ui::ui_screen_script_modal::show_in_window(ui, app)
-                }
-                NativeModal::SceneVisualScript => {
-                    crate::editor::ui::visual_script_modal::show_in_window(ui, app)
-                }
-                NativeModal::InteractionTooltip => {
-                    crate::editor::ui::interaction_tooltip_modal::show_in_window(ui, app)
-                }
-                NativeModal::TooltipScriptEditor => {
-                    crate::editor::ui::tooltip_script_editor_modal::show_in_window(ui, app)
-                }
-                NativeModal::RemoveTooltipScript => {
-                    crate::editor::ui::remove_tooltip_script_modal::show_in_window(ui, app)
-                }
-                // Widget upstream alojado tal cual en este `egui_ctx` propio: sus
-                // etiquetas internas siguen en inglés (limitación de puffin_egui);
-                // el título de la ventana nativa sí va localizado vía i18n.
-                NativeModal::Profiler => {
-                    #[cfg(feature = "profiling")]
-                    puffin_egui::profiler_ui(ui);
-                }
-                NativeModal::AssistantSettings => {
-                    let scroll = egui::ScrollArea::vertical()
-                        .auto_shrink([false, true])
-                        .show(ui, |ui| {
-                            crate::editor::ui::assistant_chat::show_settings_in_window(ui, app)
+                match kind {
+                    NativeModal::EntityProperties => {
+                        crate::editor::ui::entity_properties_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::ModelPicker => {
+                        crate::editor::ui::entity_properties_modal::model_picker_window(ui, app)
+                    }
+                    NativeModal::ConvertToBlueprint => {
+                        crate::editor::ui::convert_blueprint_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::AnimationSend => {
+                        crate::editor::ui::animation_send_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::RemoveAsset => {
+                        crate::editor::ui::remove_asset_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::ExitConfirm => {
+                        crate::editor::ui::exit_confirm_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::DeleteScene => {
+                        crate::editor::ui::delete_scene_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::CreateScene => {
+                        crate::editor::ui::create_scene_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::DeleteUiScreen => {
+                        crate::editor::ui::delete_ui_screen_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::CreateUiScreen => {
+                        crate::editor::ui::create_ui_screen_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::RenameUiScreen => {
+                        crate::editor::ui::rename_ui_screen_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::ControlBindings => {
+                        crate::editor::ui::control_bindings_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::WorldGen => {
+                        let size = crate::editor::ui::worldgen_modal::show_in_window(ui, app);
+                        world_gen_size = Some(size.window);
+                    }
+                    NativeModal::WorldGenBiomeTexturePreview => {
+                        crate::editor::ui::worldgen_modal::show_texture_preview_in_window(ui, app)
+                    }
+                    NativeModal::BuildGame => {
+                        crate::editor::ui::build_game_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::TextureUpscale => {
+                        crate::editor::ui::texture_upscale_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::TextureUpscaleReview => {
+                        crate::editor::ui::texture_upscale_modal::show_review_in_window(ui, app)
+                    }
+                    NativeModal::TextureUpscaleProgress => {
+                        crate::editor::ui::texture_upscale_modal::show_progress_in_window(ui, app)
+                    }
+                    NativeModal::Plugins => {
+                        let layout = plugins_layout.unwrap_or_else(|| {
+                            crate::editor::ui::plugins_modal::initial_layout(f32::MAX)
                         });
-                    content_height = Some(scroll.content_size.y);
+                        content_height = Some(crate::editor::ui::plugins_modal::show_in_window(
+                            ui, app, layout,
+                        ));
+                    }
+                    NativeModal::HudEditor => {
+                        crate::editor::ui::hud_editor_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::ElementConfig => {
+                        crate::editor::ui::hud_editor_modal::show_element_mini_in_window(ui, app)
+                    }
+                    NativeModal::QuickBuild => {
+                        crate::editor::ui::quick_build_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::ModelLibrary => {
+                        crate::editor::ui::model_library_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::TextureLibrary => {
+                        crate::editor::ui::texture_library_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::CreateEntity => {
+                        crate::editor::ui::create_entity_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::ModelSplit => {
+                        crate::editor::ui::model_split_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::SocketConfig => {
+                        crate::editor::ui::socket_config_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::TerraformShape => {
+                        crate::editor::ui::terraform_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::ObjectSculpt => {
+                        crate::editor::ui::sculpt_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::ShapeTool => {
+                        crate::editor::ui::shape_tool_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::PluginUi => {
+                        crate::editor::ui::plugin_ui_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::SceneScript => {
+                        crate::editor::ui::scene_script_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::UiScreenScript => {
+                        crate::editor::ui::ui_screen_script_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::SceneVisualScript => {
+                        crate::editor::ui::visual_script_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::InteractionTooltip => {
+                        crate::editor::ui::interaction_tooltip_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::TooltipScriptEditor => {
+                        crate::editor::ui::tooltip_script_editor_modal::show_in_window(ui, app)
+                    }
+                    NativeModal::RemoveTooltipScript => {
+                        crate::editor::ui::remove_tooltip_script_modal::show_in_window(ui, app)
+                    }
+                    // Widget upstream alojado tal cual en este `egui_ctx` propio: sus
+                    // etiquetas internas siguen en inglés (limitación de puffin_egui);
+                    // el título de la ventana nativa sí va localizado vía i18n.
+                    NativeModal::Profiler => {
+                        crate::editor_profile_scope!("editor/aux_profiler_ui");
+                        #[cfg(feature = "profiling")]
+                        puffin_egui::profiler_ui(ui);
+                    }
+                    NativeModal::AssistantSettings => {
+                        let scroll = egui::ScrollArea::vertical()
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| {
+                                crate::editor::ui::assistant_chat::show_settings_in_window(ui, app)
+                            });
+                        content_height = Some(scroll.content_size.y);
+                    }
+                    NativeModal::Confirm(_) | NativeModal::Form(_) => {
+                        let scroll = egui::ScrollArea::vertical()
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| dialogs::show_in_window(ui, app, kind));
+                        content_height = Some(scroll.content_size.y);
+                        choice = choice.or(scroll.inner);
+                    }
                 }
-                NativeModal::Confirm(_) | NativeModal::Form(_) => {
-                    let scroll = egui::ScrollArea::vertical()
-                        .auto_shrink([false, true])
-                        .show(ui, |ui| dialogs::show_in_window(ui, app, kind));
-                    content_height = Some(scroll.content_size.y);
-                    choice = choice.or(scroll.inner);
-                }
-            }
-        });
+            })
+        };
         self.choice = choice.or(self.choice);
         let texture_sets = std::mem::take(&mut full_output.textures_delta.set);
         let texture_frees = std::mem::take(&mut full_output.textures_delta.free);
@@ -654,11 +680,14 @@ impl ModalWindow {
             None => self.fit_to_content(app, content_height),
         }
 
-        let mut primitives = self
-            .egui_ctx
-            .tessellate(full_output.shapes, full_output.pixels_per_point);
+        let mut primitives = {
+            crate::editor_profile_scope!("editor/aux_tessellate");
+            self.egui_ctx
+                .tessellate(full_output.shapes, full_output.pixels_per_point)
+        };
 
         let Some(egui_renderer) = self.egui_renderer.as_mut() else {
+            self.last_render_duration = Some(render_started.elapsed());
             return Ok(());
         };
 
@@ -674,6 +703,7 @@ impl ModalWindow {
                 self.present
                     .resize(size.width, size.height)
                     .map_err(|error| error.to_string())?;
+                self.last_render_duration = Some(render_started.elapsed());
                 return Ok(());
             }
             Err(FrameAcquire::Fail(error)) => {
@@ -682,9 +712,11 @@ impl ModalWindow {
                     texture_sets,
                     texture_frees,
                 );
+                self.last_render_duration = Some(render_started.elapsed());
                 return Err(error.to_string());
             }
         };
+        crate::editor_profile_scope!("editor/aux_present");
 
         let current_sets = texture_sets
             .into_iter()
@@ -738,6 +770,7 @@ impl ModalWindow {
         let frees: Vec<_> = texture_frees.into_iter().collect();
         self.textures.queue_frees(frame.slot, &frees);
 
+        self.last_render_duration = Some(render_started.elapsed());
         Ok(())
     }
 
@@ -953,7 +986,7 @@ impl Drop for ModalWindow {
 
 #[cfg(test)]
 mod tests {
-    use super::profiler_redraw_due;
+    use super::{profiler_budget_due, profiler_redraw_due};
     use std::time::Duration;
 
     #[test]
@@ -965,5 +998,17 @@ mod tests {
         assert!(profiler_redraw_due(ms(33), ms(100)));
         assert!(!profiler_redraw_due(ms(10), ms(100)));
         assert!(!profiler_redraw_due(ms(33), ms(600)));
+    }
+
+    #[test]
+    fn a_heavy_profiler_frame_buys_proportionally_more_time() {
+        let ms = |value| Some(Duration::from_millis(value));
+        assert!(profiler_budget_due(None, None));
+        // 4 ms render -> at least 48 ms before the next one.
+        assert!(!profiler_budget_due(ms(40), ms(4)));
+        assert!(profiler_budget_due(ms(50), ms(4)));
+        // 20 ms render -> 240 ms spacing.
+        assert!(!profiler_budget_due(ms(200), ms(20)));
+        assert!(profiler_budget_due(ms(240), ms(20)));
     }
 }

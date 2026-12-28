@@ -204,11 +204,25 @@ pub fn format_log_entries(entries: &[LogEntry]) -> String {
 }
 
 impl EditorApp {
-    /// Texto plano de la consola (una línea por entrada, errores prefijados).
-    /// Lo usa la UI y el atajo global de copia, que debe funcionar aunque el
-    /// motor tenga el cursor capturado en play.
-    pub fn log_as_text(&self) -> String {
-        format_log_entries(&self.log)
+    /// Cached plain text of the visible log: rebuilt only after the log view
+    /// changed instead of formatting every frame.
+    pub(crate) fn log_text_cached(&mut self) -> &str {
+        self.refresh_log_text();
+        &self.log_text_cache
+    }
+
+    /// Cached log text plus the generation that keys its layout cache.
+    pub(crate) fn log_console_text(&mut self) -> (&str, u64) {
+        self.refresh_log_text();
+        (&self.log_text_cache, self.log_layout_generation)
+    }
+
+    fn refresh_log_text(&mut self) {
+        if self.log_text_dirty {
+            self.log_text_cache = format_log_entries(&self.log);
+            self.log_text_dirty = false;
+            self.log_layout_generation = self.log_layout_generation.wrapping_add(1);
+        }
     }
 
     /// Vuelca el resumen de la validación de Vulkan del play y reinicia contadores.
@@ -264,6 +278,7 @@ impl EditorApp {
         if entry_visible(&entry, self.log_layers, self.log_verbosity) {
             self.log.push(entry.clone());
             trim_entries(&mut self.log, MAX_LOG_ENTRIES);
+            self.log_text_dirty = true;
         }
         self.log_history.push(entry);
         trim_entries(&mut self.log_history, MAX_LOG_HISTORY);
@@ -281,6 +296,7 @@ impl EditorApp {
             .cloned()
             .collect();
         trim_entries(&mut self.log, MAX_LOG_ENTRIES);
+        self.log_text_dirty = true;
     }
 
     /// Traduce un evento del motor a una línea legible y la guarda en el

@@ -5,17 +5,45 @@ use crate::engine3d::config_3d::static_model_cache::StaticModelCacheOutcome;
 
 type LocalBounds = Option<([f32; 3], [f32; 3])>;
 
+#[derive(Clone, Copy)]
+struct CachedBounds {
+    bounds: LocalBounds,
+    fbx: bool,
+}
+
 /// Local bounds by model path for one pass over the entities. It borrows the `State`
 /// it was filled from, so nothing can change while it is alive.
 #[derive(Default)]
 pub(crate) struct ModelBoundsMemo<'a> {
-    by_path: std::collections::HashMap<&'a str, LocalBounds>,
+    by_path: crate::engine3d::ecs::FastHashMap<&'a str, CachedBounds>,
 }
 
 impl<'a> ModelBoundsMemo<'a> {
-    fn resolve(&mut self, path: &'a str, resolve: impl FnOnce() -> LocalBounds) -> LocalBounds {
-        *self.by_path.entry(path).or_insert_with(resolve)
+    fn resolve_cached(
+        &mut self,
+        path: &'a str,
+        resolve: impl FnOnce() -> LocalBounds,
+    ) -> CachedBounds {
+        *self.by_path.entry(path).or_insert_with(|| CachedBounds {
+            bounds: resolve(),
+            fbx: crate::engine3d::config_3d::is_fbx_model_path(path),
+        })
     }
+
+    #[cfg(test)]
+    fn resolve(&mut self, path: &'a str, resolve: impl FnOnce() -> LocalBounds) -> LocalBounds {
+        self.resolve_cached(path, resolve).bounds
+    }
+}
+
+/// Model path stored in an entity's save meta, same rules as `entity_asset_path_ref`.
+fn meta_asset_path(meta: &crate::engine3d::entity_save_meta::EntitySaveMeta) -> Option<&str> {
+    if let Some(visual) = meta.visual_model_path.as_ref().filter(|p| !p.is_empty()) {
+        return Some(visual);
+    }
+    crate::engine3d::entity_save_meta::entity_path_marker(&meta.path)
+        .is_none()
+        .then_some(meta.path.as_str())
 }
 
 impl State {
@@ -297,7 +325,24 @@ impl State {
         transform: &Transform,
         memo: &mut ModelBoundsMemo<'a>,
     ) -> (GlamVec3, GlamVec3) {
-        if self.is_reflection_probe_entity(id) {
+        let aabb = self.world.storage::<crate::engine3d::ecs::MeshLocalAabb>();
+        self.entity_world_pick_aabb_with_storage(id, transform, memo, aabb)
+    }
+
+    /// [`Self::entity_world_pick_aabb_with`] with the `MeshLocalAabb` storage resolved
+    /// once for a pass over many entities.
+    pub(crate) fn entity_world_pick_aabb_with_storage<'a>(
+        &'a self,
+        id: EntityId,
+        transform: &Transform,
+        memo: &mut ModelBoundsMemo<'a>,
+        local_aabb: Option<
+            &crate::engine3d::ecs::ComponentStorage<crate::engine3d::ecs::MeshLocalAabb>,
+        >,
+    ) -> (GlamVec3, GlamVec3) {
+        // One save-meta lookup serves the probe check and the model path.
+        let meta = self.save_registry.meta.get(&id);
+        if meta.is_some_and(crate::engine3d::probe_registry::is_probe_meta) {
             return self.reflection_probe_pick_aabb(transform);
         }
         if self.play_character_entity == Some(id)
@@ -305,24 +350,28 @@ impl State {
         {
             return (center, half);
         }
-        if let Some(aabb) = self.world.get::<crate::engine3d::ecs::MeshLocalAabb>(id) {
+        if let Some(aabb) = local_aabb.and_then(|storage| storage.get(id)) {
             let bounds = Some((aabb.min.to_array(), aabb.max.to_array()));
             let half = physics_half_extents_for_model(transform.scale.abs().to_array(), bounds);
             let center = physics_body_world_center(transform, bounds, "", half);
             return (GlamVec3::from_array(center), GlamVec3::from_array(half));
         }
-        let model_path = self.entity_asset_path_ref(id);
+        let model_path = meta.and_then(meta_asset_path);
         // Without a `MeshLocalAabb` the bounds depend on the model alone, except for
         // the player, who has its own mesh extents.
-        let bounds = match model_path {
+        let (bounds, fbx) = match model_path {
             Some(path) if self.play_character_entity != Some(id) => {
-                memo.resolve(path, || self.resolve_entity_visual_local_bounds(id))
+                let cached =
+                    memo.resolve_cached(path, || self.resolve_entity_visual_local_bounds(id));
+                (cached.bounds, cached.fbx)
             }
-            _ => self.resolve_entity_visual_local_bounds(id),
+            other => (
+                self.resolve_entity_visual_local_bounds(id),
+                is_fbx_model_path(other.unwrap_or_default()),
+            ),
         };
         let half = physics_half_extents_for_model(transform.scale.abs().to_array(), bounds);
-        let center =
-            physics_body_world_center(transform, bounds, model_path.unwrap_or_default(), half);
+        let center = physics_body_world_center_with_kind(transform, bounds, fbx, half);
         (GlamVec3::from_array(center), GlamVec3::from_array(half))
     }
 

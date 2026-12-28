@@ -186,7 +186,7 @@ impl State {
         let caster_margin = self.shadow_caster_margin_m();
         let light_dir = self.directional_light_dir;
 
-        let (partitioned, _forward_ids) = self.collect_scene_partitioned(
+        let partitioned = self.collect_scene_partitioned(
             &frustum_vp,
             eye,
             light_dir,
@@ -263,6 +263,11 @@ impl State {
         // blend y se conserva el orden de recolecci├│n pieza a pieza.
         phase!(phase, "render/skinned_pieces");
         let mut pieces: Vec<SkinnedPiece> = Vec::new();
+        let skinned_frustum = FrustumPlanes::from_view_proj(&frustum_vp);
+        let skinned_shadow_grow = {
+            let dir = light_dir.normalize_or_zero();
+            caster_margin.max(0.0) * dir.abs()
+        };
         for (&id, binding) in &self.model_animation_bindings {
             let Some(transform) = self.world.get::<crate::engine3d::ecs::Transform>(id) else {
                 continue;
@@ -289,15 +294,9 @@ impl State {
             {
                 continue;
             }
-            let strict = is_ground || is_aabb_visible_3d(&frustum_vp, mesh_center, mesh_half);
+            let strict = is_ground || skinned_frustum.intersects_aabb(mesh_center, mesh_half);
             let caster = is_ground
-                || is_shadow_caster_visible(
-                    &frustum_vp,
-                    mesh_center,
-                    mesh_half,
-                    light_dir,
-                    caster_margin,
-                );
+                || skinned_frustum.intersects_aabb(mesh_center, mesh_half + skinned_shadow_grow);
             if !strict && !caster {
                 continue;
             }

@@ -47,12 +47,24 @@ pub fn physics_body_world_center(
     model_path: &str,
     half: [f32; 3],
 ) -> [f32; 3] {
-    if is_fbx_model_path(model_path) {
-        return physics_body_position_for_model_path(
-            model_path,
-            transform.position.to_array(),
-            half,
-        );
+    physics_body_world_center_with_kind(
+        transform,
+        local_bounds,
+        is_fbx_model_path(model_path),
+        half,
+    )
+}
+
+/// Same as [`physics_body_world_center`] with the model kind resolved once by the
+/// caller (avoids parsing the path extension per entity).
+pub(crate) fn physics_body_world_center_with_kind(
+    transform: &Transform,
+    local_bounds: Option<([f32; 3], [f32; 3])>,
+    is_fbx: bool,
+    half: [f32; 3],
+) -> [f32; 3] {
+    if is_fbx {
+        return physics_3d::physics_center_from_feet_position(transform.position.to_array(), half);
     }
     let Some(bounds) = local_bounds else {
         return transform.position.to_array();

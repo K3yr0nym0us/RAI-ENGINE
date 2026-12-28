@@ -665,6 +665,8 @@ pub struct State {
     /// Billboards waiting to be uploaded again after a texture tier change.
     pub billboard_reuploads: Vec<usize>,
     pub lod_transitions: crate::engine3d::config_3d::lod_transition::LodTransitions,
+    /// Reused buffers of the per-frame scene batching pass.
+    pub(crate) scene_batch_scratch: crate::engine3d::engine::render::batches::SceneBatchScratch,
     /// Lazy index LODs of every other mesh (terrain, primitives, merged...).
     pub runtime_lods: HashMap<usize, crate::engine3d::config_3d::runtime_lod::RuntimeLod>,
     pub glb_texture_catalog_cache:

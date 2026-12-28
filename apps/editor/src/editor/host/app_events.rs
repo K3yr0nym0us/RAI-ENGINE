@@ -582,18 +582,19 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             return;
         }
         let now = Instant::now();
-        let (monitor_hz, monitor_max_hz) = self
-            .editor
-            .as_ref()
-            .map(|editor| {
-                (
-                    monitor_refresh_hz(editor.window.as_ref()),
-                    max_monitor_refresh_hz(editor.window.as_ref()),
-                )
-            })
-            .unwrap_or((60, 60));
+        if self
+            .monitor_hz_checked_at
+            .is_none_or(|at| now.duration_since(at) >= Duration::from_secs(1))
+        {
+            if let Some(editor) = self.editor.as_ref() {
+                self.monitor_hz = monitor_refresh_hz(editor.window.as_ref());
+                self.monitor_max_hz = max_monitor_refresh_hz(editor.window.as_ref());
+            }
+            self.monitor_hz_checked_at = Some(now);
+        }
+        let monitor_hz = self.monitor_hz;
         if let Some(editor) = self.editor.as_mut() {
-            editor.app.monitor_max_fps = monitor_max_hz;
+            editor.app.monitor_max_fps = self.monitor_max_hz;
         }
         // El limitador de la UI (`set_target_fps`) se aplica aquí; sin él el motor
         // recibiría `update()` a la frecuencia del monitor.

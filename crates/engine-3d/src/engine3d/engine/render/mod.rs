@@ -3,7 +3,6 @@
 //! `State::render` graba el frame entero a través de
 //! `crate::engine3d::vulkan::FrameRenderer` y presenta con el swapchain de Ash.
 
-pub(super) use std::collections::HashSet;
 pub(super) use std::collections::hash_map::DefaultHasher;
 pub(super) use std::hash::{Hash, Hasher};
 pub(super) use std::sync::Arc;

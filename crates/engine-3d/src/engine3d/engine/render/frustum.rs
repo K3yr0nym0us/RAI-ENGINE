@@ -2,31 +2,50 @@
 
 use super::*;
 
-pub fn is_aabb_visible_3d(view_proj: &glam::Mat4, center: GlamVec3, half: GlamVec3) -> bool {
-    let m = view_proj.to_cols_array_2d();
-    let r0 = [m[0][0], m[1][0], m[2][0], m[3][0]];
-    let r1 = [m[0][1], m[1][1], m[2][1], m[3][1]];
-    let r2 = [m[0][2], m[1][2], m[2][2], m[3][2]];
-    let r3 = [m[0][3], m[1][3], m[2][3], m[3][3]];
+/// Frustum planes extracted once per frame and reused for every AABB test.
+/// Extracting them per entity (matrix read + 6 plane sums) dominated large
+/// scene culling passes.
+#[derive(Clone, Copy)]
+pub struct FrustumPlanes {
+    planes: [[f32; 4]; 6],
+}
 
-    // Vulkan: z en [0, 1]. Los planos laterales usan r3 ± r0/r1 y el
-    // near/far son r2 y r3 - r2 (no r3 ± r2, que es la convención OpenGL).
-    let planes: [[f32; 4]; 6] = [
-        [r3[0] + r0[0], r3[1] + r0[1], r3[2] + r0[2], r3[3] + r0[3]],
-        [r3[0] - r0[0], r3[1] - r0[1], r3[2] - r0[2], r3[3] - r0[3]],
-        [r3[0] + r1[0], r3[1] + r1[1], r3[2] + r1[2], r3[3] + r1[3]],
-        [r3[0] - r1[0], r3[1] - r1[1], r3[2] - r1[2], r3[3] - r1[3]],
-        [r2[0], r2[1], r2[2], r2[3]],
-        [r3[0] - r2[0], r3[1] - r2[1], r3[2] - r2[2], r3[3] - r2[3]],
-    ];
+impl FrustumPlanes {
+    pub fn from_view_proj(view_proj: &glam::Mat4) -> Self {
+        let m = view_proj.to_cols_array_2d();
+        let r0 = [m[0][0], m[1][0], m[2][0], m[3][0]];
+        let r1 = [m[0][1], m[1][1], m[2][1], m[3][1]];
+        let r2 = [m[0][2], m[1][2], m[2][2], m[3][2]];
+        let r3 = [m[0][3], m[1][3], m[2][3], m[3][3]];
 
-    for plane in planes {
-        let d = plane[0] * center.x + plane[1] * center.y + plane[2] * center.z + plane[3];
-        if d < -half.x * plane[0].abs() - half.y * plane[1].abs() - half.z * plane[2].abs() {
-            return false;
+        // Vulkan: z en [0, 1]. Los planos laterales usan r3 ± r0/r1 y el
+        // near/far son r2 y r3 - r2 (no r3 ± r2, que es la convención OpenGL).
+        Self {
+            planes: [
+                [r3[0] + r0[0], r3[1] + r0[1], r3[2] + r0[2], r3[3] + r0[3]],
+                [r3[0] - r0[0], r3[1] - r0[1], r3[2] - r0[2], r3[3] - r0[3]],
+                [r3[0] + r1[0], r3[1] + r1[1], r3[2] + r1[2], r3[3] + r1[3]],
+                [r3[0] - r1[0], r3[1] - r1[1], r3[2] - r1[2], r3[3] - r1[3]],
+                [r2[0], r2[1], r2[2], r2[3]],
+                [r3[0] - r2[0], r3[1] - r2[1], r3[2] - r2[2], r3[3] - r2[3]],
+            ],
         }
     }
-    true
+
+    #[inline]
+    pub fn intersects_aabb(&self, center: GlamVec3, half: GlamVec3) -> bool {
+        for plane in self.planes {
+            let d = plane[0] * center.x + plane[1] * center.y + plane[2] * center.z + plane[3];
+            if d < -half.x * plane[0].abs() - half.y * plane[1].abs() - half.z * plane[2].abs() {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+pub fn is_aabb_visible_3d(view_proj: &glam::Mat4, center: GlamVec3, half: GlamVec3) -> bool {
+    FrustumPlanes::from_view_proj(view_proj).intersects_aabb(center, half)
 }
 
 /// Infla el AABB de un caster a lo largo de la dirección de la luz.
@@ -89,6 +108,35 @@ mod tests {
 
     /// La selección de casters cambia con LA CÁMARA, no solo con el sol o la geometría.
     /// Misma escena y mismo sol; dos view_proj distintos dan conjuntos distintos.
+    #[test]
+    fn cached_planes_match_the_single_box_tests() {
+        let proj = glam::Mat4::perspective_rh(60f32.to_radians(), 1.5, 0.1, 200.0);
+        let vp = proj
+            * glam::Mat4::look_at_rh(
+                glam::Vec3::new(3.0, 4.0, 9.0),
+                glam::Vec3::ZERO,
+                glam::Vec3::Y,
+            );
+        let planes = FrustumPlanes::from_view_proj(&vp);
+        let light = GlamVec3::new(0.4, -1.0, 0.2).normalize();
+        let margin = 5.0_f32;
+        let grow = margin.max(0.0) * light.normalize_or_zero().abs();
+        for i in -3..=3 {
+            for j in -3..=3 {
+                let center = GlamVec3::new(i as f32 * 7.0, j as f32 * 5.0, -i as f32 * 9.0);
+                let half = GlamVec3::new(1.5, 2.0, 0.75);
+                assert_eq!(
+                    planes.intersects_aabb(center, half),
+                    is_aabb_visible_3d(&vp, center, half)
+                );
+                assert_eq!(
+                    planes.intersects_aabb(center, half + grow),
+                    is_shadow_caster_visible(&vp, center, half, light, margin)
+                );
+            }
+        }
+    }
+
     #[test]
     fn caster_selection_changes_with_the_camera() {
         let proj = glam::Mat4::perspective_rh(60f32.to_radians(), 1.0, 0.1, 100.0);

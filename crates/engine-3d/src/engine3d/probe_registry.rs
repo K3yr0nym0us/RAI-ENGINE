@@ -54,7 +54,7 @@ pub struct ProbeField {
 ///
 /// Se miran los dos porque `spawn_reflection_probe_entity` registra la categoría
 /// `"object"` (para que el editor la liste como objeto) y el marcador en `path`.
-fn is_probe_meta(meta: &EntitySaveMeta) -> bool {
+pub(crate) fn is_probe_meta(meta: &EntitySaveMeta) -> bool {
     entity_path_marker(&meta.path) == Some(REFLECTION_PROBE_PATH_MARKER)
         || meta
             .entity_category

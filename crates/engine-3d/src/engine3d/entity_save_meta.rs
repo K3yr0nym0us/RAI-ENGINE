@@ -155,14 +155,14 @@ pub struct ScriptSourceRecord {
 
 #[derive(Serialize, Deserialize)]
 pub struct EntitySaveRegistry {
-    pub meta: HashMap<EntityId, EntitySaveMeta>,
+    pub meta: crate::engine3d::ecs::EntityMap<EntitySaveMeta>,
     pub script_sources: HashMap<EntityId, Vec<ScriptSourceRecord>>,
 }
 
 impl EntitySaveRegistry {
     pub fn new() -> Self {
         Self {
-            meta: HashMap::new(),
+            meta: crate::engine3d::ecs::EntityMap::default(),
             script_sources: HashMap::new(),
         }
     }

@@ -25,6 +25,13 @@ pub struct EditorApp {
     pub save_error: Option<String>,
     /// Vista filtrada que pinta la consola.
     pub log: Vec<LogEntry>,
+    /// Cached plain text of `log` for the console widget; rebuilds only when
+    /// the visible log changes.
+    pub(crate) log_text_cache: String,
+    pub(crate) log_text_dirty: bool,
+    /// Bumped whenever the cached log text is rebuilt; keys the cached log
+    /// galley so the console does not re-layout unchanged lines every frame.
+    pub(crate) log_layout_generation: u64,
     /// Historial completo en segundo plano; los checks solo filtran `log`.
     pub log_history: Vec<LogEntry>,
     /// Escenarios ya registrados en la carga actual (evita líneas repetidas).
@@ -346,6 +353,9 @@ impl EditorApp {
             auto_save_enabled: false,
             save_error: None,
             log: Vec::new(),
+            log_text_cache: String::new(),
+            log_text_dirty: true,
+            log_layout_generation: 0,
             log_history: Vec::new(),
             logged_scenarios: std::collections::HashSet::new(),
             scene_loading: false,

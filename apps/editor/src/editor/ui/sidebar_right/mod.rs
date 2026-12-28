@@ -168,11 +168,6 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let context = app.cli.context;
     let enabled = app.status == EditorStatus::Ready;
     let world = app.world;
-    let backgrounds = app.assets.backgrounds.clone();
-    let tier_selector_lock = app
-        .assets
-        .tier_selector_lock(app.world.texture_tier_apply.is_some());
-    let background_path = app.background_path.clone();
     let mut actions = Vec::new();
 
     // Las métricas de uso viven ahora en el viewport del motor
@@ -207,6 +202,11 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     if build_clicked {
         app.open_build_modal();
     }
+    let backgrounds = &app.assets.backgrounds;
+    let tier_selector_lock = app
+        .assets
+        .tier_selector_lock(app.world.texture_tier_apply.is_some());
+    let background_path = app.background_path.as_deref();
 
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
@@ -307,8 +307,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                                         locale,
                                         "Select the world background image",
                                     ),
-                                    &backgrounds,
-                                    background_path.as_deref(),
+                                    backgrounds,
+                                    background_path,
                                     &mut actions,
                                 )
                             },

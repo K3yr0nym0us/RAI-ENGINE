@@ -62,6 +62,14 @@ impl PlaneToolKind {
     }
 }
 
+/// `true` when the save meta describes a collider/execution-area wall entity.
+pub(crate) fn is_plane_wall_meta(meta: &crate::engine3d::entity_save_meta::EntitySaveMeta) -> bool {
+    meta.path == PlaneToolKind::Collider.marker_path()
+        || meta.path == PlaneToolKind::ExecutionArea.marker_path()
+        || meta.path == DEMO_INVISIBLE_WALL_MARKER
+        || meta.path == DEMO_TRIGGER_WALL_MARKER
+}
+
 /// Marcador demo del muro invisible de esquina (construcción `draw_collider`).
 pub const DEMO_INVISIBLE_WALL_MARKER: &str = "[DemoInvisibleWall]";
 /// Marcador demo del muro trigger de esquina (construcción `draw_execution_area`).
@@ -172,12 +180,10 @@ impl State {
     }
 
     pub fn is_plane_wall_entity(&self, id: EntityId) -> bool {
-        self.save_registry.meta.get(&id).is_some_and(|m| {
-            m.path == PlaneToolKind::Collider.marker_path()
-                || m.path == PlaneToolKind::ExecutionArea.marker_path()
-                || m.path == DEMO_INVISIBLE_WALL_MARKER
-                || m.path == DEMO_TRIGGER_WALL_MARKER
-        })
+        self.save_registry
+            .meta
+            .get(&id)
+            .is_some_and(is_plane_wall_meta)
     }
 
     pub fn ensure_plane_tool_colored_texture(&mut self, rgba: [u8; 4]) -> usize {

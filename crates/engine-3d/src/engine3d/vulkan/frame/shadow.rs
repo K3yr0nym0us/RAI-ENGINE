@@ -246,11 +246,11 @@ impl FrameRenderer {
                 &[],
             );
         }
+        let push = cascade_push(input.scene, cascade, 0);
+        unsafe {
+            device.cmd_push_constants(cmd, layout, vk::ShaderStageFlags::VERTEX, 0, &push);
+        }
         for (index, batch) in input.shadow_static_batches.iter().enumerate() {
-            let push = cascade_push(input.scene, cascade, 0);
-            unsafe {
-                device.cmd_push_constants(cmd, layout, vk::ShaderStageFlags::VERTEX, 0, &push);
-            }
             let offset = self.shadow_offsets.get(index).copied().unwrap_or(0);
             draw_one(
                 device,
@@ -278,19 +278,13 @@ impl FrameRenderer {
                 &[],
             );
         }
+        // La base de paleta viaja por instancia (location 16); el campo
+        // homónimo del push de cascada queda a cero por layout.
+        let push = cascade_push(input.scene, cascade, 0);
+        unsafe {
+            device.cmd_push_constants(cmd, skinned_layout, vk::ShaderStageFlags::VERTEX, 0, &push);
+        }
         for (index, batch) in input.shadow_skinned_batches.iter().enumerate() {
-            // La base de paleta viaja por instancia (location 16); el campo
-            // homónimo del push de cascada queda a cero por layout.
-            let push = cascade_push(input.scene, cascade, 0);
-            unsafe {
-                device.cmd_push_constants(
-                    cmd,
-                    skinned_layout,
-                    vk::ShaderStageFlags::VERTEX,
-                    0,
-                    &push,
-                );
-            }
             let offset = self.shadow_skinned_offsets.get(index).copied().unwrap_or(0);
             draw_one(
                 device,

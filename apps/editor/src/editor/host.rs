@@ -482,6 +482,11 @@ pub(super) struct EditorApplication {
     /// When the event loop finished its work and went to sleep.
     idle_since: Option<Instant>,
     target_fps: u64,
+    /// Monitor refresh rates cached once per second: querying them every
+    /// frame enumerates the displays through winit/Win32.
+    monitor_hz: u32,
+    monitor_max_hz: u32,
+    monitor_hz_checked_at: Option<Instant>,
     /// Tras guardar desde la modal de salida, cerrar el editor.
     /// Hay una confirmación de salida abierta.
     exit_request_pending: bool,
@@ -616,6 +621,9 @@ pub fn run() {
         next_aux_frame_at: Instant::now(),
         idle_since: None,
         target_fps: 0,
+        monitor_hz: 60,
+        monitor_max_hz: 60,
+        monitor_hz_checked_at: None,
         exit_request_pending: false,
         pending_logs: Vec::new(),
     };

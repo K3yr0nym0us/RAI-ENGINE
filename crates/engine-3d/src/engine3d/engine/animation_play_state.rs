@@ -15,13 +15,15 @@ impl State {
         &self,
         entity_id: EntityId,
     ) -> (bool, Option<String>, Option<bool>) {
-        if let Some(active) = self.active_model_clips.get(&entity_id)
+        if !self.active_model_clips.is_empty()
+            && let Some(active) = self.active_model_clips.get(&entity_id)
             && preview_running(active.playing, active.finished)
         {
             return (true, Some(active.clip_id.clone()), Some(active.loop_));
         }
 
-        if let Some(active) = self.active_animations.get(&entity_id)
+        if !self.active_animations.is_empty()
+            && let Some(active) = self.active_animations.get(&entity_id)
             && !active.finished
         {
             let loop_ = self

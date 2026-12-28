@@ -49,16 +49,14 @@ fn apply_ground_blend(
     state: &super::State,
     inst: &mut crate::engine3d::mesh::InstanceData,
     entity_id: crate::engine3d::ecs::EntityId,
+    blends: Option<&crate::engine3d::ecs::ComponentStorage<crate::engine3d::ecs::GroundBlend>>,
+    transforms: Option<&crate::engine3d::ecs::ComponentStorage<crate::engine3d::ecs::Transform>>,
 ) {
-    let Some(blend) = state
-        .world
-        .get::<crate::engine3d::ecs::GroundBlend>(entity_id)
-    else {
+    let Some(blend) = blends.and_then(|storage| storage.get(entity_id)) else {
         return;
     };
-    let scale = state
-        .world
-        .get::<crate::engine3d::ecs::Transform>(entity_id)
+    let scale = transforms
+        .and_then(|storage| storage.get(entity_id))
         .map_or(1.0, |t| t.scale.y.abs());
     if let Some((ground, splat)) = state
         .worldgen
@@ -99,6 +97,24 @@ fn apply_figure_maps(
         inst.flag_pad[3] = 1.0;
         inst.tex_layer_pad[1] = 1.0;
     }
+}
+
+/// Reusable buffers of the per-frame scene batching pass: staging list,
+/// sorted entries, far LOD list and forward set. Keeps their capacity across
+/// frames instead of allocating every time.
+#[derive(Default)]
+pub(crate) struct SceneBatchScratch {
+    pub(super) staged: Vec<(
+        crate::engine3d::ecs::EntityId,
+        usize,
+        usize,
+        Mat4,
+        Option<f32>,
+        bool,
+    )>,
+    pub(super) entities: Vec<SceneEntry>,
+    pub(super) far: Vec<usize>,
+    pub(super) forward_ids: crate::engine3d::ecs::EntitySet,
 }
 
 /// Lote de instancias de una misma malla/capa/probe.
@@ -161,92 +177,166 @@ pub fn build_probe_gizmo_verts(
 ///
 /// El lote opaco queda como prefijo + cola para que el upload GPU del shadow
 /// map cubra también el forward (mismo puntero, `instance_count` menor).
-pub fn partition_scene_batches(
+pub fn partition_scene_batches<S: std::hash::BuildHasher>(
     batches: Vec<SceneInstanceBatch>,
-    visible: &HashSet<crate::engine3d::ecs::EntityId>,
+    visible: &HashSet<crate::engine3d::ecs::EntityId, S>,
     skip_shadow: impl Fn(crate::engine3d::ecs::EntityId) -> bool,
 ) -> PartitionedBatches {
     #[cfg(feature = "profiling")]
     puffin::profile_scope!("partition_scene_batches");
-    let mut opaque = Vec::new();
-    let mut opaque_no_shadow = Vec::new();
-    let mut transparent = Vec::new();
+    const DROP: u8 = 0;
+    const FORWARD_CAST: u8 = 1;
+    const EXTRA_CAST: u8 = 2;
+    const FORWARD_SKIP: u8 = 3;
+    const TRANSPARENT: u8 = 4;
+    let hint = batches.len();
+    let mut opaque = Vec::with_capacity(hint);
+    let mut opaque_no_shadow = Vec::with_capacity(hint);
+    let mut transparent = Vec::with_capacity(hint);
+    let mut codes: Vec<u8> = Vec::new();
     for batch in batches {
-        let mut forward_cast = Vec::new();
-        let mut forward_cast_ids = Vec::new();
-        let mut extra_cast = Vec::new();
-        let mut extra_cast_ids = Vec::new();
-        let mut forward_skip = Vec::new();
-        let mut forward_skip_ids = Vec::new();
-        let mut transparent_inst = Vec::new();
-        let mut transparent_ids = Vec::new();
-        for (inst, entity_id) in batch.instances.into_iter().zip(batch.entity_ids) {
-            let in_forward = visible.contains(&entity_id);
-            if instance_is_transparent(&inst) {
-                if in_forward {
-                    transparent_inst.push(inst);
-                    transparent_ids.push(entity_id);
+        let len = batch.instances.len();
+        codes.clear();
+        if codes.capacity() < len {
+            codes.reserve(len - codes.capacity());
+        }
+        let mut forward_cast = 0usize;
+        let mut extra_cast = 0usize;
+        let mut forward_skip = 0usize;
+        let mut transparent_inst = 0usize;
+        let billboard = usize::from(batch.lod) == BILLBOARD_LEVEL;
+        for (inst, entity_id) in batch.instances.iter().zip(batch.entity_ids.iter()) {
+            let code = if instance_is_transparent(inst) {
+                if visible.contains(entity_id) {
+                    transparent_inst += 1;
+                    TRANSPARENT
+                } else {
+                    DROP
                 }
-                continue;
-            }
-            // Billboards cast no shadow: the shadow pass ignores alpha.
-            if usize::from(batch.lod) == BILLBOARD_LEVEL
+            } else if billboard
                 || !fade_casts_shadow(inst.alpha_params[3])
-                || skip_shadow(entity_id)
+                || skip_shadow(*entity_id)
             {
-                if in_forward {
-                    forward_skip.push(inst);
-                    forward_skip_ids.push(entity_id);
+                if visible.contains(entity_id) {
+                    forward_skip += 1;
+                    FORWARD_SKIP
+                } else {
+                    DROP
                 }
-                continue;
-            }
-            if in_forward {
-                forward_cast.push(inst);
-                forward_cast_ids.push(entity_id);
+            } else if visible.contains(entity_id) {
+                forward_cast += 1;
+                FORWARD_CAST
             } else {
-                extra_cast.push(inst);
-                extra_cast_ids.push(entity_id);
+                extra_cast += 1;
+                EXTRA_CAST
+            };
+            codes.push(code);
+        }
+        // Fast path: the whole batch goes unchanged to one output list. The
+        // allocation and every instance are reused without copying.
+        if forward_cast == len {
+            let mut batch = batch;
+            batch.forward_count = len;
+            opaque.push(batch);
+            continue;
+        }
+        if extra_cast == len {
+            let mut batch = batch;
+            batch.forward_count = 0;
+            opaque.push(batch);
+            continue;
+        }
+        if forward_skip == len {
+            let mut batch = batch;
+            batch.forward_count = len;
+            opaque_no_shadow.push(batch);
+            continue;
+        }
+        if transparent_inst == len {
+            let mut batch = batch;
+            batch.forward_count = len;
+            transparent.push(batch);
+            continue;
+        }
+        if forward_cast + extra_cast + forward_skip + transparent_inst == 0 {
+            continue;
+        }
+        let SceneInstanceBatch {
+            mesh_idx,
+            texture_layer,
+            probe_layer,
+            lod,
+            albedo,
+            instances,
+            entity_ids,
+            forward_count: _,
+        } = batch;
+        if forward_cast + extra_cast > 0 {
+            let mut out_instances = Vec::with_capacity(forward_cast + extra_cast);
+            let mut out_ids = Vec::with_capacity(forward_cast + extra_cast);
+            for wanted in [FORWARD_CAST, EXTRA_CAST] {
+                for ((inst, entity_id), &code) in
+                    instances.iter().zip(entity_ids.iter()).zip(codes.iter())
+                {
+                    if code == wanted {
+                        out_instances.push(*inst);
+                        out_ids.push(*entity_id);
+                    }
+                }
             }
-        }
-        if !forward_cast.is_empty() || !extra_cast.is_empty() {
-            let forward_count = forward_cast.len();
-            forward_cast.extend(extra_cast);
-            forward_cast_ids.extend(extra_cast_ids);
             opaque.push(SceneInstanceBatch {
-                mesh_idx: batch.mesh_idx,
-                texture_layer: batch.texture_layer,
-                probe_layer: batch.probe_layer,
-                lod: batch.lod,
-                albedo: batch.albedo,
-                instances: forward_cast,
-                entity_ids: forward_cast_ids,
-                forward_count,
+                mesh_idx,
+                texture_layer,
+                probe_layer,
+                lod,
+                albedo,
+                instances: out_instances,
+                entity_ids: out_ids,
+                forward_count: forward_cast,
             });
         }
-        if !forward_skip.is_empty() {
-            let forward_count = forward_skip.len();
+        if forward_skip > 0 {
+            let mut out_instances = Vec::with_capacity(forward_skip);
+            let mut out_ids = Vec::with_capacity(forward_skip);
+            for ((inst, entity_id), &code) in
+                instances.iter().zip(entity_ids.iter()).zip(codes.iter())
+            {
+                if code == FORWARD_SKIP {
+                    out_instances.push(*inst);
+                    out_ids.push(*entity_id);
+                }
+            }
             opaque_no_shadow.push(SceneInstanceBatch {
-                mesh_idx: batch.mesh_idx,
-                texture_layer: batch.texture_layer,
-                probe_layer: batch.probe_layer,
-                lod: batch.lod,
-                albedo: batch.albedo,
-                instances: forward_skip,
-                entity_ids: forward_skip_ids,
-                forward_count,
+                mesh_idx,
+                texture_layer,
+                probe_layer,
+                lod,
+                albedo,
+                instances: out_instances,
+                entity_ids: out_ids,
+                forward_count: forward_skip,
             });
         }
-        if !transparent_inst.is_empty() {
-            let forward_count = transparent_inst.len();
+        if transparent_inst > 0 {
+            let mut out_instances = Vec::with_capacity(transparent_inst);
+            let mut out_ids = Vec::with_capacity(transparent_inst);
+            for ((inst, entity_id), &code) in
+                instances.iter().zip(entity_ids.iter()).zip(codes.iter())
+            {
+                if code == TRANSPARENT {
+                    out_instances.push(*inst);
+                    out_ids.push(*entity_id);
+                }
+            }
             transparent.push(SceneInstanceBatch {
-                mesh_idx: batch.mesh_idx,
-                texture_layer: batch.texture_layer,
-                probe_layer: batch.probe_layer,
-                lod: batch.lod,
-                albedo: batch.albedo,
-                instances: transparent_inst,
-                entity_ids: transparent_ids,
-                forward_count,
+                mesh_idx,
+                texture_layer,
+                probe_layer,
+                lod,
+                albedo,
+                instances: out_instances,
+                entity_ids: out_ids,
+                forward_count: transparent_inst,
             });
         }
     }
@@ -265,6 +355,13 @@ pub fn build_scene_instance_batches(
 ) -> Vec<SceneInstanceBatch> {
     #[cfg(feature = "profiling")]
     puffin::profile_scope!("build_scene_instance_batches");
+    let parts_storage = state
+        .world
+        .storage::<crate::engine3d::ecs::StaticModelParts>();
+    let names_storage = state.world.storage::<crate::engine3d::ecs::NameComponent>();
+    let pbr_storage = state.world.storage::<crate::engine3d::ecs::SurfacePbr>();
+    let blends_storage = state.world.storage::<crate::engine3d::ecs::GroundBlend>();
+    let transforms_storage = state.world.storage::<crate::engine3d::ecs::Transform>();
     let mut batches: Vec<SceneInstanceBatch> = Vec::new();
     for (entity_id, mesh_idx, tex_idx, model_matrix, level, fade) in entities {
         if state.quick_build_ghost_id == Some(*entity_id)
@@ -286,9 +383,8 @@ pub fn build_scene_instance_batches(
         let layer = state.texture_layer_for(*tex_idx);
         let albedo = state.albedo_array_for(*tex_idx);
         let mut inst = crate::engine3d::mesh::InstanceData::new(*model_matrix, flag, layer);
-        let is_terrain = state
-            .world
-            .get::<crate::engine3d::ecs::NameComponent>(*entity_id)
+        let is_terrain = names_storage
+            .and_then(|storage| storage.get(*entity_id))
             .is_some_and(|name| name.name == "TerrainChunk");
         let billboard = *level == BILLBOARD_LEVEL as i32;
         if billboard {
@@ -296,9 +392,7 @@ pub fn build_scene_instance_batches(
             if let Some(normal_tex) = state.billboard_normal_tex(*tex_idx) {
                 inst.material_maps[3] = tex_layer_f32(state, normal_tex);
             }
-        } else if let Some(parts) = state
-            .world
-            .get::<crate::engine3d::ecs::StaticModelParts>(*entity_id)
+        } else if let Some(parts) = parts_storage.and_then(|storage| storage.get(*entity_id))
             && let Some(part0) = parts.parts.first()
         {
             inst.base_color_factor = part0.base_color_factor;
@@ -315,10 +409,7 @@ pub fn build_scene_instance_batches(
                 part0.alpha_cutoff,
             );
         }
-        if let Some(pbr) = state
-            .world
-            .get::<crate::engine3d::ecs::SurfacePbr>(*entity_id)
-        {
+        if let Some(pbr) = pbr_storage.and_then(|storage| storage.get(*entity_id)) {
             // `tex_layer_pad.w` es IOR en modelos y la capa Grass en terreno. El IOR
             // del terreno es 0 y coincidiría con el checker (capa 0).
             if is_terrain {
@@ -331,7 +422,13 @@ pub fn build_scene_instance_batches(
             }
         }
         apply_figure_maps(state, &mut inst, *tex_idx);
-        apply_ground_blend(state, &mut inst, *entity_id);
+        apply_ground_blend(
+            state,
+            &mut inst,
+            *entity_id,
+            blends_storage,
+            transforms_storage,
+        );
         inst.alpha_params[3] = *fade;
         // Ranura de sonda de la entidad: la más cercana cuyo volumen la contiene (`-1` = ninguna →
         // el shader cae al cielo procedural). Se resuelve por entidad y entra en la clave de lote,
@@ -343,11 +440,18 @@ pub fn build_scene_instance_batches(
         .map(|slot| slot as i32)
         .unwrap_or(-1);
         inst.tex_layer_pad[2] = probe_layer as f32;
-        if state.is_plane_wall_entity(*entity_id) {
+        let is_plane_wall = state
+            .save_registry
+            .meta
+            .get(entity_id)
+            .is_some_and(crate::engine3d::config_3d::plane_tools::is_plane_wall_meta);
+        if is_plane_wall {
             inst.flag_pad[1] = crate::engine3d::config_3d::plane_tools::PLANE_WALL_VISUAL_ALPHA;
             inst.flag_pad[2] = crate::engine3d::config_3d::plane_tools::PLANE_WALL_RENDER_KIND;
         }
-        if state.water.is_surface(*entity_id) {
+        if (state.water.entity().is_some() || !state.water.mass.is_empty())
+            && state.water.is_surface(*entity_id)
+        {
             inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_WATER;
         }
         if is_terrain && let Some(base) = state.worldgen.material_base {
@@ -366,8 +470,9 @@ pub fn build_scene_instance_batches(
                 && b.albedo == albedo
         });
         if can_extend {
-            batches.last_mut().unwrap().instances.push(inst);
-            batches.last_mut().unwrap().entity_ids.push(*entity_id);
+            let last = batches.last_mut().unwrap();
+            last.instances.push(inst);
+            last.entity_ids.push(*entity_id);
         } else {
             batches.push(SceneInstanceBatch {
                 mesh_idx: *mesh_idx,
@@ -398,6 +503,11 @@ pub fn append_static_model_part_batches(
 ) {
     #[cfg(feature = "profiling")]
     puffin::profile_scope!("append_static_model_part_batches");
+    let parts_storage = state
+        .world
+        .storage::<crate::engine3d::ecs::StaticModelParts>();
+    let blends_storage = state.world.storage::<crate::engine3d::ecs::GroundBlend>();
+    let transforms_storage = state.world.storage::<crate::engine3d::ecs::Transform>();
     // Agrupa por malla/capa/sonda: el scatter de worldgen crea miles de
     // entidades con el mismo modelo y no debe multiplicar los draw calls.
     let mut grouped: std::collections::HashMap<
@@ -408,10 +518,7 @@ pub fn append_static_model_part_batches(
         if *level == BILLBOARD_LEVEL as i32 {
             continue;
         }
-        let Some(model_parts) = state
-            .world
-            .get::<crate::engine3d::ecs::StaticModelParts>(*entity_id)
-        else {
+        let Some(model_parts) = parts_storage.and_then(|storage| storage.get(*entity_id)) else {
             continue;
         };
         if model_parts.parts.len() <= 1 || state.model_animation_bindings.contains_key(entity_id) {
@@ -451,7 +558,13 @@ pub fn append_static_model_part_batches(
                 part.alpha_cutoff,
             );
             apply_figure_maps(state, &mut inst, part.tex_idx);
-            apply_ground_blend(state, &mut inst, *entity_id);
+            apply_ground_blend(
+                state,
+                &mut inst,
+                *entity_id,
+                blends_storage,
+                transforms_storage,
+            );
             inst.alpha_params[3] = *fade;
             inst.tex_layer_pad[2] = probe_layer as f32;
             let mesh_idx = state
@@ -479,13 +592,24 @@ pub fn entity_skips_shadow_cast(
     state: &super::State,
     entity_id: crate::engine3d::ecs::EntityId,
 ) -> bool {
+    let names_storage = state.world.storage::<crate::engine3d::ecs::NameComponent>();
+    entity_skips_shadow_cast_with(state, entity_id, names_storage)
+}
+
+/// [`entity_skips_shadow_cast`] with the `NameComponent` storage resolved once.
+pub fn entity_skips_shadow_cast_with(
+    state: &super::State,
+    entity_id: crate::engine3d::ecs::EntityId,
+    names_storage: Option<
+        &crate::engine3d::ecs::ComponentStorage<crate::engine3d::ecs::NameComponent>,
+    >,
+) -> bool {
     // El suelo no se auto-sombrea; el icono del sol es la luz (no un objeto que
     // proyecte sombra) y el fondo es solo decoración.
     state.sun_entity == Some(entity_id)
         || state.background_entity == Some(entity_id)
-        || state
-            .world
-            .get::<crate::engine3d::ecs::NameComponent>(entity_id)
+        || names_storage
+            .and_then(|storage| storage.get(entity_id))
             .is_some_and(|name| {
                 let n = name.name.as_str();
                 n.eq_ignore_ascii_case("sun")
@@ -584,6 +708,33 @@ mod tests {
         assert!(part.opaque.is_empty() && part.opaque_no_shadow.is_empty());
         assert_eq!(part.transparent.len(), 1);
         assert_eq!(part.transparent[0].entity_ids, vec![9]);
+    }
+
+    #[test]
+    fn partition_mixed_batch_keeps_forward_extra_skip_and_blend_order() {
+        let inst = crate::engine3d::mesh::InstanceData::new(Mat4::IDENTITY, 0.0, 0);
+        let mut skip = inst;
+        skip.flag_pad[0] = 3.0;
+        let mut blend = inst;
+        blend.flag_pad[1] = 0.5;
+        let batch = SceneInstanceBatch {
+            mesh_idx: 0,
+            texture_layer: 0,
+            probe_layer: -1,
+            lod: 0,
+            albedo: crate::engine3d::texture::AlbedoArray::Standard,
+            instances: vec![inst, inst, skip, blend, inst, blend],
+            entity_ids: vec![1, 2, 3, 4, 5, 6],
+            forward_count: 0,
+        };
+        let part = partition_scene_batches(vec![batch], &HashSet::from([1, 3, 4, 5]), |id| id == 3);
+        assert_eq!(part.opaque.len(), 1);
+        assert_eq!(part.opaque[0].entity_ids, vec![1, 5, 2]);
+        assert_eq!(part.opaque[0].forward_count, 2);
+        assert_eq!(part.opaque_no_shadow[0].entity_ids, vec![3]);
+        assert_eq!(part.opaque_no_shadow[0].forward_count, 1);
+        assert_eq!(part.transparent[0].entity_ids, vec![4]);
+        assert_eq!(part.transparent[0].forward_count, 1);
     }
 
     #[test]
