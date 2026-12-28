@@ -105,7 +105,12 @@ pub fn max_biome_slots(radius: f32) -> u32 {
 pub fn snow_line_meters(config: &WorldGenConfig) -> f32 {
     let plains = plains_height();
     let relief = if config.mountains.base.enabled {
-        mountain_relief(config)
+        // Las cimas de la versión 2 son más bajas: la nieve baja con ellas.
+        if config.terrain.version >= 2 {
+            mountain_relief(config) * crate::planner::MASSIF_HEIGHT
+        } else {
+            mountain_relief(config)
+        }
     } else {
         (config.bounds.height - plains) * 0.55
     };

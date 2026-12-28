@@ -51,7 +51,7 @@ defecto); `fit_config_to_world` escala features al área generada.
 - **Lagos / valles / montañas**: huella elíptica con costa irregular. Las
   montañas combinan mesetas y picos con masa + crestas (la referencia
   de diseño no incluye lagos ni ríos).
-- **Ríos**: nacen en ladera de montaña o en el borde alto del mundo y
+- **Ríos** (sin `terrain.version: 2`): nacen en ladera de montaña o en el borde alto del mundo y
   bajan (lago o salida del mapa). No se plantan en un punto interior.
 - Semilla, colinas/llanuras/acantilados, cuevas, cascadas, scatter.
 
@@ -70,6 +70,17 @@ vigila. Para que un mundo antiguo gane estas formas hay que generarlo de nuevo.
 | `erosion` (0–2) | Ruido deformado por ruido y erosión hídrica y térmica sobre una rejilla de 2 m (`field/erosion.rs`) |
 | `relief` (0–2) | Relieve de 1–10 m por bioma (`field/relief.rs`) y tierra oscura en las hondonadas |
 | `cover` (0–2) | Hierba, piedrecitas, ramas y raíces cerca de la cámara; las genera el engine (`config_3d/worldgen/ground_cover.rs`) |
+
+Con `version: 2` cambian además las montañas y los ríos:
+
+- **Cordillera**: cimas redondeadas y anchas, que se apoyan sobre el suelo local.
+  Son exactamente `maxCount`, juntas en la zona alta del mundo visible y, si hay
+  ríos, repartidas a los dos lados de un paso.
+- **Ríos** (`planner/rivers_v2.rs`): el principal entra por la pared alta y cruza
+  el paso; los demás, hasta tres en total, nacen en las paredes laterales por
+  debajo de la cordillera. Acaban en un lago o en una pared, avanzan siempre
+  cuesta abajo y su lecho nunca sube (`field/valley.rs`). El macizo se apaga
+  cerca del cauce y las depresiones que caerían sobre él se descartan.
 
 El detalle sin geometría (guijarros, grietas, variación de color) es del
 shader (`shaders/raster/forward.frag`), vale también para mundos antiguos y no

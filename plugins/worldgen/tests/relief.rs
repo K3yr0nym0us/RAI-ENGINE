@@ -65,7 +65,10 @@ fn version_one_worlds_keep_their_shape() {
 #[test]
 fn every_biome_gets_relief_that_stays_walkable() {
     for biome in 0..4 {
-        let flat = heights(&DensityField::new(&config(biome, 1)), 96);
+        // Las dos en versión 2: así solo cambia el relieve.
+        let mut bare = config(biome, 2);
+        bare.terrain.relief = 0.0;
+        let flat = heights(&DensityField::new(&bare), 96);
         let shaped = heights(&DensityField::new(&config(biome, 2)), 96);
         let added: Vec<f32> = shaped.iter().zip(&flat).map(|(a, b)| a - b).collect();
         let low = added.iter().copied().fold(f32::MAX, f32::min);

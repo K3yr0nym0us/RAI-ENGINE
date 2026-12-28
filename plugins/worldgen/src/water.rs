@@ -82,6 +82,9 @@ struct Grid<'a> {
     /// Columns of the world, `(x, z)`.
     size: (i32, i32),
     truncated: bool,
+    /// Versión 2: una columna seca del propio cauce no es una orilla, es un
+    /// escalón del río; si contara, un tramo en pendiente se vaciaría entero.
+    channel_steps: bool,
 }
 
 impl Grid<'_> {
@@ -240,6 +243,7 @@ impl Grid<'_> {
                 if let Some(other) = self.cell(next)
                     && !other.wet()
                     && other.floor < level
+                    && !(self.channel_steps && other.level > f32::MIN)
                 {
                     level = other.floor;
                 }
@@ -269,6 +273,7 @@ pub fn generate_water(field: &DensityField, config: &WorldGenConfig) -> WaterCol
         cells: HashMap::new(),
         size: ((width / cell).ceil() as i32, (length / cell).ceil() as i32),
         truncated: false,
+        channel_steps: config.terrain.version >= 2,
     };
     let inside = |p: Vec2| p.x >= 0.0 && p.y >= 0.0 && p.x < width && p.y < length;
     let span = |min: f32, max: f32| (min / cell).floor() as i32..=(max / cell).floor() as i32;

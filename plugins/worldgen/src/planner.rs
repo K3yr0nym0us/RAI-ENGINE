@@ -9,6 +9,7 @@
 mod caves;
 mod placement;
 mod rivers;
+mod rivers_v2;
 
 use glam::{Vec2, Vec3};
 
@@ -16,6 +17,11 @@ use crate::config::WorldGenConfig;
 use crate::field::HeightField;
 use crate::scale::{fit_config_to_world, generation_density};
 use crate::seed::{Rng, SALT_CAVES, SALT_PLANNER, SALT_RIVERS, domain_seed};
+
+/// Cuánto más ancha es la base de una montaña desde la versión 2.
+const MASSIF_SPREAD: f32 = 1.55;
+/// Y cuánto de su altura conserva: ancha y alta a la vez sería una pared.
+pub(crate) const MASSIF_HEIGHT: f32 = 0.72;
 
 /// Clases de feature localizable con sitio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,12 +68,36 @@ impl Site {
     /// es un círculo. La máscara de ruido deforma el cupo del planificador.
     #[must_use]
     pub fn norm_dist(&self, x: f32, z: f32) -> f32 {
+        let shape = self.footprint(x, z, 1.0);
+        let radius = self.radius * shape.shore.clamp(0.55, 1.55);
+        if radius <= 1.0e-4 {
+            return f32::INFINITY;
+        }
+        shape.distance / radius
+    }
+
+    /// Como [`Self::norm_dist`] para las montañas anchas: huella casi redonda,
+    /// cuya costa irregular se apaga hacia la cima para no dibujar aristas que
+    /// se junten en el centro.
+    #[must_use]
+    pub(crate) fn dome_dist(&self, x: f32, z: f32) -> f32 {
+        let shape = self.footprint(x, z, 0.3);
+        if self.radius <= 1.0e-4 {
+            return f32::INFINITY;
+        }
+        let round = shape.distance / self.radius;
+        let shore = 1.0 + (shape.shore - 1.0) * 0.35 * crate::field::smoothstep(0.0, 0.7, round);
+        round / shore.clamp(0.7, 1.45)
+    }
+
+    /// `stretch` reduce el aplastamiento de la elipse (`1` = el completo).
+    fn footprint(&self, x: f32, z: f32, stretch: f32) -> Footprint {
         let dx = x - self.pos.x;
         let dz = z - self.pos.y;
         let mut rng = footprint_rng(self);
         let yaw = rng.range_f32(0.0, std::f32::consts::TAU);
         let (s, c) = yaw.sin_cos();
-        let aspect = rng.range_f32(0.52, 0.82);
+        let aspect = 1.0 - (1.0 - rng.range_f32(0.52, 0.82)) * stretch;
         let rx = dx * c + dz * s;
         let rz = -dx * s + dz * c;
         let lx = rx;
@@ -79,17 +109,23 @@ impl Site {
         let p2 = rng.range_f32(0.0, std::f32::consts::TAU);
         let a3 = rng.range_f32(0.04, 0.12);
         let p3 = rng.range_f32(0.0, std::f32::consts::TAU);
-        let shore = (1.0
+        let shore = 1.0
             + a1 * (2.0 * ang + p1).sin()
             + a2 * (3.0 * ang + p2).sin()
-            + a3 * (5.0 * ang + p3).sin())
-        .clamp(0.55, 1.55);
-        let radius = self.radius * shore;
-        if radius <= 1.0e-4 {
-            return f32::INFINITY;
+            + a3 * (5.0 * ang + p3).sin();
+        Footprint {
+            distance: lx.hypot(lz),
+            shore,
         }
-        lx.hypot(lz) / radius
     }
+}
+
+/// Posición de un punto respecto a la huella de un sitio.
+struct Footprint {
+    /// Distancia al centro en la elipse girada (metros).
+    distance: f32,
+    /// Factor de la costa irregular en esa dirección.
+    shore: f32,
 }
 
 fn footprint_rng(site: &Site) -> Rng {
@@ -191,21 +227,36 @@ impl FeaturePlan {
         let density = generation_density(&config.bounds);
         let mut plan = Self::default();
 
-        let mountains = placement::place_spread_sites(
-            &config.mountains.base,
-            density,
-            &mut rng,
-            |rng, r, pos| Site {
-                kind: FeatureKind::Mountain,
-                pos,
-                radius: r,
-                value: config.mountains.max_height * rng.range_f32(0.78, 1.0),
-                ridge: rng.range_f32(0.88, 1.0),
-            },
-            |rng, index, sectors| {
-                placement::rng_pos_along_half(rng, extent, grade, true, index, sectors)
-            },
-        );
+        // Versión 2: una sola cordillera de macizos anchos en la zona alta.
+        let massifs = config.terrain.version >= 2;
+        let (spread, height) = if massifs {
+            (MASSIF_SPREAD, MASSIF_HEIGHT)
+        } else {
+            (1.0, 1.0)
+        };
+        let mountain = |rng: &mut Rng, r: f32, pos: Vec2| Site {
+            kind: FeatureKind::Mountain,
+            pos,
+            radius: r * spread,
+            value: config.mountains.max_height * rng.range_f32(0.78, 1.0) * height,
+            ridge: rng.range_f32(0.88, 1.0),
+        };
+        let mountains = if massifs {
+            // La cordillera deja libre el paso del río.
+            let frame = rivers_v2::Frame::new(grade);
+            let pass = rivers_v2::pass_lane(config, &frame).map(|lane| (lane, config.rivers.width));
+            placement::place_range(&config.mountains.base, &mut rng, &frame, pass, mountain)
+        } else {
+            placement::place_spread_sites(
+                &config.mountains.base,
+                density,
+                &mut rng,
+                mountain,
+                |rng, index, sectors| {
+                    placement::rng_pos_along_half(rng, extent, grade, true, index, sectors)
+                },
+            )
+        };
         plan.sites.extend(mountains);
 
         let hills = placement::place_sites(
@@ -343,7 +394,20 @@ impl FeaturePlan {
         plan.sites.extend(lake_sites);
 
         // Ríos: nacen en montañas o en el borde del disco y bajan.
-        if config.rivers.enabled {
+        if massifs {
+            plan.rivers =
+                rivers_v2::plan_rivers(config, &terrain_height, &plan.lakes, &plan.sites, grade);
+            // Una hondonada bajo un cauce obligaría a excavar todo lo que sube
+            // después: se descarta.
+            let rivers = &plan.rivers;
+            plan.sites.retain(|site| {
+                site.kind != FeatureKind::Valley
+                    || rivers
+                        .iter()
+                        .flat_map(|river| &river.points)
+                        .all(|(p, _)| p.distance(site.pos) > site.radius + 8.0)
+            });
+        } else if config.rivers.enabled {
             let mut river_rng = Rng::new(domain_seed(config.seed, SALT_RIVERS));
             let max_rivers = placement::budget_sites(config.rivers.max_count, density);
             let attempts = max_rivers.saturating_mul(16).max(16);

@@ -9,6 +9,7 @@
 mod erosion;
 mod relief;
 pub(crate) mod spatial;
+mod valley;
 
 use glam::{Vec2, Vec3};
 
@@ -16,6 +17,7 @@ use crate::config::{WorldGenConfig, plains_height};
 use crate::field::erosion::Erosion;
 use crate::field::relief::Relief;
 use crate::field::spatial::{CarveIndex, SiteIndex};
+use crate::field::valley::Valley;
 use crate::noise::{FractalType, Noise};
 use crate::planner::FeaturePlan;
 use crate::scale::{land_grade_amplitude, world_radius};
@@ -160,6 +162,11 @@ impl LandGrade {
         self.center() - self.high_dir() * self.probe_reach()
     }
 
+    /// Esquina mínima y tamaño del mundo visible.
+    pub(crate) fn visible_rect(self) -> (Vec2, Vec2) {
+        (self.offset, Vec2::new(self.width, self.length))
+    }
+
     fn center(self) -> Vec2 {
         self.offset + Vec2::new(self.width, self.length) * 0.5
     }
@@ -198,6 +205,9 @@ pub struct HeightField {
     macro_amplitude: f32,
     detail_amplitude: f32,
     mountain_sharpness: f32,
+    /// Montañas anchas de cima redondeada y pies que siguen el terreno
+    /// (`terrain.version >= 2`).
+    massifs: bool,
     land_grade: LandGrade,
     world_max: Vec3,
 }
@@ -230,6 +240,7 @@ impl HeightField {
             macro_amplitude: (radius * 0.018).clamp(2.5, 6.0),
             detail_amplitude: 0.12,
             mountain_sharpness: config.mountains.sharpness.max(0.001),
+            massifs: config.terrain.version >= 2,
             land_grade: LandGrade::from_config(config),
             world_max: Vec3::new(
                 config.bounds.width,
@@ -343,6 +354,9 @@ impl HeightField {
     }
 }
 
+/// Distancia al cauce a la que el macizo recupera toda su altura.
+const PASS_M: f32 = 44.0;
+
 /// Terreno con plan aplicado: heightfield base + sitios espacialmente indexados.
 #[derive(Debug)]
 pub(crate) struct Terrain {
@@ -350,6 +364,9 @@ pub(crate) struct Terrain {
     sites: SiteIndex,
     relief: Option<Relief>,
     erosion: Option<Erosion>,
+    valley: Option<Valley>,
+    /// Tramos de río ante los que el macizo se apaga (versión 2).
+    passes: Vec<(Vec2, Vec2, f32)>,
 }
 
 impl Terrain {
@@ -360,6 +377,8 @@ impl Terrain {
             sites: SiteIndex::new(sites),
             relief: None,
             erosion: None,
+            valley: None,
+            passes: Vec::new(),
         }
     }
 
@@ -372,6 +391,14 @@ impl Terrain {
         let mut high_relief = f32::NEG_INFINITY;
 
         for site in self.sites.query(x, z) {
+            let raised = matches!(
+                site.kind,
+                crate::planner::FeatureKind::Mountain | crate::planner::FeatureKind::Hill
+            );
+            // Desde la versión 2 se apoyan al final, sobre el suelo ya hecho.
+            if raised && self.base.massifs {
+                continue;
+            }
             let t = site.norm_dist(x, z);
             if t >= 1.0 {
                 continue;
@@ -409,6 +436,9 @@ impl Terrain {
         }
 
         h = h.max(high_relief);
+        if self.base.massifs {
+            h = self.raise_on_ground(x, z, h, fallback);
+        }
         for site in self.sites.query(x, z) {
             if site.kind != crate::planner::FeatureKind::Lake {
                 continue;
@@ -428,8 +458,61 @@ impl Terrain {
         if let Some(relief) = &self.relief {
             h += relief.offset(x, z, h);
         }
+        if let Some(valley) = &self.valley {
+            h = valley.carve(x, z, h);
+        }
 
         h.clamp(crate::config::TERRAIN_FLOOR, self.base.world_max_y() - 2.0)
+    }
+
+    /// Montañas y colinas sobre el suelo local: bajo la cima arrancan de la
+    /// cota de su centro y esa cota se funde con el terreno hasta el borde, así
+    /// que en una ladera no queda plataforma ni pared.
+    fn raise_on_ground(&self, x: f32, z: f32, ground: f32, fallback: f32) -> f32 {
+        // Las faldas que se cruzan se suman con una norma, no con un máximo:
+        // entre dos cimas queda un collado redondo y no una arista.
+        let mut lifts = 0.0f32;
+        let mut open = None;
+        for site in self.sites.query(x, z) {
+            let mountain = match site.kind {
+                crate::planner::FeatureKind::Mountain => true,
+                crate::planner::FeatureKind::Hill => false,
+                _ => continue,
+            };
+            let t = if mountain {
+                site.dome_dist(x, z)
+            } else {
+                site.norm_dist(x, z)
+            };
+            if t >= 1.0 {
+                continue;
+            }
+            let pad = self.base.raw_base(site.pos.x, site.pos.y);
+            let footing = ground + (pad - ground) * (1.0 - smoothstep(0.0, 1.0, t));
+            let rise = if mountain {
+                massif_rise(&self.base, site, x, z, t, fallback)
+            } else {
+                hill_rise(&self.base, site, x, z, t, fallback)
+            };
+            let mut lift = (footing + rise - ground).max(0.0);
+            if mountain {
+                lift *= *open.get_or_insert_with(|| self.pass_opening(x, z));
+            }
+            lifts += lift.powi(4);
+        }
+        ground + lifts.sqrt().sqrt()
+    }
+
+    /// Cuánto macizo queda junto a un río: nada en el cauce y todo a
+    /// [`PASS_M`], así el paso es un valle redondo y no un tajo.
+    fn pass_opening(&self, x: f32, z: f32) -> f32 {
+        let p = Vec2::new(x, z);
+        let away = self.passes.iter().fold(PASS_M, |away, &(a, b, width)| {
+            let ab = b - a;
+            let t = ((p - a).dot(ab) / ab.length_squared().max(f32::EPSILON)).clamp(0.0, 1.0);
+            away.min(p.distance(a + ab * t) - width)
+        });
+        smoothstep(0.0, PASS_M, away)
     }
 }
 
@@ -445,6 +528,21 @@ fn mountain_rise(
     let envelope = (1.0 - t).max(0.0).powf(1.85);
     let grain = 0.94 + 0.06 * base.mountain_pattern(x, z);
     fallback * envelope * grain * site.value
+}
+
+/// Macizo: cima ancha y redondeada, laderas llenas y pie tendido.
+fn massif_rise(
+    base: &HeightField,
+    site: &crate::planner::Site,
+    x: f32,
+    z: f32,
+    t: f32,
+    fallback: f32,
+) -> f32 {
+    let flank = (1.0 - t.max(0.0).powf(2.4)).max(0.0);
+    // Lomas suaves en la ladera, casi nada en la cima.
+    let grain = 1.0 - 0.08 * (1.0 - base.hill_pattern(x * 0.6, z * 0.6)) * smoothstep(0.15, 0.5, t);
+    fallback * flank * flank * grain * site.value
 }
 
 /// Colina: cima relativamente plana y ladera suave (escalable).
@@ -484,6 +582,13 @@ impl DensityField {
         let base = HeightField::new(config);
         let plan = FeaturePlan::generate(config, &base);
         let mut terrain = Terrain::new(base, plan.sites.clone());
+        if config.terrain.version >= 2 {
+            terrain.passes = plan
+                .rivers
+                .iter()
+                .flat_map(|r| r.points.windows(2).map(|s| (s[0].0, s[1].0, r.width)))
+                .collect();
+        }
         let relief = Relief::build(config, &plan);
         // La erosión parte del terreno sin relieve, que se suma encima.
         terrain.erosion = relief.as_ref().and_then(|relief| {
@@ -494,6 +599,14 @@ impl DensityField {
             )
         });
         terrain.relief = relief;
+        // El lecho sale del terreno ya terminado y después se abre su valle.
+        let mut plan = plan;
+        if config.terrain.version >= 2 {
+            valley::settle_beds(&mut plan.rivers, &plan.lakes, |x, z| {
+                terrain.height_at(x, z)
+            });
+            terrain.valley = Some(Valley::new(&plan.rivers, &plan.lakes, &plan.sites));
+        }
         let cave_noise = Noise::new(domain_seed(config.seed, SALT_CAVE_NOISE))
             .frequency(0.045)
             .fractal(FractalType::FBm, 3, 0.5, 0.0);
