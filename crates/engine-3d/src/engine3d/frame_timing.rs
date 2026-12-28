@@ -24,9 +24,11 @@ pub enum Stage {
     GpuWait,
     /// UI del editor (egui).
     Ui,
+    /// Envío y present del frame del editor.
+    Present,
 }
 
-const STAGES: usize = 7;
+const STAGES: usize = 8;
 const NAMES: [&str; STAGES] = [
     "lógica",
     "worldgen",
@@ -35,6 +37,16 @@ const NAMES: [&str; STAGES] = [
     "comandos",
     "espera GPU",
     "UI",
+    "presentar",
+];
+
+/// Tramos que no se solapan entre sí; el resto del frame queda sin medir.
+const TOP_LEVEL: [Stage; 5] = [
+    Stage::Update,
+    Stage::Scene,
+    Stage::GpuWait,
+    Stage::Ui,
+    Stage::Present,
 ];
 
 /// Geometría enviada en el último frame.
@@ -114,8 +126,10 @@ fn format_report(
         .map(|(name, total)| format!("{name} {:.1}", total.as_secs_f64() * 1000.0 / frames_f))
         .collect::<Vec<_>>()
         .join(" · ");
+    let measured: Duration = TOP_LEVEL.iter().map(|&stage| totals[stage as usize]).sum();
+    let rest = elapsed.saturating_sub(measured).as_secs_f64() * 1000.0 / frames_f;
     format!(
-        "[rendimiento] {:.1} FPS ({:.1} ms/frame) | ms: {stages} | {} draws, {} triángulos, {} en sombras",
+        "[rendimiento] {:.1} FPS ({:.1} ms/frame) | ms: {stages} · resto {rest:.1} | {} draws, {} triángulos, {} en sombras",
         frames_f / elapsed.as_secs_f64(),
         elapsed.as_secs_f64() * 1000.0 / frames_f,
         load.draw_calls,
@@ -140,6 +154,7 @@ mod tests {
         let text = format_report(Duration::from_secs(2), 40, &totals, load);
         assert!(text.contains("20.0 FPS (50.0 ms/frame)"), "{text}");
         assert!(text.contains("espera GPU 10.0"), "{text}");
+        assert!(text.contains("resto 40.0"), "{text}");
         assert!(text.contains("12 draws, 3000 triángulos"), "{text}");
     }
 }

@@ -229,7 +229,12 @@ impl EditorGpu {
         }
         .map_err(|error| format!("No se pudo grabar egui: {error}"))?;
 
-        match self.gpu.submit_and_present(&frame) {
+        let presented = {
+            let _timing =
+                rai_engine_3d::frame_timing::Span::new(rai_engine_3d::frame_timing::Stage::Present);
+            self.gpu.submit_and_present(&frame)
+        };
+        match presented {
             Ok(()) | Err(FrameAcquire::Skip) => {}
             Err(FrameAcquire::Outdated) => self.reconfigure(window)?,
             Err(FrameAcquire::Fail(error)) => return Err(error.to_string()),

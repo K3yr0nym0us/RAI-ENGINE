@@ -401,6 +401,7 @@ impl State {
     pub fn invalidate_static_model_cache(&mut self, path: &str) {
         let key = self.model_cache_key(path);
         let play_key = play_character_cache_key(&key);
+        super::clear_model_paths();
         let mut removed_parts = Vec::new();
         if let Some(parts) = self.static_model_cache.remove(&key) {
             removed_parts.extend(parts);

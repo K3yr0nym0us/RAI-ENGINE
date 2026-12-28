@@ -32,9 +32,11 @@ use crate::engine3d::ipc::{EngineEvent, send_event, send_load_progress};
 use rai_engine_core::assets::read_raiasset;
 use rai_engine_core::editor_defaults::entity_label_for_spawn;
 
+mod path_memo;
 pub mod preload;
 pub mod registry;
 pub mod spawn;
 pub mod types;
 
+pub(crate) use self::path_memo::clear_model_paths;
 pub use self::types::*;
