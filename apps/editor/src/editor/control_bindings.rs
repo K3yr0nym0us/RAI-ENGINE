@@ -253,18 +253,26 @@ pub fn default_script(locale: Locale, control_key: &str, is_3d: bool) -> String 
 }
 
 const CONTROL_SCRIPT_EN: &str = "\
-// Control script — runs each frame while the key is held\n\
-// 3D play character: customize walk speed, sprint, jump. The engine applies the bound key.\n\
+// Control script - runs each frame while the key is held\n\
+// 3D player: say here what the key does (uncomment what you want).\n\
+//   engine.fp_move(1, 0);   // (forward, right), -1 to 1\n\
+//   engine.fp_sprint();     // run\n\
+//   engine.fp_jump();       // jump, or swim up\n\
+//   engine.fp_crouch();     // crouch, or dive\n\
+// With none of these, keys named W, A, S, D, SHIFT, SPACE and CTRL still move.\n\
 // 2D: use fn on_keep(entity, control_key) { engine.move_control(entity.id, 7.0); }\n\
-// ─────────────────────────────────────────────────────────────────────────────\n\
 \n\
 engine.fp_set_walk_speed(4.0);\n";
 
 const CONTROL_SCRIPT_ES: &str = "\
-// Script de control — se ejecuta cada frame mientras la tecla está pulsada\n\
-// 3D play character: personaliza velocidad, sprint, salto. El motor aplica la tecla del binding.\n\
+// Script de control - se ejecuta cada frame mientras la tecla está pulsada\n\
+// Jugador 3D: indica aquí qué hace la tecla (descomenta lo que quieras).\n\
+//   engine.fp_move(1, 0);   // (adelante, derecha), de -1 a 1\n\
+//   engine.fp_sprint();     // correr\n\
+//   engine.fp_jump();       // saltar, o nadar hacia arriba\n\
+//   engine.fp_crouch();     // agacharse, o bucear\n\
+// Sin ninguna, las teclas W, A, S, D, SHIFT, SPACE y CTRL siguen moviendo.\n\
 // 2D: fn on_keep(entity, control_key) { engine.move_control(entity.id, 7.0); }\n\
-// ─────────────────────────────────────────────────────────────────────────────\n\
 \n\
 engine.fp_set_walk_speed(4.0);\n";
 

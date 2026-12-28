@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use glam::Vec3;
+use rai_engine_core::scripting::script_declares_movement;
 
 use crate::engine3d::config_3d::character_anchor::{
     PLAY_CHARACTER_CROUCH_HEIGHT_SCALE, PLAY_CHARACTER_CROUCH_SPEED, PLAY_CHARACTER_GROUND_PROBE,
@@ -8,10 +9,64 @@ use crate::engine3d::config_3d::character_anchor::{
 };
 use crate::engine3d::ecs::Transform;
 use crate::engine3d::engine::State;
+use crate::engine3d::scripting::ScriptCmd;
+
+/// What the player is asked to do in one controller step.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MoveIntent {
+    pub forward: f32,
+    pub right: f32,
+    pub sprint: bool,
+    pub crouch: bool,
+}
+
+impl MoveIntent {
+    /// Adds what the key names mean to what the scripts asked for by name.
+    #[must_use]
+    pub fn with_keys(mut self, keys: &HashSet<String>) -> Self {
+        let axis = |positive: &str, negative: &str| {
+            f32::from(i8::from(keys.contains(positive)) - i8::from(keys.contains(negative)))
+        };
+        self.forward += axis("W", "S");
+        self.right += axis("D", "A");
+        self.sprint |= keys.contains("SHIFT");
+        self.crouch |= keys.contains("CTRL");
+        self
+    }
+
+    /// Records a movement call of a script. `false` for any other command.
+    pub fn absorb(&mut self, command: &ScriptCmd) -> bool {
+        match *command {
+            ScriptCmd::PlayControllerMove { forward, right } => {
+                self.forward += forward;
+                self.right += right;
+            }
+            ScriptCmd::PlayControllerSprint => self.sprint = true,
+            ScriptCmd::PlayControllerCrouch => self.crouch = true,
+            _ => return false,
+        }
+        true
+    }
+
+    /// Walk direction, of length 1 at most: diagonals and two bindings at
+    /// once are not faster; shorter values walk slower.
+    #[must_use]
+    pub fn direction(&self, forward: Vec3, right: Vec3) -> Vec3 {
+        (forward * self.forward + right * self.right).clamp_length_max(1.0)
+    }
+}
+
+/// Scripts written before `fp_move` and friends only tune speeds: for them the
+/// name of the bound key is still the action of the play character.
+#[must_use]
+pub fn binding_key_fallback<'a>(control_key: &'a str, source: &str) -> Option<&'a str> {
+    (!script_declares_movement(source)).then_some(control_key)
+}
 
 impl State {
     pub fn clear_play_controller_script_frame(&mut self) {
         self.play_controller_script_input.clear();
+        self.play_controller_script_intent = MoveIntent::default();
         self.play_controller_script_walk_speed = None;
         self.play_controller_script_sprint_multiplier = None;
         self.play_controller_script_jump_speed = None;
@@ -55,7 +110,7 @@ impl State {
         self.preview_playing
     }
 
-    fn play_controller_move_speed(&self, pressed_inputs: &HashSet<String>, crouching: bool) -> f32 {
+    fn play_controller_move_speed(&self, sprinting: bool, crouching: bool) -> f32 {
         if crouching {
             return self
                 .play_controller_script_crouch_speed
@@ -64,7 +119,7 @@ impl State {
         let mut speed = self
             .play_controller_script_walk_speed
             .unwrap_or(PLAY_CHARACTER_KEYBOARD_SPEED);
-        if pressed_inputs.contains("SHIFT") {
+        if sprinting {
             let sprint = self
                 .play_controller_script_sprint_multiplier
                 .unwrap_or(PLAY_CHARACTER_SPRINT_MULTIPLIER);
@@ -147,6 +202,7 @@ impl State {
         self.play_controller_jump_request_prev = jump_held_now;
         self.play_controller_jump_request_active = false;
 
+        let intent = self.play_controller_script_intent.with_keys(pressed_inputs);
         let mut on_floor = self.play_controller_on_floor;
         // Crouching shrinks the capsule; standing back up needs headroom.
         let standing = 2.0 * (half_height + radius);
@@ -161,7 +217,7 @@ impl State {
             });
         let was_crouching = self.play_character_motion.crouching;
         let crouching = !swimming
-            && (pressed_inputs.contains("CTRL")
+            && (intent.crouch
                 || (was_crouching
                     && !self.physics.capsule_can_rise(
                         feet,
@@ -175,7 +231,7 @@ impl State {
         } else {
             half_height
         };
-        let move_speed = self.play_controller_move_speed(pressed_inputs, crouching);
+        let move_speed = self.play_controller_move_speed(intent.sprint, crouching);
         let gravity = self.physics.gravity_magnitude();
 
         if jump_just_pressed && on_floor && !crouching {
@@ -195,7 +251,7 @@ impl State {
             .and_then(|(level, floor)| {
                 let input = SwimInput {
                     up: jump_held_now,
-                    down: pressed_inputs.contains("CTRL") || pressed_inputs.contains("C"),
+                    down: intent.crouch || pressed_inputs.contains("C"),
                     jump_speed: self.play_controller_jump_speed(),
                 };
                 let height = 2.0 * (half_height + radius);
@@ -220,23 +276,11 @@ impl State {
             (forward, right)
         };
 
-        let mut wish = Vec3::ZERO;
-        if pressed_inputs.contains("W") {
-            wish += forward;
-        }
-        if pressed_inputs.contains("S") {
-            wish -= forward;
-        }
-        if pressed_inputs.contains("D") {
-            wish += right;
-        }
-        if pressed_inputs.contains("A") {
-            wish -= right;
-        }
+        let mut wish = intent.direction(forward, right);
 
         let mut facing_wish = wish;
         if wish.length_squared() > f32::EPSILON {
-            wish = wish.normalize() * move_speed;
+            wish *= move_speed;
             facing_wish = wish;
         }
 
@@ -309,8 +353,7 @@ impl State {
         let motion = &mut self.play_character_motion;
         motion.crouching = crouching;
         motion.moving = wish.length_squared() > f32::EPSILON;
-        motion.moving_back =
-            !fixed_angle && pressed_inputs.contains("S") && !pressed_inputs.contains("W");
+        motion.moving_back = !fixed_angle && intent.forward < 0.0;
         motion.on_floor = on_floor;
         motion.rising = !on_floor && velocity.y > 0.0;
         if on_floor {
@@ -397,6 +440,66 @@ mod tests {
         let surface = swim_motion(0.0, 1.8, 1.4, &input(true, false)).unwrap();
         assert_eq!(surface.vertical, Some(5.0));
     }
+    use rai_engine_core::editor_defaults::controls::default_play_character_control_bindings;
+    use rai_engine_core::scripting::{ScriptEngine, ScriptEngineProfile};
+
+    /// One held frame of a binding, the way the engine turns it into movement.
+    fn held(key: &str, source: &str) -> MoveIntent {
+        let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+        let commands = engine
+            .run_control_script_while_held(1, key, "test", source, None)
+            .unwrap();
+        let mut intent = MoveIntent::default();
+        for command in &commands {
+            intent.absorb(command);
+        }
+        let keys = binding_key_fallback(key, source)
+            .map(str::to_string)
+            .into_iter()
+            .collect();
+        intent.with_keys(&keys)
+    }
+
+    #[test]
+    fn default_scripts_act_the_same_on_any_key_or_button() {
+        let bindings = default_play_character_control_bindings().keyboard_mouse;
+        for (original, moved) in [
+            ("W", "I"),
+            ("S", "W"),
+            ("A", "D-UP"),
+            ("D", "A"),
+            ("SHIFT", "MOUSE_MIDDLE"),
+            ("CTRL", "B"),
+            ("E", "S"),
+            ("MOUSE_RIGHT", "D"),
+        ] {
+            let source = &bindings[original].source;
+            assert_eq!(held(moved, source), held(original, source), "{original}");
+        }
+        let walk = held("I", &bindings["W"].source);
+        let direction = walk.direction(Vec3::NEG_Z, Vec3::X);
+        assert_eq!(direction, Vec3::NEG_Z, "W script on I walks forward");
+    }
+
+    #[test]
+    fn scripts_that_only_tune_speeds_still_use_the_key_name() {
+        let old = "// engine.fp_move(1, 0);\nengine.fp_set_walk_speed(4);";
+        assert_eq!(held("W", old).forward, 1.0);
+        assert_eq!(held("A", old).right, -1.0);
+        assert!(held("SHIFT", old).sprint);
+        assert!(held("CTRL", old).crouch);
+        assert_eq!(held("I", old), MoveIntent::default());
+    }
+
+    #[test]
+    fn fp_move_is_clamped_and_takes_whole_or_decimal_numbers() {
+        let fast = held("I", "engine.fp_move(5, 1.0);");
+        assert_eq!((fast.forward, fast.right), (1.0, 1.0));
+        assert!((fast.direction(Vec3::NEG_Z, Vec3::X).length() - 1.0).abs() < 1e-6);
+        let slow = held("I", "engine.fp_move(0.5, 0);");
+        assert_eq!(slow.direction(Vec3::NEG_Z, Vec3::X).length(), 0.5);
+    }
+
     use crate::engine3d::config_3d::physics_3d::PhysicsWorld;
     use crate::engine3d::config_3d::world_bounds::WorldBounds3D;
     use crate::engine3d::ecs::World;

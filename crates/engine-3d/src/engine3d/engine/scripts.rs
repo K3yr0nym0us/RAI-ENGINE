@@ -4,6 +4,7 @@ use rai_engine_core::i18n::{I18nConfig, LocaleId};
 use rai_engine_core::player_ui::script_hud::show_inventory;
 use rai_engine_core::scripting::{I18nChange, ScriptWorld};
 
+use crate::engine3d::config_3d::play_controller::binding_key_fallback;
 use crate::engine3d::ecs::Transform;
 use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent, send_event};
 use crate::engine3d::scripting::{EntitySnapshot, PlayScriptInput, ScriptCmd, cached_clip_names};
@@ -189,11 +190,14 @@ impl State {
             ),
         }
 
-        // Play character: la tecla del binding se aplica en el motor (como en b9de03b).
-        // El script solo personaliza velocidad/sprint/salto; no hace falta fp_press_key("W") etc.
-        if self.play_character_entity == Some(id) {
-            self.play_controller_script_input
-                .insert(control_key.to_string());
+        self.apply_binding_key_fallback(id, control_key, source);
+    }
+
+    fn apply_binding_key_fallback(&mut self, id: u32, control_key: &str, source: &str) {
+        if self.play_character_entity == Some(id)
+            && let Some(key) = binding_key_fallback(control_key, source)
+        {
+            self.play_controller_script_input.insert(key.to_string());
         }
     }
 
@@ -231,10 +235,7 @@ impl State {
                 Ok(commands) => self.apply_script_commands(commands),
                 Err(e) => log::error!("[on_press] Error en '{}' ({}): {}", path, control_key, e),
             }
-            if self.play_character_entity == Some(id) {
-                self.play_controller_script_input
-                    .insert(control_key.to_string());
-            }
+            self.apply_binding_key_fallback(id, control_key, &source);
         }
     }
 
@@ -288,10 +289,7 @@ impl State {
                 }
                 Err(e) => log::error!("[on_keep] Error en '{}' ({}): {}", path, control_key, e),
             }
-            if self.play_character_entity == Some(id) {
-                self.play_controller_script_input
-                    .insert(control_key.to_string());
-            }
+            self.apply_binding_key_fallback(id, control_key, &source);
         }
     }
 
@@ -493,6 +491,11 @@ impl State {
                 }
                 ScriptCmd::PlayControllerJump => {
                     self.queue_play_controller_jump();
+                }
+                command @ (ScriptCmd::PlayControllerMove { .. }
+                | ScriptCmd::PlayControllerSprint
+                | ScriptCmd::PlayControllerCrouch) => {
+                    self.play_controller_script_intent.absorb(&command);
                 }
                 ScriptCmd::PlayControllerSetWalkSpeed(speed) => {
                     self.play_controller_script_walk_speed = Some(speed.max(0.0));

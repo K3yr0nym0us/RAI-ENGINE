@@ -84,6 +84,13 @@ pub enum ScriptCmd {
         key: String,
     },
     PlayControllerJump,
+    /// Walk intent for this frame, each axis in -1..=1.
+    PlayControllerMove {
+        forward: f32,
+        right: f32,
+    },
+    PlayControllerSprint,
+    PlayControllerCrouch,
     PlayControllerSetWalkSpeed(f32),
     PlayControllerSetSprintMultiplier(f32),
     PlayControllerSetJumpSpeed(f32),

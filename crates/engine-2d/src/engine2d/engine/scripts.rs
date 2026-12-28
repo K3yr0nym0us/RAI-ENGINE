@@ -624,6 +624,9 @@ impl State {
                 }
                 ScriptCmd::PlayControllerPressKey { .. }
                 | ScriptCmd::PlayControllerJump
+                | ScriptCmd::PlayControllerMove { .. }
+                | ScriptCmd::PlayControllerSprint
+                | ScriptCmd::PlayControllerCrouch
                 | ScriptCmd::PlayControllerSetWalkSpeed(_)
                 | ScriptCmd::PlayControllerSetSprintMultiplier(_)
                 | ScriptCmd::PlayControllerSetJumpSpeed(_)

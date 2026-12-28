@@ -245,7 +245,7 @@ rhai:
     - engine.move_control
     - engine.move_entity_slide
   3d_only:
-    - engine.fp_press_key / movimiento FP vía play_controller (no move_entity XY)
+    - engine.fp_move / fp_sprint / fp_jump / fp_crouch, movimiento FP vía play_controller (no move_entity XY)
 
 key_files:
   motor_2d: crates/engine-2d/src/engine2d/physics_2d.rs

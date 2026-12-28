@@ -1,4 +1,4 @@
-use rhai::{Engine, INT};
+use rhai::{Dynamic, Engine, INT};
 
 use crate::scripting::script_cmd::ScriptCmd;
 use crate::scripting::script_level::register_level_api;
@@ -224,6 +224,17 @@ macro_rules! register_projectile_fn {
         reg_projectile!(f64, INT, f64);
         reg_projectile!(f64, f64, INT);
     }};
+}
+
+/// One `fp_move` axis: any script number, clamped to -1..=1; else 0.
+fn move_axis(value: &Dynamic) -> f32 {
+    let number = value
+        .as_float()
+        .ok()
+        .or_else(|| value.as_int().ok().map(|n| n as f64))
+        .filter(|n| n.is_finite())
+        .unwrap_or(0.0);
+    number.clamp(-1.0, 1.0) as f32
 }
 
 pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
@@ -479,6 +490,27 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         let c = ctx.clone();
         engine.register_fn("__engine_fp_jump", move || {
             c.push(ScriptCmd::PlayControllerJump);
+        });
+
+        let c = ctx.clone();
+        engine.register_fn(
+            "__engine_fp_move",
+            move |forward: Dynamic, right: Dynamic| {
+                c.push(ScriptCmd::PlayControllerMove {
+                    forward: move_axis(&forward),
+                    right: move_axis(&right),
+                });
+            },
+        );
+
+        let c = ctx.clone();
+        engine.register_fn("__engine_fp_sprint", move || {
+            c.push(ScriptCmd::PlayControllerSprint);
+        });
+
+        let c = ctx.clone();
+        engine.register_fn("__engine_fp_crouch", move || {
+            c.push(ScriptCmd::PlayControllerCrouch);
         });
 
         register_num_fn1!(engine, ctx, "__engine_fp_set_walk_speed", |speed| {

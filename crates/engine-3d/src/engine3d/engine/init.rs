@@ -369,6 +369,7 @@ impl State {
             play_controller_jump_request_active: false,
             play_controller_jump_request_prev: false,
             play_controller_script_input: HashSet::new(),
+            play_controller_script_intent: Default::default(),
             play_controller_script_walk_speed: None,
             play_controller_script_sprint_multiplier: None,
             play_controller_script_jump_speed: None,

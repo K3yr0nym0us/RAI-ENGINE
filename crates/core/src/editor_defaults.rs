@@ -152,6 +152,8 @@ pub fn entity_label_for_spawn(kind: &str, entity_category: Option<&str>) -> &'st
 /// With no scripted bindings saved, the 3D play controller applies raw
 /// hardware input for exactly these keys (movement W/S/A/D, sprint SHIFT,
 /// jump SPACE) with the engine constants below (speed 4, sprint x3, jump 6).
+/// The default scripts name each action (`engine.fp_move` and friends), so
+/// they keep working on any key.
 /// The editor listings reflect these effective defaults in that case; any
 /// saved binding with a script source takes over wholesale. 2D has no
 /// engine defaults: its player only moves through saved bindings.
@@ -176,48 +178,89 @@ pub mod controls {
     /// Name of the entity script that animates idle, jumps and falls.
     pub const DEFAULT_PLAY_CHARACTER_SCRIPT: &str = "player_base_animation";
 
-    // Animation priorities: idle 0, crouch 5, strafe 10, back 20, walk 30,
-    // aim 35, pick up 36, sprint 40, land 45, jump 60, air 61.
+    // The scripts below are what a new project shows in the Controls panel.
+    // Their comments are the user's guide: the key or button only decides
+    // WHEN a script runs; the calls inside decide WHAT the player does.
 
-    /// Walking script; `priority` and `speed` tell the directions apart.
-    fn fp_walk(priority: u32, speed: &str) -> String {
+    /// Walking script: `forward` and `right` are the direction, `priority`
+    /// and `speed` tell the animations of the four directions apart.
+    fn fp_walk(forward: i8, right: i8, priority: u32, speed: &str) -> String {
         format!(
-            r#"let WALK_SPEED = 4;
+            r#"// Runs every frame while the key or button is held.
+// You can bind this script to any key: the direction is written here.
+
+// fp_move(forward, right): each value goes from -1 to 1.
+//   forward:  1 = ahead, -1 = back
+//   right:    1 = right, -1 = left
+engine.fp_move({forward}, {right});
+
+// Walking speed, in metres per second.
+let WALK_SPEED = 4;
 engine.fp_set_walk_speed(WALK_SPEED);
+
+// Animation: request_animation_ex(who, clip, priority, speed, loop).
+// The highest priority wins; a negative speed plays the clip backwards.
 let clip = if engine.fp_is_crouching() {{ "Crouch_Fwd_Loop" }} else {{ "Walk_Loop" }};
 engine.request_animation_ex(entity.id, clip, {priority}, {speed}, true);
 "#
         )
     }
 
-    const FP_SPRINT: &str = r#"let SPRINT_MULTIPLIER = 3;
+    const FP_SPRINT: &str = r#"// Runs every frame while the key or button is held.
+// fp_sprint() makes this frame a run: walk speed x the multiplier.
+engine.fp_sprint();
+
+let SPRINT_MULTIPLIER = 3;
 engine.fp_set_sprint_multiplier(SPRINT_MULTIPLIER);
+
+// The running animation only when moving forward and standing.
 if engine.fp_is_moving() && !engine.fp_is_moving_back() && !engine.fp_is_crouching() {
     engine.request_animation(entity.id, "Sprint_Loop", 40);
 }
 "#;
 
-    const FP_JUMP: &str = r#"let JUMP_SPEED = 6;
+    const FP_JUMP: &str = r#"// Runs every frame while the key or button is held.
+// How fast the jump starts upwards.
+let JUMP_SPEED = 6;
 engine.fp_set_jump_speed(JUMP_SPEED);
+
+// Jumps once per press, only from the floor. In deep water it swims up.
 engine.fp_jump();
+
 if engine.fp_is_on_floor() && !engine.fp_is_crouching() {
     engine.request_animation_ex(entity.id, "Jump_Start", 60, 1.0, false);
 }
 "#;
 
-    const FP_CROUCH: &str = r#"let CROUCH_SPEED = 2;
+    const FP_CROUCH: &str = r#"// Runs every frame while the key or button is held.
+// Crouches. In deep water it dives.
+engine.fp_crouch();
+
+// Speed while crouched.
+let CROUCH_SPEED = 2;
 engine.fp_set_crouch_speed(CROUCH_SPEED);
+
+// Low priority: walking crouched replaces this still pose.
 engine.request_animation(entity.id, "Crouch_Idle_Loop", 5);
 "#;
 
-    const FP_PICKUP: &str = r#"fn on_press(entity, control_key) {
+    const FP_PICKUP: &str = r#"// on_press runs once each time the key or button goes down.
+fn on_press(entity, control_key) {
+    // This control never walks, whatever key you put it on.
+    engine.fp_move(0, 0);
+
     if !engine.fp_is_crouching() {
         engine.play_animation_once(entity.id, "PickUp_Table", 36);
     }
 }
 "#;
 
-    const FP_AIM: &str = r#"if !engine.fp_is_crouching() {
+    const FP_AIM: &str = r#"// Runs every frame while the key or button is held.
+// This control never walks, whatever key you put it on.
+engine.fp_move(0, 0);
+
+if !engine.fp_is_crouching() {
+    // Where the player looks, in radians: up is positive.
     let pitch = engine.fp_look_pitch();
     let clip = if pitch > 0.35 {
         "Pistol_Aim_Up"
@@ -230,7 +273,12 @@ engine.request_animation(entity.id, "Crouch_Idle_Loop", 5);
 }
 "#;
 
-    const FP_BASE_ANIMATION: &str = r#"fn update(entity, dt) {
+    const FP_BASE_ANIMATION: &str = r#"// Script of the player itself: update runs every frame.
+// It asks for the animations that no key asks for.
+// Priorities: idle 0, crouch 5, strafe 10, back 20, walk 30, aim 35,
+// pick up 36, sprint 40, land 45, jump 60, air 61.
+fn update(entity, dt) {
+    // In the air (the short wait ignores steps and small bumps).
     if !engine.fp_is_on_floor() && (engine.fp_is_rising() || engine.fp_air_time() > 0.15) {
         if engine.fp_is_rising() && engine.fp_air_time() < 0.2 {
             engine.request_animation_ex(entity.id, "Jump_Start", 60, 1.0, false);
@@ -240,6 +288,7 @@ engine.request_animation(entity.id, "Crouch_Idle_Loop", 5);
     } else if engine.fp_is_crouching() {
         engine.request_animation(entity.id, "Crouch_Idle_Loop", 5);
     } else if !engine.fp_is_moving() && engine.fp_last_air_time() > 0.25 && engine.fp_ground_time() < 0.25 {
+        // Just landed after a long enough fall.
         engine.request_animation_ex(entity.id, "Jump_Land", 45, 1.0, false);
     } else {
         engine.request_animation(entity.id, "Idle_Loop", 0);
@@ -258,10 +307,10 @@ engine.request_animation(entity.id, "Crouch_Idle_Loop", 5);
     #[must_use]
     pub fn default_play_character_control_bindings() -> ControlBindingsData {
         let keyboard_mouse = [
-            ("W", "fp_walk_forward", fp_walk(30, "1.0")),
-            ("S", "fp_walk_back", fp_walk(20, "-1.0")),
-            ("A", "fp_strafe_left", fp_walk(10, "1.0")),
-            ("D", "fp_strafe_right", fp_walk(10, "1.0")),
+            ("W", "fp_walk_forward", fp_walk(1, 0, 30, "1.0")),
+            ("S", "fp_walk_back", fp_walk(-1, 0, 20, "-1.0")),
+            ("A", "fp_strafe_left", fp_walk(0, -1, 10, "1.0")),
+            ("D", "fp_strafe_right", fp_walk(0, 1, 10, "1.0")),
             ("SHIFT", "fp_sprint", FP_SPRINT.to_string()),
             ("SPACE", "fp_jump", FP_JUMP.to_string()),
             ("CTRL", "fp_crouch", FP_CROUCH.to_string()),

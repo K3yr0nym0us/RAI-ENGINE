@@ -174,11 +174,15 @@ nodes:
             engine.play_animation(entity.id, "Run");
         }
     engine_3d_fp:
-      auto_key_inject: |
-        After a control script runs, crates/engine-3d/src/engine3d/engine/scripts.rs auto-injects fp_press_key
-        for the play character when the script does not call it. Scripts only set
-        walk/sprint/jump parameters; no fp_press_key("W") per binding.
+      intents: |
+        The script names the action: engine.fp_move(forward, right), fp_sprint(), fp_jump(),
+        fp_crouch(). Any key or button bound to it then works.
+      legacy_key_name: |
+        A control script with none of those four calls (comments ignored) keeps the old rule:
+        the play character also gets the bound key name (W, A, S, D, SHIFT, SPACE, CTRL, C).
+        See core/src/scripting/fp_intent.rs.
       example_bare_body: |
+        engine.fp_move(1, 0);
         let WALK_SPEED = 4;
         engine.fp_set_walk_speed(WALK_SPEED);
 

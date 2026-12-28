@@ -463,6 +463,8 @@ pub struct State {
     pub play_controller_jump_request_prev: bool,
     /// Teclas acumuladas por scripts de control en el frame actual (play).
     pub play_controller_script_input: HashSet<String>,
+    /// Actions the scripts asked for by name in the current frame.
+    pub play_controller_script_intent: crate::engine3d::config_3d::play_controller::MoveIntent,
     /// Parámetros opcionales fijados por scripts Rhai de control (play).
     pub play_controller_script_walk_speed: Option<f32>,
     pub play_controller_script_sprint_multiplier: Option<f32>,

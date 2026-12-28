@@ -1,6 +1,7 @@
 pub mod api;
 pub mod control;
 pub mod entity_snapshot;
+pub mod fp_intent;
 pub mod i18n;
 pub mod interaction;
 pub mod play_script_input;
@@ -14,6 +15,7 @@ pub mod script_world;
 pub use api::{ConsoleCompletionCandidate, ScriptEngineProfile, console_completion_candidates};
 pub use control::ControlScriptDispatch;
 pub use entity_snapshot::{EntitySnapshot, cached_clip_names};
+pub use fp_intent::script_declares_movement;
 pub use i18n::{I18nChange, ScriptI18nSnapshot, ScriptI18nState};
 pub use interaction::InteractionState;
 pub use play_script_input::{PlayCharacterMotion, PlayScriptInput};

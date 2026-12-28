@@ -346,13 +346,21 @@ engine_3d_only:
         variables, inventario y HUD como al entrar en la escena, y los scripts ejecutan on_start
         de nuevo. Se conservan idioma y gráficos elegidos.
         Ejemplo (botón Reintentar): `fn on_click() { engine.restart_level(); }`
+    - function: engine.fp_move(forward, right)
+      description: |
+        Camina este frame: forward 1 adelante / -1 atrás, right 1 derecha / -1 izquierda.
+        Admite decimales (más lento); la suma de bindings se limita a velocidad completa.
+        fp_move(0, 0) declara que el control no mueve al jugador.
+    - function: engine.fp_sprint()
+      description: Este frame se corre (velocidad x multiplicador de sprint).
+    - function: engine.fp_crouch()
+      description: Este frame se agacha; en agua profunda, bucea.
+    - function: engine.fp_jump()
+      description: Salto del jugador en play; en agua profunda, nada hacia arriba.
     - function: engine.fp_press_key(key)
       description: |
-        Simula tecla pulsada en play (mismos nombres que el input: "W", "S", "A", "D",
-        "SHIFT", "SPACE", etc.). En scripts de control play character el motor aplica control_key
-        automáticamente; solo usa fp_press_key si necesitas otra tecla distinta al binding.
-    - function: engine.fp_jump()
-      description: Salto del jugador en play.
+        Simula una tecla pulsada del controlador ("W", "S", "A", "D", "SHIFT", "CTRL", "C").
+        Se conserva por compatibilidad; en scripts nuevos usa fp_move / fp_sprint / fp_crouch.
     - function: engine.fp_set_walk_speed(speed)
       description: Velocidad base al caminar.
     - function: engine.fp_set_sprint_multiplier(mult)
@@ -575,22 +583,31 @@ engine_3d_only:
 
   fp_control_scripts:
     description: |
-      Acordeón Controles — un script por tecla; cuerpo suelto.
-      No uses fp_press_key ni compares control_key en scripts de control FP.
+      Acordeón Controles - un script por tecla o botón (teclado, ratón o mando); cuerpo suelto.
+      La tecla solo decide CUÁNDO corre el script; las llamadas deciden QUÉ hace el jugador.
+      Compatibilidad: un script que no llama a fp_move, fp_sprint, fp_crouch ni fp_jump
+      (se ignoran los comentarios) conserva la regla antigua: el nombre de su tecla
+      (W, A, S, D, SHIFT, SPACE, CTRL, C) actúa solo. Si el proyecto no tiene ningún
+      script de control, el controlador lee el teclado directamente.
+      El menú del juego (pestaña Controles) y los controles táctiles siguen traduciendo
+      a las teclas por defecto (W, S, A, D, SHIFT, SPACE, CTRL, MOUSE_RIGHT, E).
     examples:
-      wasd: |
-        // W / A / S / D — misma lógica en cada binding; el motor aplica la tecla del binding.
+      walk: |
+        // Avanzar, en la tecla o botón que quieras.
+        engine.fp_move(1, 0);
         let WALK_SPEED = 4;
         engine.fp_set_walk_speed(WALK_SPEED);
-      shift: |
-        // SHIFT
+      sprint: |
+        engine.fp_sprint();
         let SPRINT_MULTIPLIER = 3;
         engine.fp_set_sprint_multiplier(SPRINT_MULTIPLIER);
-      space: |
-        // SPACE
+      jump: |
         let JUMP_SPEED = 6;
         engine.fp_set_jump_speed(JUMP_SPEED);
         engine.fp_jump();
+      crouch: |
+        engine.fp_crouch();
+        engine.fp_set_crouch_speed(2);
       defaults: |
         El jugador 3D de un proyecto o escena nuevos trae scripts editables en W, S, A, D,
         SHIFT, SPACE, CTRL (agacharse), E (recoger) y MOUSE_RIGHT (apuntar), más el script
