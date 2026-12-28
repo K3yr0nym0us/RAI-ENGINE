@@ -1355,6 +1355,96 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "First person"
+      },
+      "source": "First person",
+      "template": {
+        "text": "Primeira pessoa"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Over the shoulder"
+      },
+      "source": "Over the shoulder",
+      "template": {
+        "text": "Por cima do ombro"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Third person"
+      },
+      "source": "Third person",
+      "template": {
+        "text": "Terceira pessoa"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Top-down"
+      },
+      "source": "Top-down",
+      "template": {
+        "text": "Vista de cima"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Isometric"
+      },
+      "source": "Isometric",
+      "template": {
+        "text": "Isométrica"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Side view"
+      },
+      "source": "Side view",
+      "template": {
+        "text": "Vista lateral"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Front view"
+      },
+      "source": "Front view",
+      "template": {
+        "text": "Vista frontal"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "High angle"
+      },
+      "source": "High angle",
+      "template": {
+        "text": "Ângulo alto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fixed tracking camera"
+      },
+      "source": "Fixed tracking camera",
+      "template": {
+        "text": "Câmera de rastreamento fixa"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Cancel"
       },
       "source": "Cancel",
@@ -4290,6 +4380,26 @@
       "source": "No player in the scene yet.",
       "template": {
         "text": "Nenhum jogador na cena ainda."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mouse turns the camera. WASD moves the character."
+      },
+      "source": "Mouse turns the camera. WASD moves the character.",
+      "template": {
+        "text": "O mouse gira a câmera. WASD move o personagem."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fixed camera angle. WASD moves according to the screen."
+      },
+      "source": "Fixed camera angle. WASD moves according to the screen.",
+      "template": {
+        "text": "Ângulo de câmera fixo. WASD se move de acordo com a tela."
       }
     },
     {

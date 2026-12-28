@@ -13,7 +13,7 @@ mod tests;
 mod types;
 
 pub use self::build::{AndroidPreflightStatus, BuildEvent, BuildPlatform, PendingBuild};
-pub use self::events::{ControlSummary, DebugMetrics, PlayView, SelectedEntity};
+pub use self::events::{CameraViewMode, ControlSummary, DebugMetrics, PlayView, SelectedEntity};
 pub use self::logs::LogEntry;
 #[cfg(test)]
 pub use self::logs::format_log_entries;

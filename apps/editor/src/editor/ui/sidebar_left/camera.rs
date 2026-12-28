@@ -18,23 +18,23 @@ pub(super) fn camera_body(
 ) {
     if context.is_3d() {
         widgets::caption(ui, crate::editor::i18n::tr(locale, "Camera type"));
-        widgets::select_placeholder(
-            ui,
-            context.game_style.as_str(),
-            crate::editor::i18n::tr(locale, "Project camera mode (read-only)"),
-        );
-        ui.add_space(4.0);
-
-        if context.game_style != GameStyle::FirstPerson {
-            widgets::note(
-                ui,
-                crate::editor::i18n::tr(
-                    locale,
-                    "Detailed camera controls for this mode are not available yet.",
-                ),
-            );
-            return;
-        }
+        let current_view = play_view.map(|view| view.camera_view).unwrap_or_default();
+        let labels: Vec<String> = crate::editor::app::CameraViewMode::ALL
+            .iter()
+            .map(|mode| crate::editor::i18n::tr(locale, mode.label_key()).to_owned())
+            .collect();
+        let mut selected = crate::editor::app::CameraViewMode::ALL
+            .iter()
+            .position(|mode| *mode == current_view)
+            .unwrap_or(0);
+        let width = ui.available_width();
+        ui.add_enabled_ui(ready, |ui| {
+            if widgets::select_index(ui, "editor_camera_view", width, &labels, &mut selected) {
+                let mode = crate::editor::app::CameraViewMode::ALL[selected];
+                actions.push(LeftAction::SetPlayCameraView(mode.as_str().to_string()));
+            }
+        });
+        ui.add_space(8.0);
 
         let Some(view) = play_view else {
             widgets::note(
@@ -51,6 +51,18 @@ pub(super) fn camera_body(
             return;
         }
 
+        if view.camera_view.shows_world_note() {
+            let note_key = match view.camera_view {
+                crate::editor::app::CameraViewMode::OverShoulder
+                | crate::editor::app::CameraViewMode::ThirdPerson => {
+                    "Mouse turns the camera. WASD moves the character."
+                }
+                _ => "Fixed camera angle. WASD moves according to the screen.",
+            };
+            widgets::note(ui, crate::editor::i18n::tr(locale, note_key));
+            ui.add_space(8.0);
+        }
+
         state.cam3_x.sync(view.eye[0]);
         state.cam3_y.sync(view.eye[1]);
         state.cam3_z.sync(view.eye[2]);
@@ -59,39 +71,41 @@ pub(super) fn camera_body(
         state.cam3_frustum.sync(view.frustum_distance);
         state.cam3_clip.sync(view.camera_clip_radius);
 
-        widgets::caption(ui, crate::editor::i18n::tr(locale, "Camera"));
-        let mut axis = None;
-        ui.add_enabled_ui(ready, |ui| {
-            ui.columns(3, |columns| {
-                let salts = ["editor_cam3_x", "editor_cam3_y", "editor_cam3_z"];
-                for (index, draft) in [
-                    (0usize, &mut state.cam3_x),
-                    (1, &mut state.cam3_y),
-                    (2, &mut state.cam3_z),
-                ] {
-                    let width = columns[index].available_width();
-                    columns[index].label(
-                        RichText::new(["X", "Y", "Z"][index])
-                            .size(11.5)
-                            .color(crate::editor::theme::TEXT_MUTED),
-                    );
-                    if let Some(value) = widgets::number_input_stepper(
-                        &mut columns[index],
-                        width,
-                        draft,
-                        view.eye[index],
-                        CAMERA_POSITION_MIN,
-                        CAMERA_POSITION_MAX,
-                        0.1,
-                        salts[index],
-                    ) {
-                        axis = Some((index as u8, value));
+        if view.camera_view.uses_free_position() {
+            widgets::caption(ui, crate::editor::i18n::tr(locale, "Camera"));
+            let mut axis = None;
+            ui.add_enabled_ui(ready, |ui| {
+                ui.columns(3, |columns| {
+                    let salts = ["editor_cam3_x", "editor_cam3_y", "editor_cam3_z"];
+                    for (index, draft) in [
+                        (0usize, &mut state.cam3_x),
+                        (1, &mut state.cam3_y),
+                        (2, &mut state.cam3_z),
+                    ] {
+                        let width = columns[index].available_width();
+                        columns[index].label(
+                            RichText::new(["X", "Y", "Z"][index])
+                                .size(11.5)
+                                .color(crate::editor::theme::TEXT_MUTED),
+                        );
+                        if let Some(value) = widgets::number_input_stepper(
+                            &mut columns[index],
+                            width,
+                            draft,
+                            view.eye[index],
+                            CAMERA_POSITION_MIN,
+                            CAMERA_POSITION_MAX,
+                            0.1,
+                            salts[index],
+                        ) {
+                            axis = Some((index as u8, value));
+                        }
                     }
-                }
+                });
             });
-        });
-        if let Some((axis, value)) = axis {
-            actions.push(LeftAction::SetPlayCameraAxis { axis, value });
+            if let Some((axis, value)) = axis {
+                actions.push(LeftAction::SetPlayCameraAxis { axis, value });
+            }
         }
 
         let mut yaw = None;
@@ -99,69 +113,90 @@ pub(super) fn camera_body(
         let mut frustum = None;
         let mut clip = None;
         ui.add_enabled_ui(ready, |ui| {
-            ui.columns(4, |columns| {
-                let labels = [
-                    crate::editor::i18n::tr(locale, "Yaw (°)"),
-                    crate::editor::i18n::tr(locale, "FOV (°)"),
-                    crate::editor::i18n::tr(locale, "F. Range (m)"),
-                    crate::editor::i18n::tr(locale, "Clip (m)"),
-                ];
-                let drafts = [
-                    &mut state.cam3_yaw,
-                    &mut state.cam3_fov,
-                    &mut state.cam3_frustum,
-                    &mut state.cam3_clip,
-                ];
-                // Values in UI units (degrees for yaw/FOV). Ranges mirror the
-                // engine clamps in `apply_play_camera_view_patch`: FOV
-                // 0.1..PI/2-0.01 rad, frustum 0.5..50 m, clip 0..1. The engine
-                // assigns yaw unclamped, so the stepper bound is presentation
-                // only (-360..360 deg).
-                let values = [
-                    view.yaw.to_degrees(),
-                    view.fov_y.to_degrees(),
-                    view.frustum_distance,
-                    view.camera_clip_radius,
-                ];
-                let ranges = [
-                    (-360.0, 360.0),
-                    (
-                        0.1f32.to_degrees(),
-                        (std::f32::consts::FRAC_PI_2 - 0.01).to_degrees(),
-                    ),
-                    (0.5, 50.0),
-                    (0.0, 1.0),
-                ];
-                let steps = [1.0, 1.0, 0.5, 0.05];
-                let salts = [
-                    "editor_cam3_yaw",
-                    "editor_cam3_fov",
-                    "editor_cam3_frustum",
-                    "editor_cam3_clip",
-                ];
-                for (index, (label, draft)) in labels.into_iter().zip(drafts).enumerate() {
+            let show_yaw = view.camera_view.uses_yaw();
+            // Values in UI units (degrees for yaw/FOV). Ranges mirror the
+            // engine clamps in `apply_play_camera_view_patch`: FOV
+            // 0.1..PI/2-0.01 rad, frustum 0.5..50 m, clip 0..1. The engine
+            // assigns yaw unclamped, so the stepper bound is presentation
+            // only (-360..360 deg).
+            #[derive(Clone, Copy)]
+            enum CamField {
+                Yaw,
+                Fov,
+                Frustum,
+                Clip,
+            }
+            let fields: &[CamField] = if show_yaw {
+                &[
+                    CamField::Yaw,
+                    CamField::Fov,
+                    CamField::Frustum,
+                    CamField::Clip,
+                ]
+            } else {
+                &[CamField::Fov, CamField::Frustum, CamField::Clip]
+            };
+            ui.columns(fields.len(), |columns| {
+                for (index, field) in fields.iter().copied().enumerate() {
+                    let (label, current, min, max, step, salt, draft) = match field {
+                        CamField::Yaw => (
+                            crate::editor::i18n::tr(locale, "Yaw (°)"),
+                            view.yaw.to_degrees(),
+                            -360.0,
+                            360.0,
+                            1.0,
+                            "editor_cam3_yaw",
+                            &mut state.cam3_yaw,
+                        ),
+                        CamField::Fov => (
+                            crate::editor::i18n::tr(locale, "FOV (°)"),
+                            view.fov_y.to_degrees(),
+                            0.1f32.to_degrees(),
+                            (std::f32::consts::FRAC_PI_2 - 0.01).to_degrees(),
+                            1.0,
+                            "editor_cam3_fov",
+                            &mut state.cam3_fov,
+                        ),
+                        CamField::Frustum => (
+                            crate::editor::i18n::tr(locale, "F. Range (m)"),
+                            view.frustum_distance,
+                            0.5,
+                            50.0,
+                            0.5,
+                            "editor_cam3_frustum",
+                            &mut state.cam3_frustum,
+                        ),
+                        CamField::Clip => (
+                            crate::editor::i18n::tr(locale, "Clip (m)"),
+                            view.camera_clip_radius,
+                            0.0,
+                            1.0,
+                            0.05,
+                            "editor_cam3_clip",
+                            &mut state.cam3_clip,
+                        ),
+                    };
                     let width = columns[index].available_width();
                     columns[index].label(
                         RichText::new(label)
                             .size(11.5)
                             .color(crate::editor::theme::TEXT_MUTED),
                     );
-                    let (min, max) = ranges[index];
                     if let Some(value) = widgets::number_input_stepper(
                         &mut columns[index],
                         width,
                         draft,
-                        values[index],
+                        current,
                         min,
                         max,
-                        steps[index],
-                        salts[index],
+                        step,
+                        salt,
                     ) {
-                        match index {
-                            0 => yaw = Some(value.to_radians()),
-                            1 => fov = Some(value.to_radians()),
-                            2 => frustum = Some(value),
-                            _ => clip = Some(value),
+                        match field {
+                            CamField::Yaw => yaw = Some(value.to_radians()),
+                            CamField::Fov => fov = Some(value.to_radians()),
+                            CamField::Frustum => frustum = Some(value),
+                            CamField::Clip => clip = Some(value),
                         }
                     }
                 }

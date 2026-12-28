@@ -1355,6 +1355,96 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "First person"
+      },
+      "source": "First person",
+      "template": {
+        "text": "一人称"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Over the shoulder"
+      },
+      "source": "Over the shoulder",
+      "template": {
+        "text": "肩越し"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Third person"
+      },
+      "source": "Third person",
+      "template": {
+        "text": "三人称"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Top-down"
+      },
+      "source": "Top-down",
+      "template": {
+        "text": "見下ろし"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Isometric"
+      },
+      "source": "Isometric",
+      "template": {
+        "text": "アイソメトリック"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Side view"
+      },
+      "source": "Side view",
+      "template": {
+        "text": "サイドビュー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Front view"
+      },
+      "source": "Front view",
+      "template": {
+        "text": "フロントビュー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "High angle"
+      },
+      "source": "High angle",
+      "template": {
+        "text": "ハイアングル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fixed tracking camera"
+      },
+      "source": "Fixed tracking camera",
+      "template": {
+        "text": "固定追跡カメラ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Cancel"
       },
       "source": "Cancel",
@@ -4290,6 +4380,26 @@
       "source": "No player in the scene yet.",
       "template": {
         "text": "シーンにはまだプレーヤーがいません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mouse turns the camera. WASD moves the character."
+      },
+      "source": "Mouse turns the camera. WASD moves the character.",
+      "template": {
+        "text": "マウスでカメラを回転します。WASDでキャラクターを移動します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fixed camera angle. WASD moves according to the screen."
+      },
+      "source": "Fixed camera angle. WASD moves according to the screen.",
+      "template": {
+        "text": "カメラ角度は固定です。WASDは画面に合わせて移動します。"
       }
     },
     {

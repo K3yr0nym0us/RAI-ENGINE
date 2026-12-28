@@ -310,6 +310,11 @@ const RANGES: &[(&str, &str, &str)] = &[
     ("set_play_character_view", "camera_clip_radius", "0..1 m"),
     (
         "set_play_character_view",
+        "camera_view",
+        "one of: first_person, over_shoulder, third_person, top_down, isometric, side_scroller, front, high_angle, fixed_tracking",
+    ),
+    (
+        "set_play_character_view",
         "camera_filters.pixel_scale",
         "1..16",
     ),

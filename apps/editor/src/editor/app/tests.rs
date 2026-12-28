@@ -695,6 +695,58 @@ fn play_view_event_updates_camera_state() {
     assert!((view.yaw - 0.5).abs() < 1e-6);
     assert!((view.fov_y - 1.2).abs() < 1e-6);
     assert!((view.frustum_distance - 12.0).abs() < 1e-6);
+    assert_eq!(
+        view.camera_view,
+        crate::editor::app::CameraViewMode::FirstPerson
+    );
+}
+
+#[test]
+fn play_view_event_parses_camera_view_value_and_default() {
+    let mut app = test_app();
+    app.handle_engine_event(&json!({
+        "event": "play_character_view_changed",
+        "player_id": 7,
+        "camera_eye_position": [0.0, 1.0, 0.0],
+        "fps_camera_yaw": 0.0,
+        "fov_y": 1.0,
+        "frustum_distance": 5.0,
+        "camera_view": "third_person"
+    }));
+    let view = app.play_view.expect("vista del jugador");
+    assert_eq!(
+        view.camera_view,
+        crate::editor::app::CameraViewMode::ThirdPerson
+    );
+
+    app.handle_engine_event(&json!({
+        "event": "play_character_view_changed",
+        "player_id": 7,
+        "camera_eye_position": [0.0, 1.0, 0.0],
+        "fps_camera_yaw": 0.0,
+        "fov_y": 1.0,
+        "frustum_distance": 5.0,
+        "camera_view": "unknown_mode"
+    }));
+    let view = app.play_view.expect("vista del jugador");
+    assert_eq!(
+        view.camera_view,
+        crate::editor::app::CameraViewMode::FirstPerson
+    );
+
+    app.handle_engine_event(&json!({
+        "event": "play_character_view_changed",
+        "player_id": 7,
+        "camera_eye_position": [0.0, 1.0, 0.0],
+        "fps_camera_yaw": 0.0,
+        "fov_y": 1.0,
+        "frustum_distance": 5.0
+    }));
+    let view = app.play_view.expect("vista del jugador");
+    assert_eq!(
+        view.camera_view,
+        crate::editor::app::CameraViewMode::FirstPerson
+    );
 }
 
 #[test]

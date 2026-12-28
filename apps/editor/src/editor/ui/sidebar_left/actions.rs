@@ -31,6 +31,8 @@ pub(crate) enum LeftAction {
     SetPlayCameraFov(f32),
     SetPlayCameraFrustum(f32),
     SetPlayCameraClipRadius(f32),
+    /// Game camera view selected by the user.
+    SetPlayCameraView(String),
     /// Filtros de cámara completos (sub-acordeón «Filters» de Cámara).
     SetCameraFilters(rai_engine_core::camera_filters::CameraFilters),
     OpenSockets,
@@ -189,6 +191,13 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
                 "cmd": "set_play_character_view",
                 "camera_only": true,
                 "camera_clip_radius": radius,
+            }));
+        }
+        LeftAction::SetPlayCameraView(camera_view) => {
+            app.send_engine(json!({
+                "cmd": "set_play_character_view",
+                "camera_only": true,
+                "camera_view": camera_view,
             }));
         }
         LeftAction::SetCameraFilters(filters) => {

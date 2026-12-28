@@ -4,7 +4,7 @@ pub(super) use super::widgets;
 pub(super) use crate::editor::app::{ControlSummary, PlayView};
 pub(super) use crate::editor::assets::{AssetKind, AssetLists};
 pub(super) use crate::editor::cli::Locale;
-pub(super) use crate::editor::context::{GameStyle, ProjectContext};
+pub(super) use crate::editor::context::ProjectContext;
 pub(super) use crate::editor::scenes::SceneList;
 pub(super) use crate::editor::world::Camera2d;
 pub(super) use egui::{Color32, RichText};

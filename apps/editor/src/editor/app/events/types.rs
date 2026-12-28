@@ -86,6 +86,89 @@ impl SelectedEntity {
     }
 }
 
+/// Game camera view mode confirmed by the engine (`play_character_view_changed`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CameraViewMode {
+    #[default]
+    FirstPerson,
+    OverShoulder,
+    ThirdPerson,
+    TopDown,
+    Isometric,
+    SideScroller,
+    Front,
+    HighAngle,
+    FixedTracking,
+}
+
+impl CameraViewMode {
+    pub const ALL: [Self; 9] = [
+        Self::FirstPerson,
+        Self::OverShoulder,
+        Self::ThirdPerson,
+        Self::TopDown,
+        Self::Isometric,
+        Self::SideScroller,
+        Self::Front,
+        Self::HighAngle,
+        Self::FixedTracking,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::FirstPerson => "first_person",
+            Self::OverShoulder => "over_shoulder",
+            Self::ThirdPerson => "third_person",
+            Self::TopDown => "top_down",
+            Self::Isometric => "isometric",
+            Self::SideScroller => "side_scroller",
+            Self::Front => "front",
+            Self::HighAngle => "high_angle",
+            Self::FixedTracking => "fixed_tracking",
+        }
+    }
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::FirstPerson => "First person",
+            Self::OverShoulder => "Over the shoulder",
+            Self::ThirdPerson => "Third person",
+            Self::TopDown => "Top-down",
+            Self::Isometric => "Isometric",
+            Self::SideScroller => "Side view",
+            Self::Front => "Front view",
+            Self::HighAngle => "High angle",
+            Self::FixedTracking => "Fixed tracking camera",
+        }
+    }
+
+    pub fn parse(value: &str) -> Self {
+        match value {
+            "over_shoulder" => Self::OverShoulder,
+            "third_person" => Self::ThirdPerson,
+            "top_down" => Self::TopDown,
+            "isometric" => Self::Isometric,
+            "side_scroller" => Self::SideScroller,
+            "front" => Self::Front,
+            "high_angle" => Self::HighAngle,
+            "fixed_tracking" => Self::FixedTracking,
+            _ => Self::FirstPerson,
+        }
+    }
+
+    pub fn uses_free_position(self) -> bool {
+        matches!(self, Self::FirstPerson | Self::FixedTracking)
+    }
+
+    pub fn uses_yaw(self) -> bool {
+        !matches!(self, Self::FixedTracking)
+    }
+
+    pub fn shows_world_note(self) -> bool {
+        !matches!(self, Self::FirstPerson)
+    }
+}
+
 /// Vista del jugador/cámara 3D confirmada por el motor (`play_character_view_changed`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlayView {
@@ -96,6 +179,7 @@ pub struct PlayView {
     pub frustum_distance: f32,
     pub camera_clip_radius: f32,
     pub camera_filters: rai_engine_core::camera_filters::CameraFilters,
+    pub camera_view: CameraViewMode,
 }
 
 impl PlayView {
@@ -125,6 +209,11 @@ impl PlayView {
             camera_filters: event
                 .get("camera_filters")
                 .and_then(|value| serde_json::from_value(value.clone()).ok())
+                .unwrap_or_default(),
+            camera_view: event
+                .get("camera_view")
+                .and_then(Value::as_str)
+                .map(CameraViewMode::parse)
                 .unwrap_or_default(),
         })
     }
