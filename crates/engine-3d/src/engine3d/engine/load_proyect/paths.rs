@@ -46,6 +46,7 @@ pub fn is_template_prop_path(p: &str) -> bool {
                     | "[ParticleDemoLabel]"
                     | "[InteractDemo]"
                     | "[InteractDemoLabel]"
+                    | "[WeaponDemo]"
             )
         )
 }
@@ -463,6 +464,7 @@ mod template_prop_tests {
             "sphere/0/[MatComparison]",
             "FIRE/[ParticleDemoLabel]",
             "box/[InteractDemo]",
+            "pistol/[WeaponDemo]",
             "MOVE/[InteractDemoLabel]",
         ] {
             assert!(is_template_prop_path(path), "{path}");

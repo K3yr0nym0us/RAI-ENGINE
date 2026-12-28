@@ -22,6 +22,7 @@ use super::registry::{
 pub fn is_bundled_demo_model_id(model_id: &str) -> bool {
     model_id == DEFAULT_PLAY_CHARACTER_MODEL_ID
         || model_id == super::raptor_bake::DEMO_RAPTOR_MODEL_ID
+        || super::weapon_demo_models::is_weapon_demo_model_id(model_id)
 }
 
 /// Carpeta `Models` junto al binario del motor (dev: `Engine/Models`, empaquetado: `resources/engine/Models`).

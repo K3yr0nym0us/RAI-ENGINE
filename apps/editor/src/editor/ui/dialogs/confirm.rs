@@ -200,7 +200,7 @@ pub(super) fn content(app: &EditorApp, source: ConfirmSource) -> Option<Content>
             t("Clear scene"),
             vec![
                 Line::Body(t(
-                    "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels and the interaction row with its tooltips). The ground, sun, player and cameras are kept.",
+                    "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels, the interaction row with its tooltips and the weapon table with its items). The ground, sun, player and cameras are kept.",
                 )),
                 Line::Note(t("Undo with Ctrl+Z restores the entities one by one.")),
             ],

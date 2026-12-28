@@ -335,11 +335,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels and the interaction row with its tooltips). The ground, sun, player and cameras are kept."
+        "key": "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels, the interaction row with its tooltips and the weapon table with its items). The ground, sun, player and cameras are kept."
       },
-      "source": "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels and the interaction row with its tooltips). The ground, sun, player and cameras are kept.",
+      "source": "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels, the interaction row with its tooltips and the weapon table with its items). The ground, sun, player and cameras are kept.",
       "template": {
-        "text": "Se eliminarán todos los elementos DEMO de la escena (muros, cubos, esfera de física, sondas, las pruebas de materiales, la fila de partículas con sus letreros y la fila de interacción con sus tooltips). El suelo, el sol, el jugador y las cámaras se conservan."
+        "text": "Se eliminarán todos los elementos DEMO de la escena (muros, cubos, esfera de física, sondas, las pruebas de materiales, la fila de partículas con sus letreros y la fila de interacción con sus tooltips y la mesa de armas con sus objetos). El suelo, el sol, el jugador y las cámaras se conservan."
       }
     },
     {

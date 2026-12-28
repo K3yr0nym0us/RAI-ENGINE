@@ -450,7 +450,8 @@ cp -R "$payload/." "$out_abs/game/"
 # Copies go under <Out>/assets so the runtime finds them next to the executable.
 if [ "$engine_final" = "3D" ]; then
     mkdir -p "$out_abs/assets/Models"
-    for name in player_demo_model.raiasset pbr_velociraptor_animated.raiasset; do
+    for name in player_demo_model.raiasset pbr_velociraptor_animated.raiasset \
+        demo_pistol.raiasset demo_rifle.raiasset demo_sniper.raiasset demo_ammo.raiasset; do
         src="$root/assets/Models/$name"
         if [ -f "$src" ]; then
             cp "$src" "$out_abs/assets/Models/$name"

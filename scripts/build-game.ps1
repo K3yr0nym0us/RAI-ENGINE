@@ -438,7 +438,7 @@ $runtimeAssetsDir = Join-Path $OutFull "assets"
 if ($engineFinal -eq "3D") {
     $modelsOut = Join-Path $runtimeAssetsDir "Models"
     New-Item -ItemType Directory -Path $modelsOut -Force | Out-Null
-    foreach ($name in @("player_demo_model.raiasset", "pbr_velociraptor_animated.raiasset")) {
+    foreach ($name in @("player_demo_model.raiasset", "pbr_velociraptor_animated.raiasset", "demo_pistol.raiasset", "demo_rifle.raiasset", "demo_sniper.raiasset", "demo_ammo.raiasset")) {
         $src = Join-Path $root "assets\Models\$name"
         if (Test-Path $src -PathType Leaf) {
             Copy-Item $src (Join-Path $modelsOut $name) -Force

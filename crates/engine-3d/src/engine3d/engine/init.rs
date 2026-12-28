@@ -544,6 +544,7 @@ impl State {
         // Idempotente y opcional: sin `.raiasset` (o de otra versión) devuelve
         // `false` y la carga cae al GLB como siempre.
         let _ = crate::engine3d::assets::raptor_bake::ensure_demo_raptor_model(&mut state);
+        crate::engine3d::assets::weapon_demo_models::ensure_weapon_demo_models(&mut state);
         Ok(state)
     }
 }

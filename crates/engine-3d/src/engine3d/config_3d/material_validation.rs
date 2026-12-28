@@ -454,6 +454,11 @@ impl State {
                 // The sign spawned last owns the highest id of its marker.
                 particle_demo_label_ids(self).into_iter().max()
             }
+            crate::engine3d::config_3d::weapon_demo::WEAPON_DEMO_PATH => {
+                crate::engine3d::config_3d::weapon_demo::restore_weapon_demo_prop(
+                    self, name, variant,
+                )
+            }
             _ => crate::engine3d::config_3d::interaction_demo::restore_interaction_prop(
                 self, name, variant, marker,
             ),

@@ -396,6 +396,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
     // si falta, importa el GLB entero. El reset de escena vacía el registro, así
     // que se vuelve a registrar aquí (idempotente, sin bake cae al GLB como antes).
     let _ = crate::engine3d::assets::raptor_bake::ensure_demo_raptor_model(state);
+    crate::engine3d::assets::weapon_demo_models::ensure_weapon_demo_models(state);
     let game_style = project.gameStyle.as_str();
     let blueprints = &project.blueprints;
     let burst_load = needs_scene_burst_load(game_style, &view);

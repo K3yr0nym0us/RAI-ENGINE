@@ -23,6 +23,7 @@ const ENTITY_MARKERS: &[&str] = &[
     "[ParticleDemoLabel]",
     "[InteractDemo]",
     "[InteractDemoLabel]",
+    "[WeaponDemo]",
     "[Colisionador]",
     "[ExecutionArea]",
     "[DemoInvisibleWall]",
@@ -51,6 +52,7 @@ pub const DEMO_ENTITY_MARKERS: &[&str] = &[
     "[ParticleDemoLabel]",
     "[InteractDemo]",
     "[InteractDemoLabel]",
+    "[WeaponDemo]",
     "[DemoInvisibleWall]",
     "[DemoTriggerWall]",
 ];
@@ -359,6 +361,7 @@ mod demo_marker_tests {
             "[ParticleDemoLabel]",
             "[InteractDemo]",
             "[InteractDemoLabel]",
+            "[WeaponDemo]",
             "[DemoInvisibleWall]",
             "[DemoTriggerWall]",
         ] {

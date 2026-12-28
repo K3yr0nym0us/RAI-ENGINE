@@ -3,6 +3,7 @@
 //! world settings are not part of it.
 
 use rai_engine_3d::assets::raptor_bake::DEMO_RAPTOR_MODEL_ID;
+use rai_engine_3d::assets::weapon_demo_models::is_weapon_demo_model_id;
 use rai_engine_3d::particles::is_demo_emitter_id;
 use rai_engine_core::template_content::TemplateContent;
 use serde_json::Value;
@@ -117,8 +118,10 @@ pub(super) fn strip_libraries(
         template.background.as_deref() != Some(path) || used(scenes, blueprints, path)
     });
     models.retain(|model| {
-        model.get("id").and_then(Value::as_str) != Some(DEMO_RAPTOR_MODEL_ID)
-            || used(scenes, blueprints, DEMO_RAPTOR_MODEL_ID)
+        model.get("id").and_then(Value::as_str).is_none_or(|id| {
+            (id != DEMO_RAPTOR_MODEL_ID && !is_weapon_demo_model_id(id))
+                || used(scenes, blueprints, id)
+        })
     });
 }
 

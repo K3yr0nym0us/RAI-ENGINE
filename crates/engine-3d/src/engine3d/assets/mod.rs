@@ -19,6 +19,7 @@ pub mod split;
 pub(crate) mod test_log;
 pub mod texture_work;
 pub mod tier_bake;
+pub mod weapon_demo_models;
 #[cfg(test)]
 mod worldgen_bench;
 

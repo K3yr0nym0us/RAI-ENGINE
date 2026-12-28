@@ -511,6 +511,7 @@ impl State {
             self.spawn_play_character();
         }
         self.seed_default_player_controls();
+        crate::engine3d::config_3d::weapon_demo::ensure_weapon_demo(self);
         self.seed_default_3d_player_ui();
         self.seed_default_3d_ui_menu();
         self.sync_fps_camera_mode();

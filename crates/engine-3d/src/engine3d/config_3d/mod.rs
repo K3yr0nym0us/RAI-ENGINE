@@ -64,6 +64,7 @@ pub mod sun_visibility;
 pub mod terraform;
 pub mod texture_graphics;
 pub mod transform_gizmo;
+pub mod weapon_demo;
 pub mod world_bounds;
 pub mod worldgen;
 
