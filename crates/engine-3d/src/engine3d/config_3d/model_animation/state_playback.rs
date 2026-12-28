@@ -488,6 +488,17 @@ impl State {
                 // mayor y todo lo que el fill escribió esta vez.
                 entry.joint_count = entry.joint_count.max(filled);
             }
+            self.update_first_person_part(entity_id, asset, pi, gpu_idx, global, || {
+                if use_per_part_ibm {
+                    gltf_bind_globals_from_ibm(
+                        &part.inverse_bind,
+                        &asset.bind_local[..joint_count],
+                        &asset.bind_local[..joint_count],
+                    )
+                } else {
+                    asset_joint_globals_with_locals(asset, &asset.bind_local)
+                }
+            });
         }
     }
 

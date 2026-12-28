@@ -468,6 +468,9 @@ pub struct State {
     pub play_character_motion: rai_engine_core::scripting::PlayCharacterMotion,
     /// Metres the camera is lowered while crouching.
     pub play_crouch_drop: f32,
+    /// How far the animated neck carries the first person eye.
+    pub first_person_eye_follow: glam::Vec3,
+    pub first_person_rig: Option<crate::engine3d::config_3d::model_animation::FirstPersonRig>,
     pub animation_arbiter: crate::engine3d::config_3d::player_animation::AnimationArbiter,
     /// Entidad `[Player]` principal de la escena 3D.
     pub play_character_entity: Option<EntityId>,

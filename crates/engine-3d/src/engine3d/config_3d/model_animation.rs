@@ -20,6 +20,7 @@ mod binding;
 mod clip_retarget;
 mod clip_sampling;
 mod clip_selected;
+mod first_person;
 mod pose;
 mod retarget_accessory;
 mod retarget_humanoid;
@@ -56,6 +57,7 @@ pub use clip_retarget::{
 };
 pub use clip_sampling::root_motion_delta;
 pub use clip_selected::asset_joint_globals_with_clip_selected;
+pub use first_person::FirstPersonRig;
 pub(crate) use pose::PoseRetargetLookup;
 pub(crate) use pose::model_clip_play_is_noop;
 pub use pose::{

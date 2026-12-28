@@ -357,6 +357,7 @@ impl State {
         let mut fwd_metas: Vec<BatchMeta> = Vec::new();
         let mut trans_metas: Vec<BatchMeta> = Vec::new();
         let mut shadow_metas: Vec<BatchMeta> = Vec::new();
+        let first_person = self.first_person_view_active();
 
         // Forward opaco instanciado: la clave incluye `albedo` porque el set
         // de albedo se enlaza por lote en `draw_forward`.
@@ -380,7 +381,7 @@ impl State {
             for &g in &group {
                 let piece = &pieces[fwd_idxs[g]];
                 skinned_arena.extend_from_slice(bytemuck::bytes_of(&piece.inst));
-                pals.push(self.skinned_gpu_meshes[piece.gpu_idx].palette_slice());
+                pals.push(self.skinned_gpu_meshes[piece.gpu_idx].view_palette(first_person));
             }
             let first = &pieces[fwd_idxs[group[0]]];
             palettes_store.push(pals);
@@ -399,7 +400,9 @@ impl State {
         for piece in pieces.iter().filter(|p| p.needs_forward && p.transparent) {
             let offset = skinned_arena.len();
             skinned_arena.extend_from_slice(bytemuck::bytes_of(&piece.inst));
-            palettes_store.push(vec![self.skinned_gpu_meshes[piece.gpu_idx].palette_slice()]);
+            palettes_store.push(vec![
+                self.skinned_gpu_meshes[piece.gpu_idx].view_palette(first_person),
+            ]);
             trans_metas.push(BatchMeta {
                 rep: piece.gpu_idx,
                 level: piece.level,

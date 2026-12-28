@@ -116,7 +116,7 @@ impl State {
     pub fn camera_view_matrix(&self) -> glam::Mat4 {
         if self.uses_player_fps_viewport() {
             return self.camera.view_matrix_from_eye(
-                self.play_camera_eye_position,
+                self.play_view_eye(),
                 self.camera.yaw,
                 self.camera.pitch,
             );
@@ -128,7 +128,7 @@ impl State {
 
     pub fn camera_world_position(&self) -> Vec3 {
         if self.uses_player_fps_viewport() {
-            return self.play_camera_eye_position;
+            return self.play_view_eye();
         }
         let anchor = self.orbit_view_anchor();
         let (yaw, pitch, dist) = self.viewport_orbit_angles();
@@ -142,7 +142,7 @@ impl State {
     ) -> crate::engine3d::config_3d::camera_3d::CameraUniform {
         let view = if self.uses_player_fps_viewport() {
             self.camera.view_matrix_from_eye(
-                self.play_camera_eye_position,
+                self.play_view_eye(),
                 self.camera.yaw,
                 self.camera.pitch,
             )
@@ -321,7 +321,11 @@ impl State {
             Self::follow_offset_local_from_world(world, self.play_character_body_yaw());
     }
 
-    fn resolve_play_camera_eye_line_of_sight(&mut self, focus: Vec3, desired_eye: Vec3) -> Vec3 {
+    pub(crate) fn resolve_play_camera_eye_line_of_sight(
+        &mut self,
+        focus: Vec3,
+        desired_eye: Vec3,
+    ) -> Vec3 {
         let offset = desired_eye - focus;
         let dist = offset.length();
         if dist < 1e-4 {

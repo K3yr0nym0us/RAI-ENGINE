@@ -373,6 +373,8 @@ impl State {
             play_controller_script_crouch_speed: None,
             play_character_motion: Default::default(),
             play_crouch_drop: 0.0,
+            first_person_eye_follow: glam::Vec3::ZERO,
+            first_person_rig: None,
             animation_arbiter: Default::default(),
             play_character_entity: None,
             editor_camera_entity: None,

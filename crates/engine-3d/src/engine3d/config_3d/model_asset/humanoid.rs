@@ -328,7 +328,7 @@ impl HumanoidMap {
 
 /// Joints above `joint`, nearest first, following the glTF node chain when the
 /// asset has one.
-fn joint_ancestors(asset: &ModelAsset, joint: usize) -> Vec<usize> {
+pub(crate) fn joint_ancestors(asset: &ModelAsset, joint: usize) -> Vec<usize> {
     let mut out = Vec::new();
     if let Some(&start) = asset.joint_gltf_nodes.get(joint) {
         let mut node = start;

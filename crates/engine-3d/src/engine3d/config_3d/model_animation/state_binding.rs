@@ -256,6 +256,7 @@ impl State {
                 mesh: Some(part.mesh),
                 joint_palette: vec![Mat4::IDENTITY.to_cols_array_2d(); MAX_JOINTS],
                 joint_count: part.joint_count,
+                first_person_palette: Vec::new(),
             };
             if gpu_idx < self.skinned_gpu_meshes.len() {
                 self.skinned_gpu_meshes[gpu_idx] = entry;

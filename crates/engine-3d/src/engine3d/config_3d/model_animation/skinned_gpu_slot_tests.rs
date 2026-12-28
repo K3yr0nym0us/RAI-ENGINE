@@ -3,6 +3,7 @@ use super::{GpuSkinnedMeshEntry, MAX_JOINTS, select_skinned_gpu_slot};
 fn released_entry() -> GpuSkinnedMeshEntry {
     GpuSkinnedMeshEntry {
         mesh: None,
+        first_person_palette: Vec::new(),
         joint_palette: Vec::new(),
         joint_count: 0,
     }
@@ -12,6 +13,7 @@ fn released_entry() -> GpuSkinnedMeshEntry {
 fn releasing_a_skinned_entry_frees_its_palette_and_stays_reusable() {
     let mut entry = GpuSkinnedMeshEntry {
         mesh: None,
+        first_person_palette: Vec::new(),
         joint_palette: vec![glam::Mat4::IDENTITY.to_cols_array_2d(); MAX_JOINTS],
         joint_count: 4,
     };

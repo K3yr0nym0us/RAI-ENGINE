@@ -193,9 +193,21 @@ pub struct GpuSkinnedMeshEntry {
     /// pieza (+1) y el `n` que escribe `fill_joint_palette`, capado a
     /// `MAX_JOINTS`. Nunca decrece tras la creación de la entrada.
     pub joint_count: usize,
+    /// palette_slice without neck and head, filled for the player's parts
+    /// while playing; empty for everything else.
+    pub first_person_palette: Vec<[[f32; 4]; 4]>,
 }
 
 impl GpuSkinnedMeshEntry {
+    /// Palette the main camera draws with.
+    pub fn view_palette(&self, first_person: bool) -> &[[[f32; 4]; 4]] {
+        if first_person && !self.first_person_palette.is_empty() {
+            &self.first_person_palette
+        } else {
+            self.palette_slice()
+        }
+    }
+
     pub fn is_live(&self) -> bool {
         self.mesh.is_some()
     }
@@ -205,6 +217,7 @@ impl GpuSkinnedMeshEntry {
     pub fn release(&mut self) {
         self.mesh = None;
         self.joint_palette = Vec::new();
+        self.first_person_palette = Vec::new();
         self.joint_count = 0;
     }
 
