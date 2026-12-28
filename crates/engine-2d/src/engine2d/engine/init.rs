@@ -241,6 +241,7 @@ impl State {
             script_snapshots: HashMap::new(),
             script_anim_names: HashMap::new(),
             control_bindings_by_entity: HashMap::new(),
+            script_pressed_keys: Vec::new(),
             sprite_store: HashMap::new(),
             sound_store: HashMap::new(),
             font_store: HashMap::new(),

@@ -107,6 +107,10 @@ pub struct StaticModelParts {
 #[derive(Debug, Clone, Default)]
 pub struct NonSelectable;
 
+/// Not drawn nor interactable; set by `engine.set_visible` while playing.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Hidden;
+
 /// AABB local de una malla que no pasa por la cachÃ© de modelos (chunks de terreno).
 /// El culling y el picking usan esta caja; sin ella el motor asume un cubo de 1 m
 /// en el origen del transform y descarta la malla entera.
@@ -391,6 +395,7 @@ impl Default for World {
         w.register::<RenderLayer>();
         w.register::<SurfacePbr>();
         w.register::<Interactable>();
+        w.register::<Hidden>();
         w
     }
 }
@@ -514,6 +519,12 @@ impl World {
     }
 
     // â”€â”€ Componentes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+    pub fn remove<T: 'static + Send>(&mut self, entity: EntityId) {
+        if let Some(storage) = self.storages.get_mut(&TypeId::of::<T>()) {
+            storage.remove_entity(entity);
+        }
+    }
 
     pub fn insert<T: 'static + Send>(&mut self, entity: EntityId, component: T) {
         self.register::<T>();

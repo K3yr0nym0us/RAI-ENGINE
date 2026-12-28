@@ -182,6 +182,7 @@ impl State {
         self.entity_npc_ai.clear();
         self.npc_runtime.clear();
         self.entity_attachments.clear();
+        self.forget_script_entity_state();
         self.entity_sockets.clear();
         self.bone_index_cache.clear();
         self.socket_bone_pick_entity = None;
@@ -767,6 +768,7 @@ impl State {
         self.entity_npc_ai.clear();
         self.npc_runtime.clear();
         self.entity_attachments.clear();
+        self.forget_script_entity_state();
         self.entity_sockets.clear();
         self.bone_index_cache.clear();
         self.socket_bone_pick_entity = None;

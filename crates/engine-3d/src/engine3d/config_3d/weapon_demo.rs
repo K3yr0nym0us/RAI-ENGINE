@@ -31,7 +31,10 @@ const LEG: f32 = 0.1;
 const WEAPON_SCRIPT: &str = include_str!("weapon_demo/weapon.rhai");
 const AMMO_SCRIPT: &str = include_str!("weapon_demo/ammo.rhai");
 const EQUIP_SCRIPT: &str = include_str!("weapon_demo/equip.rhai");
-const SHOOT_SCRIPT: &str = include_str!("weapon_demo/shoot.rhai");
+const BULLET_SCRIPT: &str = include_str!("weapon_demo/bullet.rhai");
+/// Bone of the default player in its right hand (its left/right names are
+/// swapped).
+const HAND: &str = "LeftHand";
 
 struct Weapon {
     key: &'static str,
@@ -42,6 +45,9 @@ struct Weapon {
     bullets: u32,
     /// Distance from the hand to where shots start.
     muzzle: f32,
+    /// Speed (m/s) and lifetime (s) of its shots.
+    speed: f32,
+    lifetime: f32,
 }
 
 const WEAPONS: [Weapon; 3] = [
@@ -53,6 +59,8 @@ const WEAPONS: [Weapon; 3] = [
         z: 8.3,
         bullets: 12,
         muzzle: 0.3,
+        speed: 35.0,
+        lifetime: 1.5,
     },
     Weapon {
         key: "rifle",
@@ -62,6 +70,8 @@ const WEAPONS: [Weapon; 3] = [
         z: 8.85,
         bullets: 30,
         muzzle: 0.7,
+        speed: 60.0,
+        lifetime: 2.0,
     },
     Weapon {
         key: "sniper",
@@ -71,6 +81,8 @@ const WEAPONS: [Weapon; 3] = [
         z: 9.45,
         bullets: 5,
         muzzle: 0.9,
+        speed: 120.0,
+        lifetime: 3.0,
     },
 ];
 
@@ -86,11 +98,11 @@ fn weapon_script(weapon: &Weapon) -> String {
     format!(
         "const ITEM = \"{}\";\n\
          const BULLETS_ON_TAKE = {};\n\
-         const HOLD_FORWARD = 0.5; // metres in front of the player\n\
-         const HOLD_RIGHT = 0.22; // metres to the right\n\
-         const HOLD_HEIGHT = 1.35; // metres above the feet\n\
-         const MUZZLE = {:?}; // metres from the hand to where shots start\n\n{WEAPON_SCRIPT}",
-        weapon.model.name, weapon.bullets, weapon.muzzle
+         const HAND = \"{HAND}\"; // player socket or bone that carries it\n\
+         const MUZZLE = {:?}; // metres from the hand to where shots start\n\
+         const SPEED = {:?}; // metres per second\n\
+         const LIFETIME = {:?}; // seconds a shot lasts\n\n{WEAPON_SCRIPT}",
+        weapon.model.name, weapon.bullets, weapon.muzzle, weapon.speed, weapon.lifetime
     )
 }
 
@@ -107,7 +119,7 @@ fn equip_script(weapon: &Weapon) -> String {
 
 /// Controls the demo adds to the player: (key, script name, source).
 fn player_controls() -> Vec<(&'static str, String, String)> {
-    let mut controls: Vec<_> = WEAPONS
+    WEAPONS
         .iter()
         .map(|weapon| {
             (
@@ -116,13 +128,7 @@ fn player_controls() -> Vec<(&'static str, String, String)> {
                 equip_script(weapon),
             )
         })
-        .collect();
-    controls.push((
-        "MOUSE_LEFT",
-        "demo_shoot".to_string(),
-        SHOOT_SCRIPT.to_string(),
-    ));
-    controls
+        .collect()
 }
 
 fn demo_ids(state: &State) -> Vec<EntityId> {
@@ -306,6 +312,7 @@ fn spawn_items(state: &mut State) {
     if let Some(id) = spawn_model(state, &AMMO, "Demo Bullet") {
         rest_on_table(state, id, &AMMO, 0.4, BULLET_Z);
         set_marker(state, id, "bullet", Some(weapon_demo_model_path(&AMMO)));
+        attach_script(state, id, "demo_bullet", BULLET_SCRIPT.to_string());
         state.set_projectile_config(
             id,
             ProjectileConfig {

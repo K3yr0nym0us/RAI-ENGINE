@@ -3,6 +3,7 @@ use crate::i18n::{Catalog, CatalogEntry, CatalogSet, LocaleId, MessageTemplate, 
 use crate::scripting::api::{ScriptEngineProfile, wrap_user_source};
 
 mod console_limits;
+mod entity_api;
 mod i18n;
 mod runtime;
 

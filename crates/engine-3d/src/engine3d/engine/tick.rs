@@ -334,12 +334,14 @@ impl State {
             self.physics
                 .step(self.delta_time, &mut self.world, &skip_sync);
             self.update_execution_areas_3d();
+            self.sync_script_attachments();
         }
         self.tick_projectiles(self.delta_time);
         self.tick_npc_ai(self.delta_time);
         self.box_shape_rotate_tick();
         // Interacción (prompt anclado + callback on_interact) tras el step de física.
         self.update_play_interaction();
+        self.script_pressed_keys.clear();
         self.apply_level_requests();
     }
 

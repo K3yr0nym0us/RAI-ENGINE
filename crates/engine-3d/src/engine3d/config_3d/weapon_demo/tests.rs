@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use rai_engine_core::scripting::{
-    EntitySnapshot, PlayScriptInput, ScriptCmd, ScriptEngine, ScriptEngineProfile, ScriptWorld,
-    check_script_syntax,
+    EntitySnapshot, PlayCharacterMotion, PlayScriptInput, ProjectileImpact, ScriptCmd,
+    ScriptEngine, ScriptEngineProfile, ScriptWorld, check_script_syntax,
 };
 
 use super::*;
@@ -35,19 +35,29 @@ fn engine() -> ScriptEngine {
     world.add(BULLET, Some("Demo Bullet"), [-11.2, 0.9, 10.35]);
     world.set_player(Some(PLAYER));
     engine.set_world(world);
-    engine.set_play_script_input(PlayScriptInput {
-        is_play: true,
-        play_aim_dir_3d: Some((-1.0, 0.0, 0.0)),
-        ..Default::default()
-    });
+    frame(&mut engine, &[]);
     engine
         .attach_script(WEAPON, "demo_rifle", &weapon_script(&WEAPONS[1]))
         .unwrap();
     engine
 }
 
+/// Publishes the input of a frame in which `keys` went down.
+fn frame(engine: &mut ScriptEngine, keys: &[&str]) {
+    engine.set_play_script_input(PlayScriptInput {
+        is_play: true,
+        play_aim_dir_3d: Some((-1.0, 0.0, 0.0)),
+        character: PlayCharacterMotion {
+            look_yaw: std::f32::consts::FRAC_PI_2,
+            ..Default::default()
+        },
+        pressed_keys: keys.iter().map(|key| key.to_string()).collect(),
+        ..Default::default()
+    });
+}
+
 fn tick(engine: &mut ScriptEngine) -> Vec<ScriptCmd> {
-    let snapshots = HashMap::from([(WEAPON, snapshot(WEAPON, [-11.2, 1.0, 8.85]))]);
+    let snapshots = HashMap::from([(WEAPON, snapshot(WEAPON, [-9.3, 1.2, 8.7]))]);
     engine.tick(0.016, &snapshots, None)
 }
 
@@ -77,10 +87,21 @@ fn shots(commands: &[ScriptCmd]) -> usize {
         .count()
 }
 
+fn shown(commands: &[ScriptCmd]) -> Option<bool> {
+    commands.iter().find_map(|cmd| match cmd {
+        ScriptCmd::SetVisible {
+            id: WEAPON,
+            visible,
+        } => Some(*visible),
+        _ => None,
+    })
+}
+
 #[test]
 fn every_demo_script_passes_the_syntax_check() {
     let mut sources: Vec<String> = WEAPONS.iter().map(weapon_script).collect();
     sources.push(ammo_script());
+    sources.push(BULLET_SCRIPT.to_string());
     sources.extend(player_controls().into_iter().map(|(_, _, source)| source));
     for source in sources {
         let error = check_script_syntax(ScriptEngineProfile::Engine3d, &source, false);
@@ -102,42 +123,82 @@ fn take_hold_and_shoot_run_on_the_script_engine() {
 
     // Nothing happens before the weapon is taken, not even with its key.
     press(&mut engine, "2", &source("2"));
-    press(&mut engine, "MOUSE_LEFT", &source("MOUSE_LEFT"));
+    frame(&mut engine, &["MOUSE_LEFT"]);
     assert!(tick(&mut engine).is_empty());
 
     let taken = engine.run_interact_hook(WEAPON, PLAYER, None, None);
     assert!(taken.iter().any(
         |cmd| matches!(cmd, ScriptCmd::SetInteractable { id, enabled: false } if *id == WEAPON)
     ));
-    // Taken and not held: hidden under the floor.
-    assert!(teleports(&tick(&mut engine), WEAPON)[0][1] < 0.0);
+    frame(&mut engine, &[]);
+    assert_eq!(shown(&tick(&mut engine)), Some(false), "taken, not held");
 
     press(&mut engine, "2", &source("2"));
     let held = tick(&mut engine);
-    let hand = teleports(&held, WEAPON)[0];
-    // Looking to -X: in front is -X and right is -Z.
-    assert!(hand[0] < -9.0 && hand[2] < 9.0 && hand[1] > 1.0, "{hand:?}");
+    assert_eq!(shown(&held), Some(true));
+    assert!(held.iter().any(|cmd| matches!(
+        cmd,
+        ScriptCmd::Attach { id: WEAPON, parent: PLAYER, socket } if socket == HAND
+    )));
+    // Looking to -X: the barrel (+X) needs half a turn.
+    assert!(held.iter().any(|cmd| matches!(
+        cmd,
+        ScriptCmd::SetRotation { id: WEAPON, yaw, .. } if (yaw - std::f32::consts::PI).abs() < 1e-4
+    )));
     assert!(
         held.iter()
             .any(|cmd| matches!(cmd, ScriptCmd::RequestAnimation { id, .. } if *id == PLAYER))
     );
     assert_eq!(shots(&held), 0);
 
-    press(&mut engine, "MOUSE_LEFT", &source("MOUSE_LEFT"));
+    frame(&mut engine, &["MOUSE_LEFT"]);
     let fired = tick(&mut engine);
     assert_eq!(shots(&fired), 1);
+    assert!(fired.iter().any(|cmd| matches!(
+        cmd,
+        ScriptCmd::SetProjectile { id: BULLET, speed: Some(speed), .. } if *speed == 60.0
+    )));
     let bullet = teleports(&fired, BULLET);
     assert_eq!(bullet.len(), 2, "to the muzzle and back");
-    assert!(bullet[0][0] < hand[0]);
+    assert!(bullet[0][0] < -9.3);
     assert_eq!(bullet[1], [-11.2, 0.9, 10.35]);
+    frame(&mut engine, &[]);
     assert_eq!(shots(&tick(&mut engine)), 0, "one shot per click");
 
     // The same key puts it away, and then clicking does nothing.
     press(&mut engine, "2", &source("2"));
-    press(&mut engine, "MOUSE_LEFT", &source("MOUSE_LEFT"));
+    frame(&mut engine, &["MOUSE_LEFT"]);
     let away = tick(&mut engine);
     assert_eq!(shots(&away), 0);
-    assert!(teleports(&away, WEAPON)[0][1] < 0.0);
+    assert_eq!(shown(&away), Some(false));
+    assert!(
+        away.iter()
+            .any(|cmd| matches!(cmd, ScriptCmd::Detach { id: WEAPON }))
+    );
+}
+
+#[test]
+fn a_shot_that_hits_is_reported_by_the_bullet() {
+    let mut engine = engine();
+    engine
+        .attach_script(BULLET, "demo_bullet", BULLET_SCRIPT)
+        .unwrap();
+    let commands = engine.run_projectile_hit_hook(
+        &ProjectileImpact {
+            projectile_id: 9,
+            template_id: BULLET,
+            shooter_id: Some(PLAYER),
+            target_id: Some(WEAPON),
+            position: [0.0; 3],
+            bounced: false,
+        },
+        None,
+    );
+    assert!(
+        commands
+            .iter()
+            .any(|cmd| matches!(cmd, ScriptCmd::Log { message } if message == "Shot hit entity 2"))
+    );
 }
 
 #[test]

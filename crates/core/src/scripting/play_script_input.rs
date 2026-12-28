@@ -5,6 +5,19 @@ pub struct PlayScriptInput {
     pub mouse_world_2d: Option<(f32, f32)>,
     pub play_aim_dir_3d: Option<(f32, f32, f32)>,
     pub character: PlayCharacterMotion,
+    /// Keys and buttons that went down since the last frame.
+    pub pressed_keys: Vec<String>,
+}
+
+/// Name `engine.key_pressed` knows a pressed key by. Gamepad buttons carry a
+/// prefix so that the pad's "A" is not the keyboard's.
+#[must_use]
+pub fn pressed_key_name(device: &str, control_key: &str) -> String {
+    if device == "gamepad" {
+        format!("GAMEPAD_{control_key}")
+    } else {
+        control_key.to_string()
+    }
 }
 
 /// What the 3D play character did in the last controller step.
@@ -21,6 +34,8 @@ pub struct PlayCharacterMotion {
     pub ground_time: f32,
     /// Length of the last finished jump or fall.
     pub last_air_time: f32,
+    /// Look yaw in radians: zero faces -Z, positive turns left.
+    pub look_yaw: f32,
     /// Look pitch in radians, positive upwards.
     pub look_pitch: f32,
 }

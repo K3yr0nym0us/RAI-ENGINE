@@ -256,7 +256,7 @@ rhai_runtime:
   shared_crate: crates/core/src/scripting/
   invoke_pattern: |
     User-defined callbacks (on_start, update, on_press, on_keep, on_trigger_enter,
-    on_scene_start, etc.) are invoked via run_ast_with_scope + explicit call suffix
+    on_projectile_hit, on_scene_start, etc.) are invoked via run_ast_with_scope + explicit call suffix
     (e.g. update!(entity, dt);) so the engine preamble (let engine = #{...}) is visible
     inside the callback body. Do not use call_fn alone for user fn callbacks.
   numeric_overloads: |

@@ -294,6 +294,8 @@ pub struct State {
     /// Mapa de bindings de control runtime. El frontend solo sincroniza esta
     /// configuración; el motor resuelve y ejecuta los scripts al detectar input.
     pub control_bindings_by_entity: HashMap<u32, crate::engine2d::ipc::ControlBindingsData>,
+    /// Keys that went down since the last frame, for `engine.key_pressed`.
+    pub script_pressed_keys: Vec<String>,
     /// Almacén de sprites cargados (PNGs) para reutilización en el editor.
     /// No se renderizan directamente; actúan como biblioteca de imágenes.
     pub sprite_store: HashMap<String, (String, u32, u32)>, // path → (name, width, height)

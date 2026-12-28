@@ -33,6 +33,7 @@ let engine = #{
     move_control: |id, speed| { __engine_move_control(id, speed); },
     set_vsync: |enabled| { __engine_set_vsync(enabled); },
     is_play_mode: || { __engine_is_play_mode() },
+    key_pressed: |name| { __engine_key_pressed(name) },
     mouse_world_x: || { __engine_mouse_world_x() },
     mouse_world_y: || { __engine_mouse_world_y() },
     fire_projectile: |template_id, from_id, dir_x, dir_y, dir_z| { __engine_fire_projectile(template_id, from_id, dir_x, dir_y, dir_z); },
@@ -138,6 +139,13 @@ let engine = #{
     remove_particle_emitter: |id| { __engine_remove_particle_emitter(id); },
     has_particle_emitter: |id| { __engine_has_particle_emitter(id) },
     fire_projectile: |template_id, from_id, dir_x, dir_y, dir_z| { __engine_fire_projectile(template_id, from_id, dir_x, dir_y, dir_z); },
+    set_rotation: |id, yaw, pitch, roll| { __engine_set_rotation(id, yaw, pitch, roll); },
+    attach: |id, parent, socket| { __engine_attach(id, parent, socket); },
+    detach: |id| { __engine_detach(id); },
+    set_visible: |id, visible| { __engine_set_visible(id, visible); },
+    set_projectile: |id, settings| { __engine_set_projectile(id, settings); },
+    fp_look_yaw: || { __engine_fp_look_yaw() },
+    key_pressed: |name| { __engine_key_pressed(name) },
 };
 "#;
 
@@ -164,6 +172,7 @@ let engine = #{
     set_locale: |locale| { __engine_set_locale(locale); },
     get_language: || { __engine_get_language() },
     get_locale: || { __engine_get_locale() },
+    key_pressed: |name| { __engine_key_pressed(name) },
     ui_show_menu: |screen_id| { __engine_ui_show_menu(screen_id); },
     ui_hide_menu: || { __engine_ui_hide_menu(); },
     ui_toggle_menu: |screen_id| { __engine_ui_toggle_menu(screen_id); },
@@ -186,6 +195,7 @@ let engine = #{
     set_locale: |locale| { __engine_set_locale(locale); },
     get_language: || { __engine_get_language() },
     get_locale: || { __engine_get_locale() },
+    key_pressed: |name| { __engine_key_pressed(name) },
     set_vsync: |enabled| { __engine_set_vsync(enabled); },
     set_taa: |enabled| { __engine_set_taa(enabled); },
     set_camera_filter: |name, enabled| { __engine_set_camera_filter(name, enabled); },

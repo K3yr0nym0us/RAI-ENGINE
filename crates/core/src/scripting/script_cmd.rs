@@ -259,6 +259,33 @@ pub enum ScriptCmd {
         material: String,
         position: [f32; 3],
     },
+    /// Orientation in radians: yaw around +Y, then pitch, then roll (3D).
+    SetRotation {
+        id: u32,
+        yaw: f32,
+        pitch: f32,
+        roll: f32,
+    },
+    /// Carries `id` on a socket or bone of `parent`; empty socket means the
+    /// parent's origin (3D).
+    Attach {
+        id: u32,
+        parent: u32,
+        socket: String,
+    },
+    Detach {
+        id: u32,
+    },
+    SetVisible {
+        id: u32,
+        visible: bool,
+    },
+    /// Changes a projectile template for the rest of play (3D).
+    SetProjectile {
+        id: u32,
+        speed: Option<f32>,
+        lifetime_s: Option<f32>,
+    },
     /// Elimina un emisor de partículas por id (solo 3D).
     RemoveParticleEmitter {
         id: u64,

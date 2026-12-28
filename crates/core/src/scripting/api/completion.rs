@@ -230,8 +230,8 @@ mod completion_catalog_tests {
     #[test]
     fn catalog_matches_preamble_members_without_invented_names() {
         for (profile, expected_members) in [
-            (ScriptEngineProfile::Engine2d, 54usize),
-            (ScriptEngineProfile::Engine3d, 103usize),
+            (ScriptEngineProfile::Engine2d, 55usize),
+            (ScriptEngineProfile::Engine3d, 110usize),
         ] {
             let catalog = console_completion_candidates(profile);
             // Namespace `engine` primero y sin paréntesis.

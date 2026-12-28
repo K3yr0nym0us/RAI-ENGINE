@@ -265,7 +265,10 @@ impl State {
             let Some(transform) = self.world.get::<crate::engine3d::ecs::Transform>(id) else {
                 continue;
             };
-            if self.sun_entity == Some(id) || self.quick_build_ghost_id == Some(id) {
+            if self.sun_entity == Some(id)
+                || self.quick_build_ghost_id == Some(id)
+                || self.world.get::<crate::engine3d::ecs::Hidden>(id).is_some()
+            {
                 continue;
             }
             let is_ground = self

@@ -14,47 +14,41 @@ fn on_interact(target, actor) {
 // Every frame of the game.
 fn update(entity, dt) {
     if engine.item_count(ITEM) == 0 { return; }
+    let player = engine.player_id();
 
-    // Taken but not in the hand: keep it out of sight under the floor.
+    // Taken but not in the hand: let go of it and hide it.
     if engine.get_var("equipped") != ITEM {
-        engine.teleport(entity.id, entity.x, -20.0, entity.z);
+        engine.detach(entity.id);
+        engine.set_visible(entity.id, false);
         return;
     }
 
-    let player = engine.player_id();
-    let body = engine.get_position(player);
-    if body == () { return; }
-
-    // Where the player looks, and the same direction flat on the floor.
-    let ax = engine.play_aim_dir_x();
-    let ay = engine.play_aim_dir_y();
-    let az = engine.play_aim_dir_z();
-    let flat = sqrt(ax * ax + az * az);
-    if flat < 0.001 { return; }
-    let fx = ax / flat;
-    let fz = az / flat;
-
-    // Carry the weapon in front of the player, a bit to the right.
-    let x = body.x + fx * HOLD_FORWARD - fz * HOLD_RIGHT;
-    let y = body.y + HOLD_HEIGHT;
-    let z = body.z + fz * HOLD_FORWARD + fx * HOLD_RIGHT;
-    engine.teleport(entity.id, x, y, z);
+    // In the hand: HAND is a socket or a bone of the player, so the weapon
+    // follows the animation on its own.
+    engine.set_visible(entity.id, true);
+    engine.attach(entity.id, player, HAND);
+    // Turn it with the view. The barrel of these models is their X axis, so a
+    // quarter turn brings it to the front and the up/down look goes to "roll".
+    engine.set_rotation(entity.id, engine.fp_look_yaw() + PI() / 2.0, 0.0, engine.fp_look_pitch());
     engine.request_animation(player, "Pistol_Aim_Neutral", 35);
 
-    // "trigger" is raised by the player's left click script.
-    if engine.get_var("trigger") != true { return; }
-    engine.set_var("trigger", false);
+    // Left click shoots, once per press.
+    if !engine.key_pressed("MOUSE_LEFT") { return; }
     if !engine.take_item("Bullets") {
         engine.log(ITEM + ": out of bullets");
         return;
     }
 
-    // Shots start where the projectile template is: move it to the muzzle,
-    // fire, and put it back on the table.
+    // Shots start where the projectile template is: give it this weapon's
+    // speed, move it to the muzzle, fire, and put it back on the table.
     let bullet = engine.find_entity("Demo Bullet");
     let rest = engine.get_position(bullet);
     if rest == () { return; }
-    engine.teleport(bullet, x + ax * MUZZLE, y + ay * MUZZLE, z + az * MUZZLE);
+    let ax = engine.play_aim_dir_x();
+    let ay = engine.play_aim_dir_y();
+    let az = engine.play_aim_dir_z();
+    engine.set_projectile(bullet, #{ speed: SPEED, lifetime: LIFETIME });
+    engine.teleport(bullet, entity.x + ax * MUZZLE, entity.y + ay * MUZZLE, entity.z + az * MUZZLE);
     engine.fire_projectile(bullet, player, ax, ay, az);
     engine.teleport(bullet, rest.x, rest.y, rest.z);
 }

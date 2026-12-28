@@ -2,7 +2,7 @@
 # Referencia para IAs y contribuidores. Noviembre 2026.
 
 version: 2
-updated: 2026-12-17
+updated: 2026-12-28
 
 summary: |
   Guía breve para escribir scripts en entidades. El motor 2D y el 3D comparten la misma forma
@@ -59,6 +59,13 @@ other_callbacks:
       `target` es la entidad mirada, `actor` quien interactúa (jugador). Requiere que la
       entidad tenga `interactable.enabled = true` en el proyecto / pestaña Interacción.
 
+  - callback: on_projectile_hit(projectile, target)
+    when: |
+      3D, en Play. Un proyectil impacta (también al atravesar o rebotar). Se ejecuta en
+      los scripts de la entidad golpeada y en los de la plantilla disparada (una vez si
+      son la misma). `projectile`: id, template_id, shooter_id (-1 sin tirador), x, y, z
+      (punto de impacto) y bounced. `target`: mapa de la entidad (id, x, y, z, ...) o ()
+      si lo golpeado no es una entidad.
 scene_callbacks:
   description: Scripts de escena (Level Blueprint / nodos visuales)
   items:
@@ -188,6 +195,13 @@ common_api:
       }
 
   utility:
+    - function: engine.key_pressed(name)
+      description: |
+        true solo en el frame en que se pulsa la tecla o botón (2D y 3D), en cualquier
+        script, incluidos los de entidad (update). Nombres como en los controles: "A".."Z",
+        "0".."9", "SPACE", "E", "MOUSE_LEFT", ... Los del mando llevan prefijo:
+        "GAMEPAD_A", "GAMEPAD_RB", "GAMEPAD_D-UP". No distingue mayúsculas. Con un menú
+        abierto las teclas no llegan al juego.
     - function: engine.log(message)
       description: |
         Mensaje en la consola del editor y en los logs del MCP (2D y 3D), como
@@ -530,6 +544,38 @@ engine_3d_only:
       description: true solo el frame en que se pulsa la tecla de interacción.
     - function: engine.interact_distance()
       description: Distancia en metros hasta la entidad mirada (0 si no hay objetivo).
+    - function: engine.set_rotation(id, yaw, pitch, roll)
+      description: |
+        Orienta una entidad. Radianes: yaw sobre el eje vertical (0 mira a -Z, positivo
+        gira a la izquierda), luego pitch (positivo hacia arriba) y luego roll. En una
+        entidad enganchada con attach, la orientación dada se mantiene (la posición sigue
+        al enganche) hasta detach u otro attach. Al jugador lo orienta la cámara: se ignora.
+    - function: engine.fp_look_yaw()
+      description: |
+        Giro de la mirada en radianes (misma convención que set_rotation). Con
+        fp_look_pitch(), set_rotation(id, fp_look_yaw(), fp_look_pitch(), 0) apunta el -Z
+        del modelo hacia donde mira el jugador.
+    - function: engine.attach(id, parent, socket)
+      description: |
+        Lleva `id` en el socket `socket` de `parent` (los del editor) o, si no existe
+        ese socket, en el hueso con ese nombre; con "" en el origen de `parent`. La entidad
+        se coloca en el origen del socket y lo sigue (animaciones incluidas). Repetirlo cada
+        frame no cambia nada. No se puede enganchar el jugador ni crear ciclos. Mientras está
+        enganchada, teleport y set_scale no tienen efecto sobre ella.
+    - function: engine.detach(id)
+      description: Suelta la entidad donde esté (también un enganche hecho en el editor).
+    - function: engine.set_visible(id, visible)
+      description: |
+        Oculta o muestra una entidad. Oculta no se dibuja (ni proyecta sombra) ni se puede
+        interactuar con ella; su física no cambia (ver set_physics).
+    - function: engine.set_projectile(id, settings)
+      description: |
+        Cambia la plantilla `id` para los siguientes disparos: #{ speed: m/s (0..500),
+        lifetime: segundos (0.05..60) }. Las claves que falten se conservan.
+    - note: |
+        set_rotation, attach, detach, set_visible y set_projectile duran hasta detener Play
+        o cambiar de escena: nunca se guardan en el proyecto. Ids inexistentes o valores no
+        finitos se ignoran y se registran en el log. Solo 3D (en 2D no existen).
     - function: engine.set_interactable(id, enabled)
       description: Habilita/deshabilita una entidad interactuable en runtime.
     - function: engine.despawn_entity(id)

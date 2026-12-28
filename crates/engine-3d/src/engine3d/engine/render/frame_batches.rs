@@ -138,7 +138,9 @@ impl State {
             .world
             .query2::<crate::engine3d::ecs::MeshComponent, crate::engine3d::ecs::Transform>()
             .filter_map(|(id, mc, t)| {
-                if self.model_animation_bindings.contains_key(&id) {
+                if self.model_animation_bindings.contains_key(&id)
+                    || self.world.get::<crate::engine3d::ecs::Hidden>(id).is_some()
+                {
                     return None;
                 }
                 // Los fantasmas de colocación los dibuja su overlay translúcido: si

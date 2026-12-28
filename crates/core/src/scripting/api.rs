@@ -1,5 +1,6 @@
 mod completion;
 mod context;
+mod entity_api;
 mod i18n;
 mod preamble;
 mod register;

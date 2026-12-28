@@ -22,6 +22,11 @@ impl State {
             return;
         }
 
+        self.script_pressed_keys
+            .push(rai_engine_core::scripting::pressed_key_name(
+                device,
+                control_key,
+            ));
         self.prepare_control_script_input();
 
         log::debug!(target: "play_keys", "[on_press] tecla {} detectada", control_key);

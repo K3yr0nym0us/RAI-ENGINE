@@ -261,7 +261,7 @@ sidebar_native:
       - editor/ui/delete_ui_screen_modal.rs  # confirmar borrado de pantalla UI
       - editor/ui/create_ui_screen_modal.rs  # alta de HUD/menu; id y sync en Rust
       - editor/ui/rename_ui_screen_modal.rs  # renombrar menu UI
-      - editor/ui/control_bindings_modal.rs  # teclado/mouse y mando; editor Rhai anidado
+      - editor/ui/control_bindings_modal.rs  # teclado/mouse y mando; elige entre jugador, personajes y toda entidad con controles; editor Rhai anidado
       - editor/ui/worldgen_modal.rs          # terreno, biomas y scatter; DLL leida por Rust
       - editor/ui/plugins_modal.rs           # tarjetas, progreso y asistente; 100% Rust
       - editor/ui/hud_editor_modal.rs        # editor HUD: textos, imágenes, objetos y texturas

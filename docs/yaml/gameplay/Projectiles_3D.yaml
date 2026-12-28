@@ -157,8 +157,9 @@ rhai:
     (Transform o su muzzle_socket); from_id solo se excluye de impactos.
     Ver docs/yaml/scripting/RHAI_API.yaml.
   limits: |
-    Sin set/get de configuración de proyectil, sin callback de impacto
-    (no existe on_projectile_hit), sin nodo visual de disparo y NO expuesto
+    engine.set_projectile(id, #{speed, lifetime}) cambia solo velocidad y vida,
+    hasta detener Play (sin getter). Impactos: fn on_projectile_hit(projectile,
+    target) en la entidad golpeada y en la plantilla. Sin nodo visual de disparo y NO expuesto
     en el preámbulo de scripts de escena (scene_script_preamble: log/i18n y
     tiers de render, sin fire_projectile). El disparo con ratón/cruceta es
     solo un ejemplo COMENTADO (MOUSE_LEFT_3D_EN/ES en control_bindings.rs,

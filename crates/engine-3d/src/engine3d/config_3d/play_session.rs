@@ -12,11 +12,13 @@ use rai_engine_core::player_ui::{
     PlayerUiRange, PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput,
 };
 
+use super::entity_attachments::EntityAttachmentLocal;
 use super::physics_3d::EntityBodySnapshot;
+use super::projectiles::ProjectileConfig;
 use super::reflection_graphics::{ReflectionMode, ReflectionTier};
 use super::shadow_graphics::ShadowTier;
 use super::texture_graphics::TextureGraphicsTier;
-use crate::engine3d::ecs::{EntityId, Interactable, SuspendedEntity, Transform};
+use crate::engine3d::ecs::{EntityId, Hidden, Interactable, SuspendedEntity, Transform};
 use crate::engine3d::engine::{State, UndoAction};
 use crate::engine3d::ipc::{ControlBindingsData, EngineCommand, EngineCommandCommon};
 use crate::engine3d::particles::EmitterConfig;
@@ -73,6 +75,8 @@ pub struct PlaySession {
     locale: LocaleId,
     graphics: GraphicsBaseline,
     hud: HudBaseline,
+    attachments: HashMap<EntityId, EntityAttachmentLocal>,
+    projectiles: HashMap<EntityId, ProjectileConfig>,
     undo_len: usize,
     redo_stack: Vec<UndoAction>,
 }
@@ -124,6 +128,8 @@ impl State {
                 active_screen: self.player_ui_active_player_screen_id.clone(),
                 next_id: self.player_ui_text_next_id,
             },
+            attachments: self.entity_attachments.clone(),
+            projectiles: self.entity_projectile_config.clone(),
             undo_len: self.undo_stack.len(),
             redo_stack: std::mem::take(&mut self.redo_stack),
         }));
@@ -213,6 +219,13 @@ impl State {
             self.world.resume(entity);
         }
         self.script_engine.reset_entity_play_state();
+        for id in self.world.entities().to_vec() {
+            self.world.remove::<Hidden>(id);
+        }
+        self.entity_attachments = session.attachments;
+        self.entity_projectile_config = session.projectiles;
+        self.forget_script_entity_state();
+        self.script_pressed_keys.clear();
         self.scenario_entities = session.scenario_entities;
         self.character_entities = session.character_entities;
         self.collider_entities = session.collider_entities;

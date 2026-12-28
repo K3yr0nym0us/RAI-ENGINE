@@ -1,6 +1,7 @@
 //! Proyectiles 3D: config de plantilla + instancias cinemáticas (editor/play).
 
 use glam::{Quat, Vec3};
+use rai_engine_core::scripting::ProjectileImpact;
 use serde::{Deserialize, Serialize};
 
 use crate::engine3d::ecs::{EntityId, Transform};
@@ -106,6 +107,8 @@ impl ProjectileConfig {
 #[derive(Clone, Debug)]
 pub struct ActiveProjectile {
     pub entity_id: EntityId,
+    pub template_id: EntityId,
+    pub shooter_id: Option<EntityId>,
     pub velocity: Vec3,
     pub age: f32,
     pub lifetime_s: f32,
@@ -334,6 +337,8 @@ impl State {
 
         self.active_projectiles.push(ActiveProjectile {
             entity_id,
+            template_id,
+            shooter_id,
             velocity: dir * config.speed,
             age: 0.0,
             lifetime_s: config.lifetime_s,
@@ -506,10 +511,46 @@ impl State {
                 position: position.to_array(),
                 bounced,
             });
+            self.run_projectile_hit_script(projectile_id, hit_entity_id, position, bounced);
         }
         for id in expired {
             self.despawn_runtime_projectile(id);
         }
+    }
+
+    /// `on_projectile_hit` of the entity that was hit and of the template.
+    fn run_projectile_hit_script(
+        &mut self,
+        projectile_id: EntityId,
+        target_id: Option<EntityId>,
+        position: Vec3,
+        bounced: bool,
+    ) {
+        if !self.preview_playing {
+            return;
+        }
+        let Some(projectile) = self
+            .active_projectiles
+            .iter()
+            .find(|p| p.entity_id == projectile_id)
+        else {
+            return;
+        };
+        let impact = ProjectileImpact {
+            projectile_id,
+            template_id: projectile.template_id,
+            shooter_id: projectile.shooter_id,
+            target_id,
+            position: position.to_array(),
+            bounced,
+        };
+        let snapshot = target_id.and_then(|id| self.build_script_snapshot(id));
+        self.sync_script_world();
+        self.prepare_control_script_input();
+        let commands = self
+            .script_engine
+            .run_projectile_hit_hook(&impact, snapshot.as_ref());
+        self.apply_script_commands(commands);
     }
 
     pub fn clear_active_projectiles(&mut self) {

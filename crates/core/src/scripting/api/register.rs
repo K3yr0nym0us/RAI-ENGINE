@@ -6,6 +6,7 @@ use crate::scripting::script_state::register_state_api;
 use crate::scripting::script_world::register_world_api;
 
 use super::context::{ScriptApiContext, ScriptEngineProfile, control_key_move_dir};
+use super::entity_api::{register_entity_api, register_input_api};
 use super::i18n::register_i18n_api;
 
 macro_rules! register_num_fn1 {
@@ -764,6 +765,7 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         motion!("__engine_fp_ground_time", |m| f64::from(m.ground_time));
         motion!("__engine_fp_last_air_time", |m| f64::from(m.last_air_time));
         motion!("__engine_fp_look_pitch", |m| f64::from(m.look_pitch));
+        motion!("__engine_fp_look_yaw", |m| f64::from(m.look_yaw));
 
         let play_input_ctx = ctx.play_input.clone();
         engine.register_fn("__engine_play_aim_dir_x", move || {
@@ -845,7 +847,9 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
 
         register_projectile_fn!(engine, ctx, "__engine_fire_projectile");
         register_level_api(engine, ctx);
+        register_entity_api(engine, ctx);
     }
+    register_input_api(engine, ctx);
 
     // Vida global del jugador: API disponible en ambos motores (2D y 3D), por eso el
     // registro va fuera del bloque Engine3d de arriba. Son natives GLOBALES

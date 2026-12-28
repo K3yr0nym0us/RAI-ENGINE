@@ -384,6 +384,29 @@ mod tests {
     }
 
     #[test]
+    fn any_entity_with_controls_is_listed_after_the_player() {
+        let mut app = app_with_meta(
+            json!({
+                "kind": "model",
+                "path": "C:/models/door.glb",
+                "name": "Door",
+                "controls": { "keyboard_mouse": { "F": { "name": "open", "source": "1" } } }
+            }),
+            true,
+        );
+        app.project_state.entity_meta.insert(
+            "3".to_string(),
+            json!({ "kind": "model", "path": "[Player]", "name": "Player" }),
+        );
+        app.project_state.entity_meta.insert(
+            "9".to_string(),
+            json!({ "kind": "model", "path": "C:/models/rock.glb", "name": "Rock" }),
+        );
+        let listed: Vec<u64> = characters(&app).iter().map(|option| option.id).collect();
+        assert_eq!(listed, [3, 7]);
+    }
+
+    #[test]
     fn modal_lists_saved_bindings() {
         let app = app_with_meta(
             json!({

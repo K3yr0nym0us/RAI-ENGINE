@@ -178,7 +178,10 @@ impl State {
             let Some(cfg) = self.world.get::<Interactable>(id) else {
                 continue;
             };
-            if !cfg.enabled || (cfg.once && self.interaction_consumed.contains(&id)) {
+            if !cfg.enabled
+                || (cfg.once && self.interaction_consumed.contains(&id))
+                || self.world.get::<crate::engine3d::ecs::Hidden>(id).is_some()
+            {
                 continue;
             }
             // El tooltip puede aparecer antes de estar a distancia de interacción.

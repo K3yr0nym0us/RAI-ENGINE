@@ -353,6 +353,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let bindings_for_mode = bindings(app, mode);
     let count = bindings_for_mode.len();
     let label = character_label(app);
+    let options = control_bindings::characters(app);
     let mut opened: Option<String> = None;
 
     egui::Frame::new()
@@ -365,11 +366,25 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         .size(12.0)
                         .color(theme::TEXT_MUTED),
                 );
-                ui.label(RichText::new(&label).size(12.0).strong().color(theme::TEXT));
+                if options.len() < 2 {
+                    ui.label(RichText::new(&label).size(12.0).strong().color(theme::TEXT));
+                }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     count_badge(ui, locale, count);
                 });
             });
+            // Any entity with controls can be picked, characters or not.
+            if options.len() > 1 {
+                ui.add_space(6.0);
+                let selected = app.control_bindings.character_id;
+                let choices: Vec<(&str, bool)> = options
+                    .iter()
+                    .map(|option| (option.label.as_str(), selected == Some(option.id)))
+                    .collect();
+                if let Some(index) = widgets::tier_row_choice(ui, &choices, "") {
+                    app.control_bindings.character_id = Some(options[index].id);
+                }
+            }
             ui.add_space(16.0);
 
             if mode == ControlDeviceMode::KeyboardMouse {

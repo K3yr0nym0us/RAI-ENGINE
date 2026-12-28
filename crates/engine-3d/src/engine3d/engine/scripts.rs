@@ -5,6 +5,7 @@ use rai_engine_core::player_ui::script_hud::show_inventory;
 use rai_engine_core::scripting::{I18nChange, ScriptWorld};
 
 use crate::engine3d::config_3d::play_controller::binding_key_fallback;
+use crate::engine3d::config_3d::script_entities::look_yaw;
 use crate::engine3d::ecs::Transform;
 use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent, send_event};
 use crate::engine3d::scripting::{EntitySnapshot, PlayScriptInput, ScriptCmd, cached_clip_names};
@@ -103,7 +104,9 @@ impl State {
             is_play: self.preview_playing,
             mouse_world_2d: None,
             play_aim_dir_3d,
+            pressed_keys: self.script_pressed_keys.clone(),
             character: rai_engine_core::scripting::PlayCharacterMotion {
+                look_yaw: look_yaw(self.camera.view_forward()),
                 look_pitch: self.camera.view_forward().y.clamp(-1.0, 1.0).asin(),
                 ..self.play_character_motion
             },
@@ -207,6 +210,11 @@ impl State {
             return;
         }
 
+        self.script_pressed_keys
+            .push(rai_engine_core::scripting::pressed_key_name(
+                device,
+                control_key,
+            ));
         self.prepare_control_script_input();
         log::debug!(target: "play_keys", "[on_press] tecla {} detectada", control_key);
 
@@ -788,6 +796,22 @@ impl State {
                         log::info!("[partículas] emisor {id} eliminado desde script");
                     }
                 }
+                ScriptCmd::SetRotation {
+                    id,
+                    yaw,
+                    pitch,
+                    roll,
+                } => self.script_set_rotation(id, yaw, pitch, roll),
+                ScriptCmd::Attach { id, parent, socket } => {
+                    self.script_attach(id, parent, &socket);
+                }
+                ScriptCmd::Detach { id } => self.script_detach(id),
+                ScriptCmd::SetVisible { id, visible } => self.script_set_visible(id, visible),
+                ScriptCmd::SetProjectile {
+                    id,
+                    speed,
+                    lifetime_s,
+                } => self.script_set_projectile(id, speed, lifetime_s),
                 ScriptCmd::ApplyKinematicGravity { .. }
                 | ScriptCmd::ApplyKinematicImpulse { .. }
                 | ScriptCmd::SlideEntity { .. } => {}

@@ -49,6 +49,7 @@ pub mod quick_build;
 pub mod reflection_graphics;
 pub mod reflection_settings;
 pub mod runtime_lod;
+pub mod script_entities;
 pub mod sculpt;
 pub mod shadow_cascades;
 pub mod shadow_graphics;

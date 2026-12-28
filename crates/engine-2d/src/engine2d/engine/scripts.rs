@@ -98,6 +98,7 @@ impl State {
                 .and_then(|(px, py)| self.screen_to_world_2d(px, py)),
             play_aim_dir_3d: None,
             character: Default::default(),
+            pressed_keys: self.script_pressed_keys.clone(),
         }
     }
 
@@ -749,6 +750,12 @@ impl State {
                 ScriptCmd::SetInventoryActive { active } => {
                     self.set_inventory_active(active);
                 }
+                // 3D only.
+                ScriptCmd::SetRotation { .. }
+                | ScriptCmd::Attach { .. }
+                | ScriptCmd::Detach { .. }
+                | ScriptCmd::SetVisible { .. }
+                | ScriptCmd::SetProjectile { .. } => {}
                 ScriptCmd::SetInteractable { .. }
                 | ScriptCmd::DespawnEntity { .. }
                 | ScriptCmd::AddParticleEmitter { .. }

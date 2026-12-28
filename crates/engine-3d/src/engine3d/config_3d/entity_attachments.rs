@@ -195,6 +195,8 @@ impl State {
 
     pub fn clear_entity_attachments_for_removed(&mut self, id: EntityId) {
         self.entity_attachments.remove(&id);
+        self.script_rotations.remove(&id);
+        self.script_attached.remove(&id);
         self.entity_attachments
             .retain(|_, attachment| attachment.parent_id() != Some(id));
         self.clear_entity_sockets_for_removed(id);
@@ -245,12 +247,15 @@ impl State {
             let Some(attachment) = self.entity_attachments.get(&child_id).cloned() else {
                 continue;
             };
-            let world_t = world_transform_from_attachment(
+            let mut world_t = world_transform_from_attachment(
                 &parent_t,
                 attachment.local_position,
                 attachment.local_rotation,
                 attachment.child_world_scale,
             );
+            if let Some(&rotation) = self.script_rotations.get(&child_id) {
+                world_t.rotation = rotation;
+            }
             if let Some(t) = self.world.get_mut::<Transform>(child_id) {
                 *t = world_t;
             }

@@ -508,6 +508,14 @@ pub struct State {
     /// Nombres de clip cacheados por entidad; el `Arc` se reusa si las keys no cambian.
     pub script_anim_names: HashMap<u32, Arc<[String]>>,
     pub control_bindings_by_entity: HashMap<u32, crate::engine3d::ipc::ControlBindingsData>,
+    /// Keys that went down since the last frame, for `engine.key_pressed`.
+    pub script_pressed_keys: Vec<String>,
+    /// Orientation a script gave to an attached entity.
+    pub script_rotations: std::collections::HashMap<crate::engine3d::ecs::EntityId, glam::Quat>,
+    /// Entities attached by a script during this play.
+    pub script_attached: HashSet<crate::engine3d::ecs::EntityId>,
+    /// Script mistakes already logged.
+    pub script_warnings: HashSet<String>,
     pub sprite_store: HashMap<String, (String, u32, u32)>,
     /// Modelos 3D precargados: clave de ruta normalizada → nombre + categoría de biblioteca.
     pub model_store: HashMap<String, crate::engine3d::ipc::ModelStoreEntry>,

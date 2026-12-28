@@ -5,6 +5,7 @@ use rhai::{AST, Dynamic, EvalAltResult, INT, Map, Scope};
 use super::super::api::{ScriptEngineProfile, wrap_user_source};
 use super::super::control::ControlScriptDispatch;
 use super::super::entity_snapshot::EntitySnapshot;
+use super::super::interaction::ProjectileImpact;
 use super::super::script_cmd::ScriptCmd;
 use super::{ScriptEngine, ScriptResult};
 
@@ -302,6 +303,56 @@ impl ScriptEngine {
         }
 
         Ok(self.api_ctx.drain_cmds())
+    }
+
+    /// Runs `on_projectile_hit(projectile, target)` on the entity that was hit
+    /// and on the projectile template. `projectile` is a map with `id`,
+    /// `template_id`, `shooter_id`, `x`, `y`, `z` and `bounced`; `target` is
+    /// `()` when the hit has no entity.
+    pub fn run_projectile_hit_hook(
+        &mut self,
+        hit: &ProjectileImpact,
+        target_snapshot: Option<&EntitySnapshot>,
+    ) -> Vec<ScriptCmd> {
+        const METHOD: &str = "on_projectile_hit";
+        let projectile = Dynamic::from_map(hit.to_map());
+        let target = hit
+            .target_id
+            .map_or(Dynamic::UNIT, |id| entity_to_dynamic(id, target_snapshot));
+        let template = (hit.target_id != Some(hit.template_id)).then_some(hit.template_id);
+
+        for owner in hit.target_id.into_iter().chain(template) {
+            let Some(scripts) = self.scripts.get(&owner) else {
+                continue;
+            };
+            let scripts: Vec<_> = scripts
+                .iter()
+                .filter(|s| Self::source_defines_fn(&s.user_source, METHOD))
+                .map(|s| (s.path.clone(), s.user_source.clone()))
+                .collect();
+            for (path, user_source) in scripts {
+                let cache_key = format!("{owner}::{path}::{METHOD}::invoke");
+                let profile = self.profile;
+                match self.invoke_script_ast(
+                    &cache_key,
+                    &user_source,
+                    "on_projectile_hit!(projectile, target);",
+                    move |s| wrap_user_source(profile, s),
+                ) {
+                    Ok(ast) => {
+                        let mut scope = Scope::new();
+                        scope.push("projectile", projectile.clone());
+                        scope.push("target", target.clone());
+                        if let Err(e) = self.engine.run_ast_with_scope(&mut scope, &ast) {
+                            log::warn!("[scripting] {METHOD} '{path}': {e}");
+                        }
+                    }
+                    Err(e) => log::warn!("[scripting] {METHOD} compile '{path}': {e}"),
+                }
+            }
+        }
+
+        self.api_ctx.drain_cmds()
     }
 
     pub fn tick(

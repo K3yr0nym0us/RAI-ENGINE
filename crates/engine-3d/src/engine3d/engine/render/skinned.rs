@@ -38,7 +38,12 @@ pub fn collect_skinned_trace_targets(
         let Some(transform) = state.world.get::<crate::engine3d::ecs::Transform>(id) else {
             continue;
         };
-        if state.sun_entity == Some(id) {
+        if state.sun_entity == Some(id)
+            || state
+                .world
+                .get::<crate::engine3d::ecs::Hidden>(id)
+                .is_some()
+        {
             continue;
         }
         let model_matrix = transform.to_matrix();

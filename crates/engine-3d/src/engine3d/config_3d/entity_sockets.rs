@@ -391,6 +391,22 @@ impl State {
         })
     }
 
+    /// The host's socket called `name` or, so that scripts can carry things
+    /// without authoring one, the bone with that name.
+    pub fn anchor_socket(&self, host_id: EntityId, name: &str) -> Option<EntitySocket> {
+        self.find_socket_on_host(host_id, name).or_else(|| {
+            let binding = self.model_animation_bindings.get(&host_id)?;
+            let asset = self.get_model_asset_for_entity(&binding.asset_path, host_id)?;
+            let bone = &asset.joint_names[resolve_joint_index(&asset, name)?];
+            Some(EntitySocket {
+                name: bone.clone(),
+                bone_name: bone.clone(),
+                local_position: Vec3::ZERO,
+                local_rotation: Quat::IDENTITY,
+            })
+        })
+    }
+
     /// Sincroniza hijos enganchados a sockets; agrupa por host para reutilizar globals.
     pub fn sync_socket_attached_children(&mut self) {
         let socket_children: Vec<(EntityId, EntityId, String)> = self
@@ -422,7 +438,7 @@ impl State {
                 .map(|(_, _, name)| name.clone())
                 .collect();
             for socket_name in socket_names {
-                let Some(socket) = self.find_socket_on_host(host_id, &socket_name) else {
+                let Some(socket) = self.anchor_socket(host_id, &socket_name) else {
                     continue;
                 };
                 if let Some(world) = self.socket_world_for_entity(host_id, &socket) {
@@ -438,12 +454,15 @@ impl State {
             let Some(attachment) = self.entity_attachments.get(&child_id).cloned() else {
                 continue;
             };
-            let world_t = world_transform_from_attachment(
+            let mut world_t = world_transform_from_attachment(
                 anchor_world,
                 attachment.local_position,
                 attachment.local_rotation,
                 attachment.child_world_scale,
             );
+            if let Some(&rotation) = self.script_rotations.get(&child_id) {
+                world_t.rotation = rotation;
+            }
             if let Some(t) = self.world.get_mut::<Transform>(child_id) {
                 *t = world_t;
             }
@@ -462,7 +481,7 @@ impl State {
         else {
             return;
         };
-        let Some(socket) = self.find_socket_on_host(*host_entity_id, socket_name) else {
+        let Some(socket) = self.anchor_socket(*host_entity_id, socket_name) else {
             return;
         };
         let Some(socket_world) = self.socket_world_for_entity(*host_entity_id, &socket) else {
