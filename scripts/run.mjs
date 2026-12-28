@@ -93,6 +93,9 @@ function pruneCheckCache() {
   const dir = path.join(root, 'target-ci')
   if (!existsSync(dir) || !exceedsSize(dir, CHECK_CACHE_LIMIT_BYTES)) return
   console.log('==> target-ci supera 60 GB: vaciando')
+  // A clean interrupted by a locked file can drop the tag cargo requires.
+  const tag = path.join(dir, 'CACHEDIR.TAG')
+  if (!existsSync(tag)) writeFileSync(tag, 'Signature: 8a477f597d28d172789f06886806bc55\n')
   // A running check may hold files open: not a reason to stop `yarn dev`.
   if (invokeCargo(['clean', '--manifest-path', manifest, '--target-dir', dir]) !== 0) {
     console.warn('[run] no se pudo vaciar target-ci; se intentará la próxima vez')
