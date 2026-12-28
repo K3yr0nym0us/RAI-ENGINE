@@ -281,6 +281,8 @@ mat3 derivative_frame(vec3 n) {
 struct TerrainSurface {
     vec3 albedo;
     float roughness;
+    // Weight of the sun highlight: vegetation is matte.
+    float specular;
     vec3 normal;
 };
 
@@ -497,6 +499,10 @@ TerrainSurface terrain_materials(vec3 n) {
     TerrainSurface surface;
     surface.albedo = mixed.rgb * macro_shade(v_world) * vegetation_tone(k[0] + k[7]);
     surface.roughness = clamp(mix(mixed.a, max(mixed.a, 0.45), far_k), 0.08, 1.0);
+    // Grass and forest floor: their roughness maps made the ground look like plastic.
+    float matte = clamp(k[0] + k[7], 0.0, 1.0);
+    surface.roughness = mix(surface.roughness, 1.0, matte);
+    surface.specular = 1.0 - matte;
     float nz = sqrt(max(1.0 - dot(bent, bent), 0.04));
     surface.normal = relief ? normalize(n * nz + bent * strength) : n;
     if (relief && !cave_rock) {
@@ -538,6 +544,7 @@ void main() {
     // Las sombras usan la normal de la malla: la de detalle daría acné.
     vec3 shadow_n = n;
     float terrain_roughness = 1.0;
+    float terrain_specular = 1.0;
     if (terrain) {
         // Cara vista desde dentro (aleros, bordes recortados): la normal se
         // orienta hacia la cámara antes de medir la pendiente y la luz.
@@ -549,6 +556,7 @@ void main() {
         shadow_n = n;
         n = surface.normal;
         terrain_roughness = surface.roughness;
+        terrain_specular = surface.specular;
         albedo = surface.albedo;
         albedo_s = vec4(albedo, 1.0);
     } else {
@@ -657,7 +665,7 @@ void main() {
 
     vec3 radiance = u.light_color.rgb * u.light_params.x;
     // El composite RT no refleja el terreno seco: conserva el brillo del sol.
-    vec3 direct_spec = rt_mode && !terrain ? vec3(0.0) : specular * radiance * ndotl * shadow_factor;
+    vec3 direct_spec = rt_mode && !terrain ? vec3(0.0) : specular * radiance * ndotl * shadow_factor * terrain_specular;
     // Difuso Lambert (sin 1/pi) para conservar calibración de luz existente.
     vec3 direct_diffuse = kD * albedo * radiance * ndotl * shadow_factor;
     // Ambiente difuso simple (sin IBL difusa separada todavía); mantiene legibilidad.
