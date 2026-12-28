@@ -122,7 +122,9 @@ pub fn scatter(
         return Vec::new();
     }
     // Only the visible rectangle: the engine discards anything outside it.
-    let area = Area::visible(config);
+    // Half the spacing stays free at the edge, so wide models do not hang
+    // out of the world.
+    let area = Area::visible(config).inset(rules.min_distance * 0.5);
     let rng_seed = domain_seed(
         config.seed,
         SALT_SCATTER.wrapping_add(mix_u32(blueprint_hash as u32)),
@@ -252,6 +254,14 @@ impl Area {
         Self {
             min: Vec2::new(x, z),
             size: Vec2::new(width, length),
+        }
+    }
+
+    fn inset(self, margin: f32) -> Self {
+        let margin = Vec2::splat(margin.max(0.0)).min(self.size * 0.25);
+        Self {
+            min: self.min + margin,
+            size: self.size - margin * 2.0,
         }
     }
 

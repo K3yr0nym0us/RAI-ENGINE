@@ -145,15 +145,15 @@ pub fn default_worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'
 pub fn model_scatter_rules(model_id: &str, biome_index: usize) -> ScatterRules {
     // (instances, min distance m, scale % range, max slope deg, cluster size)
     let (count, min_distance, (scale_min, scale_max), max_slope_deg, cluster) = match model_id {
-        "grass_medium_01" | "grass_medium_02" => (140, 1.2, (80, 130), 35.0, 12),
+        "grass_medium_01" | "grass_medium_02" => (170, 1.2, (80, 130), 35.0, 12),
         "dandelion_01" => (60, 0.8, (80, 120), 25.0, 8),
-        "fern_02" => (100, 1.5, (70, 120), 35.0, 8),
-        "shrub_sorrel_01" => (60, 1.0, (80, 120), 30.0, 8),
+        "fern_02" => (180, 1.5, (70, 120), 35.0, 8),
+        "shrub_sorrel_01" => (80, 1.0, (80, 120), 30.0, 8),
         "cheiridopsis_succulent" => (60, 1.5, (80, 130), 30.0, 6),
-        "shrub_02" | "shrub_03" => (40, 2.5, (80, 120), 35.0, 5),
-        "fir_tree_01" | "pine_tree_01" => (25, 6.0, (60, 100), 30.0, 5),
-        "pine_sapling_small" => (40, 2.0, (80, 140), 30.0, 6),
-        "tree_small_02" => (15, 7.0, (80, 120), 25.0, 0),
+        "shrub_02" | "shrub_03" => (80, 2.5, (80, 120), 35.0, 5),
+        "fir_tree_01" | "pine_tree_01" => (70, 5.0, (60, 100), 30.0, 5),
+        "pine_sapling_small" => (100, 2.0, (80, 140), 30.0, 6),
+        "tree_small_02" => (30, 6.0, (80, 120), 25.0, 0),
         "jacaranda_tree" => (8, 12.0, (70, 100), 20.0, 0),
         "tree_stump_01" | "tree_stump_02" => (10, 6.0, (80, 120), 25.0, 0),
         "dead_tree_trunk" | "dead_tree_trunk_02" => (8, 8.0, (80, 120), 20.0, 0),
