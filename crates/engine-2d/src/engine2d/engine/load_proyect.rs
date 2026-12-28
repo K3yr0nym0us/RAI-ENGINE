@@ -97,6 +97,11 @@ impl State {
         let Some(root) = built_game_root("2D") else {
             return false;
         };
+        // Imported assets and scripts are looked up under this directory.
+        let payload = resolve_project_root(&root.to_string_lossy(), "2D");
+        rai_engine_core::startup_config::set_extract_dir(Some(
+            payload.to_string_lossy().into_owned(),
+        ));
         self.setup_2d_platformer();
         self.game_menu.attach_store(&root);
         self.load_proyect_from_dir(&root.to_string_lossy());

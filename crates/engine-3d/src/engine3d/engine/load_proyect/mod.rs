@@ -110,6 +110,11 @@ impl State {
         let Some(root) = manifest::built_game_root("3D") else {
             return false;
         };
+        // Imported models and scripts are looked up under this directory.
+        let payload = manifest::resolve_project_root(&root.to_string_lossy(), "3D");
+        rai_engine_core::startup_config::set_extract_dir(Some(
+            payload.to_string_lossy().into_owned(),
+        ));
         self.setup_empty_3d();
         self.load_proyect_from_dir(&root.to_string_lossy());
         self.load_play_scene_script(self.editor_scenes.active_scene_id);
