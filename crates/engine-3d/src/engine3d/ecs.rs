@@ -367,7 +367,6 @@ pub struct SuspendedEntity {
 pub struct World {
     alive: Vec<EntityId>,
     alive_ids: HashSet<EntityId>,
-    free_ids: Vec<EntityId>,
     /// Ids of saved entities: never handed out at random.
     reserved_ids: HashSet<EntityId>,
     next_id: Option<EntityId>,
@@ -379,7 +378,6 @@ impl Default for World {
         let mut w = Self {
             alive: Vec::new(),
             alive_ids: HashSet::new(),
-            free_ids: Vec::new(),
             reserved_ids: HashSet::new(),
             next_id: None,
             storages: HashMap::new(),
@@ -411,17 +409,14 @@ impl World {
 
     // â”€â”€ Entidades â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+    /// A removed entity's id is never recycled: what is recorded about it (undo,
+    /// demo content left out of the project) must not apply to a new one.
     fn alloc_entity_id(&mut self) -> EntityId {
         if let Some(id) = self.next_id.take()
             && id != 0
             && !self.alive_ids.contains(&id)
         {
             return id;
-        }
-        while let Some(id) = self.free_ids.pop() {
-            if id != 0 && !self.alive_ids.contains(&id) && !self.reserved_ids.contains(&id) {
-                return id;
-            }
         }
         loop {
             let id = new_entity_id(&self.alive_ids);
@@ -453,7 +448,6 @@ impl World {
         if id == 0 || self.alive_ids.contains(&id) {
             return false;
         }
-        self.free_ids.retain(|&e| e != id);
         self.alive.push(id);
         self.alive_ids.insert(id);
         self.insert(id, Transform::default());
@@ -467,7 +461,6 @@ impl World {
     pub fn despawn(&mut self, entity: EntityId) {
         if self.alive_ids.remove(&entity) {
             self.alive.retain(|&e| e != entity);
-            self.free_ids.push(entity);
         }
         for storage in self.storages.values_mut() {
             storage.remove_entity(entity);
@@ -516,7 +509,6 @@ impl World {
         }
         self.alive.clear();
         self.alive_ids.clear();
-        self.free_ids.clear();
         self.reserved_ids.clear();
         self.next_id = None;
     }
@@ -636,6 +628,15 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removed_ids_are_not_recycled() {
+        let mut world = World::new();
+        let removed = world.spawn(None);
+        world.despawn(removed);
+        assert_ne!(world.spawn(None), removed);
+        assert!(world.spawn_with_id(removed, None), "undo takes it back");
+    }
 
     #[test]
     fn saved_ids_survive_a_reload() {

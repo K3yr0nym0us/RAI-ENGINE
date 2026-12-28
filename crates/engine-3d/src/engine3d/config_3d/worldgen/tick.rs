@@ -397,7 +397,7 @@ impl crate::engine3d::engine::State {
         // replaced. What the user placed stays; the removal can be undone.
         if replace_ground {
             self.remove_default_ground();
-            self.clear_scene_content();
+            self.clear_template_content();
         }
         self.water_resettle();
         if let Some((columns, cell)) = self.worldgen.water.take() {

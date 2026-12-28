@@ -501,13 +501,34 @@ impl State {
             .filter(|(_, meta)| crate::engine3d::entity_save_meta::is_demo_entity_path(&meta.path))
             .map(|(id, _)| *id)
             .collect();
-        let mut removed = 0usize;
-        for id in demo_ids {
+        self.remove_demo_content(demo_ids);
+    }
+
+    /// What "replace current world" removes: the objects the template put in
+    /// this scene. Copies of them are the user's and stay.
+    pub fn clear_template_content(&mut self) {
+        let scene = u64::from(self.editor_scenes.active_scene_id);
+        let ids: Vec<u32> = self
+            .save_registry
+            .meta
+            .keys()
+            .copied()
+            .filter(|&id| {
+                self.template_content
+                    .entities
+                    .contains(&(scene, u64::from(id)))
+            })
+            .collect();
+        self.remove_demo_content(ids);
+    }
+
+    fn remove_demo_content(&mut self, ids: Vec<u32>) {
+        let mut removed = ids.len();
+        for id in ids {
             self.push_remove_entity_undo(id);
             self.cmd_entities(EngineCommand::Common(EngineCommandCommon::RemoveEntity {
                 id,
             }));
-            removed += 1;
         }
         let particles_removed = self.particles.remove_demo_showcase();
         removed += particles_removed;

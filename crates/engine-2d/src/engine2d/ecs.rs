@@ -172,8 +172,6 @@ impl<T: 'static + Send> AnyStorage for ComponentStorage<T> {
 pub struct World {
     alive: Vec<EntityId>,
     alive_ids: HashSet<EntityId>,
-    /// IDs devueltos por `despawn` para reutilizar sin sortear al azar.
-    free_ids: Vec<EntityId>,
     storages: HashMap<TypeId, Box<dyn AnyStorage>>,
 }
 
@@ -182,7 +180,6 @@ impl Default for World {
         let mut w = Self {
             alive: Vec::new(),
             alive_ids: HashSet::new(),
-            free_ids: Vec::new(),
             storages: HashMap::new(),
         };
         // Registrar almacenamientos estándar
@@ -209,12 +206,9 @@ impl World {
 
     // ── Entidades ─────────────────────────────────────────────────────────────
 
+    /// A removed entity's id is never recycled: what is recorded about it (undo,
+    /// demo content left out of the project) must not apply to a new one.
     fn alloc_entity_id(&mut self) -> EntityId {
-        while let Some(id) = self.free_ids.pop() {
-            if id != 0 && !self.alive_ids.contains(&id) {
-                return id;
-            }
-        }
         new_entity_id(&self.alive_ids)
     }
 
@@ -230,7 +224,6 @@ impl World {
         if id == 0 || self.alive_ids.contains(&id) {
             return false;
         }
-        self.free_ids.retain(|&e| e != id);
         self.alive.push(id);
         self.alive_ids.insert(id);
         self.insert(id, Transform::default());
@@ -244,7 +237,6 @@ impl World {
     pub fn despawn(&mut self, entity: EntityId) {
         if self.alive_ids.remove(&entity) {
             self.alive.retain(|&e| e != entity);
-            self.free_ids.push(entity);
         }
         for storage in self.storages.values_mut() {
             storage.remove_entity(entity);
@@ -262,7 +254,6 @@ impl World {
         }
         self.alive.clear();
         self.alive_ids.clear();
-        self.free_ids.clear();
     }
 
     // ── Componentes ──────────────────────────────────────────────────────────
