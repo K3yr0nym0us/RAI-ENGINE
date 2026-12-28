@@ -146,10 +146,13 @@ float shadow_pcf(vec3 world, vec3 n) {
     return sum / used;
 }
 
-float hash12(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+// Integer lattice hash. A `sin` hash of large values can give one corner a
+// different result in each of the cells that share it, which drew hard edges.
+float hash12(vec2 cell) {
+    uvec2 q = uvec2(ivec2(cell)) * uvec2(1597334673u, 3812015801u);
+    uint n = (q.x ^ q.y) * 1597334673u;
+    return float(n) * (1.0 / 4294967295.0);
 }
-
 // Ruido de valor interpolado: sin la interpolación cada celda es un cuadro.
 float value_noise(vec2 p) {
     vec2 i = floor(p);

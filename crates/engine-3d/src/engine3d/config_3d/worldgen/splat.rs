@@ -161,27 +161,36 @@ fn stamp_splat_tile(
     }
 }
 
-/// Ajusta el splat del plugin al lado del tile en la capa. Con el array a 1024
-/// el tile mide lo mismo que el origen (64 px) y no se toca un píxel.
+/// Fits the plugin splat to the atlas tile with its border texels on the chunk
+/// edges. The shader reads `uv` 0 and 1 at the centers of the first and last
+/// texel, while the source texels are centered half a texel inside the chunk:
+/// copying them left a straight seam between chunks wherever a weight changed.
 fn resize_splat_tile(pixels: &[u8], dim: u32, tile_px: u32) -> Option<Vec<u8>> {
-    if dim == 0 || tile_px == 0 || pixels.len() < (dim * dim * 4) as usize {
+    let (side, out) = (dim as usize, tile_px as usize);
+    if side < 2 || out < 2 || pixels.len() < side * side * 4 {
         return None;
     }
-    if dim == tile_px {
-        return Some(pixels[..(dim * dim * 4) as usize].to_vec());
+    // Lower source texel and blend factor; outside [0, 1] extrapolates.
+    let taps: Vec<(usize, f32)> = (0..out)
+        .map(|i| {
+            let at = i as f32 / (out - 1) as f32 * side as f32 - 0.5;
+            let low = (at.floor().max(0.0) as usize).min(side - 2);
+            (low, at - low as f32)
+        })
+        .collect();
+    let mut tile = Vec::with_capacity(out * out * 4);
+    for &(z, tz) in &taps {
+        for &(x, tx) in &taps {
+            for channel in 0..4 {
+                let texel = |x: usize, z: usize| f32::from(pixels[(z * side + x) * 4 + channel]);
+                let near = texel(x, z) + (texel(x + 1, z) - texel(x, z)) * tx;
+                let far = texel(x, z + 1) + (texel(x + 1, z + 1) - texel(x, z + 1)) * tx;
+                tile.push((near + (far - near) * tz).round().clamp(0.0, 255.0) as u8);
+            }
+        }
     }
-    let source = image::RgbaImage::from_raw(dim, dim, pixels.to_vec())?;
-    Some(
-        image::imageops::resize(
-            &source,
-            tile_px,
-            tile_px,
-            image::imageops::FilterType::Triangle,
-        )
-        .into_raw(),
-    )
+    Some(tile)
 }
-
 pub(super) fn splat_tile_xy(tile: u32) -> (u32, u32) {
     (tile % SPLAT_ATLAS_TILES, tile / SPLAT_ATLAS_TILES)
 }
@@ -210,4 +219,25 @@ pub(super) fn mix_terrain_u(a: f32, b: f32, t: f32) -> f32 {
     let ub = if b >= 1.5 { b - 2.0 } else { b };
     let u = (ua + (ub - ua) * t).clamp(0.0, 1.0);
     if cave { u + 2.0 } else { u }
+}
+
+#[cfg(test)]
+mod seam_tests {
+    use super::resize_splat_tile;
+
+    #[test]
+    fn neighbouring_tiles_agree_on_their_shared_edge() {
+        // A ramp along X over two 8-texel chunks, one unit per source texel.
+        let chunk = |first: u32| -> Vec<u8> {
+            (0..64u32)
+                .flat_map(|i| [(first + i % 8) as u8 * 8 + 4; 4])
+                .collect()
+        };
+
+        let left = resize_splat_tile(&chunk(0), 8, 4).unwrap();
+        let right = resize_splat_tile(&chunk(8), 8, 4).unwrap();
+
+        assert_eq!(left[3 * 4], 64);
+        assert_eq!(right[0], 64);
+    }
 }
