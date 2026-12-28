@@ -10,7 +10,13 @@ workspace = true
 [lib]
 path = "src/lib.rs"
 
+[features]
+default = []
+# Puffin scopes on the blocking GPU calls (wait_idle, one_shot).
+profiling = ["dep:puffin"]
+
 [dependencies]
+puffin = { workspace = true, optional = true }
 ash.workspace = true
 ash-window.workspace = true
 raw-window-handle.workspace = true

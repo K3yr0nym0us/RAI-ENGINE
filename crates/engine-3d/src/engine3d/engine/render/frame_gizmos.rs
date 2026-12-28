@@ -6,6 +6,8 @@ impl State {
         probe_list: &[(crate::engine3d::ecs::EntityId, GlamVec3, usize)],
         aspect: f32,
     ) {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("prepare_frame_gizmos");
         if self.debug_mode && !self.preview_playing {
             let key =
                 crate::engine3d::config_3d::collision_overlay::editor_collision_overlay_key(self);

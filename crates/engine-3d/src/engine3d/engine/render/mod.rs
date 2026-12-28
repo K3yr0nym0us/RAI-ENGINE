@@ -198,5 +198,13 @@ fn count_frame_draws(input: &crate::engine3d::vulkan::FrameInput<'_>) -> u32 {
     calls
 }
 
+/// Triángulos de los lotes de mallas estáticas (terreno y modelos colocados).
+fn count_triangles(batches: &[crate::engine3d::vulkan::MeshBatch<'_>]) -> u64 {
+    batches
+        .iter()
+        .map(|batch| u64::from(batch.index_count / 3) * u64::from(batch.instance_count))
+        .sum()
+}
+
 #[cfg(test)]
 mod tests;

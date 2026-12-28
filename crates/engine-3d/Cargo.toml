@@ -20,7 +20,7 @@ default = []
 # Optional puffin profiling scopes (engine3d/tick, engine3d/render); off by
 # default so standalone builds never link puffin. Same git rev as the editor
 # so the editor panel shares a single GlobalProfiler instance.
-profiling = ["dep:puffin"]
+profiling = ["dep:puffin", "rai-engine-vulkan/profiling"]
 
 [dependencies]
 lz4_flex.workspace = true

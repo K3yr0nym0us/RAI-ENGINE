@@ -8,6 +8,16 @@ use super::super::support::*;
 use super::super::types::*;
 use super::FrameRenderer;
 
+macro_rules! phase {
+    ($guard:ident, $name:literal) => {
+        #[cfg(feature = "profiling")]
+        {
+            drop($guard.take());
+            $guard = puffin::profile_scope_custom!($name);
+        }
+    };
+}
+
 pub(super) fn record_frame(
     renderer: &mut FrameRenderer,
     frame: &FrameTarget,
@@ -15,6 +25,9 @@ pub(super) fn record_frame(
 ) -> Result<(), VulkanError> {
     #[cfg(feature = "profiling")]
     puffin::profile_scope!("engine3d/vulkan_record");
+    #[cfg(feature = "profiling")]
+    let mut phase: Option<puffin::ProfilerScope> = None;
+    phase!(phase, "record/resize_targets");
     // SSAA: el G-buffer se rasteriza a `viewport × escala`. El tier puede cambiar en caliente
     // igual que MSAA, así que se recalcula el extent antes de decidir si hay que recrear los
     // targets; el pase `present` reduce de vuelta al extent nativo de `frame`.
@@ -73,6 +86,7 @@ pub(super) fn record_frame(
     // muestreando la vista vieja. Hay que esperar a la GPU, reescribir los sets y soltar el
     // `GpuImage` antiguo después: si el Drop corre antes, el validador invalida el
     // command buffer que ya está en recording.
+    phase!(phase, "record/shadow_map_size");
     let wanted_shadow = input
         .shadow_map_size
         .clamp(SHADOW_MAP_MIN, renderer.gpu.max_image_dimension());
@@ -105,6 +119,7 @@ pub(super) fn record_frame(
     // (`TextureArray::ensure_capacity`/`resize_side`) y el de modelos puede aparecer o
     // desaparecer. Se compara la imagen efectiva de b1 (`None` ⇒ el estándar) y se
     // decide con `input.model_albedo`, no con el centinela del campo.
+    phase!(phase, "record/texture_rebind");
     let model_albedo = input.model_albedo;
     let model_image = model_albedo
         .map(|image| image.image)
@@ -161,6 +176,7 @@ pub(super) fn record_frame(
         }
         renderer.hud_image = atlas.image;
     }
+    phase!(phase, "record/uploads");
     let slot = frame.slot.min(FRAMES - 1);
     renderer.scene_ubo[slot].write(0, input.scene)?;
     {
@@ -168,6 +184,7 @@ pub(super) fn record_frame(
         puffin::profile_scope!("engine3d/prepare_uploads");
         renderer.prepare_uploads(slot, input)?;
     }
+    phase!(phase, "record/pipelines_msaa");
     let pipes = renderer.pipe_handles();
     let device = renderer.gpu.device().clone();
     let cmd = frame.command;
@@ -180,6 +197,7 @@ pub(super) fn record_frame(
     // Sombras volumétricas: la calidad la fija el tier de sombras. Hay que reasignar
     // (y reenlazar) ANTES del sim de partículas: si `ensure` destruye las vistas 3D
     // después de `cmd_bind_descriptor_sets`, el CB queda inválido el resto del frame.
+    phase!(phase, "record/volumetric_and_particles");
     let volume_wanted = input.volumetric_resolution > 0 && input.shadows && input.sun_above_horizon;
     if let Some(retired_volume) = renderer.volumetric.ensure(
         &renderer.gpu,
@@ -229,7 +247,9 @@ pub(super) fn record_frame(
         renderer.particle_pool.volumetric_splat_layout(),
         volume_active,
     )?;
+    phase!(phase, "record/background");
     renderer.trace_background(slot, input, &pipes, &device, cmd)?;
+    phase!(phase, "record/shadows_and_probes");
     if input.shadows && input.sun_above_horizon {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("engine3d/shadow_pass");
@@ -243,6 +263,7 @@ pub(super) fn record_frame(
     for capture in input.probe_captures {
         renderer.capture_probe(slot, input, *capture, &pipes, &device, cmd)?;
     }
+    phase!(phase, "record/forward");
     {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("engine3d/forward_pass");
@@ -254,14 +275,18 @@ pub(super) fn record_frame(
     // `forward_blend` dibuja los objetos translúcidos del forward ANTES (mismo
     // render pass, depth-write off) y las partículas se mezclan ENCIMA; F3 (WBOIT)
     // añadirá su propio pase entre ambos para humo/niebla/agua sin ordenar en CPU.
+    phase!(phase, "record/reflections");
     if !input.particles.is_empty() {
         renderer.particles_draw(slot, input, &device, cmd)?;
     }
     if input.reflections && input.raytracing {
         renderer.reflection_pass(slot, input, &pipes, &device, cmd)?;
     }
+    phase!(phase, "record/resolve_present");
     renderer.resolve_present(slot, frame, input, &pipes, &device, cmd)?;
     renderer.history_slot ^= 1;
     renderer.taa_frame = renderer.taa_frame.wrapping_add(1);
+    #[cfg(feature = "profiling")]
+    drop(phase);
     Ok(())
 }

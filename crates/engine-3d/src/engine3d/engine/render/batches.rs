@@ -135,6 +135,8 @@ pub fn partition_scene_batches(
     visible: &HashSet<crate::engine3d::ecs::EntityId>,
     skip_shadow: impl Fn(crate::engine3d::ecs::EntityId) -> bool,
 ) -> PartitionedBatches {
+    #[cfg(feature = "profiling")]
+    puffin::profile_scope!("partition_scene_batches");
     let mut opaque = Vec::new();
     let mut opaque_no_shadow = Vec::new();
     let mut transparent = Vec::new();
@@ -227,6 +229,8 @@ pub fn build_scene_instance_batches(
     entities: &[(crate::engine3d::ecs::EntityId, usize, usize, Mat4, i32)],
     probe_fields: &[crate::engine3d::probe_registry::ProbeField],
 ) -> Vec<SceneInstanceBatch> {
+    #[cfg(feature = "profiling")]
+    puffin::profile_scope!("build_scene_instance_batches");
     let mut batches: Vec<SceneInstanceBatch> = Vec::new();
     for (entity_id, mesh_idx, tex_idx, model_matrix, level) in entities {
         if state.quick_build_ghost_id == Some(*entity_id)
@@ -354,6 +358,8 @@ pub fn append_static_model_part_batches(
     probe_fields: &[crate::engine3d::probe_registry::ProbeField],
     batches: &mut Vec<SceneInstanceBatch>,
 ) {
+    #[cfg(feature = "profiling")]
+    puffin::profile_scope!("append_static_model_part_batches");
     // Agrupa por malla/capa/sonda: el scatter de worldgen crea miles de
     // entidades con el mismo modelo y no debe multiplicar los draw calls.
     let mut grouped: std::collections::HashMap<

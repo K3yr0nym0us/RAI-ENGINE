@@ -89,6 +89,8 @@ impl EditorGpu {
         let mut built_viewport: Option<egui::Rect> = None;
         let mut full_output = {
             crate::editor_profile_scope!("egui/run_ui");
+            let _timing =
+                rai_engine_3d::frame_timing::Span::new(rai_engine_3d::frame_timing::Stage::Ui);
             egui_ctx.run_ui(raw_input, |ui| {
                 built_viewport = build(ui);
             })
@@ -114,6 +116,8 @@ impl EditorGpu {
 
         let frame = {
             crate::editor_profile_scope!("editor/begin_frame");
+            let _timing =
+                rai_engine_3d::frame_timing::Span::new(rai_engine_3d::frame_timing::Stage::GpuWait);
             match self.gpu.begin_frame() {
                 Ok(frame) => frame,
                 // `Skip` = sin imagen esta vez (acquire vencido, p. ej. surface

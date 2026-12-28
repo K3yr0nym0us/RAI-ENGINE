@@ -1,5 +1,17 @@
 use super::*;
 
+/// Cierra el scope de puffin anterior y abre el siguiente tramo de
+/// `render_into`; sin la feature `profiling` no genera código.
+macro_rules! phase {
+    ($guard:ident, $name:literal) => {
+        #[cfg(feature = "profiling")]
+        {
+            drop($guard.take());
+            $guard = puffin::profile_scope_custom!($name);
+        }
+    };
+}
+
 impl State {
     /// Graba la escena en un `FrameTarget` abierto por otro host (el editor).
     ///
@@ -8,14 +20,23 @@ impl State {
     pub fn render_into(&mut self, frame: &FrameTarget) -> Result<(), SurfacePresentError> {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("engine3d/render");
+        #[cfg(feature = "profiling")]
+        let mut phase: Option<puffin::ProfilerScope> = None;
+        let scene_started = std::time::Instant::now();
+        phase!(phase, "render/finish_ui_capture");
         self.finish_ui_capture();
+        phase!(phase, "render/model_thumbnail");
         // Presupuesto de miniaturas: como mucho un poll o un render por frame.
         self.tick_model_thumbnail();
+        phase!(phase, "render/animations");
         self.update_animations();
         self.update_skinned_animations();
+        phase!(phase, "render/socket_children");
         self.sync_socket_attached_children();
+        phase!(phase, "render/player_ui_hud_sync");
         self.sync_player_ui_hud();
 
+        phase!(phase, "render/probes_and_camera");
         let size = self.size;
         let aspect = size.width as f32 / size.height.max(1) as f32;
         // SSR y RTX son mutuamente excluyentes: el modo decide la cadena completa.
@@ -67,7 +88,9 @@ impl State {
                 self.model_lod1_distance_m,
                 self.model_lod2_distance_m,
             );
+        phase!(phase, "render/shadow_cascades");
         let cascades = self.build_shadow_cascades(aspect);
+        phase!(phase, "render/scene_uniforms");
         let probe_weight = if probes_active { PROBE_IBL_WEIGHT } else { 0.0 };
         // Primera persona: el fragment shader recorta la geometr├¡a dentro de
         // este radio alrededor del ojo (w = 0 en editor => recorte desactivado).
@@ -139,6 +162,7 @@ impl State {
         // que solo se construyen cuando este frame realmente va a simular. La base de
         // c├ímara sale de la matriz de vista (V es ortonormal: sus filas 0/1 son right/up
         // de c├ímara en mundo).
+        phase!(phase, "render/particle_batches");
         let view_t = view.transpose();
         let particle_camera = crate::engine3d::vulkan::ParticleCamera {
             view_proj,
@@ -149,6 +173,7 @@ impl State {
         let particle_batches = self.collect_particle_batches([eye.x, eye.y, eye.z]);
 
         // ÔöÇÔöÇ Datos del frame (locales) ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
+        phase!(phase, "render/collect_scene");
         let frustum_vp = {
             let raw = self
                 .camera_to_uniform_at_anchor(self.orbit_view_anchor(), aspect)
@@ -170,7 +195,9 @@ impl State {
         );
 
         // ÔöÇÔöÇ Probes: ranuras estables + catch-up / round-robin (una sonda por frame) ÔöÇÔöÇ
+        phase!(phase, "render/probe_captures");
         let probe_captures = self.collect_probe_captures(&probe_list, probes_active);
+        phase!(phase, "render/prepare_gizmos");
         self.prepare_frame_gizmos(&probe_list, aspect);
 
         // Geometr├¡a skinned trazable: se re-deforma cada pocos frames (ver
@@ -181,6 +208,7 @@ impl State {
         // Va aqu├¡, antes de enlazar `self.meshes`/texturas en los lotes: este paso crea y escribe
         // buffers GPU (necesita `&mut self`) y a partir de `static_batches` el `State` est├í
         // prestado hasta el final del frame.
+        phase!(phase, "render/rt_skinned");
         self.rt_skinned_tick = self.rt_skinned_tick.wrapping_add(1);
         self.rt_skinned_rebuild = false;
         if raytracing {
@@ -209,6 +237,7 @@ impl State {
             self.rt_skinned_instances.clear();
         }
 
+        phase!(phase, "render/static_batches");
         let ghost_instances = self.build_tool_ghost_overlay();
         let (static_batches, shadow_static_batches, static_transparent_batches) =
             super::frame_batches::build_static_mesh_batches(
@@ -224,6 +253,7 @@ impl State {
         // personaje, cada una con su paleta parcheada por `prepare_uploads`).
         // El pase transparente NO se agrupa: el orden entre draws afecta al
         // blend y se conserva el orden de recolecci├│n pieza a pieza.
+        phase!(phase, "render/skinned_pieces");
         let mut pieces: Vec<SkinnedPiece> = Vec::new();
         for (&id, binding) in &self.model_animation_bindings {
             let Some(transform) = self.world.get::<crate::engine3d::ecs::Transform>(id) else {
@@ -351,6 +381,7 @@ impl State {
         // muta al construir los lotes), despu├®s los `SkinnedBatch`. El
         // representante de cada grupo aporta VBO/IBO: bytes id├®nticos para
         // todo el grupo por construcci├│n de la clave (activo+pieza+geometr├¡a).
+        phase!(phase, "render/skinned_batches");
         let mut skinned_arena: Vec<u8> = Vec::new();
         let mut shadow_arena: Vec<u8> = Vec::new();
         let mut palettes_store: Vec<Vec<&[[[f32; 4]; 4]]>> = Vec::new();
@@ -510,6 +541,7 @@ impl State {
         }
 
         // ── Overlays gizmo (paridad con `grid_pipeline`/`gizmo_pipeline` de wgpu) ──
+        phase!(phase, "render/gizmo_batches");
         let gizmo_vp = self
             .camera_to_uniform_at_anchor(self.orbit_view_anchor(), aspect)
             .view_proj;
@@ -710,6 +742,7 @@ impl State {
                 lines: false,
             });
         }
+        phase!(phase, "render/hud_batches");
         let prompt_glyphs = &self.interaction_prompt_glyph_instances;
         let hud_ready = !self.player_ui_glyph_instances.is_empty() || !prompt_glyphs.is_empty();
         let mut hud_scratch = Vec::new();
@@ -739,6 +772,7 @@ impl State {
             None
         };
 
+        phase!(phase, "render/rt_scene");
         let rt_records = if raytracing {
             collect_rt_instances(self, &partitioned.opaque, &partitioned.opaque_no_shadow)
         } else {
@@ -834,6 +868,7 @@ impl State {
                 packed_materials.len() as u32,
             );
 
+        phase!(phase, "render/frame_input");
         let albedo = self.texture_array.image();
         let model_albedo = self.model_texture_array.as_ref().map(|array| array.image());
         let normal_maps = self
@@ -915,7 +950,19 @@ impl State {
         // `last_draw_calls` se inicializaba a 0 y nunca se actualizaba en 3D
         // (el 2D s├¡ lo cuenta en `vulkan_render.rs`). Reflejamos los lotes que
         // este frame env├¡a al renderer antes de grabarlo.
+        phase!(phase, "render/count_load");
         self.last_draw_calls = count_frame_draws(&input);
+        let load = crate::engine3d::frame_timing::FrameLoad {
+            draw_calls: self.last_draw_calls,
+            triangles: count_triangles(input.static_batches),
+            shadow_triangles: if input.shadows && input.sun_above_horizon {
+                count_triangles(input.shadow_static_batches) * input.shadow_cascades as u64
+            } else {
+                0
+            },
+        };
+        phase!(phase, "render/record");
+        let commands_started = std::time::Instant::now();
 
         self.frame_renderer
             .as_mut()
@@ -925,6 +972,11 @@ impl State {
                 log::error!("no se pudo grabar el frame: {}", first_line(&error.message));
                 Validation
             })?;
+        crate::engine3d::frame_timing::add_since(
+            crate::engine3d::frame_timing::Stage::Commands,
+            commands_started,
+        );
+        phase!(phase, "render/drop_batches");
         // End `input` borrow before dropping the backing buffers it references.
         let _ = input;
         drop((
@@ -943,8 +995,18 @@ impl State {
         // standalone o del pase egui del editor en embebido. Mismo camino
         // en ambos contextos: solo cambian el rect del `frame` y los
         // eventos ya traducidos que entrega el host.
+        phase!(phase, "render/egui_hud");
         self.render_egui_hud(frame);
+        phase!(phase, "render/ui_capture");
         self.record_ui_capture(frame);
+        phase!(phase, "render/frame_timing");
+        crate::engine3d::frame_timing::add_since(
+            crate::engine3d::frame_timing::Stage::Scene,
+            scene_started,
+        );
+        crate::engine3d::frame_timing::end_frame(load);
+        #[cfg(feature = "profiling")]
+        drop(phase);
         Ok(())
     }
 }

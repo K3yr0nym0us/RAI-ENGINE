@@ -321,6 +321,8 @@ impl SharedGpu {
         &self,
         record: impl FnOnce(&ash::Device, vk::CommandBuffer),
     ) -> Result<(), VulkanError> {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("gpu/one_shot_submit_wait");
         let _guard = self
             .inner
             .one_shot_lock

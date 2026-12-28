@@ -20,6 +20,8 @@ impl GpuInner {
 impl SharedGpu {
     /// Waits for the device to be idle without racing submits from other threads.
     pub fn wait_idle(&self) -> VkResult<()> {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("gpu/wait_idle");
         self.inner.wait_idle()
     }
 

@@ -12,6 +12,8 @@ pub(super) fn build_static_mesh_batches<'a>(
         crate::engine3d::texture::AlbedoArray,
     )],
 ) -> (Vec<MeshBatch<'a>>, Vec<MeshBatch<'a>>, Vec<MeshBatch<'a>>) {
+    #[cfg(feature = "profiling")]
+    puffin::profile_scope!("build_static_mesh_batches");
     let mut static_batches: Vec<MeshBatch> = Vec::new();
     let mut shadow_static_batches: Vec<MeshBatch> = Vec::new();
     for b in &partitioned.opaque {
@@ -97,6 +99,8 @@ impl State {
         &mut self,
         eye: [f32; 3],
     ) -> Vec<crate::engine3d::vulkan::ParticleBatch> {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("collect_particle_batches");
         self.sync_sun_particles();
         self.particles
             .batches(self.delta_time, eye)
@@ -127,6 +131,8 @@ impl State {
         caster_margin: f32,
         probe_fields: &[crate::engine3d::probe_registry::ProbeField],
     ) -> (PartitionedBatches, HashSet<crate::engine3d::ecs::EntityId>) {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("collect_scene_partitioned");
         let staged: Vec<StagedEntity> = self
             .world
             .query2::<crate::engine3d::ecs::MeshComponent, crate::engine3d::ecs::Transform>()
@@ -226,6 +232,8 @@ impl State {
         probe_list: &[(crate::engine3d::ecs::EntityId, GlamVec3, usize)],
         probes_active: bool,
     ) -> Vec<crate::engine3d::vulkan::ProbeCapture> {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("collect_probe_captures");
         if probes_active {
             let ids: Vec<crate::engine3d::ecs::EntityId> =
                 probe_list.iter().map(|(id, _, _)| *id).collect();
