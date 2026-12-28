@@ -67,7 +67,7 @@ impl State {
                     self.sun_cycle_night_secs
                         / crate::engine3d::config_3d::directional_light::SUN_CYCLE_SECONDS_PER_UNIT,
                 ),
-                sun_cycle_phase: Some(self.sun_cycle_phase),
+                sun_cycle_phase: Some(self.sun_authored_phase),
                 graphics_texture_tier: Some(self.graphics_texture_tier.wire().to_string()),
                 texture_detail_distance_m: Some(self.texture_detail_near_m),
                 reflection_tier: Some(self.reflection_tier.wire().to_string()),

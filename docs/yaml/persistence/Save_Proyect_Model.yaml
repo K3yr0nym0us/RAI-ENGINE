@@ -251,6 +251,7 @@ project_folder:
     assets: "cada asset es un archivo propio en las carpetas de pack_layout"
     .rai/: "estado local de la transacción; se ignora a sí misma en git"
   determinism: "JSON con formato legible y claves ordenadas; un archivo sin cambios no se reescribe."
+  stable_values: "Sprites, animaciones y modelos se ordenan (los mapas del motor no tienen orden) y sunCyclePhase es la fase puesta por el autor, no la del ciclo en marcha."
   atomicity: |
     Los archivos cambiados se preparan en .rai/pending y el guardado se confirma con
     un registro (.rai/commit.json). Tras un fallo, la siguiente lectura o escritura

@@ -50,6 +50,7 @@ impl State {
             // Si se movió con el gizmo, la fase del ciclo sigue al sol.
             self.sun_cycle_phase =
                 sun_phase_from_direction(self.directional_light_dir, self.sun_rise_cardinal);
+            self.sun_authored_phase = self.sun_cycle_phase;
             self.directional_light_color =
                 sun_color_for_phase(self.sun_cycle_phase, &self.world_bounds_3d);
         }
@@ -57,6 +58,12 @@ impl State {
 
     /// Coloca el sol en la fase indicada de su órbita (sin cambiar el radio).
     pub fn set_sun_cycle_phase(&mut self, phase: f32) {
+        self.sun_authored_phase = phase.rem_euclid(1.0);
+        self.move_sun_to_phase(self.sun_authored_phase);
+    }
+
+    /// Moves the sun without changing the authored phase.
+    fn move_sun_to_phase(&mut self, phase: f32) {
         self.sun_cycle_phase = phase.rem_euclid(1.0);
         let Some(id) = self.sun_entity else {
             return;
@@ -87,7 +94,7 @@ impl State {
             };
             if period > 0.0 {
                 let phase = self.sun_cycle_phase + dt / period;
-                self.set_sun_cycle_phase(phase);
+                self.move_sun_to_phase(phase);
             }
         }
         self.sun_cycle_phase
@@ -332,7 +339,7 @@ impl State {
             let next = SunRiseCardinal::parse(value);
             if next != self.sun_rise_cardinal {
                 self.sun_rise_cardinal = next;
-                self.set_sun_cycle_phase(self.sun_cycle_phase);
+                self.move_sun_to_phase(self.sun_cycle_phase);
                 log::info!("[luz] el sol sale por {}", next.as_str());
             }
         }

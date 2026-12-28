@@ -67,6 +67,7 @@ pub struct PlaySession {
     consumed_interactions: HashSet<EntityId>,
     emitters: Vec<(u64, EmitterConfig)>,
     sun_hidden: bool,
+    sun_authored_phase: f32,
     language: LocaleId,
     locale: LocaleId,
     graphics: GraphicsBaseline,
@@ -107,6 +108,7 @@ impl State {
             consumed_interactions: self.interaction_consumed.clone(),
             emitters: self.particles.emitter_configs(),
             sun_hidden: self.sun_hidden,
+            sun_authored_phase: self.sun_authored_phase,
             language: self.i18n.active_language().clone(),
             locale: self.i18n.formatting_locale().clone(),
             graphics: self.graphics_baseline(),
@@ -225,6 +227,7 @@ impl State {
         self.bone_physics_sim.clear();
         self.bone_physics_entity_motion.clear();
         self.particles.restore_emitter_configs(&session.emitters);
+        self.sun_authored_phase = session.sun_authored_phase;
         if self.sun_hidden != session.sun_hidden {
             self.set_sun_hidden(session.sun_hidden);
         }

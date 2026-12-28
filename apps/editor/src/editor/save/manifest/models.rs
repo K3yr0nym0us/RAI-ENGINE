@@ -33,6 +33,9 @@ pub(super) fn merge_library_assets(
         upsert(&mut entries, key, item.clone());
     }
     if let Some(from_engine) = from_engine.and_then(Value::as_array) {
+        // New imports are appended by path: the engine lists come from hash maps.
+        let mut from_engine: Vec<&Value> = from_engine.iter().collect();
+        from_engine.sort_by_key(|item| item.get("path").and_then(Value::as_str));
         for item in from_engine {
             let key = item
                 .get("path")
@@ -319,6 +322,7 @@ pub(super) fn build_resources_models(
         upsert(&mut entries, model_id.to_string(), entry);
     }
 
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
     entries.into_iter().map(|(_, value)| value).collect()
 }
 

@@ -89,6 +89,10 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
         }
     }
 
+    for scene in &mut scenes {
+        sort_engine_maps(scene);
+    }
+
     let is_3d = input.project_type == "3D";
     let resources_models = if is_3d {
         build_resources_models(engine_scene.get("models"), &merged_models, &scenes, state)
@@ -228,6 +232,32 @@ fn copy_engine_list(
     {
         root.insert(manifest_key.into(), Value::Array(list.clone()));
     }
+}
+
+/// The engine keeps sprites and animations in hash maps, whose order changes on
+/// every run; a fixed order keeps an unchanged project byte for byte.
+fn sort_engine_maps(scene: &mut Value) {
+    fn sort_by(list: Option<&mut Value>, key: &str) {
+        if let Some(list) = list.and_then(Value::as_array_mut) {
+            list.sort_by(|a, b| {
+                a.get(key)
+                    .and_then(Value::as_str)
+                    .cmp(&b.get(key).and_then(Value::as_str))
+            });
+        }
+    }
+    sort_by(scene.get_mut("sprites"), "path");
+    if let Some(entities) = scene.get_mut("entities").and_then(Value::as_array_mut) {
+        for entity in entities {
+            sort_by(entity.get_mut("animations"), "name");
+        }
+    }
+    sort_by(
+        scene
+            .get_mut("player")
+            .and_then(|player| player.get_mut("animations")),
+        "name",
+    );
 }
 
 pub(super) fn scene_id(scene: &Value) -> Option<u64> {

@@ -495,6 +495,7 @@ impl State {
                 crate::engine3d::config_3d::directional_light::DEFAULT_SUN_CYCLE_SEGMENT_SECS,
             // Demo: el sol arranca en su punto más alto (mediodía).
             sun_cycle_phase: 0.25,
+            sun_authored_phase: 0.25,
             sun_icon_mesh_idx: None,
             sun_icon_tex_idx: None,
             editor_box_mesh_idx: None,

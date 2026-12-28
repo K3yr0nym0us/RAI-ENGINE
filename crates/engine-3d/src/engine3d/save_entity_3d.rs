@@ -1,5 +1,6 @@
 //! Export/import helpers — docs/yaml/gameplay/Entities_Model_3D.yaml
 
+use crate::engine3d::config_3d::directional_light::sun_position_from_bounds;
 use crate::engine3d::ecs::{Interactable, Transform};
 use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::EntitySaveMeta;
@@ -68,6 +69,19 @@ pub fn entity_model_for(meta: &EntitySaveMeta) -> String {
 
 pub fn entity_colision_for(state: &State, id: u32) -> bool {
     state.entity_colision.get(&id).copied().unwrap_or(true)
+}
+
+/// A cycling sun is saved where the author put it, not where the cycle is now.
+fn saved_position(state: &State, id: u32, t: &Transform) -> [f32; 3] {
+    if state.sun_entity == Some(id) && state.sun_cycle_enabled {
+        return sun_position_from_bounds(
+            &state.world_bounds_3d,
+            state.sun_authored_phase,
+            state.sun_rise_cardinal,
+        )
+        .to_array();
+    }
+    t.position.to_array()
 }
 
 pub fn build_entity_3d_snapshot(
@@ -297,7 +311,7 @@ pub fn build_entity_3d_snapshot(
         retarget_clip,
         retarget_clips,
         retarget_model_wide_source_model_id: retarget_model_wide,
-        position: t.position.to_array(),
+        position: saved_position(state, id, t),
         rotation: [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
         scale: t.scale.to_array(),
         physics_type,

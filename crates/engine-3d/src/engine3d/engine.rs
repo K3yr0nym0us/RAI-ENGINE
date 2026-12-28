@@ -660,6 +660,8 @@ pub struct State {
     pub sun_cycle_night_secs: f32,
     /// Fase actual del ciclo [0,1).
     pub sun_cycle_phase: f32,
+    /// Phase set by the author, the one saved: the running cycle does not move it.
+    pub sun_authored_phase: f32,
     /// Mesh y textura compartidos del icono esférico del sol.
     pub sun_icon_mesh_idx: Option<usize>,
     pub sun_icon_tex_idx: Option<usize>,
