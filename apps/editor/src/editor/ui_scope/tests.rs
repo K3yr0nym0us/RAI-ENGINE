@@ -99,6 +99,8 @@ fn a_duplicate_is_local_inactive_key_free_and_independent() {
     let mut bag = entry("inv_1", "Inventory", None);
     bag.open_key = "TAB".into();
     bag.script_rhai = "fn on_ui_start() {}".into();
+    bag.open_sound = "snd_open".into();
+    bag.back_sound = "@none".into();
     app.ui_screens.menu = vec![bag.clone()];
     app.activate_ui(UiSlot::Inventory, Some("inv_1"));
 
@@ -114,6 +116,8 @@ fn a_duplicate_is_local_inactive_key_free_and_independent() {
     assert_eq!(copy.scene_id, Some(2));
     assert!(copy.open_key.is_empty());
     assert_eq!(copy.script_rhai, bag.script_rhai);
+    assert_eq!(copy.open_sound, bag.open_sound);
+    assert_eq!(copy.back_sound, bag.back_sound);
     assert_eq!(app.ui_active(UiSlot::Inventory).as_deref(), Some("inv_1"));
     let _ = second;
 }

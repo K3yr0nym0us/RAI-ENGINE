@@ -48,7 +48,7 @@ fn profiler_budget_due(
     };
     let gap = cost
         .saturating_mul(PROFILER_BUDGET_DIVISOR)
-        .max(Duration::from_millis(30));
+        .clamp(Duration::from_millis(30), Duration::from_millis(500));
     since_render.is_none_or(|age| age >= gap)
 }
 
@@ -1010,5 +1010,8 @@ mod tests {
         // 20 ms render -> 240 ms spacing.
         assert!(!profiler_budget_due(ms(200), ms(20)));
         assert!(profiler_budget_due(ms(240), ms(20)));
+        // A very slow frame never stalls the profiler for more than 500 ms.
+        assert!(!profiler_budget_due(ms(499), ms(1000)));
+        assert!(profiler_budget_due(ms(500), ms(1000)));
     }
 }

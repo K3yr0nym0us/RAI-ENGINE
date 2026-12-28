@@ -103,12 +103,12 @@ const RANGES: &[(&str, &str, &str)] = &[
     (
         "*",
         "hover_sound",
-        "menu button: project sound name, @builtin, @none or empty",
+        "menu button: project sound id (get_sounds_list), @builtin, @none or empty",
     ),
     (
         "*",
         "select_sound",
-        "menu button: project sound name, @builtin, @none or empty",
+        "menu button: project sound id (get_sounds_list), @builtin, @none or empty",
     ),
     ("*", "shape.width", "metres, unbounded"),
     ("*", "shape.height", "metres, unbounded"),

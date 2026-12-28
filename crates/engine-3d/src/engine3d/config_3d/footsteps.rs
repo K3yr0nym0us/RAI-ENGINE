@@ -245,6 +245,16 @@ pub fn terrain_layer_weights_at(
     ])
 }
 
+/// Surface slope (`normal_y`) when the first hit below the feet is a terrain
+/// chunk. `hit` is the name of the entity owning the hit collider and its
+/// normal; anything else (floor, bridge, prop or nothing) is not terrain.
+fn terrain_underfoot(hit: Option<(Option<&str>, f32)>) -> Option<f32> {
+    match hit {
+        Some((Some("TerrainChunk"), normal_y)) => Some(normal_y.clamp(0.0, 1.0)),
+        _ => None,
+    }
+}
+
 /// Dominant terrain layer of a set of weights.
 #[must_use]
 pub fn dominant_material(weights: &[f32; 8]) -> FootstepMaterial {
@@ -333,8 +343,8 @@ impl State {
     }
 
     /// Surface material under a foot: water when wading, otherwise the
-    /// dominant weight of the terrain blend at that world position, or the
-    /// default floor without terrain.
+    /// dominant weight of the terrain blend when a terrain chunk is what is
+    /// stood on, or the default floor (objects carry no material of their own).
     pub fn footstep_material_at(&self, foot: Vec3, entity: u32) -> FootstepMaterial {
         if let Some((level, floor)) = self.water.surface_at(foot.x, foot.z)
             && level > foot.y + WATER_MARGIN
@@ -355,16 +365,35 @@ impl State {
         };
         let rel_x = rel.x / cell - col_x as f32;
         let rel_z = rel.z / cell - col_z as f32;
-        let exclude: Vec<_> = self
+        let mut feet = foot;
+        let exclude: Vec<_> = if Some(entity) == self.play_character_entity {
+            self.play_character_movement_excluded_colliders()
+        } else {
+            // Models may have their origin at the centre instead of the feet.
+            if let (Some((min, _)), Some(transform)) = (
+                self.entity_model_local_bounds(entity),
+                self.world.get::<Transform>(entity),
+            ) {
+                feet.y += min[1] * transform.scale.y.abs();
+            }
+            self.physics
+                .collider_handle_for_entity(entity)
+                .into_iter()
+                .collect()
+        };
+        let hit = self
             .physics
-            .collider_handle_for_entity(entity)
-            .into_iter()
-            .collect();
-        let normal_y = self
-            .physics
-            .raycast_first_hit(foot + Vec3::Y * 0.35, Vec3::NEG_Y, 1.1, &exclude)
-            .map(|(_, _, normal)| normal.y.clamp(0.0, 1.0))
-            .unwrap_or(1.0);
+            .raycast_first_hit(feet + Vec3::Y * 0.35, Vec3::NEG_Y, 1.1, &exclude)
+            .map(|(_, collider, normal)| {
+                let name = self
+                    .physics
+                    .entity_for_collider(collider)
+                    .and_then(|id| self.world.name(id));
+                (name, normal.y)
+            });
+        let Some(normal_y) = terrain_underfoot(hit) else {
+            return FootstepMaterial::Default;
+        };
         terrain_layer_weights_at(
             &column.splat,
             &column.forest,
@@ -569,6 +598,18 @@ mod tests {
         let weights =
             terrain_layer_weights_at(&splat, &trees, 2, 0.5, 0.5, 0.0, 0.0, 1.0).expect("weights");
         assert_eq!(dominant_material(&weights), FootstepMaterial::Mud);
+    }
+
+    #[test]
+    fn only_a_terrain_chunk_underfoot_uses_the_terrain_blend() {
+        assert_eq!(
+            terrain_underfoot(Some((Some("TerrainChunk"), 0.8))),
+            Some(0.8)
+        );
+        assert_eq!(terrain_underfoot(Some((Some("Bridge"), 1.0))), None);
+        // The world bounds floor belongs to no entity.
+        assert_eq!(terrain_underfoot(Some((None, 1.0))), None);
+        assert_eq!(terrain_underfoot(None), None);
     }
 
     #[test]

@@ -6979,6 +6979,86 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Import in this category"
+      },
+      "source": "Import in this category",
+      "template": {
+        "text": "このカテゴリーにインポート"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import in"
+      },
+      "source": "Import in",
+      "template": {
+        "text": "インポート先:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "this category"
+      },
+      "source": "this category",
+      "template": {
+        "text": "このカテゴリー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models in this category"
+      },
+      "source": "No models in this category",
+      "template": {
+        "text": "このカテゴリーにはモデルがありません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import failed"
+      },
+      "source": "Import failed",
+      "template": {
+        "text": "インポートに失敗しました"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models in this category in other scenes."
+      },
+      "source": "No models in this category in other scenes.",
+      "template": {
+        "text": "他のシーンにはこのカテゴリーのモデルがありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No usable models in other scenes."
+      },
+      "source": "No usable models in other scenes.",
+      "template": {
+        "text": "他のシーンには使用できるモデルがありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RAI-AGENT assistant"
+      },
+      "source": "RAI-AGENT assistant",
+      "template": {
+        "text": "RAI-AGENT アシスタント"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Import whole file"
       },
       "source": "Import whole file",
@@ -7059,6 +7139,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Pending tier change"
+      },
+      "source": "Pending tier change",
+      "template": {
+        "text": "保留中のティア変更"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Clear conversation"
       },
       "source": "Clear conversation",
@@ -7114,6 +7204,166 @@
       "source": "Assistant settings",
       "template": {
         "text": "アシスタントの設定"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Thinking…"
+      },
+      "source": "Thinking…",
+      "template": {
+        "text": "考え中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hi, I'm RAI-AGENT"
+      },
+      "source": "Hi, I'm RAI-AGENT",
+      "template": {
+        "text": "こんにちは、RAI-AGENT です"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "You"
+      },
+      "source": "You",
+      "template": {
+        "text": "あなた"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The assistant wants to run a command"
+      },
+      "source": "The assistant wants to run a command",
+      "template": {
+        "text": "アシスタントがコマンドを実行しようとしています"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Run"
+      },
+      "source": "Run",
+      "template": {
+        "text": "実行"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Command failed"
+      },
+      "source": "Command failed",
+      "template": {
+        "text": "コマンドが失敗しました"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The assistant failed"
+      },
+      "source": "The assistant failed",
+      "template": {
+        "text": "アシスタントでエラーが発生しました"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dismiss"
+      },
+      "source": "Dismiss",
+      "template": {
+        "text": "閉じる"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ask RAI-AGENT…"
+      },
+      "source": "Ask RAI-AGENT…",
+      "template": {
+        "text": "RAI-AGENT に質問…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Send"
+      },
+      "source": "Send",
+      "template": {
+        "text": "送信"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open panel"
+      },
+      "source": "Open panel",
+      "template": {
+        "text": "パネルを開く"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entities"
+      },
+      "source": "Entities",
+      "template": {
+        "text": "エンティティ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World settings"
+      },
+      "source": "World settings",
+      "template": {
+        "text": "ワールド設定"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unknown panel"
+      },
+      "source": "Unknown panel",
+      "template": {
+        "text": "不明なパネル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Chat backend"
+      },
+      "source": "Chat backend",
+      "template": {
+        "text": "チャットバックエンド"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The message is too long: shorten it and try again."
+      },
+      "source": "The message is too long: shorten it and try again.",
+      "template": {
+        "text": "メッセージが長すぎます。短くしてもう一度お試しください。"
       }
     },
     {

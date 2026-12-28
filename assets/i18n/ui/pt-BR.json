@@ -6979,6 +6979,86 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Import in this category"
+      },
+      "source": "Import in this category",
+      "template": {
+        "text": "Importar nesta categoria"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import in"
+      },
+      "source": "Import in",
+      "template": {
+        "text": "Importar em"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "this category"
+      },
+      "source": "this category",
+      "template": {
+        "text": "esta categoria"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models in this category"
+      },
+      "source": "No models in this category",
+      "template": {
+        "text": "Nenhum modelo nesta categoria"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import failed"
+      },
+      "source": "Import failed",
+      "template": {
+        "text": "Falha na importação"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models in this category in other scenes."
+      },
+      "source": "No models in this category in other scenes.",
+      "template": {
+        "text": "Não há modelos desta categoria em outras cenas."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No usable models in other scenes."
+      },
+      "source": "No usable models in other scenes.",
+      "template": {
+        "text": "Não há modelos utilizáveis em outras cenas."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RAI-AGENT assistant"
+      },
+      "source": "RAI-AGENT assistant",
+      "template": {
+        "text": "Assistente RAI-AGENT"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Import whole file"
       },
       "source": "Import whole file",
@@ -7059,6 +7139,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Pending tier change"
+      },
+      "source": "Pending tier change",
+      "template": {
+        "text": "Alteração de nível pendente"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Clear conversation"
       },
       "source": "Clear conversation",
@@ -7114,6 +7204,166 @@
       "source": "Assistant settings",
       "template": {
         "text": "Configurações do assistente"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Thinking…"
+      },
+      "source": "Thinking…",
+      "template": {
+        "text": "Pensando…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hi, I'm RAI-AGENT"
+      },
+      "source": "Hi, I'm RAI-AGENT",
+      "template": {
+        "text": "Olá, eu sou o RAI-AGENT"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "You"
+      },
+      "source": "You",
+      "template": {
+        "text": "Você"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The assistant wants to run a command"
+      },
+      "source": "The assistant wants to run a command",
+      "template": {
+        "text": "O assistente quer executar um comando"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Run"
+      },
+      "source": "Run",
+      "template": {
+        "text": "Executar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Command failed"
+      },
+      "source": "Command failed",
+      "template": {
+        "text": "O comando falhou"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The assistant failed"
+      },
+      "source": "The assistant failed",
+      "template": {
+        "text": "O assistente falhou"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dismiss"
+      },
+      "source": "Dismiss",
+      "template": {
+        "text": "Dispensar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ask RAI-AGENT…"
+      },
+      "source": "Ask RAI-AGENT…",
+      "template": {
+        "text": "Pergunte ao RAI-AGENT…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Send"
+      },
+      "source": "Send",
+      "template": {
+        "text": "Enviar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open panel"
+      },
+      "source": "Open panel",
+      "template": {
+        "text": "Abrir painel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entities"
+      },
+      "source": "Entities",
+      "template": {
+        "text": "Entidades"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World settings"
+      },
+      "source": "World settings",
+      "template": {
+        "text": "Configurações do mundo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unknown panel"
+      },
+      "source": "Unknown panel",
+      "template": {
+        "text": "Painel desconhecido"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Chat backend"
+      },
+      "source": "Chat backend",
+      "template": {
+        "text": "Backend do chat"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The message is too long: shorten it and try again."
+      },
+      "source": "The message is too long: shorten it and try again.",
+      "template": {
+        "text": "A mensagem é longa demais: encurte-a e tente novamente."
       }
     },
     {

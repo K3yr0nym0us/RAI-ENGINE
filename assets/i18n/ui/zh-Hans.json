@@ -6979,6 +6979,86 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Import in this category"
+      },
+      "source": "Import in this category",
+      "template": {
+        "text": "导入到此类别"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import in"
+      },
+      "source": "Import in",
+      "template": {
+        "text": "导入到"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "this category"
+      },
+      "source": "this category",
+      "template": {
+        "text": "此类别"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models in this category"
+      },
+      "source": "No models in this category",
+      "template": {
+        "text": "此类别中没有模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import failed"
+      },
+      "source": "Import failed",
+      "template": {
+        "text": "导入失败"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models in this category in other scenes."
+      },
+      "source": "No models in this category in other scenes.",
+      "template": {
+        "text": "其他场景中没有此类别的模型。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No usable models in other scenes."
+      },
+      "source": "No usable models in other scenes.",
+      "template": {
+        "text": "其他场景中没有可用的模型。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RAI-AGENT assistant"
+      },
+      "source": "RAI-AGENT assistant",
+      "template": {
+        "text": "RAI-AGENT 助手"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Import whole file"
       },
       "source": "Import whole file",
@@ -7059,6 +7139,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Pending tier change"
+      },
+      "source": "Pending tier change",
+      "template": {
+        "text": "待应用的级别更改"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Clear conversation"
       },
       "source": "Clear conversation",
@@ -7114,6 +7204,166 @@
       "source": "Assistant settings",
       "template": {
         "text": "助手设置"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Thinking…"
+      },
+      "source": "Thinking…",
+      "template": {
+        "text": "思考中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hi, I'm RAI-AGENT"
+      },
+      "source": "Hi, I'm RAI-AGENT",
+      "template": {
+        "text": "你好，我是 RAI-AGENT"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "You"
+      },
+      "source": "You",
+      "template": {
+        "text": "你"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The assistant wants to run a command"
+      },
+      "source": "The assistant wants to run a command",
+      "template": {
+        "text": "助手想要运行一条命令"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Run"
+      },
+      "source": "Run",
+      "template": {
+        "text": "运行"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Command failed"
+      },
+      "source": "Command failed",
+      "template": {
+        "text": "命令执行失败"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The assistant failed"
+      },
+      "source": "The assistant failed",
+      "template": {
+        "text": "助手出错了"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dismiss"
+      },
+      "source": "Dismiss",
+      "template": {
+        "text": "忽略"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ask RAI-AGENT…"
+      },
+      "source": "Ask RAI-AGENT…",
+      "template": {
+        "text": "向 RAI-AGENT 提问…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Send"
+      },
+      "source": "Send",
+      "template": {
+        "text": "发送"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open panel"
+      },
+      "source": "Open panel",
+      "template": {
+        "text": "打开面板"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entities"
+      },
+      "source": "Entities",
+      "template": {
+        "text": "实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World settings"
+      },
+      "source": "World settings",
+      "template": {
+        "text": "世界设置"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unknown panel"
+      },
+      "source": "Unknown panel",
+      "template": {
+        "text": "未知面板"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Chat backend"
+      },
+      "source": "Chat backend",
+      "template": {
+        "text": "聊天后端"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The message is too long: shorten it and try again."
+      },
+      "source": "The message is too long: shorten it and try again.",
+      "template": {
+        "text": "消息太长：请缩短后重试。"
       }
     },
     {

@@ -3,6 +3,7 @@
 //! El motor es la fuente de verdad: al arrancar/cargar proyecto se piden las
 //! listas y se mantienen al día con los eventos `*_loaded` / `*_removed`.
 
+use rai_engine_core::texture_refs::owned_rel;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -380,7 +381,8 @@ pub fn collect_entity_asset_refs(
 }
 
 /// `true` si una referencia de entidad cita a este asset. Igualdad exacta tras
-/// normalizar separadores: por `model_id`, ruta fuente o `.raiasset` completos.
+/// normalizar separadores: por `model_id`, ruta fuente o `.raiasset` completos,
+/// o por la ruta dentro de la carpeta propia del recurso (relativa o absoluta).
 /// El nombre de archivo no identifica nada.
 pub fn asset_reference_matches(reference: &str, asset: &AssetEntry) -> bool {
     let reference = normalized_ref(reference);
@@ -388,6 +390,7 @@ pub fn asset_reference_matches(reference: &str, asset: &AssetEntry) -> bool {
     if marker.is_empty() || marker.starts_with('[') {
         return false;
     }
+    let owned = owned_rel(&reference);
     [
         Some(asset.path.as_str()),
         asset.model_id.as_deref(),
@@ -397,7 +400,7 @@ pub fn asset_reference_matches(reference: &str, asset: &AssetEntry) -> bool {
     .flatten()
     .any(|identity| {
         let identity = normalized_ref(identity);
-        identity == reference
+        identity == reference || (owned.is_some() && owned_rel(&identity) == owned)
     })
 }
 
@@ -993,6 +996,13 @@ mod tests {
             entities_using_asset(&refs, &sword),
             vec![("MetaOnly".to_string(), "weapon".to_string())]
         );
+    }
+
+    #[test]
+    fn a_relative_library_path_matches_the_absolute_asset_path() {
+        let sprite = entry("C:\\game\\library\\spr_1\\hero.png", None, None);
+        assert!(asset_reference_matches("library/spr_1/hero.png", &sprite));
+        assert!(!asset_reference_matches("library/spr_2/hero.png", &sprite));
     }
 
     #[test]
