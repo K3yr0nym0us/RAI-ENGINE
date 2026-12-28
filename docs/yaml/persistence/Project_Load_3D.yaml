@@ -26,12 +26,11 @@ entry_point:
 startup:
   start_from_save: |
     `rai_engine_core::startup_config::start_from_save()`: el host instala explícitamente
-    `StartupConfig` antes de lanzar los hilos del motor. `RAI_3D_START_FROM_SAVE` queda solo
-    como fallback legacy de lectura para lanzamientos externos; sin mutación de entorno en
-    runtime.
+    `StartupConfig` antes de lanzar los hilos del motor. `RAI_3D_START_FROM_SAVE` se lee solo
+    como fallback para lanzamientos externos; sin mutación de entorno en runtime.
   extract_dir: |
     `resolve_loaded_paths` y la carga usan `startup_config::extract_dir()` (configuración
-    explícita primero, fallback legacy de solo lectura; sin `set_var`/`remove_var`).
+    explícita primero, fallback de entorno de solo lectura; sin `set_var`/`remove_var`).
     Un proyecto nuevo también tiene carpeta: `Cli::resolve_save` crea una temporal
     `rai-save-open-<pid>-*` para los assets importados antes del primer guardado; cada
     guardado/build los empaqueta desde ahí y se borra al salir (o en el barrido de arranque).

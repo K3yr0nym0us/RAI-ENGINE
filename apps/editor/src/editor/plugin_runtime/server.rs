@@ -524,7 +524,7 @@ pub(super) fn login_url_from_response(response: &Value) -> Option<String> {
 }
 
 /// Starts the OpenCode account device-OAuth login (opens the browser).
-/// Real route (server OpenAPI + the old TS client): POST
+/// Real route (server OpenAPI): POST
 /// /api/integration/opencode/connect/oauth {methodID:"device"}.
 pub fn start_login() -> Result<(), String> {
     let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;

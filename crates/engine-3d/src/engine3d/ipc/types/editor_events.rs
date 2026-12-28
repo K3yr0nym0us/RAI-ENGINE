@@ -36,7 +36,9 @@ pub struct PlayerUiTextBoxListItem {
 pub struct PlayerUiButtonListItem {
     pub id: u32,
     #[serde(default)]
-    pub key: String,
+    pub label: String,
+    #[serde(default)]
+    pub role: String,
     #[serde(default)]
     pub script_rhai: String,
     #[serde(default = "default_true")]
@@ -91,7 +93,7 @@ pub struct PlayerUiButtonListItem {
 pub struct PlayerUiTextInputListItem {
     pub id: u32,
     #[serde(default)]
-    pub key: String,
+    pub label: String,
     #[serde(default = "default_true")]
     pub visible: bool,
     pub text: TextValue,
@@ -117,7 +119,7 @@ pub struct PlayerUiTextInputListItem {
 pub struct PlayerUiRangeListItem {
     pub id: u32,
     #[serde(default)]
-    pub key: String,
+    pub label: String,
     #[serde(default = "default_true")]
     pub visible: bool,
     pub value: f32,
@@ -134,7 +136,7 @@ pub struct PlayerUiRangeListItem {
 pub struct PlayerUiLifeBarListItem {
     pub id: u32,
     #[serde(default)]
-    pub key: String,
+    pub label: String,
     #[serde(default = "default_true")]
     pub visible: bool,
     #[serde(default)]
@@ -163,7 +165,7 @@ pub struct PlayerUiLifeBarListItem {
 pub struct PlayerUiSelectListItem {
     pub id: u32,
     #[serde(default)]
-    pub key: String,
+    pub label: String,
     #[serde(default = "default_true")]
     pub visible: bool,
     pub options: Vec<String>,
@@ -184,7 +186,7 @@ pub struct PlayerUiSelectListItem {
 pub struct PlayerUiRadioGroupListItem {
     pub id: u32,
     #[serde(default)]
-    pub key: String,
+    pub label: String,
     #[serde(default = "default_true")]
     pub visible: bool,
     pub options: Vec<String>,
@@ -228,6 +230,7 @@ pub struct PlayerUiObjectListItem {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct HudImageInfo {
+    pub id: String,
     pub path: String,
     pub name: String,
     pub width: u32,
@@ -237,6 +240,7 @@ pub struct HudImageInfo {
 /// Información básica de un sprite almacenado en el motor.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SpriteInfo {
+    pub id: String,
     pub path: String,
     pub name: String,
     pub width: u32,
@@ -366,13 +370,7 @@ pub struct BlueprintPlacementMeta {
     /// Retarget humanoid heredado de la plantilla: mismo contrato que el
     /// snapshot de entidad (`retarget_*`), aplicado a la instancia al colocar.
     #[serde(default)]
-    pub retarget_source_model_id: Option<String>,
-    #[serde(default)]
-    pub retarget_clip: Option<String>,
-    #[serde(default)]
     pub retarget_clips: Vec<RetargetClipSource>,
-    #[serde(default)]
-    pub retarget_model_wide_source_model_id: Option<String>,
 }
 
 fn merge_optional_field<T: Clone>(dst: &mut Option<T>, src: &Option<T>) {
@@ -408,18 +406,9 @@ pub fn enrich_blueprint_placement_meta(
         merge_optional_field(&mut meta.scale, &reg.scale);
         merge_optional_field(&mut meta.scripts, &reg.scripts);
         merge_optional_field(&mut meta.animations, &reg.animations);
-        merge_optional_field(
-            &mut meta.retarget_source_model_id,
-            &reg.retarget_source_model_id,
-        );
-        merge_optional_field(&mut meta.retarget_clip, &reg.retarget_clip);
         if meta.retarget_clips.is_empty() {
             meta.retarget_clips = reg.retarget_clips.clone();
         }
-        merge_optional_field(
-            &mut meta.retarget_model_wide_source_model_id,
-            &reg.retarget_model_wide_source_model_id,
-        );
         if meta
             .template_name
             .as_deref()
@@ -461,6 +450,7 @@ pub fn normalize_placement_entity_category(raw: Option<&str>) -> Option<String> 
 /// Información básica de un sonido almacenado en el motor.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SoundInfo {
+    pub id: String,
     pub path: String,
     pub name: String,
 }
@@ -468,6 +458,7 @@ pub struct SoundInfo {
 /// Información básica de una fuente almacenada en el motor.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct FontInfo {
+    pub id: String,
     pub path: String,
     pub name: String,
 }
@@ -475,6 +466,7 @@ pub struct FontInfo {
 /// Información básica de un fondo almacenado en el motor.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct BackgroundInfo {
+    pub id: String,
     pub path: String,
     pub name: String,
 }
@@ -498,7 +490,7 @@ pub struct ProjectLoaded3dSceneTab {
     pub name: String,
 }
 
-/// Mundo en `project_loaded_3d` — mismas claves que `SavedWorldConfig` en `types.ts`.
+/// Mundo en `project_loaded_3d`.
 #[allow(non_snake_case)]
 #[derive(Debug, Serialize, Clone)]
 pub struct ProjectLoaded3dWorld {
@@ -544,8 +536,6 @@ pub struct ProjectLoaded3dWorld {
     pub reflectionMode: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rtTier: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reflectionRaytracing: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reflectionProbes: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]

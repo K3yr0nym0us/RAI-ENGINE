@@ -42,15 +42,13 @@ vec3 fetch_color(vec2 uv) {
 }
 
 void main() {
-    // El viewport del motor tiene la altura negativa (para que las matrices NDC estilo wgpu del
-    // HUD/gizmos y la proyección `perspective_rh` del port sigan valiendo). Con ese viewport, un
-    // triángulo full-screen que muestree `v_uv` escribe espejado en Y: la fila 0 de la imagen de
-    // origen terminaba en la última fila del swapchain.
+    // El viewport del motor tiene la altura negativa (para que las matrices NDC del
+    // HUD/gizmos y la proyección `perspective_rh` valgan). Con ese viewport, un
+    // triángulo full-screen que muestree `v_uv` escribe espejado en Y.
     //
-    // El G-buffer ya se guarda upright (fila 0 = arriba del mundo), así que TODOS los pases
-    // fullscreen, incluido este, debe muestrear en `1.0 - v_uv.y` para ser copias neutras. Antes
-    // sólo `present` volteaba y el resultado dependía de cuántos pases hubiera en la cadena: por
-    // eso activar reflejos invertía la pantalla entera.
+    // El G-buffer se guarda upright (fila 0 = arriba del mundo), así que TODOS los pases
+    // fullscreen, incluido este, deben muestrear en `1.0 - v_uv.y` para ser copias neutras:
+    // si no, el resultado dependería de cuántos pases hubiera en la cadena.
     vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
 
     // Pixelado PS1: cuantizar la UV a una rejilla más gruesa que la salida.

@@ -132,7 +132,7 @@ impl State {
         // mejorada (Accept sin guardar) solo porque el archivo existe.
         let provenance_id = anchored_id
             .clone()
-            .unwrap_or_else(|| generate_model_id(name, &key));
+            .unwrap_or_else(|| generate_model_id(&key));
         let tiers_stale = registry_stale
             || super::registry::tier_headers_stale(
                 &imported_models_dir(),
@@ -180,7 +180,7 @@ impl State {
 
         let model_id = anchored_id
             .clone()
-            .unwrap_or_else(|| generate_model_id(name, &key));
+            .unwrap_or_else(|| generate_model_id(&key));
         let raiasset_path = raiasset_path_for_tier(&model_id, u32::from(tier_side));
 
         // Recursos por escena: un modelo importado en la sesión pertenece a la
@@ -602,7 +602,7 @@ impl State {
             // Procedencia en disco (igual que la importación normal): sin
             // entrada en el registro, los tiers de otra sesión solo se dan
             // por buenos si su cabecera trae la huella de esta fuente.
-            let variant_model_id = generate_model_id(&name, &variant_key);
+            let variant_model_id = generate_model_id(&variant_key);
             let invalidate_tiers = self
                 .imported_model_registry
                 .get_by_source_path(&variant_key)

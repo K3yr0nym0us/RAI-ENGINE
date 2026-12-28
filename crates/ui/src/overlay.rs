@@ -9,7 +9,7 @@ use rai_engine_vulkan::{FRAMES_IN_FLIGHT, SharedGpu};
 /// Renderer type used for every egui overlay (editor, launcher, modals, 3D HUD).
 pub type OverlayRenderer = Renderer<DefaultAllocator>;
 
-/// Same options previously duplicated in editor/launcher/modal/HUD.
+/// Options shared by the editor, launcher, modal and HUD renderers.
 pub fn create_overlay_renderer(
     gpu: &SharedGpu,
     color_format: vk::Format,
@@ -56,7 +56,7 @@ pub struct EguiOverlayTarget {
 /// Records the egui overlay pass into `target.command`.
 /// - `EguiOverlayBackground::Clear(clear)`: barrier UNDEFINED -> COLOR_ATTACHMENT_OPTIMAL (COLOR: src TOP_OF_PIPE/empty, dst COLOR_ATTACHMENT_OUTPUT/COLOR_ATTACHMENT_WRITE), begin rendering with load CLEAR + clear value, area = target.render_area.
 /// - `EguiOverlayBackground::Scene`: no leading barrier, begin rendering with load LOAD (no clear value), area = target.render_area.
-/// - Always calls `renderer.cmd_draw(target.command, target.extent, target.pixels_per_point, primitives)` and ALWAYS calls `cmd_end_rendering` afterward even if `cmd_draw` returned Err (improvement over the old `?` which skipped `cmd_end_rendering`).
+/// - Always calls `renderer.cmd_draw(target.command, target.extent, target.pixels_per_point, primitives)` and ALWAYS calls `cmd_end_rendering` afterward even if `cmd_draw` returned Err.
 /// - If `present == true`: barrier COLOR_ATTACHMENT_OPTIMAL -> PRESENT_SRC_KHR (src COLOR_ATTACHMENT_OUTPUT/COLOR_ATTACHMENT_WRITE, dst BOTTOM_OF_PIPE/empty) after end rendering. If `present == false` (3D HUD), leaves the image in COLOR_ATTACHMENT_OPTIMAL for the engine's `finish_present`.
 /// - Returns the `cmd_draw` result (end-rendering/barrier are still recorded on error).
 ///

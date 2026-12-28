@@ -41,7 +41,7 @@ impl AssistantBackend for StubBackend {
     fn send(&mut self, _prompt: &str, locale: Locale) -> Result<(), String> {
         self.deltas.clear();
         self.events.clear();
-        // No typed slash commands exist anymore (/models is intercepted by
+        // Typed slash commands are not handled here (/models is intercepted by
         // the composer UI); the stub only answers with this offline note.
         // Model-proposed commands still arrive via parse_reply tags.
         let reply = tr(

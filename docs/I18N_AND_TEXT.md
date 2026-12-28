@@ -1,6 +1,6 @@
 # Internacionalización y texto del HUD
 
-Contrato implementado para proyectos 2D/3D en la rama `feat/i18n-cosmic-text-v0`. Este documento describe el runtime del editor y del preview de juego; no describe un exportador de juego final.
+Contrato implementado para proyectos 2D/3D. Este documento describe el runtime del editor y del preview de juego; no describe un exportador de juego final.
 
 ## Alcance
 
@@ -126,7 +126,7 @@ Los campos `text` de cajas de texto y botones usan uno de estos dos valores:
 - `arguments` es opcional y contiene valores para placeholders.
 - El editor muestra `source` como etiqueta del elemento. Los textos localizados se conservan al editar propiedades; una cadena escrita en el editor se envuelve como `literal`.
 - La edición directa de texto en un campo de entrada solo modifica literales. Un `localized` se mantiene intacto.
-- Las listas y actualizaciones IPC del HUD serializan `TextValue`; no hay campos de texto plano legacy en el contrato runtime.
+- Las listas y actualizaciones IPC del HUD serializan `TextValue`; no hay campos de texto plano en el contrato runtime.
 
 Ver [Player_UI_Model.yaml](./yaml/editor/Player_UI_Model.yaml).
 

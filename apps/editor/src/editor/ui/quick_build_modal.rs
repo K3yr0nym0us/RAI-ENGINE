@@ -42,15 +42,12 @@ fn card_data(blueprint: &Value) -> Value {
         .collect()
 }
 
-/// Modelo de la biblioteca al que apunta un blueprint (por `model_id` o ruta).
+/// Modelo de la biblioteca al que apunta un blueprint, por `model_id`.
 fn blueprint_model<'a>(models: &'a [AssetEntry], blueprint: &Value) -> Option<&'a AssetEntry> {
-    let reference = ["model", "model_id", "visualModelPath", "path"]
-        .iter()
-        .filter_map(|key| blueprint.get(*key).and_then(Value::as_str))
-        .find(|value| !value.is_empty())?;
+    let reference = blueprint.get("model_id").and_then(Value::as_str)?;
     models
         .iter()
-        .find(|model| model.path == reference || model.model_id.as_deref() == Some(reference))
+        .find(|model| model.model_id.as_deref() == Some(reference))
 }
 
 fn text_field(value: &Value, key: &str) -> String {
@@ -90,7 +87,7 @@ fn category_of(value: &Value) -> &'static str {
     }
 }
 
-/// Tarjeta de 80×80 con icono/preview y nombre, como el `BluePrintCard` de React.
+/// Tarjeta de 80×80 con icono/preview y nombre.
 fn blueprint_card(
     ui: &mut egui::Ui,
     blueprint: &BlueprintItem,
@@ -113,7 +110,7 @@ fn blueprint_card(
         egui::StrokeKind::Inside,
     );
     // Miniatura renderizada por el motor cuando está lista; mientras tanto, el
-    // icono de rejilla (2D) o de caja (3D), igual que el fallback de React.
+    // icono de rejilla (2D) o de caja (3D).
     let preview_side = 44.0;
     let preview_rect = egui::Rect::from_center_size(
         egui::pos2(rect.center().x, rect.min.y + 6.0 + preview_side * 0.5),
@@ -156,7 +153,7 @@ fn blueprint_card(
         egui::FontId::proportional(10.0),
         theme::TEXT,
     );
-    // Botón rojo de borrado en la esquina, como en la tarjeta de React.
+    // Botón rojo de borrado en la esquina.
     let delete_rect = egui::Rect::from_center_size(
         rect.right_top() - egui::vec2(11.0, -11.0),
         egui::vec2(20.0, 20.0),
@@ -221,12 +218,17 @@ fn array4(value: Option<&Value>, default: [f32; 4]) -> [f32; 4] {
         .unwrap_or(default)
 }
 
-/// Comando de colocación que antes construía React (QuickBuildBridge). El motor
-/// completa el resto del metadata desde su registro por `preview_blueprint_id`.
+/// Comando de colocación. El motor completa el resto del metadata desde su
+/// registro por `preview_blueprint_id`.
 fn placement_command(app: &EditorApp, blueprint: &Value) -> Value {
     let id = value_id(blueprint.get("id")).unwrap_or_default();
     let name = text_field(blueprint, "name");
-    let model = text_field(blueprint, "model");
+    let model_id = text_field(blueprint, "model_id");
+    let model = if model_id.is_empty() {
+        text_field(blueprint, "model")
+    } else {
+        model_id
+    };
     let path = if model.is_empty() {
         text_field(blueprint, "path")
     } else {
@@ -247,14 +249,7 @@ fn placement_command(app: &EditorApp, blueprint: &Value) -> Value {
         if path.is_empty() {
             first_frame.to_string()
         } else {
-            app.assets
-                .models
-                .iter()
-                .find(|asset| {
-                    asset.path == path || asset.model_id.as_deref() == Some(path.as_str())
-                })
-                .map(|asset| asset.path.clone())
-                .unwrap_or(path)
+            path.clone()
         }
     } else if first_frame.is_empty() {
         path.clone()
@@ -361,7 +356,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             category: category_of(value),
             is_3d: value.get("box_shape").is_some()
                 || value.get("merged_mesh").is_some()
-                || ["model", "model_id", "visualModelPath"]
+                || value.get("model_id").is_some()
+                || ["model", "visualModelPath"]
                     .iter()
                     .filter_map(|key| value.get(*key).and_then(serde_json::Value::as_str))
                     .any(|path| {
@@ -611,13 +607,11 @@ mod tests {
             "category": "environment",
             "entity_category": "environment",
             "scale": [2.0, 3.0, 4.0],
-            "scripts": [{ "name": "tree.rhai", "source": "print(1);" }],
+            "scripts": [{ "id": "scr_tree", "name": "tree.rhai", "source": "print(1);" }],
             "animations": [
                 { "name": "Idle", "is_default": true, "root_motion": false },
                 { "name": "Walk", "is_default": false, "root_motion": true }
             ],
-            "retarget_source_model_id": "model_source",
-            "retarget_clip": "Wave",
             "retarget_clips": [
                 { "clip": "Wave", "source_model_id": "model_source" }
             ],
@@ -632,7 +626,7 @@ mod tests {
         );
         assert_eq!(
             command["preview_blueprint"]["scripts"],
-            json!([{ "name": "tree.rhai", "source": "print(1);" }])
+            json!([{ "id": "scr_tree", "name": "tree.rhai", "source": "print(1);" }])
         );
         assert_eq!(
             command["preview_blueprint"]["default_animation"],
@@ -641,10 +635,6 @@ mod tests {
         assert_eq!(
             command["preview_blueprint"]["root_motion_animations"],
             json!(["Walk"])
-        );
-        assert_eq!(
-            command["preview_blueprint"]["retarget_source_model_id"],
-            json!("model_source")
         );
         assert_eq!(
             command["preview_blueprint"]["retarget_clips"][0]["clip"],

@@ -105,15 +105,6 @@ pub fn entity_model_cache_lookup(state: &State, entity: &SavedEntity3D) -> Resul
     {
         return Ok(id);
     }
-    let basename = path_basename_lower(&entity.model);
-    for entry in state.imported_model_registry.iter() {
-        if !entry.state.is_usable() {
-            continue;
-        }
-        if path_basename_lower(&entry.source_path) == basename {
-            return Ok(entry.model_id.clone());
-        }
-    }
     Err(format!(
         "Sin asset importado para «{}» (requiere model_id + .raiasset en resources.models)",
         entity.model
@@ -126,20 +117,6 @@ pub fn entity_library_category(category: &str) -> Option<String> {
         | "creature" => Some(category.to_string()),
         _ => None,
     }
-}
-
-pub fn path_basename_lower(p: &str) -> String {
-    p.split(['/', '\\'])
-        .next_back()
-        .unwrap_or(p)
-        .to_ascii_lowercase()
-}
-
-pub fn paths_match_for_burst(a: &str, b: &str) -> bool {
-    if a == b {
-        return true;
-    }
-    path_basename_lower(a) == path_basename_lower(b)
 }
 
 /// `model_*` del manifest v2 no es una ruta en disco bajo extract_dir.
@@ -163,7 +140,7 @@ pub fn resolve_asset_path(p: &str, extracted_dir: &Path) -> String {
 
 /// Misma referencia de asset importado (model_id o alias en registro).
 pub fn models_refer_to_same_asset(state: &State, a: &str, b: &str) -> bool {
-    if paths_match_for_burst(a, b) {
+    if a == b {
         return true;
     }
     state.model_cache_key(a) == state.model_cache_key(b)
@@ -237,6 +214,7 @@ pub fn resolve_scripts(
     scripts.as_ref().map(|list| {
         list.iter()
             .map(|s| SavedScript {
+                id: s.id.clone(),
                 name: s.name.clone(),
                 source: resolve_script_source(&s.source, extracted_dir),
             })
@@ -255,7 +233,7 @@ pub fn resolve_control_bindings(
             .map(|(k, s)| {
                 (
                     k.clone(),
-                    SavedScript {
+                    super::schema::SavedControlScript {
                         name: s.name.clone(),
                         source: resolve_script_source(&s.source, extracted_dir),
                     },
@@ -268,7 +246,7 @@ pub fn resolve_control_bindings(
             .map(|(k, s)| {
                 (
                     k.clone(),
-                    SavedScript {
+                    super::schema::SavedControlScript {
                         name: s.name.clone(),
                         source: resolve_script_source(&s.source, extracted_dir),
                     },
@@ -299,6 +277,7 @@ pub fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir: &Path)
         .sounds
         .iter()
         .map(|s| NamedPath {
+            id: s.id.clone(),
             name: s.name.clone(),
             path: resolve_path(&s.path, extracted_dir),
             category: None,
@@ -310,6 +289,7 @@ pub fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir: &Path)
         .fonts
         .iter()
         .map(|f| NamedPath {
+            id: f.id.clone(),
             name: f.name.clone(),
             path: resolve_path(&f.path, extracted_dir),
             category: None,
@@ -321,6 +301,7 @@ pub fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir: &Path)
         .backgrounds
         .iter()
         .map(|b| NamedPath {
+            id: b.id.clone(),
             name: b.name.clone(),
             path: resolve_path(&b.path, extracted_dir),
             category: None,
@@ -332,6 +313,7 @@ pub fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir: &Path)
         .hud_images
         .iter()
         .map(|h| NamedPath {
+            id: h.id.clone(),
             name: h.name.clone(),
             path: resolve_path(&h.path, extracted_dir),
             category: None,

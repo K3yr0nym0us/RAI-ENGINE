@@ -22,7 +22,7 @@ fn snorm16(value: f32) -> i16 {
 /// Codifica una dirección unitaria en las dos componentes octaédricas (`snorm16`).
 ///
 /// Es la inversa de [`oct_decode`] (misma fórmula que `oct_to_direction` del GLSL) y
-/// sustituye a las tres componentes `f32` de la normal: 4 B en vez de 12 B.
+/// ocupa 4 B en vez de los 12 B de tres componentes `f32`.
 /// Una dirección nula cae a `+Y`, que es el "basis" que ya usaba `tangent_or_default`.
 pub fn oct_encode(direction: [f32; 3]) -> [i16; 2] {
     let mut d = direction;

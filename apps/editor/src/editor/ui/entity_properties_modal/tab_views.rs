@@ -239,8 +239,8 @@ pub(super) fn tabs(
     // El Select no necesita el ancho de la fila de pestañas: la ventana se
     // dimensiona para el contenido más ancho de las vistas, Transform (los
     // grupos de eje en fila: 4 celdas con el cuaternión 2D, 3 en el resto),
-    // sin que ninguna vista quede bajo el mínimo usable. Mismo +80 de antes
-    // (márgenes del frame y barra de scroll); `modal_window` además aplica
+    // sin que ninguna vista quede bajo el mínimo usable. El +80 cubre
+    // márgenes del frame y barra de scroll; `modal_window` además aplica
     // su base de 360 px como suelo.
     let axis_count = if !is_3d && state.particle_draft.is_none() {
         4

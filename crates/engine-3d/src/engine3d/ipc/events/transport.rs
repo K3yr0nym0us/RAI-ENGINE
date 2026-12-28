@@ -42,7 +42,7 @@ pub fn send_load_progress(message: &str, step_ms: Option<u64>, total_ms: Option<
 }
 
 /// Sink en proceso: cuando el editor hospeda el motor, los eventos van por canal en vez
-/// de stdout/stderr y el editor los reenvía a Electron con el mismo JSON.
+/// de stdout/stderr y el editor los consume con el mismo JSON.
 static EVENT_SINK: OnceLock<mpsc::Sender<String>> = OnceLock::new();
 
 /// Instala el sink de eventos del editor. Solo tiene efecto la primera vez.
@@ -50,7 +50,7 @@ pub fn install_event_sink(tx: mpsc::Sender<String>) {
     let _ = EVENT_SINK.set(tx);
 }
 
-/// Parsea un comando IPC desde el JSON que envía Electron.
+/// Parsea un comando IPC desde JSON.
 pub fn parse_command(value: &serde_json::Value) -> Option<EngineCommand> {
     serde_json::from_value(value.clone()).ok()
 }
@@ -81,8 +81,8 @@ pub fn send_event(event: &EngineEvent) {
     }
 }
 
-/// Escribe un evento JSON a stderr con prefijo `[IPC_EVENT]` para que el handler de
-/// Electron lo reconozca y lo reenvíe al renderer sin mostrar en la terminal.
+/// Escribe un evento JSON a stderr con prefijo `[IPC_EVENT]` para que el host
+/// lo reconozca y lo reenvíe sin mostrarlo en la terminal.
 /// Útil para eventos ruidosos como `entity_bones_list` / `entity_bone_physics_list`.
 pub fn send_event_silent(event: &EngineEvent) {
     if let Ok(json) = serde_json::to_string(event) {

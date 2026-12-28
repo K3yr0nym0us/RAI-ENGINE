@@ -41,8 +41,8 @@ pub fn sound_choice(value: &str, game_menu: bool) -> SoundChoice<'_> {
 /// Audio decoded from a project sound.
 #[derive(Clone, Debug)]
 pub struct MenuClip {
-    /// Name and file of the project sound it comes from.
-    pub name: String,
+    /// Id and file of the project sound it comes from.
+    pub id: String,
     pub path: String,
     /// Interleaved PCM.
     pub samples: Vec<f32>,
@@ -52,6 +52,26 @@ pub struct MenuClip {
 
 /// Longest replacement the menu keeps in memory.
 pub const MENU_CLIP_MAX_SECONDS: usize = 10;
+
+/// Largest linear gain a script may ask for; non-finite values fall back to 1.
+#[must_use]
+pub fn clamped_volume(volume: f32) -> f32 {
+    if volume.is_finite() {
+        volume.clamp(0.0, 2.0)
+    } else {
+        1.0
+    }
+}
+
+/// Playback-rate range of a scripted sound; non-finite values fall back to 1.
+#[must_use]
+pub fn clamped_pitch(pitch: f32) -> f32 {
+    if pitch.is_finite() {
+        pitch.clamp(0.25, 4.0)
+    } else {
+        1.0
+    }
+}
 
 impl MenuSound {
     pub const ALL: [Self; 4] = [Self::Hover, Self::Select, Self::Open, Self::Back];
@@ -110,6 +130,16 @@ mod tests {
         assert_eq!(sound_choice(SOUND_BUILT_IN, false), SoundChoice::BuiltIn);
         assert_eq!(sound_choice(SOUND_NONE, true), SoundChoice::Silent);
         assert_eq!(sound_choice("click", false), SoundChoice::Project("click"));
+    }
+
+    #[test]
+    fn script_gain_and_pitch_are_clamped() {
+        assert_eq!(clamped_volume(-1.0), 0.0);
+        assert_eq!(clamped_volume(5.0), 2.0);
+        assert_eq!(clamped_volume(f32::NAN), 1.0);
+        assert_eq!(clamped_pitch(0.0), 0.25);
+        assert_eq!(clamped_pitch(9.0), 4.0);
+        assert_eq!(clamped_pitch(f32::INFINITY), 1.0);
     }
 
     #[test]

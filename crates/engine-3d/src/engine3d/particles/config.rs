@@ -250,10 +250,10 @@ impl EmitterConfig {
         let mut config = Self::fog(1.0);
         config.follow_camera = false;
         config.volume = [0.0, 0.0, 0.0];
-        // Repartir la emisión en un disco ancho: antes todas las partículas
-        // nacían juntas y el centro se saturaba a blanco.
+        // Repartir la emisión en un disco ancho: si todas las partículas nacen
+        // juntas, el centro se satura a blanco.
         config.radius = 7.0;
-        // Columna alta de vapor blanco, en vez del disco pequeño de antes.
+        // Columna alta de vapor blanco.
         config.size = 5.0;
         config.size_variation = 0.45;
         config.life = 10.0;

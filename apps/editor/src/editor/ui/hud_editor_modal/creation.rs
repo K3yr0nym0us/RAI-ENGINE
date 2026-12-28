@@ -101,9 +101,9 @@ pub(super) fn add_image(app: &mut EditorApp) {
         .first()
         .map(|image| image.path.clone())
         .unwrap_or_default();
-    // El selector de imagen se abre DESDE la grande (anidado en su ctx, como
-    // antes del flujo de alta): la grande permanece abierta; al confirmar,
-    // el alta marca el pendiente en `asset_selector` y la mini convive.
+    // El selector de imagen se abre DESDE la grande (anidado en su ctx):
+    // la grande permanece abierta; al confirmar, el alta marca el pendiente
+    // en `asset_selector` y la mini convive.
     app.hud_editor.nested = Some(HudNested::AddImage);
 }
 
@@ -324,7 +324,7 @@ pub(crate) fn delete_element(app: &mut EditorApp, kind: HudElementKind, element_
 
 /// Elementos del motor para la pantalla en edición. El motor envía el
 /// evento con scope/screen_id; si no los incluye, se muestra la lista
-/// completa (comportamiento del sidebar React).
+/// completa.
 pub(super) fn screen_elements(app: &EditorApp) -> Vec<HudElement> {
     let editor_scope = app.hud_editor.scope.as_str();
     let matches_screen = (app.hud_elements.scope.is_empty()

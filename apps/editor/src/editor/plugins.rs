@@ -14,9 +14,9 @@ pub use rai_plugin_api::{CATALOG, PluginCatalogEntry};
 #[derive(Debug, Clone, Default)]
 pub struct PluginsState {
     pub installed: BTreeMap<String, Value>,
-    // The catalog card no longer shows an Enabled switch (Run/Uninstall
-    // only), so the `enabled` list is no longer mirrored here; the
-    // `set_enabled` backend action still maintains it in state.json.
+    // The catalog card has no Enabled switch (Run/Uninstall only), so the
+    // `enabled` list is not mirrored here; the `set_enabled` backend action
+    // maintains it in state.json.
 }
 
 impl PluginsState {

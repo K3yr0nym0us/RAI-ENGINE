@@ -132,9 +132,9 @@ impl State {
     }
 
     /// Enlaza las imágenes nuevas de los arrays de bloques cuando el repack ya
-    /// subió las capas del tier. Hasta aquí seguía enlazada la imagen del tier
-    /// anterior: no se vio ni blanco ni contenido mezclado. Las capas vivas que
-    /// el job no cubre se dejan en blanco al enlazar (mismo aspecto que antes).
+    /// subió las capas del tier. Hasta aquí sigue enlazada la imagen del tier
+    /// anterior: no se ve ni blanco ni contenido mezclado. Las capas vivas que
+    /// el job no cubre se dejan en blanco al enlazar.
     pub fn activate_staged_block_arrays(&mut self) {
         use crate::engine3d::texture::{
             BlockArraySlot, MaterialTextureKind, NORMAL_ARRAY_LAYER_TAG, layer_block_array_slot,

@@ -136,6 +136,99 @@ fn scene_on_scene_start_callback_sees_engine() {
 }
 
 #[test]
+fn scene_on_footstep_receives_event_and_plays_footstep() {
+    let source = r#"fn on_footstep(event) {
+    if event.material == "mud" {
+        engine.play_footstep(event.material, "footstep_mud_1", event.x, event.y, event.z, event.intensity);
+        engine.set_footstep_setting("volume.mud", 0.5);
+        engine.set_footstep_entity(event.entity, true, 0.8);
+    }
+}"#;
+    let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+    se.load_scene_script(1, source).expect("load scene");
+    let event = crate::footsteps::FootstepEvent {
+        entity: 5,
+        foot: crate::footsteps::FootstepFoot::Right,
+        position: [1.5, 0.0, -2.0],
+        material: crate::footsteps::FootstepMaterial::Mud,
+        speed: 4.0,
+        intensity: 1.2,
+    };
+    let cmds = se.run_scene_footstep_event(&event);
+    assert!(
+        cmds.iter().any(|c| matches!(
+            c,
+            ScriptCmd::PlayFootstep { material, sound, position, volume }
+            if material == "mud"
+                && sound == "footstep_mud_1"
+                && *position == [1.5, 0.0, -2.0]
+                && (*volume - 1.2).abs() < 1e-5
+        )),
+        "expected footstep cmd, got {cmds:?}"
+    );
+    assert!(cmds.iter().any(|c| matches!(
+        c,
+        ScriptCmd::SetFootstepSetting { key, value }
+        if key == "volume.mud" && (*value - 0.5).abs() < 1e-5
+    )));
+    assert!(cmds.iter().any(|c| matches!(
+        c,
+        ScriptCmd::SetFootstepEntity { id: 5, enabled: true, intensity }
+        if (*intensity - 0.8).abs() < 1e-5
+    )));
+}
+
+#[test]
+fn scene_footstep_script_chooses_a_variation_by_material_and_foot() {
+    let source = r#"fn on_footstep(event) {
+    let sounds = #{ "grass": ["footstep_grass_1", "footstep_grass_2"], "water": ["footstep_water_1"] };
+    let list = sounds[event.material];
+    let side = if event.foot == "right" { 1 } else { 0 };
+    let index = (event.entity + side) % list.len();
+    engine.play_footstep(event.material, list[index], event.x, event.y, event.z, event.intensity);
+}"#;
+    let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+    se.load_scene_script(1, source).expect("load scene");
+    let event = crate::footsteps::FootstepEvent {
+        entity: 1,
+        foot: crate::footsteps::FootstepFoot::Left,
+        position: [0.0, 0.0, 0.0],
+        material: crate::footsteps::FootstepMaterial::Grass,
+        speed: 4.0,
+        intensity: 1.0,
+    };
+    let cmds = se.run_scene_footstep_event(&event);
+    assert!(
+        cmds.iter().any(|c| matches!(
+            c,
+            ScriptCmd::PlayFootstep { sound, .. } if sound == "footstep_grass_2"
+        )),
+        "got {cmds:?}"
+    );
+}
+
+#[test]
+fn scene_footstep_settings_are_readable_from_rhai() {
+    let source = r#"fn on_scene_start() {
+    let cfg = engine.footstep_settings();
+    if cfg.stride == 0.5 && cfg.volumes.mud == 1.0 {
+        engine.log("ok");
+    }
+}"#;
+    let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+    let mut settings = crate::footsteps::FootstepSettings::default();
+    settings.stride = 0.5;
+    se.set_footstep_settings(settings);
+    se.load_scene_script(1, source).expect("load scene");
+    let cmds = se.on_scene_play_start();
+    assert!(
+        cmds.iter()
+            .any(|c| matches!(c, ScriptCmd::Log { message } if message == "ok")),
+        "expected stride readback, got {cmds:?}"
+    );
+}
+
+#[test]
 fn scene_settings_calls_emit_graphics_commands() {
     let source = r#"fn on_scene_start() {
     engine.set_vsync(true);
@@ -192,13 +285,13 @@ fn scene_settings_calls_emit_graphics_commands() {
 #[test]
 fn ui_script_callbacks_emit_ui_and_graphics_commands() {
     let source = r#"fn on_ui_start() {
-    engine.ui_set_text("vsync", "Vsync: On");
+    engine.ui_set_text(42, "Vsync: On");
 }
 
-fn on_ui_click(key) {
-    if key == "vsync" {
+fn on_ui_click(id) {
+    if id == 42 {
         engine.set_vsync(false);
-        engine.ui_set_text("vsync", "Vsync: Off");
+        engine.ui_set_text(42, "Vsync: Off");
     }
 }"#;
     let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
@@ -208,11 +301,11 @@ fn on_ui_click(key) {
     assert!(
         start.iter().any(|c| matches!(
             c,
-            ScriptCmd::UiSetText { key, text } if key == "vsync" && text == "Vsync: On"
+            ScriptCmd::UiSetText { id, text } if *id == 42 && text == "Vsync: On"
         )),
         "expected ui_set_text from on_ui_start, got {start:?}"
     );
-    let click = se.run_ui_click("vsync");
+    let click = se.run_ui_click(42);
     assert!(
         click
             .iter()
@@ -222,7 +315,7 @@ fn on_ui_click(key) {
     assert!(
         click.iter().any(|c| matches!(
             c,
-            ScriptCmd::UiSetText { key, text } if key == "vsync" && text == "Vsync: Off"
+            ScriptCmd::UiSetText { id, text } if *id == 42 && text == "Vsync: Off"
         )),
         "expected ui_set_text from on_ui_click, got {click:?}"
     );
@@ -230,19 +323,19 @@ fn on_ui_click(key) {
 
 #[test]
 fn ui_script_menu_commands_emit_expected_variants() {
-    let source = r#"fn on_ui_click(key) {
-    if key == "open" { engine.ui_show_menu("menu-settings"); }
-    if key == "close" { engine.ui_hide_menu(); }
+    let source = r#"fn on_ui_click(id) {
+    if id == 10 { engine.ui_show_menu("menu-settings"); }
+    if id == 20 { engine.ui_hide_menu(); }
 }"#;
     let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
     se.load_ui_script("menu-settings", source)
         .expect("ui script");
-    assert!(se.run_ui_click("open").iter().any(|c| matches!(
+    assert!(se.run_ui_click(10).iter().any(|c| matches!(
         c,
         ScriptCmd::UiShowMenu { screen_id } if screen_id == "menu-settings"
     )));
     assert!(
-        se.run_ui_click("close")
+        se.run_ui_click(20)
             .iter()
             .any(|c| matches!(c, ScriptCmd::UiHideMenu))
     );
@@ -252,10 +345,10 @@ fn ui_script_menu_commands_emit_expected_variants() {
 fn ui_element_script_on_click_emits_commands() {
     let source = r#"fn on_click() {
     engine.set_vsync(false);
-    engine.ui_set_text("vsync", "Vsync: Off");
+    engine.ui_set_text(42, "Vsync: Off");
 }"#;
     let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
-    let cmds = se.run_ui_element_script("vsync#7", source);
+    let cmds = se.run_ui_element_script("element#7", source);
     assert!(
         cmds.iter()
             .any(|c| matches!(c, ScriptCmd::SetVsync { enabled: false })),
@@ -264,7 +357,7 @@ fn ui_element_script_on_click_emits_commands() {
     assert!(
         cmds.iter().any(|c| matches!(
             c,
-            ScriptCmd::UiSetText { key, text } if key == "vsync" && text == "Vsync: Off"
+            ScriptCmd::UiSetText { id, text } if *id == 42 && text == "Vsync: Off"
         )),
         "expected ui_set_text from element script, got {cmds:?}"
     );
@@ -273,8 +366,8 @@ fn ui_element_script_on_click_emits_commands() {
 #[test]
 fn ui_script_can_build_layout_from_rhai() {
     let source = r#"fn on_ui_start() {
-    engine.ui_add_button("open", "Open", 0.0, 0.2, 0.5, 0.12);
-    engine.ui_remove_element("old");
+    engine.ui_add_button(15, "Open", 0.0, 0.2, 0.5, 0.12);
+    engine.ui_remove_element(30);
 }"#;
     let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
     se.load_ui_script("menu-settings", source)
@@ -283,14 +376,14 @@ fn ui_script_can_build_layout_from_rhai() {
     assert!(
         cmds.iter().any(|c| matches!(
             c,
-            ScriptCmd::UiAddButton { key, text, .. } if key == "open" && text == "Open"
+            ScriptCmd::UiAddButton { id, text, .. } if *id == 15 && text == "Open"
         )),
         "expected ui_add_button, got {cmds:?}"
     );
     assert!(
         cmds.iter().any(|c| matches!(
             c,
-            ScriptCmd::UiRemoveElement { key } if key == "old"
+            ScriptCmd::UiRemoveElement { id } if *id == 30
         )),
         "expected ui_remove_element, got {cmds:?}"
     );
@@ -331,12 +424,12 @@ fn life_change_script_runs_with_key_value_max_and_readback() {
         crate::player_ui::config::PLAYER_LIFE_READBACK_KEY.to_string(),
         75.0,
     )]));
-    let source = r#"fn on_life_change(key, value, max) {
+    let source = r#"fn on_life_change(id, value, max) {
     if engine.life() == value && value < max {
         engine.set_life(value);
     }
 }"#;
-    let cmds = se.run_ui_life_change_script("life#1", source, "life", 75.0, 100.0);
+    let cmds = se.run_ui_life_change_script("life#1", source, 7, 75.0, 100.0);
     assert!(
         cmds.iter()
             .any(|c| matches!(c, ScriptCmd::SetLife { value } if *value == 75.0)),
@@ -557,36 +650,36 @@ fn play_animation_options_expose_loop_restart_and_blend() {
     let cmds = se.tick(0.016, &HashMap::new(), None);
     assert!(cmds.iter().any(|c| matches!(
         c,
-        ScriptCmd::PlayAnimation { id: 1, name } if name == "Run"
+        ScriptCmd::PlayAnimation { id: 1, animation_id } if animation_id == "Run"
     )));
     assert!(cmds.iter().any(|c| matches!(
         c,
         ScriptCmd::PlayAnimationWithOptions {
             id: 1,
-            name,
+            animation_id,
             loop_: false,
             restart: false,
             blend_s,
-        } if name == "Idle" && *blend_s == 0.0
+        } if animation_id == "Idle" && *blend_s == 0.0
     )));
     assert!(cmds.iter().any(|c| matches!(
         c,
         ScriptCmd::PlayAnimationWithOptions {
             id: 1,
-            name,
+            animation_id,
             loop_: false,
             restart: true,
             ..
-        } if name == "Jump"
+        } if animation_id == "Jump"
     )));
     assert!(cmds.iter().any(|c| matches!(
         c,
         ScriptCmd::PlayAnimationWithOptions {
             id: 1,
-            name,
+            animation_id,
             loop_: true,
             restart: true,
             blend_s,
-        } if name == "Walk" && (*blend_s - 0.2).abs() < 1e-5
+        } if animation_id == "Walk" && (*blend_s - 0.2).abs() < 1e-5
     )));
 }

@@ -13,6 +13,7 @@ fn root_rotation_is_stripped_from_pose_and_applied_once_to_entity() {
         scale: None,
     };
     let clip = AnimationClip {
+        id: "turn".to_string(),
         name: "turn".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -53,7 +54,7 @@ fn root_rotation_is_stripped_from_pose_and_applied_once_to_entity() {
         stripped_rot.angle_between(Quat::IDENTITY) < 1e-3,
         "root yaw must be removed from the pose: {stripped_rot:?}"
     );
-    // Legacy (target-owned) clip path strips the yaw the same way.
+    // Plain (target-owned) clip path strips the yaw the same way.
     let mut locals_legacy = target.bind_local.clone();
     assert!(!apply_clip_to_locals_selected_with_options(
         None,
@@ -101,7 +102,7 @@ fn blending_interpolates_rotation_with_slerp_and_translation_with_lerp() {
     assert_vec_close(trans, Vec3::new(1.0, 0.0, 0.0));
 
     let mut active = ActiveModelClip {
-        clip_name: "run".to_string(),
+        clip_id: "run".to_string(),
         time_s: 0.0,
         loop_: true,
         playing: true,
@@ -109,7 +110,7 @@ fn blending_interpolates_rotation_with_slerp_and_translation_with_lerp() {
         speed: 1.0,
         held: false,
         blend_from: Some(ClipBlendState {
-            clip_name: "walk".to_string(),
+            clip_id: "walk".to_string(),
             time_s: 0.2,
             loop_: true,
             elapsed_s: 0.1,
@@ -168,6 +169,7 @@ fn spine1_and_fingers_retarget_onto_demo_player() {
     let index_src = bone_index(HumanoidBone::Index2L);
     let pinky_src = bone_index(HumanoidBone::Pinky3R);
     let clip = AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -210,7 +212,7 @@ fn empty_restore_resets_binding_retarget_and_async_loader_reads_animation_asset(
     let binary = test_binding(Some(Arc::new(source)));
     let mut binding = binary.clone();
     binding.retarget_clips = vec![RetargetClipBinding {
-        clip: "wave".to_string(),
+        clip_id: "wave".to_string(),
         source_model_id: "test_source".to_string(),
         source_asset: None,
     }];
@@ -224,10 +226,7 @@ fn empty_restore_resets_binding_retarget_and_async_loader_reads_animation_asset(
     assert!(loaded.joint_names.len() > 10);
     assert!(!loaded.bind_local.is_empty());
 
-    let mut state = EntityRetarget {
-        model_wide: Some("wide".to_string()),
-        clips: Vec::new(),
-    };
+    let mut state = EntityRetarget::default();
     state.upsert_clip("hero", "wave");
     state.upsert_clip("wide", "idle");
     assert_eq!(
@@ -272,6 +271,7 @@ fn root_selection_ignores_limbs_and_props_when_gltf_hierarchy_is_used() {
     asset.gltf_bind_node_local.insert(100, Mat4::IDENTITY);
 
     let all_translation = AnimationClip {
+        id: "all".to_string(),
         name: "all".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -284,6 +284,7 @@ fn root_selection_ignores_limbs_and_props_when_gltf_hierarchy_is_used() {
 
     // Without Hips/root channels only limbs + props remain: no root.
     let limbs_and_props = AnimationClip {
+        id: "limbs".to_string(),
         name: "limbs".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -297,6 +298,7 @@ fn root_selection_ignores_limbs_and_props_when_gltf_hierarchy_is_used() {
     // A non-canonical Root ancestor of Hips is a valid locomotion root
     // when Hips has no translation channel.
     let root_and_props = AnimationClip {
+        id: "root".to_string(),
         name: "root".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -356,6 +358,7 @@ fn swapped_side_names_keep_the_hips_travel_direction() {
     let source_hips = bone_index(HumanoidBone::Hips);
     let target_hips = source_hips;
     let clip = AnimationClip {
+        id: "strafe".to_string(),
         name: "strafe".to_string(),
         duration_s: 1.0,
         fps: 30.0,

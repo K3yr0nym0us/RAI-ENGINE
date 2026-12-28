@@ -5,7 +5,7 @@ fn belt_has_nine_unique_stable_keys_and_consecutive_ids() {
     let (buttons, texts) = belt_hud_elements(100);
     assert_eq!(buttons.len(), BELT_SLOT_COUNT);
     assert_eq!(texts.len(), BELT_SLOT_COUNT);
-    let keys: Vec<&str> = buttons.iter().map(|b| b.key.as_str()).collect();
+    let keys: Vec<&str> = buttons.iter().map(|b| b.role.as_str()).collect();
     let expected: Vec<String> = (1..=BELT_SLOT_COUNT).map(|i| format!("belt_{i}")).collect();
     assert_eq!(
         keys,

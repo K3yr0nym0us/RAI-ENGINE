@@ -145,7 +145,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) -> WorldGen
                             t(locale, "Generate world and distribute blueprints")
                         };
                         let busy = app.worldgen.inputs_locked();
-                        // React: `btn-primary btn-sm flex-grow-1` + Stop/Clear fijos.
+                        // Botón principal flexible + Stop/Clear fijos.
                         let side_width = 90.0;
                         let gap = ui.spacing().item_spacing.x;
                         let generate_width =

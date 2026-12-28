@@ -80,6 +80,7 @@ impl State {
                         model_asset::list_gltf_clip_infos_from_file(file)
                             .into_iter()
                             .map(|c| ModelClipInfoEvent {
+                                id: clip_id_from_name(&c.name),
                                 name: c.name,
                                 duration_s: c.duration_s,
                                 fps: c.fps,
@@ -148,6 +149,7 @@ impl State {
             .clips
             .iter()
             .map(|c| ModelClipInfoEvent {
+                id: clip_id(c),
                 name: c.name.clone(),
                 duration_s: c.duration_s,
                 fps: c.fps,
@@ -213,7 +215,7 @@ impl State {
         // restore diferido del jugador). Manda el estado de sesión
         // (`retarget_source_by_entity`, que acumula todos los envíos); si no
         // hay entrada de sesión, se conserva el del binding anterior de esta
-        // misma entidad (lista + fuente model-wide legacy).
+        // misma entidad.
         let session_retarget = self.retarget_source_by_entity.get(&id).cloned();
         let retarget_state = match session_retarget {
             Some(state) => state,
@@ -223,22 +225,14 @@ impl State {
                 .map(ModelAnimationBinding::retarget_state)
                 .unwrap_or_default(),
         };
-        let model_wide_source = retarget_state
-            .model_wide
-            .clone()
-            .filter(|key| !key.trim().is_empty());
-        let retarget_model_wide = model_wide_source.map(|key| RetargetModelWideBinding {
-            source_asset: self.cached_retarget_source_asset(&key),
-            source_model_id: key,
-        });
         let retarget_clips: Vec<RetargetClipBinding> = retarget_state
             .clips
             .iter()
             .filter(|entry| {
-                !entry.clip.trim().is_empty() && !entry.source_model_id.trim().is_empty()
+                !entry.clip_id.trim().is_empty() && !entry.source_model_id.trim().is_empty()
             })
             .map(|entry| RetargetClipBinding {
-                clip: entry.clip.clone(),
+                clip_id: entry.clip_id.clone(),
                 source_model_id: entry.source_model_id.clone(),
                 source_asset: self.cached_retarget_source_asset(&entry.source_model_id),
             })
@@ -280,7 +274,6 @@ impl State {
             part_emissive_tex_layers: vec![u32::MAX; parts_len],
             part_normal_tex_layers: vec![u32::MAX; parts_len],
             tex_layer: fallback_layer,
-            retarget_model_wide,
             retarget_clips,
         };
         log::info!(
@@ -322,7 +315,7 @@ impl State {
     /// Re-emite metadatos de clips ya enlazados (p. ej. tras cargar un proyecto en el renderer).
     /// Con fuente de retarget resuelta y gate superado, la lista es la unión:
     /// clips del target más los solo-en-origen (el homónimo conserva la fila
-    /// del target). Sin fuente o con gate fallido, exacto legacy.
+    /// del target). Sin fuente o con gate fallido, exactamente la del target.
     pub fn resend_model_clips_ready(&self, id: EntityId) {
         let Some(binding) = self.model_animation_bindings.get(&id) else {
             return;
@@ -342,11 +335,15 @@ impl State {
                 asset
                     .clips
                     .iter()
-                    .map(|c| crate::engine3d::ipc::ModelClipInfoEvent {
-                        name: c.name.clone(),
-                        duration_s: c.duration_s,
-                        fps: c.fps,
-                        root_motion: root_motion_of(&c.name),
+                    .map(|c| {
+                        let id = clip_id(c);
+                        crate::engine3d::ipc::ModelClipInfoEvent {
+                            id: id.clone(),
+                            name: c.name.clone(),
+                            duration_s: c.duration_s,
+                            fps: c.fps,
+                            root_motion: root_motion_of(&id),
+                        }
                     })
                     .collect()
             } else {
@@ -359,6 +356,7 @@ impl State {
                 infos
                     .into_iter()
                     .map(|c| ModelClipInfoEvent {
+                        id: clip_id_from_name(&c.name),
                         name: c.name,
                         duration_s: c.duration_s,
                         fps: c.fps,

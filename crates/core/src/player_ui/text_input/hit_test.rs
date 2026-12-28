@@ -421,7 +421,7 @@ mod tests {
     fn range(id: u32, center_x: f32, center_y: f32, locked: bool) -> PlayerUiRange {
         PlayerUiRange {
             id,
-            key: format!("range_{id}"),
+            label: format!("range_{id}"),
             visible: true,
             value: 25.0,
             min: 0.0,
@@ -465,7 +465,7 @@ mod tests {
     fn life_bar(id: u32, z_index: i32, locked: bool) -> PlayerUiLifeBar {
         PlayerUiLifeBar {
             id,
-            key: format!("life_{id}"),
+            label: format!("life_{id}"),
             visible: true,
             script_rhai: String::new(),
             show_text: true,
@@ -531,7 +531,7 @@ mod tests {
     fn text_input(id: u32, z_index: i32) -> PlayerUiTextInput {
         PlayerUiTextInput {
             id,
-            key: format!("input_{id}"),
+            label: format!("input_{id}"),
             visible: true,
             text: crate::i18n::TextValue::literal(""),
             placeholder: String::new(),

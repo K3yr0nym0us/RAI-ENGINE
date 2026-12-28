@@ -8,7 +8,7 @@ fn app_with_scripted_entity() -> EditorApp {
         json!({
             "path": "[Box]",
             "box_shape": { "shape": "cube" },
-            "scripts": [{ "name": "a.rhai", "source": "" }],
+            "scripts": [{ "id": "scr_a", "name": "a.rhai", "source": "" }],
         }),
     );
     app

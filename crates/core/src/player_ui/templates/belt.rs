@@ -66,7 +66,7 @@ fn belt_number_text<'a>(
     texts: &'a [PlayerUiTextBox],
     button: &PlayerUiButton,
 ) -> Option<&'a PlayerUiTextBox> {
-    let number = template_slot_number(&button.key, "belt_")?;
+    let number = template_slot_number(&button.role, "belt_")?;
     texts.iter().find(|text| {
         text.id == button.id.saturating_add(1) && text.text.source_text() == number.to_string()
     })
@@ -80,7 +80,7 @@ fn belt_number_text<'a>(
 pub fn belt_group_visible(buttons: &[PlayerUiButton], texts: &[PlayerUiTextBox]) -> bool {
     let mut any_slot = false;
     for button in buttons {
-        if template_slot_number(&button.key, "belt_").is_none() {
+        if template_slot_number(&button.role, "belt_").is_none() {
             continue;
         }
         any_slot = true;
@@ -110,11 +110,11 @@ pub fn set_belt_group_visible(
     // Recoger primero los ids de texto asociados (borrow de buttons/texts).
     let text_ids: Vec<u32> = buttons
         .iter()
-        .filter(|button| template_slot_number(&button.key, "belt_").is_some())
+        .filter(|button| template_slot_number(&button.role, "belt_").is_some())
         .filter_map(|button| belt_number_text(texts, button).map(|text| text.id))
         .collect();
     for button in buttons.iter_mut() {
-        if template_slot_number(&button.key, "belt_").is_some() {
+        if template_slot_number(&button.role, "belt_").is_some() {
             button.visible = visible;
             touched = true;
         }

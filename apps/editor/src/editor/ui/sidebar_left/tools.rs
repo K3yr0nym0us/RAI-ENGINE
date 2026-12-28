@@ -16,8 +16,8 @@ pub(super) fn tools_body(
     quick_build_active: Option<&str>,
     actions: &mut Vec<LeftAction>,
 ) {
-    // Tarjetas 64×64 como React; la primera es «Create entity» y abre su
-    // ventana nativa, igual que el resto abre/activa su herramienta.
+    // Tarjetas 64×64; la primera es «Create entity» y abre su ventana
+    // nativa, igual que el resto abre/activa su herramienta.
     type ToolCard = (
         Option<&'static str>,
         &'static str,

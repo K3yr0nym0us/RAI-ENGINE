@@ -78,14 +78,24 @@ pub fn free_scene_model_gpu(state: &mut State, model_id: &str) {
 
 pub fn load_project_asset_stores(state: &mut State, project: &ProjectSaveData) {
     state.game_menu.clear_clips();
+    state
+        .script_engine
+        .set_item_catalog(project.items.iter().map(|item| (item.id.clone(), item.name.clone())));
+    state.footsteps.settings = project.footstepSettings.clone();
+    state.footsteps.settings.sanitize();
+    state
+        .script_engine
+        .set_footstep_settings(state.footsteps.settings.clone());
     for sound in &project.sounds {
         state.handle_command(EngineCommand::Common(EngineCommandCommon::LoadSound {
+            id: sound.id.clone(),
             path: sound.path.clone(),
             name: sound.name.clone(),
         }));
     }
     for font in &project.fonts {
         state.handle_command(EngineCommand::Common(EngineCommandCommon::LoadFont {
+            id: font.id.clone(),
             path: font.path.clone(),
             name: font.name.clone(),
         }));
@@ -93,6 +103,7 @@ pub fn load_project_asset_stores(state: &mut State, project: &ProjectSaveData) {
     for bg in &project.backgrounds {
         state.handle_command(EngineCommand::Common(
             EngineCommandCommon::LoadBackgroundAsset {
+                id: bg.id.clone(),
                 path: bg.path.clone(),
                 name: bg.name.clone(),
             },
@@ -100,6 +111,7 @@ pub fn load_project_asset_stores(state: &mut State, project: &ProjectSaveData) {
     }
     for img in &project.hud_images {
         state.handle_command(EngineCommand::Common(EngineCommandCommon::LoadHudImage {
+            id: img.id.clone(),
             path: img.path.clone(),
             name: img.name.clone(),
         }));
@@ -176,13 +188,7 @@ pub fn restore_player_from_manifest(
     );
     // Fuente de retarget persistida: registrada antes de instalar/encolar
     // la malla para que el binding (inmediato o diferido) la recoja al nacer.
-    state.apply_retarget_source_from_restore(
-        id,
-        pending.retarget_source_model_id.as_deref(),
-        pending.retarget_clip.as_deref(),
-        &pending.retarget_clips,
-        pending.retarget_model_wide_source_model_id.as_deref(),
-    );
+    state.apply_retarget_source_from_restore(id, &pending.retarget_clips);
 
     let mut visual_deferred = false;
     if let Some(ref model_id) = cache_key {
@@ -396,7 +402,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
     // El registro del bake tiene que existir **antes** de resolver los modelos del
     // manifiesto: el restore consulta el registro por la ruta canónica del GLB y,
     // si falta, importa el GLB entero. El reset de escena vacía el registro, así
-    // que se vuelve a registrar aquí (idempotente, sin bake cae al GLB como antes).
+    // que se vuelve a registrar aquí (idempotente; sin bake cae al GLB).
     let _ = crate::engine3d::assets::raptor_bake::ensure_demo_raptor_model(state);
     crate::engine3d::assets::weapon_demo_models::ensure_weapon_demo_models(state);
     let game_style = project.gameStyle.as_str();
@@ -513,9 +519,6 @@ pub fn apply_loaded_proyect_3d_with_scene(
     });
     send_event(&EngineEvent::ReflectionProbesChanged {
         enabled: state.reflection_probes_enabled,
-    });
-    send_event(&EngineEvent::ReflectionRaytracingChanged {
-        enabled: state.reflection_raytracing_enabled,
     });
     send_event(&EngineEvent::ShadowTierChanged {
         tier: state.shadow_tier.wire().to_string(),
@@ -1053,15 +1056,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
         state.import_player_ui_selects_from_save(&project.player_ui_selects);
         state.import_player_ui_radios_from_save(&project.player_ui_radios);
         state.import_player_ui_life_bars_from_save(&project.player_ui_life_bars);
-        let active_hud = state.ui_scopes.current.hud.clone();
-        let initial_screen = active_hud
-            .as_deref()
-            .or_else(|| project.playerUiScreens.first().map(|s| s.id.as_str()));
-        state.load_player_life(
-            project.player_life,
-            initial_screen,
-            &project.player_ui_life_bars,
-        );
+        state.load_player_life(project.player_life);
         state.import_ui_menus_from_save(&project.menuUiScreens);
         let menu_screens = state.ui_menu_catalog(&project.menuUiScreens);
         state.set_ui_screen_catalog("menu", &menu_screens);

@@ -446,7 +446,7 @@ pub fn create_sets(
 /// Layout de los pipelines de sombras: UN único rango de push constants de 80 bytes,
 /// solo para VERTEX. Espejo de `CascadePush { mat4 view_proj; vec4 joint_base; }`:
 /// la matriz de la cascada va en 0..64 y la base de paleta del caster skinned en 64..80
-/// (`x` = base, `y/z/w` = 0). Esto sustituye al parcheo del UBO de escena entre draws.
+/// (`x` = base, `y/z/w` = 0). Así no se parchea el UBO de escena entre draws.
 pub fn shadow_pipeline_layout(
     device: &ash::Device,
     sets: &[vk::DescriptorSetLayout],

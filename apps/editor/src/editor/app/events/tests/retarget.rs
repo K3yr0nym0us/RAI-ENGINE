@@ -103,7 +103,7 @@ fn emitter_picked_opens_the_emitter_properties() {
 
 fn send_draft(
     source_model_id: &str,
-    clip_name: &str,
+    clip_id: &str,
 ) -> crate::editor::entity_properties::AnimationSendDraft {
     use crate::editor::entity_properties::{
         AnimationSendDraft, AnimationSendPhase, AnimationSendTarget,
@@ -111,7 +111,8 @@ fn send_draft(
     AnimationSendDraft {
         source_entity_id: 1,
         source_model_id: source_model_id.to_string(),
-        clip_name: clip_name.to_string(),
+        clip_id: clip_id.to_string(),
+        clip_name: clip_id.to_string(),
         clip_root_motion: false,
         phase: AnimationSendPhase::AwaitingResult {
             target: AnimationSendTarget {
@@ -129,14 +130,12 @@ fn entity_restored_after_undo_recovers_meta_and_retarget_state() {
     let mut app = EditorApp::new(crate::editor::cli::Cli::default());
     let mut meta = json!({
         "name": "Target",
-        "scripts": [{ "path": "run.rhai" }],
-        "retarget_source_model_id": "model_hero",
-        "retarget_clip": "wave",
+        "scripts": [{ "id": "scr_run", "name": "run.rhai", "source": "" }],
         "retarget_clips": [
-            { "clip": "wave", "source_model_id": "model_hero" }
+            { "clip_id": "wave", "name": "wave", "source_model_id": "model_hero" }
         ],
     });
-    crate::editor::retarget::record_send(&mut meta, "model_other", "jump");
+    crate::editor::retarget::record_send(&mut meta, "model_other", "jump", "Jump");
     app.project_state.entity_meta.insert("42".to_string(), meta);
 
     // Delete clears entity_meta (reused ids never inherit retarget)...
@@ -151,11 +150,9 @@ fn entity_restored_after_undo_recovers_meta_and_retarget_state() {
     app.handle_engine_event(&json!({
         "event": "entity_restored",
         "target_id": 42,
-        "retarget_source_model_id": "model_other",
-        "retarget_clip": "jump",
         "retarget_clips": [
-            { "clip": "wave", "source_model_id": "model_hero" },
-            { "clip": "jump", "source_model_id": "model_other" }
+            { "clip_id": "wave", "name": "wave", "source_model_id": "model_hero" },
+            { "clip_id": "jump", "name": "jump", "source_model_id": "model_other" }
         ]
     }));
     let restored = app
@@ -163,13 +160,11 @@ fn entity_restored_after_undo_recovers_meta_and_retarget_state() {
         .entity_meta_for(42)
         .expect("meta restaurada");
     assert_eq!(restored["name"], json!("Target"));
-    assert_eq!(restored["scripts"][0]["path"], json!("run.rhai"));
-    assert_eq!(restored["retarget_source_model_id"], json!("model_other"));
-    assert_eq!(restored["retarget_clip"], json!("jump"));
+    assert_eq!(restored["scripts"][0]["id"], json!("scr_run"));
     assert_eq!(
         crate::editor::retarget::entries(restored)
             .iter()
-            .map(|entry| (entry.clip.as_str(), entry.source_model_id.as_str()))
+            .map(|entry| (entry.clip_id.as_str(), entry.source_model_id.as_str()))
             .collect::<Vec<_>>(),
         vec![("wave", "model_hero"), ("jump", "model_other")]
     );
@@ -205,7 +200,7 @@ fn entity_removed_drops_meta_and_retarget_state() {
     app.pending_retarget_removals
         .push(crate::editor::retarget::PendingRetargetRemoval {
             target_id: 42,
-            clip_name: Some("wave".to_string()),
+            clip_id: Some("wave".to_string()),
         });
 
     app.handle_engine_event(&json!({
@@ -229,7 +224,7 @@ fn animation_retarget_result_matches_target_clip_and_source() {
         "event": "animation_retarget_result",
         "target_id": 7,
         "source_model_id": "model_other",
-        "clip_name": "wave",
+        "clip_id": "wave",
         "success": false,
         "reason": "incompatible_rigs"
     }));
@@ -237,7 +232,7 @@ fn animation_retarget_result_matches_target_clip_and_source() {
         "event": "animation_retarget_result",
         "target_id": 7,
         "source_model_id": "model_hero",
-        "clip_name": "jump",
+        "clip_id": "jump",
         "success": false,
         "reason": "incompatible_rigs"
     }));
@@ -256,7 +251,7 @@ fn animation_retarget_result_matches_target_clip_and_source() {
         "event": "animation_retarget_result",
         "target_id": 7,
         "source_model_id": "model_hero",
-        "clip_name": "wave",
+        "clip_id": "wave",
         "success": true
     }));
     assert!(app.entity_properties.animation_send.is_none());
@@ -264,33 +259,33 @@ fn animation_retarget_result_matches_target_clip_and_source() {
         .project_state
         .entity_meta_for(7)
         .expect("meta del destino");
-    assert_eq!(meta["retarget_clip"], json!("wave"));
-    assert_eq!(meta["retarget_source_model_id"], json!("model_hero"));
+    assert_eq!(
+        meta["retarget_clips"],
+        json!([{ "clip_id": "wave", "name": "wave", "source_model_id": "model_hero" }])
+    );
 }
 
 #[test]
 fn retarget_removal_result_removes_meta_instead_of_recording_send() {
     let mut app = EditorApp::new(crate::editor::cli::Cli::default());
     let mut meta = json!({ "name": "Target" });
-    crate::editor::retarget::record_send(&mut meta, "model_hero", "wave");
+    crate::editor::retarget::record_send(&mut meta, "model_hero", "wave", "Wave");
     app.project_state.entity_meta.insert("7".to_string(), meta);
     app.pending_retarget_removals
         .push(crate::editor::retarget::PendingRetargetRemoval {
             target_id: 7,
-            clip_name: Some("wave".to_string()),
+            clip_id: Some("wave".to_string()),
         });
 
     app.handle_engine_event(&json!({
         "event": "animation_retarget_result",
         "target_id": 7,
         "source_model_id": "model_hero",
-        "clip_name": "wave",
+        "clip_id": "wave",
         "success": true
     }));
 
     let meta = app.project_state.entity_meta_for(7).expect("meta");
-    assert!(meta["retarget_source_model_id"].is_null());
-    assert!(meta["retarget_clip"].is_null());
     assert_eq!(meta["retarget_clips"], json!([]));
     assert!(app.pending_retarget_removals.is_empty());
 }
@@ -299,29 +294,26 @@ fn retarget_removal_result_removes_meta_instead_of_recording_send() {
 fn retarget_remove_all_result_with_empty_clip_clears_meta() {
     let mut app = EditorApp::new(crate::editor::cli::Cli::default());
     let mut meta = json!({ "name": "Target" });
-    crate::editor::retarget::record_send(&mut meta, "model_hero", "wave");
-    crate::editor::retarget::record_send(&mut meta, "model_other", "jump");
+    crate::editor::retarget::record_send(&mut meta, "model_hero", "wave", "Wave");
+    crate::editor::retarget::record_send(&mut meta, "model_other", "jump", "Jump");
     app.project_state.entity_meta.insert("7".to_string(), meta);
     app.pending_retarget_removals
         .push(crate::editor::retarget::PendingRetargetRemoval {
             target_id: 7,
-            clip_name: None,
+            clip_id: None,
         });
 
-    // Engine result for remove-all: success with clip_name "" and no reason.
+    // Engine result for remove-all: success with clip_id "" and no reason.
     app.handle_engine_event(&json!({
         "event": "animation_retarget_result",
         "target_id": 7,
         "source_model_id": "model_hero",
-        "clip_name": "",
+        "clip_id": "",
         "success": true
     }));
 
     let meta = app.project_state.entity_meta_for(7).expect("meta");
-    assert!(meta["retarget_source_model_id"].is_null());
-    assert!(meta["retarget_clip"].is_null());
     assert_eq!(meta["retarget_clips"], json!([]));
-    assert!(meta["retarget_model_wide_source_model_id"].is_null());
     assert!(app.pending_retarget_removals.is_empty());
 }
 
@@ -332,13 +324,11 @@ fn model_clips_ready_merges_saved_retarget_rows_until_resolved() {
         "42".to_string(),
         json!({
             "visualModelPath": "model_target",
-            "retarget_source_model_id": "model_hero",
-            "retarget_clip": "Wave",
             "retarget_clips": [
-                { "clip": "Wave", "source_model_id": "model_hero" }
+                { "clip_id": "Wave", "name": "Wave", "source_model_id": "model_hero" }
             ],
             "animations": [
-                { "name": "Idle", "fps": 30, "loop": true, "embedded_in_model": true, "frames": [] }
+                { "id": "Idle", "name": "Idle", "fps": 30, "loop": true, "embedded_in_model": true, "frames": [] }
             ]
         }),
     );
@@ -348,7 +338,7 @@ fn model_clips_ready_merges_saved_retarget_rows_until_resolved() {
         "event": "model_clips_ready",
         "id": 42,
         "path": "model_target",
-        "clips": [{ "name": "Idle", "fps": 30.0 }]
+        "clips": [{ "id": "Idle", "name": "Idle", "fps": 30.0 }]
     }));
     let meta = app.project_state.entity_meta_for(42).expect("meta");
     let animations = meta["animations"].as_array().expect("animaciones");
@@ -366,8 +356,8 @@ fn model_clips_ready_merges_saved_retarget_rows_until_resolved() {
         "id": 42,
         "path": "model_target",
         "clips": [
-            { "name": "Idle", "fps": 30.0 },
-            { "name": "Wave", "fps": 30.0, "root_motion": true }
+            { "id": "Idle", "name": "Idle", "fps": 30.0 },
+            { "id": "Wave", "name": "Wave", "fps": 30.0, "root_motion": true }
         ]
     }));
     let meta = app.project_state.entity_meta_for(42).expect("meta");
@@ -416,8 +406,8 @@ fn model_clips_ready_feeds_animations_into_entity_meta() {
         "id": 42,
         "path": "model_animated",
         "clips": [
-            { "name": "Walk", "duration_s": 1.0, "fps": 30.0 },
-            { "name": "Run", "duration_s": 0.8, "fps": 24.0 },
+            { "id": "Walk", "name": "Walk", "duration_s": 1.0, "fps": 30.0 },
+            { "id": "Run", "name": "Run", "duration_s": 0.8, "fps": 24.0 },
         ],
     }));
 

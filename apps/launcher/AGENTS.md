@@ -23,7 +23,7 @@ Package `rai-launcher` → `rai_engine_launcher`: entry point and project select
 - Network I/O only in the updater thread; never block the winit/egui loop.
 
 ## UI
-- Visual parity with the original selector except size (user-requested smaller, same 1.6 ratio): `1152x720`, min `789x677.86` (content-imposed: 741px card row + 24px side padding; update line + 56px top clearance + 24px bottom; the minimum breaks 1.6). Logo `200x200`, cards `220px`, Inter fonts, palette in `theme.rs`.
+- Window `1152x720` (1.6 ratio), min `789x677.86` (content-imposed: 741px card row + 24px side padding; update line + 56px top clearance + 24px bottom; the minimum breaks 1.6). Logo `200x200`, cards `220px`, Inter fonts, palette in `theme.rs`.
 - Window centered on the primary monitor (if none detected, the OS decides).
 - Footer is the single `i18n::FOOTER_TEXT` constant (`Rust · Vulkan · Ash · AI`).
 - Repaints at 30 FPS for the 3D cube; input animations temporarily at 60 FPS.

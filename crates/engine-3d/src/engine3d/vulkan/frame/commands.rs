@@ -331,8 +331,7 @@ pub fn begin_swapchain_load(
 /// El descriptor y el adjunto declaran un layout; si la imagen no está realmente en ese layout,
 /// lo que lee la GPU es indefinido (los bloques negros del cielo) y la validación lo reporta.
 /// Esta es la ÚNICA función que cambia layouts de profundidad y deja el layout real registrado en
-/// `current`, así no se desincroniza como el booleano "ya fue muestreada" que había antes.
-/// Las máscaras son conservadoras porque la misma imagen alterna adjunto, lectura por compute/RT
+/// `current`, así no se desincroniza del estado real de la imagen.
 /// y lectura por fragment; solo se emite barrera cuando el layout cambia de verdad.
 pub fn transition_depth(
     device: &ash::Device,

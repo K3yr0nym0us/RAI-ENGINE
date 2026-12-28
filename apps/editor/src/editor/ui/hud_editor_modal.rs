@@ -1,7 +1,7 @@
 //! Contenido de la ventana nativa del editor de HUD.
 //!
 //! Nombre del HUD editable y zona única de alta de elementos (la ventana
-//! grande ya no lista los elementos creados: estos se configuran desde la
+//! grande no lista los elementos creados: estos se configuran desde la
 //! mini-modal al clic derecho o tras el alta). Elegir fuente/imagen
 //! o confirmar borrados abre una ventana nativa (`ui::dialogs`). La vista usa el catálogo compartido
 //! de componentes UI.

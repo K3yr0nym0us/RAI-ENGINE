@@ -1,8 +1,7 @@
 #version 450
 
-// Port GLSL de `evaluate_scene_color` + `fs_main` de shader.wgsl. `fs_overlay` era idéntico a
-// `fs_main` en el WGSL, así que ambos pipelines (main / main-2d / overlay) comparten este mismo
-// fragmento y solo cambian el estado del pipeline.
+// Los pipelines main / main-2d / overlay comparten este mismo fragmento y solo
+// cambian el estado del pipeline.
 layout(location = 0) in vec3 v_world_pos;
 layout(location = 1) in vec3 v_world_normal;
 layout(location = 2) in vec2 v_uv;
@@ -21,7 +20,7 @@ layout(set = 1, binding = 0) uniform sampler2D t_albedo;
 layout(location = 0) out vec4 out_color;
 
 const vec3 LIGHT_DIR = vec3(0.6, 1.0, 0.4);
-const vec3 LIGHT_COLOR = vec3(3.0, 2.8, 2.5); // conservado del WGSL; la rama 2D no lo usa
+const vec3 LIGHT_COLOR = vec3(3.0, 2.8, 2.5); // parte del bloque común; la rama 2D no lo usa
 const float METALLIC = 0.0;
 const float ROUGHNESS = 0.5;
 

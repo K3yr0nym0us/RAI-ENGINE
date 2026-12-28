@@ -174,6 +174,7 @@ impl EditorApp {
         }
         state.blueprints = self.project_state.blueprints.clone();
         state.entity_meta = self.project_state.entity_meta.clone();
+        state.footsteps = self.footstep_settings.clone();
     }
 
     pub fn take_pending_save(&mut self) -> Option<(PathBuf, ProjectState, bool)> {

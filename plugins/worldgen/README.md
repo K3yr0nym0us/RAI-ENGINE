@@ -6,7 +6,7 @@ feature y distribución automática de blueprints.
 
 La lógica vive **solo en Rust**. El editor nativo Rust envía la config y muestra
 progreso; el engine 3D sube mallas y splats a GPU. No se duplica generación
-en TypeScript.
+en el editor.
 
 ## Arquitectura
 
@@ -45,8 +45,8 @@ defecto); `fit_config_to_world` escala features al área generada.
   usa regiones anisotrópicas (no un disco). Las montañas mezclan mesetas y
   picos. El suelo base tiene relieve amplio y poco ruido fino.
 - **Inclinación**: la rampa cardinal escala con el tamaño del mundo. Los
-  mundos pequeños usan el mínimo suave actual; los grandes se acercan al máximo
-  anterior (más desnivel absoluto). El cálculo está en
+  mundos pequeños usan el mínimo suave; los grandes se acercan al máximo
+  (más desnivel absoluto). El cálculo está en
   `scale::land_grade_amplitude`.
 - **Lagos / valles / montañas**: huella elíptica con costa irregular. Las
   montañas combinan mesetas y picos con masa + crestas (la referencia

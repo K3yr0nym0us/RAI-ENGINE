@@ -11,11 +11,11 @@ concept: |
   Un **vínculo** une un objeto hijo a un socket del host; el motor sincroniza su transform
   cada frame según la pose del hueso (incluida animación skinned).
 
-  El host guarda la lista de sockets. El hijo guarda attach_socket_host_id + attach_socket_name.
+  El host guarda la lista de sockets. El hijo guarda attach_socket_host_id + attach_socket_id. Los scripts y comandos usan el id estable, nunca el nombre.
 
 editor:
   entry: Herramientas → botón Socket / Config ("Configuración de sockets")
-  modal: MIGRADA a ventana nativa (editor/ui/socket_config_modal.rs + editor/socket_config.rs), AlwaysOnTop sobre el motor; ver docs/yaml/editor/Editor_Modals.yaml
+  modal: ventana nativa (editor/ui/socket_config_modal.rs + editor/socket_config.rs), AlwaysOnTop sobre el motor; ver docs/yaml/editor/Editor_Modals.yaml
   tabs:
     create:
       title: Crear sockets
@@ -50,7 +50,7 @@ engine:
   module: crates/engine-3d/src/engine3d/config_3d/entity_sockets.rs
   state:
     entity_sockets: HashMap<EntityId, Vec<EntitySocket>>  # definición en el host
-    entity_attachments: "AttachmentAnchor::Socket { host_entity_id, socket_name }"
+    entity_attachments: "AttachmentAnchor::Socket { host_entity_id, socket_id }"
   sync: |
     sync_socket_attached_children() cada frame: posición mundial del socket desde
     bone_world_transform + offset local; el hijo hereda escala y offset guardados al vincular.
@@ -64,13 +64,13 @@ ipc_commands:
       args: { entity_id }
       effect: emite entity_sockets_list (lectura, sin dirty)
     - cmd: upsert_entity_socket
-      args: { entity_id, name, bone_name, local_position, local_rotation }
+      args: { entity_id, id?, name, bone_name, local_position, local_rotation } # id ausente = nuevo id estable
       effect: crea o actualiza; emite entity_sockets_changed
     - cmd: remove_entity_socket
-      args: { entity_id, name }
+      args: { entity_id, socket_id }
       effect: elimina; emite entity_sockets_changed
     - cmd: attach_to_socket
-      args: { child_ids, host_id, socket_name }
+      args: { child_ids, host_id, socket_id }
       effect: vincula hijos; emite entity_socket_attached
     - cmd: detach_from_socket
       args: { child_id }
@@ -86,20 +86,21 @@ ipc_events:
   - entity_sockets_list      # respuesta list_entity_sockets
   - entity_sockets_changed   # mutación de sockets del host
   - socket_bone_picked       # hueso elegido en viewport
-  - entity_socket_attached   # { host_id, socket_name, child_ids }
+  - entity_socket_attached   # { host_id, socket_id, child_ids }
   - entity_attachment_restored  # undo / detach; incluye attach_socket_* si aplica
 
 persistence:
   file: scenes/scene-<id>.json (escena 3D; ver docs/yaml/persistence/Save_Proyect_Model.yaml / docs/yaml/persistence/Project_Load_3D.yaml)
   host_fields:
     sockets:
+      - id
       - name
       - bone_name
       - local_position: [f32; 3]
       - local_rotation: [f32; 4]  # quaternion
   child_fields:
     attach_socket_host_id: u32 | null
-    attach_socket_name: string | null
+    attach_socket_id: string | null
     attach_local_position / attach_local_rotation / attach_local_scale: offset al vincular
   load: restore_entity_sockets_after_scene_load + reaplicar vínculos por attach_socket_*
 
@@ -120,7 +121,7 @@ frontend:
     set_socket_bone_pick_mode, attach_to_socket, detach_from_socket
   note: >-
     La X nativa cierra la ventana y desactiva el modo pick del viewport. No hay
-    boton Cancelar en la modal. El codigo React del modal de sockets fue eliminado.
+    boton Cancelar en la modal.
 
 logs:
   panel_human:

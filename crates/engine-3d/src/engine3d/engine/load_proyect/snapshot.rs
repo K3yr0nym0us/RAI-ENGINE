@@ -38,6 +38,7 @@ pub fn saved_scene_from_snapshot_payload(
     fn map_scripts(list: &[crate::engine3d::ipc::SaveScriptSnapshot]) -> Vec<SavedScript> {
         list.iter()
             .map(|s| SavedScript {
+                id: s.id.clone(),
                 name: s.name.clone(),
                 source: s.source.clone(),
             })
@@ -51,10 +52,7 @@ pub fn saved_scene_from_snapshot_payload(
             category: e.category.clone(),
             model: e.model.clone(),
             model_id: e.model_id.clone(),
-            retarget_source_model_id: e.retarget_source_model_id.clone(),
-            retarget_clip: e.retarget_clip.clone(),
             retarget_clips: e.retarget_clips.clone(),
-            retarget_model_wide_source_model_id: e.retarget_model_wide_source_model_id.clone(),
             position: e.position,
             rotation: Some(e.rotation),
             scale: e.scale,
@@ -64,6 +62,7 @@ pub fn saved_scene_from_snapshot_payload(
             animations: e.animations.as_ref().map(|list| {
                 list.iter()
                     .map(|a| SavedAnimation {
+                        id: a.id.clone(),
                         name: a.name.clone(),
                         fps: a.fps,
                         r#loop: a.loop_,
@@ -71,7 +70,7 @@ pub fn saved_scene_from_snapshot_payload(
                         facing_right: a.facing_right,
                         logical_w: a.logical_w,
                         logical_h: a.logical_h,
-                        audio_path: a.audio_path.clone(),
+                        audio_id: a.audio_id.clone(),
                         frames: a
                             .frames
                             .iter()
@@ -100,7 +99,7 @@ pub fn saved_scene_from_snapshot_payload(
                     .map(|(k, s)| {
                         (
                             k.clone(),
-                            SavedScript {
+                            super::schema::SavedControlScript {
                                 name: s.name.clone(),
                                 source: s.source.clone(),
                             },
@@ -113,7 +112,7 @@ pub fn saved_scene_from_snapshot_payload(
                     .map(|(k, s)| {
                         (
                             k.clone(),
-                            SavedScript {
+                            super::schema::SavedControlScript {
                                 name: s.name.clone(),
                                 source: s.source.clone(),
                             },
@@ -128,7 +127,7 @@ pub fn saved_scene_from_snapshot_payload(
             attach_local_rotation: e.attach_local_rotation,
             attach_local_scale: e.attach_local_scale,
             attach_socket_host_id: e.attach_socket_host_id,
-            attach_socket_name: e.attach_socket_name.clone(),
+            attach_socket_id: e.attach_socket_id.clone(),
             sockets: e.sockets.clone(),
             bone_physics: e.bone_physics.clone(),
             projectile: e.projectile.clone(),
@@ -169,7 +168,6 @@ pub fn saved_scene_from_snapshot_payload(
             reflectionTier: p.world.reflection_tier.clone(),
             reflectionMode: p.world.reflection_mode.clone(),
             rtTier: p.world.rt_tier.clone(),
-            reflectionRaytracing: p.world.reflection_raytracing,
             reflectionProbes: p.world.reflection_probes,
             shadowTier: p.world.shadow_tier.clone(),
             msaaTier: p.world.msaa_tier.clone(),
@@ -239,6 +237,7 @@ pub fn saved_scene_from_snapshot_payload(
             .sprites
             .iter()
             .map(|s| NamedPath {
+                id: s.id.clone(),
                 name: s.name.clone(),
                 path: s.path.clone(),
                 category: None,
@@ -254,6 +253,7 @@ fn default_player_script() -> SavedScript {
     let (name, source) =
         rai_engine_core::editor_defaults::controls::default_play_character_script();
     SavedScript {
+        id: rai_engine_core::resource_id::new_resource_id("scr"),
         name: name.to_string(),
         source: source.to_string(),
     }
@@ -267,7 +267,7 @@ fn default_player_controls() -> SavedControlBindings {
         |map: std::collections::HashMap<String, rai_engine_core::ipc::ControlScriptData>| {
             map.into_iter()
                 .map(|(key, script)| {
-                    let script = SavedScript {
+                    let script = super::schema::SavedControlScript {
                         name: script.name,
                         source: script.source,
                     };
@@ -317,7 +317,6 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
         ),
         reflectionMode: Some("off".to_string()),
         rtTier: Some("low".to_string()),
-        reflectionRaytracing: None,
         reflectionProbes: None,
         shadowTier: Some(
             crate::engine3d::config_3d::shadow_graphics::DEFAULT_SHADOW_TIER
@@ -373,16 +372,13 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
             blueprint_id: None,
             texture_lod: None,
             model_id: None,
-            retarget_source_model_id: None,
-            retarget_clip: None,
             retarget_clips: Vec::new(),
-            retarget_model_wide_source_model_id: None,
             attach_parent_id: None,
             attach_local_position: None,
             attach_local_rotation: None,
             attach_local_scale: None,
             attach_socket_host_id: None,
-            attach_socket_name: None,
+            attach_socket_id: None,
             sockets: vec![],
             bone_physics: vec![],
             projectile: None,
@@ -410,16 +406,13 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
             blueprint_id: None,
             texture_lod: None,
             model_id: None,
-            retarget_source_model_id: None,
-            retarget_clip: None,
             retarget_clips: Vec::new(),
-            retarget_model_wide_source_model_id: None,
             attach_parent_id: None,
             attach_local_position: None,
             attach_local_rotation: None,
             attach_local_scale: None,
             attach_socket_host_id: None,
-            attach_socket_name: None,
+            attach_socket_id: None,
             sockets: vec![],
             bone_physics: vec![],
             projectile: None,
@@ -451,16 +444,13 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
         model_id: Some(
             rai_engine_core::bundled_models::DEFAULT_PLAY_CHARACTER_MODEL_ID.to_string(),
         ),
-        retarget_source_model_id: None,
-        retarget_clip: None,
         retarget_clips: Vec::new(),
-        retarget_model_wide_source_model_id: None,
         attach_parent_id: None,
         attach_local_position: None,
         attach_local_rotation: None,
         attach_local_scale: None,
         attach_socket_host_id: None,
-        attach_socket_name: None,
+        attach_socket_id: None,
         sockets: vec![],
         bone_physics: vec![],
         projectile: None,
@@ -505,6 +495,7 @@ pub fn build_minimal_project_from_store(
         r#type: "3D".to_string(),
         gameStyle: game_style.to_string(),
         activeSceneId: None,
+        items: Vec::new(),
         sounds: Vec::new(),
         fonts: Vec::new(),
         backgrounds: Vec::new(),
@@ -528,6 +519,7 @@ pub fn build_minimal_project_from_store(
         player_life: None,
         hud_images: Vec::new(),
         resources: None,
+        footstepSettings: Default::default(),
         worldGen3d: None,
         worldGenBiomeScatter: None,
     }
@@ -595,8 +587,8 @@ mod tests {
                     "id": 3, "name": "Door", "category": "object", "model": "[EditorBox]",
                     "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0],
                     "scale": [1.0, 1.0, 1.0], "colision": true,
-                    "scripts": [{ "name": "open.rhai", "source": "fn on_update(dt) {}" }],
-                    "animations": [{ "name": "idle", "fps": 12, "loop_": true,
+                    "scripts": [{ "id": "scr_open", "name": "open.rhai", "source": "fn on_update(dt) {}" }],
+                    "animations": [{ "id": "anim_idle", "name": "idle", "fps": 12, "loop_": true,
                                      "logical_w": 1, "logical_h": 1, "frames": [], "scripts": [] }]
                 }],
                 "sprites": [], "models": [], "sounds": [], "backgrounds": [],

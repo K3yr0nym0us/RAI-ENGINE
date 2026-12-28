@@ -23,7 +23,7 @@ fn each_engine_shows_only_its_scene_layer() {
     assert!(!layer_visible(false, LogLayer::World3d));
     assert!(layer_visible(true, LogLayer::Engine));
     assert!(layer_visible(false, LogLayer::Editor));
-    // Sin check: las teclas y el antiguo ┬½Debug┬╗ dependen del nivel; los
+    // Sin check: las teclas y «Debug» dependen del nivel; los
     // recursos se registran siempre.
     assert!(!layer_visible(true, LogLayer::PlayKeys));
     assert!(!layer_visible(false, LogLayer::PlayKeys));

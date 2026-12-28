@@ -287,7 +287,9 @@ impl EditorWindow {
     /// Comando que debe llegar al motor en proceso.
     pub(super) fn handle_engine_command(&mut self, command: &Value) {
         if let Some(engine) = self.engine.as_mut() {
-            engine.handle_command(command);
+            let mut command = command.clone();
+            crate::editor::library_import::adopt(self.app.extract_dir.as_deref(), &mut command);
+            engine.handle_command(&command);
         }
         // Generar mundo fija el tama├▒o del mundo al del plugin; el panel lee
         // las caras nuevas del motor.
@@ -479,7 +481,7 @@ impl EditorWindow {
                 if block_play_menu_key {
                     return;
                 }
-                // ESC ya no sale del play (solo F2): es el toggle del men├║ UI
+                // ESC no sale del play (solo F2): es el toggle del menú UI
                 // del juego, as├¡ que en play SIN edici├│n HUD se reenv├¡a siempre
                 // (el motor abre si est├í cerrado y cierra si est├í abierto). Con
                 // edici├│n HUD activa, el ESC es del editor (dibujo ÔåÆ anidados ÔåÆ
@@ -603,7 +605,8 @@ impl EditorWindow {
             let mut pending: Vec<Value> = app.pending_engine.borrow_mut().drain(..).collect();
             crate::editor::blueprint_inheritance::process_commands(app, &mut pending);
             let inherited = std::mem::take(&mut app.blueprint_sync_commands);
-            for command in inherited.into_iter().chain(pending) {
+            for mut command in inherited.into_iter().chain(pending) {
+                crate::editor::library_import::adopt(app.extract_dir.as_deref(), &mut command);
                 engine.handle_command(&command);
             }
 

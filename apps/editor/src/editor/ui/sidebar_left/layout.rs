@@ -23,6 +23,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let play_view = app.play_view;
     let enabled = app.status == EditorStatus::Ready;
     let assets = app.assets.clone();
+    let items = app.project_state.items.clone();
     // Espejo de entidades para bloquear el borrado de assets en uso.
     let entity_refs = crate::editor::assets::collect_entity_asset_refs(
         &app.project_state,
@@ -34,6 +35,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let quick_build_active = app.quick_build_active.clone();
     let controls = app.player_controls.clone();
     let player_max_life = app.player_max_life;
+    let footstep_settings = app.footstep_settings.clone();
     let preview_playing = app.preview_playing;
     let mut actions = Vec::new();
     // Also collects finished work while the accordion is closed.
@@ -122,9 +124,11 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 state,
                                 &assets,
                                 &entity_refs,
+                                &items,
                                 context,
                                 locale,
                                 scenes.active_scene_id,
+                                &footstep_settings,
                                 &mut actions,
                             )
                         },

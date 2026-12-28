@@ -11,8 +11,8 @@ const CACHE_DIR_NAME: &str = "rai-engine-bundled-demo-2d";
 const STAMP_FILE: &str = ".demo_stamp";
 
 /// Assets that must exist before the cache is considered usable. A manifest
-/// and stamp are not enough: an interrupted/partial extraction used to leave
-/// a cache that rendered every demo sprite as a placeholder.
+/// and stamp are not enough: an interrupted/partial extraction would leave
+/// a cache that renders every demo sprite as a placeholder.
 const REQUIRED_ASSETS: &[&str] = &[
     "hud-images/primera-capa.png",
     "hud-images/pack_tilesheet.png",

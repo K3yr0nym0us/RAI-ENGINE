@@ -95,7 +95,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
             bottom: 7,
         })
         .show(ui, |ui| {
-            // Sin separación extra: React apila los <div> con el line-height.
+            // Sin separación extra entre líneas.
             ui.spacing_mut().item_spacing.y = 0.0;
 
             // La fila de la consola Rhai va fija bajo los logs: la vista se

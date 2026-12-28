@@ -90,7 +90,7 @@ fn entity_props_height_follows_content_with_floor_and_cap() {
     assert_eq!(entity_props_target_height(40.0, 1000.0), MIN_INNER_HEIGHT);
     // Vista larga: tope del 90 % del alto del editor (scroll interno).
     assert_eq!(entity_props_target_height(5000.0, 1000.0), 900.0);
-    // Editor diminuto (tope ≤ suelo): manda el contenido, como antes.
+    // Editor diminuto (tope ≤ suelo): manda el contenido.
     assert_eq!(entity_props_target_height(300.0, 100.0), 300.0);
     // EntityProperties sigue en el conjunto dinámico (reajuste por frame).
     assert!(uses_dynamic_size(NativeModal::EntityProperties));

@@ -292,8 +292,8 @@ impl PhysicsWorld2D {
         }
     }
 
-    /// Wrapper legacy: mantener por compatibilidad interna mientras se migra el
-    /// codigo a nombres mas explicitos. No recrea la forma en llamadas sucesivas.
+    /// Wrapper de compatibilidad interna. No recrea la forma en llamadas
+    /// sucesivas.
     #[allow(dead_code)]
     pub fn update_entity_collider(
         &mut self,

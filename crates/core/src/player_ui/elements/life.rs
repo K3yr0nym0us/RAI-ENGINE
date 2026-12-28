@@ -7,9 +7,9 @@ macro_rules! impl_player_ui_life {
         use super::config::{
             BOX_STACK_GAP, DEFAULT_BUTTON_FONT_SIZE, DEFAULT_LIFE_BACKGROUND_COLOR,
             DEFAULT_LIFE_BORDER_COLOR, DEFAULT_LIFE_FILL_COLOR, DEFAULT_LIFE_MAX_HEALTH,
-            DEFAULT_TEXT_COLOR, HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX, LegacyLifeBar,
+            DEFAULT_TEXT_COLOR, HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX,
             PLAYER_LIFE_READBACK_KEY, PlayerLife, PlayerLifeSnapshot, PlayerUiLifeBar,
-            default_button_size_ndc, life_bar_key_for_new, life_change_scripts,
+            default_button_size_ndc, life_bar_label_for_new, life_change_scripts,
             source_aspect_from_ndc_rect,
         };
         use super::hud_layers::next_z_index_for_screen;
@@ -83,24 +83,8 @@ macro_rules! impl_player_ui_life {
             }
 
             /// Loads the project life (project load only, never on scene switch).
-            pub fn load_player_life(
-                &mut self,
-                saved: Option<PlayerLifeSnapshot>,
-                initial_screen: Option<&str>,
-                bars: &[SavePlayerUiLifeBarSnapshot],
-            ) {
-                self.player_life = PlayerLife::from_project(
-                    saved,
-                    initial_screen,
-                    bars.iter().map(|bar| LegacyLifeBar {
-                        scope: &bar.scope,
-                        screen_id: &bar.screen_id,
-                        id: bar.id,
-                        key: &bar.key,
-                        active: bar.active,
-                        max_health: bar.max_health,
-                    }),
-                );
+            pub fn load_player_life(&mut self, saved: Option<PlayerLifeSnapshot>) {
+                self.player_life = PlayerLife::from_saved(saved);
                 self.sync_player_life_readback();
                 self.emit_player_max_life();
             }
@@ -143,7 +127,7 @@ macro_rules! impl_player_ui_life {
                 self.push_undo_player_ui_hud();
                 // Clave can�nica `"life"` si est� libre en esta pantalla (misma
                 // regla que la barra por defecto); si no, fallback `life_{id}`.
-                let bar_key = life_bar_key_for_new(
+                let bar_label = life_bar_label_for_new(
                     id,
                     self.player_ui_life_bars
                         .get(&key)
@@ -151,7 +135,7 @@ macro_rules! impl_player_ui_life {
                 );
                 let entry = PlayerUiLifeBar {
                     id,
-                    key: bar_key,
+                    label: bar_label,
                     visible: true,
                     script_rhai: String::new(),
                     show_text: true,
@@ -232,7 +216,7 @@ macro_rules! impl_player_ui_life {
                     let key = format!("{}:{}", snap.scope, snap.screen_id);
                     let bar = PlayerUiLifeBar {
                         id: snap.id,
-                        key: snap.key.clone(),
+                        label: snap.label.clone(),
                         visible: snap.visible,
                         script_rhai: snap.script_rhai.clone(),
                         show_text: snap.show_text,
@@ -297,13 +281,9 @@ macro_rules! impl_player_ui_life {
                             scope: scope.to_string(),
                             screen_id: screen_id.to_string(),
                             id: b.id,
-                            key: b.key.clone(),
+                            label: b.label.clone(),
                             visible: b.visible,
                             script_rhai: b.script_rhai.clone(),
-                            // Mirror of the global life, for older builds.
-                            active: false,
-                            max_health: self.player_life.snapshot().max_health,
-                            current_health: self.player_life.snapshot().max_health,
                             show_text: b.show_text,
                             background_color: b.background_color,
                             transparency_background: b.transparency_background,
@@ -357,7 +337,7 @@ macro_rules! impl_player_ui_life {
                     let commands = self.script_engine.run_ui_life_change_script(
                         &script.path,
                         &script.source,
-                        &script.key,
+                        script.id,
                         value,
                         max,
                     );
@@ -395,7 +375,7 @@ macro_rules! impl_player_ui_life {
                     list.iter()
                         .map(|b| PlayerUiLifeBarListItem {
                             id: b.id,
-                            key: b.key.clone(),
+                            label: b.label.clone(),
                             visible: b.visible,
                             script_rhai: b.script_rhai.clone(),
                             show_text: b.show_text,

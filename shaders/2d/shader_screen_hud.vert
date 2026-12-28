@@ -1,8 +1,7 @@
 #version 450
 
-// Port GLSL del `vs_screen_hud` de shader_screen_hud.wgsl. Es el mismo layout de vértice e
-// instancia que el shader de escena; el bloque uniforme es el completo del 2D
-// (`ScreenHudSceneUniforms`, 416 B) porque comparte el binding con la ruta wgpu.
+// Es el mismo layout de vértice e instancia que el shader de escena; el bloque
+// uniforme es el completo del 2D (`ScreenHudSceneUniforms`, 416 B).
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
 layout(location = 2) in vec2 uv;

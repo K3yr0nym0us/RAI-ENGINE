@@ -224,7 +224,7 @@ pub enum EngineEvent {
         entity_id: u32,
         playing: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
-        name: Option<String>,
+        animation_id: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         loop_: Option<bool>,
     },
@@ -244,12 +244,12 @@ pub enum EngineEvent {
     /// el envío. `reason` es código estable en fallo (`entity_not_found`,
     /// `target_not_skinned`, `source_unavailable`, `clip_not_found`,
     /// `incompatible_rigs`); en éxito, `None`. En `remove_retarget_source`
-    /// con `clip_name` vacío se quitan todos los envíos y `clip_name` llega
+    /// con `clip_id` vacío se quitan todos los envíos y `clip_id` llega
     /// como cadena vacía.
     AnimationRetargetResult {
         target_id: u32,
         source_model_id: String,
-        clip_name: String,
+        clip_id: String,
         success: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
@@ -259,14 +259,8 @@ pub enum EngineEvent {
     /// so reused ids never inherit retarget).
     EntityRestored {
         target_id: u32,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        retarget_source_model_id: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        retarget_clip: Option<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         retarget_clips: Vec<RetargetClipSource>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        retarget_model_wide_source_model_id: Option<String>,
     },
     /// Progreso de carga de un GLB grande (hilo en segundo plano).
     ModelLoadProgress {
@@ -322,6 +316,7 @@ pub enum EngineEvent {
     },
     /// Emitido cuando un sprite PNG se cargó correctamente en el almacén.
     SpriteLoaded {
+        id: String,
         path: String,
         name: String,
         width: u32,
@@ -329,6 +324,7 @@ pub enum EngineEvent {
     },
     /// Emitido cuando se eliminó un sprite del almacén.
     SpriteRemoved {
+        id: String,
         path: String,
     },
     /// Emitido como respuesta a GetSpritesList: lista de sprites disponibles.
@@ -426,11 +422,13 @@ pub enum EngineEvent {
     },
     /// Emitido cuando un archivo de audio se registró en el almacén.
     SoundLoaded {
+        id: String,
         path: String,
         name: String,
     },
     /// Emitido cuando se eliminó un sonido del almacén.
     SoundRemoved {
+        id: String,
         path: String,
     },
     /// Emitido como respuesta a GetSoundsList: lista de sonidos disponibles.
@@ -439,11 +437,13 @@ pub enum EngineEvent {
     },
     /// Emitido cuando un archivo de fuente se registró en el almacén.
     FontLoaded {
+        id: String,
         path: String,
         name: String,
     },
     /// Emitido cuando se eliminó una fuente del almacén.
     FontRemoved {
+        id: String,
         path: String,
     },
     /// Emitido como respuesta a GetFontsList: lista de fuentes disponibles.
@@ -451,12 +451,14 @@ pub enum EngineEvent {
         fonts: Vec<FontInfo>,
     },
     HudImageLoaded {
+        id: String,
         path: String,
         name: String,
         width: u32,
         height: u32,
     },
     HudImageRemoved {
+        id: String,
         path: String,
     },
     HudImagesList {
@@ -464,11 +466,13 @@ pub enum EngineEvent {
     },
     /// Emitido cuando un fondo se registró en el almacén.
     BackgroundAssetLoaded {
+        id: String,
         path: String,
         name: String,
     },
     /// Emitido cuando se eliminó un fondo del almacén.
     BackgroundAssetRemoved {
+        id: String,
         path: String,
     },
     /// Emitido como respuesta a GetBackgroundsList: lista de fondos disponibles.
@@ -528,6 +532,7 @@ pub enum EngineEvent {
     /// Emitido cuando SetAnimation resolvió/normalizó el tamaño lógico final.
     AnimationLogicalResolved {
         id: u32,
+        animation_id: String,
         name: String,
         logical_w: u32,
         logical_h: u32,
@@ -617,6 +622,7 @@ pub enum EngineEvent {
         affected_by_gravity: bool,
         gravity_scale: f32,
         align_to_velocity: bool,
+        model_rotation: [f32; 4],
         #[serde(skip_serializing_if = "Option::is_none")]
         muzzle_socket: Option<String>,
         max_bounces: u32,
@@ -636,7 +642,7 @@ pub enum EngineEvent {
     #[serde(rename = "entity_socket_attached")]
     EntitySocketAttached {
         host_id: u32,
-        socket_name: String,
+        socket_id: String,
         child_ids: Vec<u32>,
     },
     /// Attachment de una entidad restaurado (undo/redo de vínculo a socket).
@@ -648,7 +654,7 @@ pub enum EngineEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         attach_socket_host_id: Option<u32>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        attach_socket_name: Option<String>,
+        attach_socket_id: Option<String>,
     },
     /// Vista del personaje jugable (pies, cámara y transform del mesh).
     #[serde(rename = "play_character_view_changed")]
@@ -659,8 +665,7 @@ pub enum EngineEvent {
         editor_camera_id: Option<u32>,
         #[serde(skip_serializing_if = "Option::is_none")]
         editor_orbit_target: Option<[f32; 3]>,
-        /// Pies del Player (mundo). Legacy: el panel Cámara usaba esto como su POSITION
-        /// (la cámara estaba acoplada al Player). Para la posición independiente del ojo
+        /// Pies del Player (mundo). Para la posición independiente del ojo
         /// de la cámara FPS, leer `camera_eye_position`.
         position: [f32; 3],
         /// Posición absoluta del ojo de la cámara FPS (independiente del Player).
@@ -721,10 +726,6 @@ pub enum EngineEvent {
     },
     #[serde(rename = "reflection_probes_changed")]
     ReflectionProbesChanged {
-        enabled: bool,
-    },
-    #[serde(rename = "reflection_raytracing_changed")]
-    ReflectionRaytracingChanged {
         enabled: bool,
     },
     /// Tier de reflejos pedido vs efectivo (p. ej. High degradado a Medium sin RT).
@@ -921,6 +922,12 @@ pub enum EngineEvent {
         scenes: Vec<EditorSceneListItem>,
         #[serde(default)]
         demo_entities: u32,
+    },
+    /// What draws with a user texture; `applied` once it has been cleared.
+    UserTextureUsers {
+        folder: String,
+        users: Vec<String>,
+        applied: bool,
     },
     /// Cambio bloqueado (escena activa modificada vs baseline).
     EditorSceneSwitchBlocked {

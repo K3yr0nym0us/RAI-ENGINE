@@ -20,7 +20,7 @@ pub struct PlayerUiTextBox {
     /// `width`/`height` por drag/resize). Siempre presente en snapshots; el
     /// alta nace con [`DEFAULT_TEXT_FONT_SIZE`] y el rango se valida al
     /// importar/aplicar (`TEXT_FONT_SIZE_RANGE`). Un `0` en memoria (instancia
-    /// creada por código sin pasar por el alta) cae al tamaño histórico
+    /// creada por código sin pasar por el alta) cae al tamaño
     /// derivado de la altura del rect (`hud_style`, `0.62·h`).
     pub font_size: f32,
     pub center_x: f32,
@@ -34,8 +34,8 @@ pub struct PlayerUiTextBox {
     pub source_aspect: f32,
     pub z_index: i32,
     pub locked: bool,
-    /// Animación de entrada persistida (antes `animation`; ver
-    /// `player_ui::animation`); el alta nace con `None`/`DEFAULT_ANIMATION_DURATION`/`DEFAULT_ANIMATION_DELAY`.
+    /// Animación de entrada persistida (ver `player_ui::animation`); el alta nace
+    /// con `None`/`DEFAULT_ANIMATION_DURATION`/`DEFAULT_ANIMATION_DELAY`.
     pub animation: HudElementAnimation,
     pub animation_duration: f32,
     pub animation_delay: f32,
@@ -61,15 +61,13 @@ impl PlayerUiTextBox {
 
 impl_hud_rect!(PlayerUiTextBox);
 
-/// Color de texto por defecto de una caja nueva: el blanco puro que el render
-/// de texto usaba hasta ahora como tinte fijo (`[1.0; 4]`), para que una caja
-/// recién creada se vea igual que antes de existir el campo.
+/// Color de texto por defecto de una caja nueva: blanco puro.
 pub const DEFAULT_TEXT_COLOR: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
 /// Tamaño de fuente por defecto de una caja de texto nueva, en px lógicos a
 /// 1080p.
 ///
-/// Equivale al tamaño histórico que `hud_style` derivaba de la altura por
+/// Equivale al tamaño que `hud_style` deriva de la altura por
 /// defecto de una caja nueva (`DEFAULT_BOX_H = 0.09` NDC):
 /// `0.09 * 0.5 * 1080 * 0.62 ≈ 30.1`, redondeado igual que
 /// [`DEFAULT_BUTTON_FONT_SIZE`] (30.0) porque el alto por defecto coincide.

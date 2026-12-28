@@ -110,7 +110,7 @@ pub(super) fn scenes_body(
             .inner_margin(egui::Margin::symmetric(6, 2))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let name_width = (ui.available_width() - 46.0).max(0.0);
+                    let name_width = (ui.available_width() - 68.0).max(0.0);
                     let name_color = if is_active {
                         crate::editor::theme::SCENE_ACTIVE_TEXT
                     } else {
@@ -124,6 +124,15 @@ pub(super) fn scenes_body(
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         let can_act = !scenes.loading;
+                        if widgets::icon_action(
+                            ui,
+                            icons::COPY,
+                            20.0,
+                            crate::editor::theme::TEXT_MUTED,
+                            crate::editor::i18n::tr(locale, "Copy id"),
+                        ) {
+                            ui.ctx().copy_text(scene.id.to_string());
+                        }
                         if can_act
                             && scenes.can_delete()
                             && widgets::icon_action(

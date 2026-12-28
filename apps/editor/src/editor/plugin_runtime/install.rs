@@ -100,8 +100,8 @@ fn install_texture_upscale(
 
 /// Prepares the assistant workspace and records the resolved runtime in
 /// state.json. There is no download here (or anywhere at runtime): the
-/// binary is either bundled next to the editor or the legacy user-data
-/// copy. Errors when neither exists.
+/// binary is either bundled next to the editor or the per-user data copy.
+/// Errors when neither exists.
 fn install_assistant() -> Result<(), String> {
     let exe = resolved_opencode_exe().ok_or_else(|| {
         "OpenCode runtime not found next to the editor or in the user data directory".to_string()
@@ -116,7 +116,7 @@ pub(super) fn activate_assistant(exe: &Path) -> Result<(), String> {
     fs::create_dir_all(assistant_bin_dir()).map_err(|error| error.to_string())?;
     prepare_workspace()?;
 
-    // Preferencias obsoletas de otros proveedores.
+    // Preferencias de otros proveedores.
     let prefs = super::preferences(ASSISTANT_ID);
     if prefs
         .get("selectedModel")
@@ -221,7 +221,7 @@ pub fn install_async(app: &mut super::super::app::EditorApp, plugin_id: &str, un
 
 fn uninstall_plugin(id: &str) -> Result<(), String> {
     // The bundled copy ships with the editor and must never be deleted;
-    // only the legacy user-data copy can be uninstalled.
+    // only the per-user data copy can be uninstalled.
     if id == ASSISTANT_ID && super::assistant_bundled() {
         return Err("OpenCode is bundled with the editor and cannot be uninstalled".to_string());
     }

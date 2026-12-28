@@ -16,7 +16,7 @@ updated: 2026-06-10
 principle:
   engine_first: |
     Rapier, shape-casts, cápsula del jugador y reconciliación de colliders
-    ocurren en engine_2d / engine_3d. El renderer envía set_physics / set_gravity
+    ocurren en engine_2d / engine_3d. El editor envía set_physics / set_gravity
     y refleja physics_changed.
   backend: |
     Ambos binarios usan rapier3d. En 2D los ejes están restringidos a XY
@@ -209,8 +209,7 @@ persistence:
     physics_type: dynamic | static | kinematic | null
     note: |
       Al cargar, entity_colision map + physics_type restauran Rapier vía
-      reconcile_entity_physics_with_mesh. El renderer mapea colision →
-      physicsEnabled en entity3dEditorSync cuando aplica.
+      reconcile_entity_physics_with_mesh.
   entity_2d:
     physics_type: en entidad guardada
     collider_points: en entidades kind collider / execution_area
@@ -256,12 +255,11 @@ key_files:
   play: crates/engine-3d/src/engine3d/config_3d/play_controller.rs
   commands_2d: crates/engine-2d/src/engine2d/engine/commands.rs
   commands_3d: crates/engine-3d/src/engine3d/engine/commands/mod.rs
-  ui_world: src/renderer/src/pages/EngineView/components/sidebar/WorldAccordion/
-  ui_props: src/renderer/src/pages/EngineView/components/sidebar/PropertiesAccordion/
-  actions: src/renderer/src/context/useContextEngine/hooks/createEngineActions.ts (setEntityPhysics)
+  ui_world: apps/editor/src/editor/ui/sidebar_right/
+  ui_props: apps/editor/src/editor/ui/entity_properties_modal/
 
 do_not:
-  - Implementar detección de colisiones solo en TypeScript durante play
+  - Implementar detección de colisiones en el editor durante play
   - Asumir que colision y physics_type son el mismo campo en el proyecto
   - Activar física Rapier en Ground, Sun o jugador 3D como en un objeto dynamic
   - Usar gravedad del script Rhai ignorando set_gravity del mundo en 2D kinematic

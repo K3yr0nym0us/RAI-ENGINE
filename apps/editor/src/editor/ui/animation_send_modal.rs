@@ -173,18 +173,18 @@ impl SendTargetFeedback {
 /// destination has its own homonym clip.
 pub(crate) fn send_target_feedback(
     meta: Option<&Value>,
-    clip_name: &str,
+    clip_id: &str,
     models: &[AssetEntry],
 ) -> SendTargetFeedback {
     let Some(meta) = meta else {
         return SendTargetFeedback::default();
     };
-    let already_sent_source = crate::editor::retarget::source_for_clip(meta, clip_name);
+    let already_sent_source = crate::editor::retarget::source_for_clip(meta, clip_id);
     let already_sent_model = already_sent_source.as_ref().map(|source| {
         crate::editor::retarget::source_display_name(models, source)
             .unwrap_or_else(|| source.clone())
     });
-    let clip_name = clip_name.trim();
+    let clip_id = clip_id.trim();
     // A row that is already a transferred clip is reported by `already_sent`;
     // only an own row without a retarget entry counts as a homonym warning.
     let own_clip_homonym = already_sent_source.is_none()
@@ -193,7 +193,7 @@ pub(crate) fn send_target_feedback(
             .and_then(Value::as_array)
             .is_some_and(|list| {
                 list.iter().any(|anim| {
-                    anim.get("name").and_then(Value::as_str) == Some(clip_name)
+                    anim.get("id").and_then(Value::as_str) == Some(clip_id)
                         && anim
                             .get("embedded_in_model")
                             .and_then(Value::as_bool)
@@ -356,7 +356,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     };
     let locale = app.cli.locale;
     let clip_display =
-        crate::editor::entity_properties::animation_clip_display_name(&draft.clip_name);
+        crate::editor::entity_properties::animation_clip_display_name(&draft.clip_id);
 
     let picking = matches!(draft.phase, AnimationSendPhase::PickTarget);
     let targets = if picking {
@@ -377,7 +377,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             .map(|target| {
                 send_target_feedback(
                     app.project_state.entity_meta_for(target.entity_id),
-                    &draft.clip_name,
+                    &draft.clip_id,
                     &app.assets.models,
                 )
             })
@@ -388,7 +388,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let confirm_feedback = match &draft.phase {
         AnimationSendPhase::Confirm { target } => Some(send_target_feedback(
             app.project_state.entity_meta_for(target.entity_id),
-            &draft.clip_name,
+            &draft.clip_id,
             &app.assets.models,
         )),
         _ => None,
@@ -609,7 +609,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             "cmd": "set_retarget_source",
             "target_id": target.entity_id,
             "source_model_id": draft.source_model_id,
-            "clip_name": draft.clip_name,
+            "clip_id": draft.clip_id,
             "clip_root_motion": draft.clip_root_motion,
         });
         draft.phase = AnimationSendPhase::AwaitingResult { target };
@@ -628,6 +628,7 @@ mod tests {
 
     fn model(name: &str, category: Option<&str>) -> AssetEntry {
         AssetEntry {
+            id: None,
             name: name.to_string(),
             path: format!("C:/models/{name}.glb"),
             model_id: Some(format!("model_{name}")),
@@ -709,14 +710,12 @@ mod tests {
             model("sidekick", Some("character")),
         ];
         let meta = json!({
-            "retarget_source_model_id": "model_hero",
-            "retarget_clip": "Wave",
             "retarget_clips": [
-                { "clip": "Wave", "source_model_id": "model_hero" }
+                { "clip_id": "Wave", "name": "Wave", "source_model_id": "model_hero" }
             ],
             "animations": [
-                { "name": "Idle", "embedded_in_model": true },
-                { "name": "Wave", "embedded_in_model": true }
+                { "id": "Idle", "name": "Idle", "embedded_in_model": true },
+                { "id": "Wave", "name": "Wave", "embedded_in_model": true }
             ]
         });
         let feedback = send_target_feedback(Some(&meta), "Wave", &models);
@@ -729,7 +728,7 @@ mod tests {
         // Destination own clip with the same name and no retarget entry yet.
         let homolog = json!({
             "animations": [
-                { "name": "Wave", "embedded_in_model": true }
+                { "id": "Wave", "name": "Wave", "embedded_in_model": true }
             ]
         });
         let feedback = send_target_feedback(Some(&homolog), "Wave", &models);
@@ -740,7 +739,7 @@ mod tests {
         // Unknown source reference falls back to the raw key.
         let unknown = json!({
             "retarget_clips": [
-                { "clip": "Wave", "source_model_id": "model_gone" }
+                { "clip_id": "Wave", "name": "Wave", "source_model_id": "model_gone" }
             ],
             "animations": []
         });

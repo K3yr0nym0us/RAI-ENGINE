@@ -11,7 +11,7 @@ fn reads_world_from_3d_snapshot() {
             "gravity": 9.81, "target_fps": 144,
             "light_ambient": 0.1, "light_intensity": 1.4, "shadow_darkness": 0.3,
             "graphics_texture_tier": "high",
-            "reflection_tier": "medium", "reflection_raytracing": true,
+            "reflection_tier": "medium",
             "reflection_probes": true, "shadow_tier": "ultra", "msaa_tier": "high",
             "ssaa_tier": "medium"
         }
@@ -21,7 +21,6 @@ fn reads_world_from_3d_snapshot() {
     assert_eq!(world.target_fps, 144);
     assert_eq!(world.graphics_texture_tier, TextureTier::High);
     assert_eq!(world.reflection_tier, ReflectionTier::Medium);
-    assert!(world.reflection_raytracing);
     assert_eq!(world.shadow_tier, ShadowTier::Ultra);
     assert_eq!(world.msaa_tier, MsaaTier::High);
     assert_eq!(world.ssaa_tier, SsaaTier::Medium);

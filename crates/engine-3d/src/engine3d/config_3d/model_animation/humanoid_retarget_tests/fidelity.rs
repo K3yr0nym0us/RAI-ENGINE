@@ -216,6 +216,7 @@ fn walk_clip(spec: RigSpec) -> AnimationClip {
         })
         .collect();
     AnimationClip {
+        id: "walk".to_string(),
         name: "walk".to_string(),
         duration_s: 1.0,
         fps: 12.0,

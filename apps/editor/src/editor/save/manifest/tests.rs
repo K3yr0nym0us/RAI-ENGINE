@@ -29,7 +29,7 @@ fn state() -> ProjectState {
         blueprints: vec![json!({ "id": "bp_1", "model": "C:/models/hero.glb" })],
         entity_meta: BTreeMap::from([(
             "7".to_string(),
-            json!({ "scripts": [{ "name": "a", "source": "let x = 1;" }] }),
+            json!({ "scripts": [{ "id": "scr_a", "name": "a", "source": "let x = 1;" }] }),
         )]),
         models: vec![json!({
             "name": "Hero",
@@ -39,6 +39,7 @@ fn state() -> ProjectState {
         })],
         sounds: vec![json!({ "name": "hit", "path": "C:/sfx/hit.wav" })],
         textures: Vec::new(),
+        items: Vec::new(),
         fonts: vec![json!({ "name": "ui", "path": "C:/fonts/ui.ttf" })],
         hud_images: Vec::new(),
         backgrounds: Vec::new(),
@@ -50,6 +51,7 @@ fn state() -> ProjectState {
         interaction_tooltips: Vec::new(),
         worldgen_biome_textures: std::array::from_fn(|_| None),
         worldgen_biome_scatter: None,
+        footsteps: Default::default(),
     }
 }
 
@@ -74,13 +76,11 @@ fn engine_scene() -> Value {
             "category": "character",
             "model": "model_hero",
             "model_id": "model_hero",
-            "retarget_source_model_id": null,
-            "retarget_clip": null,
             "position": [0.0, 0.0, 0.0],
             "rotation": [0.0, 0.0, 0.0, 1.0],
             "scale": [1.0, 1.0, 1.0],
             "colision": true,
-            "animations": [{ "name": "idle", "loop_": true }]
+            "animations": [{ "id": "idle", "name": "idle", "loop_": true }]
         }],
         "camera2d": null,
         "sprites": [],
@@ -134,7 +134,7 @@ fn manifest_copies_common_hud_element_lists() {
         "scope": "player",
         "screen_id": "main",
         "id": 3,
-        "key": "player_name",
+        "label": "player_name",
         "visible": true,
         "text": { "kind": "literal", "value": "Ana" },
         "placeholder": "Name",
@@ -150,6 +150,10 @@ fn manifest_copies_common_hud_element_lists() {
         "width": 0.36,
         "height": 0.09,
         "source_aspect": 4.0,
+        "exit_animation": "none",
+        "exit_animation_duration": 0.6,
+        "exit_animation_delay": 0.0,
+        "exit_animation_loop": false,
         "z_index": 3,
         "locked": false
     }]);
@@ -157,7 +161,7 @@ fn manifest_copies_common_hud_element_lists() {
         "scope": "player",
         "screen_id": "main",
         "id": 4,
-        "key": "volume",
+        "label": "volume",
         "visible": true,
         "value": 40.0,
         "min": 0.0,
@@ -168,6 +172,10 @@ fn manifest_copies_common_hud_element_lists() {
         "width": 0.36,
         "height": 0.09,
         "source_aspect": 4.0,
+        "exit_animation": "none",
+        "exit_animation_duration": 0.6,
+        "exit_animation_delay": 0.0,
+        "exit_animation_loop": false,
         "z_index": 4,
         "locked": false
     }]);
@@ -175,7 +183,7 @@ fn manifest_copies_common_hud_element_lists() {
         "scope": "player",
         "screen_id": "main",
         "id": 5,
-        "key": "difficulty",
+        "label": "difficulty",
         "visible": true,
         "options": ["easy", "hard"],
         "selected": 1,
@@ -189,6 +197,10 @@ fn manifest_copies_common_hud_element_lists() {
         "width": 0.3,
         "height": 0.08,
         "source_aspect": 3.75,
+        "exit_animation": "none",
+        "exit_animation_duration": 0.6,
+        "exit_animation_delay": 0.0,
+        "exit_animation_loop": false,
         "z_index": 5,
         "locked": false
     }]);
@@ -196,7 +208,7 @@ fn manifest_copies_common_hud_element_lists() {
         "scope": "player",
         "screen_id": "main",
         "id": 6,
-        "key": "quality",
+        "label": "quality",
         "visible": true,
         "options": ["low", "high"],
         "selected": 0,
@@ -210,6 +222,10 @@ fn manifest_copies_common_hud_element_lists() {
         "width": 0.3,
         "height": 0.16,
         "source_aspect": 1.875,
+        "exit_animation": "none",
+        "exit_animation_duration": 0.6,
+        "exit_animation_delay": 0.0,
+        "exit_animation_loop": false,
         "z_index": 6,
         "locked": true
     }]);
@@ -218,11 +234,9 @@ fn manifest_copies_common_hud_element_lists() {
         "scope": "player",
         "screen_id": "main",
         "id": 7,
-        "key": "life_7",
+        "label": "life_7",
         "visible": true,
         "script_rhai": "",
-        "max_health": 100.0,
-        "current_health": 75.0,
         "show_text": true,
         "background_color": [0.09, 0.1, 0.14, 1.0],
         "transparency_background": 1.0,
@@ -241,6 +255,10 @@ fn manifest_copies_common_hud_element_lists() {
         "width": 0.36,
         "height": 0.09,
         "source_aspect": 4.0,
+        "exit_animation": "none",
+        "exit_animation_duration": 0.6,
+        "exit_animation_delay": 0.0,
+        "exit_animation_loop": false,
         "z_index": 7,
         "locked": false
     }]);
@@ -266,35 +284,33 @@ fn manifest_copies_common_hud_element_lists() {
     let inputs: Vec<rai_engine_2d::ipc::SavePlayerUiTextInputSnapshot> =
         serde_json::from_value(manifest["playerUiTextInputs"].clone()).unwrap();
     assert_eq!(inputs.len(), 1);
-    assert_eq!(inputs[0].key, "player_name");
+    assert_eq!(inputs[0].label, "player_name");
     assert_eq!(inputs[0].max_length, 12);
 
     let ranges: Vec<rai_engine_2d::ipc::SavePlayerUiRangeSnapshot> =
         serde_json::from_value(manifest["playerUiRanges"].clone()).unwrap();
     assert_eq!(ranges.len(), 1);
-    assert_eq!(ranges[0].key, "volume");
+    assert_eq!(ranges[0].label, "volume");
     assert_eq!(ranges[0].value, 40.0);
 
     let selects: Vec<rai_engine_2d::ipc::SavePlayerUiSelectSnapshot> =
         serde_json::from_value(manifest["playerUiSelects"].clone()).unwrap();
     assert_eq!(selects.len(), 1);
-    assert_eq!(selects[0].key, "difficulty");
+    assert_eq!(selects[0].label, "difficulty");
     assert_eq!(selects[0].options, ["easy", "hard"]);
     assert_eq!(selects[0].selected, 1);
 
     let radios: Vec<rai_engine_2d::ipc::SavePlayerUiRadioGroupSnapshot> =
         serde_json::from_value(manifest["playerUiRadios"].clone()).unwrap();
     assert_eq!(radios.len(), 1);
-    assert_eq!(radios[0].key, "quality");
+    assert_eq!(radios[0].label, "quality");
     assert_eq!(radios[0].options, ["low", "high"]);
     assert!(radios[0].locked);
 
     let life_bars: Vec<rai_engine_2d::ipc::SavePlayerUiLifeBarSnapshot> =
         serde_json::from_value(manifest["playerUiLifeBars"].clone()).unwrap();
     assert_eq!(life_bars.len(), 1);
-    assert_eq!(life_bars[0].key, "life_7");
-    assert_eq!(life_bars[0].max_health, 100.0);
-    assert_eq!(life_bars[0].current_health, 75.0);
+    assert_eq!(life_bars[0].label, "life_7");
 
     // Sin elementos comunes el manifiesto omite las claves: los loaders
     // del motor parten de `#[serde(default)]` y decodifican a vacío.
@@ -380,7 +396,7 @@ fn manifest_keeps_root_motion_from_editor_meta() {
         .expect("meta es objeto")
         .insert(
             "animations".into(),
-            json!([{ "name": "idle", "root_motion": true }]),
+            json!([{ "id": "idle", "name": "idle", "root_motion": true }]),
         );
     let manifest = build_manifest(&ManifestInput {
         engine_scene: &engine_scene(),
@@ -391,44 +407,6 @@ fn manifest_keeps_root_motion_from_editor_meta() {
     assert_eq!(
         manifest["scenes"][0]["entities"][0]["animations"][0]["root_motion"],
         json!(true)
-    );
-}
-
-#[test]
-fn manifest_keeps_retarget_source_from_editor_meta() {
-    let mut project = state();
-    project
-        .entity_meta
-        .get_mut("7")
-        .expect("meta de la entidad 7")
-        .as_object_mut()
-        .expect("meta es objeto")
-        .insert(
-            "retarget_source_model_id".into(),
-            json!("model_male_base_mesh"),
-        );
-    project
-        .entity_meta
-        .get_mut("7")
-        .expect("meta de la entidad 7")
-        .as_object_mut()
-        .expect("meta es objeto")
-        .insert("retarget_clip".into(), json!("wave"));
-    let manifest = build_manifest(&ManifestInput {
-        engine_scene: &engine_scene(),
-        state: &project,
-        project_type: "3D",
-        game_style: "third-person",
-    });
-    // Snapshot del motor (sin la clave) + meta del editor: la clave
-    // durable sobrevive snapshot → manifest, junto al clip enviado.
-    assert_eq!(
-        manifest["scenes"][0]["entities"][0]["retarget_source_model_id"],
-        json!("model_male_base_mesh")
-    );
-    assert_eq!(
-        manifest["scenes"][0]["entities"][0]["retarget_clip"],
-        json!("wave")
     );
 }
 
@@ -444,8 +422,8 @@ fn manifest_keeps_accumulated_retarget_clips_from_editor_meta() {
         .insert(
             "retarget_clips".into(),
             json!([
-                { "clip": "wave", "source_model_id": "model_male_base_mesh" },
-                { "clip": "jump", "source_model_id": "model_male_base_mesh" }
+                { "clip_id": "wave", "name": "wave", "source_model_id": "model_male_base_mesh" },
+                { "clip_id": "jump", "name": "jump", "source_model_id": "model_male_base_mesh" }
             ]),
         );
     let manifest = build_manifest(&ManifestInput {
@@ -458,15 +436,15 @@ fn manifest_keeps_accumulated_retarget_clips_from_editor_meta() {
         .as_array()
         .expect("retarget_clips en manifest");
     assert_eq!(clips.len(), 2);
-    assert_eq!(clips[0]["clip"], json!("wave"));
-    assert_eq!(clips[1]["clip"], json!("jump"));
+    assert_eq!(clips[0]["clip_id"], json!("wave"));
+    assert_eq!(clips[1]["clip_id"], json!("jump"));
 }
 
 #[test]
-fn manifest_keeps_retarget_source_from_engine_snapshot_without_meta() {
+fn manifest_keeps_retarget_clips_from_engine_snapshot_without_meta() {
     let mut scene = engine_scene();
-    scene["entities"][0]["retarget_source_model_id"] = json!("model_hero");
-    scene["entities"][0]["retarget_clip"] = json!("run");
+    scene["entities"][0]["retarget_clips"] =
+        json!([{ "clip": "run", "source_model_id": "model_hero" }]);
     let manifest = build_manifest(&ManifestInput {
         engine_scene: &scene,
         state: &state(),
@@ -474,70 +452,35 @@ fn manifest_keeps_retarget_source_from_engine_snapshot_without_meta() {
         game_style: "third-person",
     });
     assert_eq!(
-        manifest["scenes"][0]["entities"][0]["retarget_source_model_id"],
-        json!("model_hero")
+        manifest["scenes"][0]["entities"][0]["retarget_clips"],
+        scene["entities"][0]["retarget_clips"]
     );
-    assert_eq!(
-        manifest["scenes"][0]["entities"][0]["retarget_clip"],
-        json!("run")
-    );
-}
-
-#[test]
-fn manifest_normalizes_missing_retarget_keys_to_null() {
-    // Si el snapshot no trae el par singular, el manifiesto escribe
-    // `null` (clave presente y carga válida en el schema del motor).
-    let mut scene = engine_scene();
-    scene["entities"][0]
-        .as_object_mut()
-        .expect("entidad es objeto")
-        .remove("retarget_source_model_id");
-    scene["entities"][0]
-        .as_object_mut()
-        .expect("entidad es objeto")
-        .remove("retarget_clip");
-    let manifest = build_manifest(&ManifestInput {
-        engine_scene: &scene,
-        state: &state(),
-        project_type: "3D",
-        game_style: "third-person",
-    });
-    let entity = &manifest["scenes"][0]["entities"][0];
-    assert_eq!(entity.get("retarget_source_model_id"), Some(&Value::Null));
-    assert_eq!(entity.get("retarget_clip"), Some(&Value::Null));
 }
 
 #[test]
 fn manifest_explicit_retarget_removal_overrides_engine_snapshot() {
     let mut scene = engine_scene();
-    scene["entities"][0]["retarget_source_model_id"] = json!("model_hero");
-    scene["entities"][0]["retarget_clip"] = json!("wave");
-    scene["entities"][0]["retarget_clips"] = json!([
-        { "clip": "wave", "source_model_id": "model_hero" }
-    ]);
-    scene["entities"][0]["retarget_model_wide_source_model_id"] = json!("model_hero");
+    scene["entities"][0]["retarget_clips"] =
+        json!([{ "clip": "wave", "source_model_id": "model_hero" }]);
     let mut project = state();
-    let meta = project
+    project
         .entity_meta
         .get_mut("7")
         .expect("meta de la entidad 7")
         .as_object_mut()
-        .expect("meta es objeto");
-    meta.insert("retarget_source_model_id".into(), Value::Null);
-    meta.insert("retarget_clip".into(), Value::Null);
-    meta.insert("retarget_clips".into(), json!([]));
-    meta.insert("retarget_model_wide_source_model_id".into(), Value::Null);
+        .expect("meta es objeto")
+        .insert("retarget_clips".into(), json!([]));
     let manifest = build_manifest(&ManifestInput {
         engine_scene: &scene,
         state: &project,
         project_type: "3D",
         game_style: "third-person",
     });
-    let entity = &manifest["scenes"][0]["entities"][0];
-    assert_eq!(entity["retarget_source_model_id"], Value::Null);
-    assert_eq!(entity["retarget_clip"], Value::Null);
-    assert!(entity.get("retarget_clips").is_none());
-    assert!(entity.get("retarget_model_wide_source_model_id").is_none());
+    assert!(
+        manifest["scenes"][0]["entities"][0]
+            .get("retarget_clips")
+            .is_none()
+    );
 }
 
 #[test]

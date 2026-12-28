@@ -354,8 +354,7 @@ pub fn parse_gltf_model(file: &GltfFile) -> Option<ParsedGltfModel> {
 
 /// Paso 2: `ParsedGltfModel` → `ModelAsset` con la normalización de una variante.
 ///
-/// Devuelve `None` si la variante pedida no puede normalizarse (mismo contrato que
-/// el antiguo `load_gltf_asset_from_file`, que propagaba el `?` de la normalización).
+/// Devuelve `None` si la variante pedida no puede normalizarse.
 pub fn finish_gltf_model(
     parsed: ParsedGltfModel,
     normalize_to_extent: Option<f32>,

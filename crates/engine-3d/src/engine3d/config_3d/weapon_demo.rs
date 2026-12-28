@@ -5,6 +5,7 @@
 
 use glam::{Quat, Vec3};
 use rai_engine_core::editor_defaults::controls::default_play_character_control_bindings;
+use rai_engine_core::editor_defaults::items as demo_items;
 use rai_engine_core::player_ui::BELT_SLOT_COUNT;
 
 use super::entity_sockets::EntitySocket;
@@ -43,12 +44,15 @@ const GRIP_ROTATION: [f32; 4] = [-0.1874, 0.6655, 0.7220, 0.0253];
 
 struct Weapon {
     key: &'static str,
+    item_id: &'static str,
     model: &'static WeaponDemoModel,
     scale: f32,
     z: f32,
     bullets: u32,
-    /// Player socket that holds it, and where that socket sits on the hand
-    /// bone (metres) so the grip of this model ends up in the palm.
+    /// Stable id of the player socket that holds it and where that socket
+    /// sits on the hand bone (metres) so the grip ends up in the palm.
+    socket_id: &'static str,
+    /// Display label of that socket.
     socket: &'static str,
     grip: [f32; 3],
     /// End of the barrel from the model origin: metres forward and up.
@@ -56,44 +60,72 @@ struct Weapon {
     /// Speed (m/s) and lifetime (s) of its shots.
     speed: f32,
     lifetime: f32,
+    /// Built-in sound id of its shot and its own volume and pitch.
+    shot_sound: &'static str,
+    shot_volume: f32,
+    shot_pitch: f32,
+    /// Pitch of its handling sounds and of its reload sound.
+    handling_pitch: f32,
+    reload_pitch: f32,
 }
 
 const WEAPONS: [Weapon; 3] = [
     Weapon {
         key: "pistol",
+        item_id: demo_items::DEMO_PISTOL_ID,
         model: &PISTOL,
         scale: 0.14,
         z: 8.3,
         bullets: 12,
+        socket_id: "sock_demo_grip_pistol",
         socket: "grip_pistol",
         grip: [-0.0494, -0.0512, -0.0009],
         muzzle: [0.21, 0.077],
         speed: 35.0,
         lifetime: 1.5,
+        shot_sound: "weapon_pistol_shot",
+        shot_volume: 0.9,
+        shot_pitch: 1.0,
+        handling_pitch: 1.0,
+        reload_pitch: 1.0,
     },
     Weapon {
         key: "rifle",
+        item_id: demo_items::DEMO_RIFLE_ID,
         model: &RIFLE,
         scale: 0.17,
         z: 8.85,
         bullets: 30,
+        socket_id: "sock_demo_grip_rifle",
         socket: "grip_rifle",
         grip: [-0.0644, -0.0550, 0.0030],
         muzzle: [0.65, 0.099],
         speed: 60.0,
         lifetime: 2.0,
+        shot_sound: "weapon_rifle_shot",
+        shot_volume: 1.0,
+        shot_pitch: 0.95,
+        handling_pitch: 0.9,
+        reload_pitch: 0.88,
     },
     Weapon {
         key: "sniper",
+        item_id: demo_items::DEMO_SNIPER_ID,
         model: &SNIPER,
         scale: 0.165,
         z: 9.45,
         bullets: 5,
+        socket_id: "sock_demo_grip_sniper",
         socket: "grip_sniper",
         grip: [-0.0827, -0.0605, 0.0261],
         muzzle: [0.87, 0.038],
         speed: 120.0,
         lifetime: 3.0,
+        shot_sound: "weapon_sniper_shot",
+        shot_volume: 1.0,
+        shot_pitch: 0.9,
+        handling_pitch: 0.8,
+        reload_pitch: 0.78,
     },
 ];
 
@@ -105,33 +137,57 @@ const BULLET_SCALE: [f32; 3] = [0.12, 0.12, 0.4];
 const AMMO_Z: f32 = 10.0;
 const BULLET_Z: f32 = 10.35;
 const AMMO_BOX_BULLETS: u32 = 30;
-const SIGN_TEXT: &str = "E  ·  1 2 3  ·  CLICK";
+const SIGN_TEXT: &str = "E  ·  1 2 3  ·  CLICK  ·  R";
 const SIGN_ACCENT: [f32; 3] = [1.0, 0.8, 0.25];
 /// Sign, table top, four legs, three weapons, ammo box and bullet template.
 const ENTITY_COUNT: usize = 11;
 
-fn weapon_script(weapon: &Weapon) -> String {
+fn weapon_script(weapon: &Weapon, bullet_id: EntityId) -> String {
     format!(
         "const ITEM = \"{}\";\n\
+         const BULLETS = \"{}\";\n\
          const BULLETS_ON_TAKE = {};\n\
-         const SOCKET = \"{}\"; // player socket that holds it (edit it in Sockets)\n\
-         const BULLET = \"{BULLET_NAME}\"; // projectile template it fires\n\
+         const SOCKET = \"{}\"; // player socket id that holds it (edit it in Sockets)\n\
+         const BULLET = {bullet_id}; // projectile template id it fires\n\
+         const AIM_ANIMATION = \"{}\"; // animation id of the aiming pose\n\
          const MUZZLE_FORWARD = {:?}; // end of the barrel: metres forward\n\
          const MUZZLE_UP = {:?}; // and up, from the weapon's origin\n\
          const SPEED = {:?}; // metres per second\n\
-         const LIFETIME = {:?}; // seconds a shot lasts\n\n{WEAPON_SCRIPT}",
-        weapon.model.name,
+         const LIFETIME = {:?}; // seconds a shot lasts\n\
+         // Built-in sound ids with their linear volume and pitch (1 = normal).\n\
+         const SOUNDS = #{{\n\
+             shot: #{{ id: \"{}\", volume: {:?}, pitch: {:?} }},\n\
+             equip: #{{ id: \"weapon_equip\", volume: 0.55, pitch: {:?} }},\n\
+             holster: #{{ id: \"weapon_holster\", volume: 0.5, pitch: {:?} }},\n\
+             pickup: #{{ id: \"weapon_pickup\", volume: 0.65, pitch: {:?} }},\n\
+             reload: #{{ id: \"weapon_reload\", volume: 0.65, pitch: {:?} }},\n\
+             empty: #{{ id: \"weapon_empty\", volume: 0.55, pitch: {:?} }},\n\
+         }};\n\n{WEAPON_SCRIPT}",
+        weapon.item_id,
+        demo_items::DEMO_BULLETS_ID,
         weapon.bullets,
-        weapon.socket,
+        weapon.socket_id,
+        rai_engine_core::resource_id::stable_animation_id("Pistol_Aim_Neutral"),
         weapon.muzzle[0],
         weapon.muzzle[1],
         weapon.speed,
-        weapon.lifetime
+        weapon.lifetime,
+        weapon.shot_sound,
+        weapon.shot_volume,
+        weapon.shot_pitch,
+        weapon.handling_pitch,
+        weapon.handling_pitch,
+        weapon.handling_pitch,
+        weapon.reload_pitch,
+        weapon.handling_pitch
     )
 }
 
 fn ammo_script() -> String {
-    format!("const BULLETS = {AMMO_BOX_BULLETS};\n\n{AMMO_SCRIPT}")
+    format!(
+        "const BULLETS_ITEM = \"{}\";\nconst BULLETS = {AMMO_BOX_BULLETS};\n\n{AMMO_SCRIPT}",
+        demo_items::DEMO_BULLETS_ID
+    )
 }
 
 /// Controls the demo adds to the player: (key, script name, source). One
@@ -152,10 +208,11 @@ fn seed_weapon_sockets(state: &mut State) {
     };
     let sockets = state.entity_sockets.entry(id).or_default();
     for weapon in &WEAPONS {
-        if sockets.iter().any(|s| s.name == weapon.socket) {
+        if sockets.iter().any(|s| s.id == weapon.socket_id) {
             continue;
         }
         sockets.push(EntitySocket {
+            id: weapon.socket_id.to_string(),
             name: weapon.socket.to_string(),
             bone_name: HAND_BONE.to_string(),
             local_position: Vec3::from_array(weapon.grip),
@@ -235,7 +292,7 @@ fn spawn_table(state: &mut State) {
 fn spawn_sign(state: &mut State) -> EntityId {
     let id = state.world.spawn(Some("WeaponDemo Sign"));
     let mesh_idx = state.mat_val_label_mesh_idx();
-    let tex_idx = state.texture_for_label_text("weapon-demo-sign:v1", SIGN_TEXT, SIGN_ACCENT);
+    let tex_idx = state.texture_for_label_text("weapon-demo-sign:v2", SIGN_TEXT, SIGN_ACCENT);
     state.world.insert(id, MeshComponent { mesh_idx, tex_idx });
     state.world.insert(id, NonSelectable);
     if let Some(t) = state.world.get_mut::<Transform>(id) {
@@ -312,12 +369,35 @@ fn interactable(color: [u8; 3]) -> Interactable {
 fn attach_script(state: &mut State, id: EntityId, name: &str, source: String) {
     state.cmd_scripts(EngineCommand::Common(EngineCommandCommon::LoadScript {
         id,
-        path: name.to_string(),
+        script_id: name.to_string(),
+        name: name.to_string(),
         source,
     }));
 }
 
 fn spawn_items(state: &mut State) {
+    let Some(bullet_id) = spawn_model(state, &AMMO, BULLET_NAME) else {
+        return;
+    };
+    rest_on_table(state, bullet_id, &AMMO, BULLET_SCALE[2], BULLET_Z);
+    if let Some(t) = state.world.get_mut::<Transform>(bullet_id) {
+        t.scale = Vec3::from_array(BULLET_SCALE);
+    }
+    set_marker(state, bullet_id, "bullet", Some(weapon_demo_model_path(&AMMO)));
+    attach_script(
+        state,
+        bullet_id,
+        "demo_bullet",
+        BULLET_SCRIPT.to_string(),
+    );
+    state.set_projectile_config(
+        bullet_id,
+        ProjectileConfig {
+            speed: 40.0,
+            lifetime_s: 2.0,
+            ..Default::default()
+        },
+    );
     for weapon in &WEAPONS {
         let Some(id) = spawn_model(state, weapon.model, weapon.model.name) else {
             continue;
@@ -334,7 +414,7 @@ fn spawn_items(state: &mut State) {
             state,
             id,
             &format!("demo_{}", weapon.key),
-            weapon_script(weapon),
+            weapon_script(weapon, bullet_id),
         );
     }
     if let Some(id) = spawn_model(state, &AMMO, "Demo Ammo Box") {
@@ -342,22 +422,6 @@ fn spawn_items(state: &mut State) {
         set_marker(state, id, "ammo", Some(weapon_demo_model_path(&AMMO)));
         state.world.insert(id, interactable([255, 191, 26]));
         attach_script(state, id, "demo_ammo", ammo_script());
-    }
-    if let Some(id) = spawn_model(state, &AMMO, BULLET_NAME) {
-        rest_on_table(state, id, &AMMO, BULLET_SCALE[2], BULLET_Z);
-        if let Some(t) = state.world.get_mut::<Transform>(id) {
-            t.scale = Vec3::from_array(BULLET_SCALE);
-        }
-        set_marker(state, id, "bullet", Some(weapon_demo_model_path(&AMMO)));
-        attach_script(state, id, "demo_bullet", BULLET_SCRIPT.to_string());
-        state.set_projectile_config(
-            id,
-            ProjectileConfig {
-                speed: 40.0,
-                lifetime_s: 2.0,
-                ..Default::default()
-            },
-        );
     }
 }
 
@@ -385,6 +449,9 @@ fn seed_player_controls(state: &mut State) {
 /// Seeds the weapon table and the player keys that go with it.
 pub fn ensure_weapon_demo(state: &mut State) {
     ensure_weapon_demo_models(state);
+    for (id, name) in demo_items::DEMO_ITEMS {
+        state.script_engine.register_item(id, name);
+    }
     let existing = demo_ids(state);
     if existing.len() != ENTITY_COUNT {
         for id in existing {

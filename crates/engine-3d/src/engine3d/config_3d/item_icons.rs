@@ -54,13 +54,13 @@ impl State {
         }
     }
 
-    fn apply_item_icon(&mut self, item: &str, image: &str) {
-        let view = self.script_engine.set_item_icon(item, image);
+    fn apply_item_icon(&mut self, item_id: &str, image: &str) {
+        let view = self.script_engine.set_item_icon(item_id, image);
         self.show_script_inventory(&view);
     }
 
-    /// `engine.set_item_icon(name, entity)`.
-    pub(crate) fn script_set_item_icon(&mut self, item: String, entity: EntityId) {
+    /// `engine.set_item_icon(item_id, entity)`.
+    pub(crate) fn script_set_item_icon(&mut self, item_id: String, entity: EntityId) {
         if !self.preview_playing {
             return;
         }
@@ -69,7 +69,7 @@ impl State {
             return;
         };
         if let Some(image) = self.item_icons.drawn.get(&model).cloned() {
-            self.apply_item_icon(&item, &image);
+            self.apply_item_icon(&item_id, &image);
             return;
         }
         if !self.item_icons.waiting.contains_key(&model) {
@@ -79,7 +79,7 @@ impl State {
             .waiting
             .entry(model)
             .or_default()
-            .insert(item);
+            .insert(item_id);
     }
 
     /// The renderer finished (or failed) the picture of `model`.
@@ -98,8 +98,8 @@ impl State {
             .insert(model.to_string(), image.clone());
         // A picture that arrives after Stop is kept for the next game.
         if self.preview_playing {
-            for item in items {
-                self.apply_item_icon(&item, &image);
+            for item_id in items {
+                self.apply_item_icon(&item_id, &image);
             }
         }
     }

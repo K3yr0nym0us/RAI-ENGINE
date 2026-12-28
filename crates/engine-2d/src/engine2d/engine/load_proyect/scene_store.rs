@@ -43,6 +43,7 @@ fn snapshot_entity_to_saved(entity: &crate::engine2d::ipc::SaveEntitySnapshot) -
         animations: entity.animations.as_ref().map(|list| {
             list.iter()
                 .map(|a| super::manifest::SavedAnimation {
+                    id: a.id.clone(),
                     name: a.name.clone(),
                     fps: a.fps,
                     r#loop: a.loop_,
@@ -50,7 +51,7 @@ fn snapshot_entity_to_saved(entity: &crate::engine2d::ipc::SaveEntitySnapshot) -
                     facing_right: a.facing_right,
                     logical_w: a.logical_w,
                     logical_h: a.logical_h,
-                    audio_path: a.audio_path.clone(),
+                    audio_id: a.audio_id.clone(),
                     frames: a
                         .frames
                         .iter()
@@ -71,6 +72,7 @@ fn snapshot_entity_to_saved(entity: &crate::engine2d::ipc::SaveEntitySnapshot) -
                             a.scripts
                                 .iter()
                                 .map(|s| super::manifest::SavedScript {
+                                    id: s.id.clone(),
                                     name: s.name.clone(),
                                     source: s.source.clone(),
                                 })
@@ -90,6 +92,7 @@ fn snapshot_entity_to_saved(entity: &crate::engine2d::ipc::SaveEntitySnapshot) -
         scripts: entity.scripts.as_ref().map(|list| {
             list.iter()
                 .map(|s| super::manifest::SavedScript {
+                    id: s.id.clone(),
                     name: s.name.clone(),
                     source: s.source.clone(),
                 })
@@ -103,7 +106,7 @@ fn snapshot_entity_to_saved(entity: &crate::engine2d::ipc::SaveEntitySnapshot) -
                     .map(|(k, v)| {
                         (
                             k.clone(),
-                            super::manifest::SavedScript {
+                            super::manifest::SavedControlScript {
                                 name: v.name.clone(),
                                 source: v.source.clone(),
                             },
@@ -116,7 +119,7 @@ fn snapshot_entity_to_saved(entity: &crate::engine2d::ipc::SaveEntitySnapshot) -
                     .map(|(k, v)| {
                         (
                             k.clone(),
-                            super::manifest::SavedScript {
+                            super::manifest::SavedControlScript {
                                 name: v.name.clone(),
                                 source: v.source.clone(),
                             },
@@ -152,6 +155,7 @@ pub(in crate::engine2d::engine) fn saved_scene_from_snapshot_payload(
             .sprites
             .iter()
             .map(|s| NamedPath {
+                id: s.id.clone(),
                 name: s.name.clone(),
                 path: s.path.clone(),
             })
@@ -197,6 +201,7 @@ pub(in crate::engine2d::engine) fn build_minimal_project_from_store(
         r#type: "2D".to_string(),
         gameStyle: store.game_style.clone(),
         activeSceneId: Some(store.active_scene_id),
+        items: Vec::new(),
         sounds: Vec::new(),
         fonts: Vec::new(),
         backgrounds: Vec::new(),

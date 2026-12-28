@@ -58,6 +58,9 @@ pub struct AnimChannel {
 
 #[derive(Clone, Debug)]
 pub struct AnimationClip {
+    /// Stable clip id (`anim_...`); renaming keeps it.
+    pub id: String,
+    /// Display-only clip name.
     pub name: String,
     pub duration_s: f32,
     pub fps: f32,

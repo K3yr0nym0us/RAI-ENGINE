@@ -3,22 +3,19 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rhai::{Dynamic, Engine, INT, ImmutableString, Map};
+use rhai::{Dynamic, Engine, INT, Map};
 
-/// Entity names and positions, published by the engine before scripts run.
+/// Entity ids, positions and the player, published by the engine before
+/// scripts run.
 #[derive(Debug, Default)]
 pub struct ScriptWorld {
-    names: HashMap<String, u32>,
     positions: HashMap<u32, [f32; 3]>,
     player: Option<u32>,
 }
 
 impl ScriptWorld {
-    /// Adds an entity. The first one keeps a repeated name.
-    pub fn add(&mut self, id: u32, name: Option<&str>, position: [f32; 3]) {
-        if let Some(name) = name {
-            self.names.entry(name.to_string()).or_insert(id);
-        }
+    /// Adds an entity by its numeric id.
+    pub fn add(&mut self, id: u32, position: [f32; 3]) {
         self.positions.insert(id, position);
     }
 
@@ -44,17 +41,6 @@ fn position_of(world: &Mutex<ScriptWorld>, id: INT) -> Dynamic {
 
 /// Registered as globals taking the `engine` map, so every script context has them.
 pub(super) fn register_world_api(engine: &mut Engine, world: &Arc<Mutex<ScriptWorld>>) {
-    let names = Arc::clone(world);
-    engine.register_fn(
-        "find_entity",
-        move |_engine: Map, name: ImmutableString| -> INT {
-            let world = names.lock().unwrap_or_else(PoisonError::into_inner);
-            world
-                .names
-                .get(name.as_str())
-                .map_or(-1, |&id| INT::from(id))
-        },
-    );
     let player = Arc::clone(world);
     engine.register_fn("player_id", move |_engine: Map| -> INT {
         let world = player.lock().unwrap_or_else(PoisonError::into_inner);

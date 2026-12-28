@@ -91,8 +91,8 @@ cp -R "docs/ai/." "$dist/docs/ai/"
 # does not fetch opencode-linux-x64.zip and the editor never downloads it
 # at runtime; the launcher update check is Windows-only for now.
 # The runtime resolves a bundled binary next to the editor first, then the
-# legacy user-data copy; with neither present the settings popup shows an
-# explanatory message instead of a download button.
+# The runtime resolves a bundled binary next to the editor first, then the
+# user-data copy; with neither present the settings popup shows an
 
 echo "==> dist listo en $dist (version $version)"
 

@@ -22,9 +22,8 @@ macro_rules! __rai_player_ui_text_edit {
             let font_name = if font_path.is_empty() {
                 String::new()
             } else {
-                self.font_store
-                    .get(font_path)
-                    .cloned()
+                $crate::resource_id::name_of_path(&self.font_store, font_path)
+                    .map(str::to_string)
                     .ok_or_else(|| format!("fuente no registrada: {font_path}"))?
             };
 
@@ -47,9 +46,7 @@ macro_rules! __rai_player_ui_text_edit {
                 font_path: font_path.to_string(),
                 font_name,
                 text: rai_engine_core::i18n::TextValue::literal("Texto"),
-                // Defaults del alta: blanco puro y el tamaño histórico de la
-                // caja por defecto (ver `DEFAULT_TEXT_*` en config), para que
-                // una caja nueva se vea igual que antes de existir los campos.
+                // Defaults del alta: ver `DEFAULT_TEXT_*` en config.
                 text_color: rai_engine_core::player_ui::DEFAULT_TEXT_COLOR,
                 font_size: rai_engine_core::player_ui::DEFAULT_TEXT_FONT_SIZE,
                 center_x: 0.0,

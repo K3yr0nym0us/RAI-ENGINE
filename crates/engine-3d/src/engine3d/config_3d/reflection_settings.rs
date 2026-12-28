@@ -1,7 +1,6 @@
 //! Ajustes globales de reflejos: modo (SSR / RT), tier de SSR y tier de RTX.
 //!
-//! SSR y RTX son mutuamente excluyentes. `reflection_raytracing_enabled` se mantiene como espejo
-//! del modo para los caminos antiguos; la fuente de verdad es `reflection_mode`.
+//! SSR y RTX son mutuamente excluyentes; la fuente de verdad es `reflection_mode`.
 //! Las reflection probes conservan su comportamiento anterior (volumen/radio) y no se tocan.
 
 use crate::engine3d::config_3d::reflection_graphics::{
@@ -37,7 +36,7 @@ impl State {
             return;
         }
         let prev = self.reflection_mode;
-        // La UI ya no tiene botón Off: al activar un sistema con tier Off se promueve a Low
+        // La UI no tiene botón Off: al activar un sistema con tier Off se promueve a Low
         // para que siempre haya un tier seleccionado (también por IPC/Rhai).
         if mode == ReflectionMode::Ssr && self.reflection_tier.is_off() {
             self.reflection_tier = ReflectionTier::Low;
@@ -52,7 +51,6 @@ impl State {
             });
         }
         self.reflection_mode = mode;
-        self.reflection_raytracing_enabled = mode.uses_rt();
         if mode.is_active() && self.reflection_probes_enabled {
             self.probe_capture_burst_all = true;
         }
@@ -66,17 +64,6 @@ impl State {
             self.reflection_tier.wire(),
             self.rt_tier.wire()
         );
-    }
-
-    /// Comando/Rhai de raytracing: activa RT o lo desactiva.
-    pub fn set_reflection_raytracing(&mut self, enabled: bool) {
-        if enabled {
-            if self.reflection_mode != ReflectionMode::Rt {
-                self.set_reflection_mode(ReflectionMode::Rt);
-            }
-        } else if self.reflection_mode == ReflectionMode::Rt {
-            self.set_reflection_mode(ReflectionMode::Off);
-        }
     }
 
     pub fn set_reflection_probes(&mut self, enabled: bool) {

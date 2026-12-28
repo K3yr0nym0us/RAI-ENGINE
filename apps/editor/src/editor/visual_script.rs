@@ -1,9 +1,7 @@
 //! Modelo canónico del editor visual de lógica (Level/Entity Blueprint).
 //!
-//! Es el espejo en Rust de `src/renderer/src/visualScripting/`: el documento
-//! serializado es exactamente el mismo `VisualGraphDocument` que usaba React
-//! Flow, de modo que los proyectos cargan igual en ambos sentidos.
-//! El grafo en memoria es un `egui_snarl::Snarl<VisualNode>`.
+//! El documento serializado es un `VisualGraphDocument`; el grafo en memoria es
+//! un `egui_snarl::Snarl<VisualNode>`.
 
 pub(crate) mod compile;
 mod document;

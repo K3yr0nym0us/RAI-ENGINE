@@ -203,6 +203,7 @@ fn resolve_scripts(
     scripts.as_ref().map(|list| {
         list.iter()
             .map(|s| SavedScript {
+                id: s.id.clone(),
                 name: s.name.clone(),
                 source: resolve_script_source(&s.source, extracted_dir),
             })
@@ -221,7 +222,7 @@ fn resolve_control_bindings(
             .map(|(k, s)| {
                 (
                     k.clone(),
-                    SavedScript {
+                    super::manifest::SavedControlScript {
                         name: s.name.clone(),
                         source: resolve_script_source(&s.source, extracted_dir),
                     },
@@ -234,7 +235,7 @@ fn resolve_control_bindings(
             .map(|(k, s)| {
                 (
                     k.clone(),
-                    SavedScript {
+                    super::manifest::SavedControlScript {
                         name: s.name.clone(),
                         source: resolve_script_source(&s.source, extracted_dir),
                     },
@@ -253,7 +254,7 @@ fn resolve_entity(entity: &SavedEntity, extracted_dir: &Path) -> SavedEntity {
             anims
                 .iter()
                 .map(|anim| SavedAnimation {
-                    audio_path: resolve_optional_path(&anim.audio_path, extracted_dir),
+                    audio_id: anim.audio_id.clone(),
                     frames: anim
                         .frames
                         .iter()
@@ -276,6 +277,7 @@ pub(super) fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir:
         .sounds
         .iter()
         .map(|s| NamedPath {
+            id: s.id.clone(),
             name: s.name.clone(),
             path: resolve_path(&s.path, extracted_dir),
         })
@@ -284,6 +286,7 @@ pub(super) fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir:
         .fonts
         .iter()
         .map(|f| NamedPath {
+            id: f.id.clone(),
             name: f.name.clone(),
             path: resolve_path(&f.path, extracted_dir),
         })
@@ -292,6 +295,7 @@ pub(super) fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir:
         .backgrounds
         .iter()
         .map(|b| NamedPath {
+            id: b.id.clone(),
             name: b.name.clone(),
             path: resolve_path(&b.path, extracted_dir),
         })
@@ -306,6 +310,7 @@ pub(super) fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir:
                 .sprites
                 .iter()
                 .map(|s| NamedPath {
+                    id: s.id.clone(),
                     name: s.name.clone(),
                     path: resolve_path(&s.path, extracted_dir),
                 })
@@ -327,6 +332,7 @@ pub(super) fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir:
         .hud_images
         .iter()
         .map(|img| NamedPath {
+            id: img.id.clone(),
             name: img.name.clone(),
             path: resolve_path(&img.path, extracted_dir),
         })
@@ -400,7 +406,7 @@ pub(super) fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir:
                 anims
                     .iter()
                     .map(|anim| SavedAnimation {
-                        audio_path: resolve_optional_path(&anim.audio_path, extracted_dir),
+                        audio_id: anim.audio_id.clone(),
                         frames: anim
                             .frames
                             .iter()

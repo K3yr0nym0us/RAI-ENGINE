@@ -8,8 +8,7 @@ fichero se corrige.
 
 El único sistema de actualizaciones es Velopack (crate `velopack` 1.2.161 en
 `apps/launcher/`): el launcher nativo es la aplicación principal, el editor
-corre como proceso hijo y **no existe** ningún segundo sistema (nada de
-Electron/electron-updater). La primera línea de `main()` del launcher es
+corre como proceso hijo y **no hay** ningún otro sistema de actualización. La primera línea de `main()` del launcher es
 `VelopackApp::build().run()` (`apps/launcher/src/main.rs`), antes de winit,
 Vulkan o egui: Velopack procesa ahí sus hooks de instalador y puede terminar
 o reiniciar el proceso.
@@ -99,8 +98,8 @@ a mano (§4).
 **Artefactos que quedan en el release** (los genera `vpk pack`/`upload`):
 el instalador (`RAI-ENGINE-Setup.exe` en Windows, AppImage en Linux), el
 paquete completo `.nupkg` y los delta `.nupkg` entre versiones, y el feed
-`releases.win.json` / `releases.linux.json` según el SO (más el `RELEASES`
-legacy). El cliente lee el feed buscando el activo
+`releases.win.json` / `releases.linux.json` según el SO (más el archivo
+`RELEASES`). El cliente lee el feed buscando el activo
 `releases.<canal>.json` entre las **10 releases más recientes** de GitHub
 (límite del `GithubSource` de Velopack: `per_page=10`) y descarga los
 `.nupkg` referenciados desde el mismo release. Sin token: el repositorio es
@@ -141,8 +140,8 @@ releases beta se publican como **prereleases** de GitHub y un cliente
 estable nunca las ve — y `AllowVersionDowngrade = true`, imprescindible
 para que Velopack ofrezca un movimiento lateral (misma versión, otro canal)
 o hacia una beta de versión menor que la estable instalada. Sin la variable,
-con `stable` o con cualquier otro valor, el comportamiento es el estable de
-siempre (canal del paquete instalado, sin prereleases, sin downgrades) y
+con `stable` o con cualquier otro valor, el comportamiento es el estable
+(canal del paquete instalado, sin prereleases, sin downgrades) y
 una sola línea de log avisa si el valor no se reconoce. El mismo config se
 usa para comprobar/descargar y para aplicar: nunca se baja de un canal y se
 aplica desde otro.

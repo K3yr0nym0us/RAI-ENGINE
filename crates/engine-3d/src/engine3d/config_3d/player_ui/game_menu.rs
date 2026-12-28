@@ -5,8 +5,8 @@ use rai_engine_core::i18n_runtime::I18nRuntime;
 use rai_engine_core::player_ui::PlayerUiButton;
 pub use rai_engine_core::player_ui::game_menu::GameMenu;
 use rai_engine_core::player_ui::game_menu::{
-    GameMenuHost, MENU_CLIP_MAX_SECONDS, MenuClip, MenuPlatform, MenuSetting, MenuSound,
-    flag_value, stored_setting_value,
+    GameMenuHost, MENU_CLIP_MAX_SECONDS, MenuClip, MenuPlatform, MenuSetting, flag_value,
+    stored_setting_value,
 };
 use rodio::Source as _;
 
@@ -71,12 +71,12 @@ impl GameMenuHost for State {
             .map_or(&[], Vec::as_slice)
     }
 
-    fn menu_focused_key(&self) -> Option<&str> {
-        self.player_ui_menu_focused_key.as_deref()
+    fn menu_focused_id(&self) -> Option<u32> {
+        self.player_ui_menu_focused_id
     }
 
-    fn set_menu_focused_key(&mut self, key: String) {
-        self.player_ui_menu_focused_key = Some(key);
+    fn set_menu_focused_id(&mut self, id: u32) {
+        self.player_ui_menu_focused_id = Some(id);
     }
 
     fn move_menu_focus(&mut self, delta: i32) {
@@ -95,25 +95,53 @@ impl GameMenuHost for State {
         self.play_scenes.replaying()
     }
 
-    fn play_menu_tone(&mut self, samples: Vec<f32>, channels: u16, sample_rate: u32) {
-        let audio = DecodedAudio {
+    fn play_sound_clip(
+        &mut self,
+        samples: Vec<f32>,
+        channels: u16,
+        sample_rate: u32,
+        volume: f32,
+        pitch: f32,
+        emitter: Option<[f32; 3]>,
+    ) {
+        let audio = std::sync::Arc::new(DecodedAudio {
             samples,
             channels,
             sample_rate,
-        };
-        self.play_audio_internal(std::sync::Arc::new(audio), false);
+        });
+        match emitter {
+            Some(emitter) => self.play_audio_at_with_internal(
+                audio,
+                false,
+                glam::Vec3::from_array(emitter),
+                volume,
+                pitch,
+            ),
+            None => self.play_audio_with_internal(audio, false, volume, pitch),
+        }
     }
 
-    fn load_menu_clip(&self, name: &str) -> Option<MenuClip> {
-        let (path, _) = self
-            .sound_store
-            .iter()
-            .find(|(_, stored)| *stored == name)?;
-        let clip = decode_menu_clip(name, path);
+    fn load_project_clip(&self, id: &str) -> Option<MenuClip> {
+        let (path, _) = self.sound_store.get(id)?;
+        let clip = decode_project_clip(id, path);
         if clip.is_none() {
             log::warn!("[menu] no se pudo decodificar {path}");
         }
         clip
+    }
+
+    fn decode_builtin_clip(&self, id: &str, bytes: &'static [u8]) -> Option<MenuClip> {
+        let decoder = rodio::Decoder::new(std::io::Cursor::new(bytes)).ok()?;
+        let channels = decoder.channels().get();
+        let sample_rate = decoder.sample_rate().get();
+        let limit = sample_rate as usize * usize::from(channels) * MENU_CLIP_MAX_SECONDS;
+        Some(MenuClip {
+            id: id.to_string(),
+            path: String::new(),
+            samples: decoder.take(limit).collect(),
+            channels,
+            sample_rate,
+        })
     }
 
     fn redraw_menu(&mut self) {
@@ -122,6 +150,10 @@ impl GameMenuHost for State {
 
     fn resume_game(&mut self) {
         self.close_ui_menu();
+    }
+
+    fn dismiss_menu(&mut self) {
+        self.dismiss_ui_menu();
     }
 
     fn restart_level(&mut self) {
@@ -259,14 +291,14 @@ impl State {
 }
 
 /// Decodes a project sound a menu or a script plays.
-fn decode_menu_clip(name: &str, path: &str) -> Option<MenuClip> {
+fn decode_project_clip(id: &str, path: &str) -> Option<MenuClip> {
     let file = std::fs::File::open(path).ok()?;
     let decoder = rodio::Decoder::new(std::io::BufReader::new(file)).ok()?;
     let channels = decoder.channels().get();
     let sample_rate = decoder.sample_rate().get();
     let limit = sample_rate as usize * usize::from(channels) * MENU_CLIP_MAX_SECONDS;
     Some(MenuClip {
-        name: name.to_string(),
+        id: id.to_string(),
         path: path.to_string(),
         samples: decoder.take(limit).collect(),
         channels,
@@ -275,10 +307,9 @@ fn decode_menu_clip(name: &str, path: &str) -> Option<MenuClip> {
 }
 
 impl State {
-    pub(crate) fn preview_menu_sound(&mut self, key: &str) {
-        if let Some(sound) = MenuSound::from_key(key) {
-            let (samples, channels, rate) = GameMenu::tone_samples(sound, 1.0);
-            self.play_menu_tone(samples, channels, rate);
+    pub(crate) fn preview_builtin_sound(&mut self, id: &str) {
+        if !self.play_builtin_sound(id, 1.0, 1.0, None) {
+            log::warn!("[audio] sonido integrado desconocido: {id}");
         }
     }
 }

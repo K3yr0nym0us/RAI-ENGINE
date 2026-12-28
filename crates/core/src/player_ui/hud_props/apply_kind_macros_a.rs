@@ -33,7 +33,9 @@ macro_rules! __rai_player_ui_hud_props_apply_kinds_a {
                     b.font_name = if font_path.is_empty() {
                         String::new()
                     } else {
-                        self.font_store.get(font_path).cloned().unwrap_or_default()
+                        $crate::resource_id::name_of_path(&self.font_store, font_path)
+                            .map(str::to_string)
+                            .unwrap_or_default()
                     };
                 }
                 if let Some(color) = style.text_color {
@@ -72,7 +74,7 @@ macro_rules! __rai_player_ui_hud_props_apply_kinds_a {
                 locked: Option<bool>,
                 z_index: Option<i32>,
                 text: Option<rai_engine_core::i18n::TextValue>,
-                name_key: Option<String>,
+                name_label: Option<String>,
                 visible: Option<bool>,
                 style: &rai_engine_core::player_ui::HudElementStyleProps,
             ) -> Result<(), String> {
@@ -91,8 +93,8 @@ macro_rules! __rai_player_ui_hud_props_apply_kinds_a {
                 if let Some(text) = text {
                     b.text = text;
                 }
-                if let Some(name_key) = name_key {
-                    b.key = name_key;
+                if let Some(name_label) = name_label {
+                    b.label = name_label;
                 }
                 if let Some(visible) = visible {
                     b.visible = visible;
@@ -194,7 +196,9 @@ macro_rules! __rai_player_ui_hud_props_apply_kinds_a {
                     b.font_name = if font_path.is_empty() {
                         String::new()
                     } else {
-                        self.font_store.get(font_path).cloned().unwrap_or_default()
+                        $crate::resource_id::name_of_path(&self.font_store, font_path)
+                            .map(str::to_string)
+                            .unwrap_or_default()
                     };
                 }
                 if let Some(font_size) = style.font_size
@@ -241,7 +245,7 @@ macro_rules! __rai_player_ui_hud_props_apply_kinds_a {
                 locked: Option<bool>,
                 z_index: Option<i32>,
                 text: Option<rai_engine_core::i18n::TextValue>,
-                name_key: Option<String>,
+                name_label: Option<String>,
                 visible: Option<bool>,
                 style: &rai_engine_core::player_ui::HudElementStyleProps,
             ) -> Result<(), String> {
@@ -260,8 +264,8 @@ macro_rules! __rai_player_ui_hud_props_apply_kinds_a {
                 if let Some(text) = text {
                     b.text = text;
                 }
-                if let Some(name_key) = name_key {
-                    b.key = name_key;
+                if let Some(name_label) = name_label {
+                    b.label = name_label;
                 }
                 if let Some(visible) = visible {
                     b.visible = visible;
@@ -280,7 +284,9 @@ macro_rules! __rai_player_ui_hud_props_apply_kinds_a {
                     b.font_name = if font_path.is_empty() {
                         String::new()
                     } else {
-                        self.font_store.get(font_path).cloned().unwrap_or_default()
+                        $crate::resource_id::name_of_path(&self.font_store, font_path)
+                            .map(str::to_string)
+                            .unwrap_or_default()
                     };
                 }
                 if let Some(font_size) = style.font_size
@@ -326,7 +332,7 @@ macro_rules! __rai_player_ui_hud_props_apply_kinds_a {
                 id: u32,
                 locked: Option<bool>,
                 z_index: Option<i32>,
-                name_key: Option<String>,
+                name_label: Option<String>,
                 visible: Option<bool>,
                 style: &rai_engine_core::player_ui::HudElementStyleProps,
             ) -> Result<(), String> {
@@ -342,8 +348,8 @@ macro_rules! __rai_player_ui_hud_props_apply_kinds_a {
                 if let Some(z) = z_index {
                     r.z_index = z;
                 }
-                if let Some(name_key) = name_key {
-                    r.key = name_key;
+                if let Some(name_label) = name_label {
+                    r.label = name_label;
                 }
                 if let Some(visible) = visible {
                     r.visible = visible;

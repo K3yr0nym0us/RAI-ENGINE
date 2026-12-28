@@ -294,7 +294,7 @@ macro_rules! impl_player_ui_object {
                             let texture_name = o
                                 .texture_path
                                 .as_ref()
-                                .and_then(|p| state.hud_image_store.get(p))
+                                .and_then(|p| state.hud_image_store.values().find(|m| &m.path == p))
                                 .map(|meta| meta.name.clone())
                                 .unwrap_or_default();
                             PlayerUiObjectListItem {

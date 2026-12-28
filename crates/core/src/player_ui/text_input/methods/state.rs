@@ -142,7 +142,7 @@ macro_rules! __rai_player_ui_text_core {
 
         /// Objetivos que representan los campos `selected_*_id` actuales
         /// (vista de «último seleccionado» por tipo que consumen listas y
-        /// borrado). Las rutas heredadas (altas `add_*` de cada motor) los
+        /// borrado). Las altas `add_*` de cada motor los
         /// fijan directamente sin tocar las marcas múltiples.
         fn player_ui_selected_targets(&self) -> Vec<PlayerUiHitTarget> {
             let mut targets = Vec::new();
@@ -224,8 +224,8 @@ macro_rules! __rai_player_ui_text_core {
         }
 
         /// Selección efectiva para gizmo y drag: las marcas múltiples
-        /// (Ctrl+click) si las hay; si no, la selección única heredada de
-        /// los campos `selected_*_id`. Solo elementos que aún existen.
+        /// (Ctrl+click) si las hay; si no, la selección única de
+        /// los campos `selected_*_id`. Solo elementos que existen.
         pub(crate) fn player_ui_effective_marked(&self) -> Vec<PlayerUiHitTarget> {
             let marked: Vec<PlayerUiHitTarget> = self
                 .player_ui_marked_elements
@@ -307,8 +307,8 @@ macro_rules! __rai_player_ui_text_core {
             }
         }
 
-        /// Ctrl+click: alterna la marca sin borrar las demás. Si aún no hay
-        /// marcas, siembra desde la selección heredada `selected_*_id`.
+        /// Ctrl+click: alterna la marca sin borrar las demás. Si no hay
+        /// marcas, siembra desde la selección `selected_*_id`.
         fn player_ui_toggle_mark(&mut self, target: PlayerUiHitTarget) {
             let mut marked = self.player_ui_effective_marked();
             rai_engine_core::player_ui::text_input::hit_test::toggle_player_ui_mark(
@@ -374,7 +374,7 @@ macro_rules! __rai_player_ui_text_core {
             rai_engine_core::platform::ctrl_snap_active(query_ctrl_held_os(), self.ctrl_held)
         }
 
-        /// Snap del drag HUD con Shift (antes Ctrl). Misma fuente física
+        /// Snap del drag HUD con Shift. Misma fuente física
         /// autoritativa en Windows: `query_shift_held_os` (GetAsyncKeyState
         /// VK_SHIFT) manda sobre el campo `shift_held`, que puede quedarse
         /// pegado si un keyup no llega al motor.
@@ -453,7 +453,7 @@ macro_rules! __rai_player_ui_text_core {
                 .get(&key)
                 .into_iter()
                 .flatten()
-                .filter(|button| !self.player_ui_edit_hidden_button(&button.key))
+                .filter(|button| !self.player_ui_edit_hidden_button(&button.role))
                 .cloned()
                 .collect();
             let buttons = buttons.as_slice();

@@ -1,8 +1,7 @@
 //! Ajustes MSAA del pase forward 3D.
 //!
-//! Nota: la creación de pipelines wgpu (MRT/G-buffer forward) se eliminó al cortar el frame a
-//! Ash (Fase 2). Mientras tanto, `set_msaa_tier` solo registra el tier y emite el evento IPC; el
-//! `sample_count` efectivo lo gestiona `vulkan::FrameRenderer` (Fase 4).
+//! `set_msaa_tier` registra el tier y emite el evento IPC; el `sample_count`
+//! efectivo lo gestiona `vulkan::FrameRenderer`.
 
 use crate::engine3d::config_3d::msaa_graphics::{DEFAULT_MSAA_TIER, MsaaTier};
 use crate::engine3d::engine::State;

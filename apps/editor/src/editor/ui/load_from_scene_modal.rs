@@ -151,7 +151,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 .clicked()
                             {
                                 picked = Some(GlobalizeModelDraft {
-                                    path: (*model_id).to_string(),
+                                    model_id: (*model_id).to_string(),
                                     name: (*name).to_string(),
                                 });
                             }
@@ -197,6 +197,7 @@ mod tests {
 
     fn model(name: &str, category: Option<&str>, scene_id: Option<u32>, state: &str) -> AssetEntry {
         AssetEntry {
+            id: None,
             name: name.to_string(),
             path: format!("model_{name}"),
             model_id: Some(format!("model_{name}")),

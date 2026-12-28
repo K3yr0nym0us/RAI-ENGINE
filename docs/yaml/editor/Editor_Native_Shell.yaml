@@ -59,18 +59,15 @@ play_mode:
 startup:
   select_project_type:
     effect: |
-      `set-game-style` oculta el selector y lanza el editor nativo en el siguiente
-      tick del event loop. La ventana nativa se enfoca al crearse.
+      El launcher arranca el editor nativo, cuya ventana se enfoca al crearse.
   loading:
     ui: spinner nativo de `engine_loading` en el viewport
     note: no hay loader adicional; el spinner vive en el viewport nativo.
 
 devtools:
-  historico: |
-    Los DevTools de Chromium (F12 / Ctrl+Shift+I, ventana aparte con foco) se
-    eliminaron con el shell Electron (`c4377ed`). El editor egui no expone
-    inspector de DOM: la depuración pasa por la consola inferior,
-    `RAI_LOG_LAYERS` y el check «Vulkan» (editor/vulkan_debug.rs).
+  note: |
+    La depuración pasa por la consola inferior, `RAI_LOG_LAYERS` y el check
+    «Vulkan» (editor/vulkan_debug.rs).
 
 log_console:
   file: apps/editor/src/editor/ui/bottom_bar.rs
@@ -97,10 +94,6 @@ log_console:
       editor. Las líneas anteriores a crear la ventana se amortiguan y se
       vuelcan al abrirla. El logger sin sink (motor standalone) sigue
       escribiendo en stderr.
-    historico_electron_verbosity: |
-      Antes, los `console.log` informativos del host Electron (workspace, argv,
-      ventana precargada, cierre) se silenciaban salvo con
-      `RAI_VERBOSE_ELECTRON=1`. Esa variable ya no existe en el código.
 
 sidebar_native:
   sections:
@@ -127,9 +120,8 @@ sidebar_native:
       Objetos, Armas, Proyectiles, Animales, Criaturas) lista únicamente los
       modelos de su categoría.
       `entity_section` filtra `AssetEntry::category` con
-      `normalize_model_library_category`; los modelos sin categoría (importes
-      anteriores a la modal nativa) se tratan como `object`. En 2D los sprites
-      no se filtran.
+      `normalize_model_library_category`; los modelos sin categoría se tratan como
+      `object`. En 2D los sprites no se filtran.
     entity_placement: |
       Al elegir un modelo en «Crear entidad» (3D) se activa `set_active_tool`
       con `tool: quick_build_place` y `preview_place_once: true`: el mismo ghost
@@ -140,7 +132,7 @@ sidebar_native:
       El ghost usa `RENDER_KIND_GHOST`: alpha uniforme, sin Fresnel de cristal
       ni descartes por el alpha de la textura, y sus mallas se ordenan de cerca
       a lejos para no acumular transparencia. La entidad creada conserva su PBR
-      real: un `ior` dieléctrico (1.5) ya no fuerza `alpha = 0.35`.
+      real: un `ior` dieléctrico (1.5) no fuerza `alpha = 0.35`.
     placement_hint: |
       Mientras hay una colocación activa, `frame.rs` pinta sobre el viewport un
       texto flotante («Mueve el cursor sobre el mundo y haz click para colocar
@@ -191,7 +183,7 @@ sidebar_native:
       negrita. El ancho del aviso se mide con los segmentos reales, de modo que
       los corchetes son solo marcadores y nunca se ven en pantalla.
     particle_emitter_ghost: |
-      La modal del emisor ya no muestra los campos X/Y/Z: su botón dice
+      La modal del emisor no muestra campos X/Y/Z: su botón dice
       «Posicionar en el mundo» / «Place in world». Al pulsarlo se guarda el
       borrador en `pending_placement` y se cierra la ventana; entonces
       `sync_particle_window` activa `set_active_tool / place_particle_emitter`:
@@ -203,10 +195,10 @@ sidebar_native:
       Las propiedades del emisor usan sliders (`widgets::range_slider`) con
       `field_ranges(material)` en `sidebar_right/particles/config.rs`: topes de emisión,
       tamaño y vida por material para que un valor extremo no dispare el overdraw
-      de la GPU. Los campos que el kernel ignora para ese material ya no se
-      renderizan (antes aparecían bloqueados) y se quedan en el valor del preset.
+      de la GPU. Los campos que el kernel ignora para ese material no se
+      renderizan y se quedan en el valor del preset.
       `EmitterRow::values()` vuelve a acotar al confirmar, así que ni un snapshot
-      antiguo puede enviar valores fuera de rango.
+      guardado puede enviar valores fuera de rango.
     sun_particle_corona: |
       La entidad del sol es solo un `Transform`: mantiene la dirección de la luz
       y el gizmo, pero NO tiene malla 3D. Su imagen es un emisor reservado
@@ -225,27 +217,18 @@ sidebar_native:
       No se guarda en el proyecto ni aparece en la lista F5.
     play_exit_hint: |
       En play, el mismo sistema de mensajes pinta abajo a la izquierda
-      «ESC para salir del modo juego» / «ESC to exit play mode». Sustituye a
-      los PNG `tooltip-btn-esc-salir.png` / `tooltip-btn-esc-exit.png`, que se
-      eliminaron junto con el módulo `engine/fps_exit_hint.rs` y sus campos de
-      estado en `State`.
+      «ESC para salir del modo juego» / «ESC to exit play mode».
     delete_sync: |
       Al confirmar el borrado en la modal, el motor reemite `models_list` y el
       editor empareja `model_asset_removed` por `path` o `model_id`: la fila
       desaparece de Recursos y del combo «Crear entidad» aunque esté listada con
       la ruta fuente del GLB/FBX y el evento llegue con la clave canónica.
-  legacy_bridges:
-    controls: control_bindings -> ventana nativa (sin puente React)
-    plugins: plugins -> ventana nativa 100% Rust (sin Electron ni React)
-    ui: sin legado (alta, rename, activación y editor HUD son nativos)
-    scene_visual_script: Escenas -> ventana nativa (sin puente React)
-    entity_properties: Selección -> ventana nativa (sin puente React)
-  migrated_windows:
+  modal_window_rules:
     note: |
       Ventanas winit nativas independientes, AlwaysOnTop sobre el editor. Se cierran
       con la X nativa (equivale a Cancelar); no tienen boton Cancelar ni atajo Esc.
       El fondo es #1f2237 y las pestanas usan widgets::modal_tab.
-      Cero delegacion: las ventanas migradas poseen su estado y envian comandos al motor.
+      Las ventanas poseen su estado y envian comandos al motor.
       El guardado incluye pantallas UI, blueprints, entity_meta y scripts desde el editor.
       Present: el viewport sigue el FPS del proyecto (0 = sin límite). Las ventanas
       modal y el selector de modelos se piden a 30 FPS (`AUX_WINDOW_FPS` en host.rs);
@@ -265,14 +248,14 @@ sidebar_native:
       - editor/ui/worldgen_modal.rs          # terreno, biomas y scatter; DLL leida por Rust
       - editor/ui/plugins_modal.rs           # tarjetas, progreso y asistente; 100% Rust
       - editor/ui/hud_editor_modal.rs        # editor HUD: textos, imágenes, objetos y texturas
-      - editor/ui/quick_build_modal.rs       # selector de blueprints: coloca y borra sin React
+      - editor/ui/quick_build_modal.rs       # selector de blueprints: coloca y borra
       - editor/ui/socket_config_modal.rs     # sockets: edicion en viewport con la ventana encima
       - editor/ui/scene_script_modal.rs      # script Rhai con egui_code_editor (=0.3.7)
       - editor/ui/visual_script_modal.rs     # editor de nodos (grafo) nativo
       - editor/ui/entity_properties_modal.rs # propiedades de entidad; submodales nativos
   native_modals:
     model_import:
-      status: obsoleto (modal de borrador retirada)
+      status: importación directa, sin modal de borrador
       files:
         - apps/editor/src/editor/ui/sidebar_left/actions.rs
         - apps/editor/src/editor/ui/model_library_modal.rs
@@ -286,8 +269,7 @@ sidebar_native:
       flow: |
         `request_model_import` (editor/model_split.rs) guarda un pending y envía
         `analyze_model_asset` (`path`, `name`, `category`) al motor; según el análisis
-        importa completo o abre el flujo de split. No existe modal de borrador
-        `model_import_modal.rs` ni `ModelImportDraft` en el sidebar.
+        importa completo o abre el flujo de split.
       categories: [character, environment, object, weapon, projectile, animal, creature]
       note: |
         La categoría se pasa al motor cuando la importa la biblioteca; la importación
@@ -317,9 +299,11 @@ sidebar_native:
       trigger: |
         User interface > globe button of a HUD, menu, inventory, belt or life bar row
         (`SidebarLeftState::ui_scope`). A local row offers "Globalize", a global
-        one "Make local". The copy button next to it duplicates at once; the check`n          activates the entry and deactivates the other of its type.
+        one "Make local". The copy button next to it duplicates at once; the check
+        activates the entry and deactivates the other of its type.
       confirm: ui_scope::set_scope; Esc or close cancels.
-    load_from_scene:      file: apps/editor/src/editor/ui/load_from_scene_modal.rs
+    load_from_scene:
+      file: apps/editor/src/editor/ui/load_from_scene_modal.rs
       engine: ventana nativa (ui/dialogs)
       trigger: |
         Recursos → Modelos → «Cargar desde otra escena» (3D): abre

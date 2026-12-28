@@ -4,7 +4,8 @@ use crate::i18n::TextValue;
 fn button_with_states() -> PlayerUiButton {
     PlayerUiButton {
         id: 1,
-        key: "play".to_string(),
+        label: "play".to_string(),
+        role: String::new(),
         visible: true,
         script_rhai: String::new(),
         shape_type: "rect".to_string(),
@@ -57,7 +58,7 @@ fn button_size_ndc_for_text_adds_padding_per_axis() {
     let expect_h = 30.0 * 2.0 / 1080.0;
     assert!((w - expect_w).abs() < 1e-6, "w={w} expect={expect_w}");
     assert!((h - expect_h).abs() < 1e-6, "h={h} expect={expect_h}");
-    // El padding horizontal efectivo ya no es el isotrópico 1080p.
+    // El padding horizontal efectivo se calcula por eje, no isotrópico 1080p.
     assert!((w - 120.0 * 2.0 / 1080.0).abs() > 1e-3);
     // Sin padding el mínimo es el propio texto; un texto enorme no
     // supera la pantalla en NDC.
@@ -261,7 +262,7 @@ fn every_rect_type_keeps_physical_shape_and_restores_without_drift() {
     check_square!(
         PlayerUiTextInput {
             id: 1,
-            key: "in".to_string(),
+            label: "in".to_string(),
             visible: true,
             text: TextValue::literal(""),
             placeholder: "Text".to_string(),
@@ -293,7 +294,7 @@ fn every_rect_type_keeps_physical_shape_and_restores_without_drift() {
     check_square!(
         PlayerUiRange {
             id: 1,
-            key: "range".to_string(),
+            label: "range".to_string(),
             visible: true,
             value: 0.0,
             min: 0.0,
@@ -320,7 +321,7 @@ fn every_rect_type_keeps_physical_shape_and_restores_without_drift() {
     check_square!(
         PlayerUiSelect {
             id: 1,
-            key: "select".to_string(),
+            label: "select".to_string(),
             visible: true,
             options: vec!["A".to_string()],
             selected: 0,
@@ -350,7 +351,7 @@ fn every_rect_type_keeps_physical_shape_and_restores_without_drift() {
     check_square!(
         PlayerUiRadioGroup {
             id: 1,
-            key: "radio".to_string(),
+            label: "radio".to_string(),
             visible: true,
             options: vec!["A".to_string()],
             selected: 0,
@@ -494,7 +495,13 @@ fn inventory_layout_keeps_gaps_and_containment_at_any_aspect() {
     // elements out of deformed embedded rects. With the uniform
     // layout scale every physical distance scales by s.
     let (buttons, texts) = crate::player_ui::inventory_hud_elements(500);
-    let authored = |key: &str| buttons.iter().find(|b| b.key == key).unwrap().ui_hud_rect();
+    let authored = |key: &str| {
+        buttons
+            .iter()
+            .find(|b| b.role == key)
+            .unwrap()
+            .ui_hud_rect()
+    };
     let title_authored = texts[0].ui_hud_rect();
     for (vw, vh) in [
         (1920.0_f32, 1080.0_f32),
@@ -514,14 +521,18 @@ fn inventory_layout_keeps_gaps_and_containment_at_any_aspect() {
         // (a) Every slot stays square in physical px.
         let mut rows: Vec<f32> = Vec::new();
         let mut cols: Vec<f32> = Vec::new();
-        for slot in buttons.iter().filter(|b| b.key.starts_with("slot_")) {
+        for slot in buttons.iter().filter(|b| b.role.starts_with("slot_")) {
             let eff = effective_hud_rect(slot.ui_hud_rect(), vw, vh);
             let (sw, sh) = px_size(eff.width, eff.height, vw, vh);
-            assert!((sw - sh).abs() < 1e-3, "{vw}x{vh} {}: {sw}x{sh}", slot.key);
+            assert!(
+                (sw - sh).abs() < 1e-3,
+                "{vw}x{vh} {}: {sw}x{sh}",
+                slot.label
+            );
             assert!(
                 (sw - 72.0 * sx).abs() < 1e-3,
                 "{vw}x{vh} {}: {sw}px",
-                slot.key
+                slot.label
             );
             rows.push(eff.center_y);
             cols.push(eff.center_x);
@@ -529,7 +540,7 @@ fn inventory_layout_keeps_gaps_and_containment_at_any_aspect() {
             assert!(
                 eff.center_y + eff.height * 0.5 < py1 && eff.center_y - eff.height * 0.5 > py0,
                 "{vw}x{vh} {} fuera del panel",
-                slot.key
+                slot.label
             );
         }
         // (b) Vertical and horizontal gaps: design 12 px scaled by sx,
@@ -661,7 +672,7 @@ fn edge_elements_stay_inside_and_drag_inverse_is_exact_at_deformed_aspects() {
 fn life_bar() -> PlayerUiLifeBar {
     PlayerUiLifeBar {
         id: 1,
-        key: "life_1".to_string(),
+        label: "life_1".to_string(),
         visible: true,
         script_rhai: String::new(),
         show_text: true,
@@ -697,13 +708,13 @@ fn life_bar() -> PlayerUiLifeBar {
 
 #[test]
 fn life_bar_new_key_is_stable_life_unless_taken() {
-    assert_eq!(life_bar_key_for_new(12, &[]), "life");
+    assert_eq!(life_bar_label_for_new(12, &[]), "life");
     let mut taken = life_bar();
-    taken.key = "life".to_string();
-    assert_eq!(life_bar_key_for_new(12, &[taken]), "life_12");
+    taken.label = "life".to_string();
+    assert_eq!(life_bar_label_for_new(12, &[taken]), "life_12");
     // Otra clave autogenerada no ocupa la canónica.
     let other = life_bar();
-    assert_eq!(life_bar_key_for_new(12, &[other]), "life");
+    assert_eq!(life_bar_label_for_new(12, &[other]), "life");
 }
 
 #[test]

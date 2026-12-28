@@ -41,15 +41,15 @@ macro_rules! impl_hud_snapshot_source {
             fn hud_menu_item(
                 &mut self,
                 screen_key: &str,
-                key: &str,
+                id: u32,
             ) -> Option<rai_engine_core::player_ui::game_menu::MenuItemView> {
-                self.player_ui_menu_item(screen_key, key)
+                self.player_ui_menu_item(screen_key, id)
             }
-            fn hud_menu_focused_key(&self) -> Option<String> {
-                self.player_ui_menu_focused_key.clone()
+            fn hud_menu_focused_id(&self) -> Option<u32> {
+                self.player_ui_menu_focused_id
             }
-            fn hud_menu_pressed_key(&self) -> Option<String> {
-                self.player_ui_menu_pressed_key.clone()
+            fn hud_menu_pressed_id(&self) -> Option<u32> {
+                self.player_ui_menu_pressed_id
             }
             fn hud_text_editing_id(&self) -> Option<u32> {
                 self.player_ui_text_editing_id
@@ -217,16 +217,16 @@ macro_rules! impl_egui_hud_glue {
 
                 if interact {
                     // Borde de entrada del hover: el foco de menu sigue al cursor.
-                    if self.egui_hud_input.hovered_button_key != outcome.hovered_button_key {
-                        self.egui_hud_input.hovered_button_key = outcome.hovered_button_key.clone();
-                        self.player_ui_menu_focused_key = outcome.hovered_button_key.clone();
-                        self.player_ui_menu_pressed_key = None;
-                        if outcome.hovered_button_key.is_some() {
+                    if self.egui_hud_input.hovered_button_id != outcome.hovered_button_id {
+                        self.egui_hud_input.hovered_button_id = outcome.hovered_button_id.clone();
+                        self.player_ui_menu_focused_id = outcome.hovered_button_id.clone();
+                        self.player_ui_menu_pressed_id = None;
+                        if outcome.hovered_button_id.is_some() {
                             self.on_ui_menu_hover();
                         }
                     }
                 } else {
-                    self.egui_hud_input.hovered_button_key = None;
+                    self.egui_hud_input.hovered_button_id = None;
                 }
 
                 for text in &outcome.copied_texts {
@@ -246,15 +246,15 @@ macro_rules! impl_egui_hud_glue {
                 for action in outcome.actions {
                     match action {
                         $crate::egui_hud::HudAction::UiClick(target) => {
-                            self.player_ui_menu_pressed_key = None;
-                            self.run_ui_menu_click(&target);
+                            self.player_ui_menu_pressed_id = None;
+                            self.run_ui_menu_click(target);
                         }
                         $crate::egui_hud::HudAction::SlotDrop { from, to } => {
-                            self.run_ui_menu_drop(&from, &to);
+                            self.run_ui_menu_drop(from, to);
                         }
-                        $crate::egui_hud::HudAction::UiStep { key, direction } => {
-                            self.player_ui_menu_pressed_key = None;
-                            self.run_ui_menu_step(&key, direction);
+                        $crate::egui_hud::HudAction::UiStep { id, direction } => {
+                            self.player_ui_menu_pressed_id = None;
+                            self.run_ui_menu_step(id, direction);
                         }
                         $crate::egui_hud::HudAction::TextChanged { screen_key, id, value } => {
                             if let Some(list) = self.player_ui_text_inputs.get_mut(&screen_key)
@@ -357,7 +357,7 @@ macro_rules! impl_egui_hud_glue {
         /// Limpia el foco/transitorios comunes (cerrar menu, salir a edicion).
         pub fn clear_ui_common_play_state(&mut self) {
             self.player_ui_focused_text_input_id = None;
-            self.egui_hud_input.hovered_button_key = None;
+            self.egui_hud_input.hovered_button_id = None;
             let focused_widget = self.egui_hud_input.focused_widget_id.take();
             if let (Some(hud), Some(widget_id)) = (self.egui_hud.as_mut(), focused_widget) {
                 hud.surrender_focus(widget_id);

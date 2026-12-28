@@ -103,8 +103,8 @@ pub(super) fn bootstrap_button(
     let font = egui::FontId::proportional(13.0);
     let text_color = text.linear_multiply(alpha);
     if spinner {
-        // Igual que el React: `spinner-border spinner-border-sm me-1` antes
-        // del texto mientras se escanean columnas / se generan chunks.
+        // Spinner antes del texto mientras se escanean columnas / se generan
+        // chunks.
         let radius = 6.5;
         let gap = 6.0;
         let text_width = painter
@@ -224,16 +224,13 @@ pub(super) fn fieldset(
         .corner_radius(6)
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
-            // React: `<fieldset class="col-6 h-100">` es block-level: ocupa
-            // todo el ancho que le toca. egui encoge el Frame a su contenido
-            // salvo que se fuerce el ancho del ui interior.
+            // El recuadro ocupa todo el ancho que le toca: egui encoge el Frame a
+            // su contenido salvo que se fuerce el ancho del ui interior.
             ui.set_width(ui.available_width());
             if min_height > 0.0 {
                 ui.set_min_height(min_height);
             }
-            // React: `<legend class="fs-5 fw-semibold text-uppercase">`; con
-            // root de 14 px, `fs-5` son 17.5 px. Centrado con el ancho real
-            // del texto en vez del offset fijo que usaba la migra inicial.
+            // Título en 17.5 px, centrado con el ancho real del texto.
             let title = legend.to_uppercase();
             if centered {
                 // `add_space` en un layout top_down suma espacio VERTICAL:

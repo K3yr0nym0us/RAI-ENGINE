@@ -18,13 +18,12 @@ pub use controls::{
 };
 pub use image_object::{PlayerUiImage, PlayerUiObject, source_aspect_from_vertices};
 pub use life_bar::{
-    DEFAULT_LIFE_BACKGROUND_COLOR, DEFAULT_LIFE_BAR_KEY, DEFAULT_LIFE_BORDER_COLOR,
+    DEFAULT_LIFE_BACKGROUND_COLOR, DEFAULT_LIFE_BAR_LABEL, DEFAULT_LIFE_BORDER_COLOR,
     DEFAULT_LIFE_FILL_COLOR, DEFAULT_LIFE_MAX_HEALTH, PlayerUiLifeBar, clamped_life_current_health,
-    format_life_value, life_bar_key_for_new, sanitized_life_max_health,
+    format_life_value, life_bar_label_for_new, sanitized_life_max_health,
 };
 pub use player_life::{
-    LegacyLifeBar, LifeChangeScript, PLAYER_LIFE_READBACK_KEY, PlayerLife, PlayerLifeSnapshot,
-    life_change_scripts,
+    LifeChangeScript, PLAYER_LIFE_READBACK_KEY, PlayerLife, PlayerLifeSnapshot, life_change_scripts,
 };
 pub use rect::{
     BOX_STACK_GAP, HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX, HasUiHudRect,

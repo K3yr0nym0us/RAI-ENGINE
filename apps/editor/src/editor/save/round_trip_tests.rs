@@ -54,6 +54,7 @@ fn authored_state(project_type: &str, files: &Path) -> ProjectState {
             texture["category"] = json!("stone");
             texture
         }],
+        items: Vec::new(),
         fonts: vec![asset("ui.ttf")],
         hud_images: vec![asset("icon.png")],
         models: Vec::new(),
@@ -90,6 +91,7 @@ fn authored_state(project_type: &str, files: &Path) -> ProjectState {
                 blend_height: 0.3,
             }]
         })),
+        footsteps: Default::default(),
     }
 }
 
@@ -97,10 +99,12 @@ fn authored_state(project_type: &str, files: &Path) -> ProjectState {
 fn hud_elements(scene: &mut Value) {
     let base = |id: u32| {
         let mut element = json!({
-            "scope": "life", "screen_id": "life", "id": id, "key": "k", "visible": true,
+            "scope": "life", "screen_id": "life", "id": id, "label": "k", "role": "", "visible": true,
             "font_path": "", "font_name": "", "font_size": 12.0, "padding_x": 0.0,
             "padding_y": 0.0, "center_x": 0.5, "center_y": 0.5, "width": 0.25, "height": 0.125,
             "source_aspect": 1.0, "z_index": 1, "locked": false,
+            "exit_animation": "none", "exit_animation_duration": 0.6,
+            "exit_animation_delay": 0.0, "exit_animation_loop": false,
             "text": { "kind": "literal", "value": "Ana" }, "text_color": [1.0, 1.0, 1.0, 1.0],
             "placeholder": "", "max_length": 8, "read_only": false
         });
@@ -112,7 +116,7 @@ fn hud_elements(scene: &mut Value) {
             "transparency_text": 0.0, "border_color": [0.0, 0.0, 0.0, 1.0],
             "border_weight": 0.0, "image_path": "", "image_name": "",
             "vertices": [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], "fill_color": [1.0, 0.0, 0.0, 1.0],
-            "max_health": 100.0, "current_health": 100.0, "show_text": true,
+            "show_text": true,
             "transparency_fill": 0.0
         });
         element

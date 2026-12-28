@@ -10,9 +10,7 @@
 #   - docs/yaml/gameplay/Animation_Model.yaml         (sprite sheets, propagación animaciones)
 #   - docs/yaml/gameplay/Physics_Model.yaml           (setEntityPhysics + propagación)
 #   - docs/yaml/editor/Entity_Properties_Modal.yaml (convertToBlueprint)
-#   - docs/yaml/editor/Editor_Modals.yaml           (selector nativo de blueprints, migrado)
-#
-# Última revisión: noviembre 2026 (persistencia nativa del manifiesto)
+#   - docs/yaml/editor/Editor_Modals.yaml           (selector nativo de blueprints)
 
 overview: |
   Una blueprint 2D es una plantilla con id estable (`bp_*` en editor, persistido en manifest).
@@ -21,7 +19,7 @@ overview: |
   animaciones, scripts y controles de la plantilla. La posición es siempre por instancia.
 
 # ---------------------------------------------------------------------------
-# Esquema manifest (`BluePrintEntry` / `Blueprint3D` en types.ts)
+# Esquema manifest (entradas de project.blueprints[])
 # ---------------------------------------------------------------------------
 
 schema:
@@ -61,11 +59,6 @@ sprite_resolution:
   quick_build_preview: |
     Si la blueprint tiene animaciones con frames[0], el ghost usa firstFrame.path
     y opcionalmente preview_src_rect [src_x, src_y, src_w, src_h] para recorte del sheet.
-  helpers:
-    file: src/renderer/src/utils/blueprintModelPath.ts
-    functions:
-      resolveBlueprintModelPath: "path principal (2D: path / visualModelPath)"
-      buildQuickBuildPendingRestore: metadatos restore al colocar
 
 # ---------------------------------------------------------------------------
 # Flujo editor: crear blueprint
@@ -78,8 +71,8 @@ create:
   snapshot:
     - Copia kind, path, scale, rotation, física, animaciones, scripts, control_bindings
     - Nombre plantilla: nextBlueprintTemplateName(category, existingNames)
-    - addBlueprint en React (sin register_blueprint en motor 2D)
-    - entityMetaRef[id].blueprintId = nuevo id
+    - El editor añade la blueprint a su estado (sin register_blueprint en motor 2D)
+    - entity_meta[id].blueprintId = nuevo id
   restrictions:
     - Colliders y execution areas no se convierten en blueprint
     - Instancias de blueprint: isFromBlueprint en modal propiedades
@@ -94,13 +87,13 @@ quick_build:
     - Click en viewport coloca instancia (ghost semitransparente sigue al cursor)
   native_editor:
     entry: tarjeta Construcción rápida del editor egui (Herramientas)
-    modal: MIGRADA a ventana nativa editor/ui/quick_build_modal.rs (open | toggle)
+    modal: ventana nativa editor/ui/quick_build_modal.rs (open | toggle)
     activation: |
       El editor nativo construye `set_active_tool quick_build_place` en
       editor/ui/quick_build_modal.rs::placement_command (preview_path, preview_kind,
-      escala y crop del primer frame) sin pasar por React.
+      escala y crop del primer frame).
     placement: el viewport nativo recibe el clic; el motor 2D coloca el ghost/instancia.
-    state_sync: eliminado; app.quick_build_active resalta la tarjeta en Rust.
+    state_sync: app.quick_build_active resalta la tarjeta.
   ipc:
     set_active_tool:
       tool: quick_build_place
@@ -113,12 +106,9 @@ quick_build:
     file: crates/engine-2d/src/engine2d/config_2d/assets.rs → load_quick_build_ghost
     note: Empaqueta sprite en atlas; entidad __qb_ghost__ fuera de pantalla hasta mover cursor
   placement:
-    file: src/renderer/src/hooks/useQuickBuildPlacement.ts
+    file: crates/engine-2d/src/engine2d/config_2d/tool_runtime.rs
     flow:
       - Motor emite QuickBuildClick { x, y, fit_to_grid, scale }
-      - Front encola PendingRestore (blueprintId, animaciones, scripts, física)
-      - load_scenario o load_character según bp.kind
-      - apply_entity_restore / scene import aplica transform en posición del click
   snap_2d:
     file: crates/engine-2d/src/engine2d/config_2d.rs
     ctrl_held:
@@ -132,7 +122,7 @@ quick_build:
 
 propagation:
   shared_with_3d: true
-  file: src/renderer/src/context/useContextEngine/hooks/createEngineActions.ts
+  file: apps/editor/src/editor/blueprint_inheritance.rs
   shared_fields:
     - scripts, animations (y default animation)
     - physics_enabled, physics_type
@@ -153,7 +143,6 @@ propagation:
 delete:
   ui: dialogo anidado en la ventana nativa de blueprints (papelera en cada tarjeta)
   native: "editor/ui/quick_build_modal.rs: dialogo anidado; with_entities envia remove_entity, keep_entities actualiza entity_meta"
-  note: Logica recuperada de bluePrintModalActions.ts y portada a Rust. Sin IPC ni React.
   options:
     deleteWithEntities: borra todas las instancias vinculadas (scenario/character)
     deleteKeepEntities: quita blueprintId; conserva metadatos en cada entidad
@@ -185,7 +174,7 @@ differences_from_3d:
     - Sin register_blueprint ni BlueprintPlacementMeta en motor
     - Colocación: load_scenario / load_character + pendingRestores (no spawn_cached_model)
     - Snap: grilla XY y adyacencia por mismo sprite path (Rust)
-    - Categorías modal: character / environment / object (object tab para blueprints legacy)
+    - Categorías modal: character / environment / object
     - Física: Rapier 2D kinematic en personajes; escenarios sin cuerpo salvo physics_enabled
 
 # ---------------------------------------------------------------------------
@@ -193,7 +182,6 @@ differences_from_3d:
 # ---------------------------------------------------------------------------
 
 key_files:
-  types: src/shared-types/types.ts (BluePrintEntry / Blueprint3D compartido) # legado del shell; no ampliar desde Rust
   modal: apps/editor/src/editor/ui/quick_build_modal.rs (ventana nativa)
   note: El editor egui construye el comando de colocación y guarda los blueprints.
   motor_ghost: crates/engine-2d/src/engine2d/config_2d/assets.rs

@@ -15,7 +15,7 @@ Este documento fija el contrato tecnico actual del motor 3D para que el codigo n
 
 - `rai_engine_3d` y `rai_engine_2d` son **binarios distintos** con runtimes distintos
   (`crates/engine-3d` y `crates/engine-2d`, crates independientes).
-- El launcher nativo (`rai_engine_launcher`) lanza el editor y le entrega la ruta del proyecto; no hay canal de comandos del motor en TypeScript. El crate de utilidades es `rai-engine-core`.
+- El launcher nativo (`rai_engine_launcher`) lanza el editor y le entrega la ruta del proyecto; no envía comandos al motor. El crate de utilidades es `rai-engine-core`.
 - Contrato por motor: `crates/engine-3d/src/engine3d/ipc/` y `crates/engine-2d/src/engine2d/ipc.rs`; validación en Rust. Ver `docs/yaml/engine/IPC_Protocol.yaml`.
 - **No se copia runtime entre motores**: cada motor conserva su pila (`config_3d/` vs
   `config_2d/`). Nuevas funciones 3D se implementan solo aqui.
@@ -27,9 +27,9 @@ Este documento fija el contrato tecnico actual del motor 3D para que el codigo n
 - `rai-engine-core` es la base compartida por motores y editor; el renderer 3D vive en `crates/engine-3d`.
 - `crates/engine-2d`, `crates/engine-3d` y `apps/editor` son crates separados. El 2D no compila ni enlaza el 3D, y el editor los hospeda in-process.
 - Una sola ventana y un solo proceso: editor egui y motor in-process comparten
-  `SharedGpu`, swapchain y command buffer; el viewport sale del `CentralPanel` y se
-  eliminaron overlay, tracker Win32, `set_bounds` y el proceso 2D legacy. Las modales
-  son ventanas winit independientes del editor.
+  `SharedGpu`, swapchain y command buffer; el viewport sale del `CentralPanel`, sin
+  overlay ni proceso de motor aparte. Las modales son ventanas winit independientes del
+  editor.
 - `core` conserva el IPC y las utilidades compartidas; no conoce al editor.
 
 ## Ventana única (editor)
@@ -41,8 +41,8 @@ Este documento fija el contrato tecnico actual del motor 3D para que el codigo n
 - El input de winit se traduce al rect del viewport; los comandos emitidos por la UI se
   drenan a `handle_command` antes de actualizar el motor.
 - El editor marca el ritmo con `world.target_fps`: solo `about_to_wait` pide el siguiente
-  redraw. Un `request_redraw` desde `render` saltaba el `WaitUntil` y corría a la
-  frecuencia del monitor (picos de 200 FPS).
+  redraw. Un `request_redraw` desde `render` salta el `WaitUntil` y corre a la
+  frecuencia del monitor.
 - `forward_input` combina `egui_is_using_pointer()` y `layer_id_at()`: el `consumed`
   global de egui también es true sobre el viewport vacío, así que no se usa solo.
 - Cierre: el launcher lanza el editor con `--confirm-exit`; al cerrar, el editor libera
@@ -67,8 +67,8 @@ Runtime 3D: camara orbital en editor, play con jugador `[Player]`, Rapier3D, mal
 - El crate 3D conserva su renderer en `src/engine3d/vulkan/` (G-buffer, MSAA, TAA, SSR, sondas y
   sombras) y `accel.rs` (BLAS/TLAS).
 - Shaders: GLSL en `shaders/` (`raster/`, `rt/`, `bvh/`, `2d/`) compilados a SPIR-V
-  por `build.rs` con `glslc` del Vulkan SDK. Son la única fuente: los `.wgsl` heredados del
-  motor wgpu se borraron, y las variantes de pantalla del 2D viven en `shaders/2d/`.
+  por `build.rs` con `glslc` del Vulkan SDK. Son la única fuente; las variantes de pantalla
+  del 2D viven en `shaders/2d/`.
 - Ray tracing: se piden juntas `VK_KHR_ray_tracing_pipeline`,
   `VK_KHR_acceleration_structure` y `VK_KHR_deferred_host_operations`. Si falta alguna
   extensión o sus features, `hw_rt = false` y los reflejos usan el BVH por software
@@ -92,9 +92,8 @@ el adaptador, y el recorte se registra en el log (nada de números que no afecta
   3D del mismo tier se reasigna antes del sim de partículas. Recortado a
   `max_image_dimension2_d`, y si la asignación falla baja a la mitad en vez de abortar cada
   frame. El PCF convierte el radio en metros a texeles de la capa elegida y desvanece la
-  costura con `cascade_fade`. El intento anterior y su causa raíz (muestreo `vec4` del array y
-  matriz por push constants en vez de `cmd_update_buffer`) están documentados en
-  `docs/yaml/rendering/Shadows_3D.yaml` (`csm_attempt`).
+  costura con `cascade_fade`. El array se muestrea como `vec4` y cada matriz llega por push
+  constants, no por `cmd_update_buffer` (ver `docs/yaml/rendering/Shadows_3D.yaml`).
 - **MSAA** (`set_msaa_tier`): Low 1× (por defecto, sin multisampling), Medium 2×, High 4×,
   Ultra 8×, recortado por `SharedGpu::max_gbuffer_samples` (intersección de
   `framebufferColorSampleCounts` y `framebufferDepthSampleCounts`). El G-buffer de pantalla sigue
@@ -119,14 +118,14 @@ el adaptador, y el recorte se registra en el log (nada de números que no afecta
   para que las mejoras SSR no alteren RT. `depth_plane.z` codifica 0 Off / 1 SSR / 2 RT.
 - **Sondas de reflejo**: un `texture_cube_array` con 6 caras por ranura
   (`probe_registry::MAX_PROBES` = 8, caras de `PROBE_FACE_SIZE` px). `capture_probe` escribe en
-  la capa `slot * 6 + cara`, así varias sondas conviven (antes todas pisaban las caras 0..5 y
-  la última del frame ganaba). Cada instancia lleva su ranura en `InstanceData.tex_layer_pad[2]`
+  la capa `slot * 6 + cara`, así varias sondas conviven. Cada instancia lleva su ranura en
+  `InstanceData.tex_layer_pad[2]`
   → `v_tex.z`, elegida en CPU por `probe_registry::select_probe_slot` según el radio de
   influencia (`scale.x * 0.5`); `-1` = fuera de todo volumen → el shader cae al cielo
   procedural. Si cambia el conjunto de sondas se encola un catch-up de una sonda por frame
   (no 6×N pases en el mismo command buffer) y luego una sonda cada ~30 frames. En SSR las sondas
-  y el especular directo se conservan como fallback de los misses; en RT se mantiene la
-  supresión histórica para evitar doble aporte.
+  y el especular directo se conservan como fallback de los misses; en RT se suprimen para
+  evitar doble aporte.
 - **Geometría trazable skinned**: las entidades animadas entran en **ambos** caminos, BVH por
   software y TLAS de hardware. Sus triángulos se deforman en CPU con el mismo palette que usa
   `skinned.vert` (`model * (Σ pesos·palette[joint]·posición)`) y se cachean, refrescándose cada
@@ -142,13 +141,12 @@ el adaptador, y el recorte se registra en el log (nada de números que no afecta
 - **Vista de debug** (`set_reflection_debug_view`): `final`, `ssr_debug` y `rt_debug`.
   `ssr_debug` presenta `targets.ssr` en crudo; `rt_debug` presenta `targets.reflection` en crudo.
   Ambas saltan composite/TAA para separar un artefacto del marchado/trazado de uno de la
-  composición. Los nombres de la era wgpu (`trace_strength`, `probe_layers`, `metallic`) ya no
-  existen: cayeron con `src/engine3d/reflections/`.
+  composición.
 
 ## Ventana standalone
 
 - Los binarios `rai_engine_2d` / `rai_engine_3d` abren su propia ventana winit de debug.
-- Ya no existe `--overlay`, tracker Win32 ni `set_bounds`; el editor es la única ruta integrada.
+- El editor es la única ruta integrada.
 
 ## Archivos fuente de verdad
 
@@ -184,9 +182,9 @@ el adaptador, y el recorte se registra en el log (nada de números que no afecta
 
 Soporte: `mesh.rs`, `gizmo.rs`, `texture.rs`, `scripting.rs`, `build.rs` y `shaders/`.
 
-## Mapa de modulos (Fase 6)
+## Mapa de modulos
 
-Los ficheros grandes se dividieron por funcionalidad. Para un cambio concreto se abre el
+Los módulos se dividen por funcionalidad. Para un cambio concreto se abre el
 submodulo, no el arbol completo:
 
 | Modulo | Contenido |
@@ -203,9 +201,8 @@ submodulo, no el arbol completo:
 | `core/src/player_ui/text_input/` (crate `core`) | `mod` (macro `impl_player_ui_text_input!`), `methods/{state,edit,drag,emit}` (sub-macros `__rai_player_ui_text_*!`) |
 | `src/engine2d/` | `host`, `engine/` (estado, IPC, fisica), `config_2d/` (escena y player UI), `vulkan/` (renderer Ash), `ipc.rs`, `texture.rs` |
 
-Cada `mod.rs` reexporta las rutas publicas anteriores (`load_proyect::SavedScene`,
-`model_asset::MAX_JOINTS`, `commands::handle_command`, etc.), asi que el resto del
-codigo no cambia. Las reglas de cada split:
+Cada `mod.rs` reexporta sus rutas públicas (`load_proyect::SavedScene`,
+`model_asset::MAX_JOINTS`, `commands::handle_command`, etc.). Las reglas de cada split:
 
 - Un fichero = una responsabilidad (pase, dominio de comandos, fase de carga).
 - Los helpers compartidos viven en el `mod.rs` de su grupo o en un submodulo comun.
@@ -214,7 +211,7 @@ codigo no cambia. Las reglas de cada split:
 
 ## Soporte interno 3D (no es IPC del otro motor)
 
-`src/engine3d/config_compat/` agrupa tipos de herramientas del editor 3D (`ActiveTool`, `GridConfig`) y utilidades de quick-build/plane tools. **No** es un submotor 2D ni un lugar para stubs de comandos IPC ajenos; esos comandos ya no existen en `ipc/` 3D.
+`src/engine3d/config_compat/` agrupa tipos de herramientas del editor 3D (`ActiveTool`, `GridConfig`) y utilidades de quick-build/plane tools. **No** es un submotor 2D ni un lugar para stubs de comandos IPC ajenos.
 
 - Implementacion 3D nueva → `config_3d/` o `engine/`.
 - No reintroducir variantes 2D en el enum IPC 3D “por compatibilidad”.
@@ -336,7 +333,7 @@ Implementación de UI: `apps/editor`.
 
 ### Assets
 
-- El hint «Esc para salir / Esc to exit» ya no es un PNG: lo pinta el editor egui en `ui/frame.rs` con el mismo sistema de mensajes flotantes que los hints de colocación y navegación.
+- El hint «Esc para salir / Esc to exit» no es un PNG: lo pinta el editor egui en `ui/frame.rs` con el mismo sistema de mensajes flotantes que los hints de colocación y navegación.
 
 ### Render HUD
 
@@ -380,7 +377,7 @@ Lista unificada al editor: evento `player_ui_text_boxes_list` (texto, botones, i
 
 **Persistencia (manifiesto):** `export_save_snapshot` incluye `player_ui_text_boxes`, `player_ui_buttons`, `player_ui_images`, `player_ui_objects` y `playerUiScreens`; restauración en `load_proyect/`.
 
-**Scripting:** `set_active_player_ui`, `set_active_player_ui_by_name`, `clear_active_player_ui` (`scripting.rs`).
+**Scripting:** `set_active_player_ui`, `clear_active_player_ui` (`scripting.rs`).
 
 ## Progressive scene load
 

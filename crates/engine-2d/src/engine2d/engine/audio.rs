@@ -2,10 +2,11 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex};
 
 use kira::{
-    AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Frame, Tween,
+    AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Frame, PlaybackRate, Tween,
     backend::{Backend, cpal::CpalBackendSettings},
     sound::static_sound::{StaticSoundData, StaticSoundHandle, StaticSoundSettings},
 };
+use rai_engine_core::player_ui::game_menu::{clamped_pitch, clamped_volume};
 
 use super::State;
 
@@ -52,6 +53,10 @@ pub enum AudioCmd {
     Play {
         audio: Arc<DecodedAudio>,
         loop_: bool,
+        /// Linear gain of this sound.
+        volume: f32,
+        /// Playback-rate multiplier (also changes pitch).
+        pitch: f32,
     },
     /// Detener el audio en curso (música looping).
     Stop,
@@ -67,12 +72,23 @@ pub fn send_audio(slot: &AudioSlot, cmd: AudioCmd) {
     cvar.notify_one();
 }
 
-/// Static sound data from pre-decoded PCM, optionally looping the whole track.
-fn sound_data(audio: &DecodedAudio, loop_: bool) -> StaticSoundData {
-    let settings = if loop_ {
-        StaticSoundSettings::new().loop_region(..)
+fn linear_gain_to_decibels(gain: f32) -> Decibels {
+    if gain > 0.0 {
+        Decibels((20.0 * gain.log10()).max(Decibels::SILENCE.0))
     } else {
-        StaticSoundSettings::new()
+        Decibels::SILENCE
+    }
+}
+
+/// Static sound data from pre-decoded PCM, optionally looping the whole track.
+fn sound_data(audio: &DecodedAudio, loop_: bool, volume: f32, pitch: f32) -> StaticSoundData {
+    let settings = StaticSoundSettings::new()
+        .volume(linear_gain_to_decibels(clamped_volume(volume)))
+        .playback_rate(PlaybackRate(f64::from(clamped_pitch(pitch))));
+    let settings = if loop_ {
+        settings.loop_region(..)
+    } else {
+        settings
     };
     StaticSoundData {
         sample_rate: audio.sample_rate,
@@ -123,16 +139,17 @@ fn handle_audio_cmd<B: Backend>(
     match cmd {
         AudioCmd::Stop => stop_loop(loop_sound),
         AudioCmd::MasterVolume(gain) => {
-            let decibels = if gain > 0.0 {
-                (20.0 * gain.min(1.0).log10()).max(Decibels::SILENCE.0)
-            } else {
-                Decibels::SILENCE.0
-            };
-            manager
-                .main_track()
-                .set_volume(Decibels(decibels), Tween::default());
+            manager.main_track().set_volume(
+                linear_gain_to_decibels(if gain.is_finite() { gain.min(1.0) } else { 0.0 }),
+                Tween::default(),
+            );
         }
-        AudioCmd::Play { audio, loop_ } => match manager.play(sound_data(&audio, loop_)) {
+        AudioCmd::Play {
+            audio,
+            loop_,
+            volume,
+            pitch,
+        } => match manager.play(sound_data(&audio, loop_, volume, pitch)) {
             Ok(handle) => {
                 if loop_ {
                     stop_loop(loop_sound);
@@ -194,8 +211,26 @@ pub fn start_audio_thread() -> Option<AudioSlot> {
 
 impl State {
     pub fn play_audio_internal(&mut self, audio: Arc<DecodedAudio>, loop_: bool) {
+        self.play_audio_with_internal(audio, loop_, 1.0, 1.0);
+    }
+
+    pub fn play_audio_with_internal(
+        &mut self,
+        audio: Arc<DecodedAudio>,
+        loop_: bool,
+        volume: f32,
+        pitch: f32,
+    ) {
         if let Some(slot) = &self.audio_slot {
-            send_audio(slot, AudioCmd::Play { audio, loop_ });
+            send_audio(
+                slot,
+                AudioCmd::Play {
+                    audio,
+                    loop_,
+                    volume,
+                    pitch,
+                },
+            );
         } else {
             log::error!("[audio] thread de audio no disponible");
         }
@@ -270,10 +305,13 @@ mod tests {
     fn loop_region_cubre_toda_la_pista() {
         let audio = decoded(vec![0.0; 4], 1);
         assert_eq!(
-            sound_data(&audio, true).settings.loop_region,
+            sound_data(&audio, true, 1.0, 1.0).settings.loop_region,
             Some(Region::from(..))
         );
-        assert_eq!(sound_data(&audio, false).settings.loop_region, None);
+        assert_eq!(
+            sound_data(&audio, false, 1.0, 1.0).settings.loop_region,
+            None
+        );
     }
 
     #[test]
@@ -281,7 +319,7 @@ mod tests {
         let mut manager = mock_manager();
         assert!(
             manager
-                .play(sound_data(&decoded(vec![0.0; 8], 1), false))
+                .play(sound_data(&decoded(vec![0.0; 8], 1), false, 1.0, 1.0))
                 .is_ok()
         );
     }
@@ -296,6 +334,8 @@ mod tests {
             AudioCmd::Play {
                 audio: decoded(vec![0.0; 64], 1),
                 loop_: true,
+                volume: 1.0,
+                pitch: 1.0,
             },
         );
         assert!(loop_sound.is_some());
@@ -316,6 +356,8 @@ mod tests {
             AudioCmd::Play {
                 audio: decoded(vec![0.0; 64], 1),
                 loop_: false,
+                volume: 1.0,
+                pitch: 1.0,
             },
         );
         assert!(loop_sound.is_none());
@@ -325,7 +367,9 @@ mod tests {
     fn el_volumen_se_puede_cambiar_con_tween() {
         let mut manager = mock_manager();
         let long_audio = decoded(vec![0.0; SAMPLE_RATE as usize], 1);
-        let mut sound = manager.play(sound_data(&long_audio, false)).expect("play");
+        let mut sound = manager
+            .play(sound_data(&long_audio, false, 1.0, 1.0))
+            .expect("play");
         sound.set_volume(-6.0, Tween::default());
         advance(&mut manager);
         assert_eq!(sound.state(), PlaybackState::Playing);

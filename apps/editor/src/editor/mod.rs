@@ -16,6 +16,7 @@ mod entity_properties;
 mod git;
 pub(crate) mod hud_editor;
 mod i18n;
+mod library_import;
 pub(crate) mod mcp;
 mod modal_window;
 pub(crate) mod model_split;

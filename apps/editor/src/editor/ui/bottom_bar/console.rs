@@ -78,7 +78,21 @@ pub(super) fn console_suggestion(
         filtered: Vec::new(),
         popup_open: false,
     };
-    if token.is_empty() || console_cursor_in_string(text, cursor) {
+    if console_cursor_in_string(text, cursor) {
+        let mut filtered: Vec<usize> = candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, candidate)| {
+                !candidate.detail.is_empty() && candidate.label.starts_with(&token)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        filtered.sort_by(|&a, &b| candidates[a].label.cmp(&candidates[b].label));
+        suggestion.popup_open = !filtered.is_empty();
+        suggestion.filtered = filtered;
+        return suggestion;
+    }
+    if token.is_empty() {
         return suggestion;
     }
 
@@ -234,6 +248,22 @@ pub(super) fn ensure_console_candidates(app: &mut EditorApp) {
         };
         app.rhai_console_candidates =
             rai_engine_core::scripting::console_completion_candidates(profile);
+        for item in &app.project_state.items {
+            let Some(id) = item.get("id").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let name = item
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(id);
+            app.rhai_console_candidates
+                .push(rai_engine_core::scripting::ConsoleCompletionCandidate {
+                    label: id.to_string(),
+                    name: id.to_string(),
+                    is_function: false,
+                    detail: name.to_string(),
+                });
+        }
     }
 }
 

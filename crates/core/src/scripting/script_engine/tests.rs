@@ -153,6 +153,38 @@ fn reloading_a_script_runs_the_new_code_per_entity() {
 }
 
 #[test]
+fn scripts_are_identified_by_id_not_by_their_display_label() {
+    use crate::scripting::script_cmd::ScriptCmd;
+
+    fn logs(engine: &mut ScriptEngine) -> Vec<String> {
+        let mut messages: Vec<String> = engine
+            .tick(0.016, &Default::default(), None)
+            .into_iter()
+            .filter_map(|cmd| match cmd {
+                ScriptCmd::Log { message } => Some(message),
+                _ => None,
+            })
+            .collect();
+        messages.sort();
+        messages
+    }
+
+    let source = |text: &str| format!(r#"fn update(entity, dt) {{ engine.log("{text}"); }}"#);
+    let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+    // Two different scripts can share a display label; their ids keep both.
+    engine.attach_script(1, "scr_a", &source("first")).unwrap();
+    engine.attach_script(1, "scr_b", &source("second")).unwrap();
+    assert_eq!(logs(&mut engine), ["first", "second"]);
+
+    // Updating one id replaces only that script.
+    engine
+        .attach_script(1, "scr_a", &source("changed"))
+        .unwrap();
+    assert_eq!(logs(&mut engine), ["changed", "second"]);
+    assert_eq!(engine.scripts[&1].len(), 2);
+}
+
+#[test]
 fn only_an_undefined_callback_counts_as_missing() {
     let engine = rhai::Engine::new();
     let ast = engine.compile("fn update() { nope(); }").unwrap();
@@ -172,20 +204,24 @@ fn only_an_undefined_callback_counts_as_missing() {
 }
 
 #[test]
-fn scripts_look_up_other_entities() {
+fn scripts_look_up_other_entities_by_id() {
     let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine2d).unwrap();
     let mut world = crate::scripting::ScriptWorld::default();
-    world.add(7, Some("Door"), [1.0, 2.0, 3.0]);
+    world.add(7, [1.0, 2.0, 3.0]);
     world.set_player(Some(7));
     engine.set_world(world);
 
     let (value, _) = engine
         .eval_console_snippet(
-            r#"let p = engine.get_position(engine.find_entity("Door"));
-               [p.z, engine.player_id(), engine.find_entity("None"), engine.get_position(1) == ()]"#,
+            r#"let p = engine.get_position(7);
+               [p.z, engine.player_id(), engine.get_position(9) == ()]"#,
         )
         .unwrap();
-    assert_eq!(value.unwrap(), "[3.0, 7, -1, true]");
+    assert_eq!(value.unwrap(), "[3.0, 7, true]");
+    let error = engine
+        .eval_console_snippet(r#"engine.find_entity("Door")"#)
+        .unwrap_err();
+    assert!(error.to_string().contains("find_entity"), "{error}");
 }
 
 #[test]
@@ -193,17 +229,28 @@ fn variables_and_inventory_are_shared_until_play_resets_them() {
     use crate::scripting::script_cmd::ScriptCmd;
 
     let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+    engine.register_item("itm_key", "Key");
     let mut run = |source: &str| engine.eval_console_snippet(source).unwrap();
-    run(r#"engine.set_var("open", true); engine.give_item("Key", 2);"#);
+    run(r#"engine.set_var("open", true); engine.give_item("itm_key", 2);"#);
     let (value, commands) = run(
-        r#"[engine.get_var("open"), engine.take_item("Key", 3), engine.take_item("Key", 2),
-            engine.item_count("Key"), engine.get_var("none") == ()]"#,
+        r#"[engine.get_var("open"), engine.take_item("itm_key", 3), engine.take_item("itm_key", 2),
+            engine.item_count("itm_key"), engine.get_var("none") == ()]"#,
     );
     assert_eq!(value.unwrap(), "[true, false, true, 0, true]");
     assert!(matches!(
         &commands[..],
         [ScriptCmd::ShowInventory { view }] if view.slots == [Default::default()]
     ));
+    // An unregistered item id is ignored.
+    run(r#"engine.give_item("Key", 1);"#);
+    assert_eq!(
+        engine
+            .eval_console_snippet(r#"engine.item_count("Key")"#)
+            .unwrap()
+            .0
+            .unwrap(),
+        "0"
+    );
 
     engine.reset_game_state();
     let (value, _) = engine
@@ -219,7 +266,7 @@ fn level_functions_are_3d_and_accept_mixed_numbers() {
     let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
     let (_, commands) = engine
         .eval_console_snippet(
-            "engine.teleport(3, 1, 2.5, -4); engine.restart_level(); engine.load_scene(\"Two\");",
+            "engine.teleport(3, 1, 2.5, -4); engine.restart_level(); engine.load_scene(7);",
         )
         .unwrap();
     assert!(matches!(
@@ -230,7 +277,7 @@ fn level_functions_are_3d_and_accept_mixed_numbers() {
                 position: [1.0, 2.5, -4.0]
             },
             ScriptCmd::RestartLevel,
-            ScriptCmd::LoadScene { .. }
+            ScriptCmd::LoadScene { scene_id: 7 }
         ]
     ));
 }

@@ -18,13 +18,21 @@ impl State {
             }
             EngineCommand::Only3d(EngineCommand3dOnly::UpsertEntitySocket {
                 entity_id,
+                id,
                 name,
                 bone_name,
                 local_position,
                 local_rotation,
             }) => {
                 use glam::{Quat, Vec3};
+                let id = id
+                    .map(|id| id.trim().to_string())
+                    .filter(|id| !id.is_empty())
+                    .unwrap_or_else(|| {
+                        rai_engine_core::resource_id::new_resource_id("sock")
+                    });
                 let socket = crate::engine3d::config_3d::entity_sockets::EntitySocket {
+                    id,
                     name,
                     bone_name,
                     local_position: Vec3::from_array(local_position),
@@ -42,15 +50,18 @@ impl State {
                     }
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::RemoveEntitySocket { entity_id, name }) => {
-                self.remove_entity_socket(entity_id, &name);
+            EngineCommand::Only3d(EngineCommand3dOnly::RemoveEntitySocket {
+                entity_id,
+                socket_id,
+            }) => {
+                self.remove_entity_socket(entity_id, &socket_id);
             }
             EngineCommand::Only3d(EngineCommand3dOnly::AttachToSocket {
                 child_ids,
                 host_id,
-                socket_name,
+                socket_id,
             }) => {
-                self.attach_to_socket(&child_ids, host_id, &socket_name);
+                self.attach_to_socket(&child_ids, host_id, &socket_id);
             }
             EngineCommand::Only3d(EngineCommand3dOnly::DetachFromSocket { child_id }) => {
                 self.detach_from_socket(child_id);
@@ -114,6 +125,7 @@ impl State {
                 affected_by_gravity,
                 gravity_scale,
                 align_to_velocity,
+                model_rotation,
                 muzzle_socket,
                 max_bounces,
                 bounce_speed_loss,
@@ -129,6 +141,7 @@ impl State {
                             .unwrap_or(prev.affected_by_gravity),
                         gravity_scale: gravity_scale.unwrap_or(prev.gravity_scale),
                         align_to_velocity: align_to_velocity.unwrap_or(prev.align_to_velocity),
+                        model_rotation: model_rotation.unwrap_or(prev.model_rotation),
                         muzzle_socket: muzzle_socket.or(prev.muzzle_socket),
                         max_bounces: max_bounces.unwrap_or(prev.max_bounces),
                         bounce_speed_loss: bounce_speed_loss.unwrap_or(prev.bounce_speed_loss),

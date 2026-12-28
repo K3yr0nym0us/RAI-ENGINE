@@ -2,7 +2,7 @@
 //! `texture_cook <in.raiasset> <out.raiasset> --platform windows|linux|android`
 //!
 //! Transcodifica las texturas de un `.raiasset` al perfil de la plataforma.
-//! El bake del editor ya guarda BC por rol (pasa intacto) y las RGBA8 legadas
+//! El bake del editor guarda BC por rol (pasa intacto) y las RGBA8
 //! o <64 px se convierten aquí. La salida es siempre el `<out>` indicado; los
 //! scripts de build apuntan a copias en staging/dist, nunca al proyecto.
 //!

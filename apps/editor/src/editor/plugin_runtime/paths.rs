@@ -50,14 +50,14 @@ pub(super) fn bundled_opencode_exe() -> PathBuf {
     exe_dir().join(OPENCODE_EXE_NAME)
 }
 
-/// Legacy per-user copy downloaded by dev builds before bundling
+/// Per-user copy used by dev builds
 /// (`{userData}/plugins/local-ai-assistant/bin`).
 pub(super) fn user_opencode_exe() -> PathBuf {
     assistant_bin_dir().join(OPENCODE_EXE_NAME)
 }
 
-/// Resolution order: bundled binary next to the editor, then the legacy
-/// user-data copy. `None` means no runtime is available (plain dev build).
+/// Resolution order: bundled binary next to the editor, then the per-user
+/// data copy. `None` means no runtime is available (plain dev build).
 pub(super) fn resolved_opencode_exe() -> Option<PathBuf> {
     let bundled = bundled_opencode_exe();
     if bundled.is_file() {
@@ -76,7 +76,7 @@ pub(super) fn bundled_mcp_exe() -> PathBuf {
     exe_dir().join(MCP_EXE_NAME)
 }
 
-/// Resolution order: bundled bridge next to the editor, then the legacy
+/// Resolution order: bundled bridge next to the editor, then the
 /// assistant bin dir.
 pub(super) fn resolved_mcp_exe() -> Option<PathBuf> {
     let bundled = bundled_mcp_exe();

@@ -247,14 +247,14 @@ vec3 srgb_to_linear3(vec3 c) {
     return vec3(srgb_to_linear(c.r), srgb_to_linear(c.g), srgb_to_linear(c.b));
 }
 
-// Normal map en firmado tangente, listo para el TBN (el caller ya no aplica
+// Normal map en firmado tangente, listo para el TBN (el caller no aplica
 // ningún *2-1; ambos caminos devuelven la misma convención):
 //   - b2 (BC5): x/y llegan cuantizados lineales 0..1 (firmado = v*2-1, sin
 //     curva); z = sqrt(max(0, 1-x²-y²)) con x/y SIN escalar.
 //   - RGBA (estándar/modelo): xyz*2-1 una sola vez, z incluida en la textura.
 // Después, xy *= normalScale (glTF `normalTexture.scale`, en
 // `v_emissive_factor.w`); z queda como reconstruida/textura y el caller
-// normaliza. Escala 0 = instancia legada (w reservado) → 1.0.
+// normaliza. Escala 0 (w sin rellenar) → 1.0.
 vec3 sample_normal_map(float encoded, vec2 uv, float normal_scale) {
     float s = normal_scale > 0.0 ? normal_scale : 1.0;
     if (encoded <= -1.5) {
@@ -789,13 +789,11 @@ void main() {
     // la textura, que los dejaría casi invisibles por un lado).
     float alpha = (ghost || plane_wall) ? v_flag.y : albedo_s.a * v_flag.y;
     float fresnel = pow(1.0 - max(dot(n, v), 0.0), 5.0);
-    // alphaMode glTF de la pieza (0 OPAQUE, 1 MASK, 2 BLEND). Sin este dato el
-    // corte fijo 0.98 borraba en el pase opaco todo texel de pelo MASK/BLEND
-    // con alfa parcial (las tarjetas desaparecían al colocar la entidad; el
-    // ghost no descarta y se veía completo):
+    // alphaMode glTF de la pieza (0 OPAQUE, 1 MASK, 2 BLEND). Un corte fijo 0.98
+    // para todos borraría en el pase opaco el pelo MASK/BLEND con alfa parcial:
     //   MASK:  solo pase opaco, descarte bajo su alphaCutoff.
     //   BLEND: solo pase blend (el lote ya lo manda allí), sin corte 0.98.
-    //   OPAQUE/legado: reparto histórico 0.98 entre pases.
+    //   OPAQUE: reparto 0.98 entre pases.
     float alpha_mode = v_alpha_params.y;
     if (!ghost) {
         if (alpha < 0.02) {
@@ -832,9 +830,9 @@ void main() {
     out_color = vec4(lit, alpha);
     out_normal_rough = vec4(n * 0.5 + 0.5, roughness);
     // w = flag de material reflectivo: SurfacePbr (`v_flag.w` = roughness >= 0, o -1 sin PBR).
-    // RT y Off conservan el gate historico de 0.35. En SSR se marcan TODOS los SurfacePbr sin
+    // RT y Off usan un gate de 0.35. En SSR se marcan TODOS los SurfacePbr sin
     // tope duro: el limite real lo aplica `roughness_support` del preset en ssr.frag. El terreno
-    // sigue excluido de SSR; en RT su comportamiento no cambia.
+    // sigue excluido de SSR.
     float reflective = 0.0;
     if (!terrain && v_flag.w >= 0.0 && ground_k < 0.5) {
         reflective = (ssr_mode || v_flag.w <= 0.35) ? 1.0 : 0.0;

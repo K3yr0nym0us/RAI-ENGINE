@@ -11,6 +11,8 @@ pub struct EditorApp {
     pub scene_stream: Option<(u64, u64)>,
     /// Authored maximum of the global player life, reported by the engine.
     pub player_max_life: f32,
+    /// Terrain footstep settings (saved in the project, applied live).
+    pub footstep_settings: rai_engine_core::footsteps::FootstepSettings,
     pub debug_mode: bool,
     pub saving: bool,
     pub has_saved_once: bool,
@@ -226,6 +228,12 @@ impl EditorApp {
         let new_project = cli.project_dir.is_none() && !has_manifest;
         if new_project {
             project_state.interaction_tooltips = crate::editor::ui::sidebar_left::demo_tooltips();
+            if cli.context.is_3d() {
+                project_state.items = rai_engine_core::editor_defaults::items::DEMO_ITEMS
+                    .iter()
+                    .map(|(id, name)| json!({ "id": id, "name": name }))
+                    .collect();
+            }
         }
         // A new project starts in the editor's language; saved ones keep theirs.
         if new_project && let Ok(language) = cli.locale.as_str().parse() {
@@ -294,7 +302,7 @@ impl EditorApp {
         if new_project {
             seed_default_overlays(&mut ui_screens);
         }
-        let scene_scripts: std::collections::BTreeMap<u64, String> = project_state
+        let mut scene_scripts: std::collections::BTreeMap<u64, String> = project_state
             .scenes
             .iter()
             .filter_map(|scene| {
@@ -303,6 +311,14 @@ impl EditorApp {
                 Some((id, source.to_string()))
             })
             .collect();
+        // A new 3D project starts with the editable footstep script saved in
+        // its first scene, like any other authored scene script.
+        if new_project && cli.context.is_3d() && scene_scripts.is_empty() {
+            scene_scripts.insert(
+                1,
+                crate::editor::ui::scene_script_modal::default_script(cli.locale, true).to_string(),
+            );
+        }
         let vulkan_validation = crate::editor::vulkan_debug::effective();
         let mut log_layers = rai_engine_core::logging::layers();
         // El check «Vulkan» representa la validación; si `RAI_LOG_LAYERS` fija las
@@ -324,6 +340,7 @@ impl EditorApp {
             snap_hint_visible: false,
             scene_stream: None,
             player_max_life: rai_engine_core::player_ui::config::DEFAULT_LIFE_MAX_HEALTH,
+            footstep_settings: project_state.footsteps.clone(),
             debug_mode: false,
             saving: false,
             auto_save_enabled: false,

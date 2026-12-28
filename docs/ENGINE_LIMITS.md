@@ -41,12 +41,12 @@ completa: la misma que se horneaba antes. Medido en `fsb_operator` (debug):
 | 512 | 538 ms | 28,5 MB |
 
 El ahorro vive en los tiers **por debajo** de la resolución de origen. Un modelo que
-importas con el tier ya en Ultra tarda lo mismo que antes.
+importas con el tier ya en Ultra tarda lo mismo que hornear la cadena completa.
 
 ### El array intermedio cuesta VRAM y los material maps comparten su tope
 
 Con el tier en Ultra (array principal 4096), una fuente 2K no se puede subir al
-array 4K (BC7/BC5 no se escalan) y escalarla en el bake estaba prohibido. El
+array 4K (BC7/BC5 no se escalan) y el bake no escala hacia arriba. El
 motor mantiene un array intermedio de 2048 por formato (~21 MiB con 4 capas):
 el albedo 2K va ahí y el 4K sigue en el principal. Los material maps (MR/AO/
 emisivo/normal) comparten un único set 4 por frame, así que cuando el tier pasa
@@ -84,15 +84,14 @@ registrarlo. Es una lectura de un archivo pequeño y ya empaquetado; se dejó as
 El horneado de tiers e importación corre en un pool de rayon propio con
 `available_parallelism − 2` hilos (mínimo 1). Con 32 núcleos son 30 y el tiempo no
 cambia de forma apreciable; con 4 son 2, y el bake tarda más que usando la máquina
-entera. Es el precio de que la ventana siga respondiendo: el pool global ocupaba todos
-los núcleos lógicos (17 s de BC7 a 4096 en debug) y el hilo de la UI no corría.
+entera. Es el precio de que la ventana siga respondiendo: el pool global ocupa todos
+los núcleos lógicos (17 s de BC7 a 4096 en debug) y el hilo de la UI no corre.
 
 ## Notas
 
 ### El jugador por defecto sí tiene esqueleto
 
-La fuente original (`player_demo_model.fbx`, sin `Deformer`/`Cluster`/`BindPose`)
-se convirtió a `player_demo_model.glb` con un esqueleto humanoide compatible con
+El jugador por defecto es `player_demo_model.glb`, con un esqueleto humanoide compatible con
 Mixamo de 65 nodos ajustado a la malla (52 huesos canónicos `HumanoidBone`: 21
 articulaciones base, `Spine1` y 30 articulaciones de dedos; más 13 marcadores de
 fin; los marcadores van en

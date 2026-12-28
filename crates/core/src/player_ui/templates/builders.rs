@@ -10,7 +10,7 @@ use super::constants::{
 
 pub(super) fn template_button(
     id: u32,
-    key: &str,
+    role: &str,
     text: &str,
     center_x: f32,
     center_y: f32,
@@ -20,7 +20,8 @@ pub(super) fn template_button(
 ) -> PlayerUiButton {
     PlayerUiButton {
         id,
-        key: key.to_string(),
+        label: String::new(),
+        role: role.to_string(),
         visible: true,
         script_rhai: String::new(),
         shape_type: "rect".to_string(),

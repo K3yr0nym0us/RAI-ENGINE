@@ -11,8 +11,7 @@ layout(push_constant) uniform Push {
 layout(location = 0) out vec4 out_color;
 
 // Solo SSR: profundidad de pantalla no lineal [0,1] -> metros en espacio de vista.
-// near/far vienen del push; sin rango válido se usa la profundidad cruda (mismo comportamiento
-// que el filtro histórico).
+// near/far vienen del push; sin rango válido se usa la profundidad cruda.
 float linear_depth(float d, float near, float far) {
     return (near * far) / max(far - d * (far - near), 1e-5);
 }
@@ -33,8 +32,8 @@ void main() {
     vec4 sum = center;
     float weight = 1.0;
 
-    // RT: filtro histórico CALCADO (normales codificadas, depth no lineal, exp*80).
-    // Cualquier modo que no sea SSR explícito conserva este camino.
+    // RT: normales codificadas, depth no lineal, exp*80.
+    // Cualquier modo que no sea SSR explícito usa este camino.
     if (int(pc.params.w + 0.5) != 1) {
         float depth = texture(depth_tex, su).r;
         vec3 normal = texture(normal_tex, su).xyz;

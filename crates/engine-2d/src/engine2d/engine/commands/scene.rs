@@ -70,9 +70,9 @@ impl State {
                 }
             }
             EngineCommand::Common(EngineCommandCommon::SetGravity { gravity }) => {
-                // Contrato legacy actual: el IPC acepta un valor "gravedad" y el
-                // runtime lo normaliza siempre hacia abajo para preservar semantica.
-                // Revisarlo cambiaria comportamiento de proyectos existentes.
+                // El IPC acepta un valor "gravedad" y el runtime lo normaliza siempre hacia
+                // abajo para preservar la semántica. Cambiarlo alteraría el comportamiento de
+                // los proyectos existentes.
                 self.physics_2d.set_gravity(-gravity.abs());
                 if !self.suppress_scene_setup_logs {
                     log::info!("[physics] Gravedad actualizada: -{:.2}", gravity.abs());
@@ -105,8 +105,9 @@ impl State {
                     self.apply_player_ui_edit_mode(false, None, None);
                 }
                 if !playing && self.ui_menu_open() {
-                    self.close_ui_menu();
+                    self.dismiss_ui_menu();
                 }
+                self.game_menu.script_sounds.clear();
 
                 self.preview_playing = playing;
                 if playing {
@@ -128,8 +129,8 @@ impl State {
                 if !playing {
                     // Un menú abierto nunca sobrevive al fin de play.
                     self.player_ui_active_menu_screen_id = None;
-                    self.player_ui_menu_focused_key = None;
-                    self.player_ui_menu_pressed_key = None;
+                    self.player_ui_menu_focused_id = None;
+                    self.player_ui_menu_pressed_id = None;
                     self.script_engine.clear_ui_script();
                     self.script_engine.sync_ui_menu_readback(false);
                 }
@@ -185,7 +186,7 @@ impl State {
                     let active: Vec<(u32, String)> = self
                         .active_animations
                         .iter()
-                        .map(|(&id, a)| (id, a.animation_name.clone()))
+                        .map(|(&id, a)| (id, a.animation_id.clone()))
                         .collect();
                     self.active_animations.clear();
                     for (entity_id, anim_name) in active {
@@ -328,7 +329,7 @@ impl State {
             if let Some(name) = self.default_animation_by_entity.get(&id).cloned() {
                 self.handle_command(EngineCommand::Common(EngineCommandCommon::PlayAnimation {
                     id,
-                    name,
+                    animation_id: name,
                     loop_: true,
                 }));
             }

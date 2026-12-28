@@ -1,6 +1,6 @@
 #version 450
 
-// Port GLSL del `vs_main` de scene_blit.wgsl: triángulo full-screen sin vertex buffer.
+// Triángulo full-screen sin vertex buffer.
 layout(location = 0) out vec2 v_uv;
 
 void main() {

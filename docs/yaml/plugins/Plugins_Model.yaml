@@ -14,7 +14,7 @@ summary: |
 principles:
   - Lógica de mundo/terreno en Rust (biblioteca nativa); el editor solo envía intent y muestra estado
   - Descarga on-demand tras confirmación del usuario, solo cuando existe un SHA-256 verificado
-  - La modal es 100% Rust. El contrato ABI vive en crates/plugin-api; estado, descargas, unzip, SHA-256 y carga dinámica en crates/plugin-host. El editor solo pinta la UI y el servidor OpenCode. Sin Electron ni React.
+  - La modal es 100% Rust. El contrato ABI vive en crates/plugin-api; estado, descargas, unzip, SHA-256 y carga dinámica en crates/plugin-host. El editor solo pinta la UI y el servidor OpenCode.
 
 catalog:
   - id: local-ai-assistant
@@ -36,7 +36,7 @@ catalog:
     version: "0.0.1"
     crate: plugins/worldgen
     docs: plugins/worldgen/README.md
-    modal: apps/editor/src/editor/ui/worldgen_modal.rs (MIGRADA a ventana nativa)
+    modal: apps/editor/src/editor/ui/worldgen_modal.rs (ventana nativa)
     engine: crates/engine-3d/src/engine3d/config_3d/worldgen
     install_dir:
       windows: "{userData}/plugins/world-gen/rai_worldgen.dll"
@@ -103,11 +103,8 @@ persistence:
     enabled: [local-ai-assistant]
     # world-gen no tiene interruptor: instalado implica usable.
 
-ipc:
-  note: Eliminados. La gestión de plugins y del asistente es 100% Rust.
-
 ui:
   native_footer: El pie del editor nativo abre directamente la ventana nativa de plugins.
   modal: apps/editor/src/editor/ui/plugins_modal.rs
   runtime: apps/editor/src/editor/plugin_runtime.rs
-  note: Sin ventana modal Electron ni overlay React. En Linux, si falta hash publicado, el botón de instalación aparece como "Pendiente de publicación" y no inicia descargas.
+  note: En Linux, si falta hash publicado, el botón de instalación aparece como "Pendiente de publicación" y no inicia descargas.

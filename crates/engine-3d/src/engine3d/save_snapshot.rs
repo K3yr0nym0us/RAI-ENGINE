@@ -72,7 +72,6 @@ impl State {
                 reflection_tier: Some(self.reflection_tier.wire().to_string()),
                 reflection_mode: Some(self.reflection_mode.wire().to_string()),
                 rt_tier: Some(self.rt_tier.wire().to_string()),
-                reflection_raytracing: Some(self.reflection_raytracing_enabled),
                 reflection_probes: Some(self.reflection_probes_enabled),
                 shadow_tier: Some(self.shadow_tier.wire().to_string()),
                 msaa_tier: Some(self.msaa_tier.wire().to_string()),
@@ -115,6 +114,7 @@ impl State {
                         return None;
                     }
                     Some(SaveAssetRefSnapshot {
+                        id: None,
                         name: entry.name.clone(),
                         path: path.clone(),
                         category: entry.category.clone(),
@@ -127,7 +127,8 @@ impl State {
             sounds: self
                 .sound_store
                 .iter()
-                .map(|(path, name)| SaveAssetRefSnapshot {
+                .map(|(id, (path, name))| SaveAssetRefSnapshot {
+                    id: Some(id.clone()),
                     name: name.clone(),
                     path: path.clone(),
                     category: None,
@@ -139,7 +140,8 @@ impl State {
             backgrounds: self
                 .background_store
                 .iter()
-                .map(|(path, name)| SaveAssetRefSnapshot {
+                .map(|(id, (path, name))| SaveAssetRefSnapshot {
+                    id: Some(id.clone()),
                     name: name.clone(),
                     path: path.clone(),
                     category: None,
@@ -151,7 +153,8 @@ impl State {
             fonts: self
                 .font_store
                 .iter()
-                .map(|(path, name)| SaveAssetRefSnapshot {
+                .map(|(id, (path, name))| SaveAssetRefSnapshot {
+                    id: Some(id.clone()),
                     name: name.clone(),
                     path: path.clone(),
                     category: None,
@@ -163,9 +166,10 @@ impl State {
             hud_images: self
                 .hud_image_store
                 .iter()
-                .map(|(path, meta)| SaveAssetRefSnapshot {
+                .map(|(id, meta)| SaveAssetRefSnapshot {
+                    id: Some(id.clone()),
                     name: meta.name.clone(),
-                    path: path.clone(),
+                    path: meta.path.clone(),
                     category: None,
                     model_id: None,
                     asset: None,
@@ -288,7 +292,8 @@ impl State {
                     scope: scope.to_string(),
                     screen_id: screen_id.to_string(),
                     id: b.id,
-                    key: b.key.clone(),
+                    label: b.label.clone(),
+                    role: b.role.clone(),
                     visible: b.visible,
                     script_rhai: b.script_rhai.clone(),
                     shape_type: b.shape_type.clone(),
@@ -346,7 +351,7 @@ impl State {
                     scope: scope.to_string(),
                     screen_id: screen_id.to_string(),
                     id: b.id,
-                    key: b.key.clone(),
+                    label: b.label.clone(),
                     visible: b.visible,
                     text: b.text.clone(),
                     placeholder: b.placeholder.clone(),
@@ -391,7 +396,7 @@ impl State {
                     scope: scope.to_string(),
                     screen_id: screen_id.to_string(),
                     id: b.id,
-                    key: b.key.clone(),
+                    label: b.label.clone(),
                     visible: b.visible,
                     value: b.value,
                     min: b.min,
@@ -431,7 +436,7 @@ impl State {
                     scope: scope.to_string(),
                     screen_id: screen_id.to_string(),
                     id: b.id,
-                    key: b.key.clone(),
+                    label: b.label.clone(),
                     visible: b.visible,
                     options: b.options.clone(),
                     selected: b.selected,
@@ -474,7 +479,7 @@ impl State {
                     scope: scope.to_string(),
                     screen_id: screen_id.to_string(),
                     id: b.id,
-                    key: b.key.clone(),
+                    label: b.label.clone(),
                     visible: b.visible,
                     options: b.options.clone(),
                     selected: b.selected,
@@ -579,7 +584,7 @@ impl State {
     pub fn animation_to_snapshot(
         &self,
         entity_id: u32,
-        name: &str,
+        animation_id: &str,
         anim: &crate::engine3d::engine::AnimationState,
     ) -> crate::engine3d::ipc::SaveAnimationSnapshot {
         use crate::engine3d::ipc::{
@@ -589,19 +594,20 @@ impl State {
         let is_default = self
             .default_animation_by_entity
             .get(&entity_id)
-            .map(|d| d == name)
+            .map(|d| d == animation_id)
             .unwrap_or(false);
         let facing_right = Some(!anim.flip_horizontal);
 
         SaveAnimationSnapshot {
-            name: name.to_string(),
+            id: animation_id.to_string(),
+            name: anim.name.clone(),
             fps: anim.fps,
             loop_: anim.loop_,
             is_default: if is_default { Some(true) } else { None },
             facing_right,
             logical_w: anim.logical_w,
             logical_h: anim.logical_h,
-            audio_path: None,
+            audio_id: None,
             frames: anim
                 .frames
                 .iter()
@@ -622,6 +628,7 @@ impl State {
                 .scripts
                 .iter()
                 .map(|s| SaveScriptSnapshot {
+                    id: s.id.clone(),
                     name: s.name.clone(),
                     source: s.source.clone(),
                 })
@@ -631,7 +638,7 @@ impl State {
             root_motion: self
                 .root_motion_by_clip
                 .get(&entity_id)
-                .and_then(|by_name| by_name.get(name))
+                .and_then(|by_name| by_name.get(animation_id))
                 .copied()
                 .filter(|&enabled| enabled),
         }
@@ -659,13 +666,11 @@ mod tests {
                 "name": "Hero",
                 "category": "character",
                 "model": "[Player]",
-                "retarget_source_model_id": null,
-                "retarget_clip": null,
                 "position": [1.0, 2.0, 3.0],
                 "rotation": [0.0, 0.0, 0.0, 1.0],
                 "scale": [1.0, 1.0, 1.0],
                 "colision": true,
-                "scripts": [{ "name": "move.rhai", "source": "fn tick() { move_forward(); }" }]
+                "scripts": [{ "id": "scr_move", "name": "move.rhai", "source": "fn tick() { move_forward(); }" }]
             }],
             "sprites": [],
             "models": [],
@@ -690,36 +695,5 @@ mod tests {
             serde_json::to_value(&decoded).expect("decoded json"),
             serde_json::to_value(&payload).expect("payload json")
         );
-    }
-
-    #[test]
-    fn save_payload_tolerates_missing_retarget_keys_on_entities() {
-        // Manifest-safe: entidades con claves retarget ausentes/null cargan y
-        // el payload re-serializado omite las claves vacías.
-        let mut value = serde_json::to_value(sample_save_payload()).expect("payload json");
-        value["entities"][0]["retarget_source_model_id"] = serde_json::Value::Null;
-        value["entities"][0]["retarget_clip"] = serde_json::Value::Null;
-        assert!(serde_json::from_value::<SaveSceneSnapshotPayload>(value.clone()).is_ok());
-
-        for key in [
-            "retarget_source_model_id",
-            "retarget_clip",
-            "retarget_clips",
-            "retarget_model_wide_source_model_id",
-        ] {
-            value["entities"][0]
-                .as_object_mut()
-                .expect("entidad es objeto")
-                .remove(key);
-        }
-        let decoded: SaveSceneSnapshotPayload =
-            serde_json::from_value(value).expect("payload sin claves retarget");
-        let reserialized = serde_json::to_value(&decoded).expect("reserialize");
-        assert!(
-            reserialized["entities"][0]
-                .get("retarget_source_model_id")
-                .is_none()
-        );
-        assert!(reserialized["entities"][0].get("retarget_clip").is_none());
     }
 }

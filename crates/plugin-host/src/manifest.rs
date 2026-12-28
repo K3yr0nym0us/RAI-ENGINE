@@ -30,9 +30,8 @@ impl PluginManifest {
     /// Returns an error for malformed JSON or an invalid manifest.
     pub fn from_json(bytes: &[u8]) -> Result<Self, String> {
         // `serde_json` rechaza un BOM UTF-8 inicial (EF BB BF) con
-        // "expected value at line 1 column 1"; el `plugin.json` del artefacto
-        // publicado v2.0.0 lo trae (generado con `Set-Content -Encoding utf8`
-        // en Windows PowerShell 5.1). Se retira antes de parsear.
+        // "expected value at line 1 column 1", y Windows PowerShell 5.1 lo añade
+        // con `Set-Content -Encoding utf8`. Se retira antes de parsear.
         let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(bytes);
         let manifest: Self = serde_json::from_slice(bytes)
             .map_err(|error| format!("invalid plugin.json: {error}"))?;

@@ -20,12 +20,11 @@ principle:
   toggle: |
     Editor: reflection_probes_enabled (persistido en el proyecto como reflectionProbes).
     Si OFF: no captura y el termino IBL del forward queda en cero (`light_params.y = 0`).
-    Los probes solo existen con un sistema de reflejos activo (SSR o RT; antes: tier ≠ off).
-    La selección por volumen/radio y el switch global no cambian. En SSR se conservan como
-    fallback del miss; en RT se mantiene la supresión histórica en superficies reflectivas.
+    Los probes solo existen con un sistema de reflejos activo (SSR o RT). En SSR son el
+    fallback del miss; en RT se suprimen en superficies reflectivas.
   tier_philosophy: |
-    En Ash el tier NO cambia la resolución del cubemap: todas las ranuras usan
-    `PROBE_FACE_SIZE` fijo. El `cubemap_face_size` por tier de la era wgpu no se portó.
+    El tier NO cambia la resolución del cubemap: todas las ranuras usan `PROBE_FACE_SIZE` fijo.
+    La calidad por tier se decide en la cadena SSR/RT, no en las sondas.
 
 source_of_truth:
   rust:
@@ -43,25 +42,19 @@ limits:
   face_size_px: 64       # PROBE_FACE_SIZE, fijo para todas las ranuras
   required_feature: imageCubeArray  # vista CUBE_ARRAY + samplerCubeArray del forward
 
-face_size_by_tier:
-  status: |
-    Retirado en la migración a Ash. Había un `ReflectionTier::cubemap_face_size` (128 → 1024)
-    que recreaba el cubemap por tier; hoy el tamaño de cara es constante y la calidad por tier se
-    decide en la cadena SSR/RT, no en las sondas.
-
 entities:
   component: sin componente dedicada
   registry: probe_registry.rs — entidad sonda = marcador de plantilla `[ReflectionProbe]` en
     `EntitySaveMeta.path` (o categoría `reflection_probe`). El spawn guarda categoría `object`
     para que el editor la liste como objeto, así que detectar solo por categoría devolvía una
-    lista vacía y ninguna sonda se capturaba.
+    lista vacía y ninguna sonda se capturaría.
   spawn: IPC `spawn_reflection_probe` — no altera el switch probes_enabled
   influence: |
     Radio de influencia en `Transform.scale.x * 0.5` (el spawn guarda `scale = radio × 2`),
     leído por `reflection_probe_world_radius`.
   fallback_probe: |
     Sin sonda que cubra el punto, `tex_layer_pad[2] = -1` y el forward cae al color de cielo
-    procedural (el mismo del viewport), no a negro. Ya no hay una sonda virtual con id propio.
+    procedural (el mismo del viewport), no a negro. No hay sonda virtual con id propio.
 
 capture:
   method: |
@@ -70,8 +63,7 @@ capture:
     (`probe_capture_cursor` / `probe_capture_cooldown`). Nunca 6×N pases en el mismo frame.
   writes: |
     6 pases de `draw_forward` a 64² contra `probe_color/normal/albedo/world/velocity` +
-    `probe_depth`, y `copy_color` a la capa `slot * 6 + cara` del cubemap array. Antes todas las
-    sondas escribían las capas 0..5 y la última captura del frame tapaba a las demás.
+    `probe_depth`, y `copy_color` a la capa `slot * 6 + cara` del cubemap array.
   during_capture: |
     La IBL se fuerza a cero en el uniforme de ese pase (`light_params.y = 0`) para no muestrear el
     cubemap que se está escribiendo.
@@ -89,10 +81,10 @@ sampling:
   ssr_miss: |
     En modo SSR, `forward.frag` conserva el IBL de sondas y el especular directo como capa base.
     Si la marcha SSR no encuentra impacto, `composite.frag` devuelve esa escena sin añadir reflejo
-    SSP; no hay misses negros. En modo RT se mantiene la supresión histórica de sondas en
-    superficies reflectivas para evitar doble aporte. El cubemap no se muestrea dentro de `ssr.frag`.
+    SSP; no hay misses negros. En modo RT las sondas se suprimen en superficies reflectivas para
+    evitar doble aporte. El cubemap no se muestrea dentro de `ssr.frag`.
   parallax: |
-    Sin corrección esférica por parallax; `entries`/`probe_meta` GPU de la era wgpu no se portaron.
+    Sin corrección esférica por parallax.
   layer_policy: NearestByWorldPos (por volumen de influencia) para cualquier superficie.
 
 frame_order:
@@ -108,7 +100,7 @@ ipc:
     - reflection_probes_changed: { enabled: bool }
   save_fields:
     - reflectionProbes (world)
-    - reflectionTier (afecta face_size al cambiar)
+    - reflectionTier
 
 ui:
   accordion: World → Reflejos (toggle Probes + tier)

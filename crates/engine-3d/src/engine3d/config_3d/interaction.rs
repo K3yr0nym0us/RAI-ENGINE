@@ -29,7 +29,7 @@ pub struct InteractionTooltip {
     pub highlight_color: [u8; 3],
 }
 
-/// Paleta usada solo como compatibilidad con tooltips guardados con índice.
+/// Paleta para tooltips guardados con índice de color.
 pub const AURA_PALETTE: [[u8; 3]; 6] = [
     [31, 153, 224],
     [46, 242, 183],
@@ -617,7 +617,7 @@ impl State {
         {
             self.apply_script_commands(vec![ScriptCmd::PlayAnimation {
                 id,
-                name: cfg.action_name.clone(),
+                animation_id: cfg.action_name.clone(),
             }]);
         }
         // Script/nodo configurado en el tooltip: se ejecuta además del hook de
@@ -705,8 +705,8 @@ impl State {
         {
             return (text_box.font_path.clone(), text_box.font_name.clone());
         }
-        let mut fonts: Vec<_> = self.font_store.iter().collect();
-        fonts.sort_by_key(|(path, _)| *path);
+        let mut fonts: Vec<_> = self.font_store.values().collect();
+        fonts.sort_by_key(|(path, _)| path);
         fonts.into_iter().next().map_or_else(
             || (String::new(), String::new()),
             |(path, name)| (path.clone(), name.clone()),

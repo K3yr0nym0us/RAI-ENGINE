@@ -12,7 +12,7 @@ Field details: describe_command. Command names: commands.md. Plan small steps an
 `list_asset_files` on a folder the user gave, then load_model_asset, then spawn_cached_model. Characters: load_character.
 
 ## Scripts (read rhai.md first)
-- Entity: `load_script` {id, path: script name, source}. Same name replaces it.
+- Entity: `load_script` {id (entity), script_id, name (display), source}. Same `script_id` replaces it; rename keeps the id.
 - Controls: `set_control_bindings` on the player. Scene: `load_scene_visual_script`.
 - Trigger logic: script on a trigger area with on_trigger_enter.
 - Interaction: editor action create_tooltip (entity_id, action script or animation), then `set_interactable` {id, enabled, tooltip_id}.

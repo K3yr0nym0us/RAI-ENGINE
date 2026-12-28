@@ -1,7 +1,7 @@
 //! How much of each thing a generated world of a given size may hold.
 //!
-//! One source for the worldgen plugin, which enforces them on worlds of terrain
-//! version 2, and for the editor, which shows them. `side` is the shorter side
+//! One source for the worldgen plugin, which enforces them, and for the editor,
+//! which shows them. `side` is the shorter side
 //! of the visible world in metres.
 
 /// Side (m) at which the base counts apply.
@@ -22,7 +22,6 @@ pub enum WorldFeature {
     Lakes,
     Rivers,
     Caves,
-    Waterfalls,
 }
 
 /// Most landforms of a kind: a count at [`REFERENCE_SIDE`] that grows with the
@@ -36,7 +35,6 @@ pub fn feature_cap(feature: WorldFeature, side: f32) -> u32 {
         WorldFeature::Lakes => (3.0, 12),
         WorldFeature::Rivers => (2.0, 3),
         WorldFeature::Caves => (4.0, 16),
-        WorldFeature::Waterfalls => (2.0, 8),
     };
     let wanted = (at_reference * side.max(0.0) / REFERENCE_SIDE).round();
     (wanted as u32).clamp(1, most)
@@ -73,7 +71,7 @@ pub fn lake_depth_cap(side: f32) -> f32 {
 mod tests {
     use super::*;
 
-    const ALL: [WorldFeature; 9] = [
+    const ALL: [WorldFeature; 8] = [
         WorldFeature::Mountains,
         WorldFeature::Hills,
         WorldFeature::Valleys,
@@ -82,7 +80,6 @@ mod tests {
         WorldFeature::Lakes,
         WorldFeature::Rivers,
         WorldFeature::Caves,
-        WorldFeature::Waterfalls,
     ];
 
     #[test]

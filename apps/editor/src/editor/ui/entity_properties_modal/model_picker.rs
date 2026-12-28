@@ -32,7 +32,6 @@ pub(super) fn model_picker_for(
     };
     let base = |v: &str| key(v.rsplit(['/', '\\']).next().unwrap_or(v));
     let current_key = key(current);
-    let current_base = base(current);
     let in_category = |m: &&crate::editor::assets::AssetEntry| {
         m.is_visible_in_scene(active_scene_id)
             && normalize_model_library_category(m.category.as_deref())
@@ -47,17 +46,9 @@ pub(super) fn model_picker_for(
                     _ => "object",
                 }
     };
-    // El meta puede guardar la ruta de origen, el `model_id` o un marcador:
-    // compara por path, por nombre de archivo, por label y por `model_id`.
+    // The entity meta stores the `model_id`, the full source path or a marker.
     let is_current = |m: &&crate::editor::assets::AssetEntry| {
-        let label = if m.name.trim().is_empty() {
-            base(&m.path)
-        } else {
-            m.name.clone()
-        };
         key(&m.path) == current_key
-            || base(&m.path) == current_base
-            || key(&label) == current_base
             || m.model_id
                 .as_deref()
                 .is_some_and(|id| key(id) == current_key)
@@ -87,13 +78,14 @@ pub(super) fn model_picker_for(
         .filter(|m| in_category(m))
         // El modelo ya asignado no es una opción válida de reemplazo.
         .filter(|m| !is_current(m))
-        .map(|m| crate::editor::entity_properties::ModelChoice {
+        .filter_map(|m| Some((m, m.model_id.clone()?)))
+        .map(|(m, model_id)| crate::editor::entity_properties::ModelChoice {
             label: if m.name.trim().is_empty() {
                 base(&m.path)
             } else {
                 m.name.clone()
             },
-            path: m.path.clone(),
+            model_id,
             state: m.state.clone().unwrap_or_else(|| "ready".to_string()),
         })
         .collect();
@@ -125,7 +117,7 @@ pub(super) fn carry_selection(picker: &mut ModelPicker, previous: Option<&str>) 
         picker
             .choices
             .iter()
-            .any(|choice| choice.path == path && choice_is_selectable(choice))
+            .any(|choice| choice.model_id == path && choice_is_selectable(choice))
     });
     picker.selected = if still_selectable {
         previous.map(str::to_string)
@@ -261,7 +253,7 @@ pub(crate) fn model_picker_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             let selected_label = picker
                 .selected
                 .as_deref()
-                .and_then(|path| picker.choices.iter().find(|c| c.path == path))
+                .and_then(|path| picker.choices.iter().find(|c| c.model_id == path))
                 .map(|choice| choice.label.clone())
                 .unwrap_or_else(|| "-".to_string());
             let mut changed: Option<String> = None;
@@ -287,7 +279,7 @@ pub(crate) fn model_picker_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             let response = ui.add_enabled(
                                 selectable,
                                 egui::Button::selectable(
-                                    picker.selected.as_deref() == Some(choice.path.as_str()),
+                                    picker.selected.as_deref() == Some(choice.model_id.as_str()),
                                     choice.label.clone(),
                                 )
                                 .frame(false)
@@ -296,7 +288,7 @@ pub(crate) fn model_picker_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             // `add_enabled` ya marca el Response como deshabilitado;
                             // la guarda extra evita cualquier selección residual.
                             if selectable && response.clicked() {
-                                changed = Some(choice.path.clone());
+                                changed = Some(choice.model_id.clone());
                             }
                         });
                     }
@@ -318,12 +310,12 @@ pub(crate) fn model_picker_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 && picker
                     .choices
                     .iter()
-                    .find(|choice| choice.path == path)
+                    .find(|choice| choice.model_id == path)
                     .is_some_and(choice_is_selectable)
             {
                 let id = app.entity_properties.entity().map(|e| e.id).unwrap_or(0);
                 commands.push(json!({
-                    "cmd": "replace_entity_model", "id": id, "path": path
+                    "cmd": "replace_entity_model", "id": id, "model_id": path
                 }));
                 close = true;
             }

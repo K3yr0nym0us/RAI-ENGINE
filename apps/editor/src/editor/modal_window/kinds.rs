@@ -100,6 +100,7 @@ pub(crate) enum ConfirmSource {
     CloseScript,
     BlueprintScript,
     ScatterModel,
+    RemoveItem,
 }
 
 /// Forms of the dialog slot.
@@ -184,12 +185,12 @@ pub(super) const VISUAL_SCRIPT_MIN_HEIGHT: f64 = 560.0;
 pub(super) const CONTROLS_WIDTH: f64 = 1188.0;
 pub(super) const CONTROLS_HEIGHT: f64 = 460.0;
 /// El generador de mundo necesita más ancho que `lg`: terreno y reparto de
-/// blueprints van uno al lado del otro (antes `xl` medía 1140 + 48 de padding).
+/// blueprints van uno al lado del otro.
 pub(super) const WORLDGEN_WIDTH: f64 = 1140.0;
 pub(super) const WORLDGEN_HEIGHT: f64 = 780.0;
 pub(super) const WORLDGEN_BIOME_PREVIEW_WIDTH: f64 = 440.0;
 pub(super) const WORLDGEN_BIOME_PREVIEW_HEIGHT: f64 = 440.0;
-/// La modal de Plugins ya no tiene tamaño fijo: su ancho/alto iniciales se
+/// La modal de Plugins no tiene tamaño fijo: su ancho/alto iniciales se
 /// derivan del nº de tarjetas y del mensaje visible (ver
 /// `plugins_modal::window_layout_for_content`).
 /// El editor de HUD usa un ancho de trabajo compacto y alto adaptativo.

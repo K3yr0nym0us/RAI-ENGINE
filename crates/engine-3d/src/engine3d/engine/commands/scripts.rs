@@ -19,19 +19,29 @@ impl State {
             EngineCommand::Common(EngineCommandCommon::EvalRhaiSnippet { source }) => {
                 self.handle_rhai_snippet(&source);
             }
-            EngineCommand::Common(EngineCommandCommon::LoadScript { id, path, source }) => {
-                if let Err(e) = self.script_engine.attach_script(id, &path, &source) {
-                    log::error!("[scripting] Error cargando script '{}': {}", path, e);
+            EngineCommand::Common(EngineCommandCommon::LoadScript {
+                id,
+                script_id,
+                name,
+                source,
+            }) => {
+                if let Err(e) = self.script_engine.attach_script(id, &script_id, &source) {
+                    log::error!("[scripting] Error cargando script '{}': {}", script_id, e);
                     send_event(&EngineEvent::Error {
-                        message: format!("Error en script '{path}': {e}"),
+                        message: format!("Error en script '{script_id}': {e}"),
                     });
                 } else {
                     use crate::engine3d::entity_save_meta::ScriptSourceRecord;
                     let list = self.save_registry.script_sources.entry(id).or_default();
-                    if let Some(existing) = list.iter_mut().find(|s| s.name == path) {
+                    if let Some(existing) = list.iter_mut().find(|s| s.id == script_id) {
+                        existing.name = name;
                         existing.source = source;
                     } else {
-                        list.push(ScriptSourceRecord { name: path, source });
+                        list.push(ScriptSourceRecord {
+                            id: script_id,
+                            name,
+                            source,
+                        });
                     }
                 }
             }
@@ -46,15 +56,27 @@ impl State {
             EngineCommand::Common(EngineCommandCommon::RunControlScript {
                 id,
                 control_key,
-                path,
+                name,
                 source,
             }) => {
-                self.execute_control_script(id, &control_key, &path, &source);
+                self.execute_control_script(id, &control_key, &name, &source);
             }
             EngineCommand::Common(EngineCommandCommon::UnloadScript { id }) => {
                 log::info!("[IPC] UnloadScript: entity_id={}", id);
                 self.script_engine.detach_entity(id);
                 self.save_registry.script_sources.remove(&id);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetFootstepSetting { key, value }) => {
+                if !self.set_footstep_setting(&key, value) {
+                    log::warn!("[footstep] ajuste desconocido: {key}");
+                }
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetFootstepEntity {
+                id,
+                enabled,
+                intensity,
+            }) => {
+                self.set_footstep_entity(id, enabled, intensity);
             }
             other => return Some(other),
         }

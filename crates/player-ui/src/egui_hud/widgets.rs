@@ -11,12 +11,11 @@ use super::style::{
     paint_common_frame, paint_selected_outline,
 };
 
-/// Caja de texto decorativa: etiqueta centrada y recortada a su rect (como
-/// el raster viejo dentro de su caja, que no crece con el contenido). En
-/// play con menú sensa el click para bloquear lo de debajo y disparar
-/// `on_ui_click("<id>")`, igual que el viejo hit-test de menú. En edición
-/// pinta primero su marco (cromado del editor) en su posición por z: el
-/// glifo va siempre sobre el marco, como antes.
+/// Caja de texto decorativa: etiqueta centrada y recortada a su rect (no
+/// crece con el contenido). En play con menú sensa el click para bloquear
+/// lo de debajo y disparar `on_ui_click("<id>")`. En edición pinta primero
+/// su marco (cromado del editor) en su posición por z: el glifo va siempre
+/// sobre el marco.
 pub(super) fn draw_text_widget(
     ui: &mut egui::Ui,
     item: &TextItem,
@@ -34,9 +33,7 @@ pub(super) fn draw_text_widget(
         sense,
     );
     if interact && response.clicked() {
-        outcome
-            .actions
-            .push(HudAction::UiClick(item.id.to_string()));
+        outcome.actions.push(HudAction::UiClick(item.id));
     }
     if let Some((fill, border)) = item.frame {
         let painter = ui.painter().with_clip_rect(ui.clip_rect());
@@ -79,7 +76,7 @@ pub(super) fn draw_text_widget(
 }
 
 /// Imagen del HUD: textura estirada a su rect (sin tinte ni radio en la
-/// config, como el quad viejo). Click en play igual que en Text.
+/// config). Click en play igual que en Text.
 pub(super) fn draw_image_widget(
     ui: &mut egui::Ui,
     item: &ImageItem,
@@ -98,9 +95,7 @@ pub(super) fn draw_image_widget(
         sense,
     );
     if interact && response.clicked() {
-        outcome
-            .actions
-            .push(HudAction::UiClick(item.id.to_string()));
+        outcome.actions.push(HudAction::UiClick(item.id));
     }
     if let Some(texture_id) = texture {
         ui.painter().image(
@@ -117,9 +112,8 @@ pub(super) fn draw_image_widget(
 }
 
 /// Object: el área egui reserva su bbox en la pila (bloqueo de click en
-/// play, como el viejo `point_in_polygon` salvo que aquí manda el bbox);
-/// el polígono en sí se sigue dibujando en su pase NDC (overlay gizmo +
-/// atlas), sin pintar nada aquí para no duplicarlo.
+/// play por bbox); el polígono en sí se dibuja en su pase NDC (overlay
+/// gizmo + atlas), sin pintar nada aquí para no duplicarlo.
 pub(super) fn draw_object_widget(
     ui: &mut egui::Ui,
     item: &ObjectItem,
@@ -137,19 +131,16 @@ pub(super) fn draw_object_widget(
         sense,
     );
     if interact && response.clicked() {
-        outcome
-            .actions
-            .push(HudAction::UiClick(item.id.to_string()));
+        outcome.actions.push(HudAction::UiClick(item.id));
     }
 }
 
 /// Campo de texto editable (`TextEdit` singleline: el tipo no define
 /// multiline ni password). El valor vive en el snapshot (texto resuelto);
-/// los cambios viajan como acción y se aplican al `TextValue` como literal
-/// (igual que el tecleo viejo), truncados a `max_length`. En solo-lectura
-/// el widget sigue sensando (foco y_keys consumidos por el host) pero los
-/// cambios se descartan. En edición no es interactivo (lo pinta el editor
-/// en su preview sin capturar).
+/// los cambios viajan como acción y se aplican al `TextValue` como literal,
+/// truncados a `max_length`. En solo-lectura el widget sigue sensando (foco
+/// y_keys consumidos por el host) pero los cambios se descartan. En edición
+/// no es interactivo (lo pinta el editor en su preview sin capturar).
 pub(super) fn draw_text_input_widget(
     ui: &mut egui::Ui,
     item: &TextInputItem,
@@ -202,10 +193,9 @@ pub(super) fn draw_text_input_widget(
 }
 
 /// Slider numérico `[min, max]` con paso: el valor se actualiza en vivo
-/// durante el arrastre (acción por frame con `changed()`), igual que el
-/// viejo arrastre por puntero, y se cuantiza con la regla de core. Sin
-/// callbacks de script en el tipo (hoy tampoco los había): el valor queda
-/// en la config. `min >= max` pinta solo la caja (degenerado).
+/// durante el arrastre (acción por frame con `changed()`) y se cuantiza con
+/// la regla de core. Sin callbacks de script en el tipo: el valor queda en
+/// la config. `min >= max` pinta solo la caja (degenerado).
 pub(super) fn draw_range_widget(
     ui: &mut egui::Ui,
     item: &RangeItem,
@@ -262,8 +252,8 @@ pub(super) fn draw_select_widget(
     let current = item.options.get(item.selected).cloned().unwrap_or_default();
 
     if !interact {
-        // Caja cerrada como el render viejo: texto a la izquierda con su
-        // padding (4 % del ancho), truncado antes del chevron (13 %).
+        // Caja cerrada: texto a la izquierda con su padding (4 % del ancho),
+        // truncado antes del chevron (13 %).
         let strip_w = item.rect.width() * 0.13;
         let pad = item.rect.width() * 0.04;
         let sep_x = item.rect.max.x - strip_w;
@@ -351,8 +341,8 @@ pub(super) fn draw_select_widget(
     }
 }
 
-/// Grupo de radio: un `RadioButton` por fila sobre la caja común. El
-/// click elige al momento (el viejo elegía al pulsar, no al soltar).
+/// Grupo de radio: un `RadioButton` por fila sobre la caja común. El click
+/// elige al momento.
 pub(super) fn draw_radio_widget(
     ui: &mut egui::Ui,
     item: &RadioItem,

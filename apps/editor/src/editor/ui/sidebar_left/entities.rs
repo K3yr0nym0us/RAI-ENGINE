@@ -1,10 +1,8 @@
 //! Catálogo de «Crear entidad»: categorías y recursos ofrecidos por la
 //! ventana nativa de creación (`ui::create_entity_modal`).
 //!
-//! Antes vivía en acordeones del sidebar (combo de recurso + botón por
-//! categoría); la rejilla de tarjetas de la modal consume exactamente el
-//! mismo catálogo: mismas categorías, mismo filtrado por escena/categoría y
-//! la misma acción de creación al elegir un recurso.
+//! La rejilla de tarjetas de la modal consume este catálogo: categorías,
+//! filtrado por escena/categoría y acción de creación al elegir un recurso.
 
 use super::*;
 
@@ -24,9 +22,8 @@ fn category_for_entity_kind(kind: EntityKind) -> &'static str {
 }
 
 /// `true` si el modelo debe ofrecerse en la categoría de `kind`.
-/// Los modelos importados antes de la modal nativa (o con una categoría que el
-/// motor no normaliza) se tratan como `object`, igual que hace el selector del
-/// renderer (`CreateEntityFromModelModalBody`).
+/// Los modelos sin categoría (o con una que el motor no normaliza) se
+/// tratan como `object`.
 fn asset_matches_entity_kind(asset: &crate::editor::assets::AssetEntry, kind: EntityKind) -> bool {
     let expected = category_for_entity_kind(kind);
     match rai_engine_3d::ipc::normalize_model_library_category(asset.category.as_deref()) {
@@ -59,9 +56,8 @@ pub(crate) struct EntityKindEntry {
     pub color: egui::Color32,
 }
 
-/// Categorías creables del proyecto, en el orden del antiguo acordeón:
-/// personaje/entorno/objeto siempre, armas/animales/criaturas solo en 3D y
-/// proyectiles al final en ambos modos.
+/// Categorías creables del proyecto: personaje/entorno/objeto siempre,
+/// armas/animales/criaturas solo en 3D y proyectiles al final en ambos modos.
 pub(crate) fn entity_kind_catalog(context: ProjectContext) -> Vec<EntityKindEntry> {
     let mut kinds = vec![
         EntityKindEntry {
@@ -118,8 +114,7 @@ pub(crate) fn entity_kind_catalog(context: ProjectContext) -> Vec<EntityKindEntr
 /// globalizan desde «Cargar desde otra escena»). En 3D, además, cada
 /// categoría ofrece únicamente los modelos de su categoría: la modal de
 /// importación guarda la categoría en el recurso y el motor la reporta en
-/// `models_list`. En 2D los sprites no tienen categoría y se listan todos,
-/// como antes.
+/// `models_list`. En 2D los sprites no tienen categoría y se listan todos.
 pub(crate) fn assets_for_kind(
     assets: &AssetLists,
     context: ProjectContext,
@@ -145,8 +140,8 @@ pub(crate) enum ThumbnailSource {
     /// Preview renderizada del modelo (caché `model_thumbnails`, cargada en el
     /// contexto egui de la propia modal).
     Model(String),
-    /// Glifo de la categoría (mismo icono que el botón del antiguo acordeón)
-    /// para sprites 2D y modelos sin `model_id` o aún sin preview.
+    /// Glifo de la categoría para sprites 2D y modelos sin `model_id` o aún
+    /// sin preview.
     Icon(&'static str),
 }
 
@@ -170,7 +165,8 @@ pub(crate) fn thumbnail_source(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CreateEntityCard {
     pub kind: EntityKind,
-    pub asset_path: String,
+    /// `model_id` in 3D, image path in 2D: what `create_entity` takes.
+    pub asset: String,
     pub asset_name: String,
     pub load_state: widgets::ResourceState,
     /// Importando u horneando tiers: la tarjeta muestra su loader.
@@ -195,7 +191,11 @@ pub(crate) fn create_entity_cards(
             let load_state = asset_load_state(asset);
             CreateEntityCard {
                 kind: entry.kind,
-                asset_path: asset.path.clone(),
+                asset: if context.is_3d() {
+                    asset.resource_id().to_string()
+                } else {
+                    asset.path.clone()
+                },
                 asset_name: asset.name.clone(),
                 load_state,
                 is_loading: matches!(asset.state.as_deref(), Some("importing" | "baking_tiers")),
@@ -272,6 +272,7 @@ mod tests {
 
     fn model(category: Option<&str>) -> crate::editor::assets::AssetEntry {
         crate::editor::assets::AssetEntry {
+            id: None,
             name: "Modelo".into(),
             path: "model_test".into(),
             model_id: Some("model_test".into()),
@@ -352,6 +353,7 @@ mod tests {
         scene_id: Option<u32>,
     ) -> crate::editor::assets::AssetEntry {
         crate::editor::assets::AssetEntry {
+            id: None,
             name: path.to_string(),
             path: path.to_string(),
             model_id: Some(path.to_string()),
@@ -380,7 +382,7 @@ mod tests {
         assert_eq!(asset_load_state(&failed), widgets::ResourceState::Failed);
         assert_eq!(asset_load_state(&ready), widgets::ResourceState::Ready);
         assert_eq!(asset_load_state(&baking), widgets::ResourceState::Ready);
-        // Recursos sin estado (sprites/antiguos) siguen siendo usables.
+        // Recursos sin estado (p. ej. sprites) siguen siendo usables.
         assert_eq!(asset_load_state(&legacy), widgets::ResourceState::Ready);
 
         let assets = AssetLists {
@@ -396,7 +398,7 @@ mod tests {
 
         let by_path: std::collections::HashMap<&str, &CreateEntityCard> = cards
             .iter()
-            .map(|card| (card.asset_path.as_str(), card))
+            .map(|card| (card.asset.as_str(), card))
             .collect();
         assert!(!by_path["model_loading"].can_create);
         assert!(!by_path["model_failed"].can_create);
@@ -473,16 +475,13 @@ mod tests {
 
         let characters =
             create_entity_cards(&assets, context_3d(), entry_for(EntityKind::Character), 1);
-        let names: Vec<&str> = characters
-            .iter()
-            .map(|card| card.asset_path.as_str())
-            .collect();
+        let names: Vec<&str> = characters.iter().map(|card| card.asset.as_str()).collect();
         assert_eq!(names, ["hero", "npc"]);
 
         let environment =
             create_entity_cards(&assets, context_3d(), entry_for(EntityKind::Environment), 1);
         assert_eq!(environment.len(), 1);
-        assert_eq!(environment[0].asset_path, "tree");
+        assert_eq!(environment[0].asset, "tree");
         assert_eq!(environment[0].kind, EntityKind::Environment);
     }
 

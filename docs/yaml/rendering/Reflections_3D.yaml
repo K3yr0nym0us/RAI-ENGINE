@@ -22,17 +22,17 @@ principle:
     Implementado sobre Ash/Vulkan en `crates/engine-3d/src/engine3d/vulkan/frame/mod.rs`. SSR y RTX son
     sistemas INDEPENDIENTES Y MUTUAMENTE EXCLUYENTES: `ReflectionMode` decide cuál corre (o ninguno).
     Cada sistema tiene su propia fila de tiers en el accordion World → Reflejos:
-    - SSR: la fila histórica; cadena SSR → denoise → composite.
+    - SSR: cadena SSR → denoise → composite.
     - RTX: `RtxPreset` por tier (resolución, rayos, rebotes, denoise, TAA, roughness, distancia, BVH).
     Con RT activo no se ejecuta el pase SSR; con SSR activo no se trazan rayos. Fallback BVH por
     software cuando el adaptador no expone las extensiones de trazado.
-    Las reflection probes conservan su comportamiento anterior (selección por volumen/radio).
+    Las reflection probes se seleccionan por volumen/radio.
   pipeline_layers:
     A_forward_ibl: shaders/raster/forward.frag — samplerCubeArray por instancia (ver docs/yaml/rendering/Reflections_Probes.yaml)
     B_ssr_rt: shaders/raster/ssr.frag + shaders/rt/* + shaders/bvh/trace.comp — detalle on-screen
     C_composite: |
       composite.frag — modo explícito por push constant: SSR usa F0 físico, tinte metálico y
-      confianza; RT conserva su fórmula histórica. `depth_plane.z` codifica 0 Off / 1 SSR / 2 RT.
+      confianza; RT usa su propia fórmula. `depth_plane.z` codifica 0 Off / 1 SSR / 2 RT.
     capture: capture_probe en vulkan/frame/mod.rs — alimenta A; no es recepción en pantalla
 
 subsystems:
@@ -57,9 +57,8 @@ quality_preset:
   status: |
     El tier SSR también tiene preset real (`SsrPreset`: resolución, marcha, búsqueda binaria,
     distancia/grosor en metros, roughness, denoise y edge fade). El TAA de escena se reutiliza
-    para SSR con rechazo por disoclusión; el antiguo `temporal_blend` SSR no controla el TAA.
-    El tier RTX sí
-    tiene preset real en `config_3d/reflection_graphics.rs::RtxPreset`, aplicado en:
+    para SSR con rechazo por disoclusión; `SsrPreset::temporal_blend` no controla el TAA.
+    El tier RTX tiene preset en `config_3d/reflection_graphics.rs::RtxPreset`, aplicado en:
     - `Targets::resize_rt` (resolución 50/67/85/100%)
     - `rt/reflect.rgen` y `bvh/trace.comp` (rayos/píxel, rebotes, distancia, roughness)
     - `present.rs` (pasadas de denoise y blend temporal)
@@ -71,20 +70,19 @@ editor_toggles:
     el otro.
   reflectionTier: tier de SSR (persistido en el proyecto como reflectionTier)
   rtTier: tier de RTX (persistido en el proyecto como rtTier)
-  reflectionProbes: probes ON/OFF (persistido en el proyecto; selección por volumen/radio sin cambios)
+  reflectionProbes: probes ON/OFF (persistido en el proyecto; selección por volumen/radio)
   reflectionDebugView: final | ssr_debug | rt_debug
-  reflectionRaytracing: alias legacy de `reflectionMode == rt` (solo lectura/migración)
 
 internal_settings:
   description: |
-    El `ReflectionSettings` derivado del tier ya no existe; los parámetros viven en
-    `SsrPreset`/`RtxPreset`, los shaders GLSL y `vulkan/frame/{mod,present}.rs`.
+    Los parámetros viven en `SsrPreset`/`RtxPreset`, los shaders GLSL y
+    `vulkan/frame/{mod,present}.rs`.
   live_inputs:
     - reflection_mode (off | ssr | rt)
     - ssr (reflectionMode == ssr)
     - raytracing (reflectionMode == rt && hw_rt)
     - rtx (preset derivado de rtTier)
-    - probe_captures (origen + ranura por sonda; sin cambios)
+    - probe_captures (origen + ranura por sonda)
     - debug_ssr_view / debug_rt_view (vista de debug)
 
 g_buffer:
@@ -96,7 +94,7 @@ g_buffer:
     location 4  out_velocity     R16G16_SFLOAT
   depth: D32_SFLOAT (adjunto; se muestrea en DEPTH_STENCIL_READ_ONLY_OPTIMAL)
   shadow_map: D32_SFLOAT, resolución por tier de sombras (ver docs/yaml/rendering/Shadows_3D.yaml)
-  exports: nada aparte del MRT; el "depth_export R32Float" de wgpu se sustituye por la depth real
+  exports: nada aparte del MRT y la depth
 
 frame_order:
   source: crates/engine-3d/src/engine3d/vulkan/frame/mod.rs::FrameRenderer::record
@@ -118,8 +116,6 @@ commands:
     params: { tier: off | low | medium | high | ultra }   # SSR
   set_rt_tier:
     params: { tier: off | low | medium | high | ultra }   # RTX
-  set_reflection_raytracing:
-    params: { enabled: bool }   # legacy: equivale a mode=rt / off
   set_reflection_probes:
     params: { enabled: bool }
   spawn_reflection_probe:
@@ -131,20 +127,17 @@ events:
   - reflection_mode_changed
   - reflection_tier_changed
   - rt_tier_changed
-  - reflection_raytracing_changed
   - reflection_probes_changed
   - reflection_debug_view_changed
 
-removed_events:
-  - reflection_tier_effective  # sigue declarado en IPC, pero el motor Ash no lo envía
-  - reflection_profiler        # el readback de estadísticas SSR/RT no se portó
+events_without_emitter:
+  - reflection_tier_effective  # declarado en IPC y leído por el editor; el motor no lo envía
 
 persistence:
   save_fields:
     - reflectionMode
     - reflectionTier    # SSR
     - rtTier            # RTX
-    - reflectionRaytracing  # legacy, se migra a reflectionMode
     - reflectionProbes
   default_tier: off
 

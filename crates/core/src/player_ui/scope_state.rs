@@ -117,9 +117,9 @@ macro_rules! player_ui_scope_impl {
                 let active = self.ui_scopes.current.inventory.clone();
                 let inventories: Vec<String> = self
                     .player_ui_menu_screen_names
-                    .iter()
-                    .filter(|(id, name)| is_inventory_menu_screen(id, name))
-                    .map(|(id, _)| id.clone())
+                    .keys()
+                    .filter(|id| is_inventory_menu_screen(id))
+                    .cloned()
                     .collect();
                 for id in inventories {
                     let enabled = active.as_ref() == Some(&id);
@@ -180,21 +180,17 @@ macro_rules! player_ui_scope_impl {
                 self.ui_apply_selection();
             }
 
-            /// Runtime switch from a script; an empty name leaves none active.
-            pub(crate) fn activate_ui_by_name(
-                &mut self,
-                kind: &str,
-                name: &str,
-            ) -> Result<(), String> {
+            /// Runtime switch from a script; an empty id leaves none active.
+            pub(crate) fn activate_ui_by_id(&mut self, kind: &str, id: &str) -> Result<(), String> {
                 let slot = $crate::player_ui::scope::UiSlot::parse(kind)
                     .ok_or_else(|| format!("tipo de interfaz desconocido: {kind}"))?;
-                let id = if name.is_empty() {
+                let id = if id.is_empty() {
                     None
                 } else {
                     Some(
                         self.ui_scopes
-                            .find_by_name(slot, name)
-                            .ok_or_else(|| format!("{kind} '{name}' no encontrado"))?,
+                            .find_by_id(slot, id)
+                            .ok_or_else(|| format!("{kind} '{id}' no encontrado"))?,
                     )
                 };
                 self.ui_scopes.current.set(slot, id);

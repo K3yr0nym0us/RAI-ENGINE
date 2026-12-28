@@ -451,7 +451,7 @@ pub(super) fn build_new(gpu: &SharedGpu, albedo: &GpuImage) -> Result<FrameRende
         &mut pipelines,
     )?;
     // Mismo shader que el gizmo, pero `LINE_LIST` para rejillas, bounds,
-    // esqueletos y sockets (paridad con el `grid_pipeline` de wgpu).
+    // esqueletos y sockets.
     let gizmo_lines = graphics_topology(
         device,
         gpu.pipeline_cache(),
@@ -493,7 +493,7 @@ pub(super) fn build_new(gpu: &SharedGpu, albedo: &GpuImage) -> Result<FrameRende
         &mut pipelines,
     )?;
     let bvh_layout = *layouts.last().unwrap_or(&vk::PipelineLayout::null());
-    // Registro final de SSR: RT (si existe) y BVH conservan sus posiciones históricas.
+    // Registro final de SSR: RT (si existe) y BVH tienen posiciones fijas.
     layouts.push(ssr_layout);
     layouts.push(present_layout);
     // Pipelines de solo-profundidad (sin adjuntos de color) para el segundo pase que rellena

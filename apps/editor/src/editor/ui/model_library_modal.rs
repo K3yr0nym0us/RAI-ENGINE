@@ -1,9 +1,8 @@
 //! Ventana nativa de la biblioteca de modelos.
 //!
-//! Sustituye a los sub-acordeones de Recursos → Modelos: el sidebar deja un
-//! único botón y aquí viven las pestañas por categoría, la rejilla de modelos
-//! importados y la importación en la categoría activa. La importación reutiliza
-//! el mismo pipeline que el resto del editor (`request_model_import`).
+//! El sidebar tiene un único botón y aquí viven las pestañas por categoría,
+//! la rejilla de modelos importados y la importación en la categoría activa,
+//! con el mismo pipeline que el resto del editor (`request_model_import`).
 
 use egui_phosphor::regular as icons;
 use serde_json::json;
@@ -90,7 +89,7 @@ impl ModelCategory {
             .find(|category| category.key() == key)
     }
 
-    /// Visible category of a model. Legacy models without a valid category are
+    /// Visible category of a model. Models without a valid category are
     /// grouped as `Object`, the same fallback the engine's entity selector uses.
     pub(crate) fn of(entry: &AssetEntry) -> Self {
         rai_engine_3d::ipc::normalize_model_library_category(entry.category.as_deref())
@@ -146,8 +145,7 @@ fn card_is_loading(state: Option<&str>) -> bool {
     matches!(state, Some("importing" | "baking_tiers"))
 }
 
-/// Deleting stays blocked while the model is importing or baking tiers, the
-/// same rule the old Resources list applied to busy models.
+/// Deleting stays blocked while the model is importing or baking tiers.
 fn card_can_delete(state: Option<&str>) -> bool {
     !card_is_loading(state)
 }
@@ -249,7 +247,7 @@ fn model_card(
     let _ = response.on_hover_text(model_tooltip(model, locale));
 
     // Subtle delete action in the top-right corner, clear of the thumbnail and
-    // the name. Disabled while the model is busy, as in the old Resources list.
+    // the name. Disabled while the model is busy.
     let delete_side = 18.0;
     let delete_rect = egui::Rect::from_min_size(
         egui::pos2(rect.max.x - delete_side - 2.0, rect.min.y + 2.0),
@@ -400,7 +398,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         for model in &filtered {
                             let usage = entities_using_asset(&entity_refs, model);
                             if model_card(ui, model, locale, &mut app.model_thumbnails, &usage) {
-                                remove_model = Some((model.path.clone(), model.name.clone()));
+                                remove_model =
+                                    Some((model.resource_id().to_string(), model.name.clone()));
                             }
                         }
                     });
@@ -413,12 +412,11 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
 
     app.left_sidebar.model_library_tab = tab;
 
-    if let Some((path, name)) = remove_model {
-        // Same confirmation flow as the old Resources list: the native
-        // RemoveAsset modal sends `remove_model_asset` after confirming.
+    if let Some((id, name)) = remove_model {
+        // The native RemoveAsset modal sends `remove_model_asset` after confirming.
         app.left_sidebar.pending_remove_asset = Some(RemoveAssetDraft {
             kind: Some(AssetKind::Model),
-            path,
+            id,
             name,
         });
     }
@@ -443,6 +441,7 @@ mod tests {
 
     fn model(name: &str, category: Option<&str>, scene_id: Option<u32>) -> AssetEntry {
         AssetEntry {
+            id: None,
             name: name.to_string(),
             path: format!("model_{name}"),
             model_id: Some(format!("model_{name}")),

@@ -1,7 +1,7 @@
 use super::config::{
     DEFAULT_BUTTON_FONT_SIZE, DEFAULT_LIFE_BACKGROUND_COLOR, DEFAULT_LIFE_BORDER_COLOR,
     DEFAULT_LIFE_FILL_COLOR, DEFAULT_TEXT_COLOR, HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX,
-    PlayerUiLifeBar, default_button_size_ndc, life_bar_key_for_new, source_aspect_from_ndc_rect,
+    PlayerUiLifeBar, default_button_size_ndc, life_bar_label_for_new, source_aspect_from_ndc_rect,
 };
 
 /// Casilla del cintur�n de plantilla (`belt_1`..`belt_9`).
@@ -17,19 +17,19 @@ pub fn seed_default_life_bar_in(bars: &mut Vec<PlayerUiLifeBar>, id: u32, z_inde
     if !bars.is_empty() {
         return false;
     }
-    let key = life_bar_key_for_new(id, bars);
-    bars.push(default_life_bar(id, z_index, &key));
+    let label = life_bar_label_for_new(id, bars);
+    bars.push(default_life_bar(id, z_index, &label));
     true
 }
 
 /// Barra de vida por defecto (mismo aspecto/tama�o que el alta desde el
 /// acorde�n �Life�), anclada arriba a la izquierda con ~24 px de referencia
 /// 1080 desde los bordes: centro `(-0.795, 0.9106)` NDC para `0.36�0.09`.
-pub fn default_life_bar(id: u32, z_index: i32, key: &str) -> PlayerUiLifeBar {
+pub fn default_life_bar(id: u32, z_index: i32, label: &str) -> PlayerUiLifeBar {
     let (w, h) = default_button_size_ndc("rect");
     PlayerUiLifeBar {
         id,
-        key: key.to_string(),
+        label: label.to_string(),
         visible: true,
         script_rhai: String::new(),
         show_text: true,
@@ -93,7 +93,7 @@ macro_rules! impl_player_ui_default_hud {
                 let has_belt = self.player_ui_buttons.get(key).is_some_and(|buttons| {
                     buttons
                         .iter()
-                        .any(|button| $crate::player_ui::defaults::is_belt_slot_key(&button.key))
+                        .any(|button| $crate::player_ui::defaults::is_belt_slot_key(&button.role))
                 });
                 if has_belt {
                     return;
@@ -145,15 +145,12 @@ macro_rules! impl_player_ui_default_hud {
                 use $crate::editor_defaults::player_ui::{
                     DEFAULT_INVENTORY_MENU_SCREEN_ID, DEFAULT_INVENTORY_MENU_SCREEN_NAME,
                     DEFAULT_INVENTORY_MENU_SCRIPT, DEFAULT_INVENTORY_OPEN_KEY,
-                    is_inventory_screen_name,
+                    is_inventory_menu_screen,
                 };
                 let registered = self
                     .player_ui_menu_screen_names
-                    .contains_key(DEFAULT_INVENTORY_MENU_SCREEN_ID)
-                    || self
-                        .player_ui_menu_screen_names
-                        .values()
-                        .any(|name| is_inventory_screen_name(name));
+                    .keys()
+                    .any(|id| is_inventory_menu_screen(id));
                 if registered {
                     return;
                 }
@@ -194,7 +191,7 @@ mod tests {
     #[test]
     fn default_life_bar_sits_top_left_at_reference_margin() {
         let bar = default_life_bar(7, 3, "life");
-        assert_eq!(bar.key, "life");
+        assert_eq!(bar.label, "life");
         assert!(bar.visible && !bar.locked);
         assert_eq!((bar.width, bar.height), (0.36, 0.09));
         // ~24 px de referencia 1080 desde el borde izquierdo/superior.
@@ -207,7 +204,7 @@ mod tests {
     fn a_default_life_bar_is_only_seeded_into_an_empty_screen() {
         let mut bars: Vec<PlayerUiLifeBar> = Vec::new();
         assert!(seed_default_life_bar_in(&mut bars, 12, 5));
-        assert_eq!((bars[0].key.as_str(), bars[0].id), ("life", 12));
+        assert_eq!((bars[0].label.as_str(), bars[0].id), ("life", 12));
         assert!(!seed_default_life_bar_in(&mut bars, 99, 5));
         assert_eq!(bars.len(), 1);
     }
@@ -223,7 +220,7 @@ mod tests {
         assert!(!is_belt_slot_key("inventory_panel"));
 
         let (belt_buttons, _) = crate::player_ui::belt_hud_elements(50);
-        assert!(belt_buttons.iter().all(|b| is_belt_slot_key(&b.key)));
+        assert!(belt_buttons.iter().all(|b| is_belt_slot_key(&b.role)));
     }
 }
 
@@ -285,7 +282,7 @@ mod inventory_seed_tests {
 
         // The user removes the panel, a slot and every text, then reopens.
         let buttons = state.player_ui_buttons.get_mut(KEY).unwrap();
-        buttons.retain(|button| button.key != "inventory_panel" && button.key != "slot_1");
+        buttons.retain(|button| button.role != "inventory_panel" && button.role != "slot_1");
         state.player_ui_text_boxes.remove(KEY);
         state.seed_inventory();
 

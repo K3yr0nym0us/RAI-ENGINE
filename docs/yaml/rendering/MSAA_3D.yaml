@@ -31,7 +31,7 @@ principle:
        (sin salidas de color, solo el `discard` del alfa cortada).
     4. TAA, SSR, denoise, composite y present leen solo los 1× resueltos.
   note: |
-    Low = Off (1 muestra, sin resolve; es el default y el camino de siempre).
+    Low = Off (1 muestra, sin resolve; es el default).
     La captura de sondas usa `ProbeMultisampleTargets` a PROBE_FACE_SIZE (64×64) con el mismo
     sample count del tier, pero **solo Color+depth**: dibuja cada cara con pipelines de máscara
     COLOR (caché `(GbufferMask, samples)` fuera de `pipe_handles`) y resuelve a `probe_color`
@@ -94,7 +94,7 @@ ui:
     - tier selector: low | medium | high | ultra
     - muestras efectivas confirmadas por el motor (avisa si el adaptador recorta)
 
-# Seguimiento de la card `MSAA EXTENDIDO (3D)`: estado final de cada punto.
+# Alcance extendido del MSAA: estado de cada punto.
 extended_scope:
   ultra_8x_verification:
     status: verified

@@ -9,8 +9,10 @@ use crate::player_ui::animation::HudElementAnimation;
 #[derive(Clone, Debug)]
 pub struct PlayerUiButton {
     pub id: u32,
-    /// Clave estable para scripts de menú (`on_ui_click("vsync")`).
-    pub key: String,
+    /// Etiqueta opcional del usuario (solo interfaz).
+    pub label: String,
+    /// Rol interno de plantilla/menú (p. ej. `belt_1`, `opt_vsync`).
+    pub role: String,
     /// Visibilidad en play; el editor siempre lo muestra.
     pub visible: bool,
     /// Script Rhai opcional del botón (`fn on_click() { ... }`).
@@ -75,7 +77,7 @@ pub struct PlayerUiButton {
 
 /// Tamaño de fuente por defecto de un botón nuevo, en px lógicos a 1080p.
 ///
-/// Equivale al tamaño histórico del rect por defecto (`0.09` NDC de alto):
+/// Equivale al tamaño que corresponde al rect por defecto (`0.09` NDC de alto):
 /// `0.09 * 0.5 * 1080 * 0.62 ≈ 30.1`.
 pub const DEFAULT_BUTTON_FONT_SIZE: f32 = 30.0;
 /// Padding por defecto de un botón nuevo (px de referencia, por lado y eje).

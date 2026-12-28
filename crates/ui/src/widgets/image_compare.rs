@@ -318,7 +318,7 @@ mod tests {
 
     /// Regression test for the press-to-jump trap: egui's `Sense::click_and_drag`
     /// defers the click-vs-drag decision until the pointer moves past ~6pt or
-    /// is released, so a press-and-hold used to leave the divider frozen until
+    /// is released, so without this a press-and-hold leaves the divider frozen until
     /// release. The widget must jump on the press frame itself
     /// (`is_pointer_button_down_on`), then keep following the pointer.
     #[test]

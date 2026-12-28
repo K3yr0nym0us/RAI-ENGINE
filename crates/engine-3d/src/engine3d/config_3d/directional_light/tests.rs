@@ -63,7 +63,7 @@ fn shadow_texel_grows_with_world_and_shrinks_with_map() {
 
 #[test]
 fn sun_orbit_radius_is_fixed_to_the_sky_sphere_for_every_world() {
-    // El radio ya NO se calcula con la diagonal de la caja: un mundo con
+    // El radio NO se calcula con la diagonal de la caja: un mundo con
     // techo alto y laterales bajos no debe acercar el sol.
     let worlds = [
         ("por defecto", WorldBounds3D::default()),
@@ -400,7 +400,7 @@ fn sun_color_is_white_at_dawn_and_reddish_at_dusk() {
     // Puesta: rojizo (cae el azul, sube el rojo).
     assert!(dusk.z < DEFAULT_LIGHT_COLOR.z);
     assert!(dusk.x >= dawn.x);
-    // Mediodía (fase 0.25): color neutro histórico.
+    // Mediodía (fase 0.25): color neutro.
     assert!((noon - DEFAULT_LIGHT_COLOR).length() < 1e-5);
     // Fase 0.5 ya es la puesta (sol en el suelo): rojizo, no neutro.
     assert!(color_at(0.5).z < DEFAULT_LIGHT_COLOR.z);
@@ -439,16 +439,16 @@ fn light_view_proj_follows_the_sun_direction() {
 
 #[test]
 fn light_basis_does_not_flip_across_zenith_threshold() {
-    // El antiguo `up = if |dir.y| > 0.99 { X } else { Y }` giraba la base
-    // 180° al cruzar 0.99, reflejando el shadow map. Con up fijo (normal de
-    // la órbita) la proyección de un punto debe variar suave en todo el barrido.
+    // Un `up` que conmute entre X e Y al cruzar 0.99 giraría la base 180° y
+    // reflejaría el shadow map. Con up fijo (normal de la órbita) la proyección de
+    // un punto debe variar suave en todo el barrido.
     let center = Vec3::new(0.0, 50.0, 0.0);
     let extent = 60.97;
     let p = Vec3::new(5.0, 1.0, 5.0);
     let mut prev: Option<f32> = None;
     for i in 0..200 {
         let a = i as f32 / 199.0;
-        let dy = 0.98 + a * 0.019; // 0.98 → 0.999, cruzando el viejo umbral 0.99
+        let dy = 0.98 + a * 0.019; // 0.98 → 0.999, cruzando 0.99
         let dx = -(1.0 - dy * dy).sqrt();
         let dir = Vec3::new(dx, dy, 0.0);
         let m = light_view_proj_from(center, dir, extent, 1024, Vec3::Z);

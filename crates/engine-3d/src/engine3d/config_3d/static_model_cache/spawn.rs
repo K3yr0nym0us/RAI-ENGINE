@@ -478,21 +478,17 @@ impl State {
     /// escena (`model_scene_ids`) y se marca para que el manifest no lo enrute a
     /// `scene-{id}/assets/` aunque solo lo use una escena. Así queda disponible
     /// y cargado en todas las escenas (categoría intacta).
-    pub fn globalize_model_asset(&mut self, path: &str) -> bool {
-        let key = self.model_path_key(path);
-        let model_id = if key.starts_with("model_") {
-            Some(key.clone())
-        } else {
-            self.imported_model_registry.model_id_for_path(&key)
-        };
-        let Some(model_id) = model_id else {
+    pub fn globalize_model_asset(&mut self, model_id: &str) -> bool {
+        let Some(entry) = self.imported_model_registry.get(model_id) else {
             send_event(&EngineEvent::Error {
-                message: format!("Modelo no registrado en recursos: {path}"),
+                message: format!("Modelo no registrado en recursos: {model_id}"),
             });
             return false;
         };
+        let source_key = self.model_path_key(&entry.source_path);
+        let model_id = model_id.to_string();
         self.model_scene_ids.remove(&model_id);
-        self.model_scene_ids.remove(&key);
+        self.model_scene_ids.remove(&source_key);
         self.globalized_models.insert(model_id.clone());
         log::info!("[model] modelo globalizado: {model_id}");
         // El modelo puede venir de otra escena (caché liberada): carga GPU desde

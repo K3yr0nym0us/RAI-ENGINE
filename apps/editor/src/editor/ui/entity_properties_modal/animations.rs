@@ -25,7 +25,7 @@ pub(super) fn shortest_delta(prev: f32, next: f32) -> f32 {
 }
 
 /// Texto a copiar de una animación: su nombre, que es el identificador que
-/// aceptan `play_animation` y los scripts. Sin nombre (legada), `None` y el
+/// aceptan `play_animation` y los scripts. Sin nombre, `None` y el
 /// botón de copiar va deshabilitado (nunca se copia vacío en silencio).
 pub(super) fn animation_copy_text(name: &str) -> Option<String> {
     let trimmed = name.trim();
@@ -198,7 +198,7 @@ pub(super) fn animations_tab(
                 } else {
                     anim.frame_count > 0
                 };
-                let playing = state.playing_animation_name.as_deref() == Some(anim.name.as_str());
+                let playing = state.playing_animation_id.as_deref() == Some(anim.id.as_str());
                 let frame = egui::Frame::new()
                     .fill(theme::ACCORDION_BG)
                     .stroke(Stroke::new(1.0, theme::BORDER))
@@ -223,7 +223,7 @@ pub(super) fn animations_tab(
                         let has_check = is_3d && anim.embedded_in_model;
                         let has_send = anim.can_send(is_3d, source_is_character);
                         let has_remove = is_3d && anim.is_retargeted();
-                        let copy_text = animation_copy_text(&anim.name);
+                        let copy_text = animation_copy_text(&anim.id);
                         let display = crate::editor::entity_properties::animation_clip_display_name(
                             &anim.name,
                         );
@@ -372,15 +372,15 @@ pub(super) fn animations_tab(
                             {
                                 if playing {
                                     commands.push(json!({ "cmd": "stop_animation", "id": id }));
-                                    state.playing_animation_name = None;
+                                    state.playing_animation_id = None;
                                 } else {
-                                    if state.playing_animation_name.is_some() {
+                                    if state.playing_animation_id.is_some() {
                                         commands.push(json!({ "cmd": "stop_animation", "id": id }));
                                     }
                                     commands.push(json!({
-                            "cmd": "play_animation", "id": id, "name": anim.name, "loop": anim.loop_
+                            "cmd": "play_animation", "id": id, "animation_id": anim.id, "loop": anim.loop_
                         }));
-                                    state.playing_animation_name = Some(anim.name.clone());
+                                    state.playing_animation_id = Some(anim.id.clone());
                                 }
                             }
                             if ui
@@ -417,6 +417,7 @@ pub(super) fn animations_tab(
                                 state.animation_send = Some(AnimationSendDraft {
                                     source_entity_id: id,
                                     source_model_id: source_key.clone(),
+                                    clip_id: anim.id.clone(),
                                     clip_name: anim.name.clone(),
                                     clip_root_motion: anim.root_motion,
                                     phase: AnimationSendPhase::PickTarget,
@@ -450,7 +451,7 @@ pub(super) fn animations_tab(
                                         confirm_label: t(locale, "Yes, remove"),
                                         action: ConfirmAction::RemoveRetargetClip {
                                             entity_id: id,
-                                            clip_name: anim.name.clone(),
+                                            clip_id: anim.id.clone(),
                                             source_model_id: source,
                                         },
                                     },
@@ -476,7 +477,7 @@ pub(super) fn animations_tab(
                                     commands.push(json!({
                                         "cmd": "set_animation_root_motion",
                                         "id": id,
-                                        "name": anim.name.clone(),
+                                        "animation_id": anim.id.clone(),
                                         "enabled": root_motion,
                                     }));
                                 }

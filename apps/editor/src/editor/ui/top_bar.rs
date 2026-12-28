@@ -1,7 +1,7 @@
 //! Barra superior del editor.
 //!
 //! Play/Debug controlan el motor directamente en Rust. No hay botón de Stop:
-//! en modo juego se sale solo con F2 (ESC ya no sale del play).
+//! en modo juego se sale solo con F2 (ESC no sale del play).
 //! Atajos F2 (play/parar), F3 (debug) y Ctrl+S (guardar):
 //! ejecutan lo mismo que los botones; Ctrl+S guarda incluso tecleando en un
 //! campo, el resto se ignora con el foco en un texto.

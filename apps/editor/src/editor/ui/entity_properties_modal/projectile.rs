@@ -1,15 +1,16 @@
 use serde_json::{Value, json};
 
 use crate::editor::cli::Locale;
-use crate::editor::entity_properties::{EntityPropertiesState, ProjectileCfg};
+use crate::editor::entity_properties::{
+    EntityPropertiesState, ProjectileCfg, euler_degrees_to_quat,
+};
 use crate::editor::theme;
 
 use super::super::widgets;
 use super::common::*;
 
 /// Campo numérico de proyectil: etiqueta + stepper del catálogo a ancho
-/// completo. Devuelve el valor confirmado (`Some`) como antes devolvía el
-/// `lost_focus()` sobre el texto; el despacho sigue siendo
+/// completo. Devuelve el valor confirmado (`Some`); el despacho es
 /// `commit_projectile` sobre los drafts `String` del estado.
 pub(super) fn projectile_number_field(
     ui: &mut egui::Ui,
@@ -111,10 +112,9 @@ pub(super) fn projectile_tab(
         }
     }
     if is_3d {
-        // El socket de morro es un nombre, no un número: campo de texto del
-        // catálogo (mismo commit al perder foco que antes).
-        section_label(ui, &t(locale, "Muzzle socket"));
-        if widgets::text_field_sized(ui, ui.available_width(), &mut state.muzzle_draft, "")
+        // El socket de origen se referencia por su id estable.
+        section_label(ui, &t(locale, "Muzzle socket ID"));
+        if widgets::text_field_sized(ui, ui.available_width(), &mut state.muzzle_draft, "sock_…")
             .lost_focus()
         {
             commit_projectile(state, &mut cfg, id, commands, None);
@@ -131,6 +131,47 @@ pub(super) fn projectile_tab(
         ui.label(body(&t(locale, "Align to velocity"), 12.0));
     });
     state.align_draft = align;
+
+    if is_3d {
+        section_label(ui, &t(locale, "Rotation (degrees)"));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+            let w = axis_width(ui, 3);
+            let mut changed = false;
+            for axis in 0..3 {
+                let (label, color) = axis_text(axis);
+                let value = state.model_rotation_focus_deg[axis];
+                let salt = format!("entity_props_projectile_rot_deg_{axis}");
+                ui.allocate_ui_with_layout(
+                    egui::Vec2::new(w, 26.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        let mut draft = state.model_rotation_draft[axis].clone();
+                        if let Some(value) = widgets::axis_number_input(
+                            ui,
+                            w,
+                            label,
+                            color,
+                            &mut draft,
+                            value,
+                            ROTATION_DEGREES_MIN,
+                            ROTATION_DEGREES_MAX,
+                            ROTATION_DEGREES_STEP,
+                            &salt,
+                        ) {
+                            state.model_rotation_focus_deg[axis] = value.round();
+                            changed = true;
+                        }
+                        state.model_rotation_draft[axis] = draft;
+                    },
+                );
+            }
+            if changed {
+                commit_projectile(state, &mut cfg, id, commands, None);
+            }
+        });
+        ui.add_space(4.0);
+    }
 
     let hardness_value = cfg.hardness as f32;
     if projectile_number_field(
@@ -223,10 +264,8 @@ pub(super) fn commit_projectile(
     cfg.affected_by_gravity = override_affected.unwrap_or(state.affected_by_gravity_draft);
     cfg.gravity_scale = parse_f32(&state.gravity_draft).unwrap_or(cfg.gravity_scale);
     cfg.align_to_velocity = state.align_draft;
+    cfg.model_rotation = euler_degrees_to_quat(state.model_rotation_focus_deg);
     cfg.muzzle_socket = state.muzzle_draft.trim().to_string();
-    if cfg.muzzle_socket.is_empty() {
-        cfg.muzzle_socket = "muzzle".to_string();
-    }
     cfg.max_bounces = state
         .max_bounces_draft
         .trim()
@@ -247,6 +286,7 @@ pub(super) fn commit_projectile(
         "affected_by_gravity": cfg.affected_by_gravity,
         "gravity_scale": cfg.gravity_scale,
         "align_to_velocity": cfg.align_to_velocity,
+        "model_rotation": cfg.model_rotation,
         "muzzle_socket": cfg.muzzle_socket,
         "max_bounces": cfg.max_bounces,
         "bounce_speed_loss": cfg.bounce_speed_loss,

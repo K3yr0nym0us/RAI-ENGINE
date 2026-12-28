@@ -147,7 +147,7 @@ pub(super) fn paint_setting(
     );
     // A key binding row waits for a key instead of stepping.
     let binds = matches!(
-        menu_role(&btn.script_key),
+        menu_role(&btn.role),
         Some(MenuRole::Option(setting)) if setting.key_action().is_some()
     );
     if binds {

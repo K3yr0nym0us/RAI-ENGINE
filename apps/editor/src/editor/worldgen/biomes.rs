@@ -62,7 +62,7 @@ pub(super) fn feature_sizes(radius: f64) -> serde_json::Map<String, Value> {
         json!({
             "minSize": round(radius * 0.10), "maxSize": round(radius * 0.22),
             "minSeparation": round(radius * 0.62),
-            "maxHeight": round((radius * 0.22).min(64.0)), "sharpness": 1.8,
+            "maxHeight": round((radius * 0.22).min(64.0)),
         }),
     );
     map.insert(

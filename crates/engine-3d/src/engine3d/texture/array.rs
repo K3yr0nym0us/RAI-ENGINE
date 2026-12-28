@@ -31,8 +31,7 @@ pub struct TextureArray {
     /// que recrear en el sitio obligaría a pintar de blanco todas las capas.
     staged: Option<GpuImage>,
     /// Capas que el repack ya subió a `staged`. Las que falten al activar son
-    /// texturas que el job no cubre (embebidas del glTF) y se dejan en blanco,
-    /// como hacía `resize_side` antes de diferir el enlace.
+    /// texturas que el job no cubre (embebidas del glTF) y se dejan en blanco.
     staged_uploaded: HashSet<TextureLayer>,
     /// Capas empaquetadas de `image` cuando se creó `staged`: `next_layer` cuenta
     /// las de la imagen nueva y no sirve para copiar la enlazada.
@@ -245,9 +244,9 @@ impl TextureArray {
     /// Enlaza la imagen nueva y jubila la anterior. Solo debe llamarse cuando el
     /// repack ha subido las capas del tier: antes, las que él rellena están sin
     /// definir y se verían como basura. Las capas vivas que el job no cubre
-    /// (texturas embebidas del glTF) se dejan en blanco aquí, igual que hacía
-    /// `resize_side` al recrear la imagen; las que ya no referencia nadie no se
-    /// tocan (`live` son las capas que el render puede muestrear).
+    /// (texturas embebidas del glTF) se dejan en blanco aquí; las que ya no
+    /// referencia nadie no se tocan (`live` son las capas que el render puede
+    /// muestrear).
     pub fn activate_staged(
         &mut self,
         gpu: &SharedGpu,
@@ -393,9 +392,8 @@ impl TextureArray {
             );
         } else {
             // Todos los blits y todas las cadenas de mips en un único command
-            // buffer: un submit y una espera para el array entero. Antes eran dos
-            // submits con su espera por capa (120 para 60 capas) en el hilo del
-            // motor, justo cuando se aplica el tier.
+            // buffer: un submit y una espera para el array entero, porque se ejecuta en
+            // el hilo del motor justo cuando se aplica el tier.
             let pairs: Vec<(TextureLayer, TextureLayer)> = resize_layer_pairs(packed).collect();
             let batch_started = std::time::Instant::now();
             gpu.blit_layers_and_mips(&self.image, &new_image, &pairs)?;
@@ -515,8 +513,8 @@ impl TextureArray {
         }
         let (rgba, w, h) = clamp_rgba_to_max_source_dim(rgba.to_vec(), w, h, self.max_source_dim);
         let base = resize_rgba_vec_to_layer(rgba, w, h, self.width, self.height);
-        // Subida del mip y cadena de mips en un solo submit (antes eran dos y
-        // el repack del tier esperaba dos veces por textura).
+        // Subida del mip y cadena de mips en un solo submit: una sola espera por
+        // textura en el repack del tier.
         self.wait_before_work_image_write(gpu)?;
         gpu.upload_rgba_mips_and_chain(
             self.work_image(),

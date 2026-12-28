@@ -5,6 +5,7 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 fn phase3b_with_source_homonym_clip_plays_source_clip_retargeted() {
     let (mut source, mut target) = selected_test_rigs();
     let source_clip = AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -14,6 +15,7 @@ fn phase3b_with_source_homonym_clip_plays_source_clip_retargeted() {
         ],
     };
     let target_clip_obj = AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -91,6 +93,7 @@ fn phase3b_source_without_homonym_clip_falls_back_to_legacy_completely() {
     let (mut source, mut target) = selected_test_rigs();
     let mut other_clip = selected_test_clip();
     other_clip.name = "other".to_string();
+    other_clip.id = "other".to_string();
     source.clips = vec![other_clip];
     target.clips = vec![selected_test_clip()];
     let binding = test_binding(Some(Arc::new(source)));
@@ -187,11 +190,11 @@ fn source_only_clip_without_source_or_gate_is_not_playable() {
     source.clips = vec![selected_test_clip()];
     target.clips = Vec::new();
 
-    // Sin fuente: el nombre no existe en el target y no hay legado.
+    // Sin fuente: el nombre no existe en el target y no hay clip propio.
     assert!(effective_clip_by_name(None, None, &target, "wave").is_none());
 
     // Gate fallido (origen sin huesos humanoides requeridos): tampoco
-    // resuelve, ni como legado.
+    // resuelve, ni por el camino sin retarget.
     source.joint_names = (0..source.joint_names.len())
         .map(|i| format!("bone_{i}"))
         .collect();
@@ -208,12 +211,15 @@ fn merged_clip_infos_include_source_only_clips_with_root_motion() {
     let (mut source, mut target) = selected_test_rigs();
     let mut homonym = selected_test_clip();
     homonym.name = "idle".to_string();
+    homonym.id = "idle".to_string();
     source.clips = vec![homonym, selected_test_clip()];
     let mut idle = selected_test_clip();
     idle.name = "idle".to_string();
+    idle.id = "idle".to_string();
     idle.duration_s = 2.0;
     target.clips = vec![idle];
     let target_infos = vec![ModelClipInfoEvent {
+        id: "idle".to_string(),
         name: "idle".to_string(),
         duration_s: 2.0,
         fps: 30.0,
@@ -226,11 +232,11 @@ fn merged_clip_infos_include_source_only_clips_with_root_motion() {
     let names: Vec<&str> = merged.iter().map(|clip| clip.name.as_str()).collect();
     assert_eq!(names, vec!["idle", "wave"]);
     // El homónimo retargeteado publica la duración/fps efectivas del clip
-    // origen que realmente se reproduce (el del target quedaba obsoleto).
+    // origen que realmente se reproduce (no las del target).
     assert_eq!(merged[0].duration_s, 1.0);
     assert!(merged[1].root_motion);
 
-    // Sin fuente resoluble, la lista queda intacta (legacy exacto).
+    // Sin fuente resoluble, la lista queda intacta (selección del target tal cual).
     let legacy = merge_source_clip_infos(&target_infos, None, &target, None, |_| true);
     assert_eq!(legacy.len(), 1);
     assert_eq!(legacy[0].name, "idle");
@@ -245,6 +251,7 @@ fn per_clip_transfer_restricts_retarget_to_sent_clip() {
     // target's own clips, and jump is neither merged nor playable.
     let (mut source, mut target) = selected_test_rigs();
     let named = |name: &str, duration_s: f32| AnimationClip {
+        id: name.to_string(),
         name: name.to_string(),
         duration_s,
         fps: 30.0,
@@ -258,7 +265,7 @@ fn per_clip_transfer_restricts_retarget_to_sent_clip() {
     let source_asset = Arc::new(source);
     let mut binding = test_binding(None);
     binding.retarget_clips = vec![RetargetClipBinding {
-        clip: "wave".to_string(),
+        clip_id: "wave".to_string(),
         source_model_id: "test_source".to_string(),
         source_asset: Some(Arc::clone(&source_asset)),
     }];
@@ -274,13 +281,13 @@ fn per_clip_transfer_restricts_retarget_to_sent_clip() {
     assert!(std::ptr::eq(wave.clip, &source_ref.clips[0]));
     assert!(wave.target_clip.is_none());
 
-    // Non-sent homonym: exact legacy target clip, no source.
+    // Non-sent homonym: exact plain target clip, no source.
     let run = effective_clip_by_name(Some(source_ref), sent, &target, "run")
         .expect("target homonym resolves legacy");
     assert!(run.source.is_none());
     assert!(std::ptr::eq(run.clip, &target.clips[0]));
 
-    // Target-only clip: legacy as if no source were bound.
+    // Target-only clip: plain as if no source were bound.
     let idle = effective_clip_by_name(Some(source_ref), sent, &target, "idle")
         .expect("target-only clip resolves legacy");
     assert!(idle.source.is_none());
@@ -289,19 +296,13 @@ fn per_clip_transfer_restricts_retarget_to_sent_clip() {
     // Non-sent source-only clip: not playable through this binding.
     assert!(effective_clip_by_name(Some(source_ref), sent, &target, "jump").is_none());
 
-    // Model-wide legacy (`None` restriction) keeps the old behavior:
-    // the homonym retargets from the source.
-    let run_wide = effective_clip_by_name(Some(source_ref), None, &target, "run")
-        .expect("model-wide homonym resolves");
-    assert!(run_wide.source.is_some());
-    assert!(std::ptr::eq(run_wide.clip, &source_ref.clips[1]));
-
     // Clip list merge is equally restricted: only the sent clip is
     // appended; jump never enters the receiver's panel.
     let target_infos: Vec<ModelClipInfoEvent> = target
         .clips
         .iter()
         .map(|c| ModelClipInfoEvent {
+            id: c.name.clone(),
             name: c.name.clone(),
             duration_s: c.duration_s,
             fps: c.fps,
@@ -314,56 +315,22 @@ fn per_clip_transfer_restricts_retarget_to_sent_clip() {
     let names: Vec<&str> = merged.iter().map(|clip| clip.name.as_str()).collect();
     assert_eq!(names, vec!["run", "idle", "wave"]);
     assert!(merged[2].root_motion);
-    let merged_wide =
-        merge_source_clip_infos(&target_infos, Some(source_ref), &target, None, |_| false);
-    let names_wide: Vec<&str> = merged_wide.iter().map(|clip| clip.name.as_str()).collect();
-    assert_eq!(names_wide, vec!["run", "idle", "wave", "jump"]);
 }
 
 #[test]
-fn entity_retarget_from_saved_prefers_clip_list_and_falls_back_to_legacy_pair() {
-    let list = vec![
-        RetargetClipSource {
-            clip: "wave".to_string(),
-            source_model_id: "model_hero".to_string(),
-        },
-        RetargetClipSource {
-            clip: "jump".to_string(),
-            source_model_id: "model_other".to_string(),
-        },
-    ];
-    let state = EntityRetarget::from_saved(Some("model_legacy"), Some("run"), &list, None);
-    assert_eq!(state.model_wide, None);
-    assert_eq!(state.clips, list);
-
-    // Saves de clip único (sin lista): la pareja singular se convierte
-    // en una entrada por clip.
-    let single = EntityRetarget::from_saved(Some("model_hero"), Some("wave"), &[], None);
-    assert_eq!(single.model_wide, None);
-    assert_eq!(
-        single.clips,
-        vec![RetargetClipSource {
-            clip: "wave".to_string(),
-            source_model_id: "model_hero".to_string(),
-        }]
-    );
-
-    // `retarget_clip = null` es la fuente model-wide legacy.
-    let wide = EntityRetarget::from_saved(Some("model_hero"), None, &[], None);
-    assert_eq!(wide.model_wide.as_deref(), Some("model_hero"));
-    assert!(wide.clips.is_empty());
-
-    // Model-wide legacy + lista acumulada conviven (save antiguo que
-    // después recibió un envío por clip); la clave explícita conserva
-    // la fuente model-wide aunque la pareja singular apunte al último
-    // envío.
-    let wide_plus_list =
-        EntityRetarget::from_saved(Some("model_other"), Some("run"), &list, Some("model_hero"));
-    assert_eq!(wide_plus_list.model_wide.as_deref(), Some("model_hero"));
-    assert_eq!(wide_plus_list.clips, list);
-
-    let none = EntityRetarget::from_saved(None, None, &[], None);
-    assert!(none.is_empty());
+fn entity_retarget_from_saved_skips_blank_entries_and_dedups_by_clip() {
+    let entry = |clip: &str, source: &str| RetargetClipSource {
+        clip_id: clip.to_string(),
+        source_model_id: source.to_string(),
+    };
+    let state = EntityRetarget::from_saved(&[
+        entry("wave", "model_hero"),
+        entry(" ", "model_hero"),
+        entry("jump", ""),
+        entry("wave", "model_other"),
+    ]);
+    assert_eq!(state.clips, vec![entry("wave", "model_other")]);
+    assert!(EntityRetarget::from_saved(&[]).is_empty());
 }
 
 #[test]
@@ -374,6 +341,7 @@ fn accumulated_per_clip_transfers_keep_previous_sends() {
     // enter the list.
     let (mut source, mut target) = selected_test_rigs();
     let named = |name: &str, duration_s: f32| AnimationClip {
+        id: name.to_string(),
         name: name.to_string(),
         duration_s,
         fps: 30.0,
@@ -389,6 +357,7 @@ fn accumulated_per_clip_transfers_keep_previous_sends() {
         .clips
         .iter()
         .map(|c| ModelClipInfoEvent {
+            id: c.name.clone(),
             name: c.name.clone(),
             duration_s: c.duration_s,
             fps: c.fps,
@@ -410,7 +379,7 @@ fn accumulated_per_clip_transfers_keep_previous_sends() {
         .clips
         .iter()
         .map(|entry| RetargetClipBinding {
-            clip: entry.clip.clone(),
+            clip_id: entry.clip_id.clone(),
             source_model_id: entry.source_model_id.clone(),
             source_asset: Some(Arc::clone(&source_asset)),
         })
@@ -440,6 +409,7 @@ fn accumulated_per_clip_transfers_keep_previous_sends() {
 fn source_only_root_motion_delta_uses_retargeted_pose_by_name() {
     let (mut source, mut target) = selected_test_rigs();
     source.clips = vec![AnimationClip {
+        id: "run".to_string(),
         name: "run".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -472,6 +442,7 @@ fn phase3b_root_motion_uses_mapped_source_root_not_raw_index() {
     source_bind[HEAD] = Mat4::from_translation(Vec3::new(0.0, 1.8, 0.0));
     let mut source = test_asset(&permuted_source_names, source_bind);
     source.clips = vec![AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -487,6 +458,7 @@ fn phase3b_root_motion_uses_mapped_source_root_not_raw_index() {
     target_bind[HEAD] = Mat4::from_translation(Vec3::new(0.0, 0.9, 0.0));
     let mut target = test_asset(&target_names(), target_bind);
     target.clips = vec![AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -538,7 +510,7 @@ fn phase3b_root_motion_uses_mapped_source_root_not_raw_index() {
     assert_matrices_close(&locals[2..3], &target.bind_local[2..3]);
 
     // Delta 0 -> 1: source stride 2 scaled once by the height ratio
-    // 0.5 = 1.0 (not the target clip's legacy 10, not the raw index).
+    // 0.5 = 1.0 (not the target clip's own 10, not the raw index).
     let (delta, rotation) =
         root_motion_delta_selected(Some(&source), None, &target, target_clip, 0.0, 1.0).unwrap();
     assert_vec_close(delta, Vec3::new(1.0, 0.0, 0.0));

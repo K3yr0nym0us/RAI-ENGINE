@@ -17,12 +17,13 @@ impl State {
         match cmd {
             EngineCommand::Common(EngineCommandCommon::SetAnimation {
                 id,
+                animation_id,
                 name,
                 frames,
                 fps,
                 loop_,
                 flip_horizontal,
-                audio_path,
+                audio_id,
                 logical_w,
                 logical_h,
                 scripts,
@@ -63,7 +64,11 @@ impl State {
                 // Pre-decodificar audio a muestras PCM durante SetAnimation.
                 // En PlayAnimation solo se clona un Vec<f32> — cero I/O, cero decode.
                 let audio_decoded: Option<Arc<DecodedAudio>> =
-                    audio_path.as_deref().and_then(|p| {
+                    audio_id.as_deref().and_then(|audio| {
+                        let Some((p, _)) = self.sound_store.get(audio) else {
+                            log::warn!("[SetAnimation] sonido inexistente: {audio}");
+                            return None;
+                        };
                         let bytes = match std::fs::read(p) {
                             Ok(b) => b,
                             Err(e) => {
@@ -90,8 +95,8 @@ impl State {
                         }))
                     });
 
-                // Pre-cargar todos los frames de la animación en la caché GPU.
-                // El primer PlayAnimation ya no tendrá latencia de decode+upload.
+                // Pre-cargar todos los frames de la animación en la caché GPU para que el
+                // primer PlayAnimation no tenga latencia de decode+upload.
                 for frame in &frames {
                     self.preload_anim_frame_with_rect(
                         &frame.path,
@@ -105,8 +110,9 @@ impl State {
 
                 // Guardar animación en el almacén por entidad+nombre.
                 self.animations.entry(id).or_default().insert(
-                    name.clone(),
+                    animation_id.clone(),
                     AnimationState {
+                        name: name.clone(),
                         frames,
                         fps,
                         loop_,
@@ -120,17 +126,22 @@ impl State {
                 );
                 send_event(&EngineEvent::AnimationLogicalResolved {
                     id,
+                    animation_id: animation_id.clone(),
                     name: name.clone(),
                     logical_w: resolved_logical_w,
                     logical_h: resolved_logical_h,
                 });
             }
-            EngineCommand::Common(EngineCommandCommon::RemoveAnimation { id, name }) => {
-                log::info!("[IPC] RemoveAnimation: entity_id={}, name='{}'", id, name);
+            EngineCommand::Common(EngineCommandCommon::RemoveAnimation { id, animation_id }) => {
+                log::info!(
+                    "[IPC] RemoveAnimation: entity_id={}, animation_id='{}'",
+                    id,
+                    animation_id
+                );
 
                 // Detener la animación si está activa
                 if let Some(active) = self.active_animations.get(&id)
-                    && active.animation_name == name
+                    && active.animation_id == animation_id
                 {
                     self.active_animations.remove(&id);
                     self.restore_animation_frame(id);
@@ -140,7 +151,7 @@ impl State {
 
                 // Eliminar del almacén de animaciones
                 if let Some(entity_anims) = self.animations.get_mut(&id) {
-                    entity_anims.remove(&name);
+                    entity_anims.remove(&animation_id);
 
                     // Si no quedan animaciones, limpiar la entrada
                     if entity_anims.is_empty() {
@@ -149,12 +160,15 @@ impl State {
                     }
                 }
 
-                if self.default_animation_by_entity.get(&id) == Some(&name) {
+                if self.default_animation_by_entity.get(&id) == Some(&animation_id) {
                     self.default_animation_by_entity.remove(&id);
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::SetDefaultAnimation { id, name }) => {
-                if name.is_empty() {
+            EngineCommand::Common(EngineCommandCommon::SetDefaultAnimation {
+                id,
+                animation_id,
+            }) => {
+                if animation_id.is_empty() {
                     self.default_animation_by_entity.remove(&id);
 
                     return None;
@@ -162,25 +176,28 @@ impl State {
                 let exists = self
                     .animations
                     .get(&id)
-                    .map(|m| m.contains_key(&name))
+                    .map(|m| m.contains_key(&animation_id))
                     .unwrap_or(false);
                 if exists {
-                    self.default_animation_by_entity.insert(id, name.clone());
+                    self.default_animation_by_entity
+                        .insert(id, animation_id.clone());
                 } else {
                     log::warn!(
                         "[animation] set_default_animation ignorado: '{}' no existe en entidad {}",
-                        name,
+                        animation_id,
                         id
                     );
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::PlayAnimation { id, name, .. }) => {
+            EngineCommand::Common(EngineCommandCommon::PlayAnimation {
+                id, animation_id, ..
+            }) => {
                 // Si hay una animación activa con is_cancelable=false que aún no terminó,
                 // bloquear la nueva hasta que termine naturalmente.
                 if let Some(active) = self.active_animations.get(&id)
                     && !active.finished
                 {
-                    let current_name = active.animation_name.clone();
+                    let current_name = active.animation_id.clone();
                     let is_cancelable = self
                         .animations
                         .get(&id)
@@ -192,12 +209,16 @@ impl State {
                     }
                 }
 
-                let anim_opt = self.animations.get(&id).and_then(|m| m.get(&name)).cloned();
+                let anim_opt = self
+                    .animations
+                    .get(&id)
+                    .and_then(|m| m.get(&animation_id))
+                    .cloned();
 
                 match anim_opt {
                     None => log::warn!(
                         "[IPC] Animación '{}' no encontrada para entidad {}",
-                        name,
+                        animation_id,
                         id
                     ),
                     Some(anim) => {
@@ -250,7 +271,7 @@ impl State {
                         // Los scripts de entidad (LoadScript) se preservan intactos.
                         self.script_engine.detach_animation_scripts(id);
                         for script in &anim.scripts {
-                            let anim_path = format!("$anim$::{}::{}", name, script.name);
+                            let anim_path = format!("$anim$::{}", script.id);
                             if let Err(e) =
                                 self.script_engine
                                     .attach_script(id, &anim_path, &script.source)
@@ -266,7 +287,7 @@ impl State {
                         self.active_animations.insert(
                             id,
                             ActiveAnimation {
-                                animation_name: name.clone(),
+                                animation_id: animation_id.clone(),
                                 current_frame: 0,
                                 last_frame_time: frame_start,
                                 fps: anim.fps,
@@ -280,7 +301,7 @@ impl State {
             EngineCommand::Common(EngineCommandCommon::StopAnimation { id }) => {
                 self.anim_flip_overrides.remove(&id);
                 let Some(stopped_animation_name) =
-                    self.active_animations.remove(&id).map(|a| a.animation_name)
+                    self.active_animations.remove(&id).map(|a| a.animation_id)
                 else {
                     // Ya estaba detenida: no repetir fallback, audio stop, detach ni logs.
                     return None;

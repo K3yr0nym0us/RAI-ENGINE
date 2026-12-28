@@ -1,6 +1,6 @@
 #version 450
 
-// Port GLSL del `vs_main` de shader.wgsl. El layout de vértice e instancia tiene que coincidir
+// El layout de vértice e instancia tiene que coincidir
 // byte a byte con `mesh::Vertex` (32 B) y `mesh::InstanceData` (96 B); las pruebas de
 // `src/vulkan/layout.rs` fijan esos offsets.
 layout(location = 0) in vec3 position;

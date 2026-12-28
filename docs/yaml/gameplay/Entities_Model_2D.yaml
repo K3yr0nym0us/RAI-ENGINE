@@ -58,7 +58,7 @@ animations_2d:
       src_h: optional
     selection_mode: cell | box  # Herramienta de creación en editor
     grid_size: optional
-    audio_path: optional        # Referencia a sounds[] del manifest
+    audio_id: optional        # Referencia a sounds[] del manifest
   runtime:
     play_cmd: play_animation_frame
     restore_cmd: restore_animation_frame
@@ -105,11 +105,9 @@ import_scene:
   file: crates/engine-2d/src/engine2d/engine/import_scene.rs
   purpose: |
     Un solo IPC carga la escena entera (sprites, background, entidades + restores).
-    Sustituye ráfagas de spawn/restore en el front al abrir un proyecto o cambiar escena.
+    Se usa al abrir un proyecto o cambiar escena.
   event: scene_imported
-  renderer: |
-    createEngineEventHandler sincroniza React; sin pendingRestoresRef en carga principal.
-    apply_entity_restore queda para undo y casos puntuales.
+  restore: apply_entity_restore se usa para undo y casos puntuales.
   ref: docs/yaml/persistence/Save_Proyect_Model.yaml → load_flow.motor_2d
 
 editor_integration:
@@ -117,10 +115,10 @@ editor_integration:
   tools: dibujo colisionador/trigger, quick build (snap/escala en Rust)
   visual_programming: docs/yaml/scripting/Programing_Model.yaml
   player_ui: docs/yaml/editor/Player_UI_Model.yaml
-  save: export_save_snapshot engine-first + merge front
+  save: export_save_snapshot engine-first + merge del editor
 
 motor_first_2d:
-  normalizeAnimations: solo motor; evento animation_logical_resolved al front
+  normalizeAnimations: solo motor; evento animation_logical_resolved al editor
   logical_pivot_defaults: SetAnimation / PlayAnimationFrame / carga sprite
   character_spawn: ~1,5 celdas; colisión desde tight_bounds
   entity_ids: HashSet + cola reciclada en ecs.rs
@@ -134,4 +132,3 @@ key_files:
   physics: crates/engine-2d/src/engine2d/physics_2d.rs
   animations: crates/engine-2d/src/engine2d/engine/animations.rs
   import: crates/engine-2d/src/engine2d/engine/import_scene.rs
-  renderai_types: src/renderer/src/context/useContextEngine/types.ts

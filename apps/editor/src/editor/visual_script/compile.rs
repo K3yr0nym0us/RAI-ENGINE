@@ -1,7 +1,6 @@
-//! Compilador del grafo a Rhai y validación, espejo de `compileGraphToRhai.ts`.
+//! Compilador del grafo a Rhai y validación.
 //!
-//! La salida es byte a byte equivalente a la del renderer para que el motor
-//! reciba exactamente el mismo script de escena/entidad que antes.
+//! La salida es el script de escena/entidad que recibe el motor.
 
 use std::collections::BTreeSet;
 
@@ -303,7 +302,7 @@ pub(crate) fn compile(doc: &GraphDocument, scene_ids: &[u64]) -> Result<String, 
 }
 
 // ---------------------------------------------------------------------------
-// Validación (`validateGraph.ts`)
+// Validación
 // ---------------------------------------------------------------------------
 
 fn event_types(context: GraphContext) -> [NodeKind; 2] {

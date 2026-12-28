@@ -11,9 +11,9 @@ pub const SUN_SHADOW_HORIZON_MARGIN_M: f32 = 0.5;
 /// El sol queda lejos de cualquier mundo permitido; la diagonal de la caja ya
 /// no acorta la órbita cuando cambia la altura o el tamaño del terreno.
 const SUN_ORBIT_INSIDE_SKY_FACTOR: f32 = 0.85;
-/// Distancia orbital con la que se calibró el tamaño del halo (semidiagonal del
-/// mundo por defecto × el factor histórico ≈ 88 m). Solo sirve de referencia
-/// para conservar el tamaño ANGULAR del sol con la órbita fija actual.
+/// Distancia orbital de referencia con la que está calibrado el tamaño del halo
+/// (semidiagonal del mundo por defecto × factor ≈ 88 m). Conserva el tamaño
+/// ANGULAR del sol con la órbita fija.
 pub(super) const SUN_HALO_REFERENCE_DISTANCE_M: f32 = 88.0;
 
 /// Un valor de la UI (1000 por tramo) equivale a 1 hora → 1 unidad = 3.6 s.
@@ -117,7 +117,7 @@ pub fn day_factor(sun_y: f32, orbit_distance: f32) -> f32 {
 /// Se tiñe solo cerca del horizonte: blanco al salir (`local.x > 0`, subiendo)
 /// y rojizo al ponerse (`local.x < 0`, bajando).
 pub fn sun_color_for_sun_height(sun_y: f32, orbit_distance: f32, local_dir: Vec3) -> Vec3 {
-    // Banda estrecha: con el radio fijo de 1360 m, el 0.30 anterior teñía de
+    // Banda estrecha: con el radio fijo de 1360 m, una banda de 0.30 teñiría de
     // rojo desde ~400 m de altura (varios grados antes del horizonte).
     // 0.08 ≈ 109 m deja el color neutro casi hasta tocar el suelo.
     let band = (orbit_distance * 0.08).max(1.0);
@@ -156,7 +156,7 @@ pub fn sun_position_from_bounds(
         + sun_cycle_direction(phase, cardinal) * sun_orbit_distance_from(bounds)
 }
 
-/// Radio de la órbita del sol: fijo, dentro de la esfera de cielo. Ya no depende
+/// Radio de la órbita del sol: fijo, dentro de la esfera de cielo. No depende
 /// del tamaño ni de la diagonal de la caja; `_bounds` se conserva en la firma
 /// para no tocar a los callers. Se calcula aparte de `State` para poder
 /// comprobarlo sin Vulkan.

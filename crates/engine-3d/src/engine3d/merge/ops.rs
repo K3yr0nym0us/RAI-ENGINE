@@ -354,14 +354,7 @@ impl State {
                     )
                     .map_err(error)
                     .ok()?;
-                let last_clip = entry.retarget.clips.last();
-                self.apply_retarget_source_from_restore(
-                    id,
-                    last_clip.map(|clip| clip.source_model_id.as_str()),
-                    last_clip.map(|clip| clip.clip.as_str()),
-                    &entry.retarget.clips,
-                    entry.retarget.model_wide.as_deref(),
-                );
+                self.apply_retarget_source_from_restore(id, &entry.retarget.clips);
                 self.entity_colision.insert(id, colision);
                 self.reconcile_entity_physics_with_mesh(id);
                 id

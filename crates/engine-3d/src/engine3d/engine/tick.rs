@@ -58,7 +58,7 @@ impl State {
 
         self.script_engine.detach_animation_scripts(entity_id);
         for script in &anim.scripts {
-            let anim_path = format!("$anim$::{}::{}", name, script.name);
+            let anim_path = format!("$anim$::{}", script.id);
             let _ = self
                 .script_engine
                 .attach_script(entity_id, &anim_path, &script.source);
@@ -67,7 +67,7 @@ impl State {
         self.active_animations.insert(
             entity_id,
             ActiveAnimation {
-                animation_name: name,
+                animation_id: name,
                 current_frame: 0,
                 last_frame_time: Instant::now(),
                 fps: anim.fps,
@@ -76,11 +76,11 @@ impl State {
         );
     }
 
-    pub fn show_first_frame_of_animation(&mut self, entity_id: u32, animation_name: &str) {
+    pub fn show_first_frame_of_animation(&mut self, entity_id: u32, animation_id: &str) {
         let frame_data = self
             .animations
             .get(&entity_id)
-            .and_then(|m| m.get(animation_name))
+            .and_then(|m| m.get(animation_id))
             .and_then(|anim| {
                 anim.frames.first().map(|first| {
                     let flip = self.resolve_animation_flip(entity_id, anim);
@@ -338,6 +338,7 @@ impl State {
         }
         self.tick_projectiles(self.delta_time);
         self.tick_npc_ai(self.delta_time);
+        self.update_footsteps();
         self.box_shape_rotate_tick();
         // Interacción (prompt anclado + callback on_interact) tras el step de física.
         self.update_play_interaction();

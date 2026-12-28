@@ -133,67 +133,67 @@ macro_rules! register_num4 {
     }};
 }
 
-macro_rules! register_key_num4 {
+macro_rules! register_id_num4 {
     ($engine:expr, $ctx:expr, $name:expr, $key:ident, |$a:ident, $b:ident, $c:ident, $d:ident| $cmd:expr) => {{
-        macro_rules! reg_key4 {
+        macro_rules! reg_id4 {
             ($t1:ty, $t2:ty, $t3:ty, $t4:ty) => {{
                 let api = $ctx.clone();
                 $engine.register_fn(
                     $name,
-                    move |$key: String, $a: $t1, $b: $t2, $c: $t3, $d: $t4| {
+                    move |$key: i64, $a: $t1, $b: $t2, $c: $t3, $d: $t4| {
                         api.clone().push($cmd);
                     },
                 );
             }};
         }
-        reg_key4!(f64, f64, f64, f64);
-        reg_key4!(INT, INT, INT, INT);
-        reg_key4!(INT, f64, f64, f64);
-        reg_key4!(f64, INT, f64, f64);
-        reg_key4!(f64, f64, INT, f64);
-        reg_key4!(f64, f64, f64, INT);
-        reg_key4!(INT, INT, f64, f64);
-        reg_key4!(INT, f64, INT, f64);
-        reg_key4!(INT, f64, f64, INT);
-        reg_key4!(f64, INT, INT, f64);
-        reg_key4!(f64, INT, f64, INT);
-        reg_key4!(f64, f64, INT, INT);
-        reg_key4!(INT, INT, INT, f64);
-        reg_key4!(INT, INT, f64, INT);
-        reg_key4!(INT, f64, INT, INT);
-        reg_key4!(f64, INT, INT, INT);
+        reg_id4!(f64, f64, f64, f64);
+        reg_id4!(INT, INT, INT, INT);
+        reg_id4!(INT, f64, f64, f64);
+        reg_id4!(f64, INT, f64, f64);
+        reg_id4!(f64, f64, INT, f64);
+        reg_id4!(f64, f64, f64, INT);
+        reg_id4!(INT, INT, f64, f64);
+        reg_id4!(INT, f64, INT, f64);
+        reg_id4!(INT, f64, f64, INT);
+        reg_id4!(f64, INT, INT, f64);
+        reg_id4!(f64, INT, f64, INT);
+        reg_id4!(f64, f64, INT, INT);
+        reg_id4!(INT, INT, INT, f64);
+        reg_id4!(INT, INT, f64, INT);
+        reg_id4!(INT, f64, INT, INT);
+        reg_id4!(f64, INT, INT, INT);
     }};
 }
 
-macro_rules! register_key_text_num4 {
+macro_rules! register_id_text_num4 {
     ($engine:expr, $ctx:expr, $name:expr, $key:ident, $text:ident, |$a:ident, $b:ident, $c:ident, $d:ident| $cmd:expr) => {{
-        macro_rules! reg_key_text4 {
+        macro_rules! reg_id_text4 {
             ($t1:ty, $t2:ty, $t3:ty, $t4:ty) => {{
                 let api = $ctx.clone();
                 $engine.register_fn(
                     $name,
-                    move |$key: String, $text: String, $a: $t1, $b: $t2, $c: $t3, $d: $t4| {
+                    move |$key: i64, $text: String, $a: $t1, $b: $t2, $c: $t3, $d: $t4| {
                         api.clone().push($cmd);
                     },
                 );
             }};
         }
-        reg_key_text4!(f64, f64, f64, f64);
-        reg_key_text4!(INT, INT, INT, INT);
-        reg_key_text4!(INT, f64, f64, f64);
-        reg_key_text4!(f64, INT, f64, f64);
-        reg_key_text4!(f64, f64, INT, f64);
-        reg_key_text4!(f64, f64, f64, INT);
-        reg_key_text4!(INT, INT, f64, f64);
-        reg_key_text4!(INT, f64, INT, f64);
-        reg_key_text4!(INT, f64, f64, INT);
-        reg_key_text4!(f64, INT, INT, f64);
-        reg_key_text4!(f64, INT, f64, INT);
-        reg_key_text4!(f64, f64, INT, INT);
-        reg_key_text4!(INT, INT, INT, f64);
-        reg_key_text4!(INT, INT, f64, INT);
-        reg_key_text4!(INT, f64, INT, INT);
-        reg_key_text4!(f64, INT, INT, INT);
+        reg_id_text4!(f64, f64, f64, f64);
+        reg_id_text4!(INT, INT, INT, INT);
+        reg_id_text4!(INT, f64, f64, f64);
+        reg_id_text4!(f64, INT, f64, f64);
+        reg_id_text4!(f64, f64, INT, f64);
+        reg_id_text4!(f64, f64, f64, INT);
+        reg_id_text4!(INT, INT, f64, f64);
+        reg_id_text4!(INT, f64, INT, f64);
+        reg_id_text4!(INT, f64, f64, INT);
+        reg_id_text4!(f64, INT, INT, f64);
+        reg_id_text4!(f64, INT, f64, INT);
+        reg_id_text4!(f64, f64, INT, INT);
+        reg_id_text4!(INT, INT, INT, f64);
+        reg_id_text4!(INT, INT, f64, INT);
+        reg_id_text4!(INT, f64, INT, INT);
+        reg_id_text4!(f64, INT, INT, INT);
     }};
 }
 
@@ -228,6 +228,17 @@ macro_rules! register_projectile_fn {
     }};
 }
 
+/// Any script number (int or decimal) as f32; non-finite or other values fall
+/// back to `fallback`.
+fn script_number(value: &Dynamic, fallback: f32) -> f32 {
+    value
+        .as_float()
+        .ok()
+        .or_else(|| value.as_int().ok().map(|n| n as f64))
+        .filter(|n| n.is_finite())
+        .map_or(fallback, |n| n as f32)
+}
+
 /// One `fp_move` axis: any script number, clamped to -1..=1; else 0.
 fn move_axis(value: &Dynamic) -> f32 {
     let number = value
@@ -237,6 +248,13 @@ fn move_axis(value: &Dynamic) -> f32 {
         .filter(|n| n.is_finite())
         .unwrap_or(0.0);
     number.clamp(-1.0, 1.0) as f32
+}
+
+fn ui_sound_target(value: &Dynamic) -> String {
+    match value.as_int() {
+        Ok(id) => format!("button:{id}"),
+        Err(_) => format!("screen:{value}"),
+    }
 }
 
 pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
@@ -282,7 +300,7 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
     engine.register_fn("__engine_play_animation", move |id: i64, name: String| {
         c.push(ScriptCmd::PlayAnimation {
             id: id as u32,
-            name,
+            animation_id: name,
         });
     });
 
@@ -292,7 +310,7 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         move |id: i64, name: String, loop_: bool, restart: bool| {
             c.push(ScriptCmd::PlayAnimationWithOptions {
                 id: id as u32,
-                name,
+                animation_id: name,
                 loop_,
                 restart,
                 blend_s: 0.0,
@@ -306,7 +324,7 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         move |id: i64, name: String, loop_: bool, restart: bool, blend: f64| {
             c.push(ScriptCmd::PlayAnimationWithOptions {
                 id: id as u32,
-                name,
+                animation_id: name,
                 loop_,
                 restart,
                 blend_s: (blend as f32).max(0.0),
@@ -319,7 +337,7 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         move |id: i64, name: String, loop_: bool, restart: bool, blend: INT| {
             c.push(ScriptCmd::PlayAnimationWithOptions {
                 id: id as u32,
-                name,
+                animation_id: name,
                 loop_,
                 restart,
                 blend_s: (blend as f32).max(0.0),
@@ -338,7 +356,7 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         move |id: i64, name: String| {
             c.push(ScriptCmd::SetDefaultAnimation {
                 id: id as u32,
-                name,
+                animation_id: name,
             });
         },
     );
@@ -537,7 +555,7 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
             move |id: i64, name: String, priority: i64, speed: f64, loop_: bool, once: bool| {
                 c.push(ScriptCmd::RequestAnimation {
                     id: id as u32,
-                    name,
+                    animation_id: name,
                     priority: priority.clamp(i32::MIN.into(), i32::MAX.into()) as i32,
                     speed: speed as f32,
                     loop_,
@@ -595,21 +613,13 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         });
 
         let c = ctx.clone();
-        engine.register_fn(
-            "__engine_set_active_player_ui_by_name",
-            move |name: String| {
-                c.push(ScriptCmd::SetActivePlayerUiScreenByName { name });
-            },
-        );
-
-        let c = ctx.clone();
         engine.register_fn("__engine_clear_active_player_ui", move || {
             c.push(ScriptCmd::ClearActivePlayerUiScreen);
         });
 
         let c = ctx.clone();
-        engine.register_fn("__engine_activate_ui", move |kind: String, name: String| {
-            c.push(ScriptCmd::ActivateUi { kind, name });
+        engine.register_fn("__engine_activate_ui", move |kind: String, id: String| {
+            c.push(ScriptCmd::ActivateUi { kind, id });
         });
 
         let screen_ctx = ctx.player_ui_active_screen.clone();
@@ -692,6 +702,108 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
             c.push(ScriptCmd::PlaySound { name });
         });
         let c = ctx.clone();
+        engine.register_fn(
+            "__engine_play_sound_at",
+            move |name: String,
+                  x: Dynamic,
+                  y: Dynamic,
+                  z: Dynamic,
+                  volume: Dynamic,
+                  pitch: Dynamic| {
+                c.push(ScriptCmd::PlaySoundAt {
+                    name,
+                    position: [
+                        script_number(&x, 0.0),
+                        script_number(&y, 0.0),
+                        script_number(&z, 0.0),
+                    ],
+                    volume: script_number(&volume, 1.0),
+                    pitch: script_number(&pitch, 1.0),
+                });
+            },
+        );
+        let settings_ctx = ctx.footstep_settings.clone();
+        engine.register_fn("__engine_footstep_settings", move || {
+            settings_ctx
+                .lock()
+                .map(|settings| settings.rhai_map())
+                .unwrap_or_default()
+        });
+        let c = ctx.clone();
+        engine.register_fn(
+            "__engine_set_footstep_setting",
+            move |key: String, value: Dynamic| {
+                c.push(ScriptCmd::SetFootstepSetting {
+                    key,
+                    value: script_number(&value, 1.0),
+                });
+            },
+        );
+        let c = ctx.clone();
+        engine.register_fn(
+            "__engine_set_footstep_entity",
+            move |id: i64, enabled: bool, intensity: Dynamic| {
+                c.push(ScriptCmd::SetFootstepEntity {
+                    id: id.clamp(0, i64::from(u32::MAX)) as u32,
+                    enabled,
+                    intensity: script_number(&intensity, 1.0),
+                });
+            },
+        );
+        let c = ctx.clone();
+        engine.register_fn(
+            "__engine_play_footstep",
+            move |material: String,
+                  sound: String,
+                  x: Dynamic,
+                  y: Dynamic,
+                  z: Dynamic,
+                  volume: Dynamic| {
+                c.push(ScriptCmd::PlayFootstep {
+                    material,
+                    sound,
+                    position: [
+                        script_number(&x, 0.0),
+                        script_number(&y, 0.0),
+                        script_number(&z, 0.0),
+                    ],
+                    volume: script_number(&volume, 1.0),
+                });
+            },
+        );
+        let c = ctx.clone();
+        engine.register_fn(
+            "__engine_ui_set_sound",
+            move |target: Dynamic, slot: String, value: String| {
+                let target = ui_sound_target(&target);
+                if let Ok(mut sounds) = c.ui_menu_sounds.lock() {
+                    sounds.insert((target.clone(), slot.clone()), value.clone());
+                }
+                c.push(ScriptCmd::UiSetSound {
+                    target,
+                    slot,
+                    value,
+                });
+            },
+        );
+        let sounds_ctx = ctx.ui_menu_sounds.clone();
+        engine.register_fn("__engine_ui_sound", move |target: Dynamic, slot: String| {
+            let target = ui_sound_target(&target);
+            let sounds = sounds_ctx.lock().ok();
+            sounds
+                .and_then(|sounds| sounds.get(&(target, slot)).cloned())
+                .unwrap_or_default()
+        });
+        let slots_ctx = ctx.ui_menu_slots.clone();
+        engine.register_fn("__engine_ui_slot", move |id: i64| -> INT {
+            let id = u32::try_from(id).unwrap_or(0);
+            slots_ctx
+                .lock()
+                .ok()
+                .and_then(|slots| slots.get(&id).copied())
+                .unwrap_or(0) as INT
+        });
+        let c = ctx.clone();
         engine.register_fn("__engine_ui_hide_menu", move || {
             c.push(ScriptCmd::UiHideMenu);
         });
@@ -704,33 +816,36 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
             menu_open_ctx.lock().ok().map(|g| *g).unwrap_or(false)
         });
         let c = ctx.clone();
-        engine.register_fn("__engine_ui_set_text", move |key: String, text: String| {
-            c.push(ScriptCmd::UiSetText { key, text });
+        engine.register_fn("__engine_ui_set_text", move |id: i64, text: String| {
+            c.push(ScriptCmd::UiSetText {
+                id: u32::try_from(id).unwrap_or(0),
+                text,
+            });
         });
         let c = ctx.clone();
-        engine.register_fn(
-            "__engine_ui_set_visible",
-            move |key: String, visible: bool| {
-                c.push(ScriptCmd::UiSetVisible { key, visible });
-            },
-        );
-        register_key_num4!(engine, ctx, "__engine_ui_set_color", key, |r, g, b, a| {
+        engine.register_fn("__engine_ui_set_visible", move |id: i64, visible: bool| {
+            c.push(ScriptCmd::UiSetVisible {
+                id: u32::try_from(id).unwrap_or(0),
+                visible,
+            });
+        });
+        register_id_num4!(engine, ctx, "__engine_ui_set_color", id, |r, g, b, a| {
             ScriptCmd::UiSetColor {
-                key,
+                id: u32::try_from(id).unwrap_or(0),
                 r: r as f32,
                 g: g as f32,
                 b: b as f32,
                 a: a as f32,
             }
         });
-        register_key_text_num4!(
+        register_id_text_num4!(
             engine,
             ctx,
             "__engine_ui_add_button",
-            key,
+            id,
             text,
             |x, y, width, height| ScriptCmd::UiAddButton {
-                key,
+                id: u32::try_from(id).unwrap_or(0),
                 text,
                 center_x: x as f32,
                 center_y: y as f32,
@@ -739,8 +854,10 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
             }
         );
         let c = ctx.clone();
-        engine.register_fn("__engine_ui_remove_element", move |key: String| {
-            c.push(ScriptCmd::UiRemoveElement { key });
+        engine.register_fn("__engine_ui_remove_element", move |id: i64| {
+            c.push(ScriptCmd::UiRemoveElement {
+                id: u32::try_from(id).unwrap_or(0),
+            });
         });
 
         let refl_ctx = ctx.reflection_tier.clone();
@@ -861,10 +978,6 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
     // (`damage_life(engine_map, …)`): Rhai despacha `engine.damage_life(…)`
     // contra la función global cuando el mapa del preámbulo no trae la clave
     // (una clausura en el mapa tiene aridad fija y bloquearía el fallback).
-    // Así conviven por nº/tipo de argumentos:
-    // - firma nueva sin clave: `(mapa, amount)` / `(mapa, value)`;
-    // - shim de compatibilidad: `(mapa, clave, amount)` con la clave ignorada
-    //   (scripts viejos `damage_life("life", 50)` siguen funcionando).
     // Enteros (i64) y floats (f64) van registrados por separado: Rhai no
     // convierte literales enteros a f64 al llamar natives.
     macro_rules! register_life_fn {
@@ -881,24 +994,6 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
                     $field: amount as f32,
                 });
             });
-            let c = ctx.clone();
-            engine.register_fn(
-                $name,
-                move |_engine: rhai::Map, _key: String, amount: f64| {
-                    c.push(ScriptCmd::$variant {
-                        $field: amount as f32,
-                    });
-                },
-            );
-            let c = ctx.clone();
-            engine.register_fn(
-                $name,
-                move |_engine: rhai::Map, _key: String, amount: INT| {
-                    c.push(ScriptCmd::$variant {
-                        $field: amount as f32,
-                    });
-                },
-            );
         };
     }
     register_life_fn!("damage_life", DamageLife, amount);
@@ -913,13 +1008,9 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
     engine.register_fn("__engine_set_inventory_active", move |active: bool| {
         c.push(ScriptCmd::SetInventoryActive { active });
     });
-    // `life()`: vida global actual. Shim `life(key)`: misma lectura, clave ignorada.
+    // `life()`: vida global actual.
     let life_ctx = ctx.life_values.clone();
     engine.register_fn("life", move |_engine: rhai::Map| -> f64 {
-        read_life(&life_ctx)
-    });
-    let life_ctx = ctx.life_values.clone();
-    engine.register_fn("life", move |_engine: rhai::Map, _key: String| -> f64 {
         read_life(&life_ctx)
     });
 }

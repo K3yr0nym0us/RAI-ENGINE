@@ -131,13 +131,27 @@ pub(crate) fn convert_to_blueprint(app: &mut EditorApp, draft: &ConvertBlueprint
         "category": category,
         "entity_category": entity_category,
         "kind": kind.clone(),
-        "path": path.clone(),
-        "model": path.clone(),
         "scale": scale,
         "rotation": rotation,
         "physics_enabled": physics_enabled,
         "physics_type": physics_type,
     });
+    // An imported model is stored by id alone; figures keep their marker and
+    // 2D entities their image.
+    let model_id = app
+        .assets
+        .models
+        .iter()
+        .filter_map(|model| Some((model, model.model_id.as_deref()?)))
+        .find(|(model, model_id)| path == *model_id || path == model.path)
+        .map(|(_, model_id)| model_id.to_string());
+    match model_id {
+        Some(model_id) => blueprint["model_id"] = json!(model_id),
+        None => {
+            blueprint["path"] = json!(path);
+            blueprint["model"] = json!(path);
+        }
+    }
     if let Some(animations) = meta.get("animations") {
         blueprint["animations"] = animations.clone();
     }
@@ -442,12 +456,9 @@ mod tests {
             json!({
                 "kind": "character",
                 "path": "model_hero",
-                "retarget_source_model_id": "model_source",
-                "retarget_clip": "wave",
                 "retarget_clips": [
                     { "clip": "wave", "source_model_id": "model_source" }
-                ],
-                "retarget_model_wide_source_model_id": "model_wide"
+                ]
             }),
         );
         let draft = ConvertBlueprintDraft {
@@ -458,13 +469,7 @@ mod tests {
         convert_to_blueprint(&mut app, &draft);
 
         let blueprint = &app.project_state.blueprints[0];
-        assert_eq!(blueprint["retarget_source_model_id"], json!("model_source"));
-        assert_eq!(blueprint["retarget_clip"], json!("wave"));
         assert_eq!(blueprint["retarget_clips"][0]["clip"], json!("wave"));
-        assert_eq!(
-            blueprint["retarget_model_wide_source_model_id"],
-            json!("model_wide")
-        );
     }
 
     #[test]

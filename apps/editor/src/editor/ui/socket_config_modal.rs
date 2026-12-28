@@ -21,7 +21,16 @@ fn text_field(value: &Value, key: &str) -> String {
         .to_string()
 }
 
-/// Dibuja un recuadro con borde, igual que los `.border.rounded.p-2` de React.
+/// Display label of a socket, falling back to its id when unnamed.
+fn socket_display_name(socket: &crate::editor::socket_config::SocketInfo) -> String {
+    if socket.name.trim().is_empty() {
+        socket.id.clone()
+    } else {
+        socket.name.clone()
+    }
+}
+
+/// Dibuja un recuadro con borde.
 fn bordered(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new()
         .fill(egui::Color32::TRANSPARENT)
@@ -31,7 +40,7 @@ fn bordered(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
         .show(ui, content);
 }
 
-/// Dibuja la ventana de sockets con el mismo diseño que el modal de React.
+/// Dibuja la ventana de sockets.
 pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
 
@@ -58,7 +67,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 "cmd": "attach_to_socket",
                 "child_ids": [child.id],
                 "host_id": host,
-                "socket_name": socket,
+                "socket_id": socket,
             }));
             app.socket_config.pending_link_socket = None;
         }
@@ -72,6 +81,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let bone_pick_active = app.socket_config.bone_pick_active;
     let pending_link = app.socket_config.pending_link_socket.clone();
     let mut name_draft = app.socket_config.name_draft.clone();
+    let mut editing_id = app.socket_config.editing_id.clone();
     let mut selected_bone = app.socket_config.selected_bone.clone();
     let mut commands: Vec<Value> = Vec::new();
 
@@ -178,6 +188,20 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 .hint_text(tr(locale, "Socket name")),
                         );
                         ui.add_space(6.0);
+                        if let Some(id) = editing_id.as_deref() {
+                            ui.label(
+                                RichText::new(tr(locale, "Socket ID"))
+                                    .size(12.0)
+                                    .color(theme::TEXT_MUTED),
+                            );
+                            ui.label(
+                                RichText::new(id)
+                                    .size(12.0)
+                                    .monospace()
+                                    .color(theme::TEXT),
+                            );
+                        }
+                        ui.add_space(6.0);
 
                         // El hueso es de solo lectura; se elige en el viewport.
                         ui.label(
@@ -246,33 +270,44 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             tr(locale, "Save"),
                             widgets::ModalButtonStyle::Primary,
                             100.0,
-                            !name_draft.trim().is_empty() && !bone.is_empty(),
+                            !bone.is_empty(),
                         ) {
-                            commands.push(json!({
+                            let mut cmd = json!({
                                 "cmd": "upsert_entity_socket",
                                 "entity_id": entity_id,
                                 "name": name_draft.trim(),
                                 "bone_name": bone,
                                 "local_position": [0.0, 0.0, 0.0],
                                 "local_rotation": [0.0, 0.0, 0.0, 1.0],
-                            }));
+                            });
+                            if let Some(id) = editing_id.as_ref().filter(|id| !id.is_empty()) {
+                                cmd["id"] = json!(id);
+                            }
+                            commands.push(cmd);
                             name_draft.clear();
+                            editing_id = None;
                             form_open = false;
                         }
                     });
                     ui.add_space(8.0);
                 }
 
-                // Lista de sockets: fila con nombre/hueso + editar/borrar.
+                // Lista de sockets: fila con nombre/id/hueso + copiar/editar/borrar.
                 for socket in &sockets {
                     bordered(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.vertical(|ui| {
                                 ui.label(
-                                    RichText::new(&socket.name)
+                                    RichText::new(socket_display_name(socket))
                                         .size(13.0)
                                         .strong()
                                         .color(theme::TEXT),
+                                );
+                                ui.label(
+                                    RichText::new(&socket.id)
+                                        .size(11.0)
+                                        .monospace()
+                                        .color(theme::INFO),
                                 );
                                 ui.label(
                                     RichText::new(&socket.bone_name)
@@ -289,7 +324,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                     commands.push(json!({
                                         "cmd": "remove_entity_socket",
                                         "entity_id": entity_id,
-                                        "name": socket.name,
+                                        "socket_id": socket.id,
                                     }));
                                 }
                                 if widgets::small_icon_button_click(
@@ -298,9 +333,17 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                     tr(locale, "Edit"),
                                 ) {
                                     name_draft = socket.name.clone();
+                                    editing_id = Some(socket.id.clone());
                                     selected_bone = Some(socket.bone_name.clone());
                                     app.socket_config.picked_bone = None;
                                     form_open = true;
+                                }
+                                if widgets::small_icon_button_click(
+                                    ui,
+                                    icons::COPY,
+                                    tr(locale, "Copy socket ID"),
+                                ) {
+                                    ui.ctx().copy_text(socket.id.clone());
                                 }
                             });
                         });
@@ -363,10 +406,16 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         ui.horizontal(|ui| {
                             ui.vertical(|ui| {
                                 ui.label(
-                                    RichText::new(&socket.name)
+                                    RichText::new(socket_display_name(socket))
                                         .size(13.0)
                                         .strong()
                                         .color(theme::TEXT),
+                                );
+                                ui.label(
+                                    RichText::new(&socket.id)
+                                        .size(11.0)
+                                        .monospace()
+                                        .color(theme::INFO),
                                 );
                                 ui.label(
                                     RichText::new(&socket.bone_name)
@@ -375,6 +424,13 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 );
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if widgets::small_icon_button_click(
+                                    ui,
+                                    icons::COPY,
+                                    tr(locale, "Copy socket ID"),
+                                ) {
+                                    ui.ctx().copy_text(socket.id.clone());
+                                }
                                 if widgets::wide_button_click_sized(
                                     ui,
                                     110.0,
@@ -383,29 +439,35 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                     "",
                                     theme::INFO,
                                 ) {
-                                    app.socket_config.pending_link_socket = Some(socket.name.clone());
+                                    app.socket_config.pending_link_socket = Some(socket.id.clone());
                                 }
                             });
                         });
-                        // Objetos vinculados según el metadata de entidades (React).
-                        let linked: Vec<(String, String)> = app
-                            .project_state
-                            .entity_meta
+                        // Objetos vinculados según los eventos del motor y el metadata de entidades.
+                        let mut linked: Vec<(String, String)> = app
+                            .socket_config
+                            .links
                             .iter()
-                            .filter(|(_, meta)| {
-                                meta.get("attachSocketHostId").and_then(Value::as_u64)
-                                    == Some(entity_id)
-                                    && meta.get("attachSocketName").and_then(Value::as_str)
-                                        == Some(socket.name.as_str())
-                            })
-                            .map(|(child_id, meta)| {
-                                let name = text_field(meta, "name");
-                                (
-                                    if name.is_empty() { child_id.clone() } else { name },
-                                    child_id.clone(),
-                                )
-                            })
+                            .filter(|link| link.host_id == entity_id && link.socket_id == socket.id)
+                            .map(|link| (format!("#{}", link.child_id), link.child_id.to_string()))
                             .collect();
+                        for (child_id, meta) in &app.project_state.entity_meta {
+                            if meta.get("attachSocketHostId").and_then(Value::as_u64)
+                                != Some(entity_id)
+                                || meta.get("attachSocketId").and_then(Value::as_str)
+                                    != Some(socket.id.as_str())
+                            {
+                                continue;
+                            }
+                            if linked.iter().any(|(_, id)| id == child_id) {
+                                continue;
+                            }
+                            let name = text_field(meta, "name");
+                            linked.push((
+                                if name.is_empty() { child_id.clone() } else { name },
+                                child_id.clone(),
+                            ));
+                        }
                         ui.add_space(4.0);
                         if linked.is_empty() {
                             ui.label(
@@ -479,6 +541,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     app.socket_config.links_tab = tab;
     app.socket_config.form_open = form_open;
     app.socket_config.name_draft = name_draft;
+    app.socket_config.editing_id = editing_id;
     app.socket_config.selected_bone = selected_bone;
     for command in commands {
         app.send_engine(command);

@@ -342,7 +342,6 @@ pub(super) fn attach_model_ids_to_scene(scene: &mut Value, models: &[Value]) {
 pub(super) fn attach_model_ids(entities: &mut [Value], models: &[Value]) {
     let mut by_path: HashMap<String, String> = HashMap::new();
     let mut by_id: HashMap<String, String> = HashMap::new();
-    let mut by_basename: HashMap<String, String> = HashMap::new();
 
     for model in models {
         let Some(model_id) = model
@@ -356,7 +355,6 @@ pub(super) fn attach_model_ids(entities: &mut [Value], models: &[Value]) {
         by_id.insert(model_id.to_string(), model_id.to_string());
         if let Some(path) = model.get("path").and_then(Value::as_str) {
             by_path.insert(path.to_string(), model_id.to_string());
-            by_basename.insert(model_basename(path).to_lowercase(), model_id.to_string());
         }
     }
 
@@ -370,10 +368,7 @@ pub(super) fn attach_model_ids(entities: &mut [Value], models: &[Value]) {
         let Some(model) = obj.get("model").and_then(Value::as_str) else {
             continue;
         };
-        let resolved = by_id
-            .get(model)
-            .or_else(|| by_path.get(model))
-            .or_else(|| by_basename.get(&model_basename(model).to_lowercase()));
+        let resolved = by_id.get(model).or_else(|| by_path.get(model));
         if let Some(model_id) = resolved {
             obj.insert("model_id".into(), Value::String(model_id.clone()));
         }

@@ -8,7 +8,7 @@ layout(set = 0, binding = 2) uniform sampler2D velocity_tex;
 // comparten con composite (3 = profundidad aquí, 4 = normal aquí) y deben estar escritos siempre.
 layout(set = 0, binding = 3) uniform sampler2D depth_tex;
 layout(set = 0, binding = 4) uniform sampler2D normal_tex;
-// x = blend, y = modo/enabled (0 = off, 1 = RT/escena como antes, 2 = SSR), z = near, w = far.
+// x = blend, y = modo/enabled (0 = off, 1 = RT/escena, 2 = SSR), z = near, w = far.
 layout(push_constant) uniform Push {
     vec4 params;
 } pc;
@@ -51,7 +51,7 @@ void main() {
     float blend = inside ? pc.params.x : 0.0;
 
     // ── SSR únicamente: rechazar historial por disoclusión / profundidad / normal. ──
-    // RT (mode 1) NO entra aquí: conserva el blend y la salida históricos, sin leer depth/normal.
+    // RT (mode 1) NO entra aquí: conserva su blend y salida, sin leer depth/normal.
     if (mode == 2 && inside) {
         float near = pc.params.z;
         float far = pc.params.w;

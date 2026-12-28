@@ -286,7 +286,7 @@ impl EditorApp {
             .retain(|key, _| key.parse::<u64>().is_ok_and(|id| known.contains(&id)));
     }
 
-    /// Aplica un comando de React para no desincronizar la barra derecha.
+    /// Aplica un comando de la UI para no desincronizar la barra derecha.
     pub fn apply_engine_command(&mut self, command: &Value) {
         self.world.apply_command(command);
         self.mirror_script_command(command);
@@ -334,7 +334,7 @@ pub(crate) fn animation_send_draft_matches(
     if draft_target != Some(target_id) {
         return false;
     }
-    let draft_clip = draft.clip_name.trim();
+    let draft_clip = draft.clip_id.trim();
     let event_clip = clip_name.trim();
     if !draft_clip.is_empty() && event_clip != draft_clip {
         return false;

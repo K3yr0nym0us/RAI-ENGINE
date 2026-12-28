@@ -295,7 +295,7 @@ fn play_mode_neither_saves_nor_mirrors_the_running_game() {
 #[test]
 fn a_new_players_scripts_are_listed_once_and_deletions_stick() {
     let mut app = EditorApp::new(Cli::default());
-    let script = serde_json::json!({ "name": "fp_crouch", "source": "x" });
+    let script = serde_json::json!({ "id": "scr_fp_crouch", "name": "fp_crouch", "source": "x" });
     let scene = serde_json::json!({
         "player": {
             "id": 7,

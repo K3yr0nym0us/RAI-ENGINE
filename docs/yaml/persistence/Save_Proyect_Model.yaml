@@ -90,8 +90,7 @@ libraries:
         Registro imported_model_registry desde resources.models[] al abrir.
         Sin precarga global (lazy): ensure_static_model_cached al spawn por model_id.
         entity_source_model_path resuelve model_id → source_path del registro.
-        Las rutas fuente de modelos se aceptan como compatibilidad de assets antiguos;
-        no son una versión del manifiesto.
+        Las rutas fuente de modelos se aceptan además de model_id.
       note: "scene.models[] vacío al guardar; entidades referencian models[] y/o model_id."
     sounds:  { same_as: 2D.sounds }
     fonts:   { same_as: 2D.fonts }
@@ -113,7 +112,7 @@ references:
     note: "Spawn/replace desde ModelsAccordion; path en entidad = path del store. También puede usarse entity.path (mismo asset)."
   entity_3d.model_id:
     points_to: resources.models[].id
-    note: "Referencia estable al .raiasset; entity.model conserva path fuente para compatibilidad."
+    note: "Referencia estable al .raiasset; entity.model conserva además el path fuente."
   player_ui_text_box.font_path:
     points_to: fonts library
   player_ui_button.font_path:
@@ -129,7 +128,7 @@ references:
     picker: selector nativo de imágenes HUD
   animation.frames[].path:
     note: "Frames de sprite sheet por entidad; no pasan por Resources como ítem suelto."
-  animation.audio_path:
+  animation.audio_id:
     points_to: sounds library (cuando se usa audio de biblioteca)
   blueprint.model:
     points_to: models library
@@ -138,8 +137,8 @@ references:
     points_to: resources.models[].id
     note: "Clave canónica; blueprint.model se reescribe a model_id al guardar si el asset está importado."
   blueprint.path:
-    points_to: sprites library (2D) o models library (3D legacy)
-    note: "2D: ruta PNG/GIF del sprite. 3D legacy: alternativa a blueprint.model."
+    points_to: sprites library (2D) o models library (3D)
+    note: "2D: ruta PNG/GIF del sprite. 3D: alternativa a blueprint.model."
   scene.backgroundPath:
     points_to: backgrounds library (2D)
   entity.controls.*:
@@ -209,7 +208,7 @@ save_flow:
       action: |
         write_save combina el snapshot del motor con ProjectState del editor y llama a
         build_manifest. La raíz incluye type/gameStyle, scenes[], activeSceneId,
-        bibliotecas, playerUiScreens/menuUiScreens y i18n. Con scenes[] los datos de
+        bibliotecas, items[] (catálogo id/nombre), playerUiScreens/menuUiScreens y i18n. Con scenes[] los datos de
         escena no se duplican en la raíz (entities/player/config_* vacíos o null).
         La raíz debe contener i18n con defaultLanguage, fallbackLanguage y catalogPaths.
         El documento se valida con validate_manifest del motor: un guardado que no se
@@ -304,7 +303,7 @@ manifest_layers:
     3D: [sounds, fonts, backgrounds, models, hudImages]
   global_editor:
     description: "Metadatos y plantillas no ligados a una escena concreta."
-    fields: [blueprints, i18n, playerUiScreens, menuUiScreens, playerUi*, beltUiScreens, lifeUiScreens, uiSelections]
+    fields: [items, blueprints, i18n, playerUiScreens, menuUiScreens, playerUi*, beltUiScreens, lifeUiScreens, uiSelections]
     interface_scope: |
       Each screen entry carries an optional scene_id (absent = every scene).
       beltUiScreens / lifeUiScreens list the belts and life bars; uiSelections
@@ -319,10 +318,10 @@ manifest_layers:
       sprites[] en escena = precarga/referencias de esa escena, no duplica la biblioteca.
       player del manifest es el jugador play character (cámara `first-person` en gameStyle); entidades category=player en entities[] se ignoran en carga 3D.
   world_3d:
-    shape: rectángulo (cuadrado por defecto); ya no hay esfera ni suelo en disco
+    shape: rectángulo (cuadrado por defecto)
     fields: |
       worldWidth, worldHeight, worldDepth, worldCenterX, worldCenterZ y
-      worldRadius (radio equivalente = mayor semieje, compatibilidad).
+      worldRadius (radio equivalente = mayor semieje).
     faces: |
       Norte/Sur (Z) y Este/Oeste (X) son extensiones desde el origen; cambiar una
       cara mueve solo esa cara (la opuesta queda fija) y desplaza
@@ -466,7 +465,7 @@ compliance:
     - "Models 3D: .raiasset en imported/, model_id en entidades, carga lazy al abrir el proyecto."
     - "i18n obligatorio en el manifiesto raíz, con catálogos JSON empaquetados."
     - "Catálogos copiados a i18n/ con nombres seguros/únicos y catalogPaths relativo."
-    - "Import pipeline: bake atómico, importer_version 17 (actual) del .raiasset con skeleton + anim clips."
+    - "Import pipeline: bake atómico, `RAI_IMPORTER_VERSION` del .raiasset con skeleton + anim clips."
     - "Proyecto en carpeta: guardado atómico, archivos sin cambios intactos y ediciones externas respetadas."
   notes:
     - "frames de animación y algunos assets de entidad se empaquetan desde sus referencias porque no son fila en Resources."

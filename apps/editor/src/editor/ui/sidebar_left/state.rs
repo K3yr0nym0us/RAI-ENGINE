@@ -134,6 +134,12 @@ pub struct SidebarLeftState {
     /// Script de blueprint abierto en su ventana nativa.
     pub(crate) blueprint_script:
         Option<crate::editor::ui::blueprint_scripts_modal::BlueprintScriptDraft>,
+    /// Project items editor form: display name draft and edited item id.
+    pub(crate) item_form_open: bool,
+    pub(crate) item_name_draft: String,
+    pub(crate) item_edit_id: Option<String>,
+    /// Item awaiting delete confirmation: (id, display name).
+    pub(crate) pending_remove_item: Option<(String, String)>,
     /// Script de escena abierto en su ventana nativa (id de escena).
     pub(crate) scene_script_open: Option<u64>,
     /// Código del editor; `None` hasta que llega el `project_state` con el script.
@@ -206,7 +212,8 @@ pub(crate) struct DeleteSceneDraft {
 pub(crate) struct RemoveAssetDraft {
     /// `None` for a texture of the user's, which only the editor knows.
     pub kind: Option<AssetKind>,
-    pub path: String,
+    /// `model_id` of a model, id of a library resource or of a texture.
+    pub id: String,
     pub name: String,
 }
 
@@ -219,7 +226,7 @@ pub(crate) struct SceneSwitchDraft {
 /// Modelo que el usuario quiere convertir en global; la modal nativa explica
 /// que pasará a estar disponible en todas las escenas.
 pub(crate) struct GlobalizeModelDraft {
-    pub path: String,
+    pub model_id: String,
     pub name: String,
 }
 
@@ -281,8 +288,8 @@ impl SidebarLeftState {
     /// Opens the accordion requested by the assistant command catalog.
     /// Returns `false` when the key is not part of the documented catalog.
     pub(crate) fn open_section_key(&mut self, key: &str) -> bool {
-        // «Crear entidad» ya no es un acordeón: su clave abre la ventana
-        // nativa de tarjetas, como el botón del sidebar.
+        // La clave «Crear entidad» abre la ventana nativa de tarjetas, como el
+        // botón del sidebar.
         if key == "entities" {
             self.create_entity_open = true;
             return true;

@@ -87,6 +87,7 @@ pub fn build_generic_pending_restore(
     let visual = {
         let marker_model = bp
             .map(|b| b.model.as_str())
+            .filter(|model| !model.is_empty())
             .unwrap_or(entity.model.as_str());
         let marker_model_id = bp
             .and_then(|b| b.model_id.as_deref())
@@ -125,10 +126,7 @@ pub fn build_generic_pending_restore(
         control_bindings: map_control_bindings(entity.controls.as_ref()),
         blueprint_id: entity.blueprint_id.clone(),
         entity_category: entity_library_category(&entity.category),
-        retarget_source_model_id: entity.retarget_source_model_id.clone(),
-        retarget_clip: entity.retarget_clip.clone(),
         retarget_clips: entity.retarget_clips.clone(),
-        retarget_model_wide_source_model_id: entity.retarget_model_wide_source_model_id.clone(),
         visual_model_path: visual,
         interactable: entity.interactable.clone(),
         saved_entity_id: entity.id,
@@ -167,10 +165,7 @@ pub fn build_player_pending_restore_from_entity(entity: &SavedEntity3D) -> Pendi
         control_bindings: map_control_bindings(entity.controls.as_ref()),
         blueprint_id: entity.blueprint_id.clone(),
         entity_category: None,
-        retarget_source_model_id: entity.retarget_source_model_id.clone(),
-        retarget_clip: entity.retarget_clip.clone(),
         retarget_clips: entity.retarget_clips.clone(),
-        retarget_model_wide_source_model_id: entity.retarget_model_wide_source_model_id.clone(),
         visual_model_path: visual,
         interactable: entity.interactable.clone(),
         saved_entity_id: entity.id,
@@ -182,7 +177,8 @@ pub fn apply_entity_scripts(state: &mut State, id: u32, scripts: Option<&[SavedS
     for script in list {
         state.handle_command(EngineCommand::Common(EngineCommandCommon::LoadScript {
             id,
-            path: script.name.clone(),
+            script_id: script.id.clone(),
+            name: script.name.clone(),
             source: script.source.clone(),
         }));
     }
@@ -195,13 +191,13 @@ pub fn apply_entity_animations(state: &mut State, id: u32, animations: Option<&[
         // model's own list and rewrite it on the next save.
         if anim.embedded_in_model == Some(true) {
             if anim.is_default == Some(true) {
-                state.model_clip_defaults.insert(id, anim.name.clone());
+                state.model_clip_defaults.insert(id, anim.id.clone());
             }
             if anim.root_motion == Some(true) {
                 state.handle_command(EngineCommand::Only3d(
                     EngineCommand3dOnly::SetAnimationRootMotion {
                         id,
-                        name: anim.name.clone(),
+                        animation_id: anim.id.clone(),
                         enabled: true,
                     },
                 ));
@@ -228,6 +224,7 @@ pub fn apply_entity_animations(state: &mut State, id: u32, animations: Option<&[
                 scripts
                     .iter()
                     .map(|s| AnimScriptData {
+                        id: s.id.clone(),
                         name: s.name.clone(),
                         source: s.source.clone(),
                     })
@@ -236,12 +233,13 @@ pub fn apply_entity_animations(state: &mut State, id: u32, animations: Option<&[
             .unwrap_or_default();
         state.handle_command(EngineCommand::Common(EngineCommandCommon::SetAnimation {
             id,
+            animation_id: anim.id.clone(),
             name: anim.name.clone(),
             frames,
             fps: anim.fps,
             loop_: anim.r#loop,
             flip_horizontal: !(anim.facing_right.unwrap_or(true)),
-            audio_path: anim.audio_path.clone(),
+            audio_id: anim.audio_id.clone(),
             logical_w: Some(anim.logical_w),
             logical_h: Some(anim.logical_h),
             scripts: anim_scripts,
@@ -252,7 +250,7 @@ pub fn apply_entity_animations(state: &mut State, id: u32, animations: Option<&[
             state.handle_command(EngineCommand::Common(
                 EngineCommandCommon::SetDefaultAnimation {
                     id,
-                    name: anim.name.clone(),
+                    animation_id: anim.id.clone(),
                 },
             ));
         }
@@ -290,13 +288,7 @@ pub fn apply_full_entity_restore(
     // Fuente de retarget persistida: se registra antes del posible re-bind
     // por `replace_entity_model` para que el binding nuevo la recoja; si la
     // fuente aún no resolvió, el tick la completa cuando cargue.
-    state.apply_retarget_source_from_restore(
-        id,
-        pending.retarget_source_model_id.as_deref(),
-        pending.retarget_clip.as_deref(),
-        &pending.retarget_clips,
-        pending.retarget_model_wide_source_model_id.as_deref(),
-    );
+    state.apply_retarget_source_from_restore(id, &pending.retarget_clips);
 
     if let Some(visual) = pending
         .visual_model_path
@@ -313,7 +305,7 @@ pub fn apply_full_entity_restore(
             state.handle_command(EngineCommand::Only3d(
                 EngineCommand3dOnly::SetAnimationRootMotion {
                     id,
-                    name: anim.name.clone(),
+                    animation_id: anim.id.clone(),
                     enabled: true,
                 },
             ));
@@ -344,7 +336,7 @@ pub fn collect_saved_entity_attachments(
     let mut push = |entity: &SavedEntity3D| {
         let is_socket = entity.attach_socket_host_id.is_some()
             && entity
-                .attach_socket_name
+                .attach_socket_id
                 .as_ref()
                 .is_some_and(|n| !n.trim().is_empty());
         let is_entity = entity.attach_parent_id.is_some();
@@ -374,8 +366,8 @@ pub fn collect_saved_entity_attachments(
                 } else {
                     None
                 },
-                attach_socket_name: if is_socket {
-                    entity.attach_socket_name.clone()
+                attach_socket_id: if is_socket {
+                    entity.attach_socket_id.clone()
                 } else {
                     None
                 },

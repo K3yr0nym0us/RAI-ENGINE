@@ -20,13 +20,13 @@ ui:
   native_editor:
     accordion: Controles (egui)
     buttons: Configurar teclado + ratón / Configurar mandos
-    modal: MIGRADA a ventana nativa editor/ui/control_bindings_modal.rs
+    modal: ventana nativa editor/ui/control_bindings_modal.rs
     effect: |
-      Abre la ventana nativa con el personaje efectivo (jugador primero) y los
-      scripts existentes. Reproduce el diseño React: cabecera + badge, teclado
-      8/12 y mouse 4/12 o mando, aviso sin asignaciones y pie de información.
+      Abre la ventana con el personaje efectivo (jugador primero) y los
+      scripts existentes: cabecera + badge, teclado 8/12 y mouse 4/12 o mando,
+      aviso sin asignaciones y pie de información.
       Doble click en una tecla abre el editor Rhai anidado; al guardar se envía
-      set_control_bindings desde Rust. No queda legacy_kind ni hook React.
+      set_control_bindings.
 
 binding_kinds:
   keyboard_mouse:
@@ -52,7 +52,7 @@ preview_runtime:
     Controles del jugador play character (cámara first-person) vía play_controller; scripts on_press para acciones.
 
 defaults:
-  file: src/renderer/src/defaults/playCharacterControlBindings.ts
+  file: crates/engine-3d/src/engine3d/config_base.rs (seed_default_player_controls)
 
 key_files:
   native_ui: apps/editor/src/editor/ui/sidebar_left/controls.rs
@@ -62,4 +62,4 @@ key_files:
 
 do_not:
   - Asignar controles a entidades scenario / sun / ground
-  - Implementar detección de input solo en TypeScript durante play (motor ejecuta)
+  - Implementar detección de input en el editor durante play (ejecuta el motor)

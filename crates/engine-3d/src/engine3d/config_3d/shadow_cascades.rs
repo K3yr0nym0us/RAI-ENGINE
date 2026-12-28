@@ -504,7 +504,7 @@ mod tests {
             "el up recibido debe cambiar la base"
         );
 
-        // Barrido que cruza el antiguo umbral |dir.y| > 0.95: con up FIJO la base no vuelca.
+        // Barrido que cruza |dir.y| > 0.95: con up FIJO la base no vuelca.
         let mut previous: Option<f32> = None;
         for i in 0..40 {
             let dy = 0.9 + (i as f32 / 39.0) * 0.099;

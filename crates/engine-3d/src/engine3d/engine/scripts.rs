@@ -119,12 +119,12 @@ impl State {
     }
 
     /// Ejecuta un tick del motor de scripting y aplica los comandos generados.
-    /// Publishes entity names and positions for the script lookups.
+    /// Publishes entity positions for the script lookups.
     pub fn sync_script_world(&self) {
         let mut world = ScriptWorld::default();
         for &id in self.world.entities() {
             if let Some(t) = self.world.get::<Transform>(id) {
-                world.add(id, self.world.name(id), t.position.to_array());
+                world.add(id, t.position.to_array());
             }
         }
         world.set_player(self.play_character_entity);
@@ -380,20 +380,20 @@ impl State {
                 ScriptCmd::PlayNextAnimation { id } => {
                     self.play_next_model_clip(id);
                 }
-                ScriptCmd::PlayAnimation { id, name } => {
+                ScriptCmd::PlayAnimation { id, animation_id } => {
                     let already_active = self
                         .active_animations
                         .get(&id)
-                        .is_some_and(|a| a.animation_name == name)
+                        .is_some_and(|a| a.animation_id == animation_id)
                         || crate::engine3d::config_3d::model_animation::model_clip_play_is_noop(
                             self.active_model_clips.get(&id),
-                            &name,
+                            &animation_id,
                         );
                     if !already_active {
                         self.handle_command(EngineCommand::Common(
                             EngineCommandCommon::PlayAnimation {
                                 id,
-                                name,
+                                animation_id,
                                 loop_: true,
                             },
                         ));
@@ -401,28 +401,38 @@ impl State {
                 }
                 ScriptCmd::PlayAnimationWithOptions {
                     id,
-                    name,
+                    animation_id,
                     loop_,
                     restart,
                     blend_s,
                 } => {
                     if self.model_animation_bindings.contains_key(&id) {
-                        self.play_model_clip_with_options(id, &name, loop_, restart, blend_s);
+                        self.play_model_clip_with_options(
+                            id,
+                            &animation_id,
+                            loop_,
+                            restart,
+                            blend_s,
+                        );
                     } else {
                         let already_active = self
                             .active_animations
                             .get(&id)
-                            .is_some_and(|a| a.animation_name == name);
+                            .is_some_and(|a| a.animation_id == animation_id);
                         if restart || !already_active {
                             self.handle_command(EngineCommand::Common(
-                                EngineCommandCommon::PlayAnimation { id, name, loop_ },
+                                EngineCommandCommon::PlayAnimation {
+                                    id,
+                                    animation_id,
+                                    loop_,
+                                },
                             ));
                         }
                     }
                 }
-                ScriptCmd::SetDefaultAnimation { id, name } => {
+                ScriptCmd::SetDefaultAnimation { id, animation_id } => {
                     self.handle_command(EngineCommand::Common(
-                        EngineCommandCommon::SetDefaultAnimation { id, name },
+                        EngineCommandCommon::SetDefaultAnimation { id, animation_id },
                     ));
                 }
                 ScriptCmd::StopAnimation { id } => {
@@ -519,7 +529,7 @@ impl State {
                 }
                 ScriptCmd::RequestAnimation {
                     id,
-                    name,
+                    animation_id,
                     priority,
                     speed,
                     loop_,
@@ -528,7 +538,7 @@ impl State {
                     self.animation_arbiter.request(
                         id,
                         crate::engine3d::config_3d::player_animation::AnimRequest {
-                            name,
+                            name: animation_id,
                             priority,
                             speed,
                             loop_,
@@ -569,17 +579,12 @@ impl State {
                     self.ui_scopes.current.hud = Some(screen_id);
                     self.ui_apply_selection();
                 }
-                ScriptCmd::SetActivePlayerUiScreenByName { name } => {
-                    if let Err(e) = self.activate_ui_by_name("hud", &name) {
-                        log::warn!("[script] set_active_player_ui_by_name: {e}");
-                    }
-                }
                 ScriptCmd::ClearActivePlayerUiScreen => {
                     self.ui_scopes.current.hud = None;
                     self.ui_apply_selection();
                 }
-                ScriptCmd::ActivateUi { kind, name } => {
-                    if let Err(e) = self.activate_ui_by_name(&kind, &name) {
+                ScriptCmd::ActivateUi { kind, id } => {
+                    if let Err(e) = self.activate_ui_by_id(&kind, &id) {
                         log::warn!("[script] activate_ui: {e}");
                     }
                 }
@@ -627,17 +632,17 @@ impl State {
                     }
                 }
                 ScriptCmd::ShowInventory { view } => self.show_script_inventory(&view),
-                ScriptCmd::SetItemIconFromEntity { name, entity } => {
-                    self.script_set_item_icon(name, entity);
+                ScriptCmd::SetItemIconFromEntity { item_id, entity } => {
+                    self.script_set_item_icon(item_id, entity);
                 }
                 ScriptCmd::SetAttachTilt { id, pitch } => self.script_set_attach_tilt(id, pitch),
-                ScriptCmd::HudSetText { target, text } => {
+                ScriptCmd::HudSetText { id, text } => {
                     if self.preview_playing
                         && self.ui_with_active(|state| {
                             state.script_hud.set_text(
                                 &mut state.player_ui_buttons,
                                 &mut state.player_ui_text_boxes,
-                                &target,
+                                id,
                                 &text,
                             )
                         })
@@ -645,14 +650,14 @@ impl State {
                         self.rebuild_player_ui_overlay();
                     }
                 }
-                ScriptCmd::HudSetVisible { target, visible } => {
+                ScriptCmd::HudSetVisible { id, visible } => {
                     if self.preview_playing
                         && self.ui_with_active(|state| {
                             state.script_hud.set_visible(
                                 &mut state.player_ui_buttons,
                                 &mut state.player_ui_text_boxes,
                                 &mut state.player_ui_images,
-                                &target,
+                                id,
                                 visible,
                             )
                         })
@@ -667,9 +672,9 @@ impl State {
                 ScriptCmd::RestartLevel => {
                     self.play_scenes.restart_requested = self.preview_playing;
                 }
-                ScriptCmd::LoadScene { name } => {
+                ScriptCmd::LoadScene { scene_id } => {
                     if self.preview_playing {
-                        self.play_scenes.requested = Some(name);
+                        self.play_scenes.requested = Some(scene_id);
                     }
                 }
                 ScriptCmd::UiShowMenu { screen_id } => {
@@ -681,30 +686,65 @@ impl State {
                 ScriptCmd::UiToggleMenu { screen_id } => {
                     self.toggle_ui_menu(&screen_id);
                 }
+                ScriptCmd::UiSetSound {
+                    target,
+                    slot,
+                    value,
+                } => {
+                    self.set_menu_sound(&target, &slot, &value);
+                }
                 ScriptCmd::PlaySound { name } => {
                     self.play_script_sound(&name);
                 }
-                ScriptCmd::UiSetText { key, text } => {
-                    self.ui_menu_set_text(&key, &text);
+                ScriptCmd::PlaySoundAt {
+                    name,
+                    position,
+                    volume,
+                    pitch,
+                } => {
+                    self.play_script_sound_at(&name, position, volume, pitch);
                 }
-                ScriptCmd::UiSetVisible { key, visible } => {
-                    self.ui_menu_set_visible(&key, visible);
+                ScriptCmd::PlayFootstep {
+                    material,
+                    sound,
+                    position,
+                    volume,
+                } => {
+                    self.play_footstep_sound(&material, &sound, position, volume);
                 }
-                ScriptCmd::UiSetColor { key, r, g, b, a } => {
-                    self.ui_menu_set_color(&key, [r, g, b, a]);
+                ScriptCmd::SetFootstepSetting { key, value } => {
+                    if !self.set_footstep_setting(&key, value) {
+                        log::warn!("[footstep] ajuste desconocido: {key}");
+                    }
+                }
+                ScriptCmd::SetFootstepEntity {
+                    id,
+                    enabled,
+                    intensity,
+                } => {
+                    self.set_footstep_entity(id, enabled, intensity);
+                }
+                ScriptCmd::UiSetText { id, text } => {
+                    self.ui_menu_set_text(id, &text);
+                }
+                ScriptCmd::UiSetVisible { id, visible } => {
+                    self.ui_menu_set_visible(id, visible);
+                }
+                ScriptCmd::UiSetColor { id, r, g, b, a } => {
+                    self.ui_menu_set_color(id, [r, g, b, a]);
                 }
                 ScriptCmd::UiAddButton {
-                    key,
+                    id,
                     text,
                     center_x,
                     center_y,
                     width,
                     height,
                 } => {
-                    self.ui_menu_add_button(&key, &text, center_x, center_y, width, height);
+                    self.ui_menu_add_button(id, &text, center_x, center_y, width, height);
                 }
-                ScriptCmd::UiRemoveElement { key } => {
-                    self.ui_menu_remove_element(&key);
+                ScriptCmd::UiRemoveElement { id } => {
+                    self.ui_menu_remove_element(id);
                 }
                 ScriptCmd::DamageLife { amount } => {
                     self.damage_life(amount);

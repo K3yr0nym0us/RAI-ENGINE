@@ -284,8 +284,8 @@ impl State {
             player_ui_menu_screen_open_keys: HashMap::new(),
             player_ui_menu_screen_enabled: HashMap::new(),
             player_ui_active_menu_screen_id: None,
-            player_ui_menu_focused_key: None,
-            player_ui_menu_pressed_key: None,
+            player_ui_menu_focused_id: None,
+            player_ui_menu_pressed_id: None,
             game_menu: Default::default(),
             egui_hud: None,
             egui_hud_unavailable: false,
@@ -431,6 +431,7 @@ impl State {
             pending_play_character_swap: None,
             play_character_variant_loads: HashSet::new(),
             sound_store: HashMap::new(),
+            footsteps: Default::default(),
             font_store: HashMap::new(),
             template_content: Default::default(),
             hud_image_store: HashMap::new(),
@@ -454,7 +455,6 @@ impl State {
             reflection_mode: crate::engine3d::config_3d::reflection_graphics::ReflectionMode::Off,
             rt_tier: crate::engine3d::config_3d::reflection_graphics::ReflectionTier::Low,
             reflection_probes_enabled: false,
-            reflection_raytracing_enabled: false,
 
             reflection_debug_view:
                 crate::engine3d::config_3d::reflection_graphics::ReflectionDebugView::Final,

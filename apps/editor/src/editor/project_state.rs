@@ -1,7 +1,7 @@
 //! Estado de proyecto que el editor necesita para guardar.
 //!
 //! El editor es la fuente de verdad: al abrir un proyecto lee su `manifest.json`
-//! extraído y construye este estado en Rust, sin pedir snapshots a React.
+//! extraído y construye este estado en Rust.
 
 use std::{collections::BTreeMap, path::Path};
 
@@ -22,6 +22,8 @@ pub struct ProjectState {
     pub sounds: Vec<Value>,
     /// Textures the user loaded into the library (`textures`).
     pub textures: Vec<Value>,
+    /// Project items: stable id + display name (`items`).
+    pub items: Vec<Value>,
     pub fonts: Vec<Value>,
     pub hud_images: Vec<Value>,
     pub models: Vec<Value>,
@@ -39,6 +41,8 @@ pub struct ProjectState {
     /// Configuración de scatter por bioma (modelos del plugin + reglas).
     /// `None` = no configurado en manifest (usar defaults).
     pub worldgen_biome_scatter: Option<[Vec<WorldgenScatterEntryConfig>; 5]>,
+    /// Adjustable terrain footstep mix and detection.
+    pub footsteps: rai_engine_core::footsteps::FootstepSettings,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -60,7 +64,26 @@ pub struct WorldgenScatterEntryConfig {
 }
 
 impl ProjectState {
-    /// Construye el estado a partir del JSON que responde la UI React.
+    /// Every JSON document of the project, lists included.
+    pub(crate) fn documents_mut(&mut self) -> Vec<&mut Value> {
+        [
+            &mut self.scenes,
+            &mut self.blueprints,
+            &mut self.models,
+            &mut self.player_ui_screens,
+            &mut self.menu_ui_screens,
+            &mut self.belt_ui_screens,
+            &mut self.life_ui_screens,
+            &mut self.ui_selections,
+            &mut self.interaction_tooltips,
+        ]
+        .into_iter()
+        .flatten()
+        .chain(self.entity_meta.values_mut())
+        .collect()
+    }
+
+    /// Construye el estado a partir del JSON de estado de editor.
     pub fn from_value(value: &Value) -> Self {
         Self {
             project_type: string_field(value, "projectType"),
@@ -72,6 +95,7 @@ impl ProjectState {
             entity_meta: entity_meta_field(value),
             sounds: array_field(value, "sounds"),
             textures: array_field(value, "textures"),
+            items: array_field(value, "items"),
             fonts: array_field(value, "fonts"),
             hud_images: array_field(value, "hudImages"),
             models: array_field(value, "models"),
@@ -84,6 +108,11 @@ impl ProjectState {
             interaction_tooltips: array_field(value, "interactionTooltips"),
             worldgen_biome_textures: worldgen_biome_textures_field(value),
             worldgen_biome_scatter: worldgen_biome_scatter_field(value),
+            footsteps: value
+                .get("footstepSettings")
+                .cloned()
+                .and_then(|settings| serde_json::from_value(settings).ok())
+                .unwrap_or_default(),
         }
     }
 
@@ -145,9 +174,9 @@ fn resolve_asset_path(asset: &mut Value, extract_dir: &Path) {
     }
 }
 
-/// Reconstruye `entityMeta[id]` a partir de las entidades guardadas, igual que
-/// hacía React al cargar el manifest. El guardado usa estos metadatos para
-/// reinyectar scripts, animaciones, bindings y grafos en las entidades.
+/// Reconstruye `entityMeta[id]` a partir de las entidades guardadas. El
+/// guardado usa estos metadatos para reinyectar scripts, animaciones,
+/// bindings y grafos en las entidades.
 fn entity_meta_from_manifest(manifest: &Value) -> BTreeMap<String, Value> {
     let mut result = BTreeMap::new();
     let Some(scenes) = manifest.get("scenes").and_then(Value::as_array) else {
@@ -202,13 +231,10 @@ fn entity_meta_from_manifest(manifest: &Value) -> BTreeMap<String, Value> {
                     ("visualGraph", "visualGraph"),
                     ("visualScriptRhai", "visualScriptRhai"),
                     ("interactable", "interactable"),
-                    ("retarget_source_model_id", "retarget_source_model_id"),
-                    ("retarget_clip", "retarget_clip"),
+                    ("projectile", "projectileConfig"),
                     ("retarget_clips", "retarget_clips"),
-                    (
-                        "retarget_model_wide_source_model_id",
-                        "retarget_model_wide_source_model_id",
-                    ),
+                    ("attach_socket_host_id", "attachSocketHostId"),
+                    ("attach_socket_id", "attachSocketId"),
                 ] {
                     if let Some(value) = entity.get(source)
                         && !value.is_null()
@@ -478,7 +504,7 @@ mod tests {
                 "player": { "id": 7, "name": "Player", "category": "player", "model": "[Player]", "controls": { "keyboard_mouse": { "W": { "name": "walk", "source": "x=1;" } } } },
                 "entities": [{
                     "id": 9, "name": "Hero", "category": "character", "model": "hero.glb",
-                    "scripts": [{ "name": "ai", "source": "let x=1;" }],
+                    "scripts": [{ "id": "scr_ai", "name": "ai", "source": "let x=1;" }],
                     "blueprint_id": "bp_1"
                 }]
             }],
@@ -502,8 +528,6 @@ mod tests {
                 "id": 1,
                 "entities": [{
                     "id": 9, "name": "Hero", "category": "character", "model": "hero.glb",
-                    "retarget_source_model_id": "model_male_base_mesh",
-                    "retarget_clip": "jump",
                     "retarget_clips": [
                         { "clip": "wave", "source_model_id": "model_male_base_mesh" },
                         { "clip": "jump", "source_model_id": "model_male_base_mesh" }
@@ -512,11 +536,6 @@ mod tests {
             }]
         });
         let meta = entity_meta_from_manifest(&manifest);
-        assert_eq!(
-            meta["9"]["retarget_source_model_id"],
-            json!("model_male_base_mesh")
-        );
-        assert_eq!(meta["9"]["retarget_clip"], json!("jump"));
         assert_eq!(
             meta["9"]["retarget_clips"].as_array().map(Vec::len),
             Some(2)

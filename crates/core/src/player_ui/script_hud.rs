@@ -9,26 +9,6 @@ use crate::i18n::TextValue;
 
 type Screens<T> = HashMap<String, Vec<T>>;
 
-/// Which elements a script means: a button `key` or any element id.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HudTarget {
-    Key(String),
-    Id(u32),
-}
-
-impl HudTarget {
-    fn matches_button(&self, button: &PlayerUiButton) -> bool {
-        match self {
-            Self::Key(key) => button.key == *key,
-            Self::Id(id) => button.id == *id,
-        }
-    }
-
-    fn matches_id(&self, element: u32) -> bool {
-        matches!(self, Self::Id(id) if *id == element)
-    }
-}
-
 /// Runtime HUD state of one play session. Text boxes and images have no
 /// visibility flag, so hiding one parks it here.
 #[derive(Default)]
@@ -81,20 +61,20 @@ impl ScriptHud {
         &mut self,
         buttons: &mut Screens<PlayerUiButton>,
         texts: &mut Screens<PlayerUiTextBox>,
-        target: &HudTarget,
+        target: u32,
         text: &str,
     ) -> bool {
         let value = TextValue::literal(text);
         let mut changed = false;
         for button in buttons.values_mut().flatten() {
-            if target.matches_button(button) && button.text != value {
+            if button.id == target && button.text != value {
                 button.text = value.clone();
                 changed = true;
             }
         }
         let hidden = self.hidden_texts.iter_mut().map(|(_, item)| item);
         for item in texts.values_mut().flatten().chain(hidden) {
-            if target.matches_id(item.id) && item.text != value {
+            if item.id == target && item.text != value {
                 item.text = value.clone();
                 changed = true;
             }
@@ -108,25 +88,28 @@ impl ScriptHud {
         buttons: &mut Screens<PlayerUiButton>,
         texts: &mut Screens<PlayerUiTextBox>,
         images: &mut Screens<PlayerUiImage>,
-        target: &HudTarget,
+        target: u32,
         visible: bool,
     ) -> bool {
         let mut changed = false;
         for button in buttons.values_mut().flatten() {
-            if target.matches_button(button) && button.visible != visible {
+            if button.id == target && button.visible != visible {
                 button.visible = visible;
                 changed = true;
             }
         }
-        if let HudTarget::Id(id) = *target {
-            changed |= park(texts, &mut self.hidden_texts, |item| item.id == id, visible);
-            changed |= park(
-                images,
-                &mut self.hidden_images,
-                |item| item.id == id,
-                visible,
-            );
-        }
+        changed |= park(
+            texts,
+            &mut self.hidden_texts,
+            |item| item.id == target,
+            visible,
+        );
+        changed |= park(
+            images,
+            &mut self.hidden_images,
+            |item| item.id == target,
+            visible,
+        );
         changed
     }
 }
@@ -197,24 +180,25 @@ impl ScriptHud {
         let mut changed = false;
         for (screen, list) in buttons.iter_mut() {
             let authored = self.backup.as_ref().and_then(|b| b.buttons.get(screen));
-            let original = |key: &str| authored.and_then(|list| list.iter().find(|b| b.key == key));
+            let original =
+                |role: &str| authored.and_then(|list| list.iter().find(|b| b.role == role));
             // The belt as designed in the HUD editor gives both looks: its
             // first slot is the one in use, its second one any other.
-            let border = |key: &str| original(key).map(|b| (b.border_color, b.border_weight));
+            let border = |role: &str| original(role).map(|b| (b.border_color, b.border_weight));
             let normal: Option<Border> = border("belt_2");
             let highlight: Border = border("belt_1")
                 .filter(|first| Some(*first) != normal)
                 .unwrap_or((SLOT_BORDER_SELECTED, 3.0));
             for button in list.iter_mut() {
-                let belt = slot_number(&button.key, "belt_");
-                let Some(number) = belt.or_else(|| slot_number(&button.key, "slot_")) else {
+                let belt = slot_number(&button.role, "belt_");
+                let Some(number) = belt.or_else(|| slot_number(&button.role, "slot_")) else {
                     continue;
                 };
                 if let Some(slot) = number.checked_sub(1).and_then(|i| view.slots.get(i)) {
                     let text = TextValue::literal(slot.label.as_str());
                     let texture = match &slot.icon {
                         Some(path) => Some(format!("{ITEM_ICON_PREFIX}{path}")),
-                        None => original(&button.key).and_then(|b| b.texture_path.clone()),
+                        None => original(&button.role).and_then(|b| b.texture_path.clone()),
                     };
                     changed |= button.text != text || button.texture_path != texture;
                     button.text = text;
@@ -279,12 +263,12 @@ mod tests {
         assert_eq!(shown, 2, "slot_1 and belt_1");
 
         let id = texts["p"][0].id;
-        let target = HudTarget::Id(id);
-        assert!(hud.set_visible(&mut buttons, &mut texts, &mut images, &target, false));
+        let target = id;
+        assert!(hud.set_visible(&mut buttons, &mut texts, &mut images, target, false));
         assert!(!texts["p"].iter().any(|t| t.id == id));
-        assert!(hud.set_text(&mut buttons, &mut texts, &target, "new"));
-        assert!(!hud.set_text(&mut buttons, &mut texts, &target, "new"));
-        assert!(hud.set_visible(&mut buttons, &mut texts, &mut images, &target, true));
+        assert!(hud.set_text(&mut buttons, &mut texts, target, "new"));
+        assert!(!hud.set_text(&mut buttons, &mut texts, target, "new"));
+        assert!(hud.set_visible(&mut buttons, &mut texts, &mut images, target, true));
         assert!(texts["p"].iter().any(|t| t.text.source_text() == "new"));
 
         hud.end_play(&mut buttons, &mut texts, &mut images);

@@ -87,7 +87,7 @@ pub const MID_TEXTURE_SIZE: u32 = 2048;
 /// Bit alto usado como MARCA en los valores de capa que viajan por `tex_layers`,
 /// `texture_path_layers` y `part_tex_layers`. Los números de capa Vulkan reales
 /// caben en 8 bits (`MAX_LAYERS = 256`), así que marcar las capas de los arrays de
-/// bloques evita que colisionen con las legacy en búsquedas por valor
+/// bloques evita que colisionen con las del estándar en búsquedas por valor
 /// (`iter().position()`).
 pub const HI_RES_LAYER_TAG: u32 = 0x8000_0000;
 

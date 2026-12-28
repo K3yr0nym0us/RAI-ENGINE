@@ -21,6 +21,7 @@ pub mod render;
 pub mod render_helpers;
 pub mod scene_scripts;
 pub mod scripts;
+mod texture_purge;
 pub mod tick;
 pub mod types;
 pub mod undo_entity;
@@ -152,8 +153,8 @@ pub struct State {
     pub player_ui_menu_screen_enabled: HashMap<String, bool>,
     /// Pantalla de menú abierta en play (`menu:{id}` es su clave de elementos).
     pub player_ui_active_menu_screen_id: Option<String>,
-    pub player_ui_menu_focused_key: Option<String>,
-    pub player_ui_menu_pressed_key: Option<String>,
+    pub player_ui_menu_focused_id: Option<u32>,
+    pub player_ui_menu_pressed_id: Option<u32>,
     pub game_menu: rai_engine_core::player_ui::game_menu::GameMenu,
     /// Where every entity stood when play began, for "Restart level".
     pub(crate) play_start: Vec<(EntityId, crate::engine2d::ecs::Transform)>,
@@ -298,15 +299,15 @@ pub struct State {
     pub script_pressed_keys: Vec<String>,
     /// Almacén de sprites cargados (PNGs) para reutilización en el editor.
     /// No se renderizan directamente; actúan como biblioteca de imágenes.
-    pub sprite_store: HashMap<String, (String, u32, u32)>, // path → (name, width, height)
+    /// id -> (path, name, width, height)
+    pub sprite_store: HashMap<String, (String, String, u32, u32)>,
     /// Almacén de sonidos registrados para reutilización en el editor.
     /// path → name; la reproducción se hace directamente con play_audio.
-    pub sound_store: HashMap<String, String>, // path → name
+    pub sound_store: HashMap<String, (String, String)>, // id → (path, name)
     /// Almacén de fuentes registradas para reutilización en el editor.
-    pub font_store: HashMap<String, String>, // path → name
+    pub font_store: rai_engine_core::resource_id::AssetStore,
     /// Almacén de fondos registrados para reutilización en el editor.
-    /// path → name; el fondo activo se gestiona por separado con load_background.
-    pub background_store: HashMap<String, String>, // path → name
+    pub background_store: rai_engine_core::resource_id::AssetStore,
     /// Historial simple para deshacer cambios del editor.
     pub undo_stack: Vec<UndoAction>,
     /// Historial para rehacer (Ctrl+Y). Se limpia al registrar una acción nueva.

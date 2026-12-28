@@ -69,6 +69,24 @@ impl EditorApp {
         self.pending_engine.borrow_mut().push(command);
     }
 
+    /// Sends the project item catalog (stable id + display name) to the engine.
+    pub fn sync_item_catalog(&self) {
+        let items: Vec<_> = self
+            .project_state
+            .items
+            .iter()
+            .filter_map(|item| {
+                let id = item.get("id").and_then(Value::as_str)?.trim();
+                if id.is_empty() {
+                    return None;
+                }
+                let name = item.get("name").and_then(Value::as_str).unwrap_or(id);
+                Some(json!({ "id": id, "name": name }))
+            })
+            .collect();
+        self.send_engine(json!({ "cmd": "set_item_catalog", "items": items }));
+    }
+
     /// Sincroniza el catálogo de pantallas del jugador con el motor. El editor
     /// nativo es la fuente de verdad.
     pub fn sync_player_ui_screens(&self) {

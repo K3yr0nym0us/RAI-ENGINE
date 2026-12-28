@@ -274,9 +274,9 @@ impl EditorGpu {
 /// Rect sobre el que se compone la escena este frame: manda el que el layout
 /// actual (recién construido por egui) dejó en el panel central; el del frame
 /// anterior solo vale como fallback si el build no dejó ninguno. Usar el
-/// anterior en cuanto el rect cambia (sidebars, consola, resize) componía el
-/// HUD sobre el área vieja y el recorte contra la chrome nueva lo dejaba
-/// cortado bajo la topbar o la consola.
+/// anterior cuando el rect cambia (sidebars, consola, resize) compondría el
+/// HUD sobre otra área y el recorte contra la chrome lo dejaría cortado bajo
+/// la topbar o la consola.
 fn scene_viewport(current: Option<egui::Rect>, previous: Option<egui::Rect>) -> Option<egui::Rect> {
     current.or(previous)
 }
@@ -379,8 +379,7 @@ mod tests {
     fn scene_uses_current_layout_rect_not_previous_frame() {
         // El rect que el layout de este frame dejó en el CentralPanel manda
         // sobre el del frame anterior: con la consola/sidebars recién
-        // cambiados, componer sobre el viejo recortaba el HUD contra la
-        // chrome nueva.
+        // cambiados, componer sobre ese recortaría el HUD contra la chrome.
         let current = egui::Rect::from_min_size(egui::pos2(268.0, 46.0), egui::vec2(744.0, 300.0));
         let previous = egui::Rect::from_min_size(egui::pos2(268.0, 46.0), egui::vec2(744.0, 554.0));
         assert_eq!(scene_viewport(Some(current), Some(previous)), Some(current));

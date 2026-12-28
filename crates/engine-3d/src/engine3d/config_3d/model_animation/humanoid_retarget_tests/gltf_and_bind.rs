@@ -5,7 +5,7 @@ use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_2, FRAC_PI_4};
 fn phase3b_unmapped_source_root_falls_back_to_legacy_lock_and_delta() {
     // Source root is Chest (optional bone); the target rig resolves
     // every required bone but has no Chest, so the source root has no
-    // mapped counterpart: lock/delta use the legacy target pair.
+    // mapped counterpart: lock/delta use the plain target pair.
     let (source, target) = unmapped_root_test_rigs();
 
     let source_clip = &source.clips[0];
@@ -21,13 +21,13 @@ fn phase3b_unmapped_source_root_falls_back_to_legacy_lock_and_delta() {
     assert!(effective.source.is_some());
     assert!(std::ptr::eq(effective.clip, source_clip));
 
-    // ...but delta is the exact legacy target delta.
+    // ...but delta is the exact plain target delta.
     assert_eq!(
         root_motion_delta_selected(Some(&source), None, &target, target_clip, 0.0, 1.0),
         root_motion_delta(&target, target_clip, 0.0, 1.0)
     );
 
-    // And the lock falls back to the legacy target root (Hips):
+    // And the lock falls back to the plain target root (Hips):
     // XZ pinned to bind, Y preserved.
     let mut locals = target.bind_local.clone();
     locals[HIPS] = Mat4::from_translation(Vec3::new(5.0, 0.7, 5.0));
@@ -45,7 +45,7 @@ fn phase3b_reresolving_with_source_clip_input_still_locks_legacy_target_root() {
     // the unmapped-root scenario the lock fallback read
     // `root_joint_index(target, source_clip)` — a raw source-space
     // index — while the entity delta (computed from the real target
-    // clip) used the legacy target root: lock and delta decoupled.
+    // clip) used the plain target root: lock and delta decoupled.
     // This composes exactly that re-resolution input; it is red on
     // the pre-fix code (target_clip stays the source clip, lock
     // pins joint 2) and green after the fix (caller passes the
@@ -58,7 +58,7 @@ fn phase3b_reresolving_with_source_clip_input_still_locks_legacy_target_root() {
         mapped_target_root_joint(&source, source_clip, &target),
         None
     );
-    // Raw source index read in target space vs. the real legacy root.
+    // Raw source index read in target space vs. the real target root.
     assert_eq!(root_joint_index(&target, source_clip), Some(2));
     assert_eq!(root_joint_index(&target, target_clip), Some(HIPS));
 
@@ -118,6 +118,7 @@ fn gltf_scene_hierarchy_retarget_changes_pose_and_matches_world_delta() {
     );
 
     let clip = AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -232,6 +233,7 @@ fn retarget_uses_same_bind_space_as_animated_globals() {
     };
     // The node-rest stance is just another pose: the target takes it.
     let bent = spine_world(&AnimationClip {
+        id: "rest".to_string(),
         name: "rest".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -244,6 +246,7 @@ fn retarget_uses_same_bind_space_as_animated_globals() {
     assert_vec_close(bent * Vec3::Y, expected * Vec3::Y);
     // And the pose the mesh was modelled in leaves the target in its own.
     let straight = spine_world(&AnimationClip {
+        id: "straight".to_string(),
         name: "straight".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -283,6 +286,7 @@ fn retarget_maps_hips_translation_through_world_frame() {
     );
 
     let clip = AnimationClip {
+        id: "run".to_string(),
         name: "run".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -377,6 +381,7 @@ fn retarget_cross_maps_left_right_on_mirrored_rest_skeletons() {
 
     let source_upper_l = bone_index(&canonical_names, HumanoidBone::UpperArmL);
     let clip = AnimationClip {
+        id: "raise".to_string(),
         name: "raise".to_string(),
         duration_s: 1.0,
         fps: 30.0,

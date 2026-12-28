@@ -93,6 +93,8 @@ pub(super) fn pending(app: &EditorApp) -> Option<ConfirmSource> {
             .is_some_and(|draft| draft.confirm_delete)
     {
         Some(ConfirmSource::BlueprintScript)
+    } else if sidebar.pending_remove_item.is_some() {
+        Some(ConfirmSource::RemoveItem)
     } else if sidebar.quick_build_open && sidebar.quick_build_delete.is_some() {
         Some(ConfirmSource::Blueprint)
     } else {
@@ -336,7 +338,25 @@ pub(super) fn content(app: &EditorApp, source: ConfirmSource) -> Option<Content>
                 t("Confirm deletion"),
                 vec![
                     Line::Body(t("Delete script confirm")),
-                    Line::Subject(draft.stored_name.clone()),
+                    Line::Subject(if draft.name.is_empty() {
+                        draft.stored_id.clone()
+                    } else {
+                        draft.name.clone()
+                    }),
+                ],
+                vec![
+                    accept(icons::TRASH, "Delete", ModalButtonStyle::Danger),
+                    cancel(),
+                ],
+            )
+        }
+        ConfirmSource::RemoveItem => {
+            let (_, name) = app.left_sidebar.pending_remove_item.as_ref()?;
+            content(
+                t("Delete item"),
+                vec![
+                    Line::Body(t("Remove this item from the project?")),
+                    Line::Subject(name.clone()),
                 ],
                 vec![
                     accept(icons::TRASH, "Delete", ModalButtonStyle::Danger),
@@ -534,11 +554,11 @@ pub(super) fn apply(app: &mut EditorApp, source: ConfirmSource, choice: Choice) 
             }
         }
         ConfirmSource::GlobalizeModel => {
-            if let Some(GlobalizeModelDraft { path, name }) =
+            if let Some(GlobalizeModelDraft { model_id, name }) =
                 app.left_sidebar.globalize_model.take()
                 && accepted
             {
-                app.send_engine(json!({ "cmd": "globalize_model", "path": path }));
+                app.send_engine(json!({ "cmd": "globalize_model", "model_id": model_id }));
                 app.push_log(format!("[Recursos] Modelo globalizado: {name}"), false);
             }
         }
@@ -599,6 +619,16 @@ pub(super) fn apply(app: &mut EditorApp, source: ConfirmSource, choice: Choice) 
             }
             if accepted {
                 crate::editor::ui::blueprint_scripts_modal::delete(app);
+            }
+        }
+        ConfirmSource::RemoveItem => {
+            if let Some((id, _)) = app.left_sidebar.pending_remove_item.take()
+                && accepted
+            {
+                app.project_state.items.retain(|item| {
+                    item.get("id").and_then(serde_json::Value::as_str) != Some(id.as_str())
+                });
+                app.sync_item_catalog();
             }
         }
         ConfirmSource::Blueprint => {

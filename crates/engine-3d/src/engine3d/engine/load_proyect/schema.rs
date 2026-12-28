@@ -11,6 +11,8 @@ pub struct ProjectSaveData {
     #[serde(default)]
     pub activeSceneId: Option<u32>,
     #[serde(default)]
+    pub items: Vec<rai_engine_core::ipc::types::ItemDefinition>,
+    #[serde(default)]
     pub sounds: Vec<NamedPath>,
     #[serde(default)]
     pub fonts: Vec<NamedPath>,
@@ -19,6 +21,8 @@ pub struct ProjectSaveData {
     pub scenes: Vec<SavedScene>,
     #[serde(default)]
     pub blueprints: Vec<SavedBlueprint>,
+    #[serde(default)]
+    pub footstepSettings: rai_engine_core::footsteps::FootstepSettings,
     #[serde(default, rename = "worldGen3d")]
     pub worldGen3d: Option<serde_json::Value>,
     /// Model lists of the world generator, as the editor saves them.
@@ -132,8 +136,6 @@ pub struct SavedWorldConfig {
     #[serde(default)]
     pub rtTier: Option<String>,
     #[serde(default)]
-    pub reflectionRaytracing: Option<bool>,
-    #[serde(default)]
     pub reflectionProbes: Option<bool>,
     #[serde(default)]
     pub shadowTier: Option<String>,
@@ -161,6 +163,8 @@ pub struct SavedWorldConfig {
 
 #[derive(Debug, Default, Deserialize, Clone, Serialize)]
 pub struct NamedPath {
+    #[serde(default)]
+    pub id: Option<String>,
     pub name: String,
     pub path: String,
     #[serde(default)]
@@ -244,22 +248,9 @@ pub struct SavedEntity3D {
     pub model: String,
     #[serde(default)]
     pub model_id: Option<String>,
-    /// Fuente de retarget humanoid persistida (`model_id` o ruta normalizada).
-    /// Manifest-safe: las claves de retarget son opcionales y tolerantes
-    /// (`ausente` = `null`) para que un manifest sin ellas nunca quede
-    /// irrecuperable; el motor las omite al serializar cuando están vacías.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retarget_source_model_id: Option<String>,
-    /// Clip del último envío desde la fuente (`None` = model-wide).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retarget_clip: Option<String>,
-    /// Lista acumulada de clips transferidos por retarget. Tolerante a
-    /// ausencia (`default`) y omitida si está vacía.
+    /// Clips transferidos por retarget humanoid. Se omite si está vacía.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub retarget_clips: Vec<RetargetClipSource>,
-    /// Fuente model-wide conservada cuando convive con una lista acumulada.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retarget_model_wide_source_model_id: Option<String>,
     pub position: [f32; 3],
     #[serde(default)]
     pub rotation: Option<[f32; 4]>,
@@ -298,7 +289,7 @@ pub struct SavedEntity3D {
     #[serde(default)]
     pub attach_socket_host_id: Option<u32>,
     #[serde(default)]
-    pub attach_socket_name: Option<String>,
+    pub attach_socket_id: Option<String>,
     #[serde(default)]
     pub sockets: Vec<crate::engine3d::config_3d::entity_sockets::EntitySocketSnapshot>,
     #[serde(default)]
@@ -315,6 +306,7 @@ pub struct SavedEntity3D {
 
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub struct SavedAnimation {
+    pub id: String,
     pub name: String,
     pub fps: u32,
     pub r#loop: bool,
@@ -325,7 +317,7 @@ pub struct SavedAnimation {
     pub logical_w: u32,
     pub logical_h: u32,
     #[serde(default)]
-    pub audio_path: Option<String>,
+    pub audio_id: Option<String>,
     pub frames: Vec<SavedAnimationFrame>,
     #[serde(default)]
     pub scripts: Option<Vec<SavedScript>>,
@@ -355,6 +347,13 @@ pub struct SavedAnimationFrame {
 
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub struct SavedScript {
+    pub id: String,
+    pub name: String,
+    pub source: String,
+}
+
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub struct SavedControlScript {
     pub name: String,
     pub source: String,
 }
@@ -362,9 +361,9 @@ pub struct SavedScript {
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub struct SavedControlBindings {
     #[serde(default)]
-    pub keyboard_mouse: HashMap<String, SavedScript>,
+    pub keyboard_mouse: HashMap<String, SavedControlScript>,
     #[serde(default)]
-    pub gamepad: HashMap<String, SavedScript>,
+    pub gamepad: HashMap<String, SavedControlScript>,
 }
 
 /// Blueprint 3D del manifiesto.
@@ -374,6 +373,8 @@ pub struct SavedBlueprint {
     pub id: String,
     pub name: String,
     pub category: String,
+    /// Marker of a figure or merged blueprint. Imported models use `model_id`.
+    #[serde(default)]
     pub model: String,
     #[serde(default)]
     pub model_id: Option<String>,
@@ -415,10 +416,7 @@ pub struct PendingRestore {
     pub control_bindings: Option<ControlBindingsData>,
     pub blueprint_id: Option<String>,
     pub entity_category: Option<String>,
-    pub retarget_source_model_id: Option<String>,
-    pub retarget_clip: Option<String>,
     pub retarget_clips: Vec<RetargetClipSource>,
-    pub retarget_model_wide_source_model_id: Option<String>,
     pub visual_model_path: Option<String>,
     pub interactable: Option<crate::engine3d::ecs::Interactable>,
     /// Id estable del manifest; debe coincidir al spawnear para restaurar fusiones.
@@ -441,84 +439,30 @@ mod tests {
     }
 
     #[test]
-    fn retarget_source_survives_saved_entity_round_trip() {
-        let with_source: SavedEntity3D = serde_json::from_str(&entity_json(
-            r#","retarget_source_model_id":"model_male_base_mesh","retarget_clip":"wave""#,
-        ))
-        .expect("entity with retarget source");
-        assert_eq!(
-            with_source.retarget_source_model_id.as_deref(),
-            Some("model_male_base_mesh")
-        );
-        assert_eq!(with_source.retarget_clip.as_deref(), Some("wave"));
-
-        // Sin retarget: claves ausentes o `null` son equivalentes (manifest-safe).
-        for extra in [
-            "",
-            r#","retarget_source_model_id":null,"retarget_clip":null"#,
-        ] {
-            let without: SavedEntity3D =
-                serde_json::from_str(&entity_json(extra)).expect("entity without retarget keys");
-            assert_eq!(without.retarget_source_model_id, None);
-            assert_eq!(without.retarget_clip, None);
-            assert!(without.retarget_clips.is_empty());
-
-            // La serialización omite las claves retarget vacías: un manifest
-            // nunca arrastra basura ni se vuelve irrecoverable por ellas.
-            let serialized = serde_json::to_value(&without).expect("serialize entity");
-            assert!(serialized.get("retarget_source_model_id").is_none());
-            assert!(serialized.get("retarget_clip").is_none());
-            assert!(serialized.get("retarget_clips").is_none());
-            let roundtrip: SavedEntity3D =
-                serde_json::from_value(serialized).expect("deserialize serialized entity");
-            assert_eq!(roundtrip.retarget_source_model_id, None);
-            assert_eq!(roundtrip.retarget_clip, None);
-        }
+    fn retarget_clips_survive_saved_entity_round_trip() {
+        let without: SavedEntity3D =
+            serde_json::from_str(&entity_json("")).expect("entity without retarget");
+        assert!(without.retarget_clips.is_empty());
+        let serialized = serde_json::to_value(&without).expect("serialize entity");
+        assert!(serialized.get("retarget_clips").is_none());
 
         let with_list: SavedEntity3D = serde_json::from_str(&entity_json(
-            r#","retarget_source_model_id":"model_hero","retarget_clip":"jump","retarget_clips":[{"clip":"wave","source_model_id":"model_hero"},{"clip":"jump","source_model_id":"model_hero"}]"#,
+            r#","retarget_clips":[{"clip_id":"wave","source_model_id":"model_hero"},{"clip_id":"jump","source_model_id":"model_hero"}]"#,
         ))
         .expect("entity with accumulated retarget clips");
         assert_eq!(
             with_list.retarget_clips,
             vec![
                 RetargetClipSource {
-                    clip: "wave".to_string(),
+                    clip_id: "wave".to_string(),
                     source_model_id: "model_hero".to_string(),
                 },
                 RetargetClipSource {
-                    clip: "jump".to_string(),
+                    clip_id: "jump".to_string(),
                     source_model_id: "model_hero".to_string(),
                 },
             ]
         );
-    }
-
-    #[test]
-    fn saved_entity_without_retarget_keys_is_tolerated() {
-        // Manifest-safe: que falte cualquier clave de retarget nunca invalida
-        // la entidad; las claves parciales se interpretan como retarget.
-        for extra in [
-            "",
-            r#","retarget_source_model_id":null"#,
-            r#","retarget_clip":null"#,
-            r#","retarget_source_model_id":"model_male_base_mesh""#,
-            r#","retarget_clip":"wave""#,
-        ] {
-            assert!(
-                serde_json::from_str::<SavedEntity3D>(&entity_json(extra)).is_ok(),
-                "payload sin claves de retarget no debe romper la carga: {extra:?}"
-            );
-        }
-        let partial: SavedEntity3D = serde_json::from_str(&entity_json(
-            r#","retarget_source_model_id":"model_male_base_mesh""#,
-        ))
-        .expect("partial retarget source");
-        assert_eq!(
-            partial.retarget_source_model_id.as_deref(),
-            Some("model_male_base_mesh")
-        );
-        assert_eq!(partial.retarget_clip, None);
     }
 
     #[test]

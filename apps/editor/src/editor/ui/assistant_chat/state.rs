@@ -107,7 +107,7 @@ pub(super) const THINKING_BYTES: &[u8] =
 pub(super) const POINTING_BYTES: &[u8] =
     include_bytes!("../../../../../../assets/RAI-AGENT-POINTING.png");
 
-/// Mascot pose, mirroring the three images of the old overlay FAB.
+/// Mascot pose, one per mascot image.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum PetMood {
     Idle,
@@ -278,8 +278,8 @@ pub(super) fn gear_rect(pet: egui::Rect) -> egui::Rect {
 
 /// Mascot anchor: the pinned drag position once the user has dragged the
 /// mascot, otherwise the bottom-right corner of the full editor window
-/// (over the right sidebar, where the old sidebar assistant section used
-/// to sit), not the engine viewport, raised by the extra bottom offset
+/// (over the right sidebar), not the engine viewport, raised by the extra
+/// bottom offset
 /// ([`PET_BOTTOM_MARGIN`] instead of [`EDGE_MARGIN`] on the Y axis; the X
 /// axis keeps [`EDGE_MARGIN`]). A pinned position is clamped inside
 /// the content rect: a top-left saved with a smaller mascot (or before a

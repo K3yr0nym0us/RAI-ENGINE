@@ -122,27 +122,35 @@ pub fn build_entity_3d_snapshot(
                 .clips
                 .iter()
                 .map(|c| {
+                    let clip_id =
+                        crate::engine3d::config_3d::model_animation::clip_id(c);
                     // A homonym retargeted from a source plays the source clip;
                     // persist its effective fps (source-only clips already use
                     // their own source fps below).
                     let effective_fps = binding
-                        .retarget_for_clip(&c.name)
+                        .retarget_for_clip(&clip_id)
                         .0
-                        .and_then(|source| source.clips.iter().find(|sc| sc.name == c.name))
+                        .and_then(|source| {
+                            source.clips.iter().find(|sc| {
+                                crate::engine3d::config_3d::model_animation::clip_id(sc)
+                                    == clip_id
+                            })
+                        })
                         .map(|sc| sc.fps.round().max(1.0) as u32)
                         .unwrap_or_else(|| c.fps.round() as u32);
                     SaveAnimationSnapshot {
+                        id: clip_id.clone(),
                         name: c.name.clone(),
                         fps: effective_fps,
                         loop_: true,
                         is_default: default_name
-                            .map(|d| d == &c.name)
+                            .map(|d| d == &clip_id)
                             .filter(|&b| b)
                             .map(|_| true),
                         facing_right: None,
                         logical_w: 1,
                         logical_h: 1,
-                        audio_path: None,
+                        audio_id: None,
                         frames: vec![],
                         scripts: vec![],
                         is_cancelable: None,
@@ -150,7 +158,7 @@ pub fn build_entity_3d_snapshot(
                         root_motion: state
                             .root_motion_by_clip
                             .get(&id)
-                            .and_then(|by_name| by_name.get(&c.name))
+                            .and_then(|by_name| by_name.get(&clip_id))
                             .copied()
                             .filter(|&enabled| enabled),
                     }
@@ -161,44 +169,23 @@ pub fn build_entity_3d_snapshot(
     };
 
     // Retarget humanoid persistido: lista acumulada de (clip, fuente
-    // durable) más una posible fuente model-wide legacy. Las claves
-    // singulares `retarget_source_model_id`/`retarget_clip` se emiten con
-    // el último envío (o la fuente model-wide) para compatibilidad con
-    // saves de clip único; la lista nueva manda al cargar. Los clips
-    // solo-en-origen viajan como entradas embebidas sin frames (igual que
-    // los propios del asset) para que la lista de animaciones del destino
-    // sobreviva al guardado sin depender de la fuente en el próximo
-    // arranque.
+    // durable). Los clips solo-en-origen viajan como entradas embebidas sin
+    // frames (igual que los propios del asset) para que la lista de
+    // animaciones del destino sobreviva al guardado sin depender de la fuente
+    // en el próximo arranque.
     let retarget_state = state.entity_retarget_state(id);
     let retarget_clips: Vec<crate::engine3d::ipc::RetargetClipSource> = retarget_state
         .clips
         .iter()
-        .filter(|entry| !entry.clip.trim().is_empty() && !entry.source_model_id.trim().is_empty())
+        .filter(|entry| !entry.clip_id.trim().is_empty() && !entry.source_model_id.trim().is_empty())
         .cloned()
         .collect();
-    let retarget_model_wide = retarget_state
-        .model_wide
-        .clone()
-        .filter(|key| !key.trim().is_empty());
-    let (retarget_source_model_id, retarget_clip) = if let Some(last) = retarget_clips.last() {
-        (Some(last.source_model_id.clone()), Some(last.clip.clone()))
-    } else if let Some(key) = retarget_model_wide.clone() {
-        (Some(key), None)
-    } else {
-        (None, None)
-    };
     if let Some(binding) = state.model_animation_bindings.get(&id)
         && let Some(target_asset) = state.get_model_asset_for_entity(&binding.asset_path, id)
     {
-        let mut transfers: Vec<(String, Option<String>)> = Vec::new();
-        if let Some(key) = retarget_model_wide.as_deref() {
-            transfers.push((key.to_string(), None));
-        }
         for entry in &retarget_clips {
-            transfers.push((entry.source_model_id.clone(), Some(entry.clip.clone())));
-        }
-        for (source_key, clip_filter) in transfers {
-            let Some(source_asset) = state.cached_retarget_source_asset(&source_key) else {
+            let Some(source_asset) = state.cached_retarget_source_asset(&entry.source_model_id)
+            else {
                 continue;
             };
             if !crate::engine3d::config_3d::model_animation::can_retarget(
@@ -209,15 +196,17 @@ pub fn build_entity_3d_snapshot(
             }
             let list = animations.get_or_insert_default();
             for clip in &source_asset.clips {
-                if let Some(sent) = clip_filter.as_deref()
-                    && sent != clip.name
-                {
+                if entry.clip_id != crate::engine3d::config_3d::model_animation::clip_id(clip) {
                     continue;
                 }
-                if list.iter().any(|own| own.name == clip.name) {
+                if list.iter().any(|own| {
+                    own.id == crate::engine3d::config_3d::model_animation::clip_id(clip)
+                }) {
                     continue;
                 }
+                let clip_id = crate::engine3d::config_3d::model_animation::clip_id(clip);
                 list.push(SaveAnimationSnapshot {
+                    id: clip_id.clone(),
                     name: clip.name.clone(),
                     fps: clip.fps.round().max(1.0) as u32,
                     loop_: true,
@@ -225,7 +214,7 @@ pub fn build_entity_3d_snapshot(
                     facing_right: None,
                     logical_w: 1,
                     logical_h: 1,
-                    audio_path: None,
+                    audio_id: None,
                     frames: vec![],
                     scripts: vec![],
                     is_cancelable: None,
@@ -233,7 +222,7 @@ pub fn build_entity_3d_snapshot(
                     root_motion: state
                         .root_motion_by_clip
                         .get(&id)
-                        .and_then(|by_name| by_name.get(&clip.name))
+                        .and_then(|by_name| by_name.get(&clip_id))
                         .copied()
                         .filter(|&enabled| enabled),
                 });
@@ -253,6 +242,7 @@ pub fn build_entity_3d_snapshot(
                 sources
                     .iter()
                     .map(|s| SaveScriptSnapshot {
+                        id: s.id.clone(),
                         name: s.name.clone(),
                         source: s.source.clone(),
                     })
@@ -271,12 +261,12 @@ pub fn build_entity_3d_snapshot(
 
     let attachment = state.entity_attachments.get(&id);
     let attach_parent_id = attachment.and_then(|a| a.parent_id());
-    let (attach_socket_host_id, attach_socket_name) = attachment
+    let (attach_socket_host_id, attach_socket_id) = attachment
         .and_then(|a| match &a.anchor {
             crate::engine3d::config_3d::entity_attachments::AttachmentAnchor::Socket {
                 host_entity_id,
-                socket_name,
-            } => Some((*host_entity_id, Some(socket_name.clone()))),
+                socket_id,
+            } => Some((*host_entity_id, Some(socket_id.clone()))),
             _ => None,
         })
         .map(|(host, name)| (Some(host), name))
@@ -314,10 +304,7 @@ pub fn build_entity_3d_snapshot(
         category,
         model,
         model_id,
-        retarget_source_model_id,
-        retarget_clip,
         retarget_clips,
-        retarget_model_wide_source_model_id: retarget_model_wide,
         position: saved_position(state, id, t),
         rotation: [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
         scale: t.scale.to_array(),
@@ -334,7 +321,7 @@ pub fn build_entity_3d_snapshot(
         attach_local_rotation,
         attach_local_scale,
         attach_socket_host_id,
-        attach_socket_name,
+        attach_socket_id,
         sockets,
         bone_physics,
         projectile,

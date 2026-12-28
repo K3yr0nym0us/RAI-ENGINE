@@ -2,7 +2,7 @@
 #
 # Construye `rai_worldgen.dll` en release, lo empaqueta en un ZIP con el nombre
 # que espera el catálogo del editor y calcula el SHA-256 para pegarlo en
-# `pluginCatalog.ts`.
+# el catálogo de plugins del editor.
 #
 # Uso:
 #   powershell -File scripts\publish-worldgen.ps1 [-Version "1.0.0"]

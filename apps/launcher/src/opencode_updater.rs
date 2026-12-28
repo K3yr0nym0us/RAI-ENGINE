@@ -1,7 +1,7 @@
 //! Background OpenCode update check at launcher startup (Windows only).
 //!
 //! The editor resolves `opencode.exe` next to its own executable first
-//! (`plugin_runtime.rs`: bundled sibling, then the legacy user-data copy).
+//! (`plugin_runtime/paths.rs`: bundled sibling, then the per-user data copy).
 //! In both supported layouts the editor lives next to the launcher — dev
 //! (`target-debug/debug`, where `yarn dev` also caches the ZIP under
 //! `target-debug/opencode-cache/`) and installed (`dist`, Velopack's

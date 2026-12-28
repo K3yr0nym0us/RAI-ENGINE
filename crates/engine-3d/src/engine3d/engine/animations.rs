@@ -24,7 +24,7 @@ impl State {
             let anim_state = match self
                 .animations
                 .get(&entity_id)
-                .and_then(|m| m.get(&active.animation_name))
+                .and_then(|m| m.get(&active.animation_id))
             {
                 Some(a) => a,
                 None => continue,
@@ -56,7 +56,7 @@ impl State {
                     to_play.push((entity_id, active.current_frame));
                 } else {
                     active.finished = true;
-                    to_restore.push((entity_id, active.animation_name.clone()));
+                    to_restore.push((entity_id, active.animation_id.clone()));
                 }
             } else {
                 active.current_frame = next_frame_idx;
@@ -69,7 +69,7 @@ impl State {
                 let anim_name = self
                     .active_animations
                     .get(&entity_id)
-                    .map(|a| a.animation_name.clone())
+                    .map(|a| a.animation_id.clone())
                     .unwrap_or_default();
                 let anim_opt = self
                     .animations

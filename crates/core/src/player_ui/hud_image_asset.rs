@@ -2,6 +2,7 @@
 
 #[derive(Clone, Debug)]
 pub struct HudImageAssetMeta {
+    pub path: String,
     pub name: String,
     pub width_px: u32,
     pub height_px: u32,

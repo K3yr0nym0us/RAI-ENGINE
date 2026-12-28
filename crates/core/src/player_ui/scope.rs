@@ -41,10 +41,10 @@ impl UiSlot {
     pub const ALL: [Self; 4] = [Self::Hud, Self::Inventory, Self::Belt, Self::Life];
 
     /// Slot of a catalog entry; `None` for menus that several can be used.
-    pub fn of(kind: &str, id: &str, name: &str) -> Option<Self> {
+    pub fn of(kind: &str, id: &str) -> Option<Self> {
         match kind {
             "player" => Some(Self::Hud),
-            "menu" if is_inventory_menu_screen(id, name) => Some(Self::Inventory),
+            "menu" if is_inventory_menu_screen(id) => Some(Self::Inventory),
             "belt" => Some(Self::Belt),
             "life" => Some(Self::Life),
             _ => None,
@@ -152,13 +152,12 @@ pub fn in_scene(scope: Option<u32>, scene: u32) -> bool {
     scope.is_none_or(|owner| owner == scene)
 }
 
-/// Entries available in `scene`. A scene entry shadows a project one with the
-/// same name, and takes over its open key.
+/// Entries available in `scene`, each by its own id. A scene entry takes over
+/// the open key it shares with a project entry so only one opens per press.
 pub fn visible_screens(all: &[PlayerUiScreenInfo], scene: u32) -> Vec<PlayerUiScreenInfo> {
     let local = || all.iter().filter(|s| s.scene_id == Some(scene));
     all.iter()
         .filter(|s| in_scene(s.scene_id, scene))
-        .filter(|s| s.scene_id.is_some() || !local().any(|l| l.name.eq_ignore_ascii_case(&s.name)))
         .map(|screen| {
             let mut screen = screen.clone();
             if screen.scene_id.is_none()
@@ -339,14 +338,11 @@ impl UiScopes {
         self.catalog.get(kind).map_or(&[], Vec::as_slice)
     }
 
-    /// Entry of `slot` with this name, as a script names it.
-    pub fn find_by_name(&self, slot: UiSlot, name: &str) -> Option<String> {
+    /// Entry of `slot` with this id, as scripts address it.
+    pub fn find_by_id(&self, slot: UiSlot, id: &str) -> Option<String> {
         visible_screens(self.screens(slot.kind()), self.scene)
             .into_iter()
-            .find(|s| {
-                UiSlot::of(slot.kind(), &s.id, &s.name) == Some(slot)
-                    && s.name.eq_ignore_ascii_case(name)
-            })
+            .find(|s| UiSlot::of(slot.kind(), &s.id) == Some(slot) && s.id == id)
             .map(|s| s.id)
     }
 

@@ -15,28 +15,12 @@ pub(super) fn normalize_retarget_keys(entity: &mut Value, is_3d: bool) {
     let Some(obj) = entity.as_object_mut() else {
         return;
     };
-    for key in ["retarget_source_model_id", "retarget_clip"] {
-        let valid = obj
-            .get(key)
-            .and_then(Value::as_str)
-            .is_some_and(|value| !value.trim().is_empty());
-        if !valid {
-            obj.insert(key.to_string(), Value::Null);
-        }
-    }
     let clips_valid = obj
         .get("retarget_clips")
         .and_then(Value::as_array)
         .is_some_and(|list| !list.is_empty());
     if !clips_valid {
         obj.remove("retarget_clips");
-    }
-    let wide_valid = obj
-        .get("retarget_model_wide_source_model_id")
-        .and_then(Value::as_str)
-        .is_some_and(|value| !value.trim().is_empty());
-    if !wide_valid {
-        obj.remove("retarget_model_wide_source_model_id");
     }
 }
 
@@ -92,21 +76,9 @@ pub(super) fn map_engine_entity(raw: &Value, state: &ProjectState, is_3d: bool) 
         obj.insert("visualGraph".into(), graph.clone());
     }
     // Retarget: la PRESENCIA de la clave en el meta del editor es
-    // autoritativa. Un `null` / lista vacía borra el valor que traiga el
-    // snapshot del motor (semántica de limpieza explícita al quitar un
-    // envío); si la clave no está en el meta se conserva la del snapshot.
-    for key in ["retarget_source_model_id", "retarget_clip"] {
-        if meta.get(key).is_some() {
-            let value = meta
-                .get(key)
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(|value| Value::String(value.to_string()))
-                .unwrap_or(Value::Null);
-            obj.insert(key.into(), value);
-        }
-    }
+    // autoritativa. Una lista vacía borra la que traiga el snapshot del motor
+    // (limpieza explícita al quitar un envío); si la clave no está en el meta
+    // se conserva la del snapshot.
     if meta.get("retarget_clips").is_some() {
         if let Some(clips) = meta
             .get("retarget_clips")
@@ -116,21 +88,6 @@ pub(super) fn map_engine_entity(raw: &Value, state: &ProjectState, is_3d: bool) 
             obj.insert("retarget_clips".into(), Value::Array(clips.clone()));
         } else {
             obj.remove("retarget_clips");
-        }
-    }
-    if meta.get("retarget_model_wide_source_model_id").is_some() {
-        if let Some(source) = meta
-            .get("retarget_model_wide_source_model_id")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-        {
-            obj.insert(
-                "retarget_model_wide_source_model_id".into(),
-                Value::String(source.to_string()),
-            );
-        } else {
-            obj.remove("retarget_model_wide_source_model_id");
         }
     }
     if let Some(source) = meta
@@ -177,11 +134,11 @@ fn merge_animation_editor_meta(
     };
 
     for anim in &mut engine_animations {
-        let name = anim.get("name").and_then(Value::as_str);
-        let Some(from_meta) = name.and_then(|name| {
+        let id = anim.get("id").and_then(Value::as_str);
+        let Some(from_meta) = id.and_then(|id| {
             meta_animations
                 .iter()
-                .find(|meta| meta.get("name").and_then(Value::as_str) == Some(name))
+                .find(|meta| meta.get("id").and_then(Value::as_str) == Some(id))
         }) else {
             continue;
         };
@@ -189,6 +146,7 @@ fn merge_animation_editor_meta(
             continue;
         };
         for key in [
+            "name",
             "selection_mode",
             "grid_size",
             "cell_offset_x",

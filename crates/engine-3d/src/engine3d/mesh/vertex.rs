@@ -40,7 +40,7 @@ pub struct SkinnedVertex {
 // campo nuevo aquí sin tocar los dos lados dibuja basura (el caso clásico: silencio de la
 // capa de validación y malla colapsada al origen).
 
-/// Vértice estático que sube a la GPU: 24 B (antes 48).
+/// Vértice estático que sube a la GPU: 24 B.
 ///
 /// | offset | bytes | campo         | formato Vulkan                                 |
 /// |--------|-------|---------------|------------------------------------------------|
@@ -61,7 +61,7 @@ pub struct GpuVertex {
     pub uv: [u16; 2],
 }
 
-/// Vértice skinned que sube a la GPU: 40 B (antes 80).
+/// Vértice skinned que sube a la GPU: 40 B.
 ///
 /// | offset | bytes | campo         | formato Vulkan                                 |
 /// |--------|-------|---------------|------------------------------------------------|

@@ -249,8 +249,8 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
         w.write_all(&entry.size.to_le_bytes())?;
     }
 
-    // Los cuerpos se escriben directamente desde `BakeInput`: antes se
-    // acumulaban en `data_blob` y el bake duplicaba el asset entero en memoria.
+    // Los cuerpos se escriben directamente desde `BakeInput`: acumularlos en
+    // `data_blob` duplicaría el asset entero en memoria.
     let mut written = data_offset as u64;
     for (entry, (_, _, body)) in directory.iter().zip(&chunk_bodies) {
         let padding = (entry.offset - written) as usize;

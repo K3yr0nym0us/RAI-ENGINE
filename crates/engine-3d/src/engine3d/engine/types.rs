@@ -119,6 +119,8 @@ pub struct EntityUndoSnapshot {
 
 #[derive(Clone)]
 pub struct AnimationState {
+    /// Display-only animation name.
+    pub name: String,
     pub frames: Vec<AnimationFrameData>,
     pub fps: u32,
     pub loop_: bool,
@@ -131,7 +133,7 @@ pub struct AnimationState {
 }
 
 pub struct ActiveAnimation {
-    pub animation_name: String,
+    pub animation_id: String,
     pub current_frame: usize,
     pub last_frame_time: Instant,
     pub fps: u32,
@@ -151,7 +153,7 @@ const _: () = assert!(std::mem::size_of::<SceneUniforms>() <= SCENE_UBO_BYTES);
 
 /// Los shaders que declaran `uniform Scene` son un espejo byte a byte de este struct. Si un
 /// offset se moviera, leerían otros campos y la escena se deformaría SIN error de API: estos
-/// asserts de compilación fijan el contrato tanto de los campos antiguos como de las cascadas.
+/// asserts de compilación fijan el contrato tanto de los campos base como de las cascadas.
 const _: () = assert!(std::mem::size_of::<SceneUniforms>() == 752);
 const _: () = assert!(std::mem::offset_of!(SceneUniforms, view_proj) == 0);
 const _: () = assert!(std::mem::offset_of!(SceneUniforms, view_proj_stable) == 64);
@@ -194,15 +196,15 @@ pub struct SceneUniforms {
     /// xy = jitter subpíxel de TAA; z = peso del IBL de sondas; w = metros/texel de sombra.
     pub jitter: [f32; 4],
     /// x = near, y = far; z = modo de reflejos: 0 = Off, 1 = SSR, 2 = RT. RT sigue activando
-    /// reflejos con >= 0.5 (como antes); SSR se distingue con ~= 1.0 para conservar spec/probes.
-    /// w = capa GPU de Grass (0 = sin fotos de terreno).
+    /// x = near, y = far; z = modo de reflejos: 0 = Off, 1 = SSR, 2 = RT. RT activa
+    /// reflejos con >= 0.5; SSR se distingue con ~= 1.0 para conservar spec/probes.
     pub depth_plane: [f32; 4],
     /// x = bias_min, y = bias_max, z = depth_const, w = depth_slope.
     pub shadow_bias: [f32; 4],
     /// rgb = color del aura de interacción (flag 8.0 en play).
     pub aura_color: [f32; 4],
     /// Una matriz luz·proyección por capa del array de sombras (stride 64 B). `light_view_proj`
-    /// conserva la de la cascada 0 para el pase de sombras histórico.
+    /// conserva la de la cascada 0 para el pase de sombras de una sola matriz.
     pub cascade_view_proj: [[[f32; 4]; 4]; MAX_SHADOW_CASCADES],
     /// Borde lejano de cada cascada desde el ojo; `f32::MAX` en las inactivas.
     pub cascade_splits: [f32; 4],
@@ -241,7 +243,7 @@ mod tests {
     #[test]
     fn reflection_mode_encoding_in_depth_plane_z() {
         // Contrato con forward.frag: SSR (~1.0) conserva spec/probes; RT (~2.0) mantiene el
-        // suppression historico. El gate `>= 0.5` sigue marcando reflejos activos en RT.
+        // suppression. El gate `>= 0.5` sigue marcando reflejos activos en RT.
         let off = 0.0f32;
         let ssr = 1.0f32;
         let rt = 2.0f32;

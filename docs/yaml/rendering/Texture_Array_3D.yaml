@@ -64,7 +64,7 @@ principle:
     5. Las capas del array 4K llevan la marca `HI_RES_LAYER_TAG = 0x8000_0000`
        (`tag_hi_res_layer`/`untag_layer`): `tex_idx`, `tex_layers`, `texture_path_layers` y
        `part_tex_layers` transportan el valor marcado para no colisionar por valor con las capas
-       legacy del array estándar. `State::hi_res_tex_indices` marca los `tex_idx` que leen del 4K.
+       capas sin marca del array estándar. `State::hi_res_tex_indices` marca los `tex_idx` que leen del 4K.
     6. `splat_atlas` reparte cada capa en `SPLAT_ATLAS_TILES`² = 16×16 tiles (256 columnas por
        página) y escribe tiles RGBA en LOD 0 con `blit_layer_tile`. El **lado del tile** lo fija el
        lado de la capa: `splat_tile_px(side) = side / 16` (64 px con 1024, 32 px con 512). La
@@ -131,10 +131,9 @@ canonical_model_loading_path:
     emisivo) con datos (MR, AO), así que no puede haber vistas sRGB por imagen.
     Albedo y emisivo guardan bytes sRGB de la fuente y se decodifican EN EL
     SHADER (`forward.frag::srgb_to_linear3`, curva exacta por tramos) antes de
-    multiplicar por el factor glTF (ya lineal). MR/AO son bytes LINEALES crudos:
-    el truco `encode_linear_data_rgba_as_srgb_bytes` fue eliminado y no debe
-    reintroducirse (reescribir datos a bytes sRGB al importar infla los valores;
-    era el bug v12). El present escribe al swapchain sRGB, que convierte
+    multiplicar por el factor glTF (ya lineal). MR/AO son bytes LINEALES crudos y
+    no se reescriben a bytes sRGB al importar (eso infla los valores).
+    El present escribe al swapchain sRGB, que convierte
     lineal->sRGB una sola vez (hardware, formato del swapchain).
   normals: |
     BC5 guarda x/y firmados cuantizados lineales 0..1 (byte/255*2-1 = -1..1, sin
@@ -142,7 +141,7 @@ canonical_model_loading_path:
     (`sample_normal_map`). La ruta RGBA usa la misma convención: xyz*2-1 una
     sola vez, con la z ya en la textura. Después `xy *= normalScale` (glTF
     `normalTexture.scale`, persistido en `MaterialDesc.normal_scale`; 1.0 por
-    defecto, centinela 0 = 1.0 en instancias legadas) y un único `normalize`
+    defecto, centinela 0 = 1.0) y un único `normalize`
     en el caller. Normal plano canónico: bytes (128, 128, 255). Convención Y+
     de glTF tal cual: no se invierte el canal verde.
   sampling: |
@@ -154,18 +153,18 @@ canonical_model_loading_path:
   build_separation: |
     El build del juego (`scripts/build-game.*` -> `texture_cook`) transcodifica
     SOLO la copia del payload ya staged en `<Out>/game/`: las texturas ya en BC
-    pasan intactas sin re-codificar; las RGBA8 residuales (legadas o <64 px) se
+    pasan intactas sin re-codificar; las RGBA8 residuales (p. ej. <64 px) se
     convierten por rol. El build nunca escribe los `.raiasset` del proyecto:
     los del editor ya vienen en BC, así que el cook es seguridad residual de
     build, no el formato del editor.
   importer_version_policy: |
     Cualquier cambio en la semántica de los bytes horneados (codificación,
     espacio de color, orden de canales) exige subir `RAI_IMPORTER_VERSION`
-    (hoy 17) en el mismo cambio; ver `editor_contract.importer_version_policy`
-    en Raiasset_Format.yaml. Sin el bump, la huella reutiliza bytes viejos con
-    semántica nueva y el error vuelve en silencio (lección v12->v13).
+    en el mismo cambio; ver `editor_contract.importer_version_policy`
+    en Raiasset_Format.yaml. Sin el bump, la huella reutiliza bytes horneados con
+    la semántica anterior y el error aparece en silencio.
   anti_patterns:
-    - 'Bake del editor cook-only en RGBA8 (commit cfe4e7e0, revertido): una cadena RGBA nunca encaja en un array de bloques en TierSwitch (solo las codificadas encajan), así que todo caía al estándar <=1024 con warnings y se perdía la resolución >1024.'
+    - 'Bake del editor en RGBA8 dejando la compresión solo al cook: una cadena RGBA nunca encaja en un array de bloques en TierSwitch (solo las codificadas encajan), así que todo cae al estándar <=1024 con warnings y se pierde la resolución >1024.'
     - 'Re-codificar BC durante un cambio de tier o en el hilo del motor: segundos por textura de congelón; la ventana ya codificada se sube tal cual.'
     - 'Reescribir MR/AO/normales como bytes sRGB al importar, o buscar vistas/formats sRGB por imagen en arrays mixtos color+datos: la decode va en el shader y solo para albedo/emisivo.'
     - 'Escribir la fuente GLB (Accept/Reject de upscale) o los .raiasset del proyecto desde el build: la fuente es prístina y el build solo toca su staging.'
@@ -182,8 +181,7 @@ splat_atlas:
   shader: |
     `terrain_materials` saca el lado vivo de la capa con `textureSize(albedo_tex, 0).x` y deriva
     `tile_px = side / 16`; el inset de medio texel es `tile_uv * (tile_px - 1) / tile_px + 0.5 /
-    tile_px`. Ya no hay `float tiles = 16.0` ni el `63.0/64.0` literal: el 64 era el lado del
-    tile a 1024, no una fracción de la capa.
+    tile_px`. El lado del tile no se escribe como literal: depende del lado de la capa.
   content: |
     El splat lo entrega el plugin por columna a 64 px (`SPLAT_SOURCE_TILE_PX`). Con la capa a 1024
     se copia 1:1; con la capa a 512 se reduce a 32 px (`resize_splat_tile`, Triangle) porque el
@@ -240,7 +238,7 @@ material_maps_set:
     Los normal maps hi-res van a su propio array en `BC5_UNORM_BLOCK` (capa 4×4 de 16 B, sin
     variante sRGB): el hardware devuelve los bytes crudos del asset y `forward.frag`
     (`sample_normal_map`) pasa x/y a firmado lineal (v*2-1, sin curva: los datos ya no se
-    reescriben a sRGB al importar, v13), reconstruye z en lineal y aplica normalScale a xy,
+    reescriben a sRGB al importar), reconstruye z en lineal y aplica normalScale a xy,
     replicando `bcn::decode_bc5`/`normal_z_byte`. La trayectoria RGBA del tier bajo sigue
     usando los bytes ya decodificados (z incluida) con el mismo *2-1 una sola vez.
   tier_low: |
@@ -299,7 +297,7 @@ tier_hot_apply:
   tier_switch: |
     `pack_cached_chain` compara lado efectivo Y array: si la capa vive en otro
     array (p. ej. principal→intermedio al subir a Ultra) la mueve con capa nueva y
-    `swap_texture_layer`. Nunca recomprime hacia arriba: un asset viejo sin la
+    `swap_texture_layer`. Nunca recomprime hacia arriba: un asset sin la
     cadena nativa se sirve del array estándar (≤1K) hasta re-importar.
     Seguridad de subidas: `pack*`, `reupload*`, `reset` y `blit_layer_tile` llaman a
     `wait_before_work_image_write`: si `staged` es `None`, `work_image()` es la imagen
@@ -347,19 +345,14 @@ tier_hot_apply:
     escena tira el cambio pendiente y vuelve al lado de la imagen enlazada.
   measured: |
     `fsb_operator`, perfil debug, por array y antes de subir ninguna textura real:
-    - Camino anterior: crear el array BC7 4096 comprimía en CPU un blanco RGBA 4K con
-      `intel_tex_2` → 2,54 s de mips + 17,27 s de compresión (~19,8 s de congelón); 2048 → 4,3 s;
-      1024 → 0,94 s. El array BC5 4096 sumaba 2,54 s de mips + 0,15 s de encoder.
-    - Camino actual: `white_block_chain` en BC7 4096 → 2,86 ms y 21,33 MiB (2048: 0,87 ms;
-      1024: 0,43 ms).
-    - Repack anterior: cada textura 4K subía su cadena con un `submit` + espera de fence propio y
-      el presupuesto de 8 ms solo cortaba entre modelos.
+    - `white_block_chain` en BC7 4096 → 2,86 ms y 21,33 MiB (2048: 0,87 ms; 1024: 0,43 ms).
+      Comprimir en CPU un blanco RGBA 4K cuesta ~20 s, por eso el blanco se genera ya codificado.
   fallback: |
     Si el array 4K no puede crearse o no tiene capas libres, `pack_mip_chain_layer` cae al array
     estándar y `uploaded_effective_side` registra el lado real: el próximo cambio de tier
     reintenta. Un fallo de re-subida conserva el lado efectivo anterior (no se da por aplicado) y
     el cierre del job lo reporta en el log: las capas que falten quedan en blanco al enlazar, que
-    es el mismo aspecto que tenían antes de diferir el swap.
+    es el mismo aspecto que una capa sin subir.
 
 vram:
   texture_size_px: 1024  # techo del array estándar; el lado vivo es standard_array_side_for_cap
@@ -396,11 +389,11 @@ vram:
     per_layer_mib: { 2048: ~5.33, 4096: ~21.33 }  # mip0 + cadena completa (hasta 4×4)
     created: bajo demanda (solo normal maps con lado efectivo > 1024)
   note: |
-    Antes se reservaban 256 capas desde el arranque (~1,33 GiB) estuviera o no cargada la escena.
-    Ahora el coste inicial es ~8x menor y la memoria se va comprometiendo solo cuando hace falta.
+    No se reservan las 256 capas al arrancar (serían ~1,33 GiB): la memoria se compromete solo
+    cuando hace falta.
     El array 4K es opcional y solo existe mientras el tier global (high/ultra) lo necesite.
     Con Low el array estándar se queda en 512: 5,33 → 1,33 MiB por capa (sin cambios de contenido,
-    porque el tope del tier ya recortaba la fuente a 512).
+    porque el tope del tier ya recorta la fuente a 512).
 
 growth:
   trigger: next_layer >= max_layers y max_layers < MAX_LAYERS
@@ -430,7 +423,7 @@ growth:
     - '`new_sized` limita `initial_layers` a `1..=MAX_LAYERS` (32 por defecto, 256 tope duro).'
     - '`blit_layer_tile` valida rango del tile y bytes (`tile_data_fits`, aritmética checked: exige cubrir `w*h*4` sin desbordar).'
     - '`reset()` resetea `next_layer = 1` (la capa 0 queda reservada al fallback blanco) y conserva la capacidad ya alcanzada.'
-    - 'En 256 se mantiene el comportamiento anterior: log de error y `fallback_layer()`; el evento `TextureArrayExhausted` sigue disparandose en el mismo limite.'
+    - 'En 256 no crece: log de error, `fallback_layer()` y evento `TextureArrayExhausted`.'
     - 'El fallback del array 4K no es una capa válida: `pack_mip_chain_layer` lo detecta y cae al array estándar en vez de etiquetar `0x8000_0000`.'
 
 validation:

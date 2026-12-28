@@ -601,7 +601,7 @@ fn plan_unique_slices<'a>(slices: impl IntoIterator<Item = &'a [u8]>) -> SlicePa
 
 /// Escribe la base de paleta de cada instancia en su campo `joint_base`
 /// (offset 160 de `SkinnedInstanceData`) dentro de los bytes ya empaquetados.
-/// Paleta vacía o ausente del plan → base 0, igual que el antiguo push por draw.
+/// Paleta vacía o ausente del plan → base 0.
 fn patch_joint_bases(
     dst: &mut [u8],
     batch_offset: u64,
@@ -762,7 +762,7 @@ mod tests {
         };
         assert_eq!(read(0), 5);
         assert_eq!(read(1), 9);
-        // Paleta vacía → base 0 (mismo fallback que el push por draw antiguo).
+        // Paleta vacía → base 0.
         assert_eq!(read(2), 0);
     }
 

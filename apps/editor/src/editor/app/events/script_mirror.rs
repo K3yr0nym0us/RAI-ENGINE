@@ -31,8 +31,10 @@ impl EditorApp {
         let id = command.get("id").and_then(Value::as_u64);
         match text("cmd") {
             Some("load_script") => {
-                if let (Some(id), Some(name), Some(source)) = (id, text("path"), text("source")) {
-                    upsert_script(self.script_meta(id), name, source);
+                if let (Some(id), Some(script_id), Some(name), Some(source)) =
+                    (id, text("script_id"), text("name"), text("source"))
+                {
+                    upsert_script(self.script_meta(id), script_id, name, source);
                 }
             }
             Some("unload_script") => {
@@ -136,10 +138,12 @@ impl EditorApp {
         }
         let apply = |meta: &mut Map<String, Value>| {
             for script in scripts.into_iter().flatten() {
-                if let (Some(name), Some(source)) =
-                    (script["path"].as_str(), script["source"].as_str())
-                {
-                    upsert_script(meta, name, source);
+                if let (Some(script_id), Some(name), Some(source)) = (
+                    script["id"].as_str(),
+                    script["name"].as_str(),
+                    script["source"].as_str(),
+                ) {
+                    upsert_script(meta, script_id, name, source);
                 }
             }
             if let Some(bindings) = bindings {
@@ -241,7 +245,7 @@ fn describe(meta: &mut Map<String, Value>, entity: &Value, is_player: bool) {
     }
 }
 
-fn upsert_script(meta: &mut Map<String, Value>, name: &str, source: &str) {
+fn upsert_script(meta: &mut Map<String, Value>, id: &str, name: &str, source: &str) {
     meta.remove(SCRIPTS_CLEARED);
     let scripts = meta.entry("scripts").or_insert_with(|| json!([]));
     if !scripts.is_array() {
@@ -250,8 +254,8 @@ fn upsert_script(meta: &mut Map<String, Value>, name: &str, source: &str) {
     let Some(scripts) = scripts.as_array_mut() else {
         return;
     };
-    let script = json!({ "name": name, "source": source });
-    match scripts.iter_mut().find(|item| item["name"] == name) {
+    let script = json!({ "id": id, "name": name, "source": source });
+    match scripts.iter_mut().find(|item| item["id"] == id) {
         Some(existing) => *existing = script,
         None => scripts.push(script),
     }

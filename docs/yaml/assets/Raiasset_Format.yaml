@@ -19,7 +19,7 @@ constants:
 
 editor_contract:
   principle: |
-    El editor hornea las texturas en BC por rol, igual que antes del cook-only:
+    El editor hornea las texturas en BC por rol:
     BC7 para albedo/MR/AO/emisivo (alfa solo en albedo) y BC5 para normal maps
     tangentes verificados; RGBA8 (`texture_format = 0`) solo baja de 64 px o si
     la codificación de la cadena falla. El cook de build (ver build_cook) es un
@@ -28,7 +28,7 @@ editor_contract:
     por separado; las texturas van crudas en el contenedor.
   supported_read_write:
     bake_writes: [0, 1, 2]  # RGBA8 solo <64 px/fallo; BC7 resto; BC5 normal tangente
-    reader_accepts: [0, 1, 2, 3]  # 1 = Bc7Unorm, 2 = Bc5Unorm, 3 = Bc1Unorm: artefactos de build y proyectos legados
+    reader_accepts: [0, 1, 2, 3]  # 1 = Bc7Unorm, 2 = Bc5Unorm, 3 = Bc1Unorm
     compression_type: 0  # chunks LZ4 a nivel de contenedor, no de mip
   sizes: |
     BC7 y BC5 comparten bloque: `ceil(w/4) · ceil(h/4) · 16` bytes por mip, es
@@ -43,16 +43,14 @@ editor_contract:
     `Rgba8UnormSrgb` del contenedor es solo eso, una etiqueta: en GPU todo va a
     arrays UNORM y el shader decodifica sRGB->lineal solo en esos dos roles).
     MR, AO y normales guardan bytes LINEALES crudos, tal cual la fuente: nunca
-    se reescriben a bytes sRGB al importar (el truco
-    `encode_linear_data_rgba_as_srgb_bytes` fue eliminado; no reintroducirlo).
+    se reescriben a bytes sRGB al importar.
     Ver `canonical_model_loading_path.color_pipeline` en
     docs/yaml/rendering/Texture_Array_3D.yaml.
   normal_scale_persistence: |
     glTF `normalTexture.scale` -> `MaterialDesc.normal_scale`, persistido en el
     chunk Material tras el nombre (`write_material_chunk` en
-    `crates/core/src/assets/raiasset.rs`). El lector acepta chunks sin el sufijo
-    (v12) y valores no finitos como 1.0. En el shader, el centinela 0 de
-    instancias legadas (w reservado) también vale 1.0
+    `crates/core/src/assets/raiasset/codec.rs`). El lector toma los valores no
+    finitos como 1.0. En el shader, el centinela 0 también vale 1.0
     (`forward.frag::sample_normal_map`). Sin normal map o sin escala en el
     material, el importador guarda 1.0.
   importer_version_policy: |
@@ -61,8 +59,8 @@ editor_contract:
     color, orden de canales, cuantización de normales, generación de mips)
     debe subir `RAI_IMPORTER_VERSION` en el mismo cambio que lo introduce.
     La huella de reutilización incluye la versión del asset: sin bump, un
-    `.raiasset` viejo se reutiliza tal cual y lleva la semántica antigua con
-    código nuevo (o al revés) sin ningún error visible. Si cambian los bytes del archivo o de un
+    `.raiasset` ya horneado se reutiliza tal cual y mezcla su semántica con la del
+    código sin ningún error visible. Si cambian los bytes del archivo o de un
     chunk, sube además `RAI_FORMAT_VERSION`. Al subir cualquiera de las dos, rehornear los
     precocidos empaquetados (`bake_demo_raptor_raiasset`, `bake_default_player_raiasset`).
     Los empaquetados se validan por versión y tamaño de la fuente (git no conserva el
@@ -78,7 +76,7 @@ editor_contract:
 build_cook:
   # Compresión en el paso de build: el cook convierte a BC/ASTC por
   # plataforma/rol las texturas RGBA8 que queden en el `.raiasset`
-  # (proyectos legados o assets <64 px). Opera solo sobre copias de
+  # (p. ej. assets <64 px). Opera solo sobre copias de
   # staging/dist (`scripts/build-game.*`); el editable nunca se toca.
   api: |
     core (`crates/core/src/assets/transcode.rs` + `bcn.rs`, reexportado en `assets`):
@@ -116,9 +114,8 @@ build_cook:
     Bc7Alpha: albedo con alfa. BC7 es el perfil completo de escritorio.
     Bc7Opaque: MR, AO y emisivo (sin alfa; decodifica con alfa 255).
     Bc5: normal maps (dos canales; x/y exactos, z reconstruida).
-    Bc1: codec legacy (4 bpp). El cook desktop no lo asigna (el runtime de
-      escritorio lo decodificaría a RGBA8 y aumentaría VRAM); se conserva para
-      decodificar artefactos antiguos.
+    Bc1: codec de 4 bpp. El cook desktop no lo asigna (el runtime de escritorio
+      lo decodificaría a RGBA8 y aumentaría VRAM); el loader sabe decodificarlo.
     Astc6x6: perfil Android (cook CLI). Sin ruta GPU en el runtime de escritorio.
     Uncompressed: respaldo RGBA8 dentro del mismo contenedor.
   orm:
@@ -139,11 +136,10 @@ build_cook:
       Opaque (16 B/bloque). BC3 tampoco se añade (BC7 cubre el alfa).
   runtime: |
     engine-3d sube BC7/BC5 directos a sus arrays GPU cuando la cadena es
-    válida; todo lo demás (RGBA8 <64 px o de proyectos legados, y BC1/ASTC en
+    válida; todo lo demás (RGBA8, y BC1/ASTC en
     escritorio) se decodifica a RGBA en el loader (`decode_rtex_mips`, con
-    BC1/ASTC vía core). Los `.raiasset` RGBA8 de proyectos del bake sin
-    compresión siguen cargando igual (necesitan un reimport en el editor para
-    volver a BC). No hay array BC1: la subida directa BC1 a GPU queda fuera de
+    BC1/ASTC vía core). Un `.raiasset` RGBA8 pasa a BC al reimportarlo en el
+    editor. No hay array BC1: la subida directa BC1 a GPU queda fuera de
     alcance. engine-2d no lee RTEX (no hornea `.raiasset` de modelos).
 
 raiasset:
@@ -238,8 +234,8 @@ decode_bounds:
 tier_bake:
   # Un `.raiasset` por (modelo, tier), no uno con la cadena completa.
   naming: "<model_id>_t<lado>.raiasset  (p. ej. model_x_t1024.raiasset)"
-  legacy_naming: "<model_id>.raiasset  (cadena completa; bake_tier = 0)"
-  header: "bake_tier en los bytes 14..16 de la cabecera (antes reservados)"
+  untiered_naming: "<model_id>.raiasset  (cadena completa; bake_tier = 0)"
+  header: "bake_tier en los bytes 14..16 de la cabecera"
   flow: |
     1. Al importar se hornea solo el tier activo: con tier 1024 se codifica de 1024
        hacia abajo. Los niveles por encima del lado del tier no se comprimen ni se
@@ -253,7 +249,7 @@ tier_bake:
     5. Sin escalado hacia arriba: el asset de cada tier guarda la cadena a la resolución
        de origen, topada por el lado del tier. Una fuente 2K con tier Ultra guarda 2K
        (no se estira a 4K); el runtime la sirve del array intermedio de 2048. Una fuente
-       4K con tier 2K guarda 2K. Los tiers menores son mips de la misma cadena y ya no
+       4K con tier 2K guarda 2K. Los tiers menores son mips de la misma cadena y no
        se recodifican al cambiar de tier: solo se sirve el mip correspondiente.
        Con el bake en BC, las cadenas Encoded alimentan los arrays BC7/BC5 al
        cambiar de tier sin decodificar a RGBA.
@@ -263,10 +259,10 @@ tier_bake:
     `importer_version` del asset >= la actual: si difiere tamaño, mtime o
     versión (fuente cambiada, copia mejorada de upscale aceptada o bump de
     `RAI_IMPORTER_VERSION`), el tier activo se rehornea y, una vez horneado,
-    se retiran el resto de tiers del modelo anterior
+    se retiran el resto de tiers del modelo desactualizados
     (`registry::remove_tier_assets_except`) antes de calcular qué tiers
     superiores faltan. Sin esa retirada, `missing_upper_tiers` daría por
-    buenos archivos viejos solo porque existen en disco.
+    buenos archivos desactualizados solo porque existen en disco.
   resolution: |
     `pick_tier_asset` resuelve exacto → el menor por encima (sus mips ya cubren el
     tier) → el mayor por debajo (el array escala) → la cadena completa sin sufijo.
@@ -276,8 +272,7 @@ tier_bake:
     manifiesto, en las carpetas de escena del proyecto, en su `imported/models` y en
     la temporal de la sesión.
   measured: |
-    fsb_operator, debug, 13 materiales / 34 texturas (medido con el bake BC,
-    que es el formato restaurado del bake del editor):
+    fsb_operator, debug, 13 materiales / 34 texturas, con el bake BC:
     cadena completa 17.719 ms y 264 MB; tier 2048 7.175 ms y 197 MB;
     tier 1024 2.106 ms y 63 MB; tier 512 538 ms y 28,5 MB.
 
@@ -303,7 +298,7 @@ rtex:
     0:
       id: Rgba8UnormSrgb
       status: editor_bake_fallback
-      body: mips RGBA8 consecutivos, 4 B/píxel por nivel. Lo escribe el bake del editor solo bajo 64 px o si BC no codifica; también proyectos legados del bake sin compresión.
+      body: mips RGBA8 consecutivos, 4 B/píxel por nivel. Lo escribe el bake del editor solo bajo 64 px o si BC no codifica.
     1:
       id: Bc7Unorm
       status: editor_bake
@@ -314,14 +309,13 @@ rtex:
       note: normal maps tangentes del bake del editor y del artefacto de build; dos canales, `z` reconstruida al muestrear.
     3:
       id: Bc1Unorm
-      status: build_cook_only_legacy
+      status: decode_only
       note: |
         BC1/DXT1 (bloques 4x4 de 8 B, 4 bpp, sin alfa util). El codec existe
         (encode/decode) pero el cook desktop no lo selecciona: el runtime 3D
         no tiene ruta BC1 en GPU y lo decodifica a RGBA8 (aumentaría VRAM).
         El cook desktop emite BC7/BC5 conservando la cadena de mips completa.
-        El loader sigue decodificando BC1 a RGBA para compatibilidad con
-        artefactos antiguos.
+        El loader decodifica BC1 a RGBA.
     4:
       id: Astc6x6Unorm
       status: build_cook_cli_only
@@ -332,11 +326,10 @@ rtex:
         runtime de escritorio; se verifica por inspección del payload y tests
         de roundtrip en core.
     rule: |
-      BC6H sigue fuera (sin consumidor). BC4 tampoco entra: el pipeline guarda
+      BC6H no se usa (sin consumidor). BC4 tampoco: el pipeline guarda
       MR (2 canales) y AO (1) por separado y BC4 no porta MR; ver la desviación
       en build_cook.orm. El códec se selecciona SOLO con `texture_format`,
-      nunca con `compression_type` (ver abajo): así los `.raiasset` BC
-      antiguos, con `compression_type = 0`, se siguen leyendo igual.
+      nunca con `compression_type` (ver abajo).
 
   compression_type:
     0:

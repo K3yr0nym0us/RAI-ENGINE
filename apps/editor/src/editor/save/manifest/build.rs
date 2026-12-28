@@ -124,6 +124,9 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
             json!({ "models": Value::Array(resources_models) }),
         );
     }
+    if !state.items.is_empty() {
+        root.insert("items".into(), Value::Array(state.items.clone()));
+    }
     root.insert("sounds".into(), Value::Array(merged_sounds));
     root.insert("fonts".into(), Value::Array(merged_fonts));
     if !state.textures.is_empty() {
@@ -151,6 +154,7 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
             crate::editor::project_state::worldgen_biome_scatter_to_json(scatter),
         );
     }
+    root.insert("footstepSettings".into(), json!(state.footsteps));
     root.insert("i18n".into(), json!(state.i18n));
     root.insert(
         "playerUiScreens".into(),
@@ -408,7 +412,6 @@ fn build_world(world: Option<&Value>) -> Value {
         ("reflectionTier", "reflection_tier"),
         ("reflectionMode", "reflection_mode"),
         ("rtTier", "rt_tier"),
-        ("reflectionRaytracing", "reflection_raytracing"),
         ("reflectionProbes", "reflection_probes"),
         ("shadowTier", "shadow_tier"),
         ("msaaTier", "msaa_tier"),

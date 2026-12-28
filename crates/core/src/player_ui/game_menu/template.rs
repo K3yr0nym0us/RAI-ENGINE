@@ -49,7 +49,7 @@ const ROW: Look = Look {
 
 fn button(
     id: u32,
-    key: String,
+    role: String,
     text: &'static str,
     rect: [f32; 4],
     z: i32,
@@ -59,7 +59,8 @@ fn button(
     let (animation, animation_duration, animation_delay) = look.enter;
     PlayerUiButton {
         id,
-        key,
+        label: String::new(),
+        role,
         visible: true,
         script_rhai: String::new(),
         shape_type: "rect".to_string(),
@@ -154,8 +155,8 @@ const fn tab_text(tab: MenuTab) -> &'static str {
 pub fn default_game_menu(first_id: u32, flat: bool) -> Vec<PlayerUiButton> {
     let mut buttons = Vec::new();
     let mut id = first_id;
-    let mut push = |key: String, text, rect, z, look| {
-        buttons.push(button(id, key, text, rect, z, look));
+    let mut push = |role: String, text, rect, z, look| {
+        buttons.push(button(id, role, text, rect, z, look));
         id += 1;
     };
 
@@ -290,7 +291,7 @@ mod tests {
     #[test]
     fn a_flat_game_gets_only_the_rows_it_can_honour() {
         for button in default_game_menu(1, true) {
-            if let Some(MenuRole::Option(setting)) = menu_role(&button.key) {
+            if let Some(MenuRole::Option(setting)) = menu_role(&button.role) {
                 assert!(setting.flat_supported(), "{setting:?}");
             }
         }
@@ -303,7 +304,7 @@ mod tests {
             assert!(
                 buttons
                     .iter()
-                    .any(|b| menu_role(&b.key) == Some(MenuRole::Option(setting))),
+                    .any(|b| menu_role(&b.role) == Some(MenuRole::Option(setting))),
                 "{setting:?}"
             );
         }
@@ -311,7 +312,7 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), buttons.len());
         for button in &buttons {
-            assert!(menu_role(&button.key).is_some(), "{}", button.key);
+            assert!(menu_role(&button.role).is_some(), "{}", button.role);
             assert!(!button.text.source_text().starts_with("menu."));
         }
     }

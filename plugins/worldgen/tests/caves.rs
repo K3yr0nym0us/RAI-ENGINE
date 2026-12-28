@@ -119,31 +119,21 @@ fn carving_preserves_determinism_of_meshes() {
 }
 
 #[test]
-fn y_pruning_reaches_below_the_surface_when_caves_are_deep() {
-    use rai_worldgen::chunks::active_y_chunks;
+fn y_pruning_reaches_the_lowest_cave() {
+    use rai_worldgen::chunks::{CHUNK_SIZE, active_y_chunks};
 
-    let mut config = WorldGenConfig::default();
-    config.bounds.width = 256.0;
-    config.bounds.length = 256.0;
-    config.bounds.height = 256.0;
-    config.resolution.voxel_size = 1.0;
-    config.mountains.base.enabled = false;
-    config.hills.base.enabled = false;
-    config.caves.enabled = false;
+    let config = cave_config();
     let field = DensityField::new(&config);
-    let shallow = active_y_chunks(&field, &config, 1, 1);
-    config.caves.enabled = true;
-    config.caves.depth_max = 50.0;
-    let deep = active_y_chunks(&field, &config, 1, 1);
-    assert_eq!(
-        shallow.first().copied(),
-        Some(0),
-        "el suelo a unos metros ya ocupa la primera capa ({shallow:?})"
-    );
-    let deep_first = deep.first().copied().expect("columna con cuevas");
+    assert!(!field.plan().caves.is_empty());
+    let cell = CHUNK_SIZE as f32 * config.resolution.voxel_size;
+    let lowest = field.plan().lowest_carve_y();
+    let first = active_y_chunks(&field, &config, 1, 1)
+        .first()
+        .copied()
+        .expect("columna con capas");
     assert!(
-        deep_first < 0,
-        "una cueva profunda debe abrir capas bajo el piso ({deep:?})"
+        first as f32 * cell <= lowest.max(0.0),
+        "la capa {first} no llega al tallado más bajo ({lowest})"
     );
 }
 

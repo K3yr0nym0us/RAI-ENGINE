@@ -55,7 +55,8 @@ fn texture_picker_preserves_the_elements_current_texture() {
     let element = HudElement {
         kind: HudElementKind::Object,
         id: 7,
-        key: String::new(),
+        role: String::new(),
+        user_label: String::new(),
         script_rhai: String::new(),
         label: "Object".to_owned(),
         text_value: None,
@@ -140,7 +141,8 @@ fn big_modal_does_not_list_created_elements() {
         .map(|id| HudElement {
             kind: HudElementKind::Text,
             id,
-            key: String::new(),
+            role: String::new(),
+            user_label: String::new(),
             script_rhai: String::new(),
             label: format!("Text {id}"),
             text_value: Some(rai_engine_core::i18n::TextValue::literal(format!(
@@ -193,7 +195,7 @@ fn big_modal_does_not_list_created_elements() {
 
     let output = run_frame_with_height(&ctx, &mut app, 300.0);
 
-    // La modal grande ya no lista los elementos creados: con 40 en el
+    // La modal grande no lista los elementos creados: con 40 en el
     // motor no pinta ninguno («Text 39» es el último) y el contenido
     // (nombre + zona de altas) cabe sin desbordar el alto del test.
     assert!(
@@ -287,7 +289,8 @@ fn font_picker_preserves_the_elements_current_font() {
     let element = HudElement {
         kind: HudElementKind::Text,
         id: 7,
-        key: String::new(),
+        role: String::new(),
+        user_label: String::new(),
         script_rhai: String::new(),
         label: "Hola".to_owned(),
         text_value: None,
@@ -360,7 +363,8 @@ fn hud_element_for_pending(kind: HudElementKind, id: u32) -> HudElement {
     HudElement {
         kind,
         id,
-        key: String::new(),
+        role: String::new(),
+        user_label: String::new(),
         script_rhai: String::new(),
         label: String::new(),
         text_value: None,

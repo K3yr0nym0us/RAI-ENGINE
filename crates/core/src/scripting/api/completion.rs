@@ -8,8 +8,10 @@ pub struct ConsoleCompletionCandidate {
     pub label: String,
     /// Último segmento (`damage_life`; en el namespace, el propio nombre).
     pub name: String,
-    /// ¿Es función (clausura en el preámbulo)? Aceptarlo añade `(`.
+    /// Es funcion (clausura en el preambulo)? Aceptarlo anade `(`.
     pub is_function: bool,
+    /// Optional display-only detail (for project values such as item names).
+    pub detail: String,
 }
 
 /// Catálogo de autocompletado para la consola Rhai, derivado de los mismos
@@ -33,6 +35,7 @@ pub fn console_completion_candidates(
                     label: namespace.clone(),
                     name: namespace.clone(),
                     is_function: false,
+                    detail: String::new(),
                 });
             }
         }
@@ -47,6 +50,7 @@ pub fn console_completion_candidates(
                     label,
                     name: member,
                     is_function,
+                    detail: String::new(),
                 });
             }
         }
@@ -60,7 +64,6 @@ pub fn console_completion_candidates(
         "set_life",
         "set_max_life",
         "life",
-        "find_entity",
         "get_position",
         "player_id",
         "set_var",
@@ -83,6 +86,7 @@ pub fn console_completion_candidates(
                 label,
                 name: member.to_string(),
                 is_function: true,
+                detail: String::new(),
             });
         }
     }
@@ -92,6 +96,7 @@ pub fn console_completion_candidates(
                 label: format!("engine.{member}"),
                 name: member.to_string(),
                 is_function: true,
+                detail: String::new(),
             });
         }
     }
@@ -236,8 +241,8 @@ mod completion_catalog_tests {
     #[test]
     fn catalog_matches_preamble_members_without_invented_names() {
         for (profile, expected_members) in [
-            (ScriptEngineProfile::Engine2d, 62usize),
-            (ScriptEngineProfile::Engine3d, 119usize),
+            (ScriptEngineProfile::Engine2d, 65usize),
+            (ScriptEngineProfile::Engine3d, 125usize),
         ] {
             let catalog = console_completion_candidates(profile);
             // Namespace `engine` primero y sin paréntesis.
@@ -270,6 +275,8 @@ mod completion_catalog_tests {
                 "engine.activate_ui",
                 "engine.set_inventory_active",
                 "engine.play_sound",
+                "engine.ui_set_sound",
+                "engine.ui_sound",
             ] {
                 assert!(find(&catalog, label).is_some(), "missing {label}");
             }

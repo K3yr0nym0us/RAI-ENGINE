@@ -20,7 +20,7 @@ impl Renderer {
         let device = gpu.device();
         let scene = SceneTargets::new(gpu, gpu.extent())?;
 
-        // Atlas 4096²: el mismo tamaño que la ruta wgpu. `transition_initial` lo deja en GENERAL,
+        // Atlas 4096². `transition_initial` lo deja en GENERAL,
         // que es el layout desde el que se muestrea y al que vuelve cada subida por staging.
         let atlas_image = gpu.create_image(
             vk::Extent2D {
@@ -32,7 +32,7 @@ impl Renderer {
             vk::ImageAspectFlags::COLOR,
             "2d-atlas",
         )?;
-        // Espejo del atlas wgpu de glyphs/UI de pantalla: mismo tamaño y formato que la ruta wgpu.
+        // Atlas de glyphs/UI de pantalla.
         let hud_atlas_image = gpu.create_image(
             vk::Extent2D {
                 width: ATLAS_SIZE,

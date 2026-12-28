@@ -301,12 +301,11 @@ async function ensureOpenCodeNextToEditor() {
   }
 }
 
-// World Generator se siembra como instalación local de dev en cada arranque
-// (restauración del histórico `install-worldgen-dev.mjs`, borrado al crear
-// este run.mjs): compila `rai-worldgen`, copia la biblioteca a `{userData}/plugins/world-gen/` y deja
+// World Generator se siembra como instalación local de dev en cada arranque:
+// compila `rai-worldgen`, copia la biblioteca a `{userData}/plugins/world-gen/` y deja
 // `state.json` con installed+enabled, igual que `install_archive`. Así la
 // modal lo muestra instalado/activado sin descarga. Omitir con
-// RAI_SKIP_WORLDGEN_INSTALL=1 (alias legado RER_SKIP_WORLDGEN_INSTALL=1).
+// RAI_SKIP_WORLDGEN_INSTALL=1 (alias RER_SKIP_WORLDGEN_INSTALL=1).
 const WORLDGEN_ID = 'world-gen'
 // Debe coincidir con `version` en plugins/worldgen/Cargo.toml y
 // WORLDGEN_VERSION en crates/plugin-host/src/releases.rs.

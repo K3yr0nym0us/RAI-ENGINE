@@ -140,7 +140,7 @@ impl EmitterRow {
         if !mask.cohesion {
             self.cohesion.force(preset.cohesion);
         }
-        // `ground_y` no se restablece: ya no tiene slider, lo fija el ghost al
+        // `ground_y` no se restablece: no tiene slider, lo fija el ghost al
         // colocar el emisor (o viene del snapshot) y debe viajar intacto al motor.
         if !mask.wind {
             self.wind[0].force(preset.wind[0]);
@@ -168,7 +168,7 @@ impl EmitterRow {
     }
 
     /// Reajusta los drafts a los rangos seguros del material. Cubre snapshots
-    /// viejos o valores escritos antes de que existieran los sliders.
+    /// con valores fuera del rango de los sliders.
     pub(crate) fn clamp_fields(&mut self) {
         let ranges = field_ranges(self.material);
         let clamp = |draft: &mut NumberDraft, range: FieldRange| {
@@ -187,8 +187,8 @@ impl EmitterRow {
         clamp(&mut self.drag, ranges.drag);
         clamp(&mut self.turbulence, ranges.turbulence);
         clamp(&mut self.cohesion, ranges.cohesion);
-        // `ground_y` no tiene slider: lo fija el raycast del ghost, as� que no se
-        // recorta al rango del antiguo control (el suelo puede estar fuera de �10 m).
+        // `ground_y` no tiene slider: lo fija el raycast del ghost, así que no se
+        // recorta a un rango (el suelo puede estar fuera de ±10 m).
         clamp(&mut self.wind[0], ranges.wind);
         clamp(&mut self.wind[1], ranges.wind);
         clamp(&mut self.cell_size, ranges.cell_size);

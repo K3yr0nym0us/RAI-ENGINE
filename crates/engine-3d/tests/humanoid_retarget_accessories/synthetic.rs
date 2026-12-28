@@ -31,6 +31,7 @@ fn ibm_bind_target_propagates_unmapped_markers_and_accessories() {
         .position(|n| n == "mixamorig:Hips")
         .expect("source Hips");
     let clip = AnimationClip {
+        id: "__ibm_motion".to_string(),
         name: "__ibm_motion".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -185,6 +186,7 @@ fn native_clip_socket_inference_ignores_dropped_poses_and_hierarchy_parent_wins(
         attached_rotations.push(rot);
     }
     let native_attached = AnimationClip {
+        id: "NativeAttached".to_string(),
         name: "NativeAttached".to_string(),
         duration_s: duration,
         fps: 30.0,
@@ -207,6 +209,7 @@ fn native_clip_socket_inference_ignores_dropped_poses_and_hierarchy_parent_wins(
     let child_dropped_pos = child_bind_trans + Vec3::new(0.5, 0.2, 0.15);
     let child_dropped_rot = Quat::from_axis_angle(Vec3::Z, 1.2);
     let native_dropped = AnimationClip {
+        id: "NativeDropped".to_string(),
         name: "NativeDropped".to_string(),
         duration_s: duration,
         fps: 30.0,

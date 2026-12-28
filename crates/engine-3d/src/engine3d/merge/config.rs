@@ -76,9 +76,9 @@ impl State {
             for script in &config.scripts {
                 if let Err(message) =
                     self.script_engine
-                        .attach_script(id, &script.name, &script.source)
+                        .attach_script(id, &script.id, &script.source)
                 {
-                    log::warn!("[entity] script '{}': {message}", script.name);
+                    log::warn!("[entity] script '{}': {message}", script.id);
                 }
             }
         }

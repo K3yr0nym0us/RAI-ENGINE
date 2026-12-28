@@ -523,7 +523,7 @@ pub(super) fn coming_soon_card(
     title: Option<&str>,
     min_content_height: f32,
 ) -> (egui::Rect, f32) {
-    // React `.plugin-square-card--soon`: opacidad 0.72 y borde dashed.
+    // Tarjeta «próximamente»: opacidad 0.72 y borde dashed.
     let (rect, natural) = card_frame(
         ui,
         CARD_WIDTH,

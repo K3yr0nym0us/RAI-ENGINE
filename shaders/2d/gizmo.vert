@@ -1,7 +1,7 @@
 #version 450
 
-// Port GLSL del `vs_main` de gizmo.wgsl. El color viene por vértice; el eje se deduce del índice
-// de vértice (48 vértices por eje, igual que en el WGSL).
+// El color viene por vértice; el eje se deduce del índice de vértice
+// (48 vértices por eje).
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec4 color;
 

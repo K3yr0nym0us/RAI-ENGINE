@@ -16,7 +16,7 @@ summary: |
   Rapier propio (integración manual, raycast Rapier solo para impactar).
   Incluye gravedad opcional, muzzle socket en la plantilla, align-to-velocity
   e impacto por **tiers de dureza** (pierce / bounce / ignore / stop).
-  Ya no se usa SurfacePbr.metallic para decidir rebote.
+  El rebote lo deciden los tiers de dureza, no SurfacePbr.metallic.
   Daño/HP: no implementado. El único efecto observable de un impacto es el
   evento `projectile_hit`, que en el editor solo genera una línea de log.
 
@@ -61,14 +61,15 @@ projectile_config:
   affected_by_gravity: boolean # default false
   gravity_scale: f32 # default 1, clamp min 0; solo actúa si affected && > 0
   align_to_velocity: boolean # default true
-  muzzle_socket: optional string # default Some("muzzle"); clamp trim, vacío → None
+  model_rotation: [f32; 4] # quaternion x,y,z,w; default [0,0,0,1]; punta del modelo → -Z local
+  muzzle_socket: optional string # id de socket; default None (sin fallback por nombre)
   max_bounces: u32 # default 3, clamp max 64; rebotes iniciales al disparar
   bounce_speed_loss: f32 # default 0.2 (0..1); pérdida en Bounce y en Pierce
   hardness: u32 # default 0; 0 = atraviesa todo sin pérdida. Sin clamp
   notas: |
     speed y lifetime_s no tienen #[serde(default)]: si el objeto `projectile`
     guardado existe, ambos campos son obligatorios en el JSON. muzzle_socket
-    vacío/None se resuelve al disparar como el nombre "muzzle" (ver spawn).
+    vacío/None deja el origen en el Transform de la plantilla (ver spawn).
     Todo valor entrante (IPC, restore, lectura) pasa por `clamped()`.
   persist: |
     Campo opcional `projectile` en la entidad 3D del proyecto, solo cuando
@@ -86,7 +87,7 @@ runtime:
     fire_projectile_from_template(template_id, Option<from_id>, Vec3):
     - rechaza (None) si la categoría no es projectile o no hay path de modelo
       (entity_asset_path_for_bounds o meta.path si es asset 3D).
-    - origen: resolve_muzzle_world(template_id, muzzle_socket o "muzzle")
+    - origen: resolve_muzzle_world(template_id, muzzle_socket_id)
       busca el socket en la plantilla y, si no, en hijos enganchados a la
       plantilla (host con anchor Socket). Si resuelve, origen = posición del
       socket; si no, origen = Transform de la plantilla. from_id jamás se
@@ -96,15 +97,17 @@ runtime:
       la rotación del mesh de la plantilla).
     - clon vía spawn_cached_model_from_save con physics_enabled = false,
       track_undo = false, categoría "projectile", nombre
-      ProjectileRuntime_{template_id}; rotación y escala = las de la plantilla
-      (NO las del muzzle). visual_offset es la rotación de la plantilla,
-      entendida con la punta hacia -Z; el clon se orienta con yaw+pitch de la velocidad (sin roll).
+      ProjectileRuntime_{template_id}; escala = la de la plantilla (NO la del muzzle).
+      La orientación del clon sale de `model_rotation` (config) y de la dirección
+      de vuelo con yaw+pitch (sin roll); la rotación de la plantilla en la escena
+      no influye. Si align_to_velocity es false se usa `model_rotation` tal cual.
     - exclude_entities inicial: [template_id, clon_id] + from_id si
       from_id != 0 y != template_id.
   active_instances: |
     ActiveProjectile: entity_id, velocity (Vec3), age, lifetime_s,
-    affected_by_gravity, gravity_scale, align_to_velocity, visual_offset (Quat),
-    bounces_left, bounce_speed_loss, hardness, exclude_entities.
+    affected_by_gravity, gravity_scale, align_to_velocity, visual_offset (Quat
+    copiado de model_rotation), bounces_left, bounce_speed_loss, hardness,
+    exclude_entities.
   hits: |
     Segmentado: hasta MAX_HIT_STEPS_PER_TICK (8) raycasts por frame y
     proyectil (`raycast_first_hit` Rapier, excluyendo los handles de collider
@@ -123,14 +126,14 @@ runtime:
 ipc:
   set_projectile_config: |
     { id, speed, lifetime_s, affected_by_gravity?, gravity_scale?,
-      align_to_velocity?, muzzle_socket?, max_bounces?,
+      align_to_velocity?, model_rotation?, muzzle_socket?, max_bounces?,
       bounce_speed_loss?, hardness? }
     speed/lifetime_s obligatorios; el resto son Option y caen a la config
     previa si faltan. Aplica clamped() y emite projectile_config_changed.
   set_entity_hardness: { id, hardness }
   fire_projectile: { template_id, 'from_id?', dir_x, dir_y, dir_z }
   event projectile_config_changed: |
-    incluye muzzle_socket y hardness
+    incluye model_rotation, muzzle_socket y hardness
     (el editor lo descarta: es sincronización interna de UI)
   event projectile_hit: |
     { projectile_id, 'hit_entity_id?', position, bounced }
@@ -158,7 +161,7 @@ rhai:
     (Transform o su muzzle_socket); from_id solo se excluye de impactos.
     Ver docs/yaml/scripting/RHAI_API.yaml.
   limits: |
-    engine.set_projectile(id, #{speed, lifetime}) cambia solo velocidad y vida,
+    engine.set_projectile(id, #{speed, lifetime}) cambia solo velocidad y vida (la orientación del modelo se edita en la pestaña Projectile),
     hasta detener Play (sin getter). Impactos: fn on_projectile_hit(projectile,
     target) en la entidad golpeada y en la plantilla. Sin nodo visual de disparo y NO expuesto
     en el preámbulo de scripts de escena (scene_script_preamble: log/i18n y
@@ -189,12 +192,8 @@ status_and_limitations:
     (projectile_hardness.rs); en el motor config_3d/projectiles.rs no tiene
     ningún test (spawn/gravedad/rebote/despawn sin cobertura). Lo demás es
     compilación de snippets Rhai y formato de log en el editor.
-  - |
-    Último cambio sustantivo: 745c53d0 «Add hardness tiers» (2026-09-11);
-    después solo reorganización/rebrand del workspace.
 
 out_of_scope:
   - daño / HP
   - filtro por capas / Z
-  - callback de impacto en scripts (on_projectile_hit)
   - munición, cadencia, pooling

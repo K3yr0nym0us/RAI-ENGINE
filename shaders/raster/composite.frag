@@ -38,7 +38,7 @@ void main() {
     float strength = 0.0;
 
     if (mode == 2) {
-        // ── RT: fórmula histórica, calcada. No se toca nada de esta rama. ──
+        // ── RT ──
         vec3 reflection = rt.a > 0.01 ? rt.rgb : ssr.rgb;
         float confidence = rt.a > 0.01 ? rt.a : ssr.a;
         // Espejos los da SSR, pero solo si el pase SSR se ejecutó (en modo RT la imagen está limpia).

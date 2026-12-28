@@ -51,6 +51,7 @@ impl State {
 
         for sprite in &payload.sprites {
             self.handle_command(EngineCommand::Common(EngineCommandCommon::LoadSprite {
+                id: None,
                 path: sprite.path.clone(),
                 name: sprite.name.clone(),
             }));
@@ -118,7 +119,7 @@ impl State {
 
         if is_player && ent.kind == "character" {
             self.player_entity = Some(entity_id);
-            // Keep legacy marker semantics for real player entities.
+            // Player entities also carry the player marker.
             if !self.save_registry.meta.contains_key(&entity_id) {
                 self.save_registry.register_meta(
                     entity_id,

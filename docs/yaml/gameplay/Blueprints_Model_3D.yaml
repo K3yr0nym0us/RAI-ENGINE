@@ -11,9 +11,7 @@
 #   - docs/yaml/gameplay/Physics_Model.yaml          (setEntityPhysics + propagación)
 #   - docs/yaml/gameplay/Animation_Model.yaml        (animaciones + propagación)
 #   - docs/yaml/editor/Entity_Properties_Modal.yaml (convertToBlueprint, replaceModel)
-#   - docs/yaml/editor/Editor_Modals.yaml         (selector nativo de blueprints, migrado)
-#
-# Última revisión: diciembre 2026 (herencia viva nativa + pestañas por categoría)
+#   - docs/yaml/editor/Editor_Modals.yaml         (selector nativo de blueprints)
 
 overview: |
   Una blueprint 3D es una plantilla con id estable (`bp_*` en editor, persistido en manifest).
@@ -24,11 +22,11 @@ overview: |
   Cada instancia puede sobrescribir campos concretos (`blueprintOverrides`): si cambia su
   tamaño solo se marca el override de escala de esa instancia; los demás campos siguen
   leyendo al padre. Si cambia el padre, se propagan solo los campos no sobrescritos.
-  Los blueprints creados antes de esta revisión no tienen `sourceEntityId`: hay que
-  reconvertir la entidad para activar la herencia viva.
+  Un blueprint sin `sourceEntityId` no tiene herencia viva: hay que reconvertir la
+  entidad para activarla.
 
 # ---------------------------------------------------------------------------
-# Esquema manifest (`Blueprint3D`; tipo legacy del shell en src/shared-types/types.ts — no ampliar desde Rust)
+# Esquema manifest (`Blueprint3D`)
 # ---------------------------------------------------------------------------
 
 schema:
@@ -66,7 +64,7 @@ schema:
     blueprintOverrides: optional object # overrides por campo de una instancia
 
 # ---------------------------------------------------------------------------
-# model_id y rutas de modelo (cambio 2026)
+# model_id y rutas de modelo
 # ---------------------------------------------------------------------------
 
 model_resolution:
@@ -74,14 +72,6 @@ model_resolution:
     Modelos importados en Resources generan `model_id` (`model_*`) y `.raiasset`.
     Blueprints y entidades deben referenciar el asset empaquetado, no la ruta GLB fuente
     del disco del desarrollador.
-  editor_helpers:
-    file: src/renderer/src/utils/blueprintModelPath.ts
-    functions:
-      resolveBlueprintCacheKey: clave canónica para motor/caché (model_id preferido)
-      resolveBlueprintModelPath: path para ghost/spawn/UI
-      blueprintToSave: adjunta model_id desde biblioteca al guardar
-      blueprintFromSave: restaura model_id si model ya es model_*
-      buildBlueprintPlacementMeta: IPC register_blueprint / quick_build
   save_flow:
     file: apps/editor/src/editor/save/manifest.rs
     steps:
@@ -117,9 +107,8 @@ create:
       - entityMeta[id].blueprintId = nuevo id
   motor:
     - register_blueprint IPC opcional para el registro de colocación
-    - BlueprintPlacementMeta acepta `retarget_source_model_id`, `retarget_clip`,
-      `retarget_clips` y `retarget_model_wide_source_model_id` (fusionados desde
-      el registro si faltan en el preview) y la instancia colocada los aplica con
+    - BlueprintPlacementMeta acepta `retarget_clips` (fusionada desde
+      el registro si falta en el preview) y la instancia colocada la aplica con
       `apply_retarget_source_from_restore`, persistiéndolos en su snapshot
   restrictions:
     - Instancias de blueprint: isFromBlueprint; "Reemplazar modelo" deshabilitado en instancia
@@ -141,20 +130,20 @@ quick_build:
     activation: |
       El editor nativo envía `set_active_tool quick_build_place` desde
       editor/ui/quick_build_modal.rs::placement_command con preview_blueprint,
-      escala, rotación, física, scripts y flags de animación; sin QuickBuildBridge ni React.
+      escala, rotación, física, scripts y flags de animación.
     tabs: |
       Cada blueprint se agrupa por `category` real (7 pestañas). `category_of` lee
       `entity_category`/`category` y normaliza player→character y scenario/ground→environment.
     toggle: |
       Con un blueprint activo, sidebar_left limpia app.quick_build_active y envía
       `set_active_tool` vacío directamente al motor.
-    state_sync: eliminado; app.quick_build_active resalta la tarjeta en Rust.
+    state_sync: app.quick_build_active resalta la tarjeta.
     placement: el viewport nativo (winit) recibe el clic y el motor coloca la instancia.
   ipc:
     set_active_tool:
       tool: quick_build_place
-      preview_path: resolveBlueprintCacheKey(blueprint, models)
-      preview_blueprint: buildBlueprintPlacementMeta(...) + scripts/default_animation/root_motion_animations
+      preview_path: model_id del blueprint (o la ruta del modelo si no está importado)
+      preview_blueprint: BlueprintPlacementMeta + scripts/default_animation/root_motion_animations
       preview_blueprint_id: blueprint.id
   motor:
     file: crates/engine-3d/src/engine3d/config_3d/quick_build.rs
@@ -196,7 +185,7 @@ quick_build:
 register_blueprint:
   cmd: register_blueprint
   when:
-    - addBlueprint / setBlueprints (carga proyecto, conversión, lista actualizada)
+    - El editor lo envía al preparar la distribución worldgen (editor/worldgen/state.rs); también por MCP
   payload: BlueprintPlacementMeta (ipc/types/editor_events.rs)
   storage: State.blueprint_registry por blueprint_id
   purpose: enrich_blueprint_placement_meta en quick_build sin reenviar todo el manifest
@@ -251,9 +240,8 @@ propagation:
 delete:
   ui: dialogo anidado en la ventana nativa de blueprints (papelera en cada tarjeta)
   native: "editor/ui/quick_build_modal.rs: dialogo anidado; with_entities envia remove_entity, keep_entities actualiza entity_meta"
-  note: Logica recuperada de bluePrintModalActions.ts y portada a Rust. Sin IPC ni React.
   options:
-    deleteWithEntities: removeEntity en todas las instancias con meta.blueprintId
+    deleteWithEntities: remove_entity en todas las instancias con meta.blueprintId
     deleteKeepEntities: quita blueprintId/blueprintOverrides/blueprintSource; conserva física/scripts/animaciones en cada entidad
   source_note: El padre también queda desvinculado si se conserva como entidad independiente.
 
@@ -272,7 +260,6 @@ persistence:
     - build_manifest: model_id + rewrite model → model_id + blueprintOverrides/blueprintSource
   on_load:
     - El editor nativo reconstruye la lista desde project_loaded_3d
-    - register_blueprint por cada entrada
     - Motor: burst precarga model_id requeridos por entidades + blueprints
     - entity_meta recupera blueprintId, blueprintOverrides y blueprintSource
 
@@ -294,7 +281,6 @@ differences_from_2d:
 # ---------------------------------------------------------------------------
 
 key_files:
-  types: src/shared-types/types.ts (Blueprint3D) # legado del shell; no ampliar desde Rust
   conversion_modal: apps/editor/src/editor/ui/convert_blueprint_modal.rs (NativeModal::ConvertToBlueprint)
   inheritance: apps/editor/src/editor/blueprint_inheritance.rs (padre, overrides, propagación)
   modal: apps/editor/src/editor/ui/quick_build_modal.rs (ventana nativa, 7 pestañas)

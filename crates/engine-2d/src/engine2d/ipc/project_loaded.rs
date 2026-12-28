@@ -17,7 +17,7 @@ pub struct ProjectLoaded2dSceneTab {
     pub name: String,
 }
 
-/// Cámara en `project_loaded_2d` — mismas claves que `types.ts`.
+/// Cámara en `project_loaded_2d`.
 #[allow(non_snake_case)]
 #[derive(Debug, Serialize, Clone)]
 pub struct ProjectLoaded2dCamera2d {
@@ -26,7 +26,7 @@ pub struct ProjectLoaded2dCamera2d {
     pub halfH: f32,
 }
 
-/// Mundo en `project_loaded_2d` — mismas claves que `SavedWorldConfig` en `types.ts`.
+/// Mundo en `project_loaded_2d`.
 #[allow(non_snake_case)]
 #[derive(Debug, Serialize, Clone)]
 pub struct ProjectLoaded2dWorld {
@@ -125,7 +125,7 @@ pub struct ImportSceneEntity {
     /// Dureza de gameplay (0 = proyectiles la ignoran).
     #[serde(default)]
     pub hardness: u32,
-    /// Marks this entity as the scene's real player (3D-compatible contract).
+    /// Marks this entity as the scene's real player (same contract as 3D).
     #[serde(default)]
     pub is_player: bool,
 }

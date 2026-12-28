@@ -5,13 +5,13 @@ use egui::Id;
 /// callbacks de script se disparan en ese momento, una sola vez.
 #[derive(Debug)]
 pub enum HudAction {
-    /// Click de rat�n al soltar sobre el elemento (bot�n por clave, o
-    /// Text/Image/Object por id, como el viejo `menu_click_at`).
-    UiClick(String),
+    /// Click de ratón al soltar sobre el elemento (por id).
+    /// Text/Image/Object por id).
+    UiClick(u32),
     /// An inventory or belt slot dragged onto another one.
-    SlotDrop { from: String, to: String },
+    SlotDrop { from: u32, to: u32 },
     /// Click on a side of a game menu setting row.
-    UiStep { key: String, direction: i32 },
+    UiStep { id: u32, direction: i32 },
     TextChanged {
         screen_key: String,
         id: u32,
@@ -39,7 +39,7 @@ pub struct HudOutcome {
     pub actions: Vec<HudAction>,
     pub focused_text_input: Option<u32>,
     pub focused_widget_id: Option<Id>,
-    pub hovered_button_key: Option<String>,
+    pub hovered_button_id: Option<u32>,
     pub cursor_icon: Option<egui::CursorIcon>,
     pub copied_texts: Vec<String>,
 }

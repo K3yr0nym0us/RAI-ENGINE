@@ -108,31 +108,30 @@ common_api:
     functions:
       - function: engine.set_scale(id, sx, sy)
         description: Cambia escala.
-      - function: engine.play_animation(id, name)
+      - function: engine.play_animation(id, animation_id)
         description: |
-          Reproduce animación por nombre; el motor espeja según la última dirección horizontal.
-          En 3D reproduce el clip GLTF del binding (en loop) y es idempotente: si ese clip ya
-          está reproduciéndose no reinicia el tiempo (un update/on_keep que lo llama cada tick
-          no congela la animación).
-      - function: engine.play_animation_restart(id, name)
+          Reproduce la animación por id estable (clip 3D o sprite 2D); el motor espeja según
+          la última dirección horizontal. En 3D es idempotente: si ese clip ya se reproduce
+          no reinicia el tiempo.
+      - function: engine.play_animation_restart(id, animation_id)
         description: |
           Reinicia desde el tiempo 0 aunque el clip ya esté activo (3D: clip GLTF en loop;
           2D: sprite activo con reinicio de frames). Útil para one-shots repetidos.
-      - function: engine.play_animation_loop(id, name, loop)
+      - function: engine.play_animation_loop(id, animation_id, loop)
         description: |
           Como play_animation pero con `loop` explícito (true = bucle, false = termina al final).
           No reinicia si el mismo clip sigue activo. En 2D el parámetro loop se aplica al sprite.
-      - function: engine.play_animation_ex(id, name, loop, restart)
+      - function: engine.play_animation_ex(id, animation_id, loop, restart)
         description: |
           Control explícito de `loop` y `restart` para clips 3D/sprite; `restart = true`
           vuelve a empezar aunque el clip esté activo, `restart = false` es idempotente.
-      - function: engine.play_animation_blend(id, name, loop, restart, blend)
+      - function: engine.play_animation_blend(id, animation_id, loop, restart, blend)
         description: |
           Como `play_animation_ex` más crossfade de `blend` segundos desde el clip anterior
           distinto (interpolación de rotación/traslación/escala; bloquea root motion mientras dura).
           En 2D el blend se ignora (mismo comportamiento que play_animation_ex).
-      - function: engine.set_default_animation(id, name)
-        description: Animación por defecto al parar.
+      - function: engine.set_default_animation(id, animation_id)
+        description: Animación por defecto al parar (por id estable).
       - function: engine.stop_animation(id)
         description: Detiene y vuelve al frame 0.
 
@@ -146,8 +145,6 @@ common_api:
       Disponibles en scripts de entidad, control, escena, UI y consola (2D y 3D). Los ids se
       guardan con el proyecto y no cambian al recargarlo. Los datos son los del inicio del frame.
     functions:
-      - function: engine.find_entity(name)
-        description: Id de la entidad con ese nombre exacto, o -1.
       - function: engine.player_id()
         description: Id del jugador, o -1.
       - function: engine.get_position(id)
@@ -155,9 +152,9 @@ common_api:
     example: |
       fn update(entity, dt) {
           let player = engine.get_position(engine.player_id());
-          let door = engine.find_entity("Puerta");
-          if player != () && door != -1 && player.x > 4.0 {
-              engine.despawn_entity(door);
+          let door_id = 7; // ids estables (copiar desde Propiedades)
+          if player != () && engine.get_position(door_id) != () && player.x > 4.0 {
+              engine.despawn_entity(door_id);
           }
       }
 
@@ -170,13 +167,13 @@ common_api:
         description: Guarda cualquier valor (máximo 1024 variables).
       - function: engine.get_var(name)
         description: El valor guardado, o ().
-      - function: engine.give_item(name) / give_item(name, count)
+      - function: engine.give_item(item_id) / give_item(item_id, count)
         description: |
-          Añade objetos. Cada objeto distinto ocupa la casilla libre más baja (los iguales se
+          Añade el objeto registrado `item_id` (IDs estables del proyecto). Cada objeto distinto ocupa la casilla libre más baja (los iguales se
           apilan). belt_N y slot_N son la misma casilla N.
-      - function: engine.take_item(name) / take_item(name, count)
+      - function: engine.take_item(item_id) / take_item(item_id, count)
         description: Quita objetos y devuelve true; si no hay suficientes devuelve false y no quita nada.
-      - function: engine.item_count(name)
+      - function: engine.item_count(item_id)
         description: Cuántos tiene el jugador.
 
       - function: engine.select_slot(n)
@@ -185,40 +182,39 @@ common_api:
           el borde de belt_1 tal como está en el editor de HUD y las demás el de belt_2 (si son
           iguales se usa el borde dorado de la plantilla).
       - function: engine.selected_slot() / engine.selected_item() / engine.slot_item(n)
-        description: Casilla seleccionada (0 ninguna) y nombre del objeto de una casilla ("" si está vacía).
+        description: Casilla seleccionada (0 ninguna) y id del objeto de una casilla ("" si está vacía).
       - function: engine.move_item(from, to)
         description: |
           Mueve el contenido de la casilla from a la casilla to; si ambas están ocupadas se
           intercambian. La selección es de la casilla, así que lo que va en la mano cambia con ella.
-      - function: engine.set_item_icon(name, image) / set_item_icon(name, entity_id)
+      - function: engine.set_item_icon(item_id, image) / set_item_icon(item_id, entity_id)
         description: |
           Imagen de las casillas del objeto: la ruta de un archivo de imagen (2D y 3D) o una
           entidad (solo 3D), de cuyo modelo se genera una miniatura. Con imagen, la casilla solo
           escribe la cantidad.
     note: |
       En el menú de inventario, arrastrar con el ratón una casilla (slot_N o belt_N) sobre otra
-      llama a on_ui_drop(from_key, to_key) del script del menú, y pulsar 1..9 con el puntero
-      sobre un botón llama a on_ui_key(key, hovered_key). El script por defecto del inventario
+      llama a on_ui_drop(from_id, to_id) del script del menú, y pulsar 1..9 con el puntero
+      sobre un botón llama a on_ui_key(key, hovered_id). El script por defecto del inventario
       usa ambas con engine.move_item y se puede editar. Solo ratón: no hay arrastre con mando ni
       táctil.
 
   hud:
     description: |
-      `target` es la clave de un botón (texto) o el id numérico de un elemento (entero) del HUD o
-      de un menú. Solo en Play; al detenerlo el HUD vuelve a como estaba.
+      Los elementos HUD se direccionan por su id numérico estable (int); la etiqueta del usuario
+      (`label`) es solo visual. Solo en Play; al detenerlo el HUD vuelve a como estaba.
     functions:
-      - function: engine.hud_set_text(target, text)
-        description: Cambia el texto de botones (clave o id) y cajas de texto (id).
-      - function: engine.hud_set_visible(target, visible)
-        description: Muestra u oculta botones (clave o id), cajas de texto e imágenes (id).
+      - function: engine.hud_set_text(id, text)
+        description: Cambia el texto del botón o caja de texto con ese id.
+      - function: engine.hud_set_visible(id, visible)
+        description: Muestra u oculta el botón, caja de texto o imagen con ese id.
     example: |
       fn on_interact(target, actor) {
-          if engine.take_item("Llave") {
+          if engine.take_item("itm_key") {
               engine.set_var("door_open", true);
-              engine.hud_set_text("hint", "Puerta abierta");
+              engine.hud_set_text(42, "Puerta abierta");
           }
       }
-
   utility:
     - function: engine.key_pressed(name)
       description: |
@@ -372,9 +368,9 @@ engine_3d_only:
       description: |
         Lleva cualquier entidad, jugador incluido, a una posición absoluta. Las coordenadas
         son las de engine.get_position. Al detener Play vuelve a su sitio.
-    - function: engine.load_scene(name)
+    - function: engine.load_scene(scene_id)
       description: |
-        Carga otra escena del proyecto por su nombre al final del frame y sigue en Play.
+        Carga otra escena del proyecto por su id al final del frame y sigue en Play.
         Se conservan vida, variables, inventario, idioma y gráficos; se ejecutan el script de
         la escena y los de sus entidades. La escena se carga como está diseñada (para recordar
         lo ya recogido usa variables) y el HUD vuelve al del proyecto. Detener Play regresa a
@@ -399,7 +395,7 @@ engine_3d_only:
     - function: engine.fp_press_key(key)
       description: |
         Simula una tecla pulsada del controlador ("W", "S", "A", "D", "SHIFT", "CTRL", "C").
-        Se conserva por compatibilidad; en scripts nuevos usa fp_move / fp_sprint / fp_crouch.
+        Para mover al jugador usa fp_move / fp_sprint / fp_crouch.
     - function: engine.fp_set_walk_speed(speed)
       description: Velocidad base al caminar.
     - function: engine.fp_set_sprint_multiplier(mult)
@@ -477,38 +473,69 @@ engine_3d_only:
       description: |
         Abre una pantalla UI Menu durante play (solo 3D). La pantalla debe existir
         en el catálogo sincronizado desde el editor. Su script recibe `on_ui_start`.
-    - function: engine.play_sound(name)
+    - function: engine.play_sound(id)
       description: |
-        Reproduce un sonido del proyecto por su nombre, o un tono integrado
-        (`hover`, `select`, `open`, `back`).
+        Reproduce un sonido integrado o del proyecto por su id, con el volumen
+        de UI. Los sonidos integrados se listan en Recursos > Sonidos (copiar id).
+    - function: engine.play_sound_at(id, x, y, z, volume, pitch)
+      description: |
+        Reproduce un sonido integrado o del proyecto por su id en la posición
+        `(x, y, z)` del mundo 3D, con ganancia lineal `volume` y multiplicador
+        de velocidad/tono `pitch`. En 2D ignora la posición. Ejemplo:
+        `engine.play_sound_at("weapon_pistol_shot", x, y, z, 0.9, 1.0);`
+    - function: engine.play_footstep(material, sound, x, y, z, volume)
+      description: |
+        (3D, llamada desde `on_footstep` o cualquier script). Reproduce un sonido
+        integrado o del proyecto por su id en la posición `(x, y, z)` del pie.
+        El motor aplica el volumen maestro y el del material, una variación de
+        tono aleatoria dentro de `pitch_variation` y la distancia máxima de
+        audición de los ajustes de pasos. `volume` suele ser `event.intensity`.
+        Materiales: grass, forest, dirt, mud, clay, sand, rock, snow, water,
+        default. Ejemplo: `engine.play_footstep("mud", "footstep_mud_1", x, y, z, 1.0);`
+    - function: engine.footstep_settings()
+      description: |
+        (3D) Devuelve un mapa con los ajustes de pasos vigentes:
+        master_volume, pitch_variation, stride, max_distance, run_intensity,
+        crouch_intensity y volumes (mapa material → ganancia).
+    - function: engine.set_footstep_setting(key, value)
+      description: |
+        (3D) Cambia un ajuste de pasos durante la sesión. Claves: master_volume
+        (0..2), pitch_variation (0..0.5), stride (0.2..3 m), max_distance
+        (2..200 m), run_intensity (0.5..2), crouch_intensity (0..1.5) y
+        "volume.<material>" (0..2). Ejemplo:
+        `engine.set_footstep_setting("volume.grass", 0.6);`
+    - function: engine.set_footstep_entity(id, enabled, intensity)
+      description: |
+        (3D) Activa/desactiva los pasos de una entidad y fija su multiplicador
+        de intensidad (0..2). Ejemplo:
+        `engine.set_footstep_entity(player_id(), true, 0.5);`
     - function: engine.ui_hide_menu()
       description: Cierra el menú abierto y ejecuta `on_ui_close`.
     - function: engine.ui_toggle_menu(screen_id)
       description: Abre el menú indicado o lo cierra si ya está abierto.
     - function: engine.ui_is_open()
       description: Devuelve true si hay un menú UI abierto.
-    - function: engine.ui_set_text(key, text)
+    - function: engine.ui_slot(id)
+      description: Número de casilla (1..) de un botón slot/belt del menú abierto, 0 si no es casilla.
+    - function: engine.ui_set_text(id, text)
+      description: Cambia el texto del botón del menú abierto con ese id numérico.
+    - function: engine.ui_set_visible(id, visible)
+      description: Muestra u oculta el botón del menú abierto con ese id.
+    - function: engine.ui_set_color(id, r, g, b, a)
+      description: Cambia el color de fondo del botón del menú abierto con ese id.
+    - function: engine.ui_add_button(id, text, x, y, width, height)
       description: |
-        Cambia el texto del botón del menú abierto cuya `key` coincide. Las claves
-        se editan por elemento en el editor de UI.
-    - function: engine.ui_set_visible(key, visible)
-      description: Muestra u oculta un botón del menú abierto por `key`.
-    - function: engine.ui_set_color(key, r, g, b, a)
-      description: Cambia el color de fondo del botón del menú abierto por `key`.
-    - function: engine.ui_add_button(key, text, x, y, width, height)
-      description: |
-        Crea (o actualiza) un botón en el menú abierto. Coordenadas NDC (-1..1).
-        Permite construir el layout desde Rhai además de editarlo en el editor.
-    - function: engine.ui_remove_element(key)
-      description: Elimina el botón del menú abierto cuya `key` coincide.
+        Crea (o actualiza) un botón en el menú abierto con ese id (0 = nuevo id).
+        Coordenadas NDC (-1..1). Permite construir el layout desde Rhai.
+    - function: engine.ui_remove_element(id)
+      description: Elimina del menú abierto el elemento con ese id.
     - function: engine.damage_life(amount)
       description: |
         Resta `amount` a la vida GLOBAL del jugador (un valor por proyecto, con o
         sin barras en pantalla; contrato en Player_UI_Model.yaml, `player_life`).
         La vida queda entre 0 y el máximo; cantidades ≤ 0 no hacen nada. Sin
         sistema de muerte: llegar a 0 no dispara nada por sí mismo. Ejemplo:
-        `engine.damage_life(25.0);` (la forma vieja con clave,
-        `damage_life("life", 25.0)`, sigue aceptándose e ignorando la clave)
+        `engine.damage_life(25.0);`
     - function: engine.heal_life(amount)
       description: |
         Suma `amount` a la vida global (clamp al máximo; cantidades ≤ 0 no hacen
@@ -526,12 +553,12 @@ engine_3d_only:
     - function: engine.life()
       description: |
         Vida global actual (una clave pasada se ignora). Ejemplo: `engine.life();`
-    - function: engine.activate_ui(kind, name)
+    - function: engine.activate_ui(kind, id)
       description: |
         Elige el elemento activo de un tipo ("hud", "inventory", "belt" o
-        "life") por nombre; el anterior queda desactivado. Con nombre vac�o no
+        "life") por id; el anterior queda desactivado. Con id vac�o no
         queda ninguno. Cada cintur�n conserva su contenido. Ejemplo:
-        `engine.activate_ui("belt", "Combat");`. Al cambiar de nivel vale la elección de esa escena.
+        `engine.activate_ui("belt", "ui_4");`. Al cambiar de nivel vale la elección de esa escena.
     - function: engine.set_belt_active(active)
       description: |
         Activa o desactiva el grupo Belt (casillas `belt_*` y sus textos-número)
@@ -554,9 +581,8 @@ engine_3d_only:
         from_id opcional = tirador a excluir de impactos (0 = ninguno).
         Dirección cero: forward del muzzle de la plantilla si existe; si no, -Z mundo.
         Gravedad / rebote: config de la plantilla (docs/yaml/gameplay/Projectiles_3D.yaml).
-        Único acceso a proyectiles desde Rhai: sin lectura/escritura de configuración,
-        sin callback de impacto (no hay on_projectile_hit) y no expuesto en scripts
-        de escena. Los ids son numéricos y manuales.
+        Impactos: callback on_projectile_hit. No expuesto en scripts de escena. Los ids
+        son numéricos y manuales.
     - function: engine.is_play_mode()
       description: true mientras la escena está en modo play (preview).
     - function: engine.play_aim_dir_x()
@@ -593,8 +619,9 @@ engine_3d_only:
     - function: engine.fire_projectile_at(template_id, from_id, x, y, z, dir_x, dir_y, dir_z)
       description: |
         Como fire_projectile, pero el disparo nace en (x, y, z); la plantilla no se mueve.
-        Con align_to_velocity el modelo vuela con la orientación con la que está colocada la
-        plantilla, entendiendo que su punta mira a -Z.
+        Con align_to_velocity el modelo vuela con la orientación configurada en la plantilla
+        (`model_rotation`, editable en la pestaña Projectile): lleva la punta del modelo a -Z
+        local. Dónde esté colocada o girada la plantilla en la escena no cambia el disparo.
     - function: engine.attach(id, parent, socket)
       description: |
         Lleva `id` en el socket `socket` de `parent` (los del editor) o, si no existe
@@ -636,20 +663,20 @@ engine_3d_only:
   ui_menu_scripts:
     description: |
       Cada pantalla UI Menu puede tener un script Rhai propio. Callbacks:
-      `on_ui_start()` al abrirse, `on_ui_click(key)` al pulsar un botón,
-      `on_ui_drop(from_key, to_key)` al arrastrar una casilla sobre otra, `on_ui_key(key, hovered_key)`
+      `on_ui_start()` al abrirse, `on_ui_click(id)` al pulsar un botón,
+      `on_ui_drop(from_id, to_id)` al arrastrar una casilla sobre otra, `on_ui_key(key, hovered_id)`
       al pulsar 1..9 sobre un botón y
       `on_ui_close()` al cerrarse. Las funciones auxiliares de Rhai no capturan
       el mapa `engine`; llama a la API dentro de los callbacks.
     example: |
       fn on_ui_start() {
-          engine.ui_set_text("vsync", "Vsync: On");
+          engine.ui_set_text(42, "Vsync: On");
       }
 
-      fn on_ui_click(key) {
-          if key == "vsync" {
+      fn on_ui_click(id) {
+          if id == 42 {
               engine.set_vsync(false);
-              engine.ui_set_text("vsync", "Vsync: Off");
+              engine.ui_set_text(42, "Vsync: Off");
           }
       }
 
@@ -673,9 +700,9 @@ engine_3d_only:
     description: |
       Acordeón Controles - un script por tecla o botón (teclado, ratón o mando); cuerpo suelto.
       La tecla solo decide CUÁNDO corre el script; las llamadas deciden QUÉ hace el jugador.
-      Compatibilidad: un script que no llama a fp_move, fp_sprint, fp_crouch ni fp_jump
-      (se ignoran los comentarios) conserva la regla antigua: el nombre de su tecla
-      (W, A, S, D, SHIFT, SPACE, CTRL, C) actúa solo. Si el proyecto no tiene ningún
+      Un script que no llama a fp_move, fp_sprint, fp_crouch ni fp_jump (se ignoran los
+      comentarios) hace que actúe el nombre de su tecla
+      (W, A, S, D, SHIFT, SPACE, CTRL, C). Si el proyecto no tiene ningún
       script de control, el controlador lee el teclado directamente.
       El menú del juego (pestaña Controles) y los controles táctiles siguen traduciendo
       a las teclas por defecto (W, S, A, D, SHIFT, SPACE, CTRL, MOUSE_RIGHT, E).
@@ -722,7 +749,7 @@ visual_scripting:
     - node: Print
       rhai: engine.log("…")
     - node: Play animation
-      rhai: engine.play_animation(id, "nombre")
+      rhai: engine.play_animation(id, animation_id)
     - node: Set scale
       rhai: engine.set_scale(entity.id, sx, sy)
     - node: Teleport to

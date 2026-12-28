@@ -20,7 +20,8 @@ macro_rules! impl_player_ui_image {
 
                 let entry_meta = self
                     .hud_image_store
-                    .get(image_path)
+                    .values()
+                    .find(|meta| meta.path.as_str() == image_path)
                     .ok_or_else(|| format!("imagen no registrada: {image_path}"))?;
 
                 let id = self.player_ui_text_next_id;

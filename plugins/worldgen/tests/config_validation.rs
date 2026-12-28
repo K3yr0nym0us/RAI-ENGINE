@@ -66,14 +66,6 @@ fn size_invariants_are_checked() {
     config.rivers.length_min = 50.0;
     config.rivers.length_max = 20.0;
     assert!(config.validate().is_err());
-
-    let mut config = valid_base();
-    config.caves.room_chance = 1.5;
-    assert!(config.validate().is_err());
-
-    let mut config = valid_base();
-    config.caves.segments = 0;
-    assert!(config.validate().is_err());
 }
 
 #[test]
@@ -101,7 +93,7 @@ fn config_roundtrips_camel_case_json() {
         "resolution": { "voxelSize": 1.0, "lodEnabled": false },
         "mountains": {
             "enabled": true, "maxCount": 15, "minSize": 60.0, "maxSize": 180.0,
-            "minSeparation": 120.0, "maxHeight": 70.0, "sharpness": 3.0
+            "minSeparation": 120.0, "maxHeight": 70.0
         },
         "lakes": {
             "enabled": true, "maxCount": 8, "minSize": 20.0, "maxSize": 90.0,
@@ -109,21 +101,18 @@ fn config_roundtrips_camel_case_json() {
         },
         "rivers": { "enabled": true, "maxCount": 5, "lengthMin": 150.0, "lengthMax": 600.0, "width": 4.0, "depth": 3.0 },
         "caves": {
-            "enabled": true, "maxCount": 20, "depthMin": 10.0, "depthMax": 50.0,
-            "radius": 3.0, "roomChance": 0.2, "segments": 18
+            "enabled": true, "maxCount": 20, "radius": 3.0
         },
         "biomes": { "forest": true, "desert": false, "grassland": true, "snow": false, "volcanic": false }
     });
     let config: WorldGenConfig = serde_json::from_value(json).expect("JSON camelCase debe parsear");
     assert_eq!(config.seed, 42);
     assert_eq!(config.mountains.base.max_count, 15);
-    assert_eq!(config.caves.room_chance, 0.2);
+    assert_eq!(config.caves.radius, 3.0);
     assert!(config.validate().is_ok());
-    // Defaults para lo no especificado: hills activada, plains/cliffs desactivados,
-    // cascadas con su máximo por defecto.
+    // Defaults para lo no especificado: hills activada, plains/cliffs desactivados.
     assert!(config.hills.base.enabled);
     assert!(!config.cliffs.base.enabled);
-    assert_eq!(config.waterfalls.max_count, 3);
 }
 
 #[test]

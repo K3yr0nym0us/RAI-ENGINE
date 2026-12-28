@@ -821,15 +821,29 @@ fn scripts_loaded_by_command_replace_the_saved_copy() {
     let mut app = EditorApp::new(crate::editor::cli::Cli::default());
     app.project_state.entity_meta.insert(
         "7".to_string(),
-        json!({ "scripts": [{ "name": "door.rhai", "source": "v1" }] }),
+        json!({ "scripts": [{ "id": "scr_door", "name": "door.rhai", "source": "v1" }] }),
     );
-    let load = |name: &str, source: &str| json!({ "cmd": "load_script", "id": 7, "path": name, "source": source });
+    let load = |script_id: &str, name: &str, source: &str| {
+        json!({
+            "cmd": "load_script", "id": 7, "script_id": script_id,
+            "name": name, "source": source
+        })
+    };
 
-    app.apply_engine_command(&load("door.rhai", "v2"));
-    app.apply_engine_command(&load("extra.rhai", "x"));
+    app.apply_engine_command(&load("scr_door", "door.rhai", "v2"));
+    app.apply_engine_command(&load("scr_extra", "extra.rhai", "x"));
     assert_eq!(
         app.project_state.entity_meta["7"]["scripts"],
-        json!([{ "name": "door.rhai", "source": "v2" }, { "name": "extra.rhai", "source": "x" }])
+        json!([
+            { "id": "scr_door", "name": "door.rhai", "source": "v2" },
+            { "id": "scr_extra", "name": "extra.rhai", "source": "x" }
+        ])
+    );
+    // Renaming a script keeps its id and updates the same entry.
+    app.apply_engine_command(&load("scr_door", "renamed.rhai", "v3"));
+    assert_eq!(
+        app.project_state.entity_meta["7"]["scripts"][0],
+        json!({ "id": "scr_door", "name": "renamed.rhai", "source": "v3" })
     );
 
     app.apply_engine_command(&json!({ "cmd": "unload_script", "id": 7 }));
@@ -856,7 +870,13 @@ fn reopening_a_project_seeds_no_screens_or_tooltips() {
 #[test]
 fn removed_library_assets_leave_the_project_document() {
     let mut app = test_app();
-    app.project_state.sounds = vec![json!({ "path": "a.ogg" }), json!({ "path": "b.ogg" })];
-    app.handle_engine_event(&json!({ "event": "sound_removed", "path": "a.ogg" }));
-    assert_eq!(app.project_state.sounds, [json!({ "path": "b.ogg" })]);
+    app.project_state.sounds = vec![
+        json!({ "id": "snd_1", "name": "hit" }),
+        json!({ "id": "snd_2", "name": "hit" }),
+    ];
+    app.handle_engine_event(&json!({ "event": "sound_removed", "id": "snd_1" }));
+    assert_eq!(
+        app.project_state.sounds,
+        [json!({ "id": "snd_2", "name": "hit" })]
+    );
 }

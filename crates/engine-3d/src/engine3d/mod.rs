@@ -1,6 +1,6 @@
 //! Módulos del motor 3D.
 //!
-//! Los `#[path]` conservan la estructura histórica (`config_3d/`, `engine/`,
+//! Los `#[path]` agrupan los módulos por carpeta (`config_3d/`, `engine/`,
 //! `config_compat/`) sin duplicar ficheros de módulo.
 
 pub mod assets;

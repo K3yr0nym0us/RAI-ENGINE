@@ -32,7 +32,7 @@ pub(crate) fn show_in_window(ui: &mut Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
     let tr_text = |en: &'static str| tr(locale, en);
 
-    // El snapshot de React puede llegar después de abrir la ventana.
+    // El snapshot puede llegar después de abrir la ventana.
     if !app.visual_script.loaded {
         let (doc, scene_name, entity_name) = load_document(app);
         app.visual_script.doc = doc;
@@ -75,7 +75,7 @@ pub(crate) fn show_in_window(ui: &mut Ui, app: &mut EditorApp) {
                 .inner_margin(Margin::same(10)),
         )
         .show(ui, |ui| {
-            // React: `Entity: <name> (id X)` / `Scene: <name> (id X)`.
+            // Formato: `Entity: <name> (id X)` / `Scene: <name> (id X)`.
             let (label, id) = if context == GraphContext::Entity {
                 (tr_text("Entity"), entity_id)
             } else {
@@ -268,7 +268,7 @@ pub(crate) fn show_in_window(ui: &mut Ui, app: &mut EditorApp) {
     }
 }
 
-/// Tipos de nodo que muestran inspector (los mismos que el JSX de React).
+/// Tipos de nodo que muestran inspector.
 fn inspector_kind(kind: Option<NodeKind>) -> Option<NodeKind> {
     kind.filter(|kind| {
         matches!(
@@ -353,15 +353,21 @@ fn persist(app: &mut EditorApp, graph: serde_json::Value, source: String) {
             .and_then(serde_json::Value::as_array)
             .cloned()
             .unwrap_or_default();
+        let script_id = format!("visual_logic_{entity_id}");
         scripts.retain(|script| {
-            script.get("name").and_then(serde_json::Value::as_str) != Some("visual_logic")
+            script.get("id").and_then(serde_json::Value::as_str) != Some(script_id.as_str())
         });
-        scripts.push(json!({ "name": "visual_logic", "source": source }));
+        scripts.push(json!({
+            "id": script_id,
+            "name": "visual_logic",
+            "source": source,
+        }));
         meta["scripts"] = json!(scripts);
         app.send_engine(json!({
             "cmd": "load_script",
             "id": entity_id,
-            "path": "visual_logic",
+            "script_id": script_id,
+            "name": "visual_logic",
             "source": source,
         }));
     }
@@ -526,8 +532,8 @@ fn variable_list(
             && let Some(copy) = &item.copy
         {
             ui.ctx().copy_text(copy.clone());
-            // Igual que React: al elegir una animación se rellena el nodo
-            // "Play animation" seleccionado.
+            // Al elegir una animación se rellena el nodo "Play animation"
+            // seleccionado.
             if let Some((entity_id, animation)) = &item.animation
                 && let Some(node) = selected.and_then(|uid| doc.node_by_uid(uid))
                 && doc.graph[node].kind == crate::editor::visual_script::NodeKind::PlayAnimation
@@ -540,7 +546,7 @@ fn variable_list(
     }
 }
 
-/// Inspector derecho, con los mismos campos que `VisualScriptCanvas.tsx`.
+/// Inspector derecho.
 fn inspector(
     ui: &mut Ui,
     doc: &mut crate::editor::visual_script::GraphDocument,
@@ -817,7 +823,7 @@ fn widgets_save_button(ui: &mut Ui, locale: Locale) -> bool {
     response.clicked()
 }
 
-/// Miniatura estilo React Flow (minimap) en la esquina inferior derecha.
+/// Minimapa en la esquina inferior derecha.
 fn draw_minimap(ui: &Ui, rect: egui::Rect, doc: &Snarl<crate::editor::visual_script::VisualNode>) {
     if doc.nodes().count() == 0 {
         return;

@@ -69,9 +69,8 @@ pub(super) fn light_shadow_extent_for(bounds: &WorldBounds3D, dir_y: f32) -> f32
 }
 
 /// Eje `up` de la cámara de luz para un cardinal de salida del sol: la normal
-/// del plano de su órbita. Es FIJO por cardinal, nunca depende de `dir.y`: el
-/// antiguo `if dir.y.abs() > 0.95 { X } else { Y }` giraba la base 180° al
-/// cruzar el cenit y reflejaba el shadow map.
+/// del plano de su órbita. Es FIJO por cardinal, nunca depende de `dir.y`:
+/// conmutar de eje cerca del cenit giraría la base 180° y reflejaría el shadow map.
 pub fn light_up_for_cardinal(cardinal: SunRiseCardinal) -> Vec3 {
     match cardinal {
         SunRiseCardinal::East | SunRiseCardinal::West => Vec3::Z,

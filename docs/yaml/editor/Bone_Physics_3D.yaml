@@ -87,20 +87,14 @@ save:
     serialize: crates/engine-3d/src/engine3d/save_entity_3d.rs
     restore: crates/engine-3d/src/engine3d/engine/load_proyect/restore.rs (restore_entity_bone_physics_after_scene_load)
 
-frontend:
-  panel: EntityPropertiesBonesPanel.tsx (pestaña Huesos en EntityPropertiesModalContent)
-  sessions: entityPropertiesModalSessions.ts + entityPropertiesBonePhysics.ts
-  sync: createEngineEventHandler.ts → entityMetaRef.bonePhysics
-
 key_files:
   rust:
     - crates/engine-3d/src/engine3d/config_3d/bone_physics.rs
     - crates/engine-3d/src/engine3d/config_3d/bone_physics_pick.rs
     - crates/engine-3d/src/engine3d/config_3d/model_animation.rs
     - crates/engine-3d/src/engine3d/engine/undo_bone_physics.rs
-  ts:
-    - apps/editor/src/editor/ui/entity_properties_modal.rs (pestaña huesos nativa)
-    - src/renderer/src/pages/EngineView/components/sidebar/PropertiesAccordion/EntityPropertiesBonesPanel.tsx
+  editor:
+    - apps/editor/src/editor/ui/entity_properties_modal.rs (pestaña huesos)
 
 do_not:
   - Confundir con colliders Rapier por hueso

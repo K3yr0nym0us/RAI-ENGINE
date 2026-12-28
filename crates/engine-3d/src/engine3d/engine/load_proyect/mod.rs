@@ -25,7 +25,7 @@ const DEFAULT_LIGHT_INTENSITY: f32 = 1.0;
 const DEFAULT_SHADOW_DARKNESS: f32 =
     crate::engine3d::config_3d::directional_light::DEFAULT_SHADOW_DARKNESS;
 
-// ── Manifest: nombres de campo = claves JSON en `src/shared-types/types.ts`. ─
+// ── Manifest: nombres de campo = claves JSON en `src/el manifiesto`. ─
 
 pub mod events;
 pub mod manifest;

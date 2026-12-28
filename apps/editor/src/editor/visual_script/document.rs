@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::NodeData;
 use super::model::{GraphContext, NodeKind, VisualNode, pin_layout};
-/// Documento canónico `VisualGraphDocument` (idéntico al formato React).
+/// Documento canónico `VisualGraphDocument`.
 #[derive(Debug, Clone)]
 pub(crate) struct GraphDocument {
     pub(crate) context: GraphContext,
@@ -28,7 +28,7 @@ impl GraphDocument {
         }
     }
 
-    /// Serializa al mismo JSON que `flowToGraph` producía en React.
+    /// Serializa al JSON del documento.
     pub(crate) fn to_json(&self) -> Value {
         let nodes: Vec<Value> = self
             .graph

@@ -223,9 +223,9 @@ pub(crate) fn ensure_bundled_bake(
 
 /// Versión real con la que se horneó el `.raiasset` empaquetado.
 ///
-/// No se puede sellar con `RAI_IMPORTER_VERSION`: la entrada quedaba como
-/// «actual» aunque el archivo fuera de una versión anterior y el rehorneo de
-/// [`ensure_bundled_default_player_model`] nunca se disparaba.
+/// No se sella con `RAI_IMPORTER_VERSION`: la entrada quedaría como «actual»
+/// aunque el archivo sea de otra versión y el rehorneo de
+/// [`ensure_bundled_default_player_model`] nunca se dispararía.
 pub(super) fn bundled_bake_importer_version(raiasset_path: &Path) -> u16 {
     super::load::read_raiasset_header(raiasset_path).map_or(0, |header| header.importer_version)
 }
@@ -382,7 +382,7 @@ mod bake_load_tests {
     #[test]
     fn shipped_player_bake_is_current() {
         // Si sube `RAI_IMPORTER_VERSION` hay que rehornear el asset empaquetado
-        // (`bake_default_player_raiasset`): un bake viejo no se regenera solo.
+        // (`bake_default_player_raiasset`): un bake de otra versión no se regenera solo.
         let models_dir = engine_models_dir_for_bake();
         let path = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
         let header = read_raiasset_header(&path).expect("cabecera del bake empaquetado");
@@ -515,14 +515,14 @@ mod bake_load_tests {
             "la huella registrada debe ser la del GLB fuente"
         );
 
-        for path in [entry.source_path.as_str(), DEFAULT_PLAY_CHARACTER_SOURCE] {
-            assert_eq!(
-                registry.model_id_for_path(path).as_deref(),
-                Some(DEFAULT_PLAY_CHARACTER_MODEL_ID),
-                "debe resolver a la entrada bundled: {path}"
-            );
-        }
+        assert_eq!(
+            registry.model_id_for_path(&entry.source_path).as_deref(),
+            Some(DEFAULT_PLAY_CHARACTER_MODEL_ID),
+            "debe resolver a la entrada bundled"
+        );
+        // A file name alone identifies nothing.
         for path in [
+            DEFAULT_PLAY_CHARACTER_SOURCE,
             &*precocido.to_string_lossy(),
             DEFAULT_PLAY_CHARACTER_RAIASSET,
         ] {
@@ -591,7 +591,7 @@ mod bake_load_tests {
             BundledBakeState::Reuse
         );
 
-        // Versión anterior del importador: no reutilizable.
+        // Versión distinta del importador: no reutilizable.
         let mut bytes = std::fs::read(&precocido).expect("leer precocido");
         let valid = bytes.clone();
         bytes[6..8].copy_from_slice(&12u16.to_le_bytes());

@@ -1,8 +1,7 @@
 //! Ventana nativa «Crear entidad».
 //!
-//! Sustituye a los acordeones del sidebar: un único botón abre esta ventana,
-//! con las pestañas por categoría y la rejilla de tarjetas de recursos que
-//! tenía el combo de cada acordeón. El diseño copia la biblioteca de modelos
+//! Un único botón abre esta ventana, con pestañas por categoría y una rejilla
+//! de tarjetas de recursos como la de la biblioteca de modelos
 //! (`model_library_modal`): tarjetas de 104 px con miniatura de 64 px, nombre
 //! truncado y loader/badge de estado. Al hacer clic en una tarjeta lista se
 //! crea la entidad desde ese recurso (ghost en 3D, carga directa en 2D, vía
@@ -302,7 +301,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                         locale,
                                         &mut app.model_thumbnails,
                                     ) {
-                                        picked = Some((card.kind, card.asset_path.clone()));
+                                        picked = Some((card.kind, card.asset.clone()));
                                     }
                                 }
                             });
@@ -317,9 +316,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     app.left_sidebar.create_entity_tab = tab;
 
     if let Some((kind, asset)) = picked {
-        // Misma acción que el botón del antiguo acordeón: en 3D arranca la
-        // colocación con ghost en el viewport; en 2D carga la entidad. La
-        // ventana se cierra al crear (el host la retira al ver el flag bajo).
+        // En 3D arranca la colocación con ghost en el viewport; en 2D carga la
+        // entidad. La ventana se cierra al crear (el host la retira al ver el
+        // flag bajo).
         create_entity(app, kind, asset);
         app.left_sidebar.create_entity_open = false;
     }
@@ -337,7 +336,7 @@ mod tests {
     ) -> CreateEntityCard {
         CreateEntityCard {
             kind,
-            asset_path: "model_hero".to_string(),
+            asset: "model_hero".to_string(),
             asset_name: "Hero".to_string(),
             load_state,
             is_loading: matches!(load_state, widgets::ResourceState::Loading),

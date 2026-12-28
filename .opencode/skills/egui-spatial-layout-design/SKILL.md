@@ -19,7 +19,7 @@ in the view) is **overridden** by this repo wherever they conflict.
    size, or a named const), and where the primary action sits. No sketch, no code.
 3. **Copy that reference's skeleton**: containers, `add_space` rhythm, action row.
    Replace only the contents. If two references conflict, this skill and
-   `components/mod.rs` win; legacy local exceptions (e.g. the private
+   `components/mod.rs` win; one-off local exceptions (e.g. the private
    `styled_button`/colors in `plugins_modal/render.rs`) are never copied into new views.
 4. **Implement outer→inner.** Containers first, leaves last. Leaf controls come
    only from the catalog (§3, §7). A missing control is added to the catalog (§8),

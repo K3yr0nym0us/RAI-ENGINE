@@ -505,7 +505,7 @@ impl State {
         out
     }
 
-    /// Crea o reutiliza entidad jugador sin mesh (el cubo placeholder ya no se usa).
+    /// Crea o reutiliza la entidad jugador sin mesh.
     pub fn ensure_play_character_shell(
         &mut self,
         display_name: &str,

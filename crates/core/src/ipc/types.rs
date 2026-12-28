@@ -32,6 +32,8 @@ impl AnimationFrameData {
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct AnimScriptData {
+    pub id: String,
+    /// Display only.
     pub name: String,
     pub source: String,
 }
@@ -40,6 +42,13 @@ pub struct AnimScriptData {
 pub struct ControlScriptData {
     pub name: String,
     pub source: String,
+}
+
+/// A project item: stable id and display-only name.
+#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
+pub struct ItemDefinition {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -79,15 +88,18 @@ pub struct EntityRestorePhysics {
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct EntityRestoreAnimation {
+    /// Stable animation id; renaming keeps it.
+    pub id: String,
+    /// Display only.
     pub name: String,
     pub frames: Vec<AnimationFrameData>,
     pub fps: u32,
-    #[serde(alias = "loop")]
+    #[serde(rename = "loop")]
     pub loop_: bool,
     #[serde(default)]
     pub flip_horizontal: bool,
     #[serde(default)]
-    pub audio_path: Option<String>,
+    pub audio_id: Option<String>,
     #[serde(default)]
     pub scripts: Vec<AnimScriptData>,
     #[serde(default)]
@@ -101,7 +113,9 @@ pub struct EntityRestoreAnimation {
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct EntityRestoreScript {
-    pub path: String,
+    pub id: String,
+    /// Display only.
+    pub name: String,
     pub source: String,
 }
 
@@ -110,10 +124,10 @@ pub struct PlayerUiScreenInfo {
     pub id: String,
     pub name: String,
     /// Script Rhai controlador de la pantalla (menús).
-    #[serde(default, alias = "scriptRhai")]
+    #[serde(default)]
     pub script_rhai: String,
     /// Tecla que abre/cierra el menú en play (vacío = solo por script).
-    #[serde(default, alias = "openKey")]
+    #[serde(default)]
     pub open_key: String,
     #[serde(default)]
     pub open_sound: String,
@@ -131,23 +145,23 @@ pub struct AddPlayerUiButtonPayload {
     #[serde(rename = "type")]
     pub shape_type: String,
     pub round: f32,
-    #[serde(rename = "backgroundColor", alias = "background_color")]
+    #[serde(rename = "backgroundColor")]
     pub background_color: String,
-    #[serde(rename = "texturePath", alias = "texture_path", default)]
+    #[serde(rename = "texturePath", default)]
     pub texture_path: Option<String>,
-    #[serde(rename = "transparencyBackground", alias = "transparency_background")]
+    #[serde(rename = "transparencyBackground")]
     pub transparency_background: f32,
     pub text: String,
-    #[serde(rename = "textColor", alias = "text_color")]
+    #[serde(rename = "textColor")]
     pub text_color: String,
-    #[serde(rename = "transparencyText", alias = "transparency_text")]
+    #[serde(rename = "transparencyText")]
     pub transparency_text: f32,
-    #[serde(rename = "fontPath", alias = "font_path")]
+    #[serde(rename = "fontPath")]
     pub font_path: String,
-    #[serde(rename = "fontName", alias = "font_name", default)]
+    #[serde(rename = "fontName", default)]
     pub font_name: String,
-    #[serde(rename = "borderColor", alias = "border_color")]
+    #[serde(rename = "borderColor")]
     pub border_color: String,
-    #[serde(rename = "borderWeight", alias = "border_weight")]
+    #[serde(rename = "borderWeight")]
     pub border_weight: f32,
 }

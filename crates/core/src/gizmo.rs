@@ -110,7 +110,7 @@ mod tests {
         assert!(start > 0.25);
     }
 
-    /// Regresión del port a Ash/Vulkan: el vertex shader debe desplazar la
+    /// El vertex shader debe desplazar la
     /// geometría con `axis_start` antes de aplicar el modelo, igual que hace
     /// `pick_translate_gizmo_axis` al construir su segmento. Si el shader
     /// ignora `axis_start`, la flecha visible y el segmento testeado no se

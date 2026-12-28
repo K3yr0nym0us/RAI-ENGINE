@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use rai_engine_core::i18n::TextValue;
 use rai_engine_core::ipc::PlayerUiScreenInfo;
-use rai_engine_core::player_ui::game_menu::{GameMenuHost, MenuRole, MenuSound, menu_role};
+use rai_engine_core::player_ui::game_menu::{GameMenuHost, MenuRole, MenuSound};
 
 use super::PlayerUiButton;
 use crate::engine2d::engine::State;
@@ -25,13 +25,12 @@ pub(crate) const INVENTORY_PANEL_KEY: &str = "inventory_panel";
 
 /// ¿Puede este botón ser objetivo del menú en play (click, hover o foco
 /// por teclado)? El panel contenedor nunca lo es.
-fn menu_button_is_target(key: &str, visible: bool) -> bool {
-    visible && key != INVENTORY_PANEL_KEY
+fn menu_button_is_target(role: &str, visible: bool) -> bool {
+    visible && role != INVENTORY_PANEL_KEY
 }
 
-/// Normaliza la tecla de apertura: la plantilla histórica abría con TAB;
-/// ESC es el toggle actual (TAB ya no abre ni cierra) y los proyectos
-/// guardados con TAB migran aquí, sin compatibilidad legacy adicional.
+/// Normaliza la tecla de apertura: ESC es el toggle y TAB no abre ni
+/// cierra. Los proyectos guardados con TAB migran aquí.
 pub fn normalize_open_key(open_key: &str) -> String {
     if open_key.eq_ignore_ascii_case("TAB") {
         "ESC".to_string()
@@ -43,11 +42,9 @@ pub fn normalize_open_key(open_key: &str) -> String {
 /// Como [`normalize_open_key`], pero la pantalla de inventario (por
 /// defecto o `Inventory*` creada desde su acordeón) conserva TAB como
 /// su tecla de apertura en play.
-pub fn normalize_open_key_for_screen(screen_id: &str, screen_name: &str, open_key: &str) -> String {
-    let is_inventory = rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen(
-        screen_id,
-        screen_name,
-    );
+pub fn normalize_open_key_for_screen(screen_id: &str, open_key: &str) -> String {
+    let is_inventory =
+        rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen(screen_id);
     if is_inventory {
         open_key.to_string()
     } else {
@@ -109,8 +106,7 @@ impl State {
                 .insert(screen.id.clone(), screen.name.clone());
             self.player_ui_menu_screen_scripts
                 .insert(screen.id.clone(), screen.script_rhai.clone());
-            let open_key =
-                normalize_open_key_for_screen(&screen.id, &screen.name, &screen.open_key);
+            let open_key = normalize_open_key_for_screen(&screen.id, &screen.open_key);
             self.player_ui_menu_screen_open_keys
                 .insert(screen.id.clone(), open_key);
             self.player_ui_menu_screen_enabled
@@ -123,7 +119,7 @@ impl State {
         if !self.player_ui_menu_screen_names.contains_key(&active)
             || !self.ui_menu_screen_enabled(&active)
         {
-            self.close_ui_menu();
+            self.dismiss_ui_menu();
             return;
         }
         let new_script = self
@@ -141,8 +137,8 @@ impl State {
 
     pub fn import_ui_menus_from_save(&mut self, screens: &[SaveUiScreenSnapshot]) {
         self.player_ui_active_menu_screen_id = None;
-        self.player_ui_menu_focused_key = None;
-        self.player_ui_menu_pressed_key = None;
+        self.player_ui_menu_focused_id = None;
+        self.player_ui_menu_pressed_id = None;
         let catalog = self.ui_menu_catalog(screens);
         self.sync_ui_menus(&catalog);
     }
@@ -195,14 +191,12 @@ impl State {
     pub fn set_inventory_active(&mut self, active: bool) {
         let ids: Vec<String> = self
             .player_ui_menu_screen_names
-            .iter()
-            .filter(|(id, name)| {
-                self.ui_scopes.current.inventory.as_ref() == Some(id)
-                    && rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen(
-                        id, name,
-                    )
+            .keys()
+            .filter(|id| {
+                self.ui_scopes.current.inventory.as_ref() == Some(*id)
+                    && rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen(id)
             })
-            .map(|(id, _)| id.clone())
+            .cloned()
             .collect();
         for id in &ids {
             self.player_ui_menu_screen_enabled
@@ -234,12 +228,16 @@ impl State {
             return;
         }
         self.player_ui_active_menu_screen_id = Some(screen_id.to_string());
-        self.player_ui_menu_focused_key = None;
-        self.player_ui_menu_pressed_key = None;
+        self.player_ui_menu_focused_id = None;
+        self.player_ui_menu_pressed_id = None;
         self.game_menu.capturing = None;
         self.clear_ui_common_play_state();
         self.reload_active_ui_menu_script(screen_id);
         self.script_engine.sync_ui_menu_readback(true);
+        self.script_engine
+            .sync_ui_sound_readback(self.menu_sounds());
+        self.script_engine
+            .sync_ui_slot_readback(&self.ui_menu_slots());
         self.rebuild_player_ui_overlay();
         let commands = self.script_engine.run_ui_start();
         self.apply_script_commands(commands);
@@ -256,12 +254,21 @@ impl State {
         log::info!("[ui-menu] abierto: {screen_id}");
     }
 
+    /// The one way the player and scripts close a menu, with its `back` sound.
     pub fn close_ui_menu(&mut self) {
+        if self.ui_menu_open() {
+            self.play_screen_sound(MenuSound::Back);
+        }
+        self.dismiss_ui_menu();
+    }
+
+    /// Takes the menu down silently: play ends or the screen is gone.
+    pub(crate) fn dismiss_ui_menu(&mut self) {
         let Some(screen_id) = self.player_ui_active_menu_screen_id.take() else {
             return;
         };
-        self.player_ui_menu_focused_key = None;
-        self.player_ui_menu_pressed_key = None;
+        self.player_ui_menu_focused_id = None;
+        self.player_ui_menu_pressed_id = None;
         self.clear_ui_common_play_state();
         self.rebuild_player_ui_overlay();
         self.script_engine.sync_ui_menu_readback(false);
@@ -317,9 +324,9 @@ impl State {
         if self.ui_menu_open() {
             // 1 to 9 over a button belong to the menu script.
             if matches!(key.as_bytes(), [b'1'..=b'9'])
-                && let Some(hovered) = self.egui_hud_input.hovered_button_key.clone()
+                && let Some(hovered) = self.egui_hud_input.hovered_button_id
             {
-                let commands = self.script_engine.run_ui_key(key, &hovered);
+                let commands = self.script_engine.run_ui_key(key, hovered);
                 self.apply_script_commands(commands);
                 return true;
             }
@@ -327,7 +334,6 @@ impl State {
                 return true;
             }
             if key == "ESC" || self.active_ui_menu_open_key_matches(key) {
-                self.play_screen_sound(MenuSound::Back);
                 self.close_ui_menu();
             } else if !self.game_menu_key(key) {
                 match key {
@@ -349,119 +355,131 @@ impl State {
     /// Limpia el `pressed` sin disparar click (pérdida de foco de ventana o
     /// soltar sin cursor conocido en ventana).
     pub fn clear_ui_menu_pressed(&mut self) {
-        if self.player_ui_menu_pressed_key.take().is_some() {
+        if self.player_ui_menu_pressed_id.take().is_some() {
             self.rebuild_player_ui_overlay();
         }
     }
 
     /// A slot of the HUD dragged onto another; the menu script decides.
-    pub(crate) fn run_ui_menu_drop(&mut self, from_key: &str, to_key: &str) {
-        let commands = self.script_engine.run_ui_drop(from_key, to_key);
+    pub(crate) fn run_ui_menu_drop(&mut self, from_id: u32, to_id: u32) {
+        let commands = self.script_engine.run_ui_drop(from_id, to_id);
         self.apply_script_commands(commands);
     }
 
-    pub(crate) fn run_ui_menu_click(&mut self, key: &str) {
-        self.run_ui_menu_step(key, 1);
+    /// Dispara el click de script de un elemento del menú abierto, por id,
+    /// una sola vez. Llamado desde el pase egui al soltar sobre el widget.
+    pub(crate) fn run_ui_menu_click(&mut self, id: u32) {
+        self.run_ui_menu_step(id, 1);
+    }
+
+    /// Role of a button of the open menu, by element id.
+    fn menu_button_role(&self, id: u32) -> Option<MenuRole> {
+        let menu_key = self.active_ui_menu_key()?;
+        let button = self
+            .player_ui_buttons
+            .get(&menu_key)?
+            .iter()
+            .find(|button| button.id == id)?;
+        rai_engine_core::player_ui::game_menu::menu_role(&button.role)
     }
 
     /// A click with the side of the row that was pressed (-1 or 1).
-    pub(crate) fn run_ui_menu_step(&mut self, key: &str, direction: i32) {
+    pub(crate) fn run_ui_menu_step(&mut self, id: u32, direction: i32) {
         // Closing actions end here; settings and tabs still reach the scripts.
+        let role = self.menu_button_role(id);
         let closes = matches!(
-            menu_role(key),
+            role,
             Some(MenuRole::Resume | MenuRole::Restart | MenuRole::Quit)
         );
-        if self.game_menu_click(key, direction) && closes {
+        if self.game_menu_click(id, direction) && closes {
             return;
         }
-        if rai_engine_core::player_ui::game_menu::menu_role(key).is_none() {
-            self.play_element_sound(key, MenuSound::Select);
+        if role.is_none() {
+            self.play_element_sound(id, MenuSound::Select);
         }
-        let commands = self.script_engine.run_ui_click(key);
+        let commands = self.script_engine.run_ui_click(id);
         self.apply_script_commands(commands);
         let element = self.active_ui_menu_key().and_then(|menu_key| {
             self.player_ui_buttons.get(&menu_key).and_then(|buttons| {
                 buttons
                     .iter()
-                    .find(|button| button.key == key)
-                    .map(|button| (button.id, button.script_rhai.clone()))
+                    .find(|button| button.id == id)
+                    .map(|button| button.script_rhai.clone())
             })
         });
-        if let Some((id, source)) = element
+        if let Some(source) = element
             && !source.trim().is_empty()
         {
             let commands = self
                 .script_engine
-                .run_ui_element_script(&format!("{key}#{id}"), &source);
+                .run_ui_element_script(&format!("element#{id}"), &source);
             self.apply_script_commands(commands);
         }
     }
 
     fn focus_first_ui_menu_button(&mut self) {
-        let first = self.ui_menu_button_keys().into_iter().next();
-        self.player_ui_menu_focused_key = first;
-        self.player_ui_menu_pressed_key = None;
+        let first = self.ui_menu_button_ids().into_iter().next();
+        self.player_ui_menu_focused_id = first;
+        self.player_ui_menu_pressed_id = None;
     }
 
     pub(crate) fn focus_ui_menu_button(&mut self, delta: i32) {
         // Mover el foco consume el flash `pressed` de teclado (ver
         // `activate_focused_ui_menu_button`).
-        self.player_ui_menu_pressed_key = None;
-        let keys = self.ui_menu_button_keys();
-        let Some(next) = focus_step_index(
-            keys.len(),
-            self.player_ui_menu_focused_key.as_deref(),
-            &keys,
-            delta,
-        ) else {
-            self.player_ui_menu_focused_key = None;
+        self.player_ui_menu_pressed_id = None;
+        let ids = self.ui_menu_button_ids();
+        if ids.is_empty() {
+            self.player_ui_menu_focused_id = None;
             return;
-        };
-        self.player_ui_menu_focused_key = Some(keys[next].clone());
+        }
+        let current = self
+            .player_ui_menu_focused_id
+            .and_then(|id| ids.iter().position(|candidate| *candidate == id))
+            .unwrap_or(0) as i32;
+        let next = (current + delta).rem_euclid(ids.len() as i32) as usize;
+        self.player_ui_menu_focused_id = Some(ids[next]);
         self.play_focused_sound(MenuSound::Hover);
         self.rebuild_player_ui_overlay();
     }
 
     fn activate_focused_ui_menu_button(&mut self) {
-        if let Some(key) = self.player_ui_menu_focused_key.clone() {
+        if let Some(id) = self.player_ui_menu_focused_id {
             // Flash `pressed` de activación por teclado (ENTER/SPACE/mando):
-            // a diferencia del ratón (mantenido hasta soltar), aquí no hay
-            // soltar que lo limpie; lo consume el siguiente cambio de foco o
-            // pulsación.
-            self.player_ui_menu_pressed_key = Some(key.clone());
-            self.run_ui_menu_click(&key);
+            // lo pinta el pase egui hasta que lo consumen el siguiente
+            // cambio de hover de ratón, de foco o un click con ratón.
+            self.player_ui_menu_pressed_id = Some(id);
+            self.run_ui_menu_click(id);
             self.rebuild_player_ui_overlay();
         }
     }
 
-    fn ui_menu_button_keys(&self) -> Vec<String> {
-        let Some(key) = self.active_ui_menu_key() else {
+    fn ui_menu_button_ids(&self) -> Vec<u32> {
+        let Some(menu_key) = self.active_ui_menu_key() else {
             return Vec::new();
         };
         self.player_ui_buttons
-            .get(&key)
+            .get(&menu_key)
             .map(|buttons| {
                 buttons
                     .iter()
                     .filter(|button| {
-                        menu_button_is_target(&button.key, button.visible)
-                            && !button.key.trim().is_empty()
-                            && self.game_menu_focusable(&button.key)
+                        menu_button_is_target(&button.role, button.visible)
+                            && self.game_menu_focusable(button.id)
                     })
-                    .map(|button| button.key.clone())
+                    .map(|button| button.id)
                     .collect()
             })
             .unwrap_or_default()
     }
 
-    pub fn ui_menu_set_text(&mut self, key: &str, text: &str) {
+    pub fn ui_menu_set_text(&mut self, id: u32, text: &str) {
         let Some(menu_key) = self.active_ui_menu_key() else {
             return;
         };
         let Some(button) = self
             .player_ui_buttons
             .get_mut(&menu_key)
-            .and_then(|buttons| buttons.iter_mut().find(|button| button.key == key))
+            .and_then(|buttons| buttons.iter_mut().find(|button| button.id == id))
         else {
             return;
         };
@@ -469,35 +487,35 @@ impl State {
         self.rebuild_player_ui_overlay();
     }
 
-    pub fn ui_menu_set_visible(&mut self, key: &str, visible: bool) {
+    pub fn ui_menu_set_visible(&mut self, id: u32, visible: bool) {
         let Some(menu_key) = self.active_ui_menu_key() else {
             return;
         };
         let Some(button) = self
             .player_ui_buttons
             .get_mut(&menu_key)
-            .and_then(|buttons| buttons.iter_mut().find(|button| button.key == key))
+            .and_then(|buttons| buttons.iter_mut().find(|button| button.id == id))
         else {
             return;
         };
         button.visible = visible;
-        if !visible && self.player_ui_menu_focused_key.as_deref() == Some(key) {
-            self.player_ui_menu_focused_key = None;
+        if !visible && self.player_ui_menu_focused_id == Some(id) {
+            self.player_ui_menu_focused_id = None;
         }
-        if !visible && self.player_ui_menu_pressed_key.as_deref() == Some(key) {
-            self.player_ui_menu_pressed_key = None;
+        if !visible && self.player_ui_menu_pressed_id == Some(id) {
+            self.player_ui_menu_pressed_id = None;
         }
         self.rebuild_player_ui_overlay();
     }
 
-    pub fn ui_menu_set_color(&mut self, key: &str, color: [f32; 4]) {
+    pub fn ui_menu_set_color(&mut self, id: u32, color: [f32; 4]) {
         let Some(menu_key) = self.active_ui_menu_key() else {
             return;
         };
         let Some(button) = self
             .player_ui_buttons
             .get_mut(&menu_key)
-            .and_then(|buttons| buttons.iter_mut().find(|button| button.key == key))
+            .and_then(|buttons| buttons.iter_mut().find(|button| button.id == id))
         else {
             return;
         };
@@ -509,7 +527,7 @@ impl State {
     #[allow(clippy::too_many_arguments)]
     pub fn ui_menu_add_button(
         &mut self,
-        key: &str,
+        id: u32,
         text: &str,
         center_x: f32,
         center_y: f32,
@@ -521,93 +539,101 @@ impl State {
         };
         let width = width.clamp(0.02, 2.0);
         let height = height.clamp(0.01, 2.0);
-        {
+        let target_id = if id == 0 {
+            self.player_ui_text_next_id
+        } else {
+            id
+        };
+        let create = {
             let buttons = self.player_ui_buttons.entry(menu_key.clone()).or_default();
-            if let Some(existing) = buttons
-                .iter_mut()
-                .find(|button| button.key == key && !key.trim().is_empty())
-            {
-                existing.text = TextValue::literal(text);
-                existing.center_x = center_x;
-                existing.center_y = center_y;
-                existing.width = width;
-                existing.height = height;
-                existing.source_aspect =
-                    rai_engine_core::player_ui::config::source_aspect_from_ndc_rect(
-                        width,
-                        height,
-                        rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
-                        rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
-                    );
-                existing.visible = true;
-                let existing_id = existing.id;
-                self.player_ui_pending_remove.remove(&(
-                    menu_key,
-                    rai_engine_core::player_ui::HudLayerKind::Button,
-                    existing_id,
-                ));
-            } else {
-                let id = self.player_ui_text_next_id;
-                self.player_ui_text_next_id = self.player_ui_text_next_id.saturating_add(1);
-                let z_index = buttons
-                    .iter()
-                    .map(|button| button.z_index)
-                    .max()
-                    .unwrap_or(0)
-                    + 1;
-                buttons.push(PlayerUiButton {
-                    id,
-                    key: key.to_string(),
-                    visible: true,
-                    script_rhai: String::new(),
-                    shape_type: "rect".to_string(),
-                    round: 4.0,
-                    background_color: [0.09, 0.10, 0.14, 1.0],
-                    texture_path: None,
-                    transparency_background: 0.94,
-                    text: TextValue::literal(text),
-                    text_color: [0.96, 0.97, 1.0, 1.0],
-                    transparency_text: 1.0,
-                    hover_background_color: None,
-                    pressed_background_color: None,
-                    hover_text_color: None,
-                    pressed_text_color: None,
-                    hover_sound: String::new(),
-                    select_sound: String::new(),
-                    font_path: String::new(),
-                    font_name: String::new(),
-                    font_size: super::config::DEFAULT_BUTTON_FONT_SIZE,
-                    padding_x: super::config::DEFAULT_BUTTON_PADDING,
-                    padding_y: super::config::DEFAULT_BUTTON_PADDING,
-                    border_color: [0.25, 0.52, 0.92, 1.0],
-                    border_weight: 1.4,
-                    center_x,
-                    center_y,
+            match buttons.iter_mut().find(|button| button.id == target_id) {
+                Some(existing) => {
+                    existing.text = TextValue::literal(text);
+                    existing.center_x = center_x;
+                    existing.center_y = center_y;
+                    existing.width = width;
+                    existing.height = height;
+                    existing.source_aspect =
+                        rai_engine_core::player_ui::config::source_aspect_from_ndc_rect(
+                            width,
+                            height,
+                            rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
+                            rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
+                        );
+                    existing.visible = true;
+                    let existing_id = existing.id;
+                    self.player_ui_pending_remove.remove(&(
+                        menu_key.clone(),
+                        rai_engine_core::player_ui::HudLayerKind::Button,
+                        existing_id,
+                    ));
+                    false
+                }
+                None => true,
+            }
+        };
+        if create {
+            let buttons = self.player_ui_buttons.entry(menu_key).or_default();
+            let z_index = buttons
+                .iter()
+                .map(|button| button.z_index)
+                .max()
+                .unwrap_or(0)
+                + 1;
+            buttons.push(PlayerUiButton {
+                id: target_id,
+                label: String::new(),
+                role: String::new(),
+                visible: true,
+                script_rhai: String::new(),
+                shape_type: "rect".to_string(),
+                round: 4.0,
+                background_color: [0.09, 0.10, 0.14, 1.0],
+                texture_path: None,
+                transparency_background: 0.94,
+                text: TextValue::literal(text),
+                text_color: [0.96, 0.97, 1.0, 1.0],
+                transparency_text: 1.0,
+                hover_background_color: None,
+                pressed_background_color: None,
+                hover_text_color: None,
+                pressed_text_color: None,
+                hover_sound: String::new(),
+                select_sound: String::new(),
+                font_path: String::new(),
+                font_name: String::new(),
+                font_size: super::config::DEFAULT_BUTTON_FONT_SIZE,
+                padding_x: super::config::DEFAULT_BUTTON_PADDING,
+                padding_y: super::config::DEFAULT_BUTTON_PADDING,
+                border_color: [0.25, 0.52, 0.92, 1.0],
+                border_weight: 1.4,
+                center_x,
+                center_y,
+                width,
+                height,
+                source_aspect: rai_engine_core::player_ui::config::source_aspect_from_ndc_rect(
                     width,
                     height,
-                    source_aspect: rai_engine_core::player_ui::config::source_aspect_from_ndc_rect(
-                        width,
-                        height,
-                        rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
-                        rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
-                    ),
-                    z_index,
-                    locked: false,
-                    animation: rai_engine_core::player_ui::HudElementAnimation::None,
-                    animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-                    animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
-                    animation_loop: false,
-                    exit_animation: rai_engine_core::player_ui::HudElementAnimation::None,
-                    exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-                    exit_animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
-                    exit_animation_loop: false,
-                });
-            }
+                    rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
+                    rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
+                ),
+                z_index,
+                locked: false,
+                animation: rai_engine_core::player_ui::HudElementAnimation::None,
+                animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+                animation_loop: false,
+                exit_animation: rai_engine_core::player_ui::HudElementAnimation::None,
+                exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                exit_animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+                exit_animation_loop: false,
+            });
         }
+        self.player_ui_text_next_id = self.player_ui_text_next_id.max(target_id.saturating_add(1));
         self.rebuild_player_ui_overlay();
     }
 
-    pub fn ui_menu_remove_element(&mut self, key: &str) {
+    pub fn ui_menu_remove_element(&mut self, id: u32) {
         let Some(menu_key) = self.active_ui_menu_key() else {
             return;
         };
@@ -618,10 +644,9 @@ impl State {
             && let Some(button) = self
                 .player_ui_buttons
                 .get_mut(&menu_key)
-                .and_then(|buttons| buttons.iter_mut().find(|b| b.key == key))
+                .and_then(|buttons| buttons.iter_mut().find(|b| b.id == id))
             && rai_engine_core::player_ui::animation_config_runs(button.exit_animation_config())
         {
-            let id = button.id;
             button.visible = false;
             self.player_ui_pending_remove.insert((
                 menu_key.clone(),
@@ -631,15 +656,38 @@ impl State {
             deferred = true;
         }
         if !deferred && let Some(buttons) = self.player_ui_buttons.get_mut(&menu_key) {
-            buttons.retain(|button| button.key != key);
+            buttons.retain(|button| button.id != id);
         }
-        if self.player_ui_menu_focused_key.as_deref() == Some(key) {
-            self.player_ui_menu_focused_key = None;
+        if self.player_ui_menu_focused_id == Some(id) {
+            self.player_ui_menu_focused_id = None;
         }
-        if self.player_ui_menu_pressed_key.as_deref() == Some(key) {
-            self.player_ui_menu_pressed_key = None;
+        if self.player_ui_menu_pressed_id == Some(id) {
+            self.player_ui_menu_pressed_id = None;
         }
         self.rebuild_player_ui_overlay();
+    }
+
+    /// Slot numbers of the open menu's slot/belt buttons, by element id.
+    pub(crate) fn ui_menu_slots(&self) -> HashMap<u32, u32> {
+        let Some(menu_key) = self.active_ui_menu_key() else {
+            return HashMap::new();
+        };
+        self.player_ui_buttons
+            .get(&menu_key)
+            .map(|buttons| {
+                buttons
+                    .iter()
+                    .filter_map(|button| {
+                        let number = button
+                            .role
+                            .strip_prefix("slot_")
+                            .or_else(|| button.role.strip_prefix("belt_"))
+                            .and_then(|suffix| suffix.parse::<u32>().ok())?;
+                        Some((button.id, number))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 }
 
@@ -658,46 +706,30 @@ mod tests {
 
     #[test]
     fn inventory_screens_keep_tab_other_screens_migrate_to_esc() {
-        // Genérica: migración legacy intacta.
-        assert_eq!(
-            normalize_open_key_for_screen("menu-main", "Settings", "TAB"),
-            "ESC"
-        );
-        assert_eq!(
-            normalize_open_key_for_screen("menu-main", "Settings", "ESC"),
-            "ESC"
-        );
+        // Genérica: también migra.
+        assert_eq!(normalize_open_key_for_screen("menu-main", "TAB"), "ESC");
+        assert_eq!(normalize_open_key_for_screen("menu-main", "ESC"), "ESC");
         // Inventario por defecto e Inventory* conservan TAB.
         assert_eq!(
             normalize_open_key_for_screen(
                 rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID,
-                "Inventory",
                 "TAB"
             ),
             "TAB"
         );
-        assert_eq!(
-            normalize_open_key_for_screen("ui_7", "Inventory", "TAB"),
-            "TAB"
-        );
-        assert_eq!(
-            normalize_open_key_for_screen("ui_8", "Inventory 2", "tab"),
-            "tab"
-        );
-        assert_eq!(
-            normalize_open_key_for_screen("ui_7", "Inventory", "ESC"),
-            "ESC"
-        );
+        assert_eq!(normalize_open_key_for_screen("inv_7", "TAB"), "TAB");
+        assert_eq!(normalize_open_key_for_screen("inv_8", "tab"), "tab");
+        assert_eq!(normalize_open_key_for_screen("inv_7", "ESC"), "ESC");
         // Con el inventario en TAB, la búsqueda por tecla lo encuentra a
         // él y ESC sigue abriendo el menú genérico migrado.
         let mut open_keys = HashMap::new();
         open_keys.insert(
             "menu-inventory".to_string(),
-            normalize_open_key_for_screen("menu-inventory", "Inventory", "TAB"),
+            normalize_open_key_for_screen("menu-inventory", "TAB"),
         );
         open_keys.insert(
             "menu-main".to_string(),
-            normalize_open_key_for_screen("menu-main", "Settings", "TAB"),
+            normalize_open_key_for_screen("menu-main", "TAB"),
         );
         assert_eq!(
             find_open_key_screen(&open_keys, &HashMap::new(), "TAB").as_deref(),
@@ -714,7 +746,7 @@ mod tests {
         let mut open_keys = HashMap::new();
         open_keys.insert("menu-main".to_string(), normalize_open_key("TAB"));
         open_keys.insert("menu-alt".to_string(), "F9".to_string());
-        // La plantilla vieja (TAB) abre con ESC tras normalizar.
+        // Una plantilla guardada con TAB abre con ESC tras normalizar.
         assert_eq!(
             find_open_key_screen(&open_keys, &HashMap::new(), "ESC").as_deref(),
             Some("menu-main")
@@ -727,7 +759,7 @@ mod tests {
             find_open_key_screen(&open_keys, &HashMap::new(), "f9").as_deref(),
             Some("menu-alt")
         );
-        // TAB ya no abre nada.
+        // TAB no abre nada.
         assert_eq!(
             find_open_key_screen(&open_keys, &HashMap::new(), "TAB"),
             None

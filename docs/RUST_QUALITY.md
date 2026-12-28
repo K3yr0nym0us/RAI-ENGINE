@@ -114,7 +114,7 @@ cargo install cargo-audit --locked
 - Sin `unwrap`/`expect` en rutas recuperables de entrada no confiable o
   asignación GPU donde exista fallback; devolver `Option`/`Result`/error/log.
 - Un cambio de comportamiento equivalente no exige capa de compatibilidad
-  legacy (proyecto personal), pero debe preservar tests y contratos.
+  (proyecto personal), pero debe preservar tests y contratos.
 
 ## Entorno de arranque y drop order
 
@@ -122,7 +122,7 @@ cargo install cargo-audit --locked
   hilos concurrentes (`getenv`/`setenv`).
 - Usar `rai_engine_core::startup_config` (`StartupConfig`, `configure`,
   `configure_scoped`, setters/getters) instalado antes de lanzar hilos del
-  motor; el fallback a variables de entorno es solo legacy de lectura.
+  motor; el fallback a variables de entorno es solo de lectura.
 - Tests: `configure_scoped` + mutex de test, nunca mutar el entorno.
 - Única excepción: variables de display Linux en
   `apps/launcher/src/main.rs::configure_linux_display_env` antes de GTK/winit,

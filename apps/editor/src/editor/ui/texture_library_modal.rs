@@ -67,9 +67,25 @@ pub(crate) struct TextureLibraryState {
     scanned: Option<Instant>,
     /// Library ids already copied into the project.
     in_project: Vec<&'static str>,
+    /// Last `user_texture_users` of the engine: folder and names.
+    engine_users: (String, Vec<String>),
 }
 
 impl TextureLibraryState {
+    /// Keeps the engine's answer about who draws with a texture.
+    pub(crate) fn set_engine_users(&mut self, folder: String, users: Vec<String>) {
+        self.engine_users = (folder, users);
+    }
+
+    pub(crate) fn engine_users(&self, folder: &str) -> Vec<String> {
+        let (asked, users) = &self.engine_users;
+        if asked == folder {
+            users.clone()
+        } else {
+            Vec::new()
+        }
+    }
+
     pub(crate) fn clear_textures(&mut self) {
         self.previews.clear();
         self.context = None;
@@ -98,6 +114,7 @@ impl TextureLibraryState {
 
 enum Pick {
     Select(String),
+    /// A user texture, by id, with its name.
     Remove(String, String),
     Import,
     FigureTexture(Option<String>),
@@ -192,7 +209,15 @@ fn library_card(
     }
     tooltip.push('\n');
     tooltip.push_str(tr(locale, status));
+    let rect = response.rect;
     let clicked = response.on_hover_text(tooltip).clicked();
+    // Visible on every card, but the engine's own textures stay.
+    delete_corner(ui, rect, &value)
+        .add_enabled_ui(false, |ui| {
+            widgets::icon_action_response(ui, icons::TRASH, CORNER, theme::DANGER)
+        })
+        .inner
+        .on_disabled_hover_text(tr(locale, "Default textures cannot be deleted"));
     (clicked && !missing).then_some(Pick::Select(value))
 }
 
@@ -200,7 +225,6 @@ fn user_card(
     ui: &mut egui::Ui,
     state: &mut TextureLibraryState,
     texture: &UserTexture,
-    usage: &[(String, String)],
     locale: Locale,
     loads: &mut usize,
 ) -> Option<Pick> {
@@ -224,34 +248,33 @@ fn user_card(
         .clicked()
         .then(|| Pick::Select(texture.path.clone()));
 
-    // Same corner action as the model cards.
-    let side = 18.0;
-    let mut corner = ui.new_child(
+    // Same corner action as the model cards; the confirmation lists its uses.
+    let response = delete_corner(ui, rect, &texture.id)
+        .add_enabled_ui(true, |ui| {
+            widgets::icon_action_response(ui, icons::TRASH, CORNER, theme::DANGER)
+        })
+        .inner;
+    if response.on_hover_text(tr(locale, "Remove asset")).clicked() {
+        pick = Some(Pick::Remove(texture.id.clone(), texture.name.clone()));
+    }
+    pick
+}
+
+const CORNER: f32 = 18.0;
+
+/// Child ui over the top right corner of a card.
+fn delete_corner(ui: &mut egui::Ui, card: egui::Rect, id: &str) -> egui::Ui {
+    ui.new_child(
         egui::UiBuilder::new()
             .max_rect(egui::Rect::from_min_size(
-                egui::pos2(rect.max.x - side - 2.0, rect.min.y + 2.0),
-                egui::vec2(side, side),
+                egui::pos2(card.max.x - CORNER - 2.0, card.min.y + 2.0),
+                egui::vec2(CORNER, CORNER),
             ))
             .layout(egui::Layout::centered_and_justified(
                 egui::Direction::TopDown,
             ))
-            .id_salt(("texture_card_delete", &texture.path)),
-    );
-    let can_delete = usage.is_empty();
-    let response = corner
-        .add_enabled_ui(can_delete, |ui| {
-            widgets::icon_action_response(ui, icons::TRASH, side, theme::DANGER)
-        })
-        .inner;
-    let response = if can_delete {
-        response.on_hover_text(tr(locale, "Remove asset"))
-    } else {
-        response.on_disabled_hover_text(super::model_library_modal::in_use_tooltip(locale, usage))
-    };
-    if response.clicked() {
-        pick = Some(Pick::Remove(texture.path.clone(), texture.name.clone()));
-    }
-    pick
+            .id_salt(("texture_card_delete", id)),
+    )
 }
 
 /// Actions of the selected texture, primary rightmost.
@@ -269,7 +292,8 @@ fn footer(ui: &mut egui::Ui, app: &EditorApp, locale: Locale) -> Option<Pick> {
             };
             use widgets::ModalButtonStyle::{Primary, Secondary};
             if app.cli.context.is_3d() {
-                let current = enabled && app.left_sidebar.box_shape_tool.texture_path == value;
+                let used = &app.left_sidebar.box_shape_tool.texture_path;
+                let current = enabled && same_texture(used, &value);
                 let title = if current {
                     "Stop using it for new figures"
                 } else {
@@ -308,6 +332,14 @@ fn footer(ui: &mut egui::Ui, app: &EditorApp, locale: Locale) -> Option<Pick> {
     pick
 }
 
+/// Whether two references draw the same texture: a figure holds the bake of a
+/// user texture, the library its image.
+pub(crate) fn same_texture(a: &str, b: &str) -> bool {
+    a == b
+        || rai_engine_core::texture_refs::user_texture_folder(a)
+            .is_some_and(|folder| rai_engine_core::texture_refs::refers_to(b, &folder))
+}
+
 /// Name of the sprite made from a selection.
 fn resource_name(value: &str, textures: &[UserTexture], locale: Locale) -> String {
     match texture_library::material_for_reference(value) {
@@ -331,7 +363,7 @@ fn import_into_category(app: &mut EditorApp, category: &str) {
         return;
     };
     match user_textures::add(app, &file, category) {
-        Ok(path) => app.texture_library.selected = Some(path),
+        Ok(texture) => app.texture_library.selected = Some(texture.path),
         Err(error) => app.push_log(format!("[Recursos] {error}"), true),
     }
 }
@@ -412,9 +444,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             pick = Some(Pick::Import);
                         }
                         for texture in &own {
-                            let usage = user_textures::usage(app, &texture.path);
                             let state = &mut app.texture_library;
-                            let card = user_card(ui, state, texture, &usage, locale, &mut loads);
+                            let card = user_card(ui, state, texture, locale, &mut loads);
                             pick = card.or(pick.take());
                         }
                         for material in &materials {
@@ -432,10 +463,17 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     app.texture_library.tab = tab;
     match pick {
         Some(Pick::Select(value)) => app.texture_library.selected = Some(value),
-        Some(Pick::Remove(path, name)) => {
+        Some(Pick::Remove(id, name)) => {
+            if let Some(texture) = user_textures::find(&app.project_state, &id) {
+                app.send_engine(json!({
+                    "cmd": "purge_user_texture",
+                    "folder": texture.folder(),
+                    "apply": false,
+                }));
+            }
             app.left_sidebar.pending_remove_asset = Some(RemoveAssetDraft {
                 kind: None,
-                path,
+                id,
                 name,
             });
         }

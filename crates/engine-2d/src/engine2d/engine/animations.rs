@@ -57,7 +57,7 @@ impl State {
         // Cargar scripts de la animación fallback.
         self.script_engine.detach_animation_scripts(entity_id);
         for script in &anim.scripts {
-            let anim_path = format!("$anim$::{}::{}", name, script.name);
+            let anim_path = format!("$anim$::{}", script.id);
             let _ = self
                 .script_engine
                 .attach_script(entity_id, &anim_path, &script.source);
@@ -66,7 +66,7 @@ impl State {
         self.active_animations.insert(
             entity_id,
             ActiveAnimation {
-                animation_name: name.clone(),
+                animation_id: name.clone(),
                 current_frame: 0,
                 last_frame_time: Instant::now(),
                 fps: anim.fps,
@@ -140,7 +140,7 @@ impl State {
             let anim_state = match self
                 .animations
                 .get(&entity_id)
-                .and_then(|m| m.get(&active.animation_name))
+                .and_then(|m| m.get(&active.animation_id))
             {
                 Some(a) => a,
                 None => continue,
@@ -177,14 +177,14 @@ impl State {
                     to_play.push((entity_id, active.current_frame));
                 } else {
                     active.finished = true;
-                    to_restore.push((entity_id, active.animation_name.clone()));
+                    to_restore.push((entity_id, active.animation_id.clone()));
                 }
             } else {
                 active.current_frame = next_frame_idx;
                 if self.debug_mode {
                     log::info!(
                         "[anim] entidad {entity_id} avanza a frame {next_frame_idx} (anim '{}')",
-                        active.animation_name
+                        active.animation_id
                     );
                 }
                 to_play.push((entity_id, next_frame_idx));
@@ -195,7 +195,7 @@ impl State {
             let anim_name = self
                 .active_animations
                 .get(&entity_id)
-                .map(|a| a.animation_name.clone())
+                .map(|a| a.animation_id.clone())
                 .unwrap_or_default();
             let (frame_data, flip, logical_w, logical_h) = if let Some(anim_map) =
                 self.animations.get(&entity_id)

@@ -552,7 +552,7 @@ impl State {
         self.emit_play_character_view_changed(true);
     }
 
-    /// Emite la vista actual para que el frontend no derive poses en TypeScript.
+    /// Emite la vista actual para que el editor no tenga que derivar poses.
     pub fn emit_play_character_view_changed(&self, sync_editor_viewport: bool) {
         if !self.has_play_character() {
             return;

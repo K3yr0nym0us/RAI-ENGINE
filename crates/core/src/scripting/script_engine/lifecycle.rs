@@ -224,19 +224,60 @@ impl ScriptEngine {
     }
 
     /// Sets the picture of an item and returns what the HUD has to show.
-    pub fn set_item_icon(&self, name: &str, image: &str) -> InventoryView {
+    pub fn set_item_icon(&self, item_id: &str, image: &str) -> InventoryView {
+        let names = self
+            .api_ctx
+            .item_names
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
         let mut state = self
             .api_ctx
             .game
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        state.set_icon(name, image);
-        state.inventory_view()
+        state.set_icon(item_id, image);
+        state.inventory_view(&names)
+    }
+
+    /// Replaces the project\x27s item catalog: item id -> display name.
+    pub fn set_item_catalog(&self, items: impl IntoIterator<Item = (String, String)>) {
+        *self
+            .api_ctx
+            .item_names
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = items.into_iter().collect();
+    }
+
+    /// Adds or updates one item of the project catalog.
+    pub fn register_item(&self, id: &str, name: &str) {
+        self.api_ctx
+            .item_names
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(id.to_string(), name.to_string());
+    }
+
+    /// Display name of an item id, if registered.
+    #[must_use]
+    pub fn item_name(&self, item_id: &str) -> Option<String> {
+        self.api_ctx
+            .item_names
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(item_id)
+            .cloned()
     }
 
     /// Returns the inventory to show in the HUD.
     pub fn restore_game_state(&self, state: GameState) -> InventoryView {
-        let view = state.inventory_view();
+        let names = self
+            .api_ctx
+            .item_names
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        let view = state.inventory_view(&names);
         *self
             .api_ctx
             .game
@@ -252,7 +293,7 @@ impl ScriptEngine {
         self.control_script_cache.clear();
     }
 
-    /// Publishes entity names and positions for `engine.find_entity` and friends.
+    /// Publishes entity positions for `engine.get_position` and friends.
     pub fn set_world(&self, world: ScriptWorld) {
         *self
             .api_ctx
@@ -273,6 +314,15 @@ impl ScriptEngine {
         if let Ok(mut guard) = self.api_ctx.particle_emitters.lock() {
             *guard = ids;
         }
+    }
+
+    /// Publica la mezcla de pasos para `engine.footstep_settings()`.
+    pub fn set_footstep_settings(&self, settings: crate::footsteps::FootstepSettings) {
+        *self
+            .api_ctx
+            .footstep_settings
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = settings;
     }
 
     pub fn sync_graphics_texture_tier_readback(&self, tier: &str) {
@@ -335,7 +385,22 @@ impl ScriptEngine {
         }
     }
 
+    pub fn sync_ui_sound_readback(
+        &self,
+        sounds: std::collections::HashMap<(String, String), String>,
+    ) {
+        if let Ok(mut guard) = self.api_ctx.ui_menu_sounds.lock() {
+            *guard = sounds;
+        }
+    }
+
     /// Sincroniza el readback de vida por `key` para `engine.life(key)`.
+    pub fn sync_ui_slot_readback(&self, slots: &std::collections::HashMap<u32, u32>) {
+        if let Ok(mut guard) = self.api_ctx.ui_menu_slots.lock() {
+            *guard = slots.clone();
+        }
+    }
+
     pub fn sync_life_readback(&self, values: &std::collections::HashMap<String, f32>) {
         if let Ok(mut guard) = self.api_ctx.life_values.lock() {
             *guard = values.clone();

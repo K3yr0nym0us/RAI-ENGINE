@@ -11,7 +11,7 @@ pub fn color32(color: [f32; 4]) -> Color32 {
     )
 }
 
-// Paleta constante de los elementos comunes (la misma del render viejo en
+// Paleta constante de los elementos comunes (la misma que
 // `common_render`): fondo oscuro, borde azul y texto claro. Estos tipos no
 // tienen colores propios en la config (`HudElementStyleProps` solo trae
 // fondo/borde/estados para botones y texto para cajas de texto).
@@ -26,9 +26,8 @@ pub(super) const SELECTED_OUTLINE: [f32; 4] = [1.0, 0.85, 0.2, 0.95];
 /// del editor); el snapshot lo pasa a puntos por elemento.
 pub(super) const HANDLE_RADIUS_NDC: f32 = 0.008;
 
-/// Fondo/tinta efectiva por estado, con la misma cascada que el render
-/// viejo: `pressed` → `hover` → base (ver `state_background_color` en core
-/// y `effective_button_fill` en el render viejo).
+/// Fondo/tinta efectiva por estado, en cascada: `pressed` → `hover` → base
+/// (ver `state_background_color` en core).
 pub(super) fn state_color(
     base: Color32,
     hover: Option<Color32>,
@@ -71,8 +70,8 @@ pub(super) fn corner_radius(radius_pts: f32) -> CornerRadius {
     CornerRadius::same(radius_pts.round().clamp(0.0, 255.0) as u8)
 }
 
-/// Caja común de TextInput/Range/Select/Radio: el fondo y el borde
-/// constantes del render viejo (esquinas rectas, como entonces).
+/// Caja común de TextInput/Range/Select/Radio: fondo y borde constantes
+/// (esquinas rectas).
 pub(super) fn paint_common_frame(painter: &egui::Painter, rect: Rect) {
     painter.add(Shape::rect_filled(
         rect,
@@ -118,11 +117,10 @@ pub(super) fn paint_selected_outline(painter: &egui::Painter, rect: Rect, handle
 }
 
 /// Relleno y borde del marco de edición de una caja de texto según su
-/// estado (los mismos tonos que el viejo marco NDC de `hud.rs`): editando
-/// manda sobre seleccionado; seleccionado sin discos (multiselección)
-/// lleva el borde amarillo de selección; sin selección, marco base tenue
-/// que solo marca la extensión de la caja (imprescindible para ver y
-/// clicar cajas vacías).
+/// estado: editando manda sobre seleccionado; seleccionado sin discos
+/// (multiselección) lleva el borde amarillo de selección; sin selección,
+/// marco base tenue que solo marca la extensión de la caja (imprescindible
+/// para ver y clicar cajas vacías).
 pub(super) fn text_frame_colors(
     selected: bool,
     editing: bool,

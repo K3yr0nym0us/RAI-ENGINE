@@ -20,8 +20,8 @@ fn nominal_widths(count: usize) -> Vec<f32> {
 
 #[test]
 fn three_cards_fit_one_row_without_a_phantom_column() {
-    // 24 de marco + 3 × 200 de tarjeta + 2 gaps de 8: sin la 4ª columna
-    // fantasma del antiguo ancho fijo de 848 px.
+    // 24 de marco + 3 × 200 de tarjeta + 2 gaps de 8: sin una 4ª columna
+    // fantasma.
     let layout = window_layout_for_content(&nominal_widths(3), false, 1920.0);
     assert_eq!(layout.columns, 3);
     assert_eq!(layout.rows, 1);

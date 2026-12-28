@@ -18,7 +18,7 @@ impl State {
         if let Some(active) = self.active_model_clips.get(&entity_id)
             && preview_running(active.playing, active.finished)
         {
-            return (true, Some(active.clip_name.clone()), Some(active.loop_));
+            return (true, Some(active.clip_id.clone()), Some(active.loop_));
         }
 
         if let Some(active) = self.active_animations.get(&entity_id)
@@ -27,20 +27,20 @@ impl State {
             let loop_ = self
                 .animations
                 .get(&entity_id)
-                .and_then(|m| m.get(&active.animation_name))
+                .and_then(|m| m.get(&active.animation_id))
                 .map(|a| a.loop_);
-            return (true, Some(active.animation_name.clone()), loop_);
+            return (true, Some(active.animation_id.clone()), loop_);
         }
 
         (false, None, None)
     }
 
     pub fn emit_entity_animation_play_state(&self, entity_id: EntityId) {
-        let (playing, name, loop_) = self.entity_animation_play_state(entity_id);
+        let (playing, animation_id, loop_) = self.entity_animation_play_state(entity_id);
         send_event(&EngineEvent::EntityAnimationPlayState {
             entity_id,
             playing,
-            name,
+            animation_id,
             loop_,
         });
     }

@@ -325,6 +325,16 @@ impl State {
                 .unwrap_or_else(|| rec.baseline.clone())
         };
 
+        self.show_editor_scene(target_id, target_scene, None);
+    }
+
+    /// Puts a scene on screen; `purged` is a texture its world must not use.
+    pub(crate) fn show_editor_scene(
+        &mut self,
+        target_id: u32,
+        target_scene: SavedScene,
+        purged: Option<&str>,
+    ) {
         let project = if let Some(p) = self.editor_scenes.cached_project.clone() {
             p
         } else if let Some(ref dir) = self.editor_scenes.extract_dir.clone() {
@@ -352,6 +362,9 @@ impl State {
         // from the last save.
         let mut project = project;
         project.worldGen3d = self.build_save_scene_snapshot().world_gen_3d;
+        if let (Some(folder), Some(world)) = (purged, &mut project.worldGen3d) {
+            rai_engine_core::texture_refs::scrub(world, folder);
+        }
 
         // Entity scripts belong to the scene being left; the target reloads its own.
         self.script_engine.clear_entity_scripts();

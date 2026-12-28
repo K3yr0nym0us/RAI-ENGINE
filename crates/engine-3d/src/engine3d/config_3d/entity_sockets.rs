@@ -13,9 +13,12 @@ use crate::engine3d::ecs::{EntityId, Transform};
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
-/// Punto de anclaje en un hueso (persistido en el host).
+/// Punto de anclaje en un hueso (persistido en el host). Referenciado por `id`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EntitySocket {
+    /// Stable socket id (`sock_...`): scripts, commands and saved links use it.
+    pub id: String,
+    /// Display-only label.
     pub name: String,
     pub bone_name: String,
     pub local_position: Vec3,
@@ -24,6 +27,7 @@ pub struct EntitySocket {
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct EntitySocketSnapshot {
+    pub id: String,
     pub name: String,
     pub bone_name: String,
     pub local_position: [f32; 3],
@@ -33,6 +37,7 @@ pub struct EntitySocketSnapshot {
 impl EntitySocket {
     pub fn to_snapshot(&self) -> EntitySocketSnapshot {
         EntitySocketSnapshot {
+            id: self.id.clone(),
             name: self.name.clone(),
             bone_name: self.bone_name.clone(),
             local_position: self.local_position.to_array(),
@@ -71,7 +76,7 @@ pub fn transform_from_mat4(m: Mat4) -> Transform {
 ///
 /// Uses [`State::asset_joint_globals_with_clip_for_entity`] so sockets share
 /// the GPU palette's retarget selection for `host_id`; with no source asset
-/// on the binding that variant is the exact legacy pose, bit-for-bit.
+/// on the binding it returns the plain target pose.
 pub fn bone_world_transform(
     state: &State,
     host_id: EntityId,
@@ -89,7 +94,7 @@ pub fn bone_world_transform(
             asset
                 .clips
                 .iter()
-                .find(|c| c.name == a.clip_name)
+                .find(|c| crate::engine3d::config_3d::model_animation::clip_id(c) == a.clip_id)
                 .map(|clip| (Some(clip), a.time_s))
         })
         .unwrap_or((None, 0.0));
@@ -141,10 +146,11 @@ impl State {
         if !self.entity_has_skinned_model(entity_id) {
             return Err("La entidad no tiene modelo con esqueleto.".to_string());
         }
-        let name = socket.name.trim().to_string();
-        if name.is_empty() {
-            return Err("El nombre del socket no puede estar vacío.".to_string());
+        let socket_id = socket.id.trim().to_string();
+        if socket_id.is_empty() {
+            return Err("El identificador del socket no puede estar vacío.".to_string());
         }
+        let name = socket.name.trim().to_string();
         let bone_name = socket.bone_name.trim().to_string();
         if bone_name.is_empty() {
             return Err("Debes seleccionar un hueso.".to_string());
@@ -163,19 +169,19 @@ impl State {
         let sockets = self.entity_sockets.entry(entity_id).or_default();
         let created_new = if let Some(existing) = sockets
             .iter_mut()
-            .find(|s| s.name.eq_ignore_ascii_case(&name))
+            .find(|s| s.id == socket_id)
         {
             *existing = EntitySocket {
+                id: socket_id.clone(),
                 name: name.clone(),
                 bone_name: bone_name.clone(),
                 local_position: socket.local_position,
                 local_rotation: socket.local_rotation.normalize(),
             };
             false
-        } else if sockets.iter().any(|s| s.name.eq_ignore_ascii_case(&name)) {
-            return Err(format!("Ya existe un socket llamado {name}"));
         } else {
             sockets.push(EntitySocket {
+                id: socket_id.clone(),
                 name: name.clone(),
                 bone_name: bone_name.clone(),
                 local_position: socket.local_position,
@@ -190,12 +196,9 @@ impl State {
         let snapshots = self.list_entity_sockets(entity_id);
         if created_new {
             log::info!(
-                "[Socket] Se creó un socket con nombre {name} asignado al hueso {bone_name}."
+                "[Socket] Se creó el socket {socket_id} ({name}) asignado al hueso {bone_name}."
             );
-            if let Some(snapshot) = snapshots
-                .iter()
-                .find(|s| s.name.eq_ignore_ascii_case(&name))
-            {
+            if let Some(snapshot) = snapshots.iter().find(|s| s.id == socket_id) {
                 self.push_undo_entity_socket_created(entity_id, snapshot.clone());
             }
         }
@@ -206,12 +209,12 @@ impl State {
         Ok(())
     }
 
-    pub fn remove_entity_socket(&mut self, entity_id: EntityId, name: &str) {
+    pub fn remove_entity_socket(&mut self, entity_id: EntityId, socket_id: &str) {
         let Some(sockets) = self.entity_sockets.get_mut(&entity_id) else {
             return;
         };
-        let trimmed = name.trim();
-        sockets.retain(|s| !s.name.eq_ignore_ascii_case(trimmed));
+        let trimmed = socket_id.trim();
+        sockets.retain(|s| s.id != trimmed);
         if sockets.is_empty() {
             self.entity_sockets.remove(&entity_id);
         }
@@ -219,9 +222,8 @@ impl State {
         self.entity_attachments.retain(|_, attachment| {
             !matches!(
                 &attachment.anchor,
-                AttachmentAnchor::Socket { host_entity_id, socket_name }
-                    if *host_entity_id == entity_id
-                        && socket_name.eq_ignore_ascii_case(trimmed)
+                AttachmentAnchor::Socket { host_entity_id, socket_id }
+                    if *host_entity_id == entity_id && socket_id == trimmed
             )
         });
 
@@ -239,10 +241,10 @@ impl State {
         &mut self,
         child_ids: &[EntityId],
         host_id: EntityId,
-        socket_name: &str,
+        socket_id: &str,
     ) {
-        let socket_name = socket_name.trim();
-        if socket_name.is_empty() {
+        let socket_id = socket_id.trim();
+        if socket_id.is_empty() {
             send_event(&EngineEvent::Error {
                 message: "Selecciona un socket válido.".to_string(),
             });
@@ -256,15 +258,10 @@ impl State {
             return;
         }
 
-        let socket = self.entity_sockets.get(&host_id).and_then(|sockets| {
-            sockets
-                .iter()
-                .find(|s| s.name.eq_ignore_ascii_case(socket_name))
-                .cloned()
-        });
+        let socket = self.find_socket_on_host(host_id, socket_id);
         let Some(socket) = socket else {
             send_event(&EngineEvent::Error {
-                message: format!("Socket no encontrado: {socket_name}"),
+                message: format!("Socket no encontrado: {socket_id}"),
             });
             return;
         };
@@ -307,7 +304,7 @@ impl State {
             let applied_attachment = EntityAttachmentLocal {
                 anchor: AttachmentAnchor::Socket {
                     host_entity_id: host_id,
-                    socket_name: socket.name.clone(),
+                    socket_id: socket.id.clone(),
                 },
                 local_position,
                 local_rotation,
@@ -336,12 +333,12 @@ impl State {
                     .unwrap_or_else(|| format!("#{child_id}"));
                 log::info!(
                     "[Socket] La entidad {label} fue vinculada al socket {}.",
-                    socket.name
+                    socket.id
                 );
             }
             send_event(&EngineEvent::EntitySocketAttached {
                 host_id,
-                socket_name: socket.name.clone(),
+                socket_id: socket.id.clone(),
                 child_ids: attached_ids,
             });
         } else {
@@ -381,30 +378,16 @@ impl State {
     pub fn find_socket_on_host(
         &self,
         host_id: EntityId,
-        socket_name: &str,
+        socket_id: &str,
     ) -> Option<EntitySocket> {
         self.entity_sockets.get(&host_id).and_then(|sockets| {
-            sockets
-                .iter()
-                .find(|s| s.name.eq_ignore_ascii_case(socket_name))
-                .cloned()
+            sockets.iter().find(|s| s.id == socket_id).cloned()
         })
     }
 
-    /// The host's socket called `name` or, so that scripts can carry things
-    /// without authoring one, the bone with that name.
-    pub fn anchor_socket(&self, host_id: EntityId, name: &str) -> Option<EntitySocket> {
-        self.find_socket_on_host(host_id, name).or_else(|| {
-            let binding = self.model_animation_bindings.get(&host_id)?;
-            let asset = self.get_model_asset_for_entity(&binding.asset_path, host_id)?;
-            let bone = &asset.joint_names[resolve_joint_index(&asset, name)?];
-            Some(EntitySocket {
-                name: bone.clone(),
-                bone_name: bone.clone(),
-                local_position: Vec3::ZERO,
-                local_rotation: Quat::IDENTITY,
-            })
-        })
+    /// The host's socket with this id.
+    pub fn anchor_socket(&self, host_id: EntityId, socket_id: &str) -> Option<EntitySocket> {
+        self.find_socket_on_host(host_id, socket_id)
     }
 
     /// Sincroniza hijos enganchados a sockets; agrupa por host para reutilizar globals.
@@ -415,8 +398,8 @@ impl State {
             .filter_map(|(child_id, attachment)| match &attachment.anchor {
                 AttachmentAnchor::Socket {
                     host_entity_id,
-                    socket_name,
-                } => Some((*child_id, *host_entity_id, socket_name.clone())),
+                    socket_id,
+                } => Some((*child_id, *host_entity_id, socket_id.clone())),
                 _ => None,
             })
             .collect();
@@ -432,23 +415,23 @@ impl State {
 
         let mut host_socket_worlds: HashMap<(EntityId, String), Transform> = HashMap::new();
         for host_id in hosts {
-            let socket_names: HashSet<String> = socket_children
+            let socket_ids: HashSet<String> = socket_children
                 .iter()
                 .filter(|(_, h, _)| *h == host_id)
-                .map(|(_, _, name)| name.clone())
+                .map(|(_, _, socket_id)| socket_id.clone())
                 .collect();
-            for socket_name in socket_names {
-                let Some(socket) = self.anchor_socket(host_id, &socket_name) else {
+            for socket_id in socket_ids {
+                let Some(socket) = self.anchor_socket(host_id, &socket_id) else {
                     continue;
                 };
                 if let Some(world) = self.socket_world_for_entity(host_id, &socket) {
-                    host_socket_worlds.insert((host_id, socket_name), world);
+                    host_socket_worlds.insert((host_id, socket_id), world);
                 }
             }
         }
 
-        for (child_id, host_id, socket_name) in socket_children {
-            let Some(anchor_world) = host_socket_worlds.get(&(host_id, socket_name)) else {
+        for (child_id, host_id, socket_id) in socket_children {
+            let Some(anchor_world) = host_socket_worlds.get(&(host_id, socket_id)) else {
                 continue;
             };
             let Some(attachment) = self.entity_attachments.get(&child_id).cloned() else {
@@ -478,12 +461,12 @@ impl State {
         };
         let AttachmentAnchor::Socket {
             host_entity_id,
-            socket_name,
+            socket_id,
         } = &attachment.anchor
         else {
             return;
         };
-        let Some(socket) = self.anchor_socket(*host_entity_id, socket_name) else {
+        let Some(socket) = self.anchor_socket(*host_entity_id, socket_id) else {
             return;
         };
         let Some(socket_world) = self.socket_world_for_entity(*host_entity_id, &socket) else {
@@ -523,6 +506,7 @@ impl State {
         let mut sockets = Vec::with_capacity(saved.len());
         for entry in saved {
             sockets.push(EntitySocket {
+                id: entry.id.clone(),
                 name: entry.name.clone(),
                 bone_name: entry.bone_name.clone(),
                 local_position: Vec3::from_array(entry.local_position),

@@ -51,6 +51,7 @@ fn map_restore_animations(
     anims.map(|list| {
         list.iter()
             .map(|anim| EntityRestoreAnimation {
+                id: anim.id.clone(),
                 name: anim.name.clone(),
                 frames: anim
                     .frames
@@ -68,7 +69,7 @@ fn map_restore_animations(
                 fps: anim.fps,
                 loop_: anim.r#loop,
                 flip_horizontal: !(anim.facing_right.unwrap_or(true)),
-                audio_path: anim.audio_path.clone(),
+                audio_id: anim.audio_id.clone(),
                 scripts: anim
                     .scripts
                     .as_ref()
@@ -76,6 +77,7 @@ fn map_restore_animations(
                         scripts
                             .iter()
                             .map(|s| crate::engine2d::ipc::AnimScriptData {
+                                id: s.id.clone(),
                                 name: s.name.clone(),
                                 source: s.source.clone(),
                             })
@@ -94,7 +96,8 @@ fn map_restore_scripts(scripts: Option<&Vec<SavedScript>>) -> Option<Vec<EntityR
     scripts.map(|list| {
         list.iter()
             .map(|s| EntityRestoreScript {
-                path: s.name.clone(),
+                id: s.id.clone(),
+                name: s.name.clone(),
                 source: s.source.clone(),
             })
             .collect()
@@ -298,14 +301,22 @@ pub(in crate::engine2d::engine) fn load_project_asset_stores(
     project: &ProjectSaveData,
 ) {
     state.game_menu.clear_clips();
+    state.script_engine.set_item_catalog(
+        project
+            .items
+            .iter()
+            .map(|item| (item.id.clone(), item.name.clone())),
+    );
     for sound in &project.sounds {
         state.handle_command(EngineCommand::Common(EngineCommandCommon::LoadSound {
+            id: sound.id.clone(),
             path: sound.path.clone(),
             name: sound.name.clone(),
         }));
     }
     for font in &project.fonts {
         state.handle_command(EngineCommand::Common(EngineCommandCommon::LoadFont {
+            id: font.id.clone(),
             path: font.path.clone(),
             name: font.name.clone(),
         }));
@@ -313,6 +324,7 @@ pub(in crate::engine2d::engine) fn load_project_asset_stores(
     for bg in &project.backgrounds {
         state.handle_command(EngineCommand::Common(
             EngineCommandCommon::LoadBackgroundAsset {
+                id: bg.id.clone(),
                 path: bg.path.clone(),
                 name: bg.name.clone(),
             },
@@ -320,6 +332,7 @@ pub(in crate::engine2d::engine) fn load_project_asset_stores(
     }
     for img in &project.hud_images {
         state.handle_command(EngineCommand::Common(EngineCommandCommon::LoadHudImage {
+            id: img.id.clone(),
             path: img.path.clone(),
             name: img.name.clone(),
         }));
@@ -341,15 +354,7 @@ pub(in crate::engine2d::engine) fn import_player_ui_from_project(
     state.import_player_ui_selects_from_save(&project.player_ui_selects);
     state.import_player_ui_radios_from_save(&project.player_ui_radios);
     state.import_player_ui_life_bars_from_save(&project.player_ui_life_bars);
-    let active_hud = state.ui_scopes.current.hud.clone();
-    let initial_screen = active_hud
-        .as_deref()
-        .or_else(|| project.playerUiScreens.first().map(|s| s.id.as_str()));
-    state.load_player_life(
-        project.player_life,
-        initial_screen,
-        &project.player_ui_life_bars,
-    );
+    state.load_player_life(project.player_life);
     state.import_ui_menus_from_save(&project.menuUiScreens);
     let player_screens: Vec<PlayerUiScreenInfo> = project
         .playerUiScreens
@@ -456,6 +461,7 @@ pub(in crate::engine2d::engine) fn apply_loaded_proyect_2d(
 
     for sprite in &view.sprites {
         state.handle_command(EngineCommand::Common(EngineCommandCommon::LoadSprite {
+            id: sprite.id.clone(),
             path: sprite.path.clone(),
             name: sprite.name.clone(),
         }));
@@ -554,8 +560,9 @@ pub(in crate::engine2d::engine) fn send_project_loaded_2d(
         hudImages: state
             .hud_image_store
             .iter()
-            .map(|(path, meta)| HudImageInfo {
-                path: path.clone(),
+            .map(|(id, meta)| HudImageInfo {
+                id: id.clone(),
+                path: meta.path.clone(),
                 name: meta.name.clone(),
                 width: meta.width_px,
                 height: meta.height_px,

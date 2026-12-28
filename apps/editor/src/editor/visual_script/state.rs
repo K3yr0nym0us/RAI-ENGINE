@@ -16,7 +16,7 @@ pub(crate) struct VisualScriptState {
     pub(crate) doc: GraphDocument,
     pub(crate) error: Option<String>,
     pub(crate) seq: u64,
-    /// El snapshot de React puede llegar después de abrir la ventana.
+    /// El snapshot puede llegar después de abrir la ventana.
     pub(crate) loaded: bool,
     /// Acordeones abiertos del panel de variables.
     pub(crate) open_groups: BTreeSet<String>,

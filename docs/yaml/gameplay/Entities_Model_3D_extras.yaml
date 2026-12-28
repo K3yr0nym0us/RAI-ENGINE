@@ -92,15 +92,14 @@ player_model_normalize:
   uniform_scale: |
     `sync_play_character_scale_to_body_height` aplica una escala uniforme
     (`PLAY_CHARACTER_BODY_HEIGHT / altura local`) en X/Y/Z. Fijar X/Z a un valor
-    constante solo normalizaba la altura y deformaba los modelos con unidades o
+    constante solo normaliza la altura y deforma los modelos con unidades o
     proporciones distintas (p. ej. personajes exportados en centímetros).
   multi_mesh: |
     `mesh_3d::load_gltf*` normaliza TODAS las mallas con el mismo factor y pivote
     (altura global, pies en Y=0, centro X/Z global). Normalizar cada primitiva por
     separado rompe personajes con varias mallas/skins (Body, Torso, Hair, Gun…):
     cada parte se escala y recentra distinto y el skinning las deforma.
-    Los `.raiasset` ya horneados conservan la variante antigua; reimportar el
-    modelo regenera `::play_character`.
+    Reimportar el modelo regenera `::play_character` en el `.raiasset`.
   files:
     - crates/engine-3d/src/engine3d/config_3d/play_character.rs
     - crates/engine-3d/src/engine3d/config_3d/mesh_3d/mod.rs
@@ -129,12 +128,12 @@ player_pick_aabb:
     dibujan la malla base, así que su AABB ya coincide con la caché de la biblioteca.
 
 editor_flow_3d:
-  new_project: editor directo sin GameStyleSelector; gameStyle = modo de cámara en manifest
-  camera_accordion: set_play_character_view; poses autoritativas en motor (no TS para save)
+  new_project: el editor abre directo; gameStyle = modo de cámara en manifest
+  camera_accordion: set_play_character_view; poses autoritativas en motor
   models_accordion: import .glb/.gltf; sustitución jugador con overlay
   blueprints: ver docs/yaml/gameplay/Blueprints_Model_3D.yaml (register_blueprint, model_id, quick_build, propagación)
   animations_panel: clips embebidos + play/stop; ver docs/yaml/gameplay/Animation_Model.yaml
-  textures_tab: docs/yaml/editor/Entity_Textures.yaml
+  texture_quality: docs/yaml/editor/Entity_Textures.yaml
   load_save: docs/yaml/persistence/Project_Load_3D.yaml
   multi_scene: docs/yaml/persistence/Escenes_Model_3D.yaml
   triggers_play: update_execution_areas_3d, trigger_entered/exited, on_trigger_enter

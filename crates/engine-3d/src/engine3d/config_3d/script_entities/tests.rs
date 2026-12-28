@@ -50,7 +50,7 @@ fn attaching_in_a_loop_is_refused() {
             3,
             anchored(AttachmentAnchor::Socket {
                 host_entity_id: 2,
-                socket_name: "hand".into(),
+                socket_id: "hand".into(),
             }),
         ),
     ]);

@@ -141,17 +141,11 @@ fn copy_retarget_keys_if_missing(blueprint: &Value, entry: &mut Value) {
     let Some(entry_obj) = entry.as_object_mut() else {
         return;
     };
-    for key in [
-        crate::editor::retarget::RETARGET_SOURCE_KEY,
-        crate::editor::retarget::RETARGET_CLIP_KEY,
-        crate::editor::retarget::RETARGET_CLIPS_KEY,
-        crate::editor::retarget::RETARGET_MODEL_WIDE_KEY,
-    ] {
-        if !entry_obj.contains_key(key)
-            && let Some(value) = blueprint_obj.get(key)
-        {
-            entry_obj.insert(key.to_string(), value.clone());
-        }
+    let key = crate::editor::retarget::RETARGET_CLIPS_KEY;
+    if !entry_obj.contains_key(key)
+        && let Some(value) = blueprint_obj.get(key)
+    {
+        entry_obj.insert(key.to_string(), value.clone());
     }
 }
 
@@ -519,12 +513,13 @@ fn propagation(app: &mut EditorApp, blueprint_id: &str, fields: &[Field]) -> Vec
                         .cloned()
                         .unwrap_or_default();
                     for script in &scripts {
+                        let script_id = script.get("id").and_then(Value::as_str).unwrap_or("");
                         let name = script.get("name").and_then(Value::as_str).unwrap_or("");
                         let source = script.get("source").and_then(Value::as_str).unwrap_or("");
-                        if !name.is_empty() {
+                        if !script_id.is_empty() {
                             commands.push(json!({
                                 "cmd": "load_script", "id": id,
-                                "path": name, "source": source
+                                "script_id": script_id, "name": name, "source": source
                             }));
                         }
                     }
@@ -542,21 +537,24 @@ fn propagation(app: &mut EditorApp, blueprint_id: &str, fields: &[Field]) -> Vec
                             .find(|animation| {
                                 animation.get("is_default") == Some(&Value::Bool(true))
                             })
-                            .and_then(|animation| animation.get("name"))
+                            .and_then(|animation| animation.get("id"))
                             .and_then(Value::as_str)
                         {
                             commands.push(json!({
-                                "cmd": "set_default_animation", "id": id, "name": default
+                                "cmd": "set_default_animation",
+                                "id": id,
+                                "animation_id": default
                             }));
                         }
                         for animation in &animations {
-                            let Some(name) = animation.get("name").and_then(Value::as_str) else {
+                            let Some(animation_id) = animation.get("id").and_then(Value::as_str)
+                            else {
                                 continue;
                             };
                             let enabled = animation.get("root_motion") == Some(&Value::Bool(true));
                             commands.push(json!({
                                 "cmd": "set_animation_root_motion",
-                                "id": id, "name": name, "enabled": enabled
+                                "id": id, "animation_id": animation_id, "enabled": enabled
                             }));
                         }
                     }
@@ -592,7 +590,7 @@ pub(crate) fn set_blueprint_scripts(app: &mut EditorApp, blueprint_id: &str, scr
         for script in &scripts {
             commands.push(json!({
                 "cmd": "load_script", "id": id,
-                "path": script["name"], "source": script["source"]
+                "script_id": script["id"], "name": script["name"], "source": script["source"]
             }));
         }
     }
@@ -659,9 +657,11 @@ fn source_entity_id(blueprint: &Value) -> Option<u64> {
         .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
 }
 
+/// `model_id` of an imported model; a marker or 2D image path otherwise.
 fn blueprint_model(blueprint: &Value) -> String {
     blueprint
-        .get("model")
+        .get("model_id")
+        .or_else(|| blueprint.get("model"))
         .or_else(|| blueprint.get("path"))
         .and_then(Value::as_str)
         .unwrap_or_default()
@@ -804,10 +804,13 @@ mod tests {
     fn parent_physics_and_scripts_propagate_to_instances() {
         let mut app = app_with_blueprint();
         app.project_state.entity_meta.get_mut("1").unwrap()["scripts"] =
-            json!([{ "name": "tree.rhai", "source": "print(1);" }]);
+            json!([{ "id": "scr_tree", "name": "tree.rhai", "source": "print(1);" }]);
         let mut commands = vec![
             json!({ "cmd": "set_physics", "id": 1, "enabled": false, "body_type": "dynamic" }),
-            json!({ "cmd": "load_script", "id": 1, "path": "tree.rhai", "source": "print(1);" }),
+            json!({
+                "cmd": "load_script", "id": 1, "script_id": "scr_tree",
+                "name": "tree.rhai", "source": "print(1);"
+            }),
         ];
 
         process_commands(&mut app, &mut commands);
@@ -817,7 +820,7 @@ mod tests {
         assert_eq!(blueprint["physics_type"], json!("dynamic"));
         assert_eq!(
             blueprint["scripts"],
-            json!([{ "name": "tree.rhai", "source": "print(1);" }])
+            json!([{ "id": "scr_tree", "name": "tree.rhai", "source": "print(1);" }])
         );
         assert!(command_ids(&commands, "set_physics").contains(&2));
         assert!(command_ids(&commands, "unload_script").contains(&2));
@@ -828,7 +831,7 @@ mod tests {
     fn instance_meta_registers_inherited_values() {
         let mut app = app_with_blueprint();
         app.project_state.blueprints[0]["scripts"] =
-            json!([{ "name": "tree.rhai", "source": "print(1);" }]);
+            json!([{ "id": "scr_tree", "name": "tree.rhai", "source": "print(1);" }]);
 
         ensure_instance_meta(&mut app, 4, "bp_tree");
 
@@ -836,7 +839,7 @@ mod tests {
         assert_eq!(meta["blueprintId"], json!("bp_tree"));
         assert_eq!(
             meta["scripts"],
-            json!([{ "name": "tree.rhai", "source": "print(1);" }])
+            json!([{ "id": "scr_tree", "name": "tree.rhai", "source": "print(1);" }])
         );
         assert_eq!(meta[OVERRIDES], json!({}));
     }
@@ -866,16 +869,12 @@ mod tests {
     #[test]
     fn instance_meta_copies_retarget_keys_from_blueprint() {
         let mut app = app_with_blueprint();
-        app.project_state.blueprints[0]["retarget_source_model_id"] = json!("model_source");
-        app.project_state.blueprints[0]["retarget_clip"] = json!("wave");
         app.project_state.blueprints[0]["retarget_clips"] =
             json!([{ "clip": "wave", "source_model_id": "model_source" }]);
 
         ensure_instance_meta(&mut app, 9, "bp_tree");
 
         let meta = app.project_state.entity_meta_for(9).expect("meta nueva");
-        assert_eq!(meta["retarget_source_model_id"], json!("model_source"));
-        assert_eq!(meta["retarget_clip"], json!("wave"));
         assert_eq!(meta["retarget_clips"][0]["clip"], json!("wave"));
     }
 

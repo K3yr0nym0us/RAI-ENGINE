@@ -1,9 +1,9 @@
-//! Ruta de render Ash del motor 2D (`RAI_2D_VULKAN=1`).
+//! Render del motor 2D con Ash.
 //!
-//! Este módulo solo traduce el `State` a datos CPU: uniformes de escena, batches de sprites
-//! (los mismos que calcula la ruta wgpu), rejilla, colisiones y gizmo. Vulkan vive entero en
+//! Este módulo solo traduce el `State` a datos CPU: uniformes de escena, batches de sprites,
+//! rejilla, colisiones y gizmo. Vulkan vive entero en
 //! `crate::engine2d::vulkan::renderer`; así la lógica de qué se dibuja (culling, orden, flags, visibilidad
-//! de helpers) sigue viviendo en un único sitio y las dos rutas no pueden divergir.
+//! de helpers) vive en un único sitio.
 
 use std::sync::Arc;
 
@@ -56,7 +56,7 @@ impl State {
                 build_scene_uniforms(&self.camera, self.size)
             };
 
-            // Misma recolección que la ruta wgpu: culling por viewport, orden (layer, z) y flags.
+            // Recolección: culling por viewport, orden (layer, z) y flags.
             let batches = self.collect_sprite_batches();
 
             let aspect = self.size.width as f32 / self.size.height.max(1) as f32;
@@ -65,8 +65,8 @@ impl State {
                 .as_ref()
                 .map(|cam| cam.view_proj(aspect).to_cols_array_2d());
 
-            // Los helpers de edición (rejilla y colisiones) siguen la misma condición que el
-            // render wgpu: visibles en edición, ocultos en preview salvo debug.
+            // Los helpers de edición (rejilla y colisiones) son visibles en
+            // edición y ocultos en preview salvo debug.
             let show_helpers = !self.preview_playing || self.debug_mode;
 
             let grid_vertices = if show_helpers && vp_2d.is_some() {

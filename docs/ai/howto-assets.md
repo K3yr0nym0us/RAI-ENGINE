@@ -11,11 +11,14 @@ Select the figure → properties window → "Shape" tab → "Texture library" �
 ## Texture quality
 Right sidebar → "Texture quality" → Low / Medium / High / Ultra. Applies to everything; locked while applying or while models bake.
 
+## Sounds and footsteps
+"Resources" > "Sounds" lists the engine built-ins (copy icon copies their id, play icon previews them, they cannot be deleted) and the project sounds. The "Footsteps" block sets master and per-material volume, pitch variation, step stride, max hearing distance and run/crouch intensity; changes apply live and are saved in the project. In 3D, the scene script (Scenes > "Scene script") starts with an editable on_footstep(event) script that chooses the sound of the surface under each foot; adjust it or the settings with the Rhai footstep API.
+
 ## Plugins
 "Plugins" button at the bottom of the left sidebar → "Install" on a card (World Generator; AI Texture Upscale, ~42 MB).
 
 ## World generator
-Plugins window → open the World Generator card → set size, biomes, features and environment models → generate. Counts are limited by map size; rivers, lakes and mountains scale with it. A world made before newer terrain shapes must be generated again to get them.
+Plugins window → open the World Generator card → set size, biomes, features and environment models → generate. Counts are limited by map size; rivers, lakes and mountains scale with it.
 
 ## AI texture upscale
 With the plugin enabled, open "Texture Upscale" → pick an imported model → "Enhance texture" (next tier by default, up to 4096). It runs in the background; in "Texture finished" press "Accept" or "Reject". Only textures embedded in .glb, Windows x64 only.

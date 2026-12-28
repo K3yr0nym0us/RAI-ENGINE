@@ -36,6 +36,19 @@ pub(super) fn pack_into_staging(
             return;
         }
         let path = Path::new(text.as_str());
+        let owned = rai_engine_core::texture_refs::owned_rel(text);
+        if path.is_absolute()
+            && let Some(rel) = owned
+        {
+            match copy_owned_file(path, &staging.join(&rel), &mut report) {
+                Ok(()) => {
+                    copied.insert(text.clone(), rel.clone());
+                    *text = rel;
+                }
+                Err(err) => log::warn!("[save] no se pudo copiar {text}: {err}"),
+            }
+            return;
+        }
         if path.is_absolute() {
             let source = PathBuf::from(text.as_str());
             if !source.is_file() {
@@ -89,6 +102,17 @@ pub(super) fn pack_into_staging(
     });
 
     Ok(report)
+}
+
+fn copy_owned_file(source: &Path, dest: &Path, report: &mut PackReport) -> Result<(), String> {
+    if !dest.is_file() {
+        let parent = dest.parent().ok_or("sin carpeta")?;
+        fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        fs::copy(source, dest).map_err(|err| err.to_string())?;
+        report.packed_assets += 1;
+    }
+    copy_raiasset_tier_siblings(source, dest, report);
+    Ok(())
 }
 
 fn import_box_shape_textures(
@@ -177,6 +201,11 @@ fn rewrite_box_shape_texture_path(
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
+
+    // A user texture stays in its own folder; the generic walk copies it.
+    if ext == "raiasset" && rai_engine_core::texture_refs::user_texture_folder(&raw).is_some() {
+        return Ok(());
+    }
 
     // A library figure may be saved while its textures are still being prepared.
     if let Some(material) = rai_engine_core::texture_library::material_for_project_path(&raw)

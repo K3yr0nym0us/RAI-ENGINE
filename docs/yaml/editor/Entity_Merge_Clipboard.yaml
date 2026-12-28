@@ -27,7 +27,7 @@ merge:
   collision: static trimesh of the surface when any part asked for collision
   placement_obstacle: one box per source part, so openings stay free
   failure: error message; the originals are left untouched
-  legacy: merge_entities command fuses figures and keeps the attachment for other entities
+  merge_entities: the command fuses figures and keeps the attachment for other entities
 
 clipboard:
   copyable: [figures, merged entities, imported models]

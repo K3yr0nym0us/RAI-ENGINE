@@ -56,7 +56,7 @@ impl State {
         entity_id: EntityId,
         socket: &EntitySocketSnapshot,
     ) {
-        self.remove_entity_socket(entity_id, &socket.name);
+        self.remove_entity_socket(entity_id, &socket.id);
     }
 
     pub fn apply_redo_restore_entity_socket(
@@ -65,6 +65,7 @@ impl State {
         socket: &EntitySocketSnapshot,
     ) {
         let entity_socket = EntitySocket {
+            id: socket.id.clone(),
             name: socket.name.clone(),
             bone_name: socket.bone_name.clone(),
             local_position: Vec3::from_array(socket.local_position),
@@ -123,12 +124,12 @@ impl State {
         self.sync_socket_attached_children();
         if let AttachmentAnchor::Socket {
             host_entity_id,
-            socket_name,
+            socket_id,
         } = &applied_attachment.anchor
         {
             send_event(&EngineEvent::EntitySocketAttached {
                 host_id: *host_entity_id,
-                socket_name: socket_name.clone(),
+                socket_id: socket_id.clone(),
                 child_ids: vec![child_id],
             });
         }
@@ -136,20 +137,20 @@ impl State {
 
     pub fn emit_child_attachment_state(&self, child_id: EntityId) {
         let attachment = self.entity_attachments.get(&child_id);
-        let (attach_parent_id, attach_socket_host_id, attach_socket_name) =
+        let (attach_parent_id, attach_socket_host_id, attach_socket_id) =
             match attachment.map(|a| &a.anchor) {
                 Some(AttachmentAnchor::Entity(parent_id)) => (Some(*parent_id), None, None),
                 Some(AttachmentAnchor::Socket {
                     host_entity_id,
-                    socket_name,
-                }) => (None, Some(*host_entity_id), Some(socket_name.clone())),
+                    socket_id,
+                }) => (None, Some(*host_entity_id), Some(socket_id.clone())),
                 None => (None, None, None),
             };
         send_event(&EngineEvent::EntityAttachmentRestored {
             child_id,
             attach_parent_id,
             attach_socket_host_id,
-            attach_socket_name,
+            attach_socket_id,
         });
     }
 }

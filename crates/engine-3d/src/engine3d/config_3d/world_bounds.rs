@@ -119,7 +119,7 @@ impl WorldBounds3D {
         }
     }
 
-    /// Conserva el cuadrado histórico (`width × depth`) centrado en el origen.
+    /// Cuadrado (`width × depth`) centrado en el origen.
     pub fn from_legacy_box(width: f32, height: f32, depth: f32) -> Self {
         Self {
             north: clamp_face(depth * 0.5),
@@ -337,7 +337,7 @@ impl State {
         self.keep_sun_inside_sky();
     }
 
-    /// Compatibilidad: caja centrada (width × depth) con altura.
+    /// Caja centrada (width × depth) con altura.
     pub fn set_world_bounds_3d_size(&mut self, width: f32, height: f32, depth: Option<f32>) {
         self.world_bounds_3d =
             WorldBounds3D::from_legacy_box(width, height, depth.unwrap_or(height));

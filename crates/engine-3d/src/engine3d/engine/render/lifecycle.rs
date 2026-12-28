@@ -175,7 +175,7 @@ impl State {
             count,
         };
         // Ninguna loncha encajó (sol degenerado / bounds inválidos): se mantiene la matriz
-        // histórica sobre los bounds en vez de dejar identidades que proyectarían basura.
+        // matriz sobre los bounds en vez de dejar identidades que proyectarían basura.
         if out.extents.iter().all(|extent| *extent == 0.0) {
             let fallback = self.build_light_view_proj();
             let fallback_extent = self.light_shadow_extent_m();

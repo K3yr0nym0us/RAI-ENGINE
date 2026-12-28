@@ -153,11 +153,14 @@ pub(super) fn test_binding(source_asset: Option<Arc<ModelAsset>>) -> ModelAnimat
         part_emissive_tex_layers: Vec::new(),
         part_normal_tex_layers: Vec::new(),
         tex_layer: u32::MAX,
-        retarget_model_wide: source_asset.map(|asset| RetargetModelWideBinding {
-            source_model_id: "test_source".to_string(),
-            source_asset: Some(asset),
-        }),
-        retarget_clips: Vec::new(),
+        retarget_clips: source_asset
+            .map(|asset| RetargetClipBinding {
+                clip_id: "wave".to_string(),
+                source_model_id: "test_source".to_string(),
+                source_asset: Some(asset),
+            })
+            .into_iter()
+            .collect(),
     }
 }
 
@@ -181,6 +184,7 @@ pub(super) fn selected_test_rigs() -> (ModelAsset, ModelAsset) {
 
 pub(super) fn selected_test_clip() -> AnimationClip {
     AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -200,6 +204,7 @@ pub(super) fn selected_test_clip() -> AnimationClip {
 pub(super) fn unmapped_root_test_rigs() -> (ModelAsset, ModelAsset) {
     let (mut source, _unused) = selected_test_rigs();
     source.clips = vec![AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -222,6 +227,7 @@ pub(super) fn unmapped_root_test_rigs() -> (ModelAsset, ModelAsset) {
     let mut target = test_asset(&target_names_no_chest, target_bind);
     assert!(HumanoidMap::resolve_asset(&target).is_retargetable());
     target.clips = vec![AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -350,6 +356,7 @@ pub(super) fn synthetic_rest_clip(asset: &ModelAsset) -> AnimationClip {
         });
     }
     AnimationClip {
+        id: "rest".to_string(),
         name: "rest".to_string(),
         duration_s: 1.0,
         fps: 30.0,

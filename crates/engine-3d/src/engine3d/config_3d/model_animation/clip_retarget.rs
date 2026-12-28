@@ -23,7 +23,7 @@ use super::*;
 ///
 /// Fallback: if either rig lacks a required humanoid bone, a resolved joint
 /// falls outside the local arrays, or the gate rejects the pair, this behaves
-/// exactly like the legacy path (`apply_clip_to_locals` on the target locals)
+/// exactly like the plain path (`apply_clip_to_locals` on the target locals)
 /// and returns `false`.
 ///
 /// Wiring note: the live GPU path (`write_joint_matrices_all_parts`) and
@@ -39,7 +39,7 @@ use super::*;
 /// when a source is populated. Optional bones the target lacks stay in
 /// target bind pose (no fused virtual joints are created).
 ///
-/// Root motion (phase 3b): when a retarget is active the clip is taken
+/// Root motion : when a retarget is active the clip is taken
 /// from the *source* asset by name ([`effective_clip`], used by
 /// `update_skinned_animations`, `write_joint_matrices_all_parts` and
 /// [`State::asset_joint_globals_with_clip_for_entity`]) and the
@@ -49,11 +49,11 @@ use super::*;
 /// construction): the planar lock pins that target joint in the target
 /// locals and the root delta is measured on the retargeted target pose at
 /// that joint. Without a homonymous source clip or without a retargetable
-/// map pair, selection falls back to the exact legacy path (target clip,
+/// map pair, selection falls back to the exact plain path (target clip,
 /// `source = None`, no mixing). If the source
 /// root joint has no canonical-bone counterpart on the target (e.g. a
 /// non-humanoid armature/root joint, which `HumanoidMap` cannot map),
-/// the root lock/delta fall back to the pre-3b target behaviour as a
+/// the root lock/delta fall back to the plain target behaviour as a
 /// pair: lock and delta both use `root_joint_index(target, target_clip)`
 /// and the target clip, while the pose itself stays retargeted.
 pub fn apply_clip_to_locals_retargeted(
@@ -431,7 +431,7 @@ pub(super) fn extract_yaw_quat(rotation: Quat) -> Quat {
 
 /// Joint globals of `target_asset` playing `clip` authored on
 /// `source_asset`, with bind compensation (see
-/// [`apply_clip_to_locals_retargeted`]). Falls back to the exact legacy
+/// [`apply_clip_to_locals_retargeted`]). Falls back to the exact plain
 /// behavior of [`asset_joint_globals_with_clip`] when the humanoid map is
 /// incomplete on either side.
 pub fn asset_joint_globals_with_clip_retargeted(

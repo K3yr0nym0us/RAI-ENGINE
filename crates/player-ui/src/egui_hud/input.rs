@@ -22,9 +22,9 @@ pub struct EguiHudInput {
     clipboard: Option<arboard::Clipboard>,
     /// Último texto copiado por el HUD (respaldo si el SO no responde).
     clipboard_fallback: String,
-    /// Clave del botón bajo el cursor en el último pase interactivo
+    /// Id del botón bajo el cursor en el último pase interactivo
     /// (detección de borde para sincronizar el foco de menú).
-    pub hovered_button_key: Option<String>,
+    pub hovered_button_id: Option<u32>,
     /// Widget egui enfocado en el último pase (un TextEdit en play).
     pub focused_widget_id: Option<Id>,
     /// Último cursor aplicado a la ventana.
@@ -43,7 +43,7 @@ impl Default for EguiHudInput {
             #[cfg(not(target_os = "android"))]
             clipboard: None,
             clipboard_fallback: String::new(),
-            hovered_button_key: None,
+            hovered_button_id: None,
             focused_widget_id: None,
             cursor_icon: None,
         }

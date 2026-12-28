@@ -96,16 +96,17 @@ fn a_new_scene_starts_with_the_project_wide_choices() {
 #[test]
 fn a_duplicate_is_local_inactive_key_free_and_independent() {
     let mut app = app_in_scene(2);
-    let mut bag = entry("ui_1", "Inventory", None);
+    let mut bag = entry("inv_1", "Inventory", None);
     bag.open_key = "TAB".into();
     bag.script_rhai = "fn on_ui_start() {}".into();
     app.ui_screens.menu = vec![bag.clone()];
-    app.activate_ui(UiSlot::Inventory, Some("ui_1"));
+    app.activate_ui(UiSlot::Inventory, Some("inv_1"));
 
-    let first = duplicate_screen(&mut app, "ui_1").unwrap();
-    let second = duplicate_screen(&mut app, "ui_1").unwrap();
+    let first = duplicate_screen(&mut app, "inv_1").unwrap();
+    let second = duplicate_screen(&mut app, "inv_1").unwrap();
 
     assert_ne!(first, second);
+    assert!(first.starts_with("inv_"), "the copy stays an inventory");
     assert_eq!(app.ui_screens.menu[0], bag, "the original is untouched");
     let copy = &app.ui_screens.menu[1];
     assert_eq!(copy.name, "Inventory (copy)");
@@ -113,7 +114,8 @@ fn a_duplicate_is_local_inactive_key_free_and_independent() {
     assert_eq!(copy.scene_id, Some(2));
     assert!(copy.open_key.is_empty());
     assert_eq!(copy.script_rhai, bag.script_rhai);
-    assert_eq!(app.ui_active(UiSlot::Inventory).as_deref(), Some("ui_1"));
+    assert_eq!(app.ui_active(UiSlot::Inventory).as_deref(), Some("inv_1"));
+    let _ = second;
 }
 
 #[test]

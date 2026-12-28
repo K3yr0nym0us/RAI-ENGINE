@@ -8,7 +8,7 @@ use rai_engine_core::texture_library::{self, Material, REFERENCE_PREFIX};
 
 use crate::editor::cli::Locale;
 use crate::editor::ui::library_thumbnail;
-use crate::editor::ui::texture_library_modal::decode_preview;
+use crate::editor::ui::texture_library_modal::{decode_preview, same_texture};
 use crate::editor::user_textures::UserTexture;
 
 use super::super::widgets;
@@ -72,7 +72,10 @@ pub(super) fn texture_picker(
                 }
             }
             let preview = previews.get(&texture.path).and_then(Option::as_ref);
-            let current = shape.texture_path.as_deref() == Some(texture.path.as_str());
+            let current = shape
+                .texture_path
+                .as_deref()
+                .is_some_and(|used| same_texture(used, &texture.path));
             if widgets::texture_tile(ui, preview, current, &texture.name) {
                 picked_user = Some(texture.path.clone());
             }

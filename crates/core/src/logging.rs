@@ -495,7 +495,7 @@ fn layer_for_target(target: &str) -> Option<LogLayer> {
         return Some(LogLayer::Runtime);
     }
     // Los crates reales se llaman `rai_engine_3d`/`rai_engine_2d`/`rai_engine_editor`;
-    // se aceptan también los nombres antiguos `rai_engine::...` por compatibilidad.
+    // se aceptan también los nombres `rai_engine::...`.
     if target.starts_with("rai_engine_3d") || target.starts_with("rai_engine::engine3d") {
         return Some(LogLayer::World3d);
     }

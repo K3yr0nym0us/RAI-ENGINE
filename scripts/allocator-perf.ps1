@@ -1,4 +1,4 @@
-# Allocator A/B harness (generic; originally used for the reverted mimalloc A/B).
+# Allocator A/B harness.
 #
 # Runs the release standalone 3D engine (`rai_engine_3d`) N times under fixed
 # conditions: same scene load, RAI_VK_SYNC_FRAMES=0 / validation check off,

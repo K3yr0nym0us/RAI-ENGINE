@@ -180,6 +180,7 @@ fn build_motion_clip(source: &ModelAsset, source_map: &HumanoidMap) -> Animation
     }
 
     AnimationClip {
+        id: "__synthetic_motion".to_string(),
         name: "__synthetic_motion".to_string(),
         duration_s: 1.0,
         fps: 30.0,

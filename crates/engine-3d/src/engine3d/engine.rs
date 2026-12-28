@@ -122,7 +122,7 @@ pub struct State {
     /// Filtros de cámara del pase final (present). Runtime + persistido en
     /// `config_camera`; Rhai lo muta sin tocar el guardado salvo save.
     pub camera_filters: rai_engine_core::camera_filters::CameraFilters,
-    /// Offset mundo ojo−cabeza (legacy / depuración).
+    /// Offset mundo ojo−cabeza (depuración).
     pub play_camera_follow_offset: glam::Vec3,
     /// Offset ojo−cabeza en espacio local del jugador (yaw del cuerpo); `FollowCharacter`.
     pub play_camera_follow_offset_local: glam::Vec3,
@@ -166,7 +166,7 @@ pub struct State {
     pub plane_tool_ghost_id: Option<EntityId>,
     pub plane_tool_preview_scale: Option<[f32; 3]>,
     pub plane_tool_tex_cache: std::collections::HashMap<[u8; 4], usize>,
-    /// Reservado (obsoleto): rotación Q/E solo vía polling OS en el tick del motor.
+    /// Reservado: rotación Q/E solo vía polling OS en el tick del motor.
     /// Q/E held while placing a figure.
     pub box_shape_rotate_held: rai_engine_core::terraform::TerraformRotateHeld,
     pub sculpt_stroke: Option<crate::engine3d::config_3d::sculpt::SculptStrokeInProgress>,
@@ -289,10 +289,10 @@ pub struct State {
     /// Menú abierto durante play.
     pub player_ui_active_menu_screen_id: Option<String>,
     /// Clave del botón enfocado/resaltado con ratón o teclado.
-    pub player_ui_menu_focused_key: Option<String>,
+    pub player_ui_menu_focused_id: Option<u32>,
     /// Clave del botón activado en el último click/Enter (ver `menu.rs`:
     /// el host dispara el click al soltar, sin hook de pulsación mantenida).
-    pub player_ui_menu_pressed_key: Option<String>,
+    pub player_ui_menu_pressed_id: Option<u32>,
     pub game_menu: crate::engine3d::config_3d::player_ui::game_menu::GameMenu,
     /// HUD egui del juego: contexto + renderer propios del motor, creados
     /// en el primer frame con HUD visible. Único camino de dibujo e
@@ -519,7 +519,8 @@ pub struct State {
     pub script_warnings: HashSet<String>,
     /// Upward tilt scripts give to attached entities, on top of their socket.
     pub script_tilts: std::collections::HashMap<crate::engine3d::ecs::EntityId, glam::Quat>,
-    pub sprite_store: HashMap<String, (String, u32, u32)>,
+    /// id -> (path, name, width, height)
+    pub sprite_store: HashMap<String, (String, String, u32, u32)>,
     /// Modelos 3D precargados: clave de ruta normalizada → nombre + categoría de biblioteca.
     pub model_store: HashMap<String, crate::engine3d::ipc::ModelStoreEntry>,
     /// Assets importados indexados por `model_id` (.raiasset).
@@ -568,13 +569,15 @@ pub struct State {
         Option<crate::engine3d::config_3d::play_character_swap::PendingPlayCharacterSwap>,
     /// Variantes `::play_character` cuya lectura CPU está en un hilo de precarga.
     pub play_character_variant_loads: std::collections::HashSet<String>,
-    pub sound_store: HashMap<String, String>,
-    pub font_store: HashMap<String, String>,
+    pub sound_store: HashMap<String, (String, String)>, // id → (path, name)
+    /// Footstep mix, per-entity state and decoded footstep clips (3D play).
+    pub footsteps: crate::engine3d::config_3d::footsteps::FootstepsRuntime,
+    pub font_store: rai_engine_core::resource_id::AssetStore,
     /// Imágenes HUD (Resources → Images): path → metadatos para UI del jugador.
     /// Demo objects of a new project, never saved.
     pub template_content: rai_engine_core::template_content::TemplateContent,
     pub hud_image_store: HashMap<String, crate::engine3d::hud_image_asset::HudImageAssetMeta>,
-    pub background_store: HashMap<String, String>,
+    pub background_store: rai_engine_core::resource_id::AssetStore,
     pub undo_stack: Vec<UndoAction>,
     pub redo_stack: Vec<UndoAction>,
     pub is_applying_undo: bool,
@@ -612,8 +615,6 @@ pub struct State {
     pub rt_tier: crate::engine3d::config_3d::reflection_graphics::ReflectionTier,
     /// Captura y muestreo de reflection probes (toggle editor, sin cambios de comportamiento).
     pub reflection_probes_enabled: bool,
-    /// Espejo de `reflection_mode == Rt` para los caminos que aún leen este flag.
-    pub reflection_raytracing_enabled: bool,
     /// Vista debug de reflejos (editor).
     pub reflection_debug_view: crate::engine3d::config_3d::reflection_graphics::ReflectionDebugView,
 
@@ -724,7 +725,7 @@ pub struct State {
     pub model_animation_bindings: std::collections::HashMap<u32, ModelAnimationBinding>,
     /// Estado de retarget humanoid por entidad: lista acumulada de
     /// (clip, clave durable del modelo origen) enviada por el editor más
-    /// una posible fuente model-wide legacy. Vive en sesión además del
+    /// una posible fuente model-wide. Vive en sesión además del
     /// binding: el restore la registra antes de que el binding exista
     /// (swap diferido del jugador) y `finish_model_animation_binding` la
     /// recoge al cerrar el binding.

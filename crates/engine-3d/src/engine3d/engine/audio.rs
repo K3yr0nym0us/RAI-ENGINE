@@ -3,12 +3,13 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use glam::{Quat, Vec3};
 use kira::{
-    AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Frame, Tween,
+    AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Frame, PlaybackRate, Tween,
     backend::{Backend, cpal::CpalBackendSettings},
     listener::ListenerHandle,
     sound::static_sound::{StaticSoundData, StaticSoundHandle, StaticSoundSettings},
     track::{SpatialTrackBuilder, SpatialTrackHandle},
 };
+use rai_engine_core::player_ui::game_menu::{clamped_pitch, clamped_volume};
 
 use super::State;
 
@@ -49,15 +50,31 @@ pub enum AudioCmd {
     Play {
         audio: Arc<DecodedAudio>,
         loop_: bool,
+        /// Linear gain of this sound.
+        volume: f32,
+        /// Playback-rate multiplier (also changes pitch).
+        pitch: f32,
     },
     /// Play positioned in the 3D scene. The listener pose is captured when the
     /// command is sent so attenuation matches the camera at that moment.
     PlayAt {
         audio: Arc<DecodedAudio>,
         loop_: bool,
+        volume: f32,
+        pitch: f32,
         emitter: [f32; 3],
         listener_position: [f32; 3],
         listener_orientation: [f32; 4],
+    },
+    /// One-shot positioned sound with an explicit hearing distance in metres.
+    PlayAtRange {
+        audio: Arc<DecodedAudio>,
+        volume: f32,
+        pitch: f32,
+        emitter: [f32; 3],
+        listener_position: [f32; 3],
+        listener_orientation: [f32; 4],
+        max_distance: f32,
     },
     Stop,
     /// Linear gain of everything the game plays.
@@ -78,12 +95,23 @@ struct LoopingSound {
     track: Option<SpatialTrackHandle>,
 }
 
-/// Static sound data from pre-decoded PCM, optionally looping the whole track.
-fn sound_data(audio: &DecodedAudio, loop_: bool) -> StaticSoundData {
-    let settings = if loop_ {
-        StaticSoundSettings::new().loop_region(..)
+fn linear_gain_to_decibels(gain: f32) -> Decibels {
+    if gain > 0.0 {
+        Decibels((20.0 * gain.log10()).max(Decibels::SILENCE.0))
     } else {
-        StaticSoundSettings::new()
+        Decibels::SILENCE
+    }
+}
+
+/// Static sound data from pre-decoded PCM, optionally looping the whole track.
+fn sound_data(audio: &DecodedAudio, loop_: bool, volume: f32, pitch: f32) -> StaticSoundData {
+    let settings = StaticSoundSettings::new()
+        .volume(linear_gain_to_decibels(clamped_volume(volume)))
+        .playback_rate(PlaybackRate(f64::from(clamped_pitch(pitch))));
+    let settings = if loop_ {
+        settings.loop_region(..)
+    } else {
+        settings
     };
     StaticSoundData {
         sample_rate: audio.sample_rate,
@@ -144,16 +172,17 @@ fn handle_audio_cmd<B: Backend>(
     match cmd {
         AudioCmd::Stop => stop_loop(loop_sound),
         AudioCmd::MasterVolume(gain) => {
-            let decibels = if gain > 0.0 {
-                (20.0 * gain.min(1.0).log10()).max(Decibels::SILENCE.0)
-            } else {
-                Decibels::SILENCE.0
-            };
-            manager
-                .main_track()
-                .set_volume(Decibels(decibels), Tween::default());
+            manager.main_track().set_volume(
+                linear_gain_to_decibels(if gain.is_finite() { gain.min(1.0) } else { 0.0 }),
+                Tween::default(),
+            );
         }
-        AudioCmd::Play { audio, loop_ } => match manager.play(sound_data(&audio, loop_)) {
+        AudioCmd::Play {
+            audio,
+            loop_,
+            volume,
+            pitch,
+        } => match manager.play(sound_data(&audio, loop_, volume, pitch)) {
             Ok(handle) => {
                 if loop_ {
                     stop_loop(loop_sound);
@@ -168,6 +197,8 @@ fn handle_audio_cmd<B: Backend>(
         AudioCmd::PlayAt {
             audio,
             loop_,
+            volume,
+            pitch,
             emitter,
             listener_position,
             listener_orientation,
@@ -176,7 +207,7 @@ fn handle_audio_cmd<B: Backend>(
             listener.set_orientation(listener_orientation, Tween::default());
             let builder = SpatialTrackBuilder::new().persist_until_sounds_finish(true);
             match manager.add_spatial_sub_track(&*listener, emitter, builder) {
-                Ok(mut track) => match track.play(sound_data(&audio, loop_)) {
+                Ok(mut track) => match track.play(sound_data(&audio, loop_, volume, pitch)) {
                     Ok(sound) => {
                         if loop_ {
                             stop_loop(loop_sound);
@@ -188,6 +219,34 @@ fn handle_audio_cmd<B: Backend>(
                     }
                     Err(error) => log::error!("[audio] no se pudo reproducir: {error}"),
                 },
+                Err(error) => log::error!("[audio] no se pudo crear track espacial: {error}"),
+            }
+        }
+        AudioCmd::PlayAtRange {
+            audio,
+            volume,
+            pitch,
+            emitter,
+            listener_position,
+            listener_orientation,
+            max_distance,
+        } => {
+            listener.set_position(listener_position, Tween::default());
+            listener.set_orientation(listener_orientation, Tween::default());
+            let max_distance = if max_distance.is_finite() {
+                max_distance.max(1.0)
+            } else {
+                100.0
+            };
+            let builder = SpatialTrackBuilder::new()
+                .persist_until_sounds_finish(true)
+                .distances((1.0_f32.min(max_distance), max_distance));
+            match manager.add_spatial_sub_track(&*listener, emitter, builder) {
+                Ok(mut track) => {
+                    if let Err(error) = track.play(sound_data(&audio, false, volume, pitch)) {
+                        log::error!("[audio] no se pudo reproducir: {error}");
+                    }
+                }
                 Err(error) => log::error!("[audio] no se pudo crear track espacial: {error}"),
             }
         }
@@ -253,8 +312,26 @@ pub fn start_audio_thread() -> Option<AudioSlot> {
 
 impl State {
     pub fn play_audio_internal(&mut self, audio: Arc<DecodedAudio>, loop_: bool) {
+        self.play_audio_with_internal(audio, loop_, 1.0, 1.0);
+    }
+
+    pub fn play_audio_with_internal(
+        &mut self,
+        audio: Arc<DecodedAudio>,
+        loop_: bool,
+        volume: f32,
+        pitch: f32,
+    ) {
         if let Some(slot) = &self.audio_slot {
-            send_audio(slot, AudioCmd::Play { audio, loop_ });
+            send_audio(
+                slot,
+                AudioCmd::Play {
+                    audio,
+                    loop_,
+                    volume,
+                    pitch,
+                },
+            );
         } else {
             log::error!("[audio] thread de audio no disponible");
         }
@@ -262,6 +339,17 @@ impl State {
 
     /// Plays `audio` at `emitter`, attenuating it against the camera as listener.
     pub fn play_audio_at_internal(&mut self, audio: Arc<DecodedAudio>, loop_: bool, emitter: Vec3) {
+        self.play_audio_at_with_internal(audio, loop_, emitter, 1.0, 1.0);
+    }
+
+    pub fn play_audio_at_with_internal(
+        &mut self,
+        audio: Arc<DecodedAudio>,
+        loop_: bool,
+        emitter: Vec3,
+        volume: f32,
+        pitch: f32,
+    ) {
         let Some(slot) = &self.audio_slot else {
             log::error!("[audio] thread de audio no disponible");
             return;
@@ -273,9 +361,40 @@ impl State {
             AudioCmd::PlayAt {
                 audio,
                 loop_,
+                volume,
+                pitch,
                 emitter: emitter.to_array(),
                 listener_position: listener_position.to_array(),
                 listener_orientation: listener_orientation.to_array(),
+            },
+        );
+    }
+
+    /// One-shot positioned sound that becomes inaudible at `max_distance`.
+    pub fn play_audio_at_range_internal(
+        &mut self,
+        audio: Arc<DecodedAudio>,
+        emitter: Vec3,
+        volume: f32,
+        pitch: f32,
+        max_distance: f32,
+    ) {
+        let Some(slot) = &self.audio_slot else {
+            log::error!("[audio] thread de audio no disponible");
+            return;
+        };
+        let listener_position = self.camera_world_position();
+        let listener_orientation = listener_orientation_from_forward(self.camera.view_forward());
+        send_audio(
+            slot,
+            AudioCmd::PlayAtRange {
+                audio,
+                volume,
+                pitch,
+                emitter: emitter.to_array(),
+                listener_position: listener_position.to_array(),
+                listener_orientation: listener_orientation.to_array(),
+                max_distance,
             },
         );
     }
@@ -355,10 +474,29 @@ mod tests {
     fn loop_region_cubre_toda_la_pista() {
         let audio = decoded(vec![0.0; 4], 1);
         assert_eq!(
-            sound_data(&audio, true).settings.loop_region,
+            sound_data(&audio, true, 1.0, 1.0).settings.loop_region,
             Some(Region::from(..))
         );
-        assert_eq!(sound_data(&audio, false).settings.loop_region, None);
+        assert_eq!(
+            sound_data(&audio, false, 1.0, 1.0).settings.loop_region,
+            None
+        );
+    }
+
+    #[test]
+    fn el_volumen_y_el_tono_llegan_a_la_configuracion() {
+        let audio = decoded(vec![0.0; 4], 1);
+        let settings = sound_data(&audio, false, 0.5, 1.5).settings;
+        let expected = linear_gain_to_decibels(0.5);
+        let kira::Value::Fixed(volume) = settings.volume else {
+            panic!("fixed volume");
+        };
+        let kira::Value::Fixed(rate) = settings.playback_rate else {
+            panic!("fixed playback rate");
+        };
+        assert!((volume.0 - expected.0).abs() < 1e-4);
+        assert!((rate.0 - 1.5).abs() < 1e-4);
+        assert_eq!(linear_gain_to_decibels(0.0).0, Decibels::SILENCE.0);
     }
 
     #[test]
@@ -379,7 +517,7 @@ mod tests {
         let mut manager = mock_manager();
         assert!(
             manager
-                .play(sound_data(&decoded(vec![0.0; 8], 1), false))
+                .play(sound_data(&decoded(vec![0.0; 8], 1), false, 1.0, 1.0))
                 .is_ok()
         );
     }
@@ -396,6 +534,8 @@ mod tests {
             AudioCmd::Play {
                 audio: decoded(vec![0.0; 64], 1),
                 loop_: true,
+                volume: 1.0,
+                pitch: 1.0,
             },
         );
         assert!(loop_sound.is_some());
@@ -421,6 +561,8 @@ mod tests {
             AudioCmd::PlayAt {
                 audio: decoded(vec![0.0; 64], 1),
                 loop_: true,
+                volume: 1.0,
+                pitch: 1.0,
                 emitter: [10.0, 0.0, 0.0],
                 listener_position: [0.0, 0.0, 0.0],
                 listener_orientation: [0.0, 0.0, 0.0, 1.0],
@@ -449,6 +591,8 @@ mod tests {
             AudioCmd::PlayAt {
                 audio: decoded(vec![0.0; 64], 1),
                 loop_: false,
+                volume: 1.0,
+                pitch: 1.0,
                 emitter: [10.0, 0.0, 0.0],
                 listener_position: [0.0, 0.0, 0.0],
                 listener_orientation: [0.0, 0.0, 0.0, 1.0],
@@ -458,10 +602,35 @@ mod tests {
     }
 
     #[test]
+    fn play_at_range_plays_once_with_its_hearing_distance() {
+        let mut manager = mock_manager();
+        let mut listener = mock_listener(&mut manager);
+        let mut loop_sound = None;
+        handle_audio_cmd(
+            &mut manager,
+            &mut listener,
+            &mut loop_sound,
+            AudioCmd::PlayAtRange {
+                audio: decoded(vec![0.0; 64], 1),
+                volume: 0.8,
+                pitch: 1.1,
+                emitter: [3.0, 0.0, 0.0],
+                listener_position: [0.0, 0.0, 0.0],
+                listener_orientation: [0.0, 0.0, 0.0, 1.0],
+                max_distance: 12.0,
+            },
+        );
+        assert!(loop_sound.is_none());
+        advance(&mut manager);
+    }
+
+    #[test]
     fn el_volumen_se_puede_cambiar_con_tween() {
         let mut manager = mock_manager();
         let long_audio = decoded(vec![0.0; SAMPLE_RATE as usize], 1);
-        let mut sound = manager.play(sound_data(&long_audio, false)).expect("play");
+        let mut sound = manager
+            .play(sound_data(&long_audio, false, 1.0, 1.0))
+            .expect("play");
         sound.set_volume(-6.0, Tween::default());
         advance(&mut manager);
         assert_eq!(sound.state(), PlaybackState::Playing);

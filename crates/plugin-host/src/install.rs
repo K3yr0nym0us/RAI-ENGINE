@@ -400,10 +400,9 @@ mod tests {
 
     #[test]
     fn archive_with_bom_manifest_installs() {
-        // Reproducción del artefacto publicado: `plugin.json` con BOM UTF-8
-        // (EF BB BF) de `Set-Content -Encoding utf8` en Windows PowerShell
-        // 5.1. Antes de retirar el BOM, la instalación fallaba con
-        // "invalid plugin.json: expected value at line 1 column 1".
+        // `plugin.json` con BOM UTF-8 (EF BB BF), como lo genera
+        // `Set-Content -Encoding utf8` en Windows PowerShell 5.1: la instalación
+        // debe aceptarlo.
         let root = temp_root("install-bom");
         let _ = fs::remove_dir_all(&root);
         let host = PluginHost::new(&root);

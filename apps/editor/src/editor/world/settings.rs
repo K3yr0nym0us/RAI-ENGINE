@@ -60,7 +60,6 @@ pub struct WorldSettings {
     pub reflection_mode: &'static str,
     /// Tier de RTX.
     pub rt_tier: ReflectionTier,
-    pub reflection_raytracing: bool,
     pub reflection_probes: bool,
     pub reflection_debug_view: &'static str,
     pub shadow_tier: ShadowTier,
@@ -119,7 +118,6 @@ impl Default for WorldSettings {
             reflection_tier_effective: None,
             reflection_mode: "off",
             rt_tier: ReflectionTier::Low,
-            reflection_raytracing: false,
             reflection_probes: false,
             reflection_debug_view: "final",
             shadow_tier: ShadowTier::Low,

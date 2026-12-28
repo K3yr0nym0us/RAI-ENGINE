@@ -102,7 +102,7 @@ fn group(
         for screen in shown.screens.list(group.kind) {
             // Inventories live only in their own sub-section.
             if group.kind == "menu"
-                && ui_menu_screen_listed(&screen.id, &screen.name) == (group.id == "ui_inventory")
+                && ui_menu_screen_listed(&screen.id) == (group.id == "ui_inventory")
             {
                 continue;
             }
@@ -239,10 +239,10 @@ pub(super) fn ui_body(
 }
 
 /// La pantalla se lista en el sub �UI Menu�: las de inventario
-/// (`is_inventory_menu_screen`: id reservado o nombre `Inventory*`) viven
-/// solo en el sub �Inventory�.
-fn ui_menu_screen_listed(screen_id: &str, screen_name: &str) -> bool {
-    !rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen(screen_id, screen_name)
+/// (`is_inventory_menu_screen`: id reservado o prefijo `inv_`) viven solo en
+/// el sub �Inventory�.
+fn ui_menu_screen_listed(screen_id: &str) -> bool {
+    !rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen(screen_id)
 }
 
 /// Row shared by HUDs, menus, inventories, belts and life bars.
@@ -254,8 +254,17 @@ fn entry_row(
     locale: Locale,
     actions: &mut Vec<LeftAction>,
 ) {
-    let slot = UiSlot::of(kind, &screen.id, &screen.name);
+    let slot = UiSlot::of(kind, &screen.id);
     widgets::list_row(ui, &screen.name, 80.0 + scope_actions::WIDTH, |ui| {
+        if widgets::icon_action(
+            ui,
+            icons::COPY,
+            18.0,
+            crate::editor::theme::TEXT_MUTED,
+            crate::editor::i18n::tr(locale, "Copy id"),
+        ) {
+            ui.ctx().copy_text(screen.id.clone());
+        }
         if widgets::icon_action(
             ui,
             icons::TRASH,
@@ -335,23 +344,15 @@ mod tests {
         use rai_engine_core::editor_defaults::player_ui as defaults;
 
         // Settings (y cualquier menú normal) sigue en «UI Menu».
-        assert!(ui_menu_screen_listed(
-            defaults::DEFAULT_3D_MENU_SCREEN_ID,
-            defaults::DEFAULT_3D_MENU_SCREEN_NAME
-        ));
-        assert!(ui_menu_screen_listed("menu-pause", "Pause"));
+        assert!(ui_menu_screen_listed(defaults::DEFAULT_3D_MENU_SCREEN_ID));
+        assert!(ui_menu_screen_listed("menu-pause"));
+        assert!(ui_menu_screen_listed("ui_9"));
 
         // La de inventario por defecto y las `Inventory*` viven solo en
         // el sub «Inventory»: fuera de «UI Menu» por id reservado o nombre.
         assert!(!ui_menu_screen_listed(
-            defaults::DEFAULT_INVENTORY_MENU_SCREEN_ID,
-            defaults::DEFAULT_INVENTORY_MENU_SCREEN_NAME
+            defaults::DEFAULT_INVENTORY_MENU_SCREEN_ID
         ));
-        assert!(!ui_menu_screen_listed(
-            defaults::DEFAULT_INVENTORY_MENU_SCREEN_ID,
-            "Renamed stock screen"
-        ));
-        assert!(!ui_menu_screen_listed("menu-custom", "Inventory 2"));
-        assert!(!ui_menu_screen_listed("menu-custom", "inventory"));
+        assert!(!ui_menu_screen_listed("inv_2"));
     }
 }

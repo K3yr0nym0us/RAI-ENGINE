@@ -802,9 +802,9 @@ mod skinned_load_tests {
 
     #[test]
     fn header_reads_version_of_the_file_not_the_current_one() {
-        // La entrada del jugador empaquetado sellaba la versión actual aunque el
-        // archivo fuera viejo: el rehorneo nunca se disparaba. Se simula un bake
-        // anterior parcheando solo la versión de la cabecera.
+        // La entrada del jugador empaquetado debe reportar la versión real del archivo
+        // para que el rehorneo se dispare. Se simula un bake de otra versión parcheando
+        // solo la versión de la cabecera.
         let path = bake_skinned_to_disk("version");
         let mut bytes = std::fs::read(&path).expect("leer bake");
         assert_eq!(

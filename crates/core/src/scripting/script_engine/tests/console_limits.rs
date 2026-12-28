@@ -34,12 +34,6 @@ fn console_snippet_drains_damage_and_returns_life_value() {
             .expect("life snippet");
         assert_eq!(value.as_deref(), Some("75"));
         assert!(cmds.is_empty(), "life no encola comandos, got {cmds:?}");
-        // Shim: la forma vieja con clave sigue leyendo la activa.
-        let (value, _cmds) = se
-            .eval_console_snippet("engine.life(\"life\")")
-            .expect("life(key) shim snippet");
-        assert_eq!(value.as_deref(), Some("75"));
-        assert!(cmds.is_empty(), "life no encola comandos, got {cmds:?}");
     }
 }
 
@@ -81,32 +75,6 @@ fn console_snippet_life_accepts_integer_literals() {
             cmds.iter()
                 .any(|c| matches!(c, ScriptCmd::DamageLife { amount } if *amount == 25.0)),
             "expected DamageLife 25.0 from float, got {cmds:?}"
-        );
-        // Shim de compatibilidad: la forma vieja (clave, monto) sigue
-        // drenando el mismo comando, ignorando la clave.
-        let (_, cmds) = se
-            .eval_console_snippet("engine.damage_life(\"life\", 50)")
-            .expect("damage_life shim (clave, i64)");
-        assert!(
-            cmds.iter()
-                .any(|c| matches!(c, ScriptCmd::DamageLife { amount } if *amount == 50.0)),
-            "expected shim DamageLife 50.0, got {cmds:?}"
-        );
-        let (_, cmds) = se
-            .eval_console_snippet("engine.heal_life(\"cualquier\", 10.0)")
-            .expect("heal_life shim (clave, f64)");
-        assert!(
-            cmds.iter()
-                .any(|c| matches!(c, ScriptCmd::HealLife { amount } if *amount == 10.0)),
-            "expected shim HealLife 10.0, got {cmds:?}"
-        );
-        let (_, cmds) = se
-            .eval_console_snippet("engine.set_life(\"life\", 75.0)")
-            .expect("set_life shim (clave, f64)");
-        assert!(
-            cmds.iter()
-                .any(|c| matches!(c, ScriptCmd::SetLife { value } if *value == 75.0)),
-            "expected shim SetLife 75.0, got {cmds:?}"
         );
         // No hay natives i32/u32 en la API: los ids son i64 (INT de Rhai) y
         // el literal entero les llega tal cual, sin sobrecarga.
@@ -154,24 +122,24 @@ fn console_snippet_float_natives_accept_integers_3d() {
         "expected border color [1,0,0,1], got {cmds:?}"
     );
     let (_, cmds) = se
-        .eval_console_snippet("engine.ui_set_color(\"title\", 1, 0, 0, 1)")
+        .eval_console_snippet("engine.ui_set_color(42, 1, 0, 0, 1)")
         .expect("ui_set_color with i64 literals");
     assert!(
         cmds.iter().any(|c| matches!(
             c,
-            ScriptCmd::UiSetColor { key, r, g, b, a }
-                if key == "title" && *r == 1.0 && *g == 0.0 && *b == 0.0 && *a == 1.0
+            ScriptCmd::UiSetColor { id, r, g, b, a }
+                if *id == 42 && *r == 1.0 && *g == 0.0 && *b == 0.0 && *a == 1.0
         )),
         "expected UiSetColor 1,0,0,1, got {cmds:?}"
     );
     let (_, cmds) = se
-        .eval_console_snippet("engine.ui_add_button(\"ok\", \"OK\", 1, 2, 3, 4)")
+        .eval_console_snippet("engine.ui_add_button(43, \"OK\", 1, 2, 3, 4)")
         .expect("ui_add_button with i64 literals");
     assert!(
         cmds.iter().any(|c| matches!(
             c,
-            ScriptCmd::UiAddButton { key, text, center_x, center_y, width, height }
-                if key == "ok" && text == "OK" && *center_x == 1.0 && *center_y == 2.0
+            ScriptCmd::UiAddButton { id, text, center_x, center_y, width, height }
+                if *id == 43 && text == "OK" && *center_x == 1.0 && *center_y == 2.0
                     && *width == 3.0 && *height == 4.0
         )),
         "expected UiAddButton 1,2,3,4, got {cmds:?}"

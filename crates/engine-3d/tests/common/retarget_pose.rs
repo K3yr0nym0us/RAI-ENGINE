@@ -37,6 +37,7 @@ pub fn build_bind_clip(source: &ModelAsset, source_map: &HumanoidMap) -> Animati
         channels.push(scale_channel(joint, [(0.0, scale), (1.0, scale)]));
     }
     AnimationClip {
+        id: "__bind_pose".to_string(),
         name: "__bind_pose".to_string(),
         duration_s: 1.0,
         fps: 30.0,

@@ -20,11 +20,13 @@ pub(super) fn open_nested(
 ) {
     state.nested = Some(match kind {
         "scriptEditor" => NativeNested::ScriptEditor {
+            id: String::new(),
             name: String::new(),
             source: default_entity_script(locale).to_string(),
         },
         "createAnimation" => NativeNested::Animation {
             index: None,
+            id: rai_engine_core::resource_id::new_resource_id("anim"),
             name: String::new(),
             sprite: String::new(),
             fps: 12,
@@ -33,7 +35,7 @@ pub(super) fn open_nested(
             rows: 1,
         },
         "editAnimation" => {
-            let (index, name, fps, loop_, columns) = state
+            let (index, id, name, fps, loop_, columns) = state
                 .entity
                 .as_ref()
                 .and_then(|entity| {
@@ -45,6 +47,7 @@ pub(super) fn open_nested(
                         .map(|(index, animation)| {
                             (
                                 index,
+                                animation.id.clone(),
                                 animation.name.clone(),
                                 animation.frame_count.max(1) as u32 * 4,
                                 animation.loop_,
@@ -52,9 +55,17 @@ pub(super) fn open_nested(
                             )
                         })
                 })
-                .unwrap_or((0, String::new(), 12, true, 4));
+                .unwrap_or((
+                    0,
+                    rai_engine_core::resource_id::new_resource_id("anim"),
+                    String::new(),
+                    12,
+                    true,
+                    4,
+                ));
             NativeNested::Animation {
                 index: Some(index),
+                id,
                 name,
                 sprite: String::new(),
                 fps,
@@ -161,7 +172,7 @@ pub(crate) fn show_nested_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
 
     ui_kit::modal_panel(ui, |ui| {
         match &mut app.entity_properties.nested {
-            Some(NativeNested::ScriptEditor { name, source }) => {
+            Some(NativeNested::ScriptEditor { name, source, .. }) => {
                 ui.add(
                     egui::TextEdit::singleline(name)
                         .desired_width(f32::INFINITY)
@@ -289,6 +300,7 @@ pub(crate) fn show_nested_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
 
     match nested {
         NativeNested::Animation {
+            id,
             name,
             sprite,
             fps,
@@ -314,12 +326,13 @@ pub(crate) fn show_nested_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
                 commands.push(json!({
                     "cmd": "set_animation",
                     "id": entity.id,
+                    "animation_id": id,
                     "name": name.trim(),
                     "frames": frames,
                     "fps": fps,
                     "loop_": loop_,
                     "flip_horizontal": false,
-                    "audio_path": Value::Null,
+                    "audio_id": Value::Null,
                     "logical_w": columns * cell_w,
                     "logical_h": rows * cell_h,
                     "scripts": [],
@@ -358,29 +371,26 @@ pub(crate) fn run_confirm_action(app: &mut EditorApp, action: &ConfirmAction) {
                 let id = app.entity_properties.entity().map(|e| e.id).unwrap_or(0);
                 commands.push(json!({ "cmd": "stop_animation", "id": id }));
                 commands.push(json!({
-                    "cmd": "remove_animation", "id": id, "name": anim.name.clone()
+                    "cmd": "remove_animation", "id": id, "animation_id": anim.id.clone()
                 }));
             }
         }
-        ConfirmAction::DeleteScript(name) => {
+        ConfirmAction::DeleteScript(script_id) => {
             let id = app.entity_properties.entity().map(|e| e.id).unwrap_or(0);
             let remaining: Vec<Value> = app
                 .entity_properties
                 .scripts
                 .iter()
-                .filter(|s| s.name != name)
-                .map(|s| json!({ "name": s.name, "source": s.source }))
+                .filter(|s| s.id != script_id)
+                .map(|s| json!({ "id": s.id, "name": s.name, "source": s.source }))
                 .collect();
-            if remaining.is_empty() {
-                commands.push(json!({ "cmd": "unload_script", "id": id }));
-            } else {
-                commands.push(json!({ "cmd": "unload_script", "id": id }));
-                for script in &remaining {
-                    commands.push(json!({
-                        "cmd": "load_script", "id": id,
-                        "path": script["name"], "source": script["source"]
-                    }));
-                }
+            commands.push(json!({ "cmd": "unload_script", "id": id }));
+            for script in &remaining {
+                commands.push(json!({
+                    "cmd": "load_script", "id": id,
+                    "script_id": script["id"], "name": script["name"],
+                    "source": script["source"]
+                }));
             }
             if let Some(meta) = app.project_state.entity_meta.get_mut(&id.to_string()) {
                 meta["scripts"] = json!(remaining);
@@ -388,13 +398,13 @@ pub(crate) fn run_confirm_action(app: &mut EditorApp, action: &ConfirmAction) {
         }
         ConfirmAction::RemoveRetargetClip {
             entity_id,
-            clip_name,
+            clip_id,
             source_model_id,
         } => {
             commands.push(crate::editor::retarget::remove_command(
                 entity_id,
                 &source_model_id,
-                Some(&clip_name),
+                Some(&clip_id),
             ));
         }
         ConfirmAction::RemoveAllRetarget => {
@@ -403,14 +413,9 @@ pub(crate) fn run_confirm_action(app: &mut EditorApp, action: &ConfirmAction) {
                 .project_state
                 .entity_meta_for(id)
                 .and_then(|meta| {
-                    meta.get("retarget_source_model_id")
-                        .and_then(Value::as_str)
-                        .map(str::to_string)
-                        .or_else(|| {
-                            crate::editor::retarget::entries(meta)
-                                .first()
-                                .map(|entry| entry.source_model_id.clone())
-                        })
+                    crate::editor::retarget::entries(meta)
+                        .first()
+                        .map(|entry| entry.source_model_id.clone())
                 })
                 .unwrap_or_default();
             commands.push(crate::editor::retarget::remove_command(id, &source, None));

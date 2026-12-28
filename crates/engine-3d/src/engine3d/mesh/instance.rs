@@ -4,7 +4,7 @@ use crate::engine3d::texture::untag_layer;
 // Per-instance data for the instanced rendering pipeline
 // ---------------------------------------------------------------------------
 
-/// Rama legacy de la ruta `texture_2d_array` del pipeline forward. PNG de UI en pantalla: solo
+/// Ruta `texture_2d_array` del pipeline forward. PNG de UI en pantalla: solo
 /// `screen_hud_image`.
 #[allow(dead_code)]
 pub const RENDER_KIND_HUD_OVERLAY: f32 = 3.0;
@@ -34,7 +34,7 @@ pub const NO_MATERIAL_MAP: f32 = -1.0;
 ///   offset  80..96  → tex_layer_pad  (x = capa albedo; y = metallic; z = probe index; w = ior/terrain base)
 ///   offset  96..112 → base_color_factor
 ///   offset 112..128 → emissive_factor (xyz emissive, w = normal_scale;
-///                     0 en instancias legadas se lee como 1.0 en el shader)
+///                     0 se lee como 1.0 en el shader)
 ///   offset 128..144 → material_maps (x = MR layer, y = AO layer, z = emissive layer, w = normal layer)
 ///   offset 144..160 → alpha_params (x = alphaCutoff glTF, y = alphaMode 0/1/2, z = 1 derivative tangent frame, w = LOD cross-fade code)
 ///   offset 160..192  blend_ground, blend_splat (see `ground_blend.rs`)
@@ -98,7 +98,7 @@ impl InstanceData {
             emissive_factor: [0.0, 0.0, 0.0, 1.0],
             material_maps: [NO_MATERIAL_MAP; 4],
             // OPAQUE con cutoff por defecto: el shader conserva el descarte
-            // histórico (<0.98 opaco / >=0.98 blend) hasta que la pieza fija modo.
+            // (<0.98 opaco / >=0.98 blend) hasta que la pieza fija modo.
             alpha_params: [0.5, 0.0, 0.0, 0.0],
             blend_ground: [0.0; 4],
             blend_splat: [0.0; 4],

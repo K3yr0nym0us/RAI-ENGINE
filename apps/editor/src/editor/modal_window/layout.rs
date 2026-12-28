@@ -195,10 +195,9 @@ pub(super) fn anchored_height(
 }
 
 /// Qué ventana ocupa el slot coexistente del tooltip (nunca la principal):
-/// la cadena del editor de definición con sus sub-editores. Orden espejo de
-/// la antigua cadena principal (quitar script > editor de script), con el
-/// grafo de nodos — abierto desde el formulario — por encima de la definición
-/// y por debajo de ambos. Decisión pura para el sync del host.
+/// la cadena del editor de definición con sus sub-editores. Orden: quitar
+/// script > editor de script > grafo de nodos (abierto desde el
+/// formulario) > definición. Decisión pura para el sync del host.
 pub(crate) fn tooltip_slot_kind(
     definition_open: bool,
     script_editor_open: bool,

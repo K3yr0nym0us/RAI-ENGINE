@@ -139,7 +139,7 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 |ui| {
                                     let size = panel.size;
                                     let cap = |feature| worldgen::feature_cap(feature, size);
-                                    let fields: [(&str, &str, &mut u32, u32); 9] = [
+                                    let fields: [(&str, &str, &mut u32, u32); 8] = [
                                         (
                                             icons::MOUNTAINS,
                                             &t(locale, "Mountains"),
@@ -187,12 +187,6 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                             &t(locale, "Caves"),
                                             &mut panel.caves,
                                             cap(WorldFeature::Caves),
-                                        ),
-                                        (
-                                            icons::CLOUD_RAIN,
-                                            &t(locale, "Waterfalls"),
-                                            &mut panel.waterfalls,
-                                            cap(WorldFeature::Waterfalls),
                                         ),
                                     ];
                                     let mut iter = fields.into_iter();
@@ -401,8 +395,8 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                     .color(theme::TEXT_MUTED),
                 );
 
-                // React: `<div class="form-check mt-2">` dentro del bloque de
-                // biomas, separado por una línea horizontal.
+                // Casilla dentro del bloque de biomas, separada por una línea
+                // horizontal.
                 ui.add_space(8.0);
                 ui.separator();
                 ui.add_space(8.0);

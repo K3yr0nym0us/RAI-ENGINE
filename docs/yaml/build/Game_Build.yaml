@@ -7,7 +7,7 @@
 # motor + copia del payload + un manifiesto de build fino (`build.json`) que
 # envuelve ese payload. El instalador del juego se genera DESDE esa carpeta de
 # build con Velopack (Setup + nupkg), nunca desde el launcher ni su updater
-# (esos son la distribución del editor, card #8). El standalone carga el
+# (esos son la distribución del editor). El standalone carga el
 # payload con su loader habitual.
 #
 # Entrada en el editor: botón «Build» en la topbar (grupo derecho, junto a
@@ -21,7 +21,7 @@
 #   - docs/yaml/persistence/Save_Proyect_Model.yaml (proyecto en carpeta,
 #     manifiesto RAISAVE\0+MessagePack, layout del payload)
 #   - crates/core/src/save_format.rs      (documento manifiesto del proyecto)
-#   - crates/core/src/assets/transcode.rs (card #16-bis: transcode_raiasset_
+#   - crates/core/src/assets/transcode.rs (transcode_raiasset_
 #     textures + PlatformTextureProfile) y crates/core/src/bin/texture_cook.rs
 #   - apps/editor/src/editor/app/build.rs + ui/build_game_modal.rs + ui/top_bar.rs
 #   - crates/engine-2d/.../load_proyect.rs y crates/engine-3d/.../load_proyect/
@@ -218,7 +218,7 @@ cook_pipeline:
     `linux-x64`; sin cross-compile en ninguna dirección.
 
 # ---------------------------------------------------------------------------
-# Transcodificación por plataforma (card #16-bis, ya en el árbol)
+# Transcodificación por plataforma
 # ---------------------------------------------------------------------------
 
 texture_compression_seam:
@@ -229,7 +229,7 @@ texture_compression_seam:
     CLI: `texture_cook <in> <out> --platform windows|linux|android`
     (crates/core/src/assets/transcode.rs + src/bin/texture_cook.rs).
   mapping: |
-    Se aplica solo a texturas RGBA8 (legadas o <64 px del bake). Las texturas
+    Se aplica solo a texturas RGBA8 (p. ej. <64 px del bake). Las texturas
     ya comprimidas en bloque (BC/ASTC) pasan intactas tras validar que
     decodifican completas. Las cadenas de mips parciales se completan hasta
     1x1 antes de codificar.
@@ -278,7 +278,7 @@ texture_compression_seam:
       La modal de Build Game permite elegir plataforma (solo hosts construibles).
       Android no es seleccionable en la UI. La calidad de texturas la elige el
       jugador en runtime (tiers low/medium/high/ultra), no el creador en el build.
-  state_at_delivery: |
+  support: |
     Core API + CLI soportan windows/linux/android (sin parámetro de calidad).
     build-game.ps1/.sh seleccionan plataforma y abortan si falta texture_cook
     con modelos presentes. Android no es target de build de juego instalable
@@ -286,7 +286,7 @@ texture_compression_seam:
     opción construible en UI.
 
 # ---------------------------------------------------------------------------
-# Carga en el standalone (sin cambios respecto a la tanda anterior)
+# Carga en el standalone
 # ---------------------------------------------------------------------------
 
 standalone_loading:
@@ -305,14 +305,14 @@ standalone_loading:
 # ---------------------------------------------------------------------------
 
 non_goals:
-  - "El instalador es del JUEGO (packId propio). La distribución del editor/launcher con Velopack sigue siendo build-dist + updater (#8) y no se toca."
-  - "Sin firma del instalador todavía (Setup sin firmar) y sin publicación en GitHub: eso es la card de updates/dist (#8)."
+  - "El instalador es del JUEGO (packId propio). La distribución del editor/launcher con Velopack es build-dist + updater."
+  - "Sin firma del instalador (Setup sin firmar) y sin publicación en GitHub."
   - "macOS y consolas (Xbox, PlayStation, Nintendo Switch): deshabilitadas en la UI y rechazadas por los scripts. Android: perfil de textura ASTC 6x6 disponible solo en CLI de cook (`texture_cook`) para inspección/verificación de payload; NO hay export/runtime/build instalable Android y la UI/build-game lo mantienen no disponible."
   - "Sin cross-build: un host Windows no produce instalador Linux ni al revés; la modal lo explica y el script aborta."
   - "Sin cancelación del job de build (declarado en editor_flow.job)."
   - "El payload va en claro (`game/`): el proyecto ya es una carpeta editable."
 
 verification:
-  - "Tests unitarios del resolver de build en los motores 2D/3D (tanda anterior) y del flujo nuevo en el editor (pack_id, plataformas deshabilitadas)."
+  - "Tests unitarios del resolver de build en los motores 2D/3D y del flujo en el editor (pack_id, plataformas deshabilitadas)."
   - "Cooks reales de ambos scripts sobre fixtures con un `.raiasset` real: transcodificación aplicada y registrada en build.json; payload byte-idéntico cuando no hay modelos."
-  - "Instalador: en esta máquina no hay `vpk` ni SDK .NET en PATH, así que la fase -Installer se verificó hasta el error limpio tras dejar la carpeta de build completa; el comando exacto queda arriba (installer.command_shape)."
+  - "Instalador: la fase -Installer requiere `vpk` y el SDK .NET en PATH; sin ellos termina con error tras dejar completa la carpeta de build (ver installer.command_shape)."

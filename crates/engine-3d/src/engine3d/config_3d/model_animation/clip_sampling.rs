@@ -279,7 +279,7 @@ pub(super) fn local_count(locals: &[Mat4], joint_count: usize) -> usize {
 /// name), or when the target rig has no joint for that bone (only
 /// possible for optional bones: the retarget gate already requires every
 /// required bone on both rigs), or when the mapped index falls outside
-/// the target locals. Callers pair that `None` with the legacy target
+/// the target locals. Callers pair that `None` with the plain target
 /// root lock/delta (see [`lock_root_planar_translation_selected`] and
 /// [`root_motion_delta_selected`]).
 pub(super) fn is_joint_ancestor(asset: &ModelAsset, ancestor: usize, descendant: usize) -> bool {
@@ -370,7 +370,7 @@ pub(super) fn mapped_target_root_joint(
 /// Planar root lock for the effective clip: on the retargeted path it pins
 /// the target joint mapped from the source-space root (see
 /// [`mapped_target_root_joint`]); when there is no retarget — or the
-/// source root does not map — it is the exact pre-3b lock
+/// source root does not map — it is the exact plain lock
 /// (`root_joint_index(target, target_clip)` on the target locals).
 /// Lock and delta share this fallback decision so they always act on the
 /// same joint/clip pair.
@@ -578,7 +578,7 @@ pub fn root_motion_delta(
 /// locals built by retargeting `source_clip` from `source_asset` onto
 /// `target_asset`, global of the (already mapped) `target_joint`, in the
 /// target's normalized space — the same space the skinning render uses,
-/// so the delta stays comparable with the render exactly as the legacy
+/// so the delta stays comparable with the render exactly as the plain
 /// [`root_joint_matrix`] guarantees for a single rig.
 pub(super) fn root_joint_matrix_retargeted(
     source_asset: &ModelAsset,
@@ -604,15 +604,15 @@ pub(super) fn root_joint_matrix_retargeted(
     Some(norm * global * norm.inverse())
 }
 
-/// Root-motion delta for a target-side clip selection, applying phase 3b
+/// Root-motion delta for a target-side clip selection, applying
 /// clip/root resolution: under an active retarget (see [`effective_clip`])
 /// the locomotion root is resolved on the *source* asset/clip, mapped onto
 /// the target rig via [`mapped_target_root_joint`], and the delta is
 /// measured between the retargeted target poses at that joint. In every
 /// other case — no source, gate failure (non-retargetable map), no
 /// homonymous source clip, or a source root
-/// with no mapped target counterpart — this is exactly the legacy
-/// [`root_motion_delta`] on the target asset/clip, paired with the legacy
+/// with no mapped target counterpart — this is exactly the plain
+/// [`root_motion_delta`] on the target asset/clip, paired with the plain
 /// lock in [`lock_root_planar_translation_selected`].
 ///
 /// Height scaling: when the mapped root is `Hips` (the locomotion root
@@ -637,18 +637,18 @@ pub(super) fn root_motion_delta_selected(
         source_asset,
         retarget_clip,
         target_asset,
-        &target_clip.name,
+        &clip_id(target_clip),
         from_t,
         to_t,
     ) {
         return Some(delta);
     }
-    // Sin clip del target con ese nombre no hay legado que aplicar: el
+    // Sin clip del target con ese nombre no hay clip propio que aplicar: el
     // nombre solo-en-origen sin raíz mapeable ya devolvió `None` arriba.
     let has_target_clip = target_asset
         .clips
         .iter()
-        .any(|c| c.name == target_clip.name);
+        .any(|c| clip_id(c) == clip_id(target_clip));
     if has_target_clip {
         root_motion_delta(target_asset, target_clip, from_t, to_t)
     } else {
@@ -658,7 +658,7 @@ pub(super) fn root_motion_delta_selected(
 
 /// Como [`root_motion_delta_selected`] pero seleccionando por nombre: cubre
 /// clips que solo existen en la fuente de retarget (sin clip del target no
-/// hay fallback legacy posible; si la raíz de la fuente no mapea, `None`).
+/// hay fallback sin retarget posible; si la raíz de la fuente no mapea, `None`).
 pub(super) fn root_motion_delta_selected_by_name(
     source_asset: Option<&ModelAsset>,
     retarget_clip: Option<&str>,

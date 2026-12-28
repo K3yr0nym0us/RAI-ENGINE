@@ -8,6 +8,7 @@ use super::{
     retarget_asset_globals, retarget_bind_globals, retarget_uses_ibm_bind, root_joint_index,
     sample_rotation, sample_scale, sample_translation, target_joint_hierarchy,
 };
+use super::{clip_id, find_clip_by_id};
 use crate::engine3d::config_3d::model_asset::{
     AnimChannel, AnimProperty, AnimationClip, MAX_JOINTS, ModelAsset, compute_gltf_joint_worlds,
     gltf_bind_globals_from_ibm,
@@ -18,11 +19,11 @@ use crate::engine3d::config_3d::model_asset::{
 /// path). `target_clip` is the target asset's own clip for the selected
 /// name (by `ActiveModelClip::clip_name`; see the normalization in
 /// [`effective_clip`]) when the target has one; it is kept for the
-/// unmapped-root legacy fallback and because on the legacy path it *is*
+/// unmapped-root plain fallback and because on the plain path it *is*
 /// `clip`. `None` only on the source-only path: the name exists solely in
 /// the source asset and passed the retarget gate, so there is no target
 /// clip to fall back to (lock/delta degrade to no root motion instead of
-/// legacy-applying source-space indices on the target rig).
+/// plain-applying source-space indices on the target rig).
 pub(super) struct EffectiveClip<'a> {
     pub(super) clip: &'a AnimationClip,
     pub(super) target_clip: Option<&'a AnimationClip>,
@@ -40,7 +41,7 @@ pub(super) struct EffectiveClip<'a> {
 /// The returned `target_clip` is always the target asset's own clip for
 /// that name: if the caller hands in the homonymous *source* clip by
 /// mistake, it is normalized back to the target reference here, so the
-/// legacy lock fallback can never read source-space channel indices
+/// plain lock fallback can never read source-space channel indices
 /// against target joints. Callers that start from the target selection
 /// (every production path) pass that very reference, so normalization is
 /// the identity there.
@@ -52,13 +53,13 @@ pub(super) struct EffectiveClip<'a> {
 /// `clip` is that source clip and `source` is `Some(source_asset)`.
 ///
 /// Every other case — no source, gate failure, or no homonymous source
-/// clip — is the exact legacy selection: `clip == target_clip` and
+/// clip — is the exact plain selection: `clip == target_clip` and
 /// `source == None`, even when the binding carries a source asset, so
-/// downstream application never mixes a source clip with a legacy pose
-/// (or vice versa). With no source at all this returns the identical
-/// references the pre-3b code used, preserving its behaviour bit-for-bit.
+/// downstream application never mixes a source clip with a plain pose
+/// (or vice versa).
+/// references of the target selection.
 ///
-/// Phase 3c notes: this rebuilds two `HumanoidMap::resolve_asset` per
+/// Note: this rebuilds two `HumanoidMap::resolve_asset` per
 /// call and is invoked several times per entity/frame (`update_skinned_animations`,
 /// `write_joint_matrices_all_parts`, `_for_entity` for sockets/picking,
 /// root motion) — acceptable today, same order as the phase‑1 resolution
@@ -76,14 +77,14 @@ pub(super) fn effective_clip<'a>(
     target_clip: &'a AnimationClip,
 ) -> EffectiveClip<'a> {
     if let Some(effective) =
-        effective_clip_by_name(source_asset, retarget_clip, target_asset, &target_clip.name)
+        effective_clip_by_name(source_asset, retarget_clip, target_asset, &clip_id(target_clip))
     {
         return effective;
     }
     // Sin clip con ese nombre ni en el target ni (bajo gate) en la fuente:
     // el llamador entregó la selección del target fuera del asset (los
-    // tests de retarget lo hacen con rigs sintéticos). Se conserva el
-    // fallback histórico: ese mismo clip como legado exacto.
+    // tests de retarget lo hacen con rigs sintéticos). Se usa como
+    // fallback ese mismo clip como selección exacta del target.
     EffectiveClip {
         clip: target_clip,
         target_clip: Some(target_clip),
@@ -96,12 +97,12 @@ pub(super) fn effective_clip<'a>(
 /// Retargeted path — only when every condition holds: a source asset is
 /// present, [`retarget_gate`] passes for the pair, the source asset holds
 /// a clip with that name, and the per-clip restriction allows it
-/// (`retarget_clip` is `None` — model-wide legacy — or equals
+/// (`retarget_clip` is `None` — model-wide — or equals
 /// `clip_name`). Then `clip` is that source clip and `source` is
 /// `Some(source_asset)`; `target_clip` is the target's own clip of the
 /// same name when it exists (`None` for source-only names).
 ///
-/// Legacy path: no source, gate failure, restriction rejects the name,
+/// Plain path: no source, gate failure, restriction rejects the name,
 /// or no source clip with that name — but the target does hold one, so
 /// `clip == target_clip` (the target reference) and `source == None`,
 /// the exact pre-existing selection: every non-sent clip plays the
@@ -109,19 +110,19 @@ pub(super) fn effective_clip<'a>(
 ///
 /// `None` overall when neither asset holds the name under a passing path:
 /// callers treat that as "not playable" (bind pose / no root motion), never
-/// as a license to legacy-apply a source-space clip on the target rig.
+/// as a license to plain-apply a source-space clip on the target rig.
 pub(super) fn effective_clip_by_name<'a>(
     source_asset: Option<&'a ModelAsset>,
     retarget_clip: Option<&str>,
     target_asset: &'a ModelAsset,
     clip_name: &str,
 ) -> Option<EffectiveClip<'a>> {
-    let target_clip = target_asset.clips.iter().find(|c| c.name == clip_name);
+    let target_clip = find_clip_by_id(target_asset, clip_name);
     let restriction_allows = retarget_clip.is_none_or(|sent| sent == clip_name);
     if restriction_allows && let Some(source) = source_asset {
         let target_joint_count = target_asset.joint_parents.len().min(MAX_JOINTS);
         if cached_retarget_plan(source, target_asset, target_joint_count).valid
-            && let Some(source_clip) = source.clips.iter().find(|c| c.name == clip_name)
+            && let Some(source_clip) = find_clip_by_id(source, clip_name)
         {
             return Some(EffectiveClip {
                 clip: source_clip,
@@ -138,7 +139,7 @@ pub(super) fn effective_clip_by_name<'a>(
 }
 
 /// Apply `clip` to `target_locals`: retargeted from `source_asset` when one
-/// is present, exact legacy ([`apply_clip_to_locals`]) when it is `None`.
+/// is present, exact plain ([`apply_clip_to_locals`]) when it is `None`.
 ///
 /// Returns whether the retarget actually ran. This is a direct primitive:
 /// when `source_asset` is `Some`, `clip` is assumed authored on that source
@@ -146,12 +147,12 @@ pub(super) fn effective_clip_by_name<'a>(
 /// (`update_skinned_animations`, `write_joint_matrices_all_parts`,
 /// [`State::asset_joint_globals_with_clip_for_entity`]) first resolve it
 /// through [`effective_clip`], which takes the homonymous source clip (or
-/// downgrades the binding source to `None` for an exact legacy playback,
-/// so no source clip is ever legacy-applied onto target locals). When a
+/// downgrades the binding source to `None` for an exact plain playback,
+/// so no source clip is ever plain-applied onto target locals). When a
 /// source is present but either rig is not retargetable,
-/// [`apply_clip_to_locals_retargeted`] itself falls back to the exact legacy
+/// [`apply_clip_to_locals_retargeted`] itself falls back to the exact plain
 /// application and returns `false`, so every non-retarget case is
-/// bit-identical to the legacy path by construction.
+/// bit-identical to the plain path by construction.
 /// Partial maps are intentional:
 /// `HumanoidMap::is_retargetable` (`model_asset/humanoid.rs`,
 /// `REQUIRED_FOR_RETARGET`) only requires the core bones — optional ones
@@ -202,7 +203,7 @@ pub(super) fn apply_clip_to_locals_selected_with_options(
     }
 }
 
-/// Legacy (non-retarget) counterpart of `root_yaw_strip`: removes the yaw of
+/// Plain (non-retarget) counterpart of `root_yaw_strip`: removes the yaw of
 /// the clip's locomotion root from the target pose in world space, rotating
 /// every joint around the root position so the entity transform can own the
 /// turn without double rotation.
@@ -272,14 +273,14 @@ pub(super) fn strip_root_yaw_from_locals(
 }
 
 /// Joint globals of `target_asset` playing `clip`, selecting the retargeted
-/// path when `source_asset` is `Some` and the exact legacy
+/// path when `source_asset` is `Some` and the exact plain
 /// [`asset_joint_globals_with_clip`] when it is `None`. With `clip == None`
 /// both paths degenerate to the target bind pose. Direct contract: when
 /// `source_asset` is `Some`, `clip` is assumed authored on the source rig.
 /// Sockets/bone picking enter through
 /// [`State::asset_joint_globals_with_clip_for_entity`], which first
 /// resolves the target-selected clip through [`effective_clip`] (homonymous
-/// source clip under the retarget gate, exact legacy otherwise) and only
+/// source clip under the retarget gate, exact plain otherwise) and only
 /// then delegates here. Either way this reproduces the retarget selection
 /// of the GPU path, not its final pose bit-for-bit, since
 /// `write_joint_matrices_all_parts` also applies the root planar lock and

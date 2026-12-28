@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn text_field_margin_y_centers_the_row_at_any_height() {
-        // Alto natural (26px de `text_field`): margen ~4, como históricamente.
+        // Alto natural (26px de `text_field`): margen ~4.
         assert_eq!(text_field_margin_y(26.0, 17.2), 4);
         // Alto de botón (30px): el aire extra va arriba y abajo por igual.
         assert_eq!(text_field_margin_y(30.0, 17.2), 6);

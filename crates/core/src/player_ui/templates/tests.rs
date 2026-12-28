@@ -50,13 +50,13 @@ pub(super) fn assert_slot_square_px(button: &PlayerUiButton, expected_px: f32) {
     assert!(
         (width_px(button) - expected_px).abs() < 1e-4,
         "{}: ancho {} px",
-        button.key,
+        button.role,
         width_px(button)
     );
     assert!(
         (height_px(button) - expected_px).abs() < 1e-4,
         "{}: alto {} px",
-        button.key,
+        button.role,
         height_px(button)
     );
     // El aspecto guardado debe ser el emparejado con
@@ -70,7 +70,7 @@ pub(super) fn assert_slot_square_px(button: &PlayerUiButton, expected_px: f32) {
     assert!(
         (button.source_aspect - expected_aspect).abs() < 1e-6,
         "{}: source_aspect {} != {expected_aspect}",
-        button.key,
+        button.role,
         button.source_aspect
     );
 }

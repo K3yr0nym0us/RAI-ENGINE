@@ -4,9 +4,8 @@ pub(super) fn align_up(value: usize, align: usize) -> usize {
     value.div_ceil(align) * align
 }
 
-/// Imagen y rango (capa y niveles) cuya cadena de mips se graba. Junta los
-/// parámetros que antes viajaban sueltos para que grabar un paso no acumule
-/// argumentos.
+/// Imagen y rango (capa y niveles) cuya cadena de mips se graba. Agrupa los
+/// parámetros para que grabar un paso no acumule argumentos.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct MipChainLayer {
     pub(super) image: vk::Image,

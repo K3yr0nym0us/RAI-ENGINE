@@ -206,7 +206,7 @@ mod tests {
     fn range(id: u32, z_index: i32) -> PlayerUiRange {
         PlayerUiRange {
             id,
-            key: format!("range_{id}"),
+            label: format!("range_{id}"),
             visible: true,
             value: 25.0,
             min: 0.0,
@@ -233,7 +233,7 @@ mod tests {
     fn life_bar(id: u32, z_index: i32) -> PlayerUiLifeBar {
         PlayerUiLifeBar {
             id,
-            key: format!("life_{id}"),
+            label: format!("life_{id}"),
             visible: true,
             script_rhai: String::new(),
             show_text: true,

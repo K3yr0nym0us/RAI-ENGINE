@@ -15,7 +15,7 @@ pub enum AttachmentAnchor {
     Entity(EntityId),
     Socket {
         host_entity_id: EntityId,
-        socket_name: String,
+        socket_id: String,
     },
 }
 
@@ -314,22 +314,22 @@ impl State {
                 );
                 continue;
             }
-            let anchor = if let (Some(host_id), Some(socket_name)) = (
+            let anchor = if let (Some(host_id), Some(socket_id)) = (
                 entry.attach_socket_host_id,
-                entry.attach_socket_name.as_deref(),
+                entry.attach_socket_id.as_deref(),
             ) {
                 if self.world.get::<Transform>(host_id).is_none() {
                     log::warn!(
                         "[Sockets] omitiendo vínculo {} → socket {} en host {} (host ausente)",
                         entry.entity_id,
-                        socket_name,
+                        socket_id,
                         host_id
                     );
                     continue;
                 }
                 AttachmentAnchor::Socket {
                     host_entity_id: host_id,
-                    socket_name: socket_name.to_string(),
+                    socket_id: socket_id.to_string(),
                 }
             } else if let Some(parent_id) = entry.parent_id {
                 if self.world.get::<Transform>(parent_id).is_none() {
@@ -380,7 +380,7 @@ pub struct SavedEntityAttachment {
     pub entity_id: EntityId,
     pub parent_id: Option<EntityId>,
     pub attach_socket_host_id: Option<EntityId>,
-    pub attach_socket_name: Option<String>,
+    pub attach_socket_id: Option<String>,
     pub local_position: [f32; 3],
     pub local_rotation: [f32; 4],
     pub child_world_scale: [f32; 3],

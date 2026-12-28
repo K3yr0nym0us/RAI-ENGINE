@@ -11,8 +11,10 @@ use serde_json::json;
 
 use crate::editor::app::EditorApp;
 use crate::editor::assets::AssetKind;
+use crate::editor::cli::Locale;
 use crate::editor::i18n::tr;
 use crate::editor::theme;
+use crate::editor::user_textures;
 
 use super::widgets;
 
@@ -23,7 +25,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     };
     let locale = app.cli.locale;
     let kind = draft.kind;
-    let path = draft.path.clone();
+    let id = draft.id.clone();
     let name = draft.name.clone();
     let mut confirm = false;
 
@@ -47,6 +49,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 ui.label(RichText::new(&name).size(13.0).strong().color(theme::TEXT));
                 ui.label(RichText::new("?").size(13.0).color(theme::TEXT));
             });
+            if kind.is_none() {
+                texture_users_note(ui, app, locale, &id);
+            }
             ui.add_space(6.0);
             ui.label(
                 RichText::new(tr(locale, "This action cannot be undone."))
@@ -65,7 +70,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         tr(locale, "Yes, Delete"),
                         widgets::ModalButtonStyle::Danger,
                         140.0,
-                        true,
+                        kind.is_some() || !app.preview_playing,
                     ) {
                         confirm = true;
                     }
@@ -76,15 +81,62 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     if confirm {
         match kind {
             Some(kind) => {
-                app.send_engine(json!({ "cmd": remove_command(kind), "path": path }));
+                let key = if kind == AssetKind::Model {
+                    "model_id"
+                } else {
+                    "id"
+                };
+                let mut command = json!({ "cmd": remove_command(kind) });
+                command[key] = json!(id);
+                app.send_engine(command);
             }
-            None => crate::editor::user_textures::remove(app, &path),
+            // The draft of a user texture carries its id.
+            None => {
+                if let Err(error) = user_textures::delete(app, &id) {
+                    app.push_log(format!("[Recursos] {error}"), true);
+                }
+            }
         }
         app.push_log(format!("[Recursos] Eliminando «{name}»…"), false);
     }
     if confirm {
         app.left_sidebar.pending_remove_asset = None;
     }
+}
+
+/// What the texture is drawn on, which deleting it clears.
+fn texture_users_note(ui: &mut egui::Ui, app: &EditorApp, locale: Locale, id: &str) {
+    let Some(texture) = user_textures::find(&app.project_state, id) else {
+        return;
+    };
+    if app.preview_playing {
+        ui.label(
+            RichText::new(tr(locale, "Stop play before deleting a texture"))
+                .size(12.0)
+                .color(theme::DANGER),
+        );
+    }
+    let mut users = user_textures::users(app, &texture);
+    users.extend(app.texture_library.engine_users(&texture.folder()));
+    users.sort();
+    users.dedup();
+    if users.is_empty() {
+        return;
+    }
+    ui.add_space(6.0);
+    ui.label(
+        RichText::new(tr(
+            locale,
+            "It is in use. Deleting it sets these back to their default:",
+        ))
+        .size(12.0)
+        .color(theme::DANGER),
+    );
+    ui.label(
+        RichText::new(users.join(", "))
+            .size(12.0)
+            .color(theme::TEXT),
+    );
 }
 
 /// Comando de borrado según el tipo de recurso.

@@ -106,14 +106,12 @@ impl TextureRole {
 /// su número de niveles. Las texturas que ya vienen en BC (salida normal del
 /// bake del editor) pasan intactas, sin decodificar ni re-codificar.
 ///
-/// **Desviación ORM→BC7Opaque (antes que BC4):** la checklist de build pedía
-/// «ORM BC4», pero BC4 es de un solo canal y el pipeline actual no guarda una textura
-/// ORM única de 3 canales: guarda metallic-roughness (G+B, dos canales) y
-/// oclusión (R) como texturas separadas, muestreadas como tales por el
-/// shader. BC4 no puede portar metallic-roughness y, para oclusión, exigiría
-/// un `texture_format` Bc4 y un camino de loader/shader nuevos. Hasta que eso
-/// exista, MR y AO salen en BC7 opaco (16 B/bloque, igual que BC5); es una
-/// limitación de formato declarada, no una elección de calidad.
+/// **MR y AO en BC7 opaco, no en BC4:** BC4 es de un solo canal y el pipeline no
+/// guarda una textura ORM única de 3 canales: guarda metallic-roughness (G+B, dos
+/// canales) y oclusión (R) como texturas separadas, muestreadas como tales por el
+/// shader. BC4 no puede portar metallic-roughness y, para oclusión, exigiría un
+/// `texture_format` Bc4 y un camino de loader/shader propios. Es una limitación de
+/// formato declarada, no una elección de calidad.
 ///
 /// Entrada inválida (magic, chunks o texturas corruptas) → `Err` con el
 /// contexto del chunk; nunca entra en pánico. Los metadatos no-textura

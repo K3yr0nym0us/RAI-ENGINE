@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Checks and builds for the shipped binaries (no Node required).
-# Mirrors the old scripts/run-rust-suite.mjs.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"

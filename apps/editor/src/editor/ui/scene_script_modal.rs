@@ -60,7 +60,7 @@ pub(crate) fn rhai_syntax() -> Syntax {
 }
 
 /// Script inicial con comentarios y callbacks, espejo de `getDefaultSceneScript`.
-fn default_script(locale: Locale, is_3d: bool) -> &'static str {
+pub(crate) fn default_script(locale: Locale, is_3d: bool) -> &'static str {
     if is_3d {
         return match locale.as_str() {
             "es" => {
@@ -104,6 +104,31 @@ fn on_scene_start() {\n\
 }\n\
 \n\
 fn on_scene_tick(dt) {\n\
+}\n\
+\n\
+// Pasos sobre el terreno: el motor llama a on_footstep con la entidad, el\n\
+// pie, la posición del pie, el material bajo la bota, la velocidad y la\n\
+// intensidad (correr y agacharse la modulan). Este script elige una\n\
+// variación del material y la reproduce en el pie; el volumen maestro, el de\n\
+// cada material, la variación de tono y la distancia máxima se ajustan en\n\
+// Recursos > Sonidos > Footsteps o con engine.set_footstep_setting.\n\
+fn on_footstep(event) {\n\
+    let sounds = #{\n\
+        \"grass\": [\"footstep_grass_1\", \"footstep_grass_2\", \"footstep_grass_3\", \"footstep_grass_4\", \"footstep_grass_5\"],\n\
+        \"forest\": [\"footstep_forest_1\", \"footstep_forest_2\"],\n\
+        \"dirt\": [\"footstep_dirt_1\", \"footstep_dirt_2\", \"footstep_dirt_3\"],\n\
+        \"mud\": [\"footstep_mud_1\", \"footstep_mud_2\", \"footstep_mud_3\", \"footstep_mud_4\"],\n\
+        \"clay\": [\"footstep_clay_1\", \"footstep_clay_2\", \"footstep_clay_3\"],\n\
+        \"sand\": [\"footstep_sand_1\", \"footstep_sand_2\", \"footstep_sand_3\", \"footstep_sand_4\"],\n\
+        \"rock\": [\"footstep_rock_1\", \"footstep_rock_2\", \"footstep_rock_3\", \"footstep_rock_4\"],\n\
+        \"snow\": [\"footstep_snow_1\", \"footstep_snow_2\", \"footstep_snow_3\", \"footstep_snow_4\", \"footstep_snow_5\"],\n\
+        \"water\": [\"footstep_water_1\", \"footstep_water_2\", \"footstep_water_3\"],\n\
+        \"default\": [\"footstep_default_1\", \"footstep_default_2\", \"footstep_default_3\", \"footstep_default_4\", \"footstep_default_5\"],\n\
+    };\n\
+    let list = sounds[event.material];\n\
+    let side = if event.foot == \"right\" { 1 } else { 0 };\n\
+    let index = (event.entity + side) % list.len();\n\
+    engine.play_footstep(event.material, list[index], event.x, event.y, event.z, event.intensity);\n\
 }\n"
             }
             _ => {
@@ -147,6 +172,31 @@ fn on_scene_start() {\n\
 }\n\
 \n\
 fn on_scene_tick(dt) {\n\
+}\n\
+\n\
+// Terrain footsteps: the engine calls on_footstep with the entity, the foot,\n\
+// the foot position, the material under it, the speed and the intensity\n\
+// (running and crouching modulate it). This script chooses a variation of\n\
+// the material and plays it at the foot; master and per-material volume, pitch\n\
+// spread and max hearing distance are adjusted in Resources > Sounds >\n\
+// Footsteps or with engine.set_footstep_setting.\n\
+fn on_footstep(event) {\n\
+    let sounds = #{\n\
+        \"grass\": [\"footstep_grass_1\", \"footstep_grass_2\", \"footstep_grass_3\", \"footstep_grass_4\", \"footstep_grass_5\"],\n\
+        \"forest\": [\"footstep_forest_1\", \"footstep_forest_2\"],\n\
+        \"dirt\": [\"footstep_dirt_1\", \"footstep_dirt_2\", \"footstep_dirt_3\"],\n\
+        \"mud\": [\"footstep_mud_1\", \"footstep_mud_2\", \"footstep_mud_3\", \"footstep_mud_4\"],\n\
+        \"clay\": [\"footstep_clay_1\", \"footstep_clay_2\", \"footstep_clay_3\"],\n\
+        \"sand\": [\"footstep_sand_1\", \"footstep_sand_2\", \"footstep_sand_3\", \"footstep_sand_4\"],\n\
+        \"rock\": [\"footstep_rock_1\", \"footstep_rock_2\", \"footstep_rock_3\", \"footstep_rock_4\"],\n\
+        \"snow\": [\"footstep_snow_1\", \"footstep_snow_2\", \"footstep_snow_3\", \"footstep_snow_4\", \"footstep_snow_5\"],\n\
+        \"water\": [\"footstep_water_1\", \"footstep_water_2\", \"footstep_water_3\"],\n\
+        \"default\": [\"footstep_default_1\", \"footstep_default_2\", \"footstep_default_3\", \"footstep_default_4\", \"footstep_default_5\"],\n\
+    };\n\
+    let list = sounds[event.material];\n\
+    let side = if event.foot == \"right\" { 1 } else { 0 };\n\
+    let index = (event.entity + side) % list.len();\n\
+    engine.play_footstep(event.material, list[index], event.x, event.y, event.z, event.intensity);\n\
 }\n"
             }
         };
@@ -197,8 +247,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let is_3d = app.cli.context.is_3d();
 
     // El estado de proyecto puede llegar después de abrir la ventana. Si la
-    // escena no tiene script, se usa el mismo plantillo con comentarios que
-    // tenía la modal Monaco (getDefaultSceneScript).
+    // escena no tiene script, se usa la plantilla con comentarios por
+    // defecto.
     if app.left_sidebar.scene_script_source.is_none() {
         // `scene_scripts` holds what was saved since the project was loaded.
         let stored = app
@@ -280,5 +330,42 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     app.left_sidebar.scene_script_source = Some(source);
     if save {
         script_editors::save(app, ScriptKind::Scene);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rai_engine_core::built_in_sounds::{BuiltInAudio, BuiltInSound};
+    use rai_engine_core::scripting::{ScriptEngineProfile, check_script_syntax};
+
+    #[test]
+    fn default_3d_scene_script_compiles_and_lists_every_footstep_sound() {
+        for locale in Locale::all() {
+            let source = default_script(locale, true);
+            assert_eq!(
+                check_script_syntax(ScriptEngineProfile::Engine3d, source, true),
+                None,
+                "{}",
+                locale.as_str()
+            );
+            assert!(
+                source.contains("fn on_footstep(event)"),
+                "{}",
+                locale.as_str()
+            );
+            for sound in BuiltInSound::ALL {
+                if matches!(sound.audio(), BuiltInAudio::Ogg(_))
+                    && sound.footstep_material().is_some()
+                {
+                    assert!(
+                        source.contains(&format!("\"{}\"", sound.id())),
+                        "{} misses {}",
+                        locale.as_str(),
+                        sound.id()
+                    );
+                }
+            }
+        }
     }
 }

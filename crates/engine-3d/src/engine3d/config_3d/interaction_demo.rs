@@ -14,7 +14,7 @@ use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon};
 /// Misma x que la fila de partículas, pero en el lado opuesto (pared oeste).
 pub const INTERACTION_DEMO_X: f32 = -14.5;
 /// Centrada en z=0 (donde spawnea el jugador): 2 cubos a cada lado.
-/// Espaciado 2.4 m (antes 2.0), solo un poco más separados.
+/// Espaciado 2.4 m entre cubos.
 pub const INTERACTION_DEMO_Z0: f32 = -4.8;
 pub const INTERACTION_DEMO_Z_STEP: f32 = 2.4;
 

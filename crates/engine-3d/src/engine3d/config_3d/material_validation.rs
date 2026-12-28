@@ -73,7 +73,7 @@ pub const MATERIAL_COMPARISON_PATH: &str = "[MatComparison]";
 const MAT_COMP_QUAD_X_WIDTH: f32 = 2.0;
 const MAT_COMP_QUAD_Z_LENGTH: f32 = 3.5;
 /// Delante de las esferas (z=-5): borde trasero ≈ -6.0, sin invadir la fila de esferas.
-/// Alfombras 0.5 m más dentro que antes (esferas en z=-14.0).
+/// Esferas en z=-14.0.
 const MAT_COMP_QUAD_Z: f32 = -13.0;
 const MAT_COMP_X_POSITIONS: [f32; MAT_VAL_ROW_COUNT] = [-6.0, -3.0, 0.0, 3.0, 6.0];
 

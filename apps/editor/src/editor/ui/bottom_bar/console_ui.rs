@@ -45,7 +45,7 @@ pub(super) const CONSOLE_POPUP_SCREEN_MARGIN: f32 = 4.0;
 /// - **Esc**: cierra ghost/lista sin borrar texto ni enviar (se reabren al
 ///   cambiar el token).
 /// - **↑/↓**: navegan la lista si está abierta; con ella cerrada, el
-///   historial de la sesión (comportamiento previo).
+///   historial de la sesión.
 ///
 /// El gating lo aplica el llamante con el mismo `add_enabled_ui` que la
 /// franja de filtros (`rhai_console_ready`): sin `Ready`, fila inerte y
@@ -469,7 +469,9 @@ fn console_completion_popup(
                                 let highlighted =
                                     app.rhai_console_completion_index == Some(position);
                                 let display = completion_display_label(&candidate.label);
-                                let label = if candidate.is_function {
+                                let label = if !candidate.detail.is_empty() {
+                                    format!("{display}  {}", candidate.detail)
+                                } else if candidate.is_function {
                                     format!("{display}(")
                                 } else {
                                     display.to_string()

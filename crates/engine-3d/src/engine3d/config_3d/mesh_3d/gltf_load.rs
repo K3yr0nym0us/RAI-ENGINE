@@ -421,7 +421,7 @@ fn load_gltf(
     let mut pbr_cache = MaterialPbrCache::default();
 
     // Preferir la escena por defecto; si no hay escenas (raro), caer a iterar
-    // meshes con matriz identidad para no romper archivos antiguos.
+    // meshes con matriz identidad para que esos archivos carguen.
     if let Some(scene) = doc.default_scene().or_else(|| doc.scenes().next()) {
         for root in scene.nodes() {
             walk_gltf_node(

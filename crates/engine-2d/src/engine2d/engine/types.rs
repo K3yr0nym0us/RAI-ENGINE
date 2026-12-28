@@ -63,6 +63,8 @@ pub enum UndoEntityKind {
 
 #[derive(Clone)]
 pub struct AnimationState {
+    /// Display-only animation name.
+    pub name: String,
     pub frames: Vec<AnimationFrameData>,
     pub fps: u32,
     pub loop_: bool,
@@ -87,7 +89,7 @@ pub struct AnimTextureCacheEntry {
 }
 
 pub struct ActiveAnimation {
-    pub animation_name: String,
+    pub animation_id: String,
     pub current_frame: usize,
     pub last_frame_time: Instant,
     pub fps: u32,

@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use super::life_bar::{
-    DEFAULT_LIFE_BAR_KEY, DEFAULT_LIFE_MAX_HEALTH, PlayerUiLifeBar, clamped_life_current_health,
-    format_life_value, sanitized_life_max_health,
+    DEFAULT_LIFE_MAX_HEALTH, PlayerUiLifeBar, clamped_life_current_health, format_life_value,
+    sanitized_life_max_health,
 };
 
 /// Readback entry behind `engine.life()`.
@@ -22,17 +22,6 @@ pub struct PlayerLifeSnapshot {
 
 fn default_health() -> f32 {
     DEFAULT_LIFE_MAX_HEALTH
-}
-
-/// Saved data of one life bar, used to migrate projects without `playerLife`.
-#[derive(Clone, Copy, Debug)]
-pub struct LegacyLifeBar<'a> {
-    pub scope: &'a str,
-    pub screen_id: &'a str,
-    pub id: u32,
-    pub key: &'a str,
-    pub active: bool,
-    pub max_health: f32,
 }
 
 /// Global player life. Only the authored maximum is saved; the live maximum and
@@ -60,30 +49,9 @@ impl PlayerLife {
         }
     }
 
-    /// Value stored in the project; projects without it take the maximum of the
-    /// active life bar of the initial screen (`initial_screen` is a player
-    /// screen id), then of any other bar, then the default 100.
-    pub fn from_project<'a>(
-        saved: Option<PlayerLifeSnapshot>,
-        initial_screen: Option<&str>,
-        bars: impl IntoIterator<Item = LegacyLifeBar<'a>>,
-    ) -> Self {
-        if let Some(saved) = saved {
-            return Self::new(saved.max_health);
-        }
-        bars.into_iter()
-            .min_by_key(|bar| {
-                let player = bar.scope == "player";
-                (
-                    !(player && Some(bar.screen_id) == initial_screen),
-                    !player,
-                    bar.screen_id,
-                    !bar.active,
-                    bar.key != DEFAULT_LIFE_BAR_KEY,
-                    bar.id,
-                )
-            })
-            .map_or_else(Self::default, |bar| Self::new(bar.max_health))
+    /// The value stored in the project, or the default when none was saved.
+    pub fn from_saved(saved: Option<PlayerLifeSnapshot>) -> Self {
+        saved.map_or_else(Self::default, |saved| Self::new(saved.max_health))
     }
 
     pub fn snapshot(&self) -> PlayerLifeSnapshot {
@@ -168,8 +136,8 @@ fn positive(amount: f32) -> f32 {
 pub struct LifeChangeScript {
     /// Cache path of the compiled script.
     pub path: String,
-    /// Key of the bar that carries it.
-    pub key: String,
+    /// Id of the bar that carries it.
+    pub id: u32,
     pub source: String,
 }
 
@@ -188,8 +156,8 @@ pub fn life_change_scripts(bars: &HashMap<String, Vec<PlayerUiLifeBar>>) -> Vec<
         .into_iter()
         .filter(|(_, bar)| seen.insert(bar.script_rhai.trim()))
         .map(|(_, bar)| LifeChangeScript {
-            path: format!("{}#{}", bar.key, bar.id),
-            key: bar.key.clone(),
+            path: format!("{}", bar.id),
+            id: bar.id,
             source: bar.script_rhai.clone(),
         })
         .collect()

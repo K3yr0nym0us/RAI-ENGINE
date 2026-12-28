@@ -345,7 +345,7 @@ pub(crate) fn show_script_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
 
 /// Dibuja el cuerpo en la ventana modal externa.
 pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
-    // El snapshot de React puede llegar después de abrir la ventana: en cuanto
+    // El snapshot de entidades puede llegar después de abrir la ventana: en cuanto
     // contenga entidades, seleccionamos el personaje efectivo (jugador primero).
     control_bindings::ensure_character(app);
     let locale = app.cli.locale;

@@ -153,8 +153,6 @@ pub struct SaveWorldSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rt_tier: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reflection_raytracing: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reflection_probes: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadow_tier: Option<String>,
@@ -175,8 +173,8 @@ pub struct SaveWorldSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_lod2_distance_m: Option<f32>,
     /// Partículas GPU-driven (F5): clima + emisores de escena. `None` = sin sección
-    /// (escenas viejas); los campos internos van en snake_case tal cual los emite el
-    /// motor y el manifiesto del proyecto los copia verbatim.
+    /// Partículas GPU-driven (F5): clima + emisores de escena. `None` = sin sección;
+    /// los campos internos van en snake_case tal cual los emite el
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub particles: Option<SaveParticlesSnapshot>,
 }
@@ -198,11 +196,9 @@ pub struct SaveWeatherSnapshot {
     pub kind: String,
     pub intensity: f32,
     /// F6-bis: multiplicador de velocidad de caída (1.0 = preset) y viento horizontal X
-    /// (m/s, negativo = hacia la izquierda). `None` en guardados antiguos.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fall_speed: Option<f32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wind_x: Option<f32>,
+    /// (m/s, negativo = hacia la izquierda).
+    pub fall_speed: f32,
+    pub wind_x: f32,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
@@ -249,24 +245,23 @@ pub struct SaveParticleEmitterSnapshot {
     pub billboard: u32,
     #[serde(default = "default_true")]
     pub soft: bool,
-    /// Banda (m) del desvanecimiento soft-particle; `None` en guardados
-    /// antiguos → al restaurar manda el default del preset del material.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub softness: Option<f32>,
+    /// Banda (m) del desvanecimiento soft-particle.
+    #[serde(default)]
+    pub softness: f32,
     #[serde(default)]
     pub ground_collision: bool,
     #[serde(default)]
     pub accumulate: bool,
     #[serde(default)]
     pub splash: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bounciness: Option<f32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub friction: Option<f32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub size_end: Option<f32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stretch: Option<f32>,
+    #[serde(default)]
+    pub bounciness: f32,
+    #[serde(default)]
+    pub friction: f32,
+    #[serde(default)]
+    pub size_end: f32,
+    #[serde(default)]
+    pub stretch: f32,
     /// Solo `liquid_cube`: número de cubos de agua.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amount: Option<f32>,
@@ -293,6 +288,7 @@ pub(super) fn default_true() -> bool {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveScriptSnapshot {
+    pub id: String,
     pub name: String,
     pub source: String,
 }
@@ -314,6 +310,7 @@ pub struct SaveAnimationFrameSnapshot {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveAnimationSnapshot {
+    pub id: String,
     pub name: String,
     pub fps: u32,
     pub loop_: bool,
@@ -324,7 +321,7 @@ pub struct SaveAnimationSnapshot {
     pub logical_w: u32,
     pub logical_h: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub audio_path: Option<String>,
+    pub audio_id: Option<String>,
     pub frames: Vec<SaveAnimationFrameSnapshot>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub scripts: Vec<SaveScriptSnapshot>,
@@ -340,6 +337,7 @@ pub struct SaveAnimationSnapshot {
 
 #[derive(Debug, Serialize, Clone)]
 pub struct ModelClipInfoEvent {
+    pub id: String,
     pub name: String,
     pub duration_s: f32,
     pub fps: f32,
@@ -373,12 +371,10 @@ fn default_texture_lod_preview_tier() -> String {
 }
 
 /// Un clip transferido por retarget humanoid desde otro modelo. La lista
-/// `retarget_clips` acumula todos los envíos de una entidad; las claves
-/// singulares `retarget_source_model_id`/`retarget_clip` se conservan con
-/// el último envío para compatibilidad con saves de clip único.
+/// `retarget_clips` acumula todos los envíos de una entidad.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RetargetClipSource {
-    pub clip: String,
+    pub clip_id: String,
     pub source_model_id: String,
 }
 
@@ -428,21 +424,10 @@ pub struct SaveEntity3DSnapshot {
     pub model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_id: Option<String>,
-    /// Fuente de retarget humanoid persistida: clave durable (`model_id` o
-    /// ruta normalizada) del modelo cuyos clips se retargetean a esta
-    /// entidad. Manifest-safe: todas las claves de retarget son opcionales
-    /// (`ausente` = `null`) y se omiten al serializar si están vacías.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retarget_source_model_id: Option<String>,
-    /// Clip del último envío desde la fuente (`set_retarget_source`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retarget_clip: Option<String>,
-    /// Lista acumulada de clips transferidos por retarget.
+    /// Retarget humanoid: clips transferidos desde otros modelos, cada uno
+    /// con la clave durable de su fuente. Se omite si está vacía.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub retarget_clips: Vec<RetargetClipSource>,
-    /// Fuente model-wide conservada cuando convive con una lista acumulada.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retarget_model_wide_source_model_id: Option<String>,
     pub position: [f32; 3],
     pub rotation: [f32; 4],
     pub scale: [f32; 3],
@@ -463,43 +448,19 @@ pub struct SaveEntity3DSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub texture_lod: Option<SaveEntityTextureLodSnapshot>,
     /// Padre de fusión (entidad ancla; esta entidad es el hijo).
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        alias = "attachParentId"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attach_parent_id: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        alias = "attachLocalPosition"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attach_local_position: Option<[f32; 3]>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        alias = "attachLocalRotation"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attach_local_rotation: Option<[f32; 4]>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        alias = "attachLocalScale"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attach_local_scale: Option<[f32; 3]>,
     /// Host del socket (esta entidad es hijo enganchado a un socket).
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        alias = "attachSocketHostId"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attach_socket_host_id: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        alias = "attachSocketName"
-    )]
-    pub attach_socket_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attach_socket_id: Option<String>,
     /// Sockets definidos en esta entidad host.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sockets: Vec<crate::engine3d::config_3d::entity_sockets::EntitySocketSnapshot>,
@@ -568,6 +529,9 @@ pub struct SaveCamera2dSnapshot {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveAssetRefSnapshot {
+    /// Stable id of the resources that have one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub name: String,
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -585,9 +549,9 @@ pub struct SaveAssetRefSnapshot {
 pub struct SaveUiScreenSnapshot {
     pub id: String,
     pub name: String,
-    #[serde(default, alias = "scriptRhai")]
+    #[serde(default)]
     pub script_rhai: String,
-    #[serde(default, alias = "openKey")]
+    #[serde(default)]
     pub open_key: String,
     #[serde(default)]
     pub open_sound: String,

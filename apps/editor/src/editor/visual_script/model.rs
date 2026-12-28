@@ -16,7 +16,7 @@ impl GraphContext {
     }
 }
 
-/// Los 15 tipos de nodo del MVP, con el mismo identificador que React.
+/// Los 15 tipos de nodo del MVP, con su identificador serializado.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NodeKind {
     SceneBegin,
@@ -86,8 +86,7 @@ impl NodeKind {
         Self::ALL.into_iter().find(|kind| kind.as_str() == value)
     }
 
-    /// Etiqueta biling├╝e (las claves i18n de React se traducen aqu├¡ igual que
-    /// en el resto de ventanas nativas).
+    /// Etiqueta bilingüe.
     pub(crate) fn label(self, locale: crate::editor::cli::Locale) -> &'static str {
         let en = match self {
             Self::SceneBegin => "Scene start",
@@ -139,7 +138,7 @@ impl NodeKind {
         self.category() == NodeCategory::Event
     }
 
-    /// Datos con los que React crea el nodo (`defaultData`).
+    /// Datos con los que se crea el nodo (`defaultData`).
     pub(crate) fn default_data(self) -> NodeData {
         let mut data = NodeData::default();
         match self {
@@ -217,7 +216,7 @@ impl Default for NodeData {
 }
 
 impl NodeData {
-    /// Serializaci├│n can├│nica: solo los campos que React escribe en `defaultData`.
+    /// Serialización canónica: solo los campos presentes en `defaultData`.
     pub(crate) fn to_value(&self, kind: NodeKind) -> Value {
         match kind {
             NodeKind::If => json!({ "expression": self.expression }),
@@ -325,7 +324,7 @@ impl NodeData {
     }
 }
 
-/// Nodo dentro de `Snarl`. El `uid` es el id can├│nico del documento React.
+/// Nodo dentro de `Snarl`. El `uid` es el id canónico del documento.
 #[derive(Debug, Clone)]
 pub(crate) struct VisualNode {
     pub(crate) uid: String,
@@ -364,7 +363,7 @@ impl Pin {
         }
     }
 
-    /// Color del pin, igual que el `style.background` de los handles React.
+    /// Color del pin.
     pub(crate) fn color(self) -> egui::Color32 {
         use egui::Color32;
         match self {
@@ -389,7 +388,7 @@ impl Pin {
     }
 }
 
-/// Entradas y salidas de cada nodo, en el mismo orden que el JSX de React.
+/// Entradas y salidas de cada nodo, en orden.
 pub(crate) fn pin_layout(kind: NodeKind) -> (Vec<Pin>, Vec<Pin>) {
     let inputs = if kind.is_event() {
         Vec::new()
@@ -405,7 +404,7 @@ pub(crate) fn pin_layout(kind: NodeKind) -> (Vec<Pin>, Vec<Pin>) {
     (inputs, outputs)
 }
 
-/// Texto del cuerpo del nodo (el `<div className="px-2 py-2 small">` de React).
+/// Texto del cuerpo del nodo.
 pub(crate) fn node_summary(node: &VisualNode, locale: crate::editor::cli::Locale) -> String {
     let d = &node.data;
     let tr = |en: &'static str| crate::editor::i18n::tr(locale, en);

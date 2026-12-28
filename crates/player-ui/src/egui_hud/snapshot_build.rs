@@ -13,8 +13,8 @@ use rai_engine_core::player_ui::{
 };
 
 use super::layout::{
-    button_script_key, effective_rect_points, range_action_value, sort_hud_refs,
-    text_box_font_size_pts, transformed_effective_rect_points,
+    effective_rect_points, range_action_value, sort_hud_refs, text_box_font_size_pts,
+    transformed_effective_rect_points,
 };
 use super::life::build_life_bar_draw;
 use super::snapshot::{
@@ -31,10 +31,10 @@ pub trait HudSnapshotSource {
     fn hud_active_layers(&self) -> Vec<(String, bool)>;
     fn hud_effective_marked(&self) -> Vec<PlayerUiHitTarget>;
     fn hud_group_bbox_rect(&self) -> Option<UiHudRect>;
-    fn hud_menu_focused_key(&self) -> Option<String>;
-    /// Game menu state of a keyed element of a menu screen.
-    fn hud_menu_item(&mut self, screen_key: &str, key: &str) -> Option<MenuItemView>;
-    fn hud_menu_pressed_key(&self) -> Option<String>;
+    fn hud_menu_focused_id(&self) -> Option<u32>;
+    /// Game menu state of an element of a menu screen, by id.
+    fn hud_menu_item(&mut self, screen_key: &str, id: u32) -> Option<MenuItemView>;
+    fn hud_menu_pressed_id(&self) -> Option<u32>;
     fn hud_text_editing_id(&self) -> Option<u32>;
     fn hud_element_animation(
         &mut self,
@@ -156,11 +156,11 @@ fn push_egui_hud_screen_items(
     let objects = source.hud_objects(key);
     // El foco/flash de teclado del men� solo aplica a su capa: la del
     // jugador se dibuja sin interacci�n y sin esos estados.
-    let focused_key = layer_interact
-        .then(|| source.hud_menu_focused_key())
+    let focused_id = layer_interact
+        .then(|| source.hud_menu_focused_id())
         .flatten();
-    let pressed_key = layer_interact
-        .then(|| source.hud_menu_pressed_key())
+    let pressed_id = layer_interact
+        .then(|| source.hud_menu_pressed_id())
         .flatten();
 
     let mut refs: Vec<(i32, u32, HudRef)> = Vec::new();
@@ -215,7 +215,7 @@ fn push_egui_hud_screen_items(
         ) else {
             continue;
         };
-        let view = source.hud_menu_item(key, &btn.key);
+        let view = source.hud_menu_item(key, btn.id);
         if view.as_ref().is_some_and(|view| view.hidden) {
             continue;
         }
@@ -240,7 +240,7 @@ fn push_egui_hud_screen_items(
         alpha *= appear;
         rect = rect.translate(egui::vec2((1.0 - appear) * rect.height() * 0.6, 0.0));
         // The dimming covers any aspect ratio.
-        if view.is_some() && btn.key == BACKDROP_KEY && !edit_active {
+        if view.is_some() && btn.role == BACKDROP_KEY && !edit_active {
             rect = egui::Rect::from_min_size(egui::Pos2::ZERO, viewport_pts);
         }
         let corner_radius = (btn.round.clamp(0.0, 64.0) * round_scale)
@@ -260,26 +260,22 @@ fn push_egui_hud_screen_items(
         // el hover/pressed de rat�n sale de la Response de egui). El
         // panel contenedor queda sin estados ni activaci�n en play.
         // With a menu open the belt takes drags too.
-        let belt_drop = menu_open && btn.key.starts_with("belt_");
+        let belt_drop = menu_open && btn.role.starts_with("belt_");
         let item_interact = (layer_interact || belt_drop) && anim_interact;
         let (item_interact, passive_container) =
-            button_interaction(&btn.key, item_interact, edit_active);
+            button_interaction(&btn.role, item_interact, edit_active);
         // Panel, title and backdrop of the game menu only get drawn.
-        let item_interact =
-            item_interact && !(view.is_some() && menu_role(&btn.key) == Some(MenuRole::Decoration));
-        let keyboard_focused = item_interact
-            && !btn.key.is_empty()
-            && focused_key.as_deref() == Some(btn.key.as_str());
-        let keyboard_pressed = item_interact
-            && pressed_key.as_deref() == Some(btn.key.as_str())
-            && !btn.key.is_empty();
+        let item_interact = item_interact
+            && !(view.is_some() && menu_role(&btn.role) == Some(MenuRole::Decoration));
+        let keyboard_focused = item_interact && focused_id == Some(btn.id);
+        let keyboard_pressed = item_interact && pressed_id == Some(btn.id);
         refs.push((btn.z_index, btn.id, HudRef::Button(snapshot.buttons.len())));
         snapshot.buttons.push(ButtonDraw {
             id: btn.id,
             screen_key: key.to_string(),
             interact: item_interact,
             passive_container,
-            script_key: button_script_key(btn),
+            role: btn.role.clone(),
             rect,
             shape_type: btn.shape_type.clone(),
             corner_radius,

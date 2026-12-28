@@ -30,14 +30,17 @@ fn snapshot(id: u32, position: [f32; 3]) -> EntitySnapshot {
 fn engine() -> ScriptEngine {
     let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
     let mut world = ScriptWorld::default();
-    world.add(PLAYER, Some("Player"), [-9.0, 0.0, 9.0]);
-    world.add(WEAPON, Some("Demo Assault Rifle"), [-11.2, 1.0, 8.85]);
-    world.add(BULLET, Some("Demo Bullet"), [-11.2, 0.9, 10.35]);
+    for (id, name) in rai_engine_core::editor_defaults::items::DEMO_ITEMS {
+        engine.register_item(id, name);
+    }
+    world.add(PLAYER, [-9.0, 0.0, 9.0]);
+    world.add(WEAPON, [-11.2, 1.0, 8.85]);
+    world.add(BULLET, [-11.2, 0.9, 10.35]);
     world.set_player(Some(PLAYER));
     engine.set_world(world);
     frame(&mut engine, &[]);
     engine
-        .attach_script(WEAPON, "demo_rifle", &weapon_script(&WEAPONS[1]))
+        .attach_script(WEAPON, "demo_rifle", &weapon_script(&WEAPONS[1], BULLET))
         .unwrap();
     engine
 }
@@ -84,9 +87,46 @@ fn shown(commands: &[ScriptCmd]) -> Option<bool> {
     })
 }
 
+fn sounds(commands: &[ScriptCmd]) -> Vec<(&str, [f32; 3], f32, f32)> {
+    commands
+        .iter()
+        .filter_map(|cmd| match cmd {
+            ScriptCmd::PlaySoundAt {
+                name,
+                position,
+                volume,
+                pitch,
+            } => Some((name.as_str(), *position, *volume, *pitch)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn every_weapon_shot_sound_is_a_built_in_sound() {
+    let mut shot_ids = std::collections::HashSet::new();
+    for weapon in &WEAPONS {
+        let sound = rai_engine_core::built_in_sounds::BuiltInSound::from_id(weapon.shot_sound);
+        assert!(sound.is_some(), "{}", weapon.shot_sound);
+        assert!(shot_ids.insert(weapon.shot_sound));
+        let script = weapon_script(weapon, BULLET);
+        assert!(script.contains(weapon.shot_sound));
+        for id in [
+            "weapon_equip",
+            "weapon_holster",
+            "weapon_pickup",
+            "weapon_reload",
+            "weapon_empty",
+        ] {
+            assert!(rai_engine_core::built_in_sounds::BuiltInSound::from_id(id).is_some());
+            assert!(script.contains(id), "{id}");
+        }
+    }
+}
+
 #[test]
 fn every_demo_script_passes_the_syntax_check() {
-    let mut sources: Vec<String> = WEAPONS.iter().map(weapon_script).collect();
+    let mut sources: Vec<String> = WEAPONS.iter().map(|w| weapon_script(w, BULLET)).collect();
     sources.push(ammo_script());
     sources.push(BULLET_SCRIPT.to_string());
     sources.push(rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCRIPT.into());
@@ -119,6 +159,10 @@ fn take_hold_and_shoot_run_on_the_script_engine() {
     assert!(taken.iter().any(
         |cmd| matches!(cmd, ScriptCmd::SetInteractable { id, enabled: false } if *id == WEAPON)
     ));
+    let pickup = sounds(&taken);
+    assert_eq!(pickup.len(), 1);
+    assert_eq!(pickup[0].0, "weapon_pickup");
+    assert!((pickup[0].2 - 0.65).abs() < 1e-6 && (pickup[0].3 - 0.9).abs() < 1e-6);
     frame(&mut engine, &[]);
     assert_eq!(shown(&tick(&mut engine)), Some(false), "taken, not held");
 
@@ -126,9 +170,13 @@ fn take_hold_and_shoot_run_on_the_script_engine() {
     press(&mut engine, "1", &source("1"));
     let held = tick(&mut engine);
     assert_eq!(shown(&held), Some(true));
+    let equip = sounds(&held);
+    assert_eq!(equip.len(), 1);
+    assert_eq!(equip[0].0, "weapon_equip");
+    assert!((equip[0].2 - 0.55).abs() < 1e-6 && (equip[0].3 - 0.9).abs() < 1e-6);
     assert!(held.iter().any(|cmd| matches!(
         cmd,
-        ScriptCmd::Attach { id: WEAPON, parent: PLAYER, socket } if socket == "grip_rifle"
+        ScriptCmd::Attach { id: WEAPON, parent: PLAYER, socket } if socket == WEAPONS[1].socket_id
     )));
     // The socket turns the weapon; the script only tilts it with the view.
     assert!(held.iter().any(|cmd| matches!(
@@ -146,6 +194,13 @@ fn take_hold_and_shoot_run_on_the_script_engine() {
     );
     assert_eq!(shots(&held), 0);
 
+    frame(&mut engine, &["R"]);
+    let reload_cmds = tick(&mut engine);
+    let reloaded = sounds(&reload_cmds);
+    assert_eq!(reloaded.len(), 1);
+    assert_eq!(reloaded[0].0, "weapon_reload");
+    assert!((reloaded[0].2 - 0.65).abs() < 1e-6 && (reloaded[0].3 - 0.88).abs() < 1e-6);
+
     frame(&mut engine, &["MOUSE_LEFT"]);
     let fired = tick(&mut engine);
     assert_eq!(shots(&fired), 1);
@@ -161,6 +216,11 @@ fn take_hold_and_shoot_run_on_the_script_engine() {
     let origin = Vec3::from_array(origin.unwrap());
     let barrel = Vec3::new(-9.3 - 0.65, 1.2 + 0.099, 8.7);
     assert!(origin.distance(barrel) < 1e-4, "{origin}");
+    let shot = sounds(&fired);
+    assert_eq!(shot.len(), 1);
+    assert_eq!(shot[0].0, "weapon_rifle_shot");
+    assert!((shot[0].2 - 1.0).abs() < 1e-6 && (shot[0].3 - 0.95).abs() < 1e-6);
+    assert!(Vec3::from_array(shot[0].1).distance(barrel) < 1e-4);
     assert!(
         !fired
             .iter()
@@ -175,10 +235,40 @@ fn take_hold_and_shoot_run_on_the_script_engine() {
     let away = tick(&mut engine);
     assert_eq!(shots(&away), 0);
     assert_eq!(shown(&away), Some(false));
+    let holster = sounds(&away);
+    assert_eq!(holster.len(), 1);
+    assert_eq!(holster[0].0, "weapon_holster");
+    assert!((holster[0].2 - 0.5).abs() < 1e-6 && (holster[0].3 - 0.9).abs() < 1e-6);
     assert!(
         away.iter()
             .any(|cmd| matches!(cmd, ScriptCmd::Detach { id: WEAPON }))
     );
+}
+
+#[test]
+fn an_empty_click_sounds_at_the_muzzle_without_firing() {
+    let mut engine = engine();
+    let controls = player_controls();
+    let source = &controls[0].2;
+    engine.run_interact_hook(WEAPON, PLAYER, None, None);
+    press(&mut engine, "1", source);
+    frame(&mut engine, &[]);
+    assert_eq!(shown(&tick(&mut engine)), Some(true));
+    engine
+        .eval_console_snippet(&format!(
+        "engine.take_item(\"{}\", 30)",
+        rai_engine_core::editor_defaults::items::DEMO_BULLETS_ID
+    ))
+        .unwrap();
+    frame(&mut engine, &["MOUSE_LEFT"]);
+    let clicked = tick(&mut engine);
+    assert_eq!(shots(&clicked), 0);
+    let click = sounds(&clicked);
+    assert_eq!(click.len(), 1);
+    assert_eq!(click[0].0, "weapon_empty");
+    assert!((click[0].2 - 0.55).abs() < 1e-6 && (click[0].3 - 0.9).abs() < 1e-6);
+    let muzzle = Vec3::new(-9.3 - 0.65, 1.2 + 0.099, 8.7);
+    assert!(Vec3::from_array(click[0].1).distance(muzzle) < 1e-4);
 }
 
 #[test]
@@ -314,6 +404,7 @@ fn every_grip_socket_puts_the_weapon_in_the_hand() {
     let grips = [[0.0, 0.0, 0.0], [-0.08, -0.05, 0.0], [-0.15, -0.22, 0.0]];
     for (weapon, grip) in WEAPONS.iter().zip(grips) {
         let socket = EntitySocket {
+            id: weapon.socket_id.into(),
             name: weapon.socket.into(),
             bone_name: HAND_BONE.into(),
             local_position: Vec3::from_array(weapon.grip),
@@ -343,4 +434,172 @@ fn every_grip_socket_puts_the_weapon_in_the_hand() {
             );
         }
     }
+}
+
+/// Switching between the three demo weapons and looking around: every shot
+/// leaves from the barrel with its weapon's speed and flies where the player
+/// looks, its nose (local -Z) along the velocity and never rolled or turned by
+/// where the shared bullet template sits on the table.
+#[test]
+fn switching_weapons_keeps_shot_velocity_and_mesh_orientation() {
+    use crate::engine3d::config_3d::projectiles::{ProjectileConfig, projectile_shot_rotation};
+
+    const PISTOL: u32 = 20;
+    const RIFLE: u32 = 21;
+    const SNIPER: u32 = 22;
+    let ids = [PISTOL, RIFLE, SNIPER];
+    // Order taken: pistol, rifle, sniper. Bullets share the second slot.
+    let slots = ["1", "3", "4"];
+    let hand_positions = [[-9.3, 1.2, 8.7], [-9.25, 1.25, 8.8], [-9.2, 1.3, 8.9]];
+    let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+    let mut world = ScriptWorld::default();
+    for (id, name) in rai_engine_core::editor_defaults::items::DEMO_ITEMS {
+        engine.register_item(id, name);
+    }
+    world.add(PLAYER, [-9.0, 0.0, 9.0]);
+    world.add(BULLET, [-11.2, 0.9, 10.35]);
+    for (id, weapon) in ids.iter().zip(WEAPONS.iter()) {
+        world.add(*id, [-11.2, 1.0, weapon.z]);
+    }
+    world.set_player(Some(PLAYER));
+    engine.set_world(world);
+    frame(&mut engine, &[]);
+    for (id, weapon) in ids.iter().zip(WEAPONS.iter()) {
+        engine
+            .attach_script(*id, &format!("demo_{}", weapon.key), &weapon_script(weapon, BULLET))
+            .unwrap();
+        let _ = engine.run_interact_hook(*id, PLAYER, None, None);
+    }
+    let controls = player_controls();
+    let belt_source = controls[0].2.clone();
+    let snapshots = || {
+        HashMap::from([
+            (PISTOL, snapshot(PISTOL, hand_positions[0])),
+            (RIFLE, snapshot(RIFLE, hand_positions[1])),
+            (SNIPER, snapshot(SNIPER, hand_positions[2])),
+        ])
+    };
+    let aim = |yaw: f32, pitch: f32| {
+        Vec3::new(
+            -yaw.sin() * pitch.cos(),
+            pitch.sin(),
+            -yaw.cos() * pitch.cos(),
+        )
+        .normalize()
+    };
+    let looks = [
+        (0.0, 0.0),
+        (std::f32::consts::FRAC_PI_2, 0.0),
+        (1.1, 0.35),
+        (-2.2, -0.55),
+        (std::f32::consts::PI, 0.2),
+    ];
+
+    for (index, ((id, weapon), key)) in ids.iter().zip(WEAPONS.iter()).zip(slots).enumerate() {
+        engine.set_play_script_input(PlayScriptInput {
+            is_play: true,
+            ..Default::default()
+        });
+        press(&mut engine, key, &belt_source);
+        let settle = tick_all(&mut engine, &snapshots());
+        assert!(
+            settle.iter().any(|cmd| matches!(
+                cmd,
+                ScriptCmd::Attach { id: attached, parent, .. }
+                    if *attached == *id && *parent == PLAYER
+            )),
+            "{} not held",
+            weapon.key
+        );
+        for (yaw, pitch) in looks {
+            let dir = aim(yaw, pitch);
+            engine.set_play_script_input(PlayScriptInput {
+                is_play: true,
+                play_aim_dir_3d: Some((dir.x, dir.y, dir.z)),
+                character: PlayCharacterMotion {
+                    look_yaw: yaw,
+                    look_pitch: pitch,
+                    ..Default::default()
+                },
+                pressed_keys: vec!["MOUSE_LEFT".to_string()],
+                ..Default::default()
+            });
+            let commands = tick_all(&mut engine, &snapshots());
+            let speed = commands
+                .iter()
+                .find_map(|cmd| match cmd {
+                    ScriptCmd::SetProjectile {
+                        id: target,
+                        speed: Some(speed),
+                        lifetime_s: Some(lifetime_s),
+                    } if *target == BULLET => Some((*speed, *lifetime_s)),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("{}: no projectile setup", weapon.key));
+            assert_eq!(speed.0, weapon.speed, "{}", weapon.key);
+            assert_eq!(speed.1, weapon.lifetime, "{}", weapon.key);
+            let (shot_dir, origin) = commands
+                .iter()
+                .find_map(|cmd| match cmd {
+                    ScriptCmd::FireProjectile {
+                        template_id,
+                        dir_x,
+                        dir_y,
+                        dir_z,
+                        origin: Some(origin),
+                        ..
+                    } if *template_id == BULLET => {
+                        Some((Vec3::new(*dir_x, *dir_y, *dir_z), Vec3::from_array(*origin)))
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("{}: no shot", weapon.key));
+            assert!(
+                shot_dir.normalize().distance(dir) < 1e-4,
+                "{} yaw {yaw} pitch {pitch}: {shot_dir} {dir}",
+                weapon.key
+            );
+            let up = Vec3::new(
+                yaw.sin() * pitch.sin(),
+                pitch.cos(),
+                yaw.cos() * pitch.sin(),
+            );
+            let expected_origin = Vec3::from_array(hand_positions[index])
+                + dir * weapon.muzzle[0]
+                + up * weapon.muzzle[1];
+            assert!(
+                origin.distance(expected_origin) < 1e-4,
+                "{} yaw {yaw} pitch {pitch}: {origin} {expected_origin}",
+                weapon.key
+            );
+
+            let config = ProjectileConfig {
+                speed: speed.0,
+                lifetime_s: speed.1,
+                ..Default::default()
+            };
+            let velocity = shot_dir.normalize() * config.speed;
+            assert!(
+                velocity.distance(dir * weapon.speed) < 1e-4,
+                "{} yaw {yaw} pitch {pitch}: {velocity}",
+                weapon.key
+            );
+            let rotation = projectile_shot_rotation(&config, velocity);
+            let nose = rotation * Vec3::NEG_Z;
+            assert!(
+                nose.distance(dir) < 1e-4,
+                "{} yaw {yaw} pitch {pitch}: mesh nose {nose} velocity {dir}",
+                weapon.key
+            );
+            assert!(
+                (rotation * Vec3::Y).y >= 0.0,
+                "{} upside down at yaw {yaw} pitch {pitch}",
+                weapon.key
+            );
+        }
+    }
+}
+
+fn tick_all(engine: &mut ScriptEngine, snapshots: &HashMap<u32, EntitySnapshot>) -> Vec<ScriptCmd> {
+    engine.tick(0.016, snapshots, None)
 }

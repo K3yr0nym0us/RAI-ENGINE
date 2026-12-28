@@ -137,9 +137,9 @@ pub(super) const QUAT_STEP: f32 = 0.1;
 pub(super) const SCALE_MIN: f32 = -10_000.0;
 pub(super) const SCALE_MAX: f32 = 10_000.0;
 pub(super) const SCALE_STEP: f32 = 0.1;
-/// Candado de escala (ghost, solo el glifo): caja clicable de 30 px como el
-/// antiguo botón con borde, pero sin pintar recto ni borde; el glifo va a
-/// 14 px, a la par del `section_label` de «Scale».
+/// Candado de escala (ghost, solo el glifo): caja clicable de 30 px sin
+/// pintar recto ni borde; el glifo va a 14 px, a la par del `section_label`
+/// de «Scale».
 pub(super) const SCALE_LOCK_BUTTON_SIZE: f32 = 30.0;
 pub(super) const SCALE_LOCK_ICON_GLYPH: f32 = 14.0;
 

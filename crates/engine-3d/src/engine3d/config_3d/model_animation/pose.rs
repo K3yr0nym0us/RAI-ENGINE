@@ -5,7 +5,6 @@ use super::*;
 /// indices) every frame while preserving the same precedence.
 #[derive(Clone, Default)]
 pub(crate) struct PoseRetargetLookup {
-    pub(super) wide: Option<Arc<ModelAsset>>,
     pub(super) clips: Vec<(String, Option<Arc<ModelAsset>>)>,
 }
 
@@ -15,31 +14,24 @@ impl PoseRetargetLookup {
             return Self::default();
         }
         Self {
-            wide: binding
-                .retarget_model_wide
-                .as_ref()
-                .and_then(|wide| wide.source_asset.clone()),
             clips: binding
                 .retarget_clips
                 .iter()
-                .map(|entry| (entry.clip.clone(), entry.source_asset.clone()))
+                .map(|entry| (entry.clip_id.clone(), entry.source_asset.clone()))
                 .collect(),
         }
     }
 
     pub(super) fn for_clip<'a>(
         &'a self,
-        clip_name: &str,
+        clip_id: &str,
     ) -> (Option<&'a ModelAsset>, Option<&'a str>) {
         if let Some((clip, Some(asset))) = self
             .clips
             .iter()
-            .find(|(clip, source)| clip == clip_name && source.is_some())
+            .find(|(clip, source)| clip == clip_id && source.is_some())
         {
             return (Some(asset.as_ref()), Some(clip.as_str()));
-        }
-        if let Some(wide) = self.wide.as_deref() {
-            return (Some(wide), None);
         }
         (None, None)
     }
@@ -73,7 +65,7 @@ pub(super) fn blend_local_poses(from: &[Mat4], to: &[Mat4], weight: f32) -> Vec<
 
 /// Previous-clip pose requested while a crossfade is in progress.
 pub(super) struct BlendPose<'a> {
-    pub(super) clip_name: &'a str,
+    pub(super) clip_id: &'a str,
     pub(super) time_s: f32,
     pub(super) weight: f32,
 }
@@ -102,7 +94,7 @@ pub struct UploadedSkinnedPart {
 /// Previous clip crossfading out while a newly requested clip fades in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClipBlendState {
-    pub clip_name: String,
+    pub clip_id: String,
     pub time_s: f32,
     pub loop_: bool,
     pub elapsed_s: f32,
@@ -111,7 +103,7 @@ pub struct ClipBlendState {
 
 #[derive(Clone)]
 pub struct ActiveModelClip {
-    pub clip_name: String,
+    pub clip_id: String,
     pub time_s: f32,
     pub loop_: bool,
     pub playing: bool,
@@ -150,7 +142,7 @@ impl ActiveModelClip {
 /// `time_s` vuelve a 0 cada tick y la pose se queda en el primer sample (a
 /// menudo la bind/T-pose) sin llegar nunca a terminar.
 pub(crate) fn model_clip_play_is_noop(active: Option<&ActiveModelClip>, name: &str) -> bool {
-    active.is_some_and(|clip| clip.is_playing() && clip.clip_name == name)
+    active.is_some_and(|clip| clip.is_playing() && clip.clip_id == name)
 }
 
 /// Avanza el tiempo de un clip activo. Devuelve `(nuevo_tiempo, terminado)`;
@@ -291,9 +283,9 @@ pub(super) fn fill_joint_palette(
 /// con su duración/fps autorales y el flag de root motion que la entidad
 /// destino tenga para ese nombre. Con `retarget_clip = Some(nombre)` solo
 /// se añade ese nombre si es solo-en-origen (transferencia por clip); con
-/// `None` se fusionan todos los de la fuente (compat legacy de saves y
+/// `None` se fusionan todos los de la fuente (saves sin clip y
 /// llamadas internas sin clip). Sin fuente resuelta o con el gate de
-/// retarget fallido devuelve la lista tal cual (legacy exacto).
+/// retarget fallido devuelve la lista tal cual (selección del target tal cual).
 pub(super) fn merge_source_clip_infos(
     target_clips: &[ModelClipInfoEvent],
     source_asset: Option<&ModelAsset>,
@@ -309,24 +301,26 @@ pub(super) fn merge_source_clip_infos(
     }
     let mut merged = target_clips.to_vec();
     for clip in &source_asset.clips {
+        let id = clip_id(clip);
         if let Some(sent) = retarget_clip
-            && sent != clip.name
+            && sent != id
         {
             continue;
         }
-        if let Some(own) = merged.iter_mut().find(|own| own.name == clip.name) {
+        if let Some(own) = merged.iter_mut().find(|own| own.id == id) {
             // Homonym retargeted from the source: the effective metadata
             // (duration/fps) is the source clip that actually plays.
             own.duration_s = clip.duration_s;
             own.fps = clip.fps;
-            own.root_motion = root_motion_of(&clip.name);
+            own.root_motion = root_motion_of(&id);
             continue;
         }
         merged.push(ModelClipInfoEvent {
+            id: id.clone(),
             name: clip.name.clone(),
             duration_s: clip.duration_s,
             fps: clip.fps,
-            root_motion: root_motion_of(&clip.name),
+            root_motion: root_motion_of(&id),
         });
     }
     merged
@@ -334,7 +328,7 @@ pub(super) fn merge_source_clip_infos(
 
 /// Union of the target's own clip list with every accumulated retarget
 /// transfer on `binding`: each per-clip entry contributes only its sent
-/// source-only clip name, and a legacy model-wide binding contributes all
+/// source-only clip name, and a model-wide binding contributes all
 /// source-only clips. Target rows are preserved in order; source-only
 /// clips are appended once.
 pub(super) fn merge_retarget_clip_infos(

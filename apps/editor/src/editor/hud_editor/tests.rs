@@ -123,7 +123,8 @@ fn resolve_creation_opens_the_mini_only_with_a_new_id() {
     app.hud_elements.items = vec![HudElement {
         kind: HudElementKind::Button,
         id: 3,
-        key: String::new(),
+        role: String::new(),
+        user_label: String::new(),
         script_rhai: String::new(),
         label: "Button".to_string(),
         text_value: None,
@@ -360,7 +361,8 @@ fn hud_elements_preserve_serialized_text_values() {
         }],
         "buttons": [{
             "id": 2,
-            "key": "vsync",
+            "role": "vsync",
+            "label": "vsync",
             "script_rhai": "fn on_click() {}",
             "text": literal,
             "shape_type": "rect",
@@ -402,7 +404,7 @@ fn hud_elements_preserve_serialized_text_values() {
             .and_then(TextValue::as_literal),
         Some("Jugar")
     );
-    assert_eq!(elements.items[1].key, "vsync");
+    assert_eq!(elements.items[1].role, "vsync");
     assert_eq!(elements.items[1].script_rhai, "fn on_click() {}");
     // Estados en `null` en el payload: los cuatro a None.
     assert_eq!(elements.items[1].hover_background_color, None);
@@ -416,7 +418,8 @@ fn hud_props_preserve_localized_text_and_wrap_plain_text_for_literals() {
     let element = HudElement {
         kind: HudElementKind::Text,
         id: 7,
-        key: String::new(),
+        role: String::new(),
+        user_label: String::new(),
         script_rhai: String::new(),
         label: "Título".into(),
         text_value: None,
@@ -526,7 +529,8 @@ fn hud_elements_preserve_button_and_text_styles_from_list_payload() {
         }],
         "buttons": [{
             "id": 2,
-            "key": "play",
+            "role": "play",
+            "label": "play",
             "text": {"kind": "literal", "value": "Jugar"},
             "shape_type": "diamond",
             "round": 6.0,
@@ -551,7 +555,7 @@ fn hud_elements_preserve_button_and_text_styles_from_list_payload() {
         }],
         "text_inputs": [{
             "id": 3,
-            "key": "player_name",
+            "label": "player_name",
             "visible": false,
             "text": {"kind": "literal", "value": "Ana"},
             "placeholder": "Name",
@@ -565,7 +569,7 @@ fn hud_elements_preserve_button_and_text_styles_from_list_payload() {
         }],
         "ranges": [{
             "id": 4,
-            "key": "volume",
+            "label": "volume",
             "value": 40.0,
             "min": 0.0,
             "max": 100.0,
@@ -575,7 +579,7 @@ fn hud_elements_preserve_button_and_text_styles_from_list_payload() {
         }],
         "selects": [{
             "id": 5,
-            "key": "quality",
+            "label": "quality",
             "options": ["Low", "High"],
             "selected": 1,
             "font_path": "fonts/default.ttf",
@@ -588,7 +592,7 @@ fn hud_elements_preserve_button_and_text_styles_from_list_payload() {
         }],
         "radios": [{
             "id": 6,
-            "key": "mode",
+            "label": "mode",
             "options": ["A", "B"],
             "selected": 0,
             "font_path": "fonts/default.ttf",
@@ -633,7 +637,7 @@ fn hud_elements_preserve_button_and_text_styles_from_list_payload() {
         .iter()
         .find(|e| e.kind == HudElementKind::TextInput)
         .expect("text input desde el payload");
-    assert_eq!(input.key, "player_name");
+    assert_eq!(input.user_label, "player_name");
     assert_eq!(input.placeholder, "Name");
     assert_eq!(input.max_length, 12);
     assert!(input.read_only);
@@ -646,7 +650,7 @@ fn hud_elements_preserve_button_and_text_styles_from_list_payload() {
         .iter()
         .find(|e| e.kind == HudElementKind::Range)
         .expect("range desde el payload");
-    assert_eq!(range.key, "volume");
+    assert_eq!(range.user_label, "volume");
     assert_eq!(
         (
             range.range_value,
@@ -712,7 +716,8 @@ fn hud_elements_parse_enter_and_exit_animations_for_every_kind() {
         }))],
         "buttons": [with_anim(json!({
             "id": 2,
-            "key": "play",
+            "role": "play",
+            "label": "play",
             "text": {"kind": "literal", "value": "Jugar"},
             "shape_type": "rect",
             "round": 4.0,
@@ -744,7 +749,7 @@ fn hud_elements_parse_enter_and_exit_animations_for_every_kind() {
         }))],
         "text_inputs": [with_anim(json!({
             "id": 5,
-            "key": "name",
+            "label": "name",
             "visible": true,
             "text": {"kind": "literal", "value": "Ana"},
             "placeholder": "Name",
@@ -760,7 +765,7 @@ fn hud_elements_parse_enter_and_exit_animations_for_every_kind() {
         }))],
         "ranges": [with_anim(json!({
             "id": 6,
-            "key": "volume",
+            "label": "volume",
             "visible": true,
             "value": 40.0,
             "min": 0.0,
@@ -771,7 +776,7 @@ fn hud_elements_parse_enter_and_exit_animations_for_every_kind() {
         }))],
         "selects": [with_anim(json!({
             "id": 7,
-            "key": "quality",
+            "label": "quality",
             "visible": true,
             "options": ["Low", "High"],
             "selected": 0,
@@ -785,7 +790,7 @@ fn hud_elements_parse_enter_and_exit_animations_for_every_kind() {
         }))],
         "radios": [with_anim(json!({
             "id": 8,
-            "key": "mode",
+            "label": "mode",
             "visible": true,
             "options": ["A", "B"],
             "selected": 0,
@@ -799,12 +804,9 @@ fn hud_elements_parse_enter_and_exit_animations_for_every_kind() {
         }))],
         "life_bars": [with_anim(json!({
             "id": 9,
-            "key": "life",
+            "label": "life",
             "visible": true,
             "script_rhai": "",
-            "active": true,
-            "max_health": 100.0,
-            "current_health": 100.0,
             "show_text": true,
             "background_color": [0.09, 0.1, 0.14, 1.0],
             "transparency_background": 1.0,

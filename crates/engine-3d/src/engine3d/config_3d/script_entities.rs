@@ -155,11 +155,11 @@ impl State {
         } else if let Some(found) = self.anchor_socket(parent, socket) {
             AttachmentAnchor::Socket {
                 host_entity_id: parent,
-                socket_name: found.name,
+                socket_id: found.id,
             }
         } else {
             self.warn_script_once(format!(
-                "attach: la entidad {parent} no tiene el socket ni el hueso '{socket}'"
+                "attach: la entidad {parent} no tiene el socket '{socket}'"
             ));
             return;
         };

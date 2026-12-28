@@ -49,7 +49,7 @@ pub struct ScriptDraft {
 pub struct ControlBindingsState {
     pub open: bool,
     pub mode: ControlDeviceMode,
-    /// Personaje efectivo (el mismo criterio que el hook de React: jugador primero).
+    /// Personaje efectivo (jugador primero).
     pub character_id: Option<u64>,
     /// Editor de script abierto sobre la ventana de controles.
     pub editor: Option<ScriptDraft>,
@@ -82,7 +82,7 @@ fn path_label(path: &str) -> String {
         .to_string()
 }
 
-/// Personajes configurables, con el jugador principal primero (igual que React).
+/// Personajes configurables, con el jugador principal primero.
 pub fn characters(app: &EditorApp) -> Vec<CharacterOption> {
     let mut options = Vec::new();
     for (id, meta) in &app.project_state.entity_meta {
@@ -196,7 +196,7 @@ pub fn bindings(app: &EditorApp, mode: ControlDeviceMode) -> BTreeMap<String, (S
     result
 }
 
-/// Persiste un binding y lo envía al motor sin pasar por React.
+/// Persiste un binding y lo envía al motor.
 pub fn set_binding(
     app: &mut EditorApp,
     mode: ControlDeviceMode,

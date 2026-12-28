@@ -62,17 +62,18 @@ impl State {
             let Some(asset) = self.get_model_asset_for_entity(&binding.asset_path, id) else {
                 return;
             };
-            // Válido si el clip existe en el target (legacy u homónimo
+            // Válido si el clip existe en el target (propio u homónimo
             // retargeteado cuando es el enviado) o solo en la fuente con el
             // gate superado y siendo el clip enviado (`effective_clip_by_name`
             // devuelve `source: Some` únicamente en ese camino; con
             // transferencia por clip, un nombre solo-en-origen no enviado no
             // resuelve). Sin fuente o con gate fallido y sin clip del target:
-            // comportamiento histórico exacto (aviso y no suena).
+            // comportamiento (aviso y no suena).
             let (source_asset, retarget_clip) = binding.retarget_for_clip(name);
             let playable = effective_clip_by_name(source_asset, retarget_clip, &asset, name)
                 .is_some_and(|effective| {
-                    effective.source.is_some() || asset.clips.iter().any(|c| c.name == name)
+                    effective.source.is_some()
+                        || asset.clips.iter().any(|c| clip_id(c) == name)
                 });
             (binding.asset_path.clone(), playable)
         };
@@ -85,9 +86,9 @@ impl State {
         let blend_from = if blend_s > 1e-4 {
             self.active_model_clips
                 .get(&id)
-                .filter(|active| (active.playing || active.finished) && active.clip_name != name)
+                .filter(|active| (active.playing || active.finished) && active.clip_id != name)
                 .map(|active| ClipBlendState {
-                    clip_name: active.clip_name.clone(),
+                    clip_id: active.clip_id.clone(),
                     time_s: active.time_s,
                     loop_: active.loop_,
                     elapsed_s: 0.0,
@@ -99,7 +100,7 @@ impl State {
         self.active_model_clips.insert(
             id,
             ActiveModelClip {
-                clip_name: name.to_string(),
+                clip_id: name.to_string(),
                 time_s: 0.0,
                 loop_,
                 playing: true,
@@ -123,14 +124,14 @@ impl State {
         let Some(asset) = self.get_model_asset_for_entity(&binding.asset_path, id) else {
             return;
         };
-        let names = merged_model_clip_names(&asset, binding);
+        let names = merged_model_clip_ids(&asset, binding);
         if names.is_empty() {
             return;
         }
         let current = self
             .active_model_clips
             .get(&id)
-            .map(|a| a.clip_name.as_str());
+            .map(|a| a.clip_id.as_str());
         let next = current
             .and_then(|name| names.iter().position(|n| n == name))
             .map(|i| (i + 1) % names.len())
@@ -150,7 +151,7 @@ impl State {
     }
 
     pub fn set_default_model_clip(&mut self, id: EntityId, name: &str) {
-        // Sin validación (histórico): el default puede ser un clip
+        // Sin validación: el default puede ser un clip
         // solo-en-origen importado por retarget; se acepta por nombre.
         if self.model_animation_bindings.contains_key(&id) {
             self.model_clip_defaults.insert(id, name.to_string());
@@ -231,12 +232,12 @@ impl State {
             // Con un clip activo la pose cambia cada frame; al volver a bind hay que reescribirla.
             self.bind_pose_uploaded.remove(&id);
 
-            let clip_name = active_snapshot.clip_name.clone();
+            let clip_id = active_snapshot.clip_id.clone();
             let time_s = active_snapshot.time_s;
             let loop_ = active_snapshot.loop_;
-            let (source_asset, retarget_clip) = lookup.for_clip(&clip_name);
+            let (source_asset, retarget_clip) = lookup.for_clip(&clip_id);
             let Some(effective) =
-                effective_clip_by_name(source_asset, retarget_clip, &asset, &clip_name)
+                effective_clip_by_name(source_asset, retarget_clip, &asset, &clip_id)
             else {
                 continue;
             };
@@ -252,9 +253,9 @@ impl State {
             let mut updated_blend = active_snapshot.blend_from.clone();
             let mut blend_render: Option<(String, f32, f32)> = None;
             if let Some(blend) = updated_blend.as_mut() {
-                let (prev_source, prev_restriction) = lookup.for_clip(&blend.clip_name);
+                let (prev_source, prev_restriction) = lookup.for_clip(&blend.clip_id);
                 let prev_effective =
-                    effective_clip_by_name(prev_source, prev_restriction, &asset, &blend.clip_name);
+                    effective_clip_by_name(prev_source, prev_restriction, &asset, &blend.clip_id);
                 match prev_effective {
                     Some(prev_effective) => {
                         let (prev_new_time, _) = advance_model_clip_time(
@@ -269,7 +270,7 @@ impl State {
                             updated_blend = None;
                         } else {
                             blend_render = Some((
-                                blend.clip_name.clone(),
+                                blend.clip_id.clone(),
                                 blend.time_s,
                                 (blend.elapsed_s / blend.duration_s).clamp(0.0, 1.0),
                             ));
@@ -286,7 +287,7 @@ impl State {
             let root_motion = self
                 .root_motion_by_clip
                 .get(&id)
-                .and_then(|by_name| by_name.get(&clip_name))
+                .and_then(|by_name| by_name.get(&clip_id))
                 .copied()
                 .unwrap_or(false);
             // Root motion is blocked while a crossfade is in progress.
@@ -300,7 +301,7 @@ impl State {
                     &asset,
                     source_asset,
                     retarget_clip,
-                    &clip_name,
+                    &clip_id,
                     prev_time,
                     dt,
                     loop_,
@@ -308,7 +309,7 @@ impl State {
             }
 
             let blend_pose = blend_render.as_ref().map(|(name, time, weight)| BlendPose {
-                clip_name: name.as_str(),
+                clip_id: name.as_str(),
                 time_s: *time,
                 weight: *weight,
             });
@@ -317,7 +318,7 @@ impl State {
                 &part_gpu_indices,
                 &asset,
                 &lookup,
-                Some(&clip_name),
+                Some(&clip_id),
                 new_time,
                 root_motion_active,
                 blend_pose,
@@ -344,12 +345,13 @@ impl State {
         time_s: f32,
     ) {
         let lookup = PoseRetargetLookup::from_binding(binding);
+        let clip_id = clip.map(clip_id);
         self.write_joint_matrices_pose(
             entity_id,
             part_gpu_indices,
             asset,
             &lookup,
-            clip.map(|clip| clip.name.as_str()),
+            clip_id.as_deref(),
             time_s,
             false,
             None,
@@ -363,7 +365,7 @@ impl State {
         part_gpu_indices: &[usize],
         asset: &ModelAsset,
         lookup: &PoseRetargetLookup,
-        clip_name: Option<&str>,
+        clip_id: Option<&str>,
         time_s: f32,
         strip_root_yaw: bool,
         blend: Option<BlendPose<'_>>,
@@ -373,19 +375,19 @@ impl State {
         let joint_count = asset.joint_parents.len().min(MAX_JOINTS);
         let mut local_transforms = asset.bind_local[..joint_count].to_vec();
 
-        if let Some(clip_name) = clip_name {
-            // `clip_name` is the target-side selection (or `None` for bind
+        if let Some(clip_id) = clip_id {
+            // `clip_id` is the target-side selection (or `None` for bind
             // pose): callers must not pass an already-effective source
             // clip. Resolve it here by name: retargeted from the source
-            // under the gate (homonymous or source-only), exact legacy
+            // under the gate (homonymous or source-only), exact plain
             // otherwise, bind pose when neither asset holds the name. The
             // root lock then pins the source-space root joint mapped onto
-            // this rig, falling back to the legacy target root — computed
+            // this rig, falling back to the plain target root — computed
             // from the real target clip — when the source root has no
             // mapped counterpart (see `lock_root_planar_translation_selected`).
-            let (source_asset, retarget_clip) = lookup.for_clip(clip_name);
+            let (source_asset, retarget_clip) = lookup.for_clip(clip_id);
             if let Some(effective) =
-                effective_clip_by_name(source_asset, retarget_clip, asset, clip_name)
+                effective_clip_by_name(source_asset, retarget_clip, asset, clip_id)
             {
                 apply_clip_to_locals_selected_with_options(
                     effective.source,
@@ -402,12 +404,12 @@ impl State {
                     lock_root_planar_translation_selected(&mut local_transforms, asset, &effective);
                 }
                 if let Some(blend) = blend {
-                    let (prev_source, prev_restriction) = lookup.for_clip(blend.clip_name);
+                    let (prev_source, prev_restriction) = lookup.for_clip(blend.clip_id);
                     if let Some(prev_effective) = effective_clip_by_name(
                         prev_source,
                         prev_restriction,
                         asset,
-                        blend.clip_name,
+                        blend.clip_id,
                     ) {
                         let mut prev_locals = asset.bind_local[..joint_count].to_vec();
                         apply_clip_to_locals_selected_with_options(
@@ -504,7 +506,7 @@ impl State {
 
     /// Joint globals for `entity_id` playing `clip` on `asset` (target rig),
     /// retargeted from the binding's source asset when one is set, exact
-    /// legacy otherwise. Sockets (`entity_sockets::bone_world_transform`)
+    /// plain otherwise. Sockets (`entity_sockets::bone_world_transform`)
     /// and bone picking (`socket_bone_pick::entity_skeleton_globals`, which
     /// also backs bone-physics picking) call this variant instead of the
     /// free [`asset_joint_globals_with_clip`], so they share the rendered
@@ -512,7 +514,7 @@ impl State {
     /// target rig; under an active retarget the homonymous source clip is
     /// resolved here ([`effective_clip`]) so sockets/picking follow the
     /// same source clip as the GPU path, and without one (or without a
-    /// homonym) the exact legacy pose is returned. Note this matches the
+    /// homonym) the exact plain pose is returned. Note this matches the
     /// selection only, not the final GPU pose bit-for-bit:
     /// `write_joint_matrices_all_parts` additionally applies the root
     /// planar lock and bone physics after selecting locals.
@@ -550,9 +552,9 @@ impl State {
                     .cloned();
                 let active_source_only = active.and_then(|active| {
                     let (source_asset, retarget_clip) = binding
-                        .map(|binding| binding.retarget_for_clip(&active.clip_name))
+                        .map(|binding| binding.retarget_for_clip(&active.clip_id))
                         .unwrap_or((None, None));
-                    effective_clip_by_name(source_asset, retarget_clip, asset, &active.clip_name)
+                    effective_clip_by_name(source_asset, retarget_clip, asset, &active.clip_id)
                         .filter(|effective| effective.source.is_some())
                         .map(|effective| (effective.source, effective.clip, active.time_s))
                 });
@@ -593,7 +595,7 @@ impl State {
         if !self
             .root_motion_by_clip
             .get(&id)
-            .and_then(|by_name| by_name.get(&active.clip_name))
+            .and_then(|by_name| by_name.get(&active.clip_id))
             .copied()
             .unwrap_or(false)
         {
@@ -601,15 +603,15 @@ impl State {
         }
         let binding = self.model_animation_bindings.get(&id)?;
         let asset = self.get_model_asset_for_entity(&binding.asset_path, id)?;
-        let (source_asset, retarget_clip) = binding.retarget_for_clip(&active.clip_name);
+        let (source_asset, retarget_clip) = binding.retarget_for_clip(&active.clip_id);
         let effective =
-            effective_clip_by_name(source_asset, retarget_clip, &asset, &active.clip_name)?;
+            effective_clip_by_name(source_asset, retarget_clip, &asset, &active.clip_id)?;
         let clip_duration_s = effective.clip.duration_s;
         let (local_delta, local_rot) = root_motion_delta_over_interval(
             source_asset,
             retarget_clip,
             &asset,
-            &active.clip_name,
+            &active.clip_id,
             active.time_s,
             dt,
             clip_duration_s,

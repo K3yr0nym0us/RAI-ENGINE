@@ -173,7 +173,7 @@ pub fn close_window(app: &mut EditorApp) {
 ///   mini): limpia `mini_element`/`open_cards` y el slot nativo destruye
 ///   la ventana en el mismo frame. Lista de otra pantalla: no poda.
 /// - Con id nuevo en lista (> techo al crear): fija `mini_element` e inserta
-///   su tarjeta en `open_cards` (mismo comportamiento que ten�a la ventana).
+///   su tarjeta en `open_cards`.
 /// - Objeto cuyo dibujo termin� sin alta en lista (cancelado): limpia el
 ///   pendiente sin mini y SIN salir de edici�n (salir es solo ESC).
 ///
@@ -234,6 +234,16 @@ fn screen_elements_for_resolve(app: &EditorApp) -> Option<Vec<HudElement>> {
 /// the engine. It becomes the active one when its type has none.
 pub fn create_screen(app: &mut EditorApp, scope: &str, name: &str) -> String {
     let id = app.ui_screens.next_id();
+    register_screen(app, scope, name, id)
+}
+
+/// Registers a new inventory menu; its `inv_` id keeps it an inventory.
+pub fn create_inventory_screen(app: &mut EditorApp, name: &str) -> String {
+    let id = app.ui_screens.next_inventory_id();
+    register_screen(app, "menu", name, id)
+}
+
+fn register_screen(app: &mut EditorApp, scope: &str, name: &str, id: String) -> String {
     let scene_id = app.ui_scene();
     app.ui_screens
         .list_mut(scope)

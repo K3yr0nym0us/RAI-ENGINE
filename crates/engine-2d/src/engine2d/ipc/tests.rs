@@ -108,7 +108,8 @@ fn hud_snapshot_text_values_roundtrip_without_legacy_fields() {
         scope: "player".into(),
         screen_id: "main".into(),
         id: 2,
-        key: "play".into(),
+        label: "play".into(),
+        role: String::new(),
         visible: true,
         script_rhai: String::new(),
         shape_type: "rect".into(),
@@ -145,7 +146,7 @@ fn hud_snapshot_text_values_roundtrip_without_legacy_fields() {
     let box_json = serde_json::to_value(&text_box).unwrap();
     assert_eq!(box_json["text"], serde_json::to_value(&localized).unwrap());
     // Color/tamaño de la caja: siempre presentes en el snapshot (sin
-    // defaults de rescate para proyectos viejos).
+    // defaults de rescate).
     assert_eq!(
         box_json["text_color"],
         serde_json::to_value([0.15f32, 0.25, 0.35, 0.85]).unwrap()
@@ -190,7 +191,7 @@ fn common_snapshot_roundtrip() {
         scope: "player".into(),
         screen_id: "main".into(),
         id: 3,
-        key: "player_name".into(),
+        label: "player_name".into(),
         visible: true,
         text: TextValue::literal("Ana"),
         placeholder: "Name".into(),
@@ -218,7 +219,7 @@ fn common_snapshot_roundtrip() {
         scope: "player".into(),
         screen_id: "main".into(),
         id: 4,
-        key: "volume".into(),
+        label: "volume".into(),
         visible: true,
         value: 40.0,
         min: 0.0,
@@ -260,7 +261,8 @@ fn hud_ipc_lists_and_text_updates_serialize_text_values() {
         }],
         buttons: vec![PlayerUiButtonListItem {
             id: 2,
-            key: "play".into(),
+            label: "play".into(),
+            role: String::new(),
             script_rhai: String::new(),
             visible: true,
             text: TextValue::literal("Jugar"),
@@ -296,7 +298,7 @@ fn hud_ipc_lists_and_text_updates_serialize_text_values() {
         radios: Vec::new(),
         life_bars: vec![PlayerUiLifeBarListItem {
             id: 3,
-            key: "life_3".into(),
+            label: "life_3".into(),
             visible: true,
             script_rhai: String::new(),
             show_text: true,
@@ -332,7 +334,7 @@ fn hud_ipc_lists_and_text_updates_serialize_text_values() {
         serde_json::to_value([0.15f32, 0.25, 0.35, 0.85]).unwrap()
     );
     assert_eq!(value["boxes"][0]["font_size"], 24.0);
-    assert_eq!(value["life_bars"][0]["key"], "life_3");
+    assert_eq!(value["life_bars"][0]["label"], "life_3");
     assert_eq!(value["buttons"][0]["shape_type"], "rect");
     assert_eq!(value["buttons"][0]["round"], 4.0);
     assert_eq!(

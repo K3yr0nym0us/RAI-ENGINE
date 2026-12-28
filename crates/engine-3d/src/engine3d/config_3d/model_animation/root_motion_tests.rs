@@ -24,6 +24,7 @@ pub(super) fn test_asset() -> ModelAsset {
 
 pub(super) fn translation_clip() -> AnimationClip {
     AnimationClip {
+        id: "walk".to_string(),
         name: "walk".to_string(),
         duration_s: 1.0,
         fps: 30.0,

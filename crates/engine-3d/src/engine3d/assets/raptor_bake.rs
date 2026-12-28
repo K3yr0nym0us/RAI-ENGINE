@@ -219,7 +219,7 @@ mod tests {
     #[test]
     fn shipped_raptor_bake_is_current() {
         // Si sube `RAI_IMPORTER_VERSION` hay que rehornear el bake empaquetado
-        // (`bake_demo_raptor_raiasset`): un asset viejo no se regenera solo.
+        // (`bake_demo_raptor_raiasset`): un asset de otra versión no se regenera solo.
         let models_dir = engine_models_dir_for_bake();
         let path = models_dir.join(DEMO_RAPTOR_RAIASSET);
         let header = read_raiasset_header(&path).expect("cabecera del bake del raptor");

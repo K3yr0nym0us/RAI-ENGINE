@@ -54,12 +54,15 @@ fn only_one_entry_per_slot_is_active_in_each_scene() {
 
 #[test]
 fn only_inventory_menus_are_single_instance() {
+    assert_eq!(UiSlot::of("menu", "inv_3"), Some(UiSlot::Inventory));
     assert_eq!(
-        UiSlot::of("menu", "ui_3", "Inventory 2"),
+        UiSlot::of("menu", "menu-inventory"),
         Some(UiSlot::Inventory)
     );
-    assert_eq!(UiSlot::of("menu", "ui_4", "Pause"), None);
-    assert_eq!(UiSlot::of("belt", "ui_5", "Combat"), Some(UiSlot::Belt));
+    // Renaming an inventory or naming another menu "Inventory" changes nothing.
+    assert_eq!(UiSlot::of("menu", "inv_3"), Some(UiSlot::Inventory));
+    assert_eq!(UiSlot::of("menu", "ui_4"), None);
+    assert_eq!(UiSlot::of("belt", "ui_5"), Some(UiSlot::Belt));
 }
 
 #[test]
@@ -87,7 +90,7 @@ fn only_the_active_belt_is_addressed_and_scripts_can_switch_it() {
         HashSet::from(["belt:cave".to_string()])
     );
 
-    scopes.current.belt = scopes.find_by_name(UiSlot::Belt, "cave");
+    scopes.current.belt = scopes.find_by_id(UiSlot::Belt, "cave");
     assert_eq!(
         scopes.inactive_keys(live.buttons.keys()),
         HashSet::from(["belt:shared".to_string()])
@@ -134,22 +137,23 @@ fn a_copy_is_independent_and_keeps_the_belt_labels_paired() {
 }
 
 #[test]
-fn a_scene_menu_shadows_a_project_menu_by_name_and_open_key() {
-    let mut bag = screen("g", "Inventory", None);
+fn a_scene_menu_takes_over_a_shared_open_key_and_names_shadow_nothing() {
+    let mut bag = screen("inv_1", "Inventory", None);
     bag.open_key = "TAB".into();
-    let mut mine = screen("l", "Pockets", Some(1));
+    let mut mine = screen("ui_2", "Pockets", Some(1));
     mine.open_key = "TAB".into();
-    let same_name = screen("n", "inventory", Some(1));
+    let same_name = screen("ui_3", "inventory", Some(1));
 
     let shown = visible_screens(&[bag.clone(), mine.clone()], 1);
     assert!(shown[0].open_key.is_empty());
     assert_eq!(shown[1].open_key, "TAB");
 
+    // Two screens with the same display name both stay reachable by id.
     let ids: Vec<String> = visible_screens(&[bag, same_name], 1)
         .into_iter()
         .map(|s| s.id)
         .collect();
-    assert_eq!(ids, ["n"]);
+    assert_eq!(ids, ["inv_1", "ui_3"]);
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //!
 //! Los controles envían comandos `set_*` directamente al motor (el editor es su
 //! dueño). Los valores se sincronizan desde `scene.world` del snapshot y desde
-//! los eventos de confirmación, de modo que React y egui no se desalinean.
+//! los eventos de confirmación.
 
 use egui::{Align, Color32, Layout, RichText};
 use egui_phosphor::regular as icons;
@@ -686,7 +686,6 @@ fn apply_action(app: &mut EditorApp, action: WorldAction) {
         }
         WorldAction::SetReflectionMode(mode) => {
             app.world.reflection_mode = mode;
-            app.world.reflection_raytracing = mode == "rt";
             app.send_engine(json!({ "cmd": "set_reflection_mode", "mode": mode }));
             app.push_log(format!("[Reflejos] Sistema: {mode}"), false);
         }

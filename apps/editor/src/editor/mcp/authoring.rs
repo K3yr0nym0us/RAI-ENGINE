@@ -21,7 +21,7 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
         | "list_tooltips"
         | "list_project_textures" => &[],
         "import_texture" => &["path", "category"],
-        "remove_texture" => &["path"],
+        "remove_texture" => &["id"],
         "create_screen" => &["scope", "name"],
         "update_screen" => &[
             "id",
@@ -61,21 +61,19 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
         "list_project_textures" => Ok(Value::Array(
             user_textures::list(&app.project_state)
                 .iter()
-                .map(|t| json!({ "name": t.name, "path": t.path, "category": t.category }))
+                .map(|t| {
+                    json!({ "id": t.id, "name": t.name, "path": t.path, "category": t.category })
+                })
                 .collect(),
         )),
         "import_texture" => {
             let source = std::path::Path::new(required_str(args, "path")?);
             let category = required_str(args, "category")?;
-            let path = user_textures::add(app, source, category)?;
-            Ok(json!({ "ok": true, "path": path }))
+            let texture = user_textures::add(app, source, category)?;
+            Ok(json!({ "ok": true, "id": texture.id, "path": texture.path }))
         }
         "remove_texture" => {
-            let path = required_str(args, "path")?;
-            if !user_textures::usage(app, path).is_empty() {
-                return Err("the texture is in use".into());
-            }
-            user_textures::remove(app, path);
+            user_textures::delete(app, required_str(args, "id")?)?;
             Ok(json!({ "ok": true }))
         }
         "create_screen" => create_screen(app, args),
@@ -199,7 +197,7 @@ fn list_screens(app: &EditorApp) -> Value {
             .list(kind)
             .iter()
             .map(|s| {
-                let active = UiSlot::of(kind, &s.id, &s.name)
+                let active = UiSlot::of(kind, &s.id)
                     .is_some_and(|slot| app.ui_active(slot).as_ref() == Some(&s.id));
                 json!({
                     "id": s.id, "name": s.name, "active": active,
@@ -280,7 +278,7 @@ fn update_screen(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value
         let slot = app
             .ui_screens
             .find(&id)
-            .and_then(|(kind, s)| UiSlot::of(kind, &s.id, &s.name))
+            .and_then(|(kind, s)| UiSlot::of(kind, &s.id))
             .ok_or("menus opened by their key have no active one")?;
         if active {
             app.activate_ui(slot, Some(&id));
@@ -346,31 +344,38 @@ fn update_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Va
     if let Some(body) = optional_str(args, "physics_type")? {
         patch.insert("physics_type".into(), json!(body));
     }
+    let mut scripts_with_ids = None;
     if let Some(scripts) = args.get("scripts") {
-        let valid = scripts.as_array().is_some_and(|list| {
-            list.iter().all(|script| {
-                script.get("name").is_some_and(Value::is_string)
-                    && script.get("source").is_some_and(Value::is_string)
-            })
-        });
-        if !valid {
+        let Some(list) = scripts.as_array() else {
             return Err("args.scripts must be an array of {name, source}".into());
+        };
+        let mut prepared = Vec::with_capacity(list.len());
+        for script in list {
+            let (Some(name), Some(source)) = (
+                script.get("name").and_then(Value::as_str),
+                script.get("source").and_then(Value::as_str),
+            ) else {
+                return Err("args.scripts must be an array of {name, source}".into());
+            };
+            let id = script
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| rai_engine_core::resource_id::new_resource_id("scr"));
+            prepared.push(json!({ "id": id, "name": name, "source": source }));
         }
-        // Applied below: the source and the instances take them too.
+        scripts_with_ids = Some(prepared);
     }
     let blueprint = app.project_state.blueprints[index]
         .as_object_mut()
         .ok_or_else(|| "corrupt blueprint entry".to_string())?;
     blueprint.extend(patch);
     let id = blueprint.get("id").cloned().unwrap_or(Value::Null);
-    if let Some(scripts) = args.get("scripts").and_then(Value::as_array)
+    if let Some(scripts) = scripts_with_ids
         && let Some(blueprint_id) = crate::editor::blueprint_inheritance::value_id(Some(&id))
     {
-        crate::editor::blueprint_inheritance::set_blueprint_scripts(
-            app,
-            &blueprint_id,
-            scripts.clone(),
-        );
+        crate::editor::blueprint_inheritance::set_blueprint_scripts(app, &blueprint_id, scripts);
     }
     Ok(json!({ "ok": true, "id": id }))
 }

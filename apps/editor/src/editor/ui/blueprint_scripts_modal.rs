@@ -17,8 +17,9 @@ use crate::editor::ui::scene_script_modal::{RAI_THEME, rhai_syntax};
 #[derive(Debug, Clone, Default)]
 pub(crate) struct BlueprintScriptDraft {
     pub blueprint_id: String,
-    /// Name the script is stored under; empty while it is new.
-    pub stored_name: String,
+    /// Stable id the script is stored under; empty while it is new.
+    pub stored_id: String,
+    /// Display only.
     pub name: String,
     pub source: String,
     pub confirm_delete: bool,
@@ -39,11 +40,11 @@ fn text<'a>(script: &'a Value, key: &str) -> &'a str {
     script.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// Draft of the stored script `name`, or a new one when there is none.
-fn draft_of(app: &EditorApp, blueprint_id: &str, name: Option<&str>) -> BlueprintScriptDraft {
+/// Draft of the stored script `id`, or a new one when there is none.
+fn draft_of(app: &EditorApp, blueprint_id: &str, id: Option<&str>) -> BlueprintScriptDraft {
     let script = scripts(app, blueprint_id)
         .into_iter()
-        .find(|script| Some(text(script, "name")) == name);
+        .find(|script| Some(text(script, "id")) == id);
     let field = |key: &str| {
         script
             .as_ref()
@@ -52,7 +53,7 @@ fn draft_of(app: &EditorApp, blueprint_id: &str, name: Option<&str>) -> Blueprin
     };
     BlueprintScriptDraft {
         blueprint_id: blueprint_id.to_string(),
-        stored_name: field("name"),
+        stored_id: field("id"),
         name: field("name"),
         source: field("source"),
         confirm_delete: false,
@@ -63,7 +64,7 @@ fn draft_of(app: &EditorApp, blueprint_id: &str, name: Option<&str>) -> Blueprin
 pub(crate) fn open(app: &mut EditorApp, blueprint_id: &str) {
     let first = scripts(app, blueprint_id)
         .first()
-        .map(|script| text(script, "name").to_string());
+        .map(|script| text(script, "id").to_string());
     app.left_sidebar.blueprint_script = Some(draft_of(app, blueprint_id, first.as_deref()));
 }
 
@@ -77,20 +78,21 @@ pub(crate) fn save(app: &mut EditorApp) -> Option<String> {
     if name.is_empty() || !known {
         return None;
     }
-    let script = json!({ "name": name, "source": draft.source });
+    let id = if draft.stored_id.is_empty() {
+        rai_engine_core::resource_id::new_resource_id("scr")
+    } else {
+        draft.stored_id.clone()
+    };
+    let script = json!({ "id": id, "name": name, "source": draft.source });
     let mut list = scripts(app, &draft.blueprint_id);
-    let position = list
-        .iter()
-        .position(|item| text(item, "name") == draft.stored_name);
+    let position = list.iter().position(|item| text(item, "id") == id);
     match position {
         Some(index) => list[index] = script.clone(),
         None => list.push(script.clone()),
     }
-    // A new or renamed script replaces the one that already had its name.
-    list.retain(|item| text(item, "name") != name || *item == script);
     set_blueprint_scripts(app, &draft.blueprint_id, list);
     if let Some(open) = app.left_sidebar.blueprint_script.as_mut() {
-        open.stored_name = name;
+        open.stored_id = id;
     }
     Some(draft.source)
 }
@@ -101,7 +103,9 @@ pub(crate) fn delete(app: &mut EditorApp) {
         return;
     };
     let mut list = scripts(app, &draft.blueprint_id);
-    list.retain(|item| text(item, "name") != draft.stored_name);
+    if !draft.stored_id.is_empty() {
+        list.retain(|item| text(item, "id") != draft.stored_id);
+    }
     set_blueprint_scripts(app, &draft.blueprint_id, list);
     script_editors::discard(app, ScriptKind::Blueprint);
     open(app, &draft.blueprint_id);
@@ -115,15 +119,20 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let Some(mut draft) = app.left_sidebar.blueprint_script.clone() else {
         return;
     };
-    let names: Vec<String> = scripts(app, &draft.blueprint_id)
+    let stored = scripts(app, &draft.blueprint_id);
+    let names: Vec<String> = stored
         .iter()
         .map(|script| text(script, "name").to_string())
         .collect();
+    let ids: Vec<String> = stored
+        .iter()
+        .map(|script| text(script, "id").to_string())
+        .collect();
     let mut options = names.clone();
     options.push(tr(locale, "New script").to_string());
-    let current = names
+    let current = ids
         .iter()
-        .position(|name| *name == draft.stored_name)
+        .position(|id| *id == draft.stored_id)
         .unwrap_or(names.len());
     let mut selected = current;
 
@@ -186,7 +195,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     tr(locale, "Delete"),
                     ModalButtonStyle::Danger,
                     110.0,
-                    !draft.stored_name.is_empty(),
+                    !draft.stored_id.is_empty(),
                 ) {
                     draft.confirm_delete = true;
                 }
@@ -198,7 +207,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         let next = draft_of(
             app,
             &draft.blueprint_id,
-            names.get(selected).map(String::as_str),
+            ids.get(selected).map(String::as_str),
         );
         script_editors::discard(app, ScriptKind::Blueprint);
         app.left_sidebar.blueprint_script = Some(next);

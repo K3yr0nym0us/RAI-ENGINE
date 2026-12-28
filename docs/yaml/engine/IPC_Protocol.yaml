@@ -2,8 +2,8 @@
 #
 # El editor real es `rai_engine_editor` (egui/winit) y consume el motor 2D/3D
 # **en proceso**. El launcher nativo (`rai_engine_launcher`, winit+egui) solo
-# elige el proyecto y arranca el editor con argumentos. No hay shell TypeScript
-# ni un renderer que envíe comandos de autoría.
+# elige el proyecto y arranca el editor con argumentos; no envía comandos de
+# autoría.
 #
 # Relacionado con:
 #   - docs/yaml/editor/Editor_Native_Shell.yaml
@@ -30,7 +30,6 @@ summary: |
   del proyecto se configuran mediante el `i18n` del manifiesto. El launcher no
   envía comandos al motor ni interpreta sus eventos.
 
-  **Regla:** un cambio en Rust nunca debe agregar tipos a `src/shared-types/`.
   Los contratos del motor viven en `crates/engine-2d/src/engine2d/ipc.rs + crates/engine-3d/src/engine3d/ipc/`. Ver `apps/editor/src/editor/AGENTS.md`.
 
 mcp_control:
@@ -57,7 +56,7 @@ principle:
     Rust despacha en proceso. Los comandos del motor se definen y validan en Rust
     (`crates/engine-2d/src/engine2d/ipc.rs + crates/engine-3d/src/engine3d/ipc/`).
   types_mirror: |
-    No hay tipos de IPC en TypeScript: el launcher y el editor son Rust. Rust
+    El launcher y el editor son Rust. Rust
     posee su propio catálogo y runtime de plugins (`editor/plugin_runtime.rs`).
 
 core_crate:
@@ -125,13 +124,8 @@ lifecycle:
   editor_control:
     note: |
       La confirmación de salida es una ventana winit nativa
-      (editor/ui/exit_confirm_modal.rs); ya no se envía exit_request.
+      (editor/ui/exit_confirm_modal.rs).
     closing: el launcher arranca con `--confirm-exit`, así que cerrar el editor pasa por esa modal
-    historico_stdin: |
-      El host del editor aún lee por stdin los mensajes legacy `exit_after_save` /
-      `exit_cancelled` / `exit` y los aplica igual (guardar y salir, reanudar,
-      salir sin guardar). No tienen emisor desde que el launcher usa
-      `--confirm-exit` y arranca el editor con stdin nulo.
   startup_2d:
     trigger: editor listo (motor 2D in-process)
     cmd: 'set_scene { scene: "2D", save_path: extract_dir }'
@@ -154,7 +148,7 @@ command_categories:
       - set_clear_color
     note: |
       El editor fija el tamaño del viewport in-process; resize/set_vsync se ignoran en
-      modo embebido. Ya no existe set_bounds ni overlay que mover.
+      modo embebido.
   scene_and_project:
     2d:
       - set_scene
@@ -205,7 +199,7 @@ command_categories:
   resources:
     2d:
       - load_sprite / load_sound / load_font / load_background
-      - preview_menu_sound # 2d+3d; built-in tone hover|select|open|back
+      - preview_builtin_sound # 2d+3d; built-in sound by id
     3d:
       - load_model_asset
       - remove_model_asset
@@ -332,17 +326,14 @@ key_files:
   console_capture: apps/launcher/src/editor.rs (stdout/stderr heredados con Stdio::inherit)
   locale_prefs: crates/core/src/preferences.rs
   shared_library: crates/core/   # sin IPC stdin
-  ts_types: (eliminado)                  # el launcher no define tipos de comandos
 
 adding_a_command:
   steps:
     - Decidir motor: 2D, 3D o ambos (si ambos, añadir a los dos contratos IPC con la misma semántica JSON).
     - Añadir variante en el contrato IPC del motor (2D: `engine2d/ipc.rs`; 3D: `engine3d/ipc/{mod,types,events}.rs`) y el brazo de dispatch (2D: `engine2d/engine/commands.rs`; 3D: `engine3d/engine/commands/mod.rs`).
-    - El editor egui lo consume directamente: no hay catálogo TS que actualizar.
+    - El editor egui lo consume directamente.
   do_not: |
     Añadir la variante solo en un ipc.rs y confiar en stubs/no-op en el otro binario.
-    Tampoco agregar tipos/catálogos en src/shared-types/ por un cambio en Rust
-    (ver src/shared-types/AGENTS.md). Ambos patrones están eliminados.
 
 patterns:
   track_undo:

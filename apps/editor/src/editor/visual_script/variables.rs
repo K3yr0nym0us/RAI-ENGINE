@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::model::GraphContext;
 
-// Panel de variables: espejo de `contextVariables.ts`.
+// Panel de variables.
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
@@ -57,8 +57,7 @@ impl VariableGroup {
     }
 }
 
-/// Entidad de escena ya resuelta (categoría + animaciones), como la que React
-/// construye en `resolveSceneEntitiesForVisualScript`.
+/// Entidad de escena ya resuelta (categoría + animaciones).
 #[derive(Debug, Clone)]
 pub(crate) struct SceneEntity {
     pub(crate) id: u64,
@@ -68,11 +67,11 @@ pub(crate) struct SceneEntity {
     pub(crate) animations: Vec<String>,
 }
 
-/// Extrae las entidades de escena del último snapshot de React.
+/// Extrae las entidades de escena del último snapshot.
 pub(crate) fn scene_entities(app: &crate::editor::app::EditorApp) -> Vec<SceneEntity> {
     let mut out = Vec::new();
-    // En contexto entidad no hay `scene_id`: se usan las entidades de la escena
-    // activa, igual que `resolveSceneEntitiesForVisualScript` en React.
+    // En contexto entidad no hay `scene_id`: se usan las entidades de la
+    // escena activa.
     let wanted_scene = app
         .visual_script
         .scene_id
@@ -92,7 +91,7 @@ pub(crate) fn scene_entities(app: &crate::editor::app::EditorApp) -> Vec<SceneEn
             break;
         }
     }
-    // El snapshot de React puede no traer `entities` en escenas inactivas:
+    // El snapshot puede no traer `entities` en escenas inactivas:
     // completar con los metadatos vivos del motor.
     if out.is_empty() {
         for (key, meta) in &app.project_state.entity_meta {
@@ -207,7 +206,7 @@ fn blueprint_names(app: &crate::editor::app::EditorApp) -> BTreeMap<String, Stri
         .collect()
 }
 
-/// Construye los acordeones del panel izquierdo, igual que React.
+/// Construye los acordeones del panel izquierdo.
 pub(crate) fn variable_groups(
     app: &crate::editor::app::EditorApp,
     locale: crate::editor::cli::Locale,

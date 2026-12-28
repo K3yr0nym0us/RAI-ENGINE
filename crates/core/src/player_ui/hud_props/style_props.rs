@@ -89,7 +89,7 @@ pub struct HudElementStyleProps {
     pub fill_color: Option<[f32; 4]>,
     /// Solo life bar: mostrar el texto `actual/max` centrado.
     pub life_show_text: Option<bool>,
-    /// Animación de entrada (al mostrarse; antes único campo `animation`).
+    /// Animación de entrada (al mostrarse).
     pub animation: Option<HudElementAnimation>,
     /// Duración de la animación de entrada en segundos.
     pub animation_duration: Option<f32>,

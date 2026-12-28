@@ -57,12 +57,13 @@ impl State {
             for anim in anims {
                 self.handle_command(EngineCommand::Common(EngineCommandCommon::SetAnimation {
                     id,
+                    animation_id: anim.id.clone(),
                     name: anim.name.clone(),
                     frames: anim.frames.clone(),
                     fps: anim.fps,
                     loop_: anim.loop_,
                     flip_horizontal: anim.flip_horizontal,
-                    audio_path: anim.audio_path.clone(),
+                    audio_id: anim.audio_id.clone(),
                     logical_w: None,
                     logical_h: None,
                     scripts: anim.scripts.clone(),
@@ -74,14 +75,14 @@ impl State {
                 self.handle_command(EngineCommand::Common(
                     EngineCommandCommon::SetDefaultAnimation {
                         id,
-                        name: default.name.clone(),
+                        animation_id: default.id.clone(),
                     },
                 ));
             } else {
                 self.handle_command(EngineCommand::Common(
                     EngineCommandCommon::SetDefaultAnimation {
                         id,
-                        name: String::new(),
+                        animation_id: String::new(),
                     },
                 ));
             }
@@ -93,7 +94,7 @@ impl State {
                     let (logical_w, logical_h) = self
                         .animations
                         .get(&id)
-                        .and_then(|by_name| by_name.get(&first_anim.name))
+                        .and_then(|by_id| by_id.get(&first_anim.id))
                         .map(|a| (a.logical_w, a.logical_h))
                         .unwrap_or((64, 64));
                     let (pivot_x, pivot_y) = first_frame.resolved_pivot(logical_w, logical_h);
@@ -118,7 +119,8 @@ impl State {
             for script in script_list {
                 self.handle_command(EngineCommand::Common(EngineCommandCommon::LoadScript {
                     id,
-                    path: script.path.clone(),
+                    script_id: script.id.clone(),
+                    name: script.name.clone(),
                     source: script.source.clone(),
                 }));
             }

@@ -320,7 +320,7 @@ fn execute_job(spec: &JobSpec, event_tx: &Sender<WorkerEvent>) -> Result<(), Job
         }
     };
     // The bundled x2 model writes the next tier directly; fit only when a
-    // backend returns a different size (e.g. an older/other implementation).
+    // backend returns a different size.
     // This resize is only a fit-to-tier step; the enhancement is the model's.
     let pixels = fit_to_tier(
         &enhanced.pixels,

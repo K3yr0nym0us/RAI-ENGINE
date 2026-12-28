@@ -70,11 +70,8 @@ impl SharedGpu {
     }
 
     /// Sube los mips RGBA de una capa y regenera su cadena (`mip 1..N`) en el
-    /// **mismo** command buffer: un solo submit y una sola espera por textura.
-    ///
-    /// Antes el repack del tier hacía dos one-shot por capa (`upload_rgba_mips`
-    /// seguido de `record_mip_chain`), y cada uno espera al fence: eran dos
-    /// submits y dos bloqueos del hilo del motor por textura.
+    /// **mismo** command buffer: un solo submit y una sola espera por textura,
+    /// para no bloquear dos veces el hilo del motor.
     pub fn upload_rgba_mips_and_chain(
         &self,
         image: &GpuImage,

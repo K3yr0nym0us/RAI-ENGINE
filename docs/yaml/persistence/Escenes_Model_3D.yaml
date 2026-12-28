@@ -1,7 +1,7 @@
 # Escenas del editor 3D (multi-escena, dirty, cambio de escena activa)
 #
 # El motor (`engine_3d`) es la fuente de verdad: registro de escenas, baselines,
-# pila undo del mundo y carga al activar otra escena. El renderer envía comandos,
+# pila undo del mundo y carga al activar otra escena. El editor envía comandos,
 # refleja eventos y decide qué modal mostrar según `dirty` de la escena activa.
 #
 # UI: lista en el acordeón **Scenes** del sidebar (no son pestañas).
@@ -12,7 +12,7 @@
 
 principle:
   owner: motor_3d
-  renderai_role: "UI + IPC delgado; no comparar snapshots en TypeScript para bloquear cambio de escena"
+  editor_role: "UI + IPC delgado; no comparar snapshots en el editor para bloquear cambio de escena"
 
 baseline_kinds:
   fp_boot_template:
@@ -36,8 +36,8 @@ dirty_check:
       - "clear_editor_undo_redo"
       - "apply_undo / apply_redo"
     event: "editor_scenes_updated con update_reason: undo_state"
-  renderai_flag_dirty:
-    description: "SceneTab.dirty en useSceneManager; se copia desde EditorSceneListItem en tabsFromMotorItems."
+  editor_flag_dirty:
+    description: "El editor copia `dirty` de cada ítem de scenes[] a su lista de escenas."
     uso_ui: "Antes de abrir la modal de confirmación de cambio de escena (no esperar al bloqueo del motor)."
 
 clear_undo_redo:
@@ -46,7 +46,7 @@ clear_undo_redo:
     - "Tras plantilla boot 3D (editor_scenes_init_from_boot)."
     - "Tras switch de escena limpio."
     - "Tras notify_project_saved."
-    - "Comando explícito clear_editor_undo_redo desde el renderer."
+    - "Comando explícito clear_editor_undo_redo desde el editor."
   effect: "Vacía undo_stack y redo_stack; emite editor_scenes_updated (undo_state) con dirty=false en la activa."
 
 commands_motor_in:
@@ -64,7 +64,7 @@ commands_motor_in:
     effect: "Relee manifest y actualiza baselines saved_manifest de todas las escenas."
   clear_editor_undo_redo:
     params: {}
-    effect: "Vacía undo/redo y sincroniza dirty al renderer."
+    effect: "Vacía undo/redo y sincroniza dirty al editor."
 
 events_motor_out:
   editor_scene_created:
@@ -74,7 +74,7 @@ events_motor_out:
     payload: "{ active_scene_id, scenes[] }"
   editor_scene_switch_blocked:
     payload: { reason, active_scene_id, target_scene_id }
-    note: "Respaldo en renderer si dirty no estaba sincronizado; la UI principal ya muestra modal de guardar antes."
+    note: "Respaldo si dirty no está sincronizado; la UI principal muestra la modal de guardar antes de pedir el cambio."
   editor_scenes_updated:
     payload: "{ active_scene_id, scenes[], update_reason }"
     scenes_item: { id, name, dirty }
@@ -84,14 +84,14 @@ events_motor_out:
       project_saved: "Tras notify_project_saved."
       undo_state: "Cambió la pila undo de la escena activa (dirty true/false)."
   console_logs:
-    note: "El renderer formatea estos eventos como [Escenas] … en el panel de logs (no JSON)."
+    note: "El editor formatea estos eventos como [Escenas] … en el panel de logs (no JSON)."
   project_loaded_3d:
     note: "Primera apertura del proyecto: scenes[] desde manifest. Tras switch limpio: scenes[] = registro del editor (send_project_loaded_3d_with_editor_scenes)."
   project_load_3d_complete:
-    note: "Fin de carga de escena o proyecto; renderer cierra overlay y, en 3D, send clear_editor_undo_redo."
+    note: "Fin de carga de escena o proyecto; el editor cierra el overlay y, en 3D, envía clear_editor_undo_redo."
 
 ui_scenes_accordion:
-  ubicacion: "src/renderer/.../ScenesAccordion.tsx + useSceneManager.tsx"
+  ubicacion: "apps/editor/src/editor/ui/sidebar_left/scenes.rs"
   carga_proyecto_save:
     cuando: "sceneImportLoading && switchingToSceneId == null (scenesListLoading)"
     muestra: "Spinner + texto «Loading scenes…»; lista vacía; sin botón crear escena."
@@ -117,20 +117,20 @@ modales_cambio_escena:
 
 flow_switch_scene:
   - "Usuario elige otra escena en el acordeón (icono cargar escena)."
-  - "Renderer: si SceneTab.dirty en escena activa → modal guardar; si no → modal confirmación."
-  - "Tras confirmar (solo si limpio): setSwitchingToSceneId, beginSceneImportLoading, send switch_editor_scene."
+  - "Editor: si la escena activa está dirty → modal guardar; si no → modal confirmación."
+  - "Tras confirmar (solo si limpio): overlay de carga y switch_editor_scene."
   - "Motor: si undo_stack no vacía → editor_scene_switch_blocked (sin cambiar mundo)."
   - "Si limpio: guarda committed, apply_editor_scene_switch, project_loaded_3d + project_load_3d_complete, clear undo, editor_scene_switched."
   - "Editor egui: lista vía editor_scene_*; project_loaded_3d solo hidrata el estado nativo en la primera apertura del proyecto (no en switches posteriores)."
 
 flow_open_save:
   - "ready + engineLoads3dSave → sceneImportLoading; acordeón Scenes en modo «Cargando escenas…»."
-  - "project_loaded_3d: metadatos y tabs en ref pending (sin pintar lista parcial de una sola escena)."
-  - "editor_scenes_init_from_project en motor (sin emitir lista intermedia al renderer)."
+  - "project_loaded_3d: metadatos y tabs pendientes (sin pintar lista parcial de una sola escena)."
+  - "editor_scenes_init_from_project en motor (sin emitir lista intermedia al editor)."
   - "project_load_3d_complete: sync entidades, endSceneImportLoading, clear_editor_undo_redo, lista visible."
 
 flow_create_scene:
-  - "Renderer: send create_editor_scene { name } (bloqueado si scenesListLoading o switch en curso)."
+  - "Editor: send create_editor_scene { name } (bloqueado si la lista está cargando o hay un switch en curso)."
   - "Motor: registro + baseline placeholder; editor_scene_created."
   - "Usuario activa la nueva escena → flujo modales + switch_editor_scene."
 
@@ -138,12 +138,6 @@ flow_save:
   - "El editor nativo guarda el proyecto (editor/save: build_manifest + pack_and_write_project)."
   - "El editor mantiene la carpeta de sesión extraída y envía notify_project_saved { extract_dir }."
   - "Motor: actualiza baselines desde manifest; clear undo; editor_scenes_updated (project_saved)."
-
-historico_electron:
-  nota: "Ayudantes del main de Electron y del renderer, eliminados con el shell (c4377ed)."
-  get_project_extract_dir: "Sustituido por `EditorApp::extract_dir` (lo fija editor/save_open.rs)."
-  sync_after_save: "Sustituido por editor/save: el editor escribe el proyecto desde su carpeta de sesión."
-  modal_window_icon: "Sustituido por app_window_icon() (crates/core/src/platform.rs) en la ventana del editor y en modal_window.rs."
 
 archivos_clave:
   motor:

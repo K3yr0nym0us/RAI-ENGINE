@@ -7,8 +7,8 @@ use super::tiers::{
 use super::{boolean, number, sun_cardinal};
 
 impl WorldSettings {
-    /// Aplica un `engine_command` que React envió al motor, para mantener la UI
-    /// de egui sincronizada cuando se edita desde la UI React.
+    /// Aplica un `engine_command` enviado al motor para mantener sincronizado el
+    /// estado de la UI.
     pub fn apply_command(&mut self, command: &Value) {
         let name = command.get("cmd").and_then(Value::as_str).unwrap_or("");
         match name {
@@ -124,22 +124,11 @@ impl WorldSettings {
                         "rt" => "rt",
                         _ => "off",
                     };
-                    self.reflection_raytracing = self.reflection_mode == "rt";
                 }
             }
             "set_rt_tier" => {
                 if let Some(value) = command.get("tier").and_then(Value::as_str) {
                     self.rt_tier = ReflectionTier::parse(value);
-                }
-            }
-            "set_reflection_raytracing" => {
-                if let Some(value) = boolean(command, "enabled") {
-                    self.reflection_raytracing = value;
-                    if value {
-                        self.reflection_mode = "rt";
-                    } else if self.reflection_mode == "rt" {
-                        self.reflection_mode = "off";
-                    }
                 }
             }
             "set_reflection_probes" => {

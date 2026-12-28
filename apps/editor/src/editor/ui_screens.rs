@@ -47,15 +47,15 @@ impl From<PlayerUiScreenInfo> for UiScreenEntry {
 }
 
 /// Example controller of the 3D game menu. Tabs, setting rows and the resume,
-/// restart and quit buttons work by their keys, without any script.
+/// Build menu buttons carry roles; resume, restart and quit work without a script.
 pub const DEMO_SETTINGS_MENU_SCRIPT: &str = "\
 // Game menu controller (User Interface > UI Menu > Settings).\n\
-// Built-in keys need no code: menu_tab_*, opt_*, menu_resume,\n\
+// Built-in menu roles need no code: tabs, settings, resume,\n\
 // menu_restart and menu_quit. Add your own buttons and handle them here.\n\
 \n\
 fn on_ui_start() {}\n\
 \n\
-fn on_ui_click(key) {}\n\
+fn on_ui_click(id) {}\n\
 \n\
 fn on_ui_close() {}\n\
 ";
@@ -147,13 +147,25 @@ impl UiScreenLists {
 
     /// Id fresco `ui_N`, sin colisionar con las pantallas ya existentes.
     pub fn next_id(&self) -> String {
+        self.next_id_with_prefix("ui_")
+    }
+
+    /// Fresh inventory id (`inv_N`); the prefix is what keeps an inventory an
+    /// inventory even when it is renamed or duplicated.
+    pub fn next_inventory_id(&self) -> String {
+        self.next_id_with_prefix(
+            rai_engine_core::editor_defaults::player_ui::INVENTORY_SCREEN_ID_PREFIX,
+        )
+    }
+
+    fn next_id_with_prefix(&self, prefix: &str) -> String {
         let max = self
             .all()
-            .filter_map(|screen| screen.id.strip_prefix("ui_"))
+            .filter_map(|screen| screen.id.strip_prefix(prefix))
             .filter_map(|number| number.parse::<u64>().ok())
             .max()
             .unwrap_or(0);
-        format!("ui_{}", max + 1)
+        format!("{prefix}{}", max + 1)
     }
 }
 
@@ -175,7 +187,6 @@ fn parse_screens(value: Option<&Value>) -> Vec<UiScreenEntry> {
                         name,
                         script_rhai: screen
                             .get("script_rhai")
-                            .or_else(|| screen.get("scriptRhai"))
                             .and_then(Value::as_str)
                             .unwrap_or_default()
                             .to_string(),
@@ -195,7 +206,6 @@ fn parse_screens(value: Option<&Value>) -> Vec<UiScreenEntry> {
                             .to_string(),
                         open_key: screen
                             .get("open_key")
-                            .or_else(|| screen.get("openKey"))
                             .and_then(Value::as_str)
                             .unwrap_or_default()
                             .to_string(),

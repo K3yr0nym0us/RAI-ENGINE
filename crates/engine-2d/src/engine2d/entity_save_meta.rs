@@ -17,6 +17,7 @@ pub struct EntitySaveMeta {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ScriptSourceRecord {
+    pub id: String,
     pub name: String,
     pub source: String,
 }
@@ -184,6 +185,7 @@ mod tests {
         registry.script_sources.insert(
             7,
             vec![ScriptSourceRecord {
+                id: "scr_move".to_string(),
                 name: "move.rhai".to_string(),
                 source: "fn tick() { move_forward(); }".to_string(),
             }],

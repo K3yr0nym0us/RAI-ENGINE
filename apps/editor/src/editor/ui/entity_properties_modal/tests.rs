@@ -13,9 +13,10 @@ use serde_json::{Value, json};
 
 fn model(path: &str, name: &str, category: Option<&str>, scene_id: Option<u32>) -> AssetEntry {
     AssetEntry {
+        id: None,
         name: name.to_string(),
         path: path.to_string(),
-        model_id: None,
+        model_id: Some(path.to_string()),
         asset: None,
         category: category.map(str::to_string),
         state: Some("ready".to_string()),
@@ -30,7 +31,23 @@ fn model_with_state(path: &str, name: &str, category: Option<&str>, state: &str)
 }
 
 fn paths(picker: &crate::editor::entity_properties::ModelPicker) -> Vec<&str> {
-    picker.choices.iter().map(|c| c.path.as_str()).collect()
+    picker.choices.iter().map(|c| c.model_id.as_str()).collect()
+}
+
+#[test]
+fn models_sharing_a_name_or_renamed_are_picked_by_id() {
+    let models = vec![
+        model("model_a", "Hero", Some("character"), None),
+        model("model_b", "Hero", Some("character"), None),
+    ];
+    let picker = model_picker_for(&models, 1, "character", "model_a");
+    assert_eq!(paths(&picker), ["model_b"]);
+
+    let mut renamed = models.clone();
+    renamed[0].name = "Villain".to_string();
+    let picker = model_picker_for(&renamed, 1, "character", "model_a");
+    assert_eq!(paths(&picker), ["model_b"]);
+    assert_eq!(picker.current_label, "Villain");
 }
 
 #[test]
@@ -126,7 +143,7 @@ fn baking_tiers_selection_survives_the_next_frame() {
     let rock = picker
         .choices
         .iter()
-        .find(|choice| choice.path == "model_rock")
+        .find(|choice| choice.model_id == "model_rock")
         .expect("el modelo en baking_tiers debe estar en el combo");
     assert!(choice_is_selectable(rock));
     picker.selected = Some("model_rock".to_string());
@@ -280,13 +297,13 @@ fn own_tooltips_are_own_plus_assigned_legacy() {
         tooltip_def("demo_move", None),
         tooltip_def("orphan_legacy", None),
     ];
-    // Entidad 7 con la demo legada asignada: ve la suya y la legada
-    // asignada, ni la ajena ni la legada sin asignar.
+    // Entidad 7 con la demo sin propietario asignada: ve la suya y la
+    // asignada, ni la ajena ni la demo sin asignar.
     assert_eq!(
         own_tooltip_ids(&defs, 7, Some("demo_move")),
         vec!["mine".to_string(), "demo_move".to_string()]
     );
-    // La misma legada asignada no aparece en otra entidad.
+    // La misma demo asignada no aparece en otra entidad.
     assert_eq!(own_tooltip_ids(&defs, 9, None), vec!["theirs".to_string()]);
     // Una definición recién creada con owner aparece en su entidad.
     assert!(own_tooltip_ids(&defs, 7, None).contains(&"mine".to_string()));
@@ -355,6 +372,7 @@ fn animation_row_name_width_reserves_every_action() {
 #[test]
 fn source_model_gate_only_opens_for_character_models() {
     let character = AssetEntry {
+        id: None,
         name: "Hero".to_string(),
         path: "C:/models/hero.glb".to_string(),
         model_id: Some("model_hero".to_string()),
@@ -364,6 +382,7 @@ fn source_model_gate_only_opens_for_character_models() {
         scene_id: None,
     };
     let object = AssetEntry {
+        id: None,
         name: "Rock".to_string(),
         path: "C:/models/rock.glb".to_string(),
         model_id: Some("model_object".to_string()),
@@ -426,7 +445,7 @@ fn animation_rows_fit_on_the_left_with_bounded_list_height() {
             })
             .collect(),
     });
-    state.playing_animation_name = Some("Clip número 1 con un nombre bastante largo".to_string());
+    state.playing_animation_id = Some("Clip número 1 con un nombre bastante largo".to_string());
     let locale = crate::editor::cli::Locale::parse("es");
     let mut commands: Vec<Value> = Vec::new();
 
@@ -641,7 +660,7 @@ fn animation_rows_span_full_width_with_short_names() {
     row_rects.sort_by(|a, b| a.min.y.partial_cmp(&b.min.y).unwrap());
     assert_eq!(row_rects.len(), 2, "filas pintadas: {row_rects:?}");
     // Alto reducido: caja de 26 + relleno vertical del frame + borde
-    // (1 px por lado; antes 30 + 12 + 2 = 44, ahora 36).
+    // (1 px por lado: 36).
     let expected_height = ANIMATION_ROW_BUTTON + 2.0 * ANIMATION_ROW_PAD_Y as f32 + 2.0;
     for rect in &row_rects {
         assert!(

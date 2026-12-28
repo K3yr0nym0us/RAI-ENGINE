@@ -433,8 +433,8 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         // dibujo de objeto en curso → lo cancela el motor al reenviar el ESC
         // (no sale); diálogo anidado abierto o texto en edición en el
         // viewport → egui/motor lo consumen primero (no sale); resto con
-        // edición activa → `end_edit` completo. Cerrar ventanas (X) ya no
-        // sale de edición: solo ESC (ver `hud_editor::close_for_placement`).
+        // edición activa → `end_edit` completo. Cerrar ventanas (X) no sale
+        // de edición: solo ESC (ver `hud_editor::close_for_placement`).
         // La decisión es pura y testeable (`hud_editor::hud_escape_action`).
         let is_escape_press = matches!(
             &event,
@@ -463,9 +463,8 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         // las `open_key` configuradas y la navegación con menú abierto) se
         // interceptan ANTES de alimentar egui: egui consume TAB en su
         // traversal de foco (enfoca el primer widget al pintar el frame
-        // siguiente: el primer TAB llegaba al motor y el segundo ya no,
-        // porque con un widget enfocado `egui_wants_keyboard_input()`
-        // bloqueaba el reenvío en `forward_input`), y con un widget enfocado
+        // siguiente y, con un widget enfocado, `egui_wants_keyboard_input()`
+        // bloquea el reenvío en `forward_input`), y con un widget enfocado
         // flechas/Enter/Espacio activarían widgets del editor. Con
         // precedencia del editor (modal, texto enfocado, edición HUD, atajo)
         // la tecla sigue el camino normal y `forward_input` no la reenvía.

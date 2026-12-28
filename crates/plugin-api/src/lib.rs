@@ -135,23 +135,20 @@ pub struct PluginDescriptorV1 {
     /// Texture-upscale API when [`PLUGIN_CAPABILITY_TEXTURE_UPSCALE`] is set;
     /// otherwise null.
     ///
-    /// Appended additively (after `worldgen`): the host pre-initializes the
-    /// descriptor with [`PluginDescriptorV1::empty`] before calling the
-    /// entrypoint, so plugins built against the previous layout leave this
-    /// tail field null and keep loading. That is why `PLUGIN_API_VERSION`
-    /// stays at 1 and the new table carries its own
-    /// [`TEXTURE_UPSCALE_ABI_VERSION`] instead of breaking the published
-    /// worldgen 0.0.1 plugin.
+    /// Tail field: the host pre-initializes the descriptor with
+    /// [`PluginDescriptorV1::empty`] before calling the entrypoint, so a plugin
+    /// that does not fill it leaves it null and keeps loading. The table carries
+    /// its own [`TEXTURE_UPSCALE_ABI_VERSION`], independent of
+    /// `PLUGIN_API_VERSION`.
     pub texture_upscale: *const TextureUpscaleApiV1,
     /// UI modal API when [`PLUGIN_CAPABILITY_UI_MODAL`] is set; otherwise null.
     ///
-    /// Appended additively after `texture_upscale` (same backward-compat rule:
-    /// old plugins leave it null because the host pre-initializes the
-    /// descriptor).
+    /// Tail field with the same rule as `texture_upscale`: null unless the plugin
+    /// fills it, because the host pre-initializes the descriptor.
     pub ui_modal: *const UiModalApiV1,
     /// Water of generated worlds when
-    /// [`PLUGIN_CAPABILITY_WORLDGEN_WATER`] is set; otherwise null. Appended
-    /// additively, so published worldgen plugins keep loading (without water).
+    /// [`PLUGIN_CAPABILITY_WORLDGEN_WATER`] is set; otherwise null. A tail field:
+    /// plugins that leave it null load without water.
     pub worldgen_water: *const WorldgenWaterApiV1,
 }
 

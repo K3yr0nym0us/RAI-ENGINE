@@ -95,7 +95,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
 
     if insert_example {
         if draft.element_kind.as_deref() == Some("life_bar") {
-            draft.source = "// Life bar script: runs when its life changes.\nfn on_life_change(key, value, max) {\n    engine.log(key);\n}\n".to_string();
+            draft.source = "// Life bar script: runs when its life changes.\nfn on_life_change(id, value, max) {\n    engine.log(id);\n}\n".to_string();
         } else if is_element {
             draft.source = "// Button script: click on this element.\nfn on_click() {\n    engine.log(\"button clicked\");\n}\n".to_string();
         } else {

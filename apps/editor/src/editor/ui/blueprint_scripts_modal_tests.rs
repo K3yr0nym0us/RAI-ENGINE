@@ -29,18 +29,27 @@ fn blueprint_scripts_set_by_an_agent_are_editable_and_inherited() {
     )
     .expect("update");
 
+    let script_id = app.project_state.blueprints[0]["scripts"][0]["id"]
+        .as_str()
+        .expect("script id")
+        .to_string();
+    assert!(script_id.starts_with("scr_"));
     for id in ["1", "2"] {
+        assert_eq!(
+            app.project_state.entity_meta[id]["scripts"][0]["id"],
+            json!(script_id)
+        );
         assert_eq!(
             app.project_state.entity_meta[id]["scripts"][0]["source"],
             "1"
         );
     }
     assert!(app.project_state.entity_meta["3"].get("scripts").is_none());
-    assert!(
-        app.blueprint_sync_commands
-            .iter()
-            .any(|command| command["cmd"] == "load_script" && command["id"] == 1)
-    );
+    assert!(app.blueprint_sync_commands.iter().any(|command| {
+        command["cmd"] == "load_script"
+            && command["id"] == 1
+            && command["script_id"] == json!(script_id)
+    }));
 
     open(&mut app, "bp");
     let draft = app.left_sidebar.blueprint_script.as_mut().expect("draft");
@@ -48,9 +57,10 @@ fn blueprint_scripts_set_by_an_agent_are_editable_and_inherited() {
     draft.name = "b".into();
     draft.source = "2".into();
     save(&mut app).expect("saved");
+    // Renaming keeps the id: references to the script do not break.
     assert_eq!(
         app.project_state.blueprints[0]["scripts"],
-        json!([{ "name": "b", "source": "2" }])
+        json!([{ "id": script_id, "name": "b", "source": "2" }])
     );
     let mut state = app.project_state.clone();
     app.collect_editor_state(&mut state);

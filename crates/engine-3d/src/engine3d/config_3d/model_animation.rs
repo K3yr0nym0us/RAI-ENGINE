@@ -16,6 +16,22 @@ use crate::engine3d::ipc::ModelClipInfoEvent;
 use crate::engine3d::ipc::{EngineEvent, RetargetClipSource, send_event};
 use crate::engine3d::mesh::{SkinnedMesh, SkinnedVertex, upload_skinned};
 
+/// Stable id of a clip derived from its imported source name. Renaming the
+/// display name in the editor keeps this id.
+#[must_use]
+pub fn clip_id(clip: &AnimationClip) -> String {
+    clip.id.clone()
+}
+
+/// Stable id for a clip whose source name is `source_name`.
+#[must_use]
+pub fn clip_id_from_name(source_name: &str) -> String {
+    rai_engine_core::resource_id::stable_id("anim", source_name)
+}
+
+pub(super) fn find_clip_by_id<'a>(asset: &'a ModelAsset, id: &str) -> Option<&'a AnimationClip> {
+    asset.clips.iter().find(|clip| clip_id(clip) == id)
+}
 mod binding;
 mod clip_retarget;
 mod clip_sampling;
@@ -48,8 +64,7 @@ use retarget_plan::*;
 use retarget_reference::*;
 
 pub use binding::{
-    EntityRetarget, ModelAnimationBinding, RetargetClipBinding, RetargetModelWideBinding,
-    RetargetSourceLoadResult,
+    EntityRetarget, ModelAnimationBinding, RetargetClipBinding, RetargetSourceLoadResult,
 };
 pub use clip_retarget::{
     apply_clip_to_locals_retargeted, apply_clip_to_locals_retargeted_with_options,

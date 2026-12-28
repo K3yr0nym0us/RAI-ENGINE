@@ -39,39 +39,25 @@ pub mod player_ui {
     pub const DEFAULT_INVENTORY_MENU_SCRIPT: &str = r#"// INVENTORY
 // Slot numbers are shared: belt_3 and slot_3 are the same place.
 
-// The number of a "slot_N" or "belt_N" button, 0 for anything else.
-fn slot_of(key) {
-    if !key.starts_with("slot_") && !key.starts_with("belt_") { return 0; }
-    parse_int(key.split("_")[1])
-}
-
 // A slot dragged onto another one with the mouse: move it there (when both
 // are taken they swap). An empty slot or anything else does nothing.
-fn on_ui_drop(from_key, to_key) {
-    engine.move_item(slot_of(from_key), slot_of(to_key));
+fn on_ui_drop(from_id, to_id) {
+    engine.move_item(engine.ui_slot(from_id), engine.ui_slot(to_id));
 }
 
 // With the pointer over a slot, 1 to 9 send its item to that belt slot.
-fn on_ui_key(key, hovered_key) {
-    engine.move_item(slot_of(hovered_key), parse_int(key));
-}
-"#;
+fn on_ui_key(key, hovered_id) {
+    engine.move_item(engine.ui_slot(hovered_id), parse_int(key));
+}"#;
 
-    /// Pantalla de inventario (por defecto o creada desde el acordeón
-    /// «Inventory»): nombre `Inventory`/`Inventory 2`/… por prefijo.
-    pub fn is_inventory_screen_name(name: &str) -> bool {
-        name.trim().to_ascii_lowercase().starts_with(
-            DEFAULT_INVENTORY_MENU_SCREEN_NAME
-                .to_ascii_lowercase()
-                .as_str(),
-        )
-    }
+    /// Ids of menu screens created from the Inventory accordion.
+    pub const INVENTORY_SCREEN_ID_PREFIX: &str = "inv_";
 
-    /// Excepción TAB: la pantalla de inventario por defecto (id reservado)
-    /// o cualquier pantalla `Inventory*` conserva TAB al sincronizar menús;
-    /// el resto de pantallas sigue migrando TAB→ESC.
-    pub fn is_inventory_menu_screen(screen_id: &str, screen_name: &str) -> bool {
-        screen_id == DEFAULT_INVENTORY_MENU_SCREEN_ID || is_inventory_screen_name(screen_name)
+    /// Whether a menu screen is an inventory: by its stable id, never by its
+    /// display name, so renaming or repeating a name changes nothing.
+    pub fn is_inventory_menu_screen(screen_id: &str) -> bool {
+        screen_id == DEFAULT_INVENTORY_MENU_SCREEN_ID
+            || screen_id.starts_with(INVENTORY_SCREEN_ID_PREFIX)
     }
 
     const CROSSHAIR_THICKNESS: f32 = 0.0018;
@@ -96,6 +82,21 @@ fn on_ui_key(key, hovered_key) {
 }
 
 /// Default name for a project scene (`Scene-01`, `Scene-02`, …).
+/// Items the 3D weapon demo registers and scripts refer to by id.
+pub mod items {
+    pub const DEMO_PISTOL_ID: &str = "itm_demo_pistol";
+    pub const DEMO_RIFLE_ID: &str = "itm_demo_rifle";
+    pub const DEMO_SNIPER_ID: &str = "itm_demo_sniper";
+    pub const DEMO_BULLETS_ID: &str = "itm_demo_bullets";
+
+    /// Demo item ids with their display names.
+    pub const DEMO_ITEMS: [(&str, &str); 4] = [
+        (DEMO_PISTOL_ID, "Pistol"),
+        (DEMO_RIFLE_ID, "Rifle"),
+        (DEMO_SNIPER_ID, "Sniper"),
+        (DEMO_BULLETS_ID, "Bullets"),
+    ];
+}
 pub fn default_scene_name(scene_id: u32) -> String {
     format!("Scene-{scene_id:02}")
 }
@@ -199,6 +200,35 @@ pub mod controls {
     /// Name of the entity script that animates idle, jumps and falls.
     pub const DEFAULT_PLAY_CHARACTER_SCRIPT: &str = "player_base_animation";
 
+    /// Replaces the bundled player's clip source names with their stable animation ids.
+    fn with_animation_ids(source: &str) -> String {
+        const CLIPS: [&str; 9] = [
+            "Idle_Loop",
+            "Walk_Loop",
+            "Sprint_Loop",
+            "Crouch_Idle_Loop",
+            "Crouch_Fwd_Loop",
+            "Jump_Start",
+            "Jump_Loop",
+            "Jump_Land",
+            "PickUp_Table",
+        ];
+        let mut out = source.to_string();
+        for name in CLIPS {
+            out = out.replace(
+                &format!("\"{name}\""),
+                &format!("\"{}\"", crate::resource_id::stable_animation_id(name)),
+            );
+        }
+        for name in ["Pistol_Aim_Up", "Pistol_Aim_Down", "Pistol_Aim_Neutral"] {
+            out = out.replace(
+                &format!("\"{name}\""),
+                &format!("\"{}\"", crate::resource_id::stable_animation_id(name)),
+            );
+        }
+        out
+    }
+
     // The scripts below are what a new project shows in the Controls panel.
     // Their comments are the user's guide: the key or button only decides
     // WHEN a script runs; the calls inside decide WHAT the player does.
@@ -206,7 +236,7 @@ pub mod controls {
     /// Walking script: `forward` and `right` are the direction, `priority`
     /// and `speed` tell the animations of the four directions apart.
     fn fp_walk(forward: i8, right: i8, priority: u32, speed: &str) -> String {
-        format!(
+        with_animation_ids(&format!(
             r#"// Runs every frame while the key or button is held.
 // You can bind this script to any key: the direction is written here.
 
@@ -224,7 +254,7 @@ engine.fp_set_walk_speed(WALK_SPEED);
 let clip = if engine.fp_is_crouching() {{ "Crouch_Fwd_Loop" }} else {{ "Walk_Loop" }};
 engine.request_animation_ex(entity.id, clip, {priority}, {speed}, true);
 "#
-        )
+        ))
     }
 
     const FP_SPRINT: &str = r#"// Runs every frame while the key or button is held.
@@ -319,8 +349,11 @@ fn update(entity, dt) {
 
     /// Entity script of a new 3D play character: `(name, source)`.
     #[must_use]
-    pub fn default_play_character_script() -> (&'static str, &'static str) {
-        (DEFAULT_PLAY_CHARACTER_SCRIPT, FP_BASE_ANIMATION)
+    pub fn default_play_character_script() -> (&'static str, String) {
+        (
+            DEFAULT_PLAY_CHARACTER_SCRIPT,
+            with_animation_ids(FP_BASE_ANIMATION),
+        )
     }
 
     /// Controls of a new 3D play character, on keyboard and mouse only.
@@ -332,11 +365,11 @@ fn update(entity, dt) {
             ("S", "fp_walk_back", fp_walk(-1, 0, 20, "-1.0")),
             ("A", "fp_strafe_left", fp_walk(0, -1, 10, "1.0")),
             ("D", "fp_strafe_right", fp_walk(0, 1, 10, "1.0")),
-            ("SHIFT", "fp_sprint", FP_SPRINT.to_string()),
-            ("SPACE", "fp_jump", FP_JUMP.to_string()),
-            ("CTRL", "fp_crouch", FP_CROUCH.to_string()),
-            ("E", "fp_pickup", FP_PICKUP.to_string()),
-            ("MOUSE_RIGHT", "fp_aim", FP_AIM.to_string()),
+            ("SHIFT", "fp_sprint", with_animation_ids(FP_SPRINT)),
+            ("SPACE", "fp_jump", with_animation_ids(FP_JUMP)),
+            ("CTRL", "fp_crouch", with_animation_ids(FP_CROUCH)),
+            ("E", "fp_pickup", with_animation_ids(FP_PICKUP)),
+            ("MOUSE_RIGHT", "fp_aim", with_animation_ids(FP_AIM)),
         ]
         .into_iter()
         .map(|(key, name, source)| {
@@ -442,13 +475,17 @@ mod tests {
                 .into_iter()
                 .filter_map(|cmd| match cmd {
                     ScriptCmd::RequestAnimation {
-                        name, speed, once, ..
-                    } => Some((name, speed, once)),
+                        animation_id,
+                        speed,
+                        once,
+                        ..
+                    } => Some((animation_id, speed, once)),
                     _ => None,
                 })
                 .collect()
         }
-        let ask = |name: &str| vec![(name.to_string(), 1.0, false)];
+        let id = crate::resource_id::stable_animation_id;
+        let ask = |name: &str| vec![(id(name), 1.0, false)];
 
         let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
         let grounded = PlayCharacterMotion {
@@ -475,10 +512,7 @@ mod tests {
             )
         };
         assert_eq!(held(&mut engine, "W"), ask("Walk_Loop"));
-        assert_eq!(
-            held(&mut engine, "S"),
-            [("Walk_Loop".to_string(), -1.0, false)]
-        );
+        assert_eq!(held(&mut engine, "S"), [(id("Walk_Loop"), -1.0, false)]);
         assert_eq!(held(&mut engine, "SHIFT"), ask("Sprint_Loop"));
         assert_eq!(held(&mut engine, "CTRL"), ask("Crouch_Idle_Loop"));
         assert_eq!(held(&mut engine, "MOUSE_RIGHT"), ask("Pistol_Aim_Neutral"));
@@ -489,7 +523,7 @@ mod tests {
         let pressed = engine
             .run_control_script_just_pressed(1, "E", &pickup.name, &pickup.source, None)
             .unwrap();
-        assert_eq!(clips(pressed), [("PickUp_Table".to_string(), 1.0, true)]);
+        assert_eq!(clips(pressed), [(id("PickUp_Table"), 1.0, true)]);
 
         set(
             &engine,
@@ -502,7 +536,7 @@ mod tests {
         assert!(held(&mut engine, "SHIFT").is_empty());
 
         let (name, source) = default_play_character_script();
-        engine.attach_script(1, name, source).unwrap();
+        engine.attach_script(1, name, &source).unwrap();
         for (character, clip) in [
             (grounded, "Idle_Loop"),
             (

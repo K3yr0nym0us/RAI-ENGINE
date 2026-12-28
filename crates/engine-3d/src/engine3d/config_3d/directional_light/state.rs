@@ -390,8 +390,8 @@ impl State {
         tex_idx
     }
 
-    /// Malla de la esfera/icono: la usan las pelotas físicas. El sol ya no la
-    /// usa: su única imagen es la partícula de halo.
+    /// Malla de la esfera/icono: la usan las pelotas físicas. La única imagen del
+    /// sol es la partícula de halo.
     fn apply_sun_icon_visual(&mut self, id: crate::engine3d::ecs::EntityId) {
         let mesh_idx = self.sun_icon_mesh_idx();
         let tex_idx = self.sun_icon_texture_idx();
@@ -480,7 +480,7 @@ impl State {
             .min(transform.scale.y.abs())
             .min(transform.scale.z.abs());
         // El halo escala con la órbita fija: a 1360 m conserva el tamaño
-        // angular que tenía con el radio derivado del mundo (~88 m).
+        // angular de referencia (~88 m).
         let radius = sun_halo_radius_m(scale, self.sun_orbit_distance());
         let light = self.directional_light_color;
         let halo_color = [light.x, light.y, light.z, 1.0];

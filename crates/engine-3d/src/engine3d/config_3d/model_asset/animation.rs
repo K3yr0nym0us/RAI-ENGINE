@@ -124,6 +124,7 @@ pub fn parse_gltf_animation(
     let fps = 30.0;
 
     Some(AnimationClip {
+        id: rai_engine_core::resource_id::stable_animation_id(&name),
         name,
         duration_s,
         fps,

@@ -76,6 +76,7 @@ impl PluginDir {
 
     fn ready_model(&self) -> AssetEntry {
         AssetEntry {
+            id: None,
             name: "Grass Vegetation Mix".to_string(),
             path: self.model_path(),
             model_id: Some(MODEL.to_string()),

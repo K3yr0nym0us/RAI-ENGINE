@@ -21,9 +21,7 @@ pub const INVENTORY_PANEL_PADDING_X_PX: f32 = 24.0;
 /// referencia. Compacto (40 px): el render aplica `effective_hud_rect`
 /// (escala uniforme del layout autorado), así que la contención relativa
 /// se conserva a cualquier aspecto y el aire medido en pantalla escala
-/// con la escala uniforme sin comerse nunca el borde. (El antiguo 88 px
-/// compensaba el sync de solo-alto, ya no usado en render: dejaba el
-/// panel excesivamente alto.)
+/// con la escala uniforme sin comerse nunca el borde.
 pub const INVENTORY_PANEL_PADDING_BOTTOM_PX: f32 = 40.0;
 /// Aire desde el borde superior del panel hasta el título, en px de
 /// referencia (cabecera hasta la primera fila: este aire más 32 px de

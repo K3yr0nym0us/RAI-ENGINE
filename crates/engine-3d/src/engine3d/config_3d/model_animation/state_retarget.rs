@@ -128,13 +128,7 @@ impl State {
             let Some(current) = self.cached_retarget_source_asset(&key) else {
                 continue;
             };
-            let stale = binding.retarget_model_wide.as_ref().is_some_and(|wide| {
-                wide.source_model_id == key
-                    && wide
-                        .source_asset
-                        .as_ref()
-                        .is_none_or(|asset| !Arc::ptr_eq(asset, &current))
-            }) || binding.retarget_clips.iter().any(|entry| {
+            let stale = binding.retarget_clips.iter().any(|entry| {
                 entry.source_model_id == key
                     && entry
                         .source_asset
@@ -150,13 +144,6 @@ impl State {
         }
         if let Some(binding) = self.model_animation_bindings.get_mut(&id) {
             for (key, asset) in updates {
-                if let Some(wide) = binding
-                    .retarget_model_wide
-                    .as_mut()
-                    .filter(|wide| wide.source_model_id == key)
-                {
-                    wide.source_asset = Some(Arc::clone(&asset));
-                }
                 for entry in binding
                     .retarget_clips
                     .iter_mut()
@@ -194,11 +181,6 @@ impl State {
             return;
         };
         let mut assets: HashMap<String, Arc<ModelAsset>> = HashMap::new();
-        if let Some(wide) = &binding.retarget_model_wide
-            && let Some(asset) = &wide.source_asset
-        {
-            assets.insert(wide.source_model_id.clone(), Arc::clone(asset));
-        }
         for entry in &binding.retarget_clips {
             if let Some(asset) = &entry.source_asset {
                 assets
@@ -209,13 +191,11 @@ impl State {
         if let Some((key, asset)) = resolved {
             assets.insert(key.to_string(), asset);
         }
-        let mut keys: Vec<String> = state.model_wide.iter().cloned().collect();
-        keys.extend(
-            state
-                .clips
-                .iter()
-                .map(|entry| entry.source_model_id.clone()),
-        );
+        let mut keys: Vec<String> = state
+            .clips
+            .iter()
+            .map(|entry| entry.source_model_id.clone())
+            .collect();
         keys.sort();
         keys.dedup();
         for key in keys {
@@ -225,35 +205,24 @@ impl State {
                 assets.insert(key, asset);
             }
         }
-        let retarget_model_wide = state
-            .model_wide
-            .as_ref()
-            .map(|key| RetargetModelWideBinding {
-                source_model_id: key.clone(),
-                source_asset: assets.get(key).cloned(),
-            });
         let retarget_clips = state
             .clips
             .iter()
             .map(|entry| RetargetClipBinding {
-                clip: entry.clip.clone(),
+                clip_id: entry.clip_id.clone(),
                 source_model_id: entry.source_model_id.clone(),
                 source_asset: assets.get(&entry.source_model_id).cloned(),
             })
             .collect();
         if let Some(binding) = self.model_animation_bindings.get_mut(&id) {
-            binding.retarget_model_wide = retarget_model_wide;
             binding.retarget_clips = retarget_clips;
         }
     }
 
-    /// Fija/añade una fuente de retarget en una entidad (comando del editor
-    /// y restore del proyecto). Cada envío con `retarget_clip = Some(clip)`
-    /// añade (o actualiza por nombre) una entrada acumulada, preservando los
-    /// envíos anteriores; `None` fija la fuente model-wide legacy. Con
-    /// `validate = true` exige binding skinned y gate de retarget (camino
-    /// del comando); el restore registra el estado completo sin fallar la
-    /// carga si la fuente aún no está disponible.
+    /// Añade una fuente de retarget en una entidad (comando del editor). Cada
+    /// envío añade (o actualiza por nombre de clip) una entrada acumulada,
+    /// preservando los envíos anteriores. Con `validate = true` exige binding
+    /// skinned y gate de retarget.
     ///
     /// Errores del camino validado (códigos estables para el editor):
     /// `entity_not_found`, `target_not_skinned`, `source_unavailable`,
@@ -262,16 +231,11 @@ impl State {
         &mut self,
         id: EntityId,
         source_key: &str,
-        retarget_clip: Option<&str>,
+        retarget_clip: &str,
         validate: bool,
     ) -> Result<String, String> {
         let key = self.model_cache_key(source_key);
-        // `None` (o vacío) = model-wide, solo compat legacy: el editor
-        // siempre envía el nombre del clip confirmado.
-        let retarget_clip = retarget_clip
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .map(str::to_string);
+        let retarget_clip = retarget_clip.trim();
         let mut resolved_asset: Option<Arc<ModelAsset>> = None;
         if validate {
             if self.world.get::<Transform>(id).is_none() {
@@ -283,7 +247,7 @@ impl State {
             let Some(source_asset) = self.resolve_retarget_source_asset(&key, true) else {
                 return Err("source_unavailable".to_string());
             };
-            validate_retarget_clip(&source_asset, retarget_clip.as_deref())?;
+            validate_retarget_clip(&source_asset, retarget_clip)?;
             let Some(target_asset) = self.get_model_asset_for_entity(&binding.asset_path, id)
             else {
                 return Err("target_not_skinned".to_string());
@@ -303,17 +267,14 @@ impl State {
             resolved_asset = Some(source_asset);
         }
         let mut state = self.current_entity_retarget(id);
-        match retarget_clip.as_deref() {
-            Some(clip) => state.upsert_clip(&key, clip),
-            None => state.model_wide = Some(key.clone()),
-        }
+        state.upsert_clip(&key, retarget_clip);
         self.retarget_source_by_entity.insert(id, state.clone());
         let resolved = resolved_asset.map(|asset| (key.as_str(), asset));
         self.apply_retarget_state_to_binding(id, &state, resolved);
         Ok(key)
     }
 
-    /// Removes one retarget transfer (`clip_name = Some(clip)`) or every
+    /// Removes one retarget transfer (`clip_id = Some(clip)`) or every
     /// retarget transfer (`None`/empty) from `id`, updates session + live
     /// binding, and returns the removed source key (if any) for the IPC
     /// result. Re-emits `model_clips_ready` without the removed source-only
@@ -321,12 +282,14 @@ impl State {
     pub fn remove_entity_retarget_source(
         &mut self,
         id: EntityId,
-        clip_name: Option<&str>,
+        clip_to_remove: Option<&str>,
     ) -> Result<Option<String>, String> {
         if self.world.get::<Transform>(id).is_none() {
             return Err("entity_not_found".to_string());
         }
-        let clip_name = clip_name.map(str::trim).filter(|name| !name.is_empty());
+        let clip_to_remove = clip_to_remove
+            .map(str::trim)
+            .filter(|name| !name.is_empty());
         let mut state = self.entity_retarget_state(id);
         if state.is_empty()
             && !self.retarget_source_by_entity.contains_key(&id)
@@ -334,7 +297,7 @@ impl State {
         {
             return Ok(None);
         }
-        let removed_source = state.remove_transfer(clip_name);
+        let removed_source = state.remove_transfer(clip_to_remove);
         if state.is_empty() {
             self.retarget_source_by_entity.remove(&id);
         } else {
@@ -345,13 +308,13 @@ impl State {
             .model_animation_bindings
             .get(&id)
             .and_then(|binding| self.get_model_asset_for_entity(&binding.asset_path, id));
-        match clip_name {
+        match clip_to_remove {
             Some(clip) => {
                 // Drop a stale root-motion flag for the removed source-only clip
                 // (target's own clip flags for homonyms are preserved).
                 let target_has_clip = target_asset
                     .as_deref()
-                    .is_some_and(|asset| asset.clips.iter().any(|c| c.name == clip));
+                    .is_some_and(|asset| asset.clips.iter().any(|c| clip_id(c) == clip));
                 if !target_has_clip && let Some(by_name) = self.root_motion_by_clip.get_mut(&id) {
                     by_name.remove(clip);
                     if by_name.is_empty() {
@@ -390,7 +353,7 @@ impl State {
     }
 
     /// Aplica el estado de retarget persistido tras un restore: registra la
-    /// lista acumulada (o la pareja legacy de clip único) para que el
+    /// lista acumulada para que el
     /// binding que se cierre después la recoja y, si el binding ya existe y
     /// alguna fuente resolvió en caché, re-emite la lista de clips con la
     /// unión. Un estado guardado vacío limpia cualquier retarget/estado stale
@@ -399,17 +362,9 @@ impl State {
     pub fn apply_retarget_source_from_restore(
         &mut self,
         id: EntityId,
-        source_key: Option<&str>,
-        retarget_clip: Option<&str>,
         retarget_clips: &[RetargetClipSource],
-        model_wide_source: Option<&str>,
     ) {
-        let state = EntityRetarget::from_saved(
-            source_key,
-            retarget_clip,
-            retarget_clips,
-            model_wide_source,
-        );
+        let state = EntityRetarget::from_saved(retarget_clips);
         if state.is_empty() {
             self.retarget_source_by_entity.remove(&id);
             let had_retarget = self
@@ -434,8 +389,7 @@ impl State {
     }
 
     /// Effective retarget state for saving: the live binding when it carries
-    /// retarget configuration, else the session state (mirrors the old
-    /// snapshot fallback for deferred swaps/restores).
+    /// retarget configuration, else the session state (deferred swaps/restores).
     pub fn entity_retarget_state(&self, id: EntityId) -> EntityRetarget {
         match self.model_animation_bindings.get(&id) {
             Some(binding) if binding.has_retarget() => binding.retarget_state(),

@@ -150,7 +150,7 @@ pub enum EngineEvent {
         entity_id: u32,
         playing: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
-        name: Option<String>,
+        animation_id: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         loop_: Option<bool>,
     },
@@ -162,6 +162,7 @@ pub enum EngineEvent {
     },
     /// Emitido cuando un sprite PNG se cargó correctamente en el almacén.
     SpriteLoaded {
+        id: String,
         path: String,
         name: String,
         width: u32,
@@ -169,6 +170,7 @@ pub enum EngineEvent {
     },
     /// Emitido cuando se eliminó un sprite del almacén.
     SpriteRemoved {
+        id: String,
         path: String,
     },
     /// Emitido como respuesta a GetSpritesList: lista de sprites disponibles.
@@ -177,11 +179,13 @@ pub enum EngineEvent {
     },
     /// Emitido cuando un archivo de audio se registró en el almacén.
     SoundLoaded {
+        id: String,
         path: String,
         name: String,
     },
     /// Emitido cuando se eliminó un sonido del almacén.
     SoundRemoved {
+        id: String,
         path: String,
     },
     /// Emitido como respuesta a GetSoundsList: lista de sonidos disponibles.
@@ -190,11 +194,13 @@ pub enum EngineEvent {
     },
     /// Emitido cuando un archivo de fuente se registró en el almacén.
     FontLoaded {
+        id: String,
         path: String,
         name: String,
     },
     /// Emitido cuando se eliminó una fuente del almacén.
     FontRemoved {
+        id: String,
         path: String,
     },
     /// Emitido como respuesta a GetFontsList: lista de fuentes disponibles.
@@ -202,12 +208,14 @@ pub enum EngineEvent {
         fonts: Vec<FontInfo>,
     },
     HudImageLoaded {
+        id: String,
         path: String,
         name: String,
         width: u32,
         height: u32,
     },
     HudImageRemoved {
+        id: String,
         path: String,
     },
     HudImagesList {
@@ -292,11 +300,13 @@ pub enum EngineEvent {
     },
     /// Emitido cuando un fondo se registró en el almacén.
     BackgroundAssetLoaded {
+        id: String,
         path: String,
         name: String,
     },
     /// Emitido cuando se eliminó un fondo del almacén.
     BackgroundAssetRemoved {
+        id: String,
         path: String,
     },
     /// Un recurso no se pudo leer/decodificar (sprite, fuente, imagen HUD).
@@ -327,6 +337,7 @@ pub enum EngineEvent {
     /// Emitido cuando SetAnimation resolvió/normalizó el tamaño lógico final.
     AnimationLogicalResolved {
         id: u32,
+        animation_id: String,
         name: String,
         logical_w: u32,
         logical_h: u32,
@@ -426,6 +437,12 @@ pub enum EngineEvent {
         #[serde(default)]
         demo_entities: u32,
     },
+    /// What draws with a user texture; `applied` once it has been cleared.
+    UserTextureUsers {
+        folder: String,
+        users: Vec<String>,
+        applied: bool,
+    },
     /// Cambio bloqueado (escena activa modificada vs baseline).
     EditorSceneSwitchBlocked {
         reason: String,
@@ -460,6 +477,7 @@ pub struct EditorSceneListItem {
 /// Información básica de un sprite almacenado en el motor.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SpriteInfo {
+    pub id: String,
     pub path: String,
     pub name: String,
     pub width: u32,
@@ -469,6 +487,7 @@ pub struct SpriteInfo {
 /// Información básica de un sonido almacenado en el motor.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SoundInfo {
+    pub id: String,
     pub path: String,
     pub name: String,
 }
@@ -476,12 +495,14 @@ pub struct SoundInfo {
 /// Información básica de una fuente almacenada en el motor.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct FontInfo {
+    pub id: String,
     pub path: String,
     pub name: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct HudImageInfo {
+    pub id: String,
     pub path: String,
     pub name: String,
     pub width: u32,
@@ -507,7 +528,9 @@ pub struct PlayerUiTextBoxListItem {
 pub struct PlayerUiButtonListItem {
     pub id: u32,
     #[serde(default)]
-    pub key: String,
+    pub label: String,
+    #[serde(default)]
+    pub role: String,
     #[serde(default)]
     pub script_rhai: String,
     #[serde(default = "default_true")]
@@ -562,7 +585,7 @@ pub struct PlayerUiButtonListItem {
 pub struct PlayerUiTextInputListItem {
     pub id: u32,
     #[serde(default)]
-    pub key: String,
+    pub label: String,
     #[serde(default = "default_true")]
     pub visible: bool,
     pub text: TextValue,
@@ -588,7 +611,7 @@ pub struct PlayerUiTextInputListItem {
 pub struct PlayerUiRangeListItem {
     pub id: u32,
     #[serde(default)]
-    pub key: String,
+    pub label: String,
     #[serde(default = "default_true")]
     pub visible: bool,
     pub value: f32,
@@ -605,7 +628,7 @@ pub struct PlayerUiRangeListItem {
 pub struct PlayerUiLifeBarListItem {
     pub id: u32,
     #[serde(default)]
-    pub key: String,
+    pub label: String,
     #[serde(default = "default_true")]
     pub visible: bool,
     #[serde(default)]
@@ -634,7 +657,7 @@ pub struct PlayerUiLifeBarListItem {
 pub struct PlayerUiSelectListItem {
     pub id: u32,
     #[serde(default)]
-    pub key: String,
+    pub label: String,
     #[serde(default = "default_true")]
     pub visible: bool,
     pub options: Vec<String>,
@@ -655,7 +678,7 @@ pub struct PlayerUiSelectListItem {
 pub struct PlayerUiRadioGroupListItem {
     pub id: u32,
     #[serde(default)]
-    pub key: String,
+    pub label: String,
     #[serde(default = "default_true")]
     pub visible: bool,
     pub options: Vec<String>,
@@ -700,6 +723,7 @@ pub struct PlayerUiObjectListItem {
 /// Información básica de un fondo almacenado en el motor.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct BackgroundInfo {
+    pub id: String,
     pub path: String,
     pub name: String,
 }

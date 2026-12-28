@@ -60,8 +60,6 @@ fn config_with_all_features() -> WorldGenConfig {
     config.rivers.max_count = 5;
     config.caves.enabled = true;
     config.caves.max_count = 20;
-    config.waterfalls.enabled = true;
-    config.waterfalls.max_count = 3;
     config
 }
 

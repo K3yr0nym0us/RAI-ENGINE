@@ -1,6 +1,6 @@
 use glam::Vec3;
 
-/// Dirección por defecto (hacia la luz, mismo sentido que el shader histórico).
+/// Dirección por defecto (hacia la luz, mismo sentido que el shader).
 pub const DEFAULT_LIGHT_DIR: Vec3 = Vec3::new(0.6, 1.0, 0.4);
 /// Color de la luz direccional (intensidad ~1; evita saturar el framebuffer sRGB).
 pub const DEFAULT_LIGHT_COLOR: Vec3 = Vec3::new(1.0, 0.96, 0.88);

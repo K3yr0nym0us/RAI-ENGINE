@@ -29,7 +29,7 @@ pub enum EngineCommand {
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum EngineCommand3dOnly {
     SpawnCachedModel {
-        path: String,
+        model_id: String,
         #[serde(default)]
         name: Option<String>,
         position: [f32; 3],
@@ -76,7 +76,7 @@ pub enum EngineCommand3dOnly {
         category: Option<String>,
     },
     RemoveModelAsset {
-        path: String,
+        model_id: String,
     },
     GetModelsList,
     /// Renderiza una miniatura RGBA de un modelo de la biblioteca en un target
@@ -89,7 +89,7 @@ pub enum EngineCommand3dOnly {
     /// Convierte un modelo de la escena actual en recurso global: deja de estar
     /// atado a su escena y se mantiene disponible en todas.
     GlobalizeModel {
-        path: String,
+        model_id: String,
     },
     /// «Limpiar escena»: elimina el contenido por defecto conservando jugador y cámaras.
     ClearSceneContent,
@@ -173,6 +173,17 @@ pub enum EngineCommand3dOnly {
     WorldGenStart {
         #[serde(default)]
         replace_world: bool,
+    },
+    /// Footsteps: changes one mixing or detection setting by key.
+    SetFootstepSetting {
+        key: String,
+        value: f32,
+    },
+    /// Footsteps: turns an entity's steps on/off and sets its intensity.
+    SetFootstepEntity {
+        id: u32,
+        enabled: bool,
+        intensity: f32,
     },
     /// Plugin worldgen: cancela la cola de chunks pendientes.
     WorldGenStop,
@@ -265,9 +276,6 @@ pub enum EngineCommand3dOnly {
     /// Tier de RTX con sus parámetros reales.
     SetRtTier {
         tier: String,
-    },
-    SetReflectionRaytracing {
-        enabled: bool,
     },
     SetReflectionProbes {
         enabled: bool,
@@ -372,7 +380,7 @@ pub enum EngineCommand3dOnly {
     /// Activa/desactiva el root motion de un clip embebido (checkbox del inspector).
     SetAnimationRootMotion {
         id: u32,
-        name: String,
+        animation_id: String,
         enabled: bool,
     },
     /// Envía una animación de un personaje a otro: fija la fuente de
@@ -383,13 +391,12 @@ pub enum EngineCommand3dOnly {
     SetRetargetSource {
         target_id: u32,
         source_model_id: String,
-        #[serde(default)]
-        clip_name: Option<String>,
+        clip_id: String,
         #[serde(default)]
         clip_root_motion: Option<bool>,
     },
     /// Quita un clip transferido por retarget de la entidad destino, o todos
-    /// sus envíos retarget cuando `clip_name` es `None`/vacío. `source_model_id`
+    /// sus envíos retarget cuando `clip_id` es `None`/vacío. `source_model_id`
     /// se acepta por simetría de identificación (opcional, no filtra: el clip
     /// enviado es único por nombre en la entidad). Responde por
     /// `animation_retarget_result`.
@@ -398,7 +405,7 @@ pub enum EngineCommand3dOnly {
         #[serde(default)]
         source_model_id: Option<String>,
         #[serde(default)]
-        clip_name: Option<String>,
+        clip_id: Option<String>,
     },
     ListEntityBones {
         entity_id: u32,
@@ -408,6 +415,11 @@ pub enum EngineCommand3dOnly {
     },
     UpsertEntitySocket {
         entity_id: u32,
+        /// Stable id of the socket; absent creates a new one.
+        #[serde(default)]
+        id: Option<String>,
+        /// Display label.
+        #[serde(default)]
         name: String,
         bone_name: String,
         #[serde(default)]
@@ -417,12 +429,12 @@ pub enum EngineCommand3dOnly {
     },
     RemoveEntitySocket {
         entity_id: u32,
-        name: String,
+        socket_id: String,
     },
     AttachToSocket {
         child_ids: Vec<u32>,
         host_id: u32,
-        socket_name: String,
+        socket_id: String,
     },
     DetachFromSocket {
         child_id: u32,
@@ -461,6 +473,8 @@ pub enum EngineCommand3dOnly {
         gravity_scale: Option<f32>,
         #[serde(default)]
         align_to_velocity: Option<bool>,
+        #[serde(default)]
+        model_rotation: Option<[f32; 4]>,
         #[serde(default)]
         muzzle_socket: Option<String>,
         #[serde(default)]
@@ -818,18 +832,18 @@ mod tests {
 
     #[test]
     fn deserialize_set_retarget_source_command() {
-        let json = r#"{"cmd":"set_retarget_source","target_id":7,"source_model_id":"model_hero","clip_name":"wave","clip_root_motion":true}"#;
+        let json = r#"{"cmd":"set_retarget_source","target_id":7,"source_model_id":"model_hero","clip_id":"wave","clip_root_motion":true}"#;
         let cmd: EngineCommand = serde_json::from_str(json).expect("set_retarget_source IPC");
         match cmd {
             EngineCommand::Only3d(EngineCommand3dOnly::SetRetargetSource {
                 target_id,
                 source_model_id,
-                clip_name,
+                clip_id,
                 clip_root_motion,
             }) => {
                 assert_eq!(target_id, 7);
                 assert_eq!(source_model_id, "model_hero");
-                assert_eq!(clip_name.as_deref(), Some("wave"));
+                assert_eq!(clip_id, "wave");
                 assert_eq!(clip_root_motion, Some(true));
             }
             other => panic!("expected Only3d SetRetargetSource, got {other:?}"),
@@ -838,33 +852,33 @@ mod tests {
 
     #[test]
     fn deserialize_remove_retarget_source_command() {
-        let json = r#"{"cmd":"remove_retarget_source","target_id":7,"clip_name":"wave"}"#;
+        let json = r#"{"cmd":"remove_retarget_source","target_id":7,"clip_id":"wave"}"#;
         let cmd: EngineCommand = serde_json::from_str(json).expect("remove_retarget_source IPC");
         match cmd {
             EngineCommand::Only3d(EngineCommand3dOnly::RemoveRetargetSource {
                 target_id,
                 source_model_id,
-                clip_name,
+                clip_id,
             }) => {
                 assert_eq!(target_id, 7);
                 assert_eq!(source_model_id, None);
-                assert_eq!(clip_name.as_deref(), Some("wave"));
+                assert_eq!(clip_id.as_deref(), Some("wave"));
             }
             other => panic!("expected Only3d RemoveRetargetSource, got {other:?}"),
         }
 
-        let all_json = r#"{"cmd":"remove_retarget_source","target_id":9,"source_model_id":"hero","clip_name":null}"#;
+        let all_json = r#"{"cmd":"remove_retarget_source","target_id":9,"source_model_id":"hero","clip_id":null}"#;
         let all_cmd: EngineCommand =
             serde_json::from_str(all_json).expect("remove all retarget IPC");
         match all_cmd {
             EngineCommand::Only3d(EngineCommand3dOnly::RemoveRetargetSource {
                 target_id,
                 source_model_id,
-                clip_name,
+                clip_id,
             }) => {
                 assert_eq!(target_id, 9);
                 assert_eq!(source_model_id.as_deref(), Some("hero"));
-                assert_eq!(clip_name, None);
+                assert_eq!(clip_id, None);
             }
             other => panic!("expected Only3d RemoveRetargetSource, got {other:?}"),
         }

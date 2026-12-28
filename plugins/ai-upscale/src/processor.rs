@@ -19,9 +19,7 @@
 //! with `-s 2`. Editor tiers grow ×2 (512 → 1024 → 2048 → 4096), so the
 //! CLI produces the requested next tier directly; `fit_to_dst` only fits
 //! non-standard requests whose target differs from 2× the source and is a
-//! byte-exact no-op for standard next-tier requests. (The old x4plus
-//! bundle had to run at `-s 4`: its sub-native scales crop the top-left
-//! region of the ×4 output instead of downsampling it.)
+//! byte-exact no-op for standard next-tier requests.
 //!
 //! Progress is phase-based, not per-tile: 10 = input prepared, 50 = neural
 //! inference running on the GPU (unknown duration), 100 = output read.
@@ -692,8 +690,7 @@ mod tests {
 
     #[test]
     fn cli_runs_at_native_model_scale() {
-        // The bundled x2 model writes the next ×2 tier directly; the
-        // processor no longer generates a ×4 image and downsamples it.
+        // The bundled x2 model writes the next ×2 tier directly.
         assert_eq!(MODEL_NATIVE_SCALE, 2);
     }
 

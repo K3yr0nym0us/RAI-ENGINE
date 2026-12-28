@@ -18,7 +18,7 @@ use super::creation::screen_elements;
 fn game_menu_screen(app: &EditorApp) -> bool {
     screen_elements(app).iter().any(|element| {
         matches!(
-            menu_role(&element.key),
+            menu_role(&element.role),
             Some(MenuRole::Tab(_) | MenuRole::Option(_))
         )
     })
@@ -49,7 +49,7 @@ fn sound_row(
         app.assets
             .sounds
             .iter()
-            .map(|sound| (sound.name.clone(), sound.name.clone())),
+            .filter_map(|sound| Some((sound.id.clone()?, sound.name.clone()))),
     );
 
     ui_kit::caption(ui, label);
@@ -66,14 +66,14 @@ fn sound_row(
                 match sound_choice(current, game_menu) {
                     SoundChoice::Silent => {}
                     SoundChoice::BuiltIn => app.send_engine(json!({
-                        "cmd": "preview_menu_sound", "sound": moment.key()
+                        "cmd": "preview_builtin_sound", "sound": moment.key()
                     })),
-                    SoundChoice::Project(name) => {
+                    SoundChoice::Project(id) => {
                         let path = app
                             .assets
                             .sounds
                             .iter()
-                            .find(|sound| sound.name == name)
+                            .find(|sound| sound.id.as_deref() == Some(id))
                             .map(|sound| sound.path.clone());
                         if let Some(path) = path {
                             app.send_engine(json!({
@@ -92,8 +92,8 @@ fn sound_row(
 /// Hover and select sounds of a menu button.
 pub(super) fn element_sounds(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElement) {
     let locale = app.cli.locale;
-    let game_menu = game_menu_screen(app) && menu_role(&element.key) != Some(MenuRole::Quit);
-    let resume = menu_role(&element.key) == Some(MenuRole::Resume);
+    let game_menu = game_menu_screen(app) && menu_role(&element.role) != Some(MenuRole::Quit);
+    let resume = menu_role(&element.role) == Some(MenuRole::Resume);
     for (label, field, current, moment) in [
         (
             "Hover sound",

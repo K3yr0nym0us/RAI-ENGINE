@@ -29,7 +29,18 @@ pub(crate) fn parse(args: &Value) -> Result<InjectedInput, String> {
             yaw_degrees: angle("yaw_degrees")?,
             pitch_degrees: angle("pitch_degrees")?,
         },
-        "click_menu" => InjectedInput::ClickMenu(key()?),
+        "click_menu" => InjectedInput::ClickMenu(
+            args.get("key")
+                .and_then(|value| {
+                    value
+                        .as_u64()
+                        .or_else(|| value.as_str()?.parse::<u64>().ok())
+                })
+                .and_then(|id| u32::try_from(id).ok())
+                .ok_or_else(|| {
+                    "click_menu requires a numeric element id in args.key".to_string()
+                })?,
+        ),
         "release_all" => InjectedInput::ReleaseAll,
         _ => {
             return Err(format!(

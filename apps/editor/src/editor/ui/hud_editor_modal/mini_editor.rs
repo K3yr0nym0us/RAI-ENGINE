@@ -236,17 +236,15 @@ fn mini_state_color_rows(
 }
 
 /// Tarjeta de configuración para la mini-modal NATIVA (ventana estrecha,
-/// 420px nominal, usable desde 320px). Función de presentación NUEVA, de
-/// una sola columna: cada control ocupa su fila (o filas cortas con
-/// `horizontal_wrapped`), todo derivado de `ui.available_width()` y sin
-/// ningún ancho fijo. Esta tarjeta es la única de configuración de
-/// elemento: se invoca solo desde `show_element_mini_in_window` (la modal
-/// grande ya no lista elementos).
+/// 420px nominal, usable desde 320px), de una sola columna: cada control
+/// ocupa su fila (o filas cortas con `horizontal_wrapped`), todo derivado de
+/// `ui.available_width()` y sin ningún ancho fijo. Es la única tarjeta de
+/// configuración de elemento: se invoca solo desde
+/// `show_element_mini_in_window` (la modal grande no lista elementos).
 ///
-/// Los datos se reutilizan tal cual: mismos borradores (`text_drafts`,
-/// `metric_drafts`, `z_drafts`, `range_drafts`, `options_drafts`), mismos
-/// `id_salt`, mismos rangos/pasos y mismos `set_props`/`set_style` que la
-/// configuración anterior. Los helpers de campo reutilizables se llaman
+/// Usa los borradores (`text_drafts`, `metric_drafts`, `z_drafts`,
+/// `range_drafts`, `options_drafts`), sus `id_salt`, rangos/pasos y
+/// `set_props`/`set_style`. Los helpers de campo reutilizables se llaman
 /// directamente (`range_rows`, `options_editor`,
 /// `metric_number_input`, `state_color_cell` vía `mini_state_color_rows`,
 /// `z_index_input`, `open_font_picker`, `open_texture_picker`).
@@ -278,13 +276,8 @@ pub(super) fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element:
             // con la ventana; suelo de seguridad de 40px como el resto de
             // campos de la tarjeta.
             let id_width = (ui.available_width() - icons_width).max(40.0);
-            // Tipos sin clave autogenerada (Text/Image/Object): se muestra
-            // y copia el id numérico; con clave, la clave tal cual.
-            let id_text = if element.key.trim().is_empty() {
-                element.id.to_string()
-            } else {
-                element.key.clone()
-            };
+            // El identificador estable del elemento es su id numérico.
+            let id_text = element.id.to_string();
             let mut id_display = id_text.clone();
             let id_salt = format!("hud_mini_id_{}", element.id);
             ui.add_enabled_ui(false, |ui| {
@@ -298,7 +291,7 @@ pub(super) fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element:
                 );
             });
 
-            if ui_kit::small_icon_button_click(ui, icons::COPY, tr(locale, "Copy script key")) {
+            if ui_kit::small_icon_button_click(ui, icons::COPY, tr(locale, "Copy element ID")) {
                 ui.ctx().copy_text(id_text);
             }
 
@@ -330,7 +323,7 @@ pub(super) fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element:
                     Some(crate::editor::ui::sidebar_left::UiScreenScriptDraft {
                         scope: app.hud_editor.scope.clone(),
                         id: app.hud_editor.screen_id.clone(),
-                        name: format!("{} · #{}", element.label, element.id),
+                        name: format!("{} · #{}", element_label(element, locale), element.id),
                         source: element.script_rhai.clone(),
                         open_key: String::new(),
                         element_id: Some(element.id),
@@ -351,6 +344,23 @@ pub(super) fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element:
                 app.hud_editor.nested = Some(HudNested::ConfirmDelete(kind, id, label));
             }
         });
+        if !matches!(
+            element.kind,
+            HudElementKind::Text | HudElementKind::Image | HudElementKind::Object
+        ) {
+            ui.add_space(MINI_SECTION_GAP);
+            if let Some(value) = mini_draft_text_row(
+                ui,
+                app,
+                element,
+                "label",
+                tr(locale, "Label"),
+                &element.user_label,
+                "",
+            ) {
+                hud_editor::set_props(app, element, json!({ "label": value }));
+            }
+        }
         // Placeholder por encima del Initial text (solo TextInput): mismo
         // borrador (`text_drafts`, campo `placeholder`), mismo `id_salt` y
         // mismo commit de siempre; solo cambia el orden de las filas.
@@ -402,9 +412,8 @@ pub(super) fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element:
                 // tal cual, como el color de texto del botón sin su factor.
                 // Sin Padding X/Y (la caja no tiene padding en el modelo):
                 // el glifo se dibuja dentro del rect que fijan drag/resize.
-                // Font size y zIndex conservan sus drafts (`metric_drafts` /
-                // `z_drafts`), `id_salt`, rangos y commits de la antigua
-                // fila de métricas separada.
+                // Font size y zIndex usan sus drafts (`metric_drafts` /
+                // `z_drafts`), `id_salt`, rangos y commits.
                 ui.add_space(MINI_SECTION_GAP);
                 ui.horizontal_wrapped(|ui| {
                     ui.vertical(|ui| {

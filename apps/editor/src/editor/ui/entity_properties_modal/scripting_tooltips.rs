@@ -81,7 +81,7 @@ pub(super) fn scripting_tab(
                                 script.name
                             ),
                             confirm_label: t(locale, "Yes, delete"),
-                            action: ConfirmAction::DeleteScript(script.name.clone()),
+                            action: ConfirmAction::DeleteScript(script.id.clone()),
                         });
                     }
                     if icon_button(
@@ -92,6 +92,7 @@ pub(super) fn scripting_tab(
                         true,
                     ) {
                         state.nested = Some(NativeNested::ScriptEditor {
+                            id: script.id.clone(),
                             name: script.name.clone(),
                             source: script.source.clone(),
                         });
@@ -137,14 +138,14 @@ pub(super) fn tooltip_def_id(definition: &Value) -> Option<&str> {
     definition.get("id").and_then(Value::as_str)
 }
 
-/// Propietario grabado en la definición (`owner_entity_id`); `None` = legado
-/// (sin propietario: definiciones demo o anteriores a este modelo).
+/// Propietario grabado en la definición (`owner_entity_id`); `None` =
+/// sin propietario (definiciones demo).
 pub(super) fn tooltip_owner_id(definition: &Value) -> Option<u64> {
     definition.get("owner_entity_id").and_then(Value::as_u64)
 }
 
 /// Definiciones que ESTA entidad lista como suyas: las de su propiedad más
-/// la asignada legada sin propietario (adoptarla la pasa a su propiedad). El
+/// la asignada sin propietario (adoptarla la pasa a su propiedad). El
 /// runtime del motor solo admite un tooltip activo por entidad (el de su
 /// `tooltip_id`), así que la «lista» vive en el editor y el check marca cuál.
 pub(super) fn own_tooltip_ids(
@@ -256,8 +257,8 @@ pub(super) fn tooltips_tab(
         sidebar.tooltip_modal_open = true;
         state.tooltip_create_pending = Some(new_id);
     }
-    // Sus tooltips (propios + asignada legada): fila del antiguo accordion
-    // con check de activar (la única marcada es la activa), lápiz y papelera.
+    // Sus tooltips (propios + asignado sin propietario): check de activar
+    // (la única marcada es la activa), lápiz y papelera.
     // Recalcular tras el check: su asignación puede haber cambiado la lista.
     let own_ids = own_tooltip_ids(tooltips, id, state.interaction_tooltip_id_draft.as_deref());
     for tid in own_ids {
@@ -304,8 +305,8 @@ pub(super) fn tooltips_tab(
                         ) {
                             use crate::editor::ui::sidebar_left::TooltipDraft;
                             let mut draft = TooltipDraft::from_value(definition);
-                            // Editar desde aquí adopta la definición (si era
-                            // legada sin propietario, pasa a ser de esta entidad).
+                            // Editar desde aquí adopta la definición (sin propietario, pasa a
+                            // ser de esta entidad).
                             draft.owner_entity_id = Some(id);
                             sidebar.tooltip_draft = draft;
                             sidebar.tooltip_modal_open = true;

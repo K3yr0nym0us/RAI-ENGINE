@@ -284,9 +284,8 @@ pub(super) struct EditorWindow {
     /// `true` mientras el ghost de colocación del emisor está activo en el motor.
     particle_placement_active: bool,
     /// Espejo del menú UI del juego abierto en play (evento `ui_menu_changed`
-    /// del motor). Ya no gobierna el gate de ESC en `forward_input` (en play
-    /// sin edición HUD el ESC se reenvía siempre, abierto o cerrado); se
-    /// conserva como espejo del estado del menú del motor.
+    /// del motor). No gobierna el gate de ESC en `forward_input`: en play sin
+    /// edición HUD el ESC se reenvía siempre, abierto o cerrado.
     play_ui_menu_open: bool,
     /// Mouse buttons whose press reached the engine: their release must too.
     engine_held_buttons: std::collections::HashSet<winit::event::MouseButton>,

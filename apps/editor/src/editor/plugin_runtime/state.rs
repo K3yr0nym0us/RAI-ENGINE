@@ -109,8 +109,8 @@ pub(super) fn is_enabled(id: &str) -> bool {
 }
 
 /// Whether an OpenCode runtime resolves (bundled next to the editor first,
-/// then the legacy user-data copy). This is the settings popup's
-/// "runtime available" signal; no install step exists anymore.
+/// then the per-user data copy). This is the settings popup's
+/// "runtime available" signal; there is no install step.
 pub fn assistant_installed() -> bool {
     is_installed(ASSISTANT_ID)
 }

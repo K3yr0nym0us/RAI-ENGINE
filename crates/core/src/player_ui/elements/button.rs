@@ -26,16 +26,16 @@ macro_rules! impl_player_ui_button {
                     .ok_or_else(|| "contexto de pantalla UI no definido".to_string())?;
 
                 let font_name = if payload.font_name.trim().is_empty() {
-                    self.font_store
-                        .get(&payload.font_path)
-                        .cloned()
+                    $crate::resource_id::name_of_path(&self.font_store, &payload.font_path)
+                        .map(str::to_string)
                         .unwrap_or_default()
                 } else {
                     payload.font_name
                 };
 
                 if !payload.font_path.is_empty()
-                    && !self.font_store.contains_key(&payload.font_path)
+                    && $crate::resource_id::name_of_path(&self.font_store, &payload.font_path)
+                        .is_none()
                 {
                     return Err(format!("fuente no registrada: {}", payload.font_path));
                 }
@@ -65,7 +65,8 @@ macro_rules! impl_player_ui_button {
 
                 let entry = PlayerUiButton {
                     id,
-                    key: format!("button_{id}"),
+                    label: String::new(),
+                    role: format!("button_{id}"),
                     visible: true,
                     script_rhai: String::new(),
                     shape_type: payload.shape_type,
@@ -166,7 +167,8 @@ macro_rules! impl_player_ui_button {
                         .or_default()
                         .push(PlayerUiButton {
                             id: snap.id,
-                            key: snap.key.clone(),
+                            label: snap.label.clone(),
+                            role: snap.role.clone(),
                             visible: snap.visible,
                             script_rhai: snap.script_rhai.clone(),
                             shape_type: snap.shape_type.clone(),
@@ -265,7 +267,8 @@ macro_rules! impl_player_ui_button {
                     list.iter()
                         .map(|b| PlayerUiButtonListItem {
                             id: b.id,
-                            key: b.key.clone(),
+                            label: b.label.clone(),
+                            role: b.role.clone(),
                             script_rhai: b.script_rhai.clone(),
                             visible: b.visible,
                             text: b.text.clone(),

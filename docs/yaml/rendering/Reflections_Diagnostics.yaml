@@ -1,185 +1,67 @@
-# Auditoría de diseño — reflejos 3D
+# Diagnóstico de reflejos 3D
 #
-# FASE wgpu (2026-06): entradas `post_*`, `audit_matrix`, `bugs_fixed` y `limitations_v1_accepted`
-# describen el motor anterior y sus shaders `.wgsl`/`src/reflections/`, que ya no existen
-# (retirados con la migración a Ash). Se conservan como historial; los paths citados no son válidos
-# para el código actual.
-#
-# FASE Ash (2026-11): ver `ash_validation_audit`. Validación visual manual sigue pendiente.
+# Validación visual manual pendiente. Contratos: Reflections_3D.yaml y sus subsistemas.
 
-version: 6
-updated: 2026-11-24
+version: 7
+updated: 2026-12-28
 
-ssr_logic_audit_2026_11_24:
-  status: static-and-build-validation
-  scope: |
-    Auditoría y corrección del SSR Ash comparado con SSR tradicional. RT permanece separado y
-    sus shaders/lógica no se modificaron.
-  fixed:
-    - id: ssr-direction-was-world-normal-xy
-      symptom: suelos sin reflejo, esferas solo por corona y dirección incorrecta al orbitar
-      fix: |
-        Reconstrucción de posición con depth + inv_view_proj, reflect(viewDir, normal) y proyección
-        del rayo. La roughness ya no modifica la dirección.
-      files: [shaders/raster/ssr.frag]
-    - id: ssr-depth-false-hits-and-self-intersection
-      symptom: impacto de cualquier geometría delante, autoimpactos y búsqueda binaria inconsistente
-      fix: |
-        Profundidad lineal [0,1], sesgo de origen, sampler NEAREST, detección de cruce monótona
-        para marcha/búsqueda y validación 3D final con grosor máximo.
-      files: [shaders/raster/ssr.frag, src/engine3d/vulkan/frame/present.rs]
-    - id: ssr-missing-vulkan-barriers
-      symptom: resultados indefinidos/intermitentes entre pases fullscreen
-      fix: |
-        Barreras explícitas forward→SSR (scene/normal/albedo), SSR→denoise, composite→TAA/present
-        y TAA→present, solo en la ruta SSR.
-      files: [src/engine3d/vulkan/frame/present.rs]
-    - id: ssr-albedo-alpha-misused-as-opacity
-      symptom: hits no reflectivos sustituían color iluminado por albedo plano
-      fix: |
-        SSR samplea scene directamente; albedo.a vuelve a usarse solo como gate reflectivo/Fresnel.
-      files: [shaders/raster/ssr.frag, shaders/raster/composite.frag]
-    - id: ssr-miss-lost-specular-fallback
-      symptom: misses negros y pérdida de brillo en materiales rugosos
-      fix: |
-        SSR conserva especular directo y sondas en forward; composite miss devuelve scene. RT
-        conserva la supresión histórica.
-      files: [shaders/raster/forward.frag, shaders/raster/composite.frag]
-    - id: ssr-roughness-tiers-unreachable
-      symptom: High/Ultra no reflejaban roughness > 0.35
-      fix: |
-        SSR marca todos los SurfacePbr y aplica roughness_support del tier; RT conserva su gate 0.35.
-      files: [shaders/raster/forward.frag, src/engine3d/config_3d/reflection_graphics.rs]
-    - id: ssr-denoise-and-temporal-artifacts
-      symptom: sangrado de normales/depth y ghosting temporal
-      fix: |
-        Denoise SSR decodifica normales y linealiza depth; TAA SSR rechaza disoclusión/profundidad/
-        normal. RT conserva los filtros históricos.
-      files: [shaders/raster/denoise.frag, shaders/raster/taa.frag]
-    - id: ssr-transparent-depth-corruption
-      symptom: transparentes contaminaban depth/G-buffer usados por SSR
-      fix: |
-        Pipeline SSR exclusiva sin escritura de depth ni G-buffer; RT/probes conservan la pipeline
-        heredada. Composite SSR atenúa el reflejo del opaco subyacente con scene.a.
-      files: [src/engine3d/vulkan/frame/pipelines.rs, src/engine3d/vulkan/frame/gbuffer.rs, shaders/raster/composite.frag]
-  rt_isolation: |
-    Verificado por diff: shaders/rt/*, shaders/bvh/trace.comp, frame/rt.rs y frame/reflections.rs
-    no tienen cambios. composite/denoise/TAA seleccionan la rama RT por modo explícito y mantienen
-    sus fórmulas/blend anteriores. Las pipelines transparentes SSR no se usan en RT ni capture_probe.
-  pending_manual: |
-    - SSR Low/Medium/High/Ultra sobre suelo plano, esferas chrome/acero/plástico/vidrio/agua.
-    - Orbitar cámara y comprobar que el reflejo sigue la geometría, sin autoimpactos ni banda central.
-    - Miss SSR con probes activos: debe conservar especular/entorno, no negro.
-    - Transparentes: no deben contaminar depth/G-buffer ni recibir reflejo del opaco sin atenuar.
-    - RT ON: misma salida que antes; ssr_debug no debe ejecutarse y rt_debug debe seguir mostrando trace.
-    - Cambio caliente Off↔SSR↔RT, resize, MSAA y SSAA; comprobar barreras con el check «Vulkan» activo al arrancar.
+manual_checks:
+  - SSR Low/Medium/High/Ultra sobre suelo plano, esferas chrome/acero/plástico/vidrio/agua.
+  - Orbitar cámara y comprobar que el reflejo sigue la geometría, sin autoimpactos ni banda central.
+  - Miss SSR con probes activos conserva especular/entorno, no negro.
+  - Transparentes no contaminan depth/G-buffer ni reciben reflejo del opaco sin atenuar.
+  - RT ON no ejecuta ssr_debug y rt_debug muestra el trazado.
+  - Cambio caliente Off↔SSR↔RT, resize, MSAA y SSAA; barreras con el check «Vulkan» activo al arrancar.
 
-ash_validation_audit:
-  method: |
-    Capa de validación de Vulkan gobernada por el check «Vulkan» del editor, persistido en
-    `settings.json` (`vulkanValidation`) y aplicado al crear la `VkInstance` (sin valor
-    guardado: activa en builds de debug, apagada en release; apagar el check y reiniciar la apaga),
-    con messenger `VK_EXT_debug_utils` que reenvía cada error al
-    log del motor como `[vulkan-validación] ...`. Los fallos se confirmaron con el log del editor,
-    no por deducción.
-  fixed:
-    - id: black-squares-in-sky
-      symptom: |
-        Cuadros negros parpadeantes en la franja del cielo; independientes del tier de sombras y de
-        los reflejos, cambiaban al mover sliders de luz.
-      finding: |
-        El `FrameRenderer` guardaba el layout de la profundidad en un booleano ("ya fue
-        muestreada"). El trazado de fondo enlazaba la depth como READ_ONLY mientras la imagen estaba
-        en ATTACHMENT (primer frame y tras cada recreate). Un descriptor con un layout que la imagen
-        no tiene = contenido indefinido en GPU; como la depth decide qué píxel es cielo, los bloques
-        salían arriba.
-      fix: |
-        Registro explícito de layouts (`depth_layout` / `shadow_layout`) con
-        `transition_depth()` como único punto que los cambia, verificado contra el validador.
-      files: [src/vulkan/frame/mod.rs]
-    - id: frames-discarded-on-reflections
-      symptom: |
-        Con reflejos/RT activos el viewport mostraba basura o el frame anterior congelado.
-      finding: |
-        `VkDescriptorSet ... was destroyed or updated without UPDATE_AFTER_BIND`: se reescribía un
-        descriptor set ya enlazado por el command buffer (dos veces por frame el de trazado: fondo
-        y reflejos), y Vulkan invalida TODO el command buffer; desde ahí se ignora cada comando.
-      fix: |
-        Un set por uso y por slot (`rt[slot][0|1]`, `bvh[slot][0|1]`) y sets por slot también para
-        albedo/probe/hud/ssr/denoise/composite/present.
-      files: [src/vulkan/frame/mod.rs]
-    - id: illegal-commands-inside-render-pass
-      symptom: rectángulos basura en overlays del editor (cajas de gizmo/HUD)
-      finding: |
-        `vkCmdUpdateBuffer` y `vkCmdPipelineBarrier` dentro de una instancia de dynamic render pass
-        (el bucle de gizmos sobre el swapchain) son ilegales; el UBO no se actualizaba de forma
-        fiable.
-      fix: |
-        Una pasada por lote con `loadOp = LOAD`; las actualizaciones de buffer van fuera de la
-        instancia.
-      files: [src/vulkan/frame/mod.rs]
-    - id: screen-flipped-by-reflection-tier
-      symptom: activar un tier de reflejos invertía la pantalla entera verticalmente
-      finding: |
-        El viewport usa altura negativa (para que valgan las matrices NDC estilo wgpu del HUD y la
-        proyección del port), así que CADA triángulo full-screen escribe espejado en Y: la
-        orientación final dependía de cuántos pases hubiera en la cadena (paridad).
-      fix: |
-        Todos los pases fullscreen son copias neutras: muestrean `vec2(v_uv.x, 1.0 - v_uv.y)` y en
-        TAA/SSR se invierte además la componente Y de la velocidad/dirección de marcha.
-      files:
-        - shaders/raster/present.frag
-        - shaders/raster/ssr.frag
-        - shaders/raster/denoise.frag
-        - shaders/raster/composite.frag
-        - shaders/raster/taa.frag
-    - id: copy-image-sample-count-mismatch
-      symptom: con MSAA, la mitad inferior del viewport se rompía y se veía ruido
-      finding: |
-        `vkCmdCopyImage` exige el mismo `sampleCount` en origen y destino
-        (VUID-vkCmdCopyImage-srcImage-00136); el fondo 1× no puede copiarse al adjunto 2×/4×.
-      fix: |
-        El fondo se dibuja con un quad full-screen dentro del pase MSAA (`shaders/raster/sky.frag`),
-        sin prueba ni escritura de profundidad, escribiendo las 5 salidas del G-buffer.
-      files: [shaders/raster/sky.frag, src/vulkan/frame/mod.rs]
-    - id: duplicated-probe-reflections
-      symptom: reflejos "repetidos"/recursivos en superficies con sonda
-      finding: |
-        El `texture_cube_array` de sondas y su `samplerCubeArray` en el forward requieren la feature
-        `imageCubeArray`; sin ella la creación de la vista y el muestreo son indefinidos.
-      fix: [image_cube_array habilitada al crear el device]
-      files: [src/vulkan/gpu.rs, shaders/raster/forward.frag]
-    - id: depth-only-pass-writes-unused-outputs
-      symptom: advertencias del validador en cada draw del segundo pase de profundidad
-      finding: reutilizaba `forward.frag`, que escribe 5 salidas en un pase sin adjuntos de color
-      fix: |
-        `shaders/raster/depth_only.frag` sin salidas, conservando solo el `discard` del alfa
-        cortada (necesario para que la profundidad coincida con la imagen resuelta).
-      files: [shaders/raster/depth_only.frag]
-    - id: probes-never-detected
-      symptom: |
-        Ninguna sonda se capturaba ni iluminaba nada; el termino IBL del forward era código muerto
-        y los reflejos duplicados que se veían venían del muestreo indefinido anterior.
-      finding: |
-        `probe_registry` buscaba `entity_category == "reflection_probe"` pero el spawn guarda
-        `"object"` + el marcador `[ReflectionProbe]` en `path`.
-      fix: detección por marcador de plantilla (o categoría), y ranura por sonda en el cubemap array
-      files: [src/probe_registry.rs, src/vulkan/frame/mod.rs]
-  still_warned_benign:
-    - |
-      "Vertex attribute at location 1/2/7/8 not consumed by vertex shader": los pipelines de HUD y
-      gizmo reutilizan `static_vertex()` (9 atributos). Inofensivo.
-  pending_repro:
-    - |
-      Para reflejos RT usar `rt_debug` (presenta `targets.reflection` en crudo).
-      Eco/duplicado en reflejos SSR: separar con la vista de debug `ssr_debug` (presenta `targets.ssr`
-      en crudo). Si el eco aparece ahí, es del marchado en espacio de pantalla; si no, de la capa A.
+validation_layer: |
+  Gobernada por el check «Vulkan» del editor, persistido en `settings.json` (`vulkanValidation`)
+  y aplicado al crear la `VkInstance` (sin valor guardado: activa en builds de debug, apagada en
+  release), con messenger `VK_EXT_debug_utils` que reenvía cada error al log del motor como
+  `[vulkan-validación] ...`.
 
-  resolved_post_migration:
-    - |
-      Umbrales de roughness: unificados en dos constantes GLSL (`REFL_MIRROR_ROUGHNESS_MAX = 0.04`,
-      `REFL_MAX_ROUGHNESS = 0.70`) en `ssr.frag`, `composite.frag`, `reflect.rgen` y `trace.comp`.
-      La banda 0.45–0.65 sin reflejo ya no existe.
+invariants:
+  depth_layouts: |
+    `FrameRenderer` registra `depth_layout` / `shadow_layout` y solo `transition_depth()` los
+    cambia: un descriptor con un layout que la imagen no tiene da contenido indefinido.
+  descriptor_sets: |
+    Un set por uso y por slot (`rt[slot][0|1]`, `bvh[slot][0|1]`, y por slot en
+    albedo/probe/hud/ssr/denoise/composite/present): reescribir un set ya enlazado invalida
+    todo el command buffer.
+  dynamic_rendering: |
+    `vkCmdUpdateBuffer` y `vkCmdPipelineBarrier` van fuera de la instancia de render pass; los
+    overlays usan una pasada por lote con `loadOp = LOAD`.
+  fullscreen_orientation: |
+    El viewport usa altura negativa: cada pase fullscreen muestrea `vec2(v_uv.x, 1.0 - v_uv.y)`
+    y TAA/SSR invierten además la componente Y de la velocidad/dirección de marcha.
+  msaa_background: |
+    `vkCmdCopyImage` exige el mismo `sampleCount`; el fondo se dibuja con un quad full-screen
+    (`shaders/raster/sky.frag`) dentro del pase MSAA.
+  probes: |
+    `imageCubeArray` se habilita al crear el device. La sonda se detecta por el marcador
+    `[ReflectionProbe]` en `path` (o la categoría `reflection_probe`).
+  depth_only_pass: |
+    El segundo pase de profundidad usa `shaders/raster/depth_only.frag`, sin salidas.
+  roughness_thresholds: |
+    `REFL_MIRROR_ROUGHNESS_MAX = 0.04` y `REFL_MAX_ROUGHNESS = 0.70` en `ssr.frag`,
+    `composite.frag`, `reflect.rgen` y `trace.comp`.
+
+benign_validator_warnings:
+  - |
+    "Vertex attribute at location 1/2/7/8 not consumed by vertex shader": los pipelines de HUD y
+    gizmo reutilizan `static_vertex()` (9 atributos).
+
+debug:
+  rt_debug: presenta `targets.reflection` en crudo.
+  ssr_debug: |
+    Presenta `targets.ssr` en crudo. Si un eco/duplicado aparece ahí es del marchado en espacio
+    de pantalla; si no, de la capa de sondas.
+
+open_issues:
+  sphere_center_reflection:
+    status: open
+    symptom: centro de esferas convexas a veces no refleja (corona sí) — SSR, no RT
+    debug_view: ssr_debug
+    next: revisar marcha skip / self-reject / grazing en shaders/raster/ssr.frag
 
 reference:
   rtiow: https://raytracing.github.io/books/RayTracingInOneWeekend.html
@@ -188,128 +70,3 @@ reference:
     ssr: docs/yaml/rendering/Reflections_SSR.yaml
     probes: docs/yaml/rendering/Reflections_Probes.yaml
     rt: docs/yaml/rendering/Reflections_RT.yaml
-
-post_quality_preset:
-  status: pass_manual
-  era: wgpu
-  date: 2026-06-29
-  finding: |
-    Ultra + RT ON: MatComp 5 esferas alineadas visualmente con RT ON.
-    Fix espejo: REFL_MIRROR_ROUGHNESS_MAX passthrough SSR (CHROME/GLASS/WATER).
-    Low denoise = Opción A (OFF) hasta benchmark GPU.
-
-post_mirror_rt_fix:
-  status: pass_manual
-  era: wgpu
-  date: 2026-06-29
-  finding: |
-    Esferas CHROME/GLASS/WATER con RT mostraban círculo cielo/probe; alfombra mismo material OK.
-    Causa: RT off-screen + compose dominado por probe en roughness ≤ 0.04 (sin ggx attenuation).
-    Fix: bypass RT en espejos; compose SSR min weight 0.55 cuando ssr_screen_hit.
-  files:
-    - reflection_math.wgsl
-    - rt_pipeline/rt_ray_query.wgsl
-    - rt_pipeline/rt_bvh.wgsl
-
-open_issues:
-  sphere_center_reflection:
-    status: open
-    symptom: centro de esfera convexas a veces no refleja (corona sí) — SSR, no RT espejo
-    debug_view: ssr_debug (los modos ssr_hit_class no se portaron a Ash)
-    next: revisar marcha skip / self-reject / grazing en shaders/raster/ssr.frag
-
-audit_matrix:
-  era: wgpu  # filas históricas: los paths `src/reflections/**` y `*.wgsl` ya no existen
-  fase0_escena:
-    status: pass_with_manual_step
-    finding: |
-      Log [SSR] centro sin hit era esperable: cámara orbital apunta a jugador/suelo
-      (roughness 0.9 por defecto, sin SurfacePbr). Esferas RefTest en z=1.5 no están
-      en el centro de pantalla por defecto.
-    fix_applied:
-      - fs_log codifica motivo de miss (-1..-4) con rough/metallic/strength
-      - ssr_trace_readback decodifica y loguea en español
-      - set_reflection_tier loguea hint para centrar RefTest R0
-    manual_check:
-      - Orbitar RefTest R0 al centro; debug roughness/metallic/trace_strength/ssr_hits
-      - Log debe pasar a miss=marcha o hit_uv según geometría visible
-
-  fase1_gbuffer:
-    status: pass
-    finding: |
-      Bindings SSR/RT coinciden con render pass real. normal_roughness_view apunta a
-      velocity_view (velocity.xy + normal octahedral .zw) — correcto, nombre confuso.
-    fix_applied:
-      - docs/yaml/rendering/Reflections_3D.yaml alineado con shader.wgsl SceneFragOut y tabla ssr_rt_bindings
-    bugs: []
-
-  fase2_ssr:
-    status: pass_with_limitation
-    finding: |
-      trace_ssr usa reflect RTIOW, F0 unificado y atenuación albedo. Sample de lit_scene
-      incluye cubemap ya compuesto en metales → composite aditivo puede duplicar energía
-      de entorno (aceptado v1: detalle on-screen, no path tracing).
-    fix_applied:
-      - Miss codes distinguen rugosidad vs fuerza vs marcha
-    bugs: []
-    limitations:
-      - lit_scene como color de rebote ≠ radiancia de superficie pura RTIOW
-
-  fase3_rt:
-    status: pass_with_fix
-    finding: |
-      RT v1 usa ray_aabb sin triángulos; refl_rt_hit_depth_reject_m mínimo 0.75 m
-      rechazaba hits válidos en esferas RefTest (radio 0.8 m) por error AABB vs depth.
-    fix_applied:
-      - refl_rt_hit_depth_reject_m: max(1.6, step_size * 4.0) en reflection_math.wgsl
-      - Log debug TLAS instance count al dispatch RT
-    limitations:
-      - Sin skinned en TLAS (diseño)
-      - RT solo si pasa gates roughness/strength iguales a SSR
-      - rt_weight = (1 - ssr.a) * strength * rt_blend
-
-  fase4_cubemap:
-    status: pass
-    finding: |
-      Forward y skinned usan reflect + Fresnel metal F0=albedo + cubemap probe.
-      SSR/RT usan refl_trace_strength equivalente (reflection_math.wgsl).
-      Jugador excluido de TLAS pero con probe en forward/skinned.
-    bugs: []
-
-  fase5_tiers:
-    status: pass
-    finding: |
-      Tiers off/low/medium/high/ultra mapean a presets en reflection_graphics.rs.
-      Profiler IPC + log consola cada ~15 frames con reflejos activos.
-    fix_applied:
-      - log::info profiler en render.rs (ssr/temporal/rt/composite ms)
-
-# Histórico de la era wgpu: los ficheros citados se retiraron con la migración a Ash.
-bugs_fixed:
-  - id: ssr-log-ambiguous
-    summary: Log centro sin hit no distinguía cielo/mate/marcha
-    files: [ssr.wgsl, ssr_trace_readback.rs]
-  - id: rt-depth-reject-aabb
-    summary: Tolerancia depth RT demasiado baja para proxy AABB en esferas pequeñas
-    files: [reflection_math.wgsl]
-  - id: gbuffer-docs-wrong
-    summary: docs/yaml/rendering/Reflections_3D.yaml MRT no coincidía con shader.wgsl
-    files: [docs/yaml/rendering/Reflections_3D.yaml]
-  - id: rt-mirror-sphere-probe
-    summary: RT probe/cielo en espejos curvos (esfera) con mismo material que alfombra plana
-    files: [reflection_math.wgsl, rt_ray_query.wgsl, rt_bvh.wgsl]
-    date: 2026-06-29
-
-limitations_v1_accepted:
-  - RT AABB sin BLAS por triángulo
-  - lit_scene incluye cubemap en rebote SSR/RT
-  - Readback SSR fijo en (0.5, 0.5) — no sigue el objetivo visual
-  - normal_roughness_view alias de velocity_view (mantenimiento)
-
-manual_test_steps:
-  - MatComp 5 esferas, tier Ultra, RT ON — CHROME/GLASS/WATER igual que STEEL/PLASTIC
-  - tier High, centrar RefTest R0, debug trace_strength blanco en centro
-  - debug ssr_hit_class en esferas (corona vs centro — issue abierto)
-  - tier High, ángulo off-screen entre esferas, reflection_color con RT
-  - comparar cubemap (5) vs ssr_final_composite (26) en R0
-  - recorrer off→ultra y ver profiler en consola

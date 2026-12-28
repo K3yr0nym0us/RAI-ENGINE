@@ -26,7 +26,7 @@ pub(crate) struct TooltipDraft {
     pub highlight: bool,
     pub highlight_color: [u8; 3],
     /// Entidad propietaria de la definición (la que abrió el editor); `None`
-    /// en definiciones legadas/globales. Viaja como metadato JSON que el
+    /// en definiciones globales. Viaja como metadato JSON que el
     /// registro del motor ignora.
     pub owner_entity_id: Option<u64>,
 }

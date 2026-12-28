@@ -38,7 +38,9 @@ pub struct HudElement {
     pub kind: HudElementKind,
     pub id: u32,
     /// Clave estable para scripts de men� (botones).
-    pub key: String,
+    pub role: String,
+    /// Etiqueta opcional del usuario (solo interfaz).
+    pub user_label: String,
     /// Script Rhai opcional del bot�n (`on_click`).
     pub script_rhai: String,
     pub label: String,
@@ -96,8 +98,7 @@ pub struct HudElement {
     pub options: Vec<String>,
     pub selected_index: usize,
     pub texture_path: Option<String>,
-    /// Animaci�n de entrada (antes �nico campo `animation`; todos los tipos
-    /// de elemento la soportan).
+    /// Animación de entrada (todos los tipos de elemento la soportan).
     pub animation: HudElementAnimation,
     pub animation_duration: f32,
     pub animation_delay: f32,
@@ -136,7 +137,7 @@ pub struct HudEditorState {
     pub image_draft: String,
     /// Tarjetas de elemento abiertas por el flujo de la mini-modal
     /// (`(kind, id)`, al llegar por clic derecho o por alta); la modal
-    /// grande ya no lista elementos ni lee este conjunto.
+    /// grande no lista elementos ni lee este conjunto.
     pub open_cards: std::collections::HashSet<(HudElementKind, u32)>,
     /// Texto en edici�n dentro de la modal (`(kind, id, campo)`): el borrador
     /// vive aqu�, no en el valor del motor, para no perder el cursor.

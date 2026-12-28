@@ -1,8 +1,6 @@
 //! Tipo de proyecto y estilo de cámara que condicionan la UI del editor.
 //!
-//! Estas reglas son el espejo de las validaciones de `SidebarLeft` /
-//! `SidebarRight` en React, para que el marco egui muestre solo lo que
-//! corresponde a un proyecto 2D o 3D.
+//! El marco egui muestra solo lo que corresponde a un proyecto 2D o 3D.
 
 /// Tipo de proyecto del motor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,7 +34,7 @@ impl ProjectType {
     }
 }
 
-/// Estilo de cámara / perspectiva (mismos valores que `GameStyle` en TypeScript).
+/// Estilo de cámara / perspectiva (`gameStyle` del proyecto).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GameStyle {
     FirstPerson,
@@ -122,7 +120,7 @@ impl ProjectContext {
         self.project_type == ProjectType::ThreeD
     }
 
-    /// En React "Camera" y "Resources" existen para 2D y 3D (no para otros tipos).
+    /// "Camera" y "Resources" existen para 2D y 3D (no para otros tipos).
     #[allow(dead_code)] // La Fase 3 (sidebar izquierda) consume esta regla.
     pub fn shows_camera_and_resources(self) -> bool {
         matches!(self.project_type, ProjectType::TwoD | ProjectType::ThreeD)

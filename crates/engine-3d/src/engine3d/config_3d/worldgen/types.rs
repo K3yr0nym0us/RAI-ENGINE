@@ -43,7 +43,7 @@ pub fn frame_budget_allows(
 ) -> bool {
     done < min || (done < max && elapsed < budget)
 }
-/// Columnas XZ entre eventos de progreso de scan (el worker ya no recorta el
+/// Columnas XZ entre eventos de progreso de scan (el worker no recorta el
 /// hilo de render; el UI sigue recibiendo `completed/total`).
 pub const SCAN_COLUMNS_PER_FRAME: usize = 512;
 
@@ -100,6 +100,16 @@ unsafe impl Send for WgWorldHandle {}
 
 /// Clave de chunk (debe coincidir con `rai_worldgen::chunks::ChunkKey`).
 pub type ChunkKey = (i32, i32, i32);
+
+/// Surface material weights of a generated column, kept for footstep
+/// sampling: primary RGBA8 splat (grass, rock, sand, snow) and the forest
+/// weight (R channel of the secondary splat).
+#[derive(Debug, Clone)]
+pub struct FootstepColumn {
+    pub splat: Vec<u8>,
+    pub forest: Vec<u8>,
+    pub dim: u32,
+}
 
 /// Chunk de terreno ya subido a GPU y presente en la escena.
 pub struct WorldgenChunk {
@@ -327,6 +337,8 @@ pub struct WorldgenState {
     pub spawned: HashMap<ChunkKey, WorldgenChunk>,
     /// Splat de la columna XZ: `(tex_idx del atlas, tile primario, tile bosque, epoch)`.
     pub columns: HashMap<(i32, i32), (usize, u32, u32, u64)>,
+    /// Surface material weights per generated column, for footsteps.
+    pub footstep_columns: HashMap<(i32, i32), FootstepColumn>,
     /// Atlas de splats: varias columnas por capa (16×16 tiles de `side / 16`).
     pub splat_atlas: SplatAtlas,
     /// Tiles de splat por entidad de chunk (primario, bosque) para el instance buffer.
@@ -414,6 +426,7 @@ impl Default for WorldgenState {
             completed_chunks: 0,
             spawned: HashMap::new(),
             columns: HashMap::new(),
+            footstep_columns: HashMap::new(),
             splat_atlas: SplatAtlas::default(),
             entity_splat_tile: HashMap::new(),
             material_base: None,

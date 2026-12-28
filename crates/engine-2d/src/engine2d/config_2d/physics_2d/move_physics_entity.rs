@@ -6,7 +6,7 @@
 //   1. SHAPE CAST (proactivo): se proyecta el desplazamiento completo del frame
 //      (speed * dt) como vector de movimiento. El toi devuelto es una fracción
 //      [0..1] de ese vector: toi=0.5 significa "choca a mitad de camino".
-//      Esto elimina la conversión frágil toi/dt de la versión anterior.
+//
 //
 //   2. stop_at_penetration: false — ignora penetraciones YA existentes (p.ej.
 //      el personaje apoyado en el suelo). Solo detecta nuevos impactos hacia

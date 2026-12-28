@@ -172,9 +172,6 @@ status_and_limitations:
     (projectile_hardness.rs); en los motores projectiles.rs no tiene ningún
     test (spawn/gravedad/rebote/despawn sin cobertura). Lo demás es
     compilación de snippets Rhai y formato de log en el editor.
-  - |
-    Último cambio sustantivo: 745c53d0 «Add hardness tiers» (2026-09-11);
-    después solo reorganización/rebrand del workspace.
 
 out_of_scope:
   - daño / HP

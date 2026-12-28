@@ -1,8 +1,6 @@
 //! Registro de reflection probes (lógica pura, sin GPU).
 //!
-//! Sustento de las call sites que tenía `reflections::probes_pipeline::registry` tras borrar
-//! el módulo `reflections/` (supersedido por `vulkan::FrameRenderer` en Fase 4). Mantiene las
-//! ranuras de cubemap por entidad y la detección de entidades probe.
+//! Mantiene las ranuras de cubemap por entidad y la detección de entidades probe.
 
 use std::collections::{HashMap, HashSet};
 
@@ -54,10 +52,8 @@ pub struct ProbeField {
 
 /// Veredicto de una meta de guardado: sonda si lleva el marcador de plantilla o la categoría.
 ///
-/// Antes solo se miraba `entity_category == "reflection_probe"`, pero `spawn_reflection_probe_entity`
-/// registra la categoría `"object"` (para que el editor la liste como objeto) y el marcador en
-/// `path`. Resultado: ninguna entidad se reconocía nunca como sonda, así que no se capturaba
-/// ninguna cara y el termino IBL del shader estaba muerto.
+/// Se miran los dos porque `spawn_reflection_probe_entity` registra la categoría
+/// `"object"` (para que el editor la liste como objeto) y el marcador en `path`.
 fn is_probe_meta(meta: &EntitySaveMeta) -> bool {
     entity_path_marker(&meta.path) == Some(REFLECTION_PROBE_PATH_MARKER)
         || meta

@@ -12,8 +12,8 @@ use serde_json::Value;
 /// Copia los `.raiasset` de `resources.models` al proyecto.
 ///
 /// Un modelo importado tiene un asset por tier en `imported/models/`
-/// (`<id>_t512.raiasset`, `<id>_t1024.raiasset`, …) y los empaquetados o
-/// legados mantienen `<id>.raiasset` con la cadena completa. Se copian todos los
+/// (`<id>_t512.raiasset`, `<id>_t1024.raiasset`, …) y los empaquetados
+/// mantienen `<id>.raiasset` con la cadena completa. Se copian todos los
 /// que existan para que al abrir el proyecto no haga falta rehornear ningún
 /// tier; un tier que aún no esté horneado se omite y el motor lo horneará.
 ///
@@ -122,7 +122,7 @@ pub(super) fn copy_raiasset_models_with_bundled_dir(
 }
 
 /// `.raiasset` de `model_id` que existen en disco, sin repetir nombre: todos los
-/// assets por tier y, si está, el legado/empaquetado `<id>.raiasset`. La
+/// assets por tier y, si está, el empaquetado sin tier `<id>.raiasset`. La
 /// carpeta de la ruta del manifiesto manda; luego las carpetas de escena del
 /// proyecto abierto, la biblioteca global y la temporal de la sesión. Para el
 /// jugador por defecto el directorio `Models` del motor es el último recurso.
@@ -217,7 +217,7 @@ pub(super) const REQUIRED_TEXTURE_TIER_SIDES: [u32; 4] = [512, 1024, 2048, 4096]
 /// Tiers requeridos que faltan para empaquetar `model_id` en un build.
 ///
 /// - modelo demo/bundled omitido por el save: ninguno.
-/// - archivo legado/full-chain único (`<id>.raiasset`, sin `_t*`): ninguno.
+/// - archivo full-chain único (`<id>.raiasset`, sin `_t*`): ninguno.
 /// - modelo por tiers: cualquier lado de `REQUIRED_TEXTURE_TIER_SIDES` sin archivo.
 pub(super) fn missing_required_texture_tiers(
     extract_dir: Option<&Path>,
@@ -280,7 +280,7 @@ pub(super) fn missing_required_texture_tiers_with_bundled_dir(
 }
 
 /// `true` si `name` es un `.raiasset` de `model_id`: por tier
-/// (`<id>_t<lado>.raiasset`), legado/empaquetado (`<id>.raiasset`) o, solo
+/// (`<id>_t<lado>.raiasset`), sin tier (`<id>.raiasset`) o, solo
 /// para el jugador por defecto, el nombre bundled (`player_demo_model.raiasset`).
 pub(super) fn is_model_raiasset(model_id: &str, name: &str) -> bool {
     name == format!("{model_id}.raiasset")

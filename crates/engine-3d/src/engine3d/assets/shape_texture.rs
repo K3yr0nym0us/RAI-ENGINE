@@ -31,6 +31,34 @@ pub fn import_shape_texture_raiasset(
         .ok_or_else(|| "invalid image or out of limits".to_string())?
         .to_rgba8();
     let (width, height) = img.dimensions();
+    let dst_dir = project_extract_dir.join("textures").join("shapes");
+    bake_shape_texture(source, &img, width, height, &dst_dir, &base_name)
+}
+
+/// Bakes a user texture next to its image, inside the folder it owns.
+pub fn bake_user_shape_texture(source: &Path) -> Result<PathBuf, String> {
+    let folder = source.parent().ok_or("texture without folder")?;
+    let stem = source.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    let base_name = sanitize_stem(stem);
+    let baked = folder.join(format!("{base_name}.raiasset"));
+    if !baked.is_file() {
+        let img = rai_engine_core::assets::image_decode::decode_image_file(source)
+            .ok_or_else(|| "invalid image or out of limits".to_string())?
+            .to_rgba8();
+        let (width, height) = img.dimensions();
+        bake_shape_texture(source, &img, width, height, folder, &base_name)?;
+    }
+    Ok(baked)
+}
+
+fn bake_shape_texture(
+    source: &Path,
+    img: &image::RgbaImage,
+    width: u32,
+    height: u32,
+    dst_dir: &Path,
+    base_name: &str,
+) -> Result<ImportedShapeTexture, String> {
     let (source_size, source_mtime_secs) = std::fs::metadata(source)
         .map(|meta| {
             let mtime = meta
@@ -43,10 +71,9 @@ pub fn import_shape_texture_raiasset(
         })
         .unwrap_or((0, 0));
 
-    let dst_dir = project_extract_dir.join("textures").join("shapes");
-    std::fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dst_dir).map_err(|e| e.to_string())?;
 
-    let (file_name, dst) = unique_raiasset_name(&dst_dir, &base_name);
+    let (file_name, dst) = unique_raiasset_name(dst_dir, base_name);
 
     for tier in TIERS {
         let (tw, th, pixels) =

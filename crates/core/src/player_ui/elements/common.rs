@@ -83,8 +83,8 @@ macro_rules! impl_player_ui_common {
                 let font_name = if font_path.trim().is_empty() {
                     String::new()
                 } else {
-                    match self.font_store.get(font_path) {
-                        Some(name) => name.clone(),
+                    match $crate::resource_id::name_of_path(&self.font_store, font_path) {
+                        Some(name) => name.to_string(),
                         None => return Err(format!("fuente no registrada: {font_path}")),
                     }
                 };
@@ -96,7 +96,7 @@ macro_rules! impl_player_ui_common {
                 self.push_undo_player_ui_hud();
                 let entry = PlayerUiTextInput {
                     id,
-                    key: format!("text_input_{id}"),
+                    label: String::new(),
                     visible: true,
                     text: TextValue::literal(""),
                     placeholder: "Text".to_string(),
@@ -182,7 +182,7 @@ macro_rules! impl_player_ui_common {
                 self.push_undo_player_ui_hud();
                 let entry = PlayerUiRange {
                     id,
-                    key: format!("range_{id}"),
+                    label: String::new(),
                     visible: true,
                     value: 0.0,
                     min: 0.0,
@@ -260,7 +260,7 @@ macro_rules! impl_player_ui_common {
                 self.push_undo_player_ui_hud();
                 let entry = PlayerUiSelect {
                     id,
-                    key: format!("select_{id}"),
+                    label: String::new(),
                     visible: true,
                     options: vec!["Option 1".to_string(), "Option 2".to_string()],
                     selected: 0,
@@ -347,7 +347,7 @@ macro_rules! impl_player_ui_common {
                 self.push_undo_player_ui_hud();
                 let entry = PlayerUiRadioGroup {
                     id,
-                    key: format!("radio_{id}"),
+                    label: String::new(),
                     visible: true,
                     options,
                     selected: 0,
@@ -425,7 +425,7 @@ macro_rules! impl_player_ui_common {
                         .or_default()
                         .push(PlayerUiTextInput {
                             id: snap.id,
-                            key: snap.key.clone(),
+                            label: snap.label.clone(),
                             visible: snap.visible,
                             text: snap.text.clone(),
                             placeholder: snap.placeholder.clone(),
@@ -489,7 +489,7 @@ macro_rules! impl_player_ui_common {
                         .or_default()
                         .push(PlayerUiRange {
                             id: snap.id,
-                            key: snap.key.clone(),
+                            label: snap.label.clone(),
                             visible: snap.visible,
                             value: quantize_range_value(snap.value, min, max, snap.step.max(0.0)),
                             min,
@@ -545,7 +545,7 @@ macro_rules! impl_player_ui_common {
                         .or_default()
                         .push(PlayerUiSelect {
                             id: snap.id,
-                            key: snap.key.clone(),
+                            label: snap.label.clone(),
                             visible: snap.visible,
                             options: snap.options.clone(),
                             selected,
@@ -607,7 +607,7 @@ macro_rules! impl_player_ui_common {
                         .or_default()
                         .push(PlayerUiRadioGroup {
                             id: snap.id,
-                            key: snap.key.clone(),
+                            label: snap.label.clone(),
                             visible: snap.visible,
                             options: snap.options.clone(),
                             selected,
@@ -669,7 +669,7 @@ macro_rules! impl_player_ui_common {
                     list.iter()
                         .map(|b| PlayerUiTextInputListItem {
                             id: b.id,
-                            key: b.key.clone(),
+                            label: b.label.clone(),
                             visible: b.visible,
                             text: b.text.clone(),
                             placeholder: b.placeholder.clone(),
@@ -697,7 +697,7 @@ macro_rules! impl_player_ui_common {
                     list.iter()
                         .map(|b| PlayerUiRangeListItem {
                             id: b.id,
-                            key: b.key.clone(),
+                            label: b.label.clone(),
                             visible: b.visible,
                             value: b.value,
                             min: b.min,
@@ -720,7 +720,7 @@ macro_rules! impl_player_ui_common {
                     list.iter()
                         .map(|b| PlayerUiSelectListItem {
                             id: b.id,
-                            key: b.key.clone(),
+                            label: b.label.clone(),
                             visible: b.visible,
                             options: b.options.clone(),
                             selected: b.selected,
@@ -746,7 +746,7 @@ macro_rules! impl_player_ui_common {
                     list.iter()
                         .map(|b| PlayerUiRadioGroupListItem {
                             id: b.id,
-                            key: b.key.clone(),
+                            label: b.label.clone(),
                             visible: b.visible,
                             options: b.options.clone(),
                             selected: b.selected,

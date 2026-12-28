@@ -17,6 +17,7 @@ const DYNAMIC_SITES: &[&str] = &[
     "ui/entity_delete.rs",
     "ui/hud_editor_modal/creation.rs",
     "ui/remove_asset_modal.rs",
+    "user_textures.rs",
     "ui/sidebar_left/actions.rs",
     "world/settings.rs",
 ];
@@ -120,10 +121,7 @@ fn check(name: &str, keys: Option<&[String]>) -> Vec<String> {
     for is_3d in &engines {
         let item = schema::command(name, *is_3d).expect("declared");
         for field in item.fields.iter().filter(|field| field.required) {
-            if !keys
-                .iter()
-                .any(|key| *key == field.name || field.aliases.contains(key))
-            {
+            if !keys.iter().any(|key| key == &field.name) {
                 problems.push(format!("'{name}' misses field '{}'", field.name));
             }
         }

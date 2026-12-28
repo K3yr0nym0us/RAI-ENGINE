@@ -276,8 +276,8 @@ impl State {
     /// Re-apunta el modelo al `.raiasset` del tier activo (o al mejor disponible).
     ///
     /// No hornea ni encola nada: los tiers se hornean al importar, así que cuando
-    /// el usuario cambia de tier el archivo ya está. Solo los assets antiguos con
-    /// cadena completa (`bake_tier == 0`) y los empaquetados se quedan como están.
+    /// el usuario cambia de tier el archivo ya está. Los assets con cadena completa
+    /// (`bake_tier == 0`) y los empaquetados se quedan como están.
     pub fn retarget_model_tier_asset(&mut self, model_id: &str) -> Option<std::path::PathBuf> {
         let entry = self.imported_model_registry.get(model_id)?.clone();
         let desired = self.graphics_texture_tier.max_dimension();

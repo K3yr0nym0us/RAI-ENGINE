@@ -1,33 +1,19 @@
-# Texturas embebidas por entidad (LOD gráfico en modelos GLB/GLTF)
-#
-# Solo proyectos 3D. Permite asignar distintas imágenes embebidas del mismo
-# material según nivel gráfico (low / medium / high / ultra) y previsualizar
-# en el editor sin reexportar el modelo.
+# Calidad gráfica de texturas (3D) y LOD de textura por entidad
 #
 # Relacionado con:
+#   - docs/yaml/rendering/Texture_Array_3D.yaml
 #   - docs/yaml/gameplay/Entities_Model_3D.yaml
-#   - docs/yaml/editor/Entity_Properties_Modal.yaml
 #   - docs/yaml/engine/IPC_Protocol.yaml
 
-version: 3
-updated: 2026-12-07
-status: |
-  Desactualizado parcialmente y marcado como tal: el panel de UI (`EntityTexturesPanel.tsx`,
-  `showTexturesTab`) y los comandos `list_entity_textures` / `set_entity_texture_*` ya NO existen
-  en el repo (ni en `core/src/ipc` ni en el renderer). Lo que sobrevive es el mecanismo de
-  calidad gráfica por mundo (`graphics_texture_tier` en el world del proyecto, con hot-apply async
-  a los modelos en uso) y el snapshot persistido por entidad
-  (`SaveEntityTextureLodSnapshot` en crates/engine-3d/src/engine3d/ipc/types/world_snapshots.rs), usado al restaurar
-  modelos GLB/GLTF. El resto de este documento describe el diseño original.
+version: 4
+updated: 2026-12-28
 
 principle:
   owner: motor_3d
   scope: |
-    Solo modelos .glb / .gltf con texturas embebidas. Otros formatos
-    no exponen catálogo (el panel de texturas no aparece).
-  runtime_vs_preview: |
-    preview_tier controla qué imagen se muestra en el viewport del editor.
-    assignments por tier definen qué image_index usar en play según calidad gráfica.
+    El tier global (`graphics_texture_tier` en el world del proyecto) es el control de
+    calidad de texturas. Además, cada entidad GLB/GLTF puede llevar persistido un snapshot
+    `texture_lod` que se restaura al cargar.
 
 graphics_tiers:
   # Tope de resolución de origen global: aplica a todas las texturas del motor 3D
@@ -53,17 +39,12 @@ graphics_tiers:
          entre el principal, el intermedio 2K y el estándar con `swap_texture_layer`).
          Nunca recodifica ni escala hacia arriba: el bake por tier guarda la cadena a
          su resolución de origen (topada por el tier) y cada cadena va al array que
-         la cubre. Si un asset viejo no la trae, esa textura se sirve del array
+         la cubre. Si un asset no la trae, esa textura se sirve del array
          estándar (≤1K) hasta que el modelo se re-importe.
       3. El editor bloquea el selector con un loader mientras recibe
          `texture_tier_apply_started` / `_progress` / `_finished`.
     Modelos directos GLB (no importados) se re-resuelven por el catálogo de
     variantes embebidas; con una sola imagen por material el índice no cambia.
-  distance_setting: |
-    Retirado por completo el 2026-12-28 (comando, evento y campo
-    `textureDetailDistance`): los modelos importados lo ignoraban y la distancia
-    ya la cubren los mips. Un proyecto antiguo con el campo carga igual y el
-    siguiente guardado lo omite.
   tiers:
     - id: low
       aliases: [bajo]
@@ -74,83 +55,16 @@ graphics_tiers:
     - id: ultra
       aliases: []
 
-state_per_entity:
-  preview_tier: TextureGraphicsTier
-  active_material_index: u32
-  assignments: "material_index → tier → gltf image_index"
-
-catalog:
-  source: gltf::Gltf + imágenes embebidas del archivo
-  per_material:
-    material_index: u32
-    material_name: string
-    default_image_index: optional u32
-    variants: "lista (image_index, width, height)"
-  default_assignment: |
-    Al listar por primera vez, el motor asigna tier low = imagen embebida de menor resolución.
-
-commands:
-  list_entity_textures:
-    params: { id: entity_id }
-    effect: Escanea el GLB de la entidad y emite entity_textures_ready
-    errors: Error si la entidad no tiene modelo GLB/GLTF
-  set_entity_texture_lod:
-    params:
-      id: entity_id
-      material_index: u32
-      tier: low | medium | high | ultra
-      image_index: u32
-    effect: Guarda asignación tier→image_index y reaplica preview en GPU
-  set_entity_texture_preview_tier:
-    params: { id, tier }
-    effect: Cambia solo la previsualización del editor (no las asignaciones de play)
-
-events:
-  entity_textures_ready:
-    payload:
-      entity_id: u32
-      model_path: string
-      materials:
-        - materialIndex: u32
-          materialName: string
-          defaultImageIndex: optional u32
-          variants: [{ imageIndex, width, height }]
-          tierImageIndex: { low: u32, medium: u32, high: u32, ultra: u32 }  # claves opcionales
-          previewTier: string
-
 persistence:
   save_field: texture_lod en entidad del proyecto (SaveMaterialTextureLod[])
-  restore: snapshot de textura LOD en crates/engine-3d/src/engine3d/engine/load_proyect/snapshot.rs (campo texture_lod; sin función dedicada apply_entity_texture_lod_snapshot)
+  restore: snapshot de textura LOD en crates/engine-3d/src/engine3d/engine/load_proyect/snapshot.rs (campo texture_lod)
   snapshot_fields:
     - active_material_index
     - preview_tier
     - materials[]: { material_index, tier_assignments }
-
-ui:
-  status: no presente en el repo actual (ver `status` arriba); se conserva como referencia de diseño
-  entry: Propiedades de entidad → pestaña Texturas (solo si showTexturesTab)
-  panel: EntityTexturesPanel.tsx  # inexistente hoy
-  modal_host: src/renderer/src/pages/EngineView/components/sidebar/PropertiesAccordion/EntityPropertiesModalContent.tsx
-  open_flow: |
-    1. buildEntityPropertiesState pone showTexturesTab si hay GLB/GLTF
-    2. Al montar la pestaña → send list_entity_textures
-    3. createEngineEventHandler actualiza entityTextures en el estado del modal
-    4. Cambios de tier/imagen → set_entity_texture_* vía onAction delegate
 
 key_files:
   motor_catalog: crates/engine-3d/src/engine3d/config_3d/entity_textures.rs
   motor_load: crates/engine-3d/src/engine3d/config_3d/gltf_texture_load.rs
   motor_save: crates/engine-3d/src/engine3d/save_entity_3d.rs
   ipc: crates/engine-3d/src/engine3d/ipc/types/world_snapshots.rs
-  ui_panel: inexistente (EntityTexturesPanel.tsx ya no está en el repo)
-  event_handler: src/renderer/src/context/useContextEngine/hooks/createEngineEventHandler.ts
-
-engine_2d:
-  note: |
-    Sin soporte de catálogo de texturas por entidad: el motor 2D no expone estos comandos
-    (hoy tampoco existen en el IPC del 3D; ver `status`).
-
-do_not:
-  - Catálogo de texturas solo en glTF/GLB embebido
-  - Persistir paths de disco; solo image_index embebido en el GLB
-  - Editar texturas desde el sidebar Properties sin abrir el modal de propiedades

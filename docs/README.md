@@ -1,6 +1,6 @@
 # Documentación RAI-ENGINE
 
-Índice de contratos y modelos del editor. Este directorio describe **lo ya implementado**; el trabajo pendiente se anota dentro de cada documento (`status: pendiente`) y en los comentarios del código, porque los antiguos `CHECKLIST*.md` se retiraron del repo.
+Índice de contratos y modelos del editor. Este directorio describe **lo implementado**; el trabajo pendiente se anota dentro de cada documento (`status: pendiente`) y en los comentarios del código.
 
 **Plataformas:** Windows 10/11 y Linux (X11/Wayland). macOS y WSL están fuera de alcance. La métrica GPU % por PID y los atajos globales Ctrl/Shift vía OS siguen siendo exclusivos de Windows; en Linux el panel de métricas muestra `N/A`.
 
@@ -45,8 +45,7 @@ El alcance actual es el editor y el preview de juego; guardar el proyecto no equ
 | Documento | Contenido |
 |-----------|-----------|
 | [Engine_Runtime_Foundation.yaml](./yaml/engine/Engine_Runtime_Foundation.yaml) | Ventana única del editor, GPU Vulkan, métricas; intro 4K del build de juego (`status: pendiente`) |
-| [Engine_Context.yaml](./yaml/engine/Engine_Context.yaml) | Contexto del motor (documento histórico del renderer React) |
-| [IPC_Protocol.yaml](./yaml/engine/IPC_Protocol.yaml) | Arranque del editor Rust, `set-locale` del launcher, `set_language`/`set_formatting_locale`, `locale_changed` |
+| [IPC_Protocol.yaml](./yaml/engine/IPC_Protocol.yaml) | Arranque del editor Rust, idioma compartido con el launcher, `set_language`/`set_formatting_locale`, `locale_changed` |
 
 ---
 
@@ -64,7 +63,7 @@ El alcance actual es el editor y el preview de juego; guardar el proyecto no equ
 
 | Documento | Contenido |
 |-----------|-----------|
-| [Raiasset_Format.yaml](./yaml/assets/Raiasset_Format.yaml) | `.raiasset` / RTEX v2 (lector acepta v1..v2); `importer_version` es del asset, no del manifiesto ni del proyecto |
+| [Raiasset_Format.yaml](./yaml/assets/Raiasset_Format.yaml) | `.raiasset` / RTEX; `importer_version` es del asset, no del manifiesto ni del proyecto |
 
 ---
 
@@ -75,11 +74,11 @@ El alcance actual es el editor y el preview de juego; guardar el proyecto no equ
 | [Reflections_3D.yaml](./yaml/rendering/Reflections_3D.yaml) | Índice reflejos: tiers, toggles, frame, IPC |
 | [Reflections_SSR.yaml](./yaml/rendering/Reflections_SSR.yaml) | Screen-space reflections por tier |
 | [Reflections_Probes.yaml](./yaml/rendering/Reflections_Probes.yaml) | Cubemap probes, captura, forward IBL |
-| [Reflections_RT.yaml](./yaml/rendering/Reflections_RT.yaml) | Ray tracing HW (Ash), fallback BVH, denoise; historial wgpu |
-| [Reflections_Diagnostics.yaml](./yaml/rendering/Reflections_Diagnostics.yaml) | Auditoría Ash con capa de validación + historial wgpu |
+| [Reflections_RT.yaml](./yaml/rendering/Reflections_RT.yaml) | Ray tracing HW (Ash), fallback BVH, denoise |
+| [Reflections_Diagnostics.yaml](./yaml/rendering/Reflections_Diagnostics.yaml) | Diagnóstico: comprobaciones manuales, capa de validación, invariantes y vistas de debug |
 | [TAA_3D.yaml](./yaml/rendering/TAA_3D.yaml) | Anti-aliasing temporal: blend, historial ping-pong, formatos G-buffer, IPC |
 | [MSAA_3D.yaml](./yaml/rendering/MSAA_3D.yaml) | MSAA forward 3D por tier, resolve a G-buffers 1×, IPC |
-| [Shadows_3D.yaml](./yaml/rendering/Shadows_3D.yaml) | Shadow map único, tiers de resolución, IPC |
+| [Shadows_3D.yaml](./yaml/rendering/Shadows_3D.yaml) | Cascadas CSM, tiers de resolución, sombras volumétricas, IPC |
 | [Model_LOD_3D.yaml](./yaml/rendering/Model_LOD_3D.yaml) | LOD de mallas GLB estáticas por distancia (vertex clustering, `set_model_lod`); anidado en el acordeón «Texture quality» |
 | [Water_3D.yaml](./yaml/rendering/Water_3D.yaml) | Agua 3D: cubo de líquidos y agua en masa (lagos, ríos, mar), límites, nado y comandos MCP |
 | [Texture_Array_3D.yaml](./yaml/rendering/Texture_Array_3D.yaml) | Array de texturas compartido (1K) + array 4K bajo demanda: crecimiento 32→256, copia GPU 1:1, tope por tier (`select_mip_for_cap`), re-subida en caliente, presupuesto VRAM |
@@ -124,7 +123,7 @@ El alcance actual es el editor y el preview de juego; guardar el proyecto no equ
 | [Entity_Properties_Modal.yaml](./yaml/editor/Entity_Properties_Modal.yaml) | Modal propiedades entidad (transform, animaciones, texturas, blueprint) |
 | [Sockets_3D.yaml](./yaml/editor/Sockets_3D.yaml) | Sockets en huesos skinned, vínculos objeto↔socket, modal Configuración de sockets |
 | [Bone_Physics_3D.yaml](./yaml/editor/Bone_Physics_3D.yaml) | Física secundaria por hueso (jiggle), modal Editar física de huesos |
-| [Entity_Textures.yaml](./yaml/editor/Entity_Textures.yaml) | Tier global de texturas (hot-apply async, slider de distancia retirado); LOD texturas embebidas GLB (diseño original, panel inexistente) |
+| [Entity_Textures.yaml](./yaml/editor/Entity_Textures.yaml) | Tier global de texturas (hot-apply async) y snapshot `texture_lod` por entidad |
 | [Player_UI_Model.yaml](./yaml/editor/Player_UI_Model.yaml) | HUD jugador, `TextValue`, `cosmic-text`, fuentes y flujo «Usar en HUD» |
 
 ---

@@ -12,9 +12,8 @@ const HASH_PRIME: u64 = 0x0100_0000_01b3;
 
 /// Firma de contenido de una lista de mallas.
 ///
-/// Antes solo miraba cantidades (nº de mallas y suma de vértices + índices), así que un cambio de
-/// posiciones/UVs o de orden con los mismos totales no volvía a subir los buffers y la escena
-/// dibujaba la geometría vieja. El hash de los bytes cubre ese caso.
+/// Incluye el hash de los bytes, no solo las cantidades: un cambio de posiciones/UVs
+/// o de orden con los mismos totales también vuelve a subir los buffers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct MeshSignature {
     mesh_count: usize,
@@ -225,7 +224,7 @@ mod tests {
     fn same_counts_different_positions_change_signature() {
         let a = mesh_list_signature(std::slice::from_ref(&quad_at(0.0)));
         let b = mesh_list_signature(std::slice::from_ref(&quad_at(1.0)));
-        // La firma vieja (solo conteos) habría dicho que son iguales.
+        // Una firma de solo conteos las daría por iguales.
         assert_eq!(a.mesh_count, b.mesh_count);
         assert_eq!(a.vertex_count, b.vertex_count);
         assert_eq!(a.index_count, b.index_count);

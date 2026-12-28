@@ -4,7 +4,7 @@ use crate::i18n::TextValue;
 use crate::ipc::types::{
     AddPlayerUiButtonPayload, AnimScriptData, AnimationFrameData, ControlBindingsData,
     EntityRestoreAnimation, EntityRestorePhysics, EntityRestoreScript, EntityRestoreTransform,
-    PlayerUiScreenInfo,
+    ItemDefinition, PlayerUiScreenInfo,
 };
 use crate::player_ui::{HudAnimationDirection, HudElementAnimation};
 
@@ -56,7 +56,7 @@ pub enum EngineCommandCommon {
     },
     ReplaceEntityModel {
         id: u32,
-        path: String,
+        model_id: String,
     },
     SetTransform {
         id: u32,
@@ -190,13 +190,16 @@ pub enum EngineCommandCommon {
     StopAudio,
     SetAnimation {
         id: u32,
+        /// Stable animation id; renaming keeps it.
+        animation_id: String,
+        /// Display only.
         name: String,
         frames: Vec<AnimationFrameData>,
         fps: u32,
         loop_: bool,
         #[serde(default)]
         flip_horizontal: bool,
-        audio_path: Option<String>,
+        audio_id: Option<String>,
         #[serde(default)]
         logical_w: Option<u32>,
         #[serde(default)]
@@ -211,16 +214,16 @@ pub enum EngineCommandCommon {
     },
     RemoveAnimation {
         id: u32,
-        name: String,
+        animation_id: String,
     },
     SetDefaultAnimation {
         id: u32,
-        name: String,
+        animation_id: String,
     },
     PlayAnimation {
         id: u32,
-        name: String,
-        #[serde(default = "default_clip_loop", alias = "loop")]
+        animation_id: String,
+        #[serde(rename = "loop", default = "default_clip_loop")]
         loop_: bool,
     },
     StopAnimation {
@@ -230,14 +233,18 @@ pub enum EngineCommandCommon {
         entity_id: u32,
     },
     LoadScript {
+        /// Entity that owns the script.
         id: u32,
-        path: String,
+        /// Stable script id; renaming keeps it and updates `name`.
+        script_id: String,
+        /// Display only.
+        name: String,
         source: String,
     },
     RunControlScript {
         id: u32,
         control_key: String,
-        path: String,
+        name: String,
         source: String,
     },
     SetControlBindings {
@@ -257,47 +264,67 @@ pub enum EngineCommandCommon {
         source: String,
     },
     LoadSprite {
+        /// Kept when a project is loaded; a new resource gets one.
+        #[serde(default)]
+        id: Option<String>,
         path: String,
         name: String,
     },
     RemoveSprite {
-        path: String,
+        id: String,
     },
     GetSpritesList,
     LoadSound {
+        /// Kept when a project is loaded; a new sound gets one.
+        #[serde(default)]
+        id: Option<String>,
         path: String,
         name: String,
     },
     RemoveSound {
-        path: String,
+        id: String,
     },
     GetSoundsList,
-    /// Plays a built-in menu sound (`hover`, `select`, `open`, `back`).
-    PreviewMenuSound {
+    /// Plays a built-in sound by id.
+    PreviewBuiltinSound {
         sound: String,
     },
     LoadFont {
+        /// Kept when a project is loaded; a new resource gets one.
+        #[serde(default)]
+        id: Option<String>,
         path: String,
         name: String,
     },
     RemoveFont {
-        path: String,
+        id: String,
     },
     GetFontsList,
     LoadHudImage {
+        /// Kept when a project is loaded; a new resource gets one.
+        #[serde(default)]
+        id: Option<String>,
         path: String,
         name: String,
     },
     RemoveHudImage {
-        path: String,
+        id: String,
     },
     GetHudImagesList,
     LoadBackgroundAsset {
+        /// Kept when a project is loaded; a new resource gets one.
+        #[serde(default)]
+        id: Option<String>,
         path: String,
         name: String,
     },
     RemoveBackgroundAsset {
-        path: String,
+        id: String,
+    },
+    /// Reports what draws with a user texture and, with `apply`, clears it.
+    PurgeUserTexture {
+        folder: String,
+        apply: bool,
     },
     GetBackgroundsList,
     SetDebugMode {
@@ -398,9 +425,9 @@ pub enum EngineCommandCommon {
         /// Visibilidad del botón (solo botones).
         #[serde(default)]
         visible: Option<bool>,
-        /// Clave estable del elemento para scripts de menú.
+        /// Etiqueta opcional del usuario (solo interfaz).
         #[serde(default)]
-        key: Option<String>,
+        label: Option<String>,
         /// Estilo de botón (solo botones): forma, ver `HudElementStyleProps`.
         #[serde(default)]
         shape_type: Option<String>,
@@ -484,8 +511,7 @@ pub enum EngineCommandCommon {
         /// Solo life bar: mostrar el texto `actual/max`.
         #[serde(default)]
         life_show_text: Option<bool>,
-        /// Animación de entrada (antes único campo: todos los elementos HUD,
-        /// clave `snake_case`).
+        /// Animación de entrada (clave `snake_case`).
         #[serde(default)]
         animation: Option<HudElementAnimation>,
         /// Duración de la animación de entrada en segundos.
@@ -541,7 +567,7 @@ pub enum EngineCommandCommon {
         clear_texture: bool,
         #[serde(default)]
         live: bool,
-        #[serde(default, alias = "skipUndo")]
+        #[serde(default)]
         skip_undo: bool,
     },
     /// Lists the elements of every screen with their geometry
@@ -549,6 +575,10 @@ pub enum EngineCommandCommon {
     ListPlayerUiElements,
     SyncPlayerUiScreens {
         screens: Vec<PlayerUiScreenInfo>,
+    },
+    /// Project item catalog: stable item ids with their display names.
+    SetItemCatalog {
+        items: Vec<ItemDefinition>,
     },
     /// Catálogo de pantallas UI Menu + scripts Rhai (solo 3D por ahora).
     SyncUiMenus {

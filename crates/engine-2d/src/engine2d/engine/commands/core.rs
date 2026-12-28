@@ -22,10 +22,10 @@ impl State {
                     message: format!("Este binario es 2D: carga de modelos no disponible ({path})"),
                 });
             }
-            EngineCommand::Common(EngineCommandCommon::ReplaceEntityModel { id, path }) => {
+            EngineCommand::Common(EngineCommandCommon::ReplaceEntityModel { id, model_id }) => {
                 send_event(&EngineEvent::Error {
                     message: format!(
-                        "Este binario es 2D: reemplazo de modelo no disponible (entidad {id}, {path})"
+                        "Este binario es 2D: reemplazo de modelo no disponible (entidad {id}, {model_id})"
                     ),
                 });
             }

@@ -2,7 +2,7 @@
 #extension GL_EXT_ray_tracing : require
 
 // Umbral compartido con ssr.frag / composite.frag / trace.comp: por debajo de REFL_MIRROR_ROUGHNESS_MAX
-// el reflejo lo da SSR. El límite superior ya no es constante: lo da el tier RTX en cam.rt_params.w.
+// el reflejo lo da SSR. El límite superior lo da el tier RTX en cam.rt_params.w.
 const float REFL_MIRROR_ROUGHNESS_MAX = 0.04;
 const int MAX_RAYS = 4;
 const int MAX_BOUNCES = 3;
@@ -110,8 +110,8 @@ void main() {
         float throughput = 1.0;
         for (int b = 0; b < bounces; b++) {
             // Solo el rayo primario toma el cielo como color de fallback. Los rebotes que
-            // fallan no añaden luz: antes cada miss sumaba cielo otra vez (1 + 0.5 + 0.25)
-            // y High/Ultra se veían sobreiluminados.
+            // fallan no añaden luz: sumar cielo en cada miss (1 + 0.5 + 0.25)
+            // sobreiluminaría High/Ultra.
             payload.color = b == 0 ? vec4(sky_color(origin, dir), 0.0) : vec4(0.0);
             payload.hit = vec4(0.0);
             traceRayEXT(tlas, gl_RayFlagsOpaqueEXT, 0xffu, 0u, 0u, 0u,

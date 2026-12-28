@@ -1,7 +1,7 @@
 //! `engine.*` functions that move the player around a level, restart it or load
 //! another one (3D).
 
-use rhai::{Dynamic, Engine, INT, ImmutableString, Map};
+use rhai::{Dynamic, Engine, INT, Map};
 
 use super::api::ScriptApiContext;
 use super::script_cmd::ScriptCmd;
@@ -33,10 +33,12 @@ pub(super) fn register_level_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         },
     );
     let c = ctx.clone();
-    engine.register_fn("load_scene", move |_engine: Map, name: ImmutableString| {
-        c.push(ScriptCmd::LoadScene {
-            name: name.into_owned(),
-        });
+    engine.register_fn("load_scene", move |_engine: Map, id: INT| {
+        if let Ok(scene_id) = u32::try_from(id) {
+            c.push(ScriptCmd::LoadScene { scene_id });
+        } else {
+            log::warn!("[script] load_scene: id no v�lido: {id}");
+        }
     });
     let c = ctx.clone();
     engine.register_fn("restart_level", move |_engine: Map| {

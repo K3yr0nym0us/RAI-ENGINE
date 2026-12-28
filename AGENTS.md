@@ -40,7 +40,7 @@ Do not read whole files blindly, mass `cat`, or run exploratory `grep` before us
 - **Unsafe/FFI:** new `unsafe` only when necessary, with documented invariants (`# Safety`/comment). No safe fn/`Drop` may hide a precondition that lets safe code cause UB. Validate untrusted FFI before raw slices (non-null, aligned, checked arithmetic, sane caps). No unwinding across `extern "C"` (`catch_unwind`). Free FFI outputs exactly once via guard. Plugin callbacks are synchronous during the call; `PluginStr` is bounded and copied immediately. Keep plugin DLLs loaded while any fn pointer/handle/worker can use them; join/quiesce workers before `world_free`/unload.
 - **Untrusted inputs:** `.raiasset` LZ4 capped (`MAX_DECOMPRESSED_CHUNK_BYTES` 64 MiB, validated prefix/ratio/offsets/sizes, `decompress_into`); images only through `assets::image_decode` limits (16,384 px side, 512 MiB); keep Rhai limits. No `unwrap`/`expect` on recoverable input or GPU-allocation paths with a fallback.
 - **GPU lifetimes:** `GpuBuffer`/`GpuImage` `Drop` is deferred (`crates/vulkan/src/gpu/retire.rs`); never directly destroy handles that in-flight command buffers may reference. `FRAMES_IN_FLIGHT = 2`: per-frame buffers/descriptors are per-slot. `window: Arc<Window>` is the LAST field of GPU-owning structs. **Before touching GPU code read `crates/vulkan/AGENTS.md`.**
-- **Environment:** never call `std::env::set_var`/`remove_var` at runtime; use `rai_engine_core::startup_config` (install config before spawning engine threads; env fallback is read-only legacy). Tests use `configure_scoped` + mutex. Only exception: Linux display vars in `apps/launcher/src/main.rs`.
+- **Environment:** never call `std::env::set_var`/`remove_var` at runtime; use `rai_engine_core::startup_config` (install config before spawning engine threads; env fallback is read-only). Tests use `configure_scoped` + mutex. Only exception: Linux display vars in `apps/launcher/src/main.rs`.
 - **Build:** no direct `cargo build` for shipping artifacts. Dev: `yarn dev` / `yarn start`; packaging: `scripts/build-dist.ps1` / `.sh`.
 - **Target dirs:** debug → `target-debug` (default in `.cargo/config.toml`), release → `target-release`, check/test/CI → `target-ci` (set `CARGO_TARGET_DIR` and `CARGO_INCREMENTAL=0`; `yarn dev` empties it above 60 GB). Never `target`.
 - **Language:** English for code, identifiers, comments, docs, commits and rules; respond to the user in Spanish. Engine logs in Spanish. Concise.
@@ -54,7 +54,7 @@ cargo test   --manifest-path Cargo.toml -p <package>
 ```
 - A change in a shared crate (`rai-engine-core`, `rai-engine-vulkan`, `rai-plugin-api`) also covers its dependents.
 - FFI/Vulkan/lifetime changes: targeted tests for pure helpers, debug validation layer when runnable, `cargo audit` for dependencies, Miri for pure CPU unsafe when feasible.
-- No `#[allow]` to hide warnings, no weakened config. Behavior-equivalent rewrites need no legacy shim, but preserve tests and contracts.
+- No `#[allow]` to hide warnings, no weakened config. Behavior-equivalent rewrites need no compatibility shim, but preserve tests and contracts.
 - **Full gate (large changes only):** `--workspace` check/clippy/test plus `bash scripts/rust-feature-suite.sh`. Only for changes to binaries, cargo features or the shader pipeline, and before packaging/release. It is slow: never the per-change loop.
 
 ## 5. Local AGENTS

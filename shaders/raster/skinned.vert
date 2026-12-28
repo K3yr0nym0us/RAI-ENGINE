@@ -21,9 +21,9 @@ layout(location = 14) in vec4 material_maps;
 layout(location = 15) in vec4 alpha_params;
 // Base de paleta POR INSTANCIA (parcheada por `prepare_uploads` en los bytes
 // empaquetados): cada instancia del draw lee su propia paleta del SSBO, así
-// la misma pieza puede instanciarse en varios personajes. Sustituye al
-// `joint_base` por draw del push constant (que queda declarado por layout
-// compartido con el fragment pero ya no se lee aquí).
+// la misma pieza puede instanciarse en varios personajes. El `joint_base` del
+// push constant queda declarado por el layout compartido con el fragment, pero
+// aquí no se lee.
 layout(location = 16) in uvec4 joint_base_in;
 
 layout(set = 0, binding = 0) uniform Scene {

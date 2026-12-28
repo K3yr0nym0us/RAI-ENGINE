@@ -36,7 +36,7 @@ Tools carry the `rai_engine_` prefix. Arguments are in each tool's schema; this 
 
 ## Testing in play (3D)
 1. `set_preview_playing` true, wait `preview_playing_changed`.
-2. `simulate_input` types: key_down, key_up, key_tap, look (yaw_degrees, pitch_degrees), click_menu (key = button key of the open menu), release_all. key_down holds until key_up or release_all. Interact with key_tap of the interaction key (E).
+2. `simulate_input` types: key_down, key_up, key_tap, look (yaw_degrees, pitch_degrees), click_menu (key = numeric element id of the open menu), release_all. key_down holds until key_up or release_all. Interact with key_tap of the interaction key (E).
 3. Check logs (and a screenshot), then release_all and `set_preview_playing` false.
 
 ## Limits

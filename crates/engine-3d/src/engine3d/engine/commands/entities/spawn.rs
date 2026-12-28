@@ -1,10 +1,21 @@
 use super::super::*;
 
 impl State {
+    /// Model commands name a library model by its `model_id`, nothing else.
+    fn is_library_model(&self, model_id: &str) -> bool {
+        let known = self.imported_model_registry.get(model_id).is_some();
+        if !known {
+            send_event(&EngineEvent::Error {
+                message: format!("Modelo no registrado en recursos: {model_id}"),
+            });
+        }
+        known
+    }
+
     pub(super) fn cmd_entities_spawn(&mut self, cmd: EngineCommand) -> Option<EngineCommand> {
         match cmd {
             EngineCommand::Only3d(EngineCommand3dOnly::SpawnCachedModel {
-                path,
+                model_id,
                 name,
                 position,
                 rotation,
@@ -14,8 +25,11 @@ impl State {
                 physics_enabled,
                 physics_type,
             }) => {
+                if !self.is_library_model(&model_id) {
+                    return None;
+                }
                 if let Err(message) = self.spawn_cached_model_from_save(
-                    &path,
+                    &model_id,
                     position,
                     rotation,
                     scale,
@@ -49,8 +63,10 @@ impl State {
                     self.place_quick_build_at_cursor(pixels);
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::ReplaceEntityModel { id, path }) => {
-                self.replace_entity_model(id, &path);
+            EngineCommand::Common(EngineCommandCommon::ReplaceEntityModel { id, model_id }) => {
+                if self.is_library_model(&model_id) {
+                    self.replace_entity_model(id, &model_id);
+                }
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SpawnEditorBox {
                 name,
@@ -342,10 +358,7 @@ impl State {
                                             animations: None,
                                             default_animation: None,
                                             root_motion_animations: None,
-                                            retarget_source_model_id: None,
-                                            retarget_clip: None,
                                             retarget_clips: Vec::new(),
-                                            retarget_model_wide_source_model_id: None,
                                         }
                                     });
                                 let scale = preview_scale

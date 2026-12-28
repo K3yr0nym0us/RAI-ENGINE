@@ -6,19 +6,22 @@ fn inventory_grid_is_5x4_inside_the_panel_with_ordered_z() {
     assert_consecutive_unique(&all_ids(&buttons, &texts), 500);
     assert_editable(&buttons, &texts);
 
-    let panel = buttons.iter().find(|b| b.key == "inventory_panel").unwrap();
+    let panel = buttons
+        .iter()
+        .find(|b| b.role == "inventory_panel")
+        .unwrap();
     // Sin botón de cerrar ficticio: el cierre real es TAB/ESC del menú.
-    assert!(!buttons.iter().any(|b| b.key == "inventory_close"));
+    assert!(!buttons.iter().any(|b| b.role == "inventory_close"));
     assert_eq!(buttons.len(), 1 + INVENTORY_COLUMNS * INVENTORY_ROWS);
     assert_eq!(texts.len(), 1 + INVENTORY_COLUMNS * INVENTORY_ROWS);
     assert_eq!(panel.z_index, 0);
 
     let slots: Vec<&PlayerUiButton> = buttons
         .iter()
-        .filter(|b| b.key.starts_with("slot_"))
+        .filter(|b| b.role.starts_with("slot_"))
         .collect();
     assert_eq!(slots.len(), INVENTORY_COLUMNS * INVENTORY_ROWS);
-    let slot_keys: HashSet<&str> = slots.iter().map(|b| b.key.as_str()).collect();
+    let slot_keys: HashSet<&str> = slots.iter().map(|b| b.role.as_str()).collect();
     assert_eq!(slot_keys.len(), slots.len());
     for number in 1..=(INVENTORY_COLUMNS * INVENTORY_ROWS) {
         assert!(slot_keys.contains(format!("slot_{number}").as_str()));
@@ -64,7 +67,7 @@ fn belt_slots_measure_56px_and_inventory_slots_72px_square_and_survive_viewport_
     let (inventory, inv_texts) = inventory_hud_elements(500);
     let inventory_slots: Vec<&PlayerUiButton> = inventory
         .iter()
-        .filter(|b| b.key.starts_with("slot_"))
+        .filter(|b| b.role.starts_with("slot_"))
         .collect();
     assert_eq!(inventory_slots.len(), INVENTORY_COLUMNS * INVENTORY_ROWS);
 
@@ -92,7 +95,7 @@ fn belt_slots_measure_56px_and_inventory_slots_72px_square_and_survive_viewport_
         assert!(
             (synced.height - height_before).abs() < 1e-6,
             "{}: sync cambió el alto {height_before} -> {}",
-            slot.key,
+            slot.role,
             synced.height
         );
         assert_slot_square_px(&synced, INVENTORY_SLOT_PX);
@@ -121,7 +124,7 @@ fn belt_slots_measure_56px_and_inventory_slots_72px_square_and_survive_viewport_
     // vez, así que ese aire se conserva a cualquier aspecto).
     let panel = inventory
         .iter()
-        .find(|b| b.key == "inventory_panel")
+        .find(|b| b.role == "inventory_panel")
         .unwrap();
     assert!((width_px(panel) - 456.0).abs() < 1e-4);
     assert!((height_px(panel) - 452.0).abs() < 1e-4);
@@ -188,16 +191,16 @@ fn belt_slots_measure_56px_and_inventory_slots_72px_square_and_survive_viewport_
 fn labels_measure_22px_and_stay_inside_their_slot() {
     let (belt, belt_texts) = belt_hud_elements(1);
     for (slot, text) in belt.iter().zip(&belt_texts) {
-        assert_label_inside_slot(text, slot, &slot.key);
+        assert_label_inside_slot(text, slot, &slot.role);
     }
     let (inventory, inv_texts) = inventory_hud_elements(500);
     // texts[0] es el título; la cantidad de slot_n está en texts[n].
     for (number, text) in inv_texts.iter().enumerate().skip(1) {
         let slot = inventory
             .iter()
-            .find(|b| b.key == format!("slot_{number}"))
+            .find(|b| b.role == format!("slot_{number}"))
             .unwrap();
-        assert_label_inside_slot(text, slot, &slot.key);
+        assert_label_inside_slot(text, slot, &slot.role);
     }
 }
 
@@ -214,15 +217,15 @@ fn empty_slots_keep_height_through_props_guard_and_import_sync() {
         assert!(
             button.text.source_text().trim().is_empty(),
             "{} debería nacer con texto vacío",
-            button.key
+            button.role
         );
         let (width_before, height_before) = (button.width, button.height);
         button.sync_height_for_viewport(HUD_REFERENCE_WIDTH_PX, HUD_REFERENCE_HEIGHT_PX);
-        assert_eq!(button.width, width_before, "{}", button.key);
+        assert_eq!(button.width, width_before, "{}", button.role);
         assert!(
             (button.height - height_before).abs() < 1e-6,
             "{}: {} -> {}",
-            button.key,
+            button.role,
             height_before,
             button.height
         );
@@ -242,10 +245,10 @@ fn panel_contains_title_and_grid_after_effective_rect_at_various_aspects() {
         HasUiHudRect, effective_hud_rect, hud_layout_factors, hud_layout_scale,
     };
     let (buttons, texts) = inventory_hud_elements(500);
-    assert!(!buttons.iter().any(|b| b.key == "inventory_close"));
+    assert!(!buttons.iter().any(|b| b.role == "inventory_close"));
     let panel_authored = buttons
         .iter()
-        .find(|b| b.key == "inventory_panel")
+        .find(|b| b.role == "inventory_panel")
         .unwrap()
         .ui_hud_rect();
     let title_authored = texts[0].ui_hud_rect();
@@ -272,7 +275,7 @@ fn panel_contains_title_and_grid_after_effective_rect_at_various_aspects() {
             "{vw}x{vh}: título ({title_bottom}..{title_top}) fuera del panel ({py0}..{py1})"
         );
         let mut last_row_bottom = f32::INFINITY;
-        for slot in buttons.iter().filter(|b| b.key.starts_with("slot_")) {
+        for slot in buttons.iter().filter(|b| b.role.starts_with("slot_")) {
             let eff = effective_hud_rect(slot.ui_hud_rect(), vw, vh);
             let (slot_bottom, slot_top) = (
                 eff.center_y - eff.height * 0.5,
@@ -281,7 +284,7 @@ fn panel_contains_title_and_grid_after_effective_rect_at_various_aspects() {
             assert!(
                 slot_top < py1 && slot_bottom > py0,
                 "{vw}x{vh}: {} fuera del panel",
-                slot.key
+                slot.role
             );
             last_row_bottom = last_row_bottom.min(slot_bottom);
         }
@@ -330,7 +333,7 @@ fn panel_contains_title_and_grid_after_effective_rect_at_various_aspects() {
         assert_eq!(
             buttons
                 .iter()
-                .find(|b| b.key == "inventory_panel")
+                .find(|b| b.role == "inventory_panel")
                 .unwrap()
                 .height,
             panel_authored.height

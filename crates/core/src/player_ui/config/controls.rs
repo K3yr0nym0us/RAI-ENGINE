@@ -5,7 +5,7 @@ use crate::player_ui::animation::HudElementAnimation;
 #[derive(Clone, Debug)]
 pub struct PlayerUiRange {
     pub id: u32,
-    pub key: String,
+    pub label: String,
     pub visible: bool,
     pub value: f32,
     pub min: f32,
@@ -35,7 +35,7 @@ pub struct PlayerUiRange {
 #[derive(Clone, Debug)]
 pub struct PlayerUiSelect {
     pub id: u32,
-    pub key: String,
+    pub label: String,
     pub visible: bool,
     pub options: Vec<String>,
     /// Índice seleccionado (clamp a `options.len() - 1` al aplicar/importar).
@@ -67,7 +67,7 @@ pub struct PlayerUiSelect {
 #[derive(Clone, Debug)]
 pub struct PlayerUiRadioGroup {
     pub id: u32,
-    pub key: String,
+    pub label: String,
     pub visible: bool,
     pub options: Vec<String>,
     pub selected: usize,

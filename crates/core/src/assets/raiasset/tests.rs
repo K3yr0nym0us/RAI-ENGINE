@@ -113,7 +113,7 @@ fn raiasset_minimal_roundtrip() {
     write_raiasset(&mut buf, &input).unwrap();
     let file = read_raiasset(buf).unwrap();
     assert_eq!(file.header.importer_version, RAI_IMPORTER_VERSION);
-    // Los bytes 14..16 de la cabecera (antes reservados) declaran el tier.
+    // Los bytes 14..16 de la cabecera declaran el tier.
     assert_eq!(file.header.bake_tier, 1024);
     // Los chunks van alineados a 8 B: es lo que permite castear bloques Pod
     // sin copiar en el siguiente paso del contenedor.

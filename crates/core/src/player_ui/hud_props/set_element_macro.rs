@@ -12,7 +12,7 @@ macro_rules! player_ui_hud_props_impl {
                 locked: Option<bool>,
                 z_index: Option<i32>,
                 text: Option<rai_engine_core::i18n::TextValue>,
-                name_key: Option<String>,
+                name_label: Option<String>,
                 visible: Option<bool>,
                 style: &rai_engine_core::player_ui::HudElementStyleProps,
                 center: Option<[f32; 2]>,
@@ -25,7 +25,7 @@ macro_rules! player_ui_hud_props_impl {
                 if locked.is_none()
                     && z_index.is_none()
                     && text.is_none()
-                    && name_key.is_none()
+                    && name_label.is_none()
                     && visible.is_none()
                     && center.is_none()
                     && size.is_none()
@@ -52,7 +52,7 @@ macro_rules! player_ui_hud_props_impl {
                     );
                 }
                 // Animación: todos los tipos de elemento HUD la soportan
-                // (entrada + salida); ya no hay restricción por tipo.
+                // (entrada + salida).
                 if style.has_life_bar_only_fields() && element_kind != "life_bar" {
                     return Err(
                         "propiedades de barra de vida no soportadas para este tipo de elemento HUD"
@@ -137,7 +137,7 @@ macro_rules! player_ui_hud_props_impl {
                 }
                 if let Some(font_path) = style.font_path.as_deref()
                     && !font_path.is_empty()
-                    && !self.font_store.contains_key(font_path)
+                    && $crate::resource_id::name_of_path(&self.font_store, font_path).is_none()
                 {
                     return Err(format!("fuente no registrada: {font_path}"));
                 }
@@ -158,7 +158,7 @@ macro_rules! player_ui_hud_props_impl {
                         locked,
                         z_index,
                         text,
-                        name_key,
+                        name_label,
                         visible,
                         style,
                     )?,
@@ -168,21 +168,21 @@ macro_rules! player_ui_hud_props_impl {
                         locked,
                         z_index,
                         text,
-                        name_key,
+                        name_label,
                         visible,
                         style,
                     )?,
                     "range" => self.__hud_props_apply_range(
-                        &key, id, locked, z_index, name_key, visible, style,
+                        &key, id, locked, z_index, name_label, visible, style,
                     )?,
                     "select" => self.__hud_props_apply_select(
-                        &key, id, locked, z_index, name_key, visible, style,
+                        &key, id, locked, z_index, name_label, visible, style,
                     )?,
                     "radio" => self.__hud_props_apply_radio(
-                        &key, id, locked, z_index, name_key, visible, style,
+                        &key, id, locked, z_index, name_label, visible, style,
                     )?,
                     "life_bar" => self.__hud_props_apply_life_bar(
-                        &key, id, locked, z_index, name_key, visible, style,
+                        &key, id, locked, z_index, name_label, visible, style,
                     )?,
                     "image" => self.__hud_props_apply_image(&key, id, locked, z_index, style)?,
                     "object" => self.__hud_props_apply_object(&key, id, locked, z_index, style)?,

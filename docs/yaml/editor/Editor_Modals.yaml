@@ -9,9 +9,6 @@
 #   - docs/yaml/editor/Entity_Properties_Modal.yaml (propiedades de entidad)
 #   - docs/yaml/editor/Player_UI_Model.yaml (dropdown Interfaz de usuario)
 #   - docs/yaml/scripting/Programing_Model.yaml (editor de nodos)
-#
-# historico: la ventana modal Electron, su registro de componentes y sus canales
-# IPC se eliminaron en `c4377ed` (2026-12-04). Ver `historico_electron` al final.
 
 version: 3
 updated: 2026-12-07
@@ -40,7 +37,7 @@ native_windows:
     - editor/ui/worldgen_modal.rs          # terreno, biomas y scatter; DLL leida por Rust
     - editor/ui/plugins_modal.rs           # tarjetas, progreso y asistente; 100% Rust
     - editor/ui/hud_editor_modal.rs        # editor HUD: textos, imágenes, objetos y texturas
-    - editor/ui/quick_build_modal.rs       # selector de blueprints: coloca y borra sin React
+    - editor/ui/quick_build_modal.rs       # selector de blueprints: coloca y borra
     - editor/ui/socket_config_modal.rs     # sockets: edicion en viewport con la ventana encima
     - editor/ui/scene_script_modal.rs      # script Rhai con egui_code_editor (=0.3.7)
     - editor/ui/visual_script_modal.rs     # editor de nodos (grafo) nativo
@@ -66,30 +63,3 @@ do_not:
   - Reintroducir un registro central de modales o un componentKey
   - Abrir una modal en otro proceso o por canales IPC dedicados
   - Delegar acciones de una modal nativa a otro proceso
-
-historico_electron:
-  eliminado_en: c4377ed (2026-12-04)
-  ventana_modal: eliminada
-  registry: eliminado (antes 22 componentes)
-  ipc: eliminados (modal-electron:open/close/render/ready/resize/patch/result)
-  renderer: reducido a la ventana de selección de proyecto y al overlay del asistente,
-    ambos sustituidos después por la UI nativa (launcher egui y editor egui)
-  legacy_kinds:
-    note: Referencia histórica de los `kind` que antes se delegaban a React. Ya no se usan.
-    kinds:
-      - exit_confirm
-      - remove_asset
-      - delete_scene
-      - create_scene
-      - scene_script
-      - scene_visual_script
-      - socket_config
-      - entity_properties
-      - control_bindings
-      - quick_build
-      - plugins
-      - worldgen
-      - ui_create_screen
-      - ui_edit_screen
-      - ui_delete_screen
-      - ui_set_active_screen

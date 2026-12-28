@@ -1,8 +1,7 @@
 //! Frame 3D del motor sobre Ash (Vulkan).
 //!
-//! `State::render` ahora graba el frame entero a través de
+//! `State::render` graba el frame entero a través de
 //! `crate::engine3d::vulkan::FrameRenderer` y presenta con el swapchain de Ash.
-//! El motor 2D sigue en wgpu y no toca este archivo.
 
 pub(super) use std::collections::HashSet;
 pub(super) use std::collections::hash_map::DefaultHasher;
@@ -30,10 +29,10 @@ pub(super) use crate::engine3d::vulkan::{
 
 pub(super) use super::{SceneUniforms, State};
 
-/// Peso del IBL de sondas. Antes se reutilizaba `shadow_darkness` para esto; ahora
-/// `light_params.y` queda exclusivamente para la oscuridad de sombra.
+/// Peso del IBL de sondas. `light_params.y` queda exclusivamente para la
+/// oscuridad de sombra.
 /// 1.0 = término físico `env * F * gloss`: el cubemap es LDR (≤1) y F ya acota el
-/// aporte; un factor extra apagaba los metales (cromo/acero sin difusa propia).
+/// aporte; un factor extra apagaría los metales (cromo/acero sin difusa propia).
 pub(super) const PROBE_IBL_WEIGHT: f32 = 1.0;
 
 /// Cascadas del frame, listas para volcar en `SceneUniforms` y en `FrameInput`.

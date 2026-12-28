@@ -71,8 +71,14 @@ impl State {
                     }),
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::RemoveModelAsset { path }) => {
-                if let Some(removed) = self.remove_model_from_library(&path) {
+            EngineCommand::Only3d(EngineCommand3dOnly::RemoveModelAsset { model_id }) => {
+                let removed = self
+                    .imported_model_registry
+                    .get(&model_id)
+                    .is_some()
+                    .then(|| self.remove_model_from_library(&model_id))
+                    .flatten();
+                if let Some(removed) = removed {
                     send_event(&EngineEvent::ModelAssetRemoved {
                         path: removed.clone(),
                     });
@@ -82,7 +88,10 @@ impl State {
                     // y la fila puede estar listada con la ruta fuente.
                     self.send_models_list();
                 } else {
-                    log::warn!("[model] intento de eliminar modelo inexistente: {}", path);
+                    log::warn!(
+                        "[model] intento de eliminar modelo inexistente: {}",
+                        model_id
+                    );
                 }
             }
             EngineCommand::Only3d(EngineCommand3dOnly::GetModelsList) => {
@@ -97,9 +106,9 @@ impl State {
                 // por frame, para no bloquear el hilo del motor.
                 self.queue_model_thumbnail(model_id, size, request_id);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::GlobalizeModel { path }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::GlobalizeModel { model_id }) => {
                 // Globalizar también carga GPU on demand y reemite `models_list`.
-                self.globalize_model_asset(&path);
+                self.globalize_model_asset(&model_id);
             }
             EngineCommand::Common(EngineCommandCommon::ReloadAsset { path }) => {
                 log::info!("[IPC] ReloadAsset: {}", path);
@@ -131,7 +140,7 @@ impl State {
                     log::warn!("[hot-reload] Path no está en caché de modelos 3D: {}", path);
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::LoadSprite { path, name }) => {
+            EngineCommand::Common(EngineCommandCommon::LoadSprite { id, path, name }) => {
                 match std::fs::read(&path) {
                     Ok(bytes) => {
                         use image::ImageReader;
@@ -145,8 +154,16 @@ impl State {
                             Ok(img) => {
                                 let img = img.to_rgba8();
                                 let (w, h) = img.dimensions();
-                                self.sprite_store.insert(path.clone(), (name.clone(), w, h));
+                                let id = rai_engine_core::resource_id::load_id(
+                                    id,
+                                    "spr",
+                                    &path,
+                                    self.sprite_store.iter().map(|(id, s)| (id, s.0.as_str())),
+                                );
+                                self.sprite_store
+                                    .insert(id.clone(), (path.clone(), name.clone(), w, h));
                                 send_event(&EngineEvent::SpriteLoaded {
+                                    id,
                                     path,
                                     name,
                                     width: w,
@@ -169,12 +186,16 @@ impl State {
                     }
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::RemoveSprite { path }) => {
-                if self.sprite_store.remove(&path).is_some() {
-                    send_event(&EngineEvent::SpriteRemoved { path: path.clone() });
+            EngineCommand::Common(EngineCommandCommon::RemoveSprite { id }) => {
+                if let Some(s) = self.sprite_store.remove(&id) {
+                    let path = s.0;
+                    send_event(&EngineEvent::SpriteRemoved {
+                        id,
+                        path: path.clone(),
+                    });
                     log::info!("[sprite] eliminado: {}", path);
                 } else {
-                    log::warn!("[sprite] intento de eliminar sprite inexistente: {}", path);
+                    log::warn!("[sprite] intento de eliminar sprite inexistente: {}", id);
                 }
             }
             EngineCommand::Common(EngineCommandCommon::GetSpritesList) => {
@@ -182,7 +203,8 @@ impl State {
                     .sprite_store
                     .iter()
                     .map(
-                        |(path, &(ref name, w, h))| crate::engine3d::ipc::SpriteInfo {
+                        |(id, &(ref path, ref name, w, h))| crate::engine3d::ipc::SpriteInfo {
+                            id: id.clone(),
                             path: path.clone(),
                             name: name.clone(),
                             width: w,
@@ -192,46 +214,61 @@ impl State {
                     .collect();
                 send_event(&EngineEvent::SpritesList { sprites });
             }
-            EngineCommand::Common(EngineCommandCommon::LoadSound { path, name }) => {
-                self.sound_store.insert(path.clone(), name.clone());
+            EngineCommand::Common(EngineCommandCommon::LoadSound { id, path, name }) => {
+                let id = id.unwrap_or_else(|| rai_engine_core::resource_id::new_resource_id("snd"));
+                self.sound_store
+                    .insert(id.clone(), (path.clone(), name.clone()));
                 send_event(&EngineEvent::SoundLoaded {
+                    id,
                     path: path.clone(),
                     name: name.clone(),
                 });
             }
-            EngineCommand::Common(EngineCommandCommon::RemoveSound { path }) => {
-                self.game_menu.forget_sound(&path);
-                if self.sound_store.remove(&path).is_some() {
-                    send_event(&EngineEvent::SoundRemoved { path: path.clone() });
+            EngineCommand::Common(EngineCommandCommon::RemoveSound { id }) => {
+                if let Some((path, _)) = self.sound_store.remove(&id) {
+                    self.game_menu.forget_sound(&path);
+                    send_event(&EngineEvent::SoundRemoved {
+                        id: id.clone(),
+                        path: path.clone(),
+                    });
                     log::info!("[sound] eliminado: {}", path);
                 } else {
-                    log::warn!("[sound] intento de eliminar sonido inexistente: {}", path);
+                    log::warn!("[sound] intento de eliminar sonido inexistente: {}", id);
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::PreviewMenuSound { sound }) => {
-                self.preview_menu_sound(&sound);
+            EngineCommand::Common(EngineCommandCommon::PreviewBuiltinSound { sound }) => {
+                self.preview_builtin_sound(&sound);
             }
             EngineCommand::Common(EngineCommandCommon::GetSoundsList) => {
                 let sounds: Vec<crate::engine3d::ipc::SoundInfo> = self
                     .sound_store
                     .iter()
-                    .map(|(path, name)| crate::engine3d::ipc::SoundInfo {
+                    .map(|(id, (path, name))| crate::engine3d::ipc::SoundInfo {
+                        id: id.clone(),
                         path: path.clone(),
                         name: name.clone(),
                     })
                     .collect();
                 send_event(&EngineEvent::SoundsList { sounds });
             }
-            EngineCommand::Common(EngineCommandCommon::LoadFont { path, name }) => {
+            EngineCommand::Common(EngineCommandCommon::LoadFont { id, path, name }) => {
                 let loaded = crate::text::validate_font_file(&path)
                     .and_then(|()| self.i18n.ensure_font(&path, &name).map(|_| ()));
                 match loaded {
                     Ok(()) => {
-                        self.font_store.insert(path.clone(), name.clone());
+                        let id = rai_engine_core::resource_id::load_id(
+                            id,
+                            "fnt",
+                            &path,
+                            self.font_store.iter().map(|(id, f)| (id, f.0.as_str())),
+                        );
+                        self.font_store
+                            .insert(id.clone(), (path.clone(), name.clone()));
                         self.interaction_prompt_cache.clear();
                         self.interaction_prompt_glyph_instances.clear();
                         self.rebuild_player_ui_overlay();
                         send_event(&EngineEvent::FontLoaded {
+                            id,
                             path: path.clone(),
                             name: name.clone(),
                         });
@@ -244,41 +281,56 @@ impl State {
                     }
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::RemoveFont { path }) => {
-                if self.font_store.remove(&path).is_some() {
+            EngineCommand::Common(EngineCommandCommon::RemoveFont { id }) => {
+                if let Some(f) = self.font_store.remove(&id) {
+                    let path = f.0;
                     let _ = self.i18n.remove_font(&path);
                     self.interaction_prompt_cache.clear();
                     self.interaction_prompt_glyph_instances.clear();
                     self.rebuild_player_ui_overlay();
-                    send_event(&EngineEvent::FontRemoved { path: path.clone() });
+                    send_event(&EngineEvent::FontRemoved {
+                        id,
+                        path: path.clone(),
+                    });
                     log::info!("[font] eliminada: {}", path);
                 } else {
-                    log::warn!("[font] intento de eliminar fuente inexistente: {}", path);
+                    log::warn!("[font] intento de eliminar fuente inexistente: {}", id);
                 }
             }
             EngineCommand::Common(EngineCommandCommon::GetFontsList) => {
                 let fonts: Vec<crate::engine3d::ipc::FontInfo> = self
                     .font_store
                     .iter()
-                    .map(|(path, name)| crate::engine3d::ipc::FontInfo {
+                    .map(|(id, (path, name))| crate::engine3d::ipc::FontInfo {
+                        id: id.clone(),
                         path: path.clone(),
                         name: name.clone(),
                     })
                     .collect();
                 send_event(&EngineEvent::FontsList { fonts });
             }
-            EngineCommand::Common(EngineCommandCommon::LoadHudImage { path, name }) => {
+            EngineCommand::Common(EngineCommandCommon::LoadHudImage { id, path, name }) => {
                 match crate::engine3d::hud_image_asset::validate_hud_image_file(&path) {
                     Ok((width_px, height_px)) => {
+                        let id = rai_engine_core::resource_id::load_id(
+                            id,
+                            "img",
+                            &path,
+                            self.hud_image_store
+                                .iter()
+                                .map(|(id, m)| (id, m.path.as_str())),
+                        );
                         self.hud_image_store.insert(
-                            path.clone(),
+                            id.clone(),
                             crate::engine3d::hud_image_asset::HudImageAssetMeta {
+                                path: path.clone(),
                                 name: name.clone(),
                                 width_px,
                                 height_px,
                             },
                         );
                         send_event(&EngineEvent::HudImageLoaded {
+                            id,
                             path: path.clone(),
                             name: name.clone(),
                             width: width_px,
@@ -293,23 +345,25 @@ impl State {
                     }
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::RemoveHudImage { path }) => {
-                if self.hud_image_store.remove(&path).is_some() {
-                    send_event(&EngineEvent::HudImageRemoved { path: path.clone() });
+            EngineCommand::Common(EngineCommandCommon::RemoveHudImage { id }) => {
+                if let Some(m) = self.hud_image_store.remove(&id) {
+                    let path = m.path;
+                    send_event(&EngineEvent::HudImageRemoved {
+                        id,
+                        path: path.clone(),
+                    });
                     log::info!("[hud-image] eliminada: {}", path);
                 } else {
-                    log::warn!(
-                        "[hud-image] intento de eliminar imagen inexistente: {}",
-                        path
-                    );
+                    log::warn!("[hud-image] intento de eliminar imagen inexistente: {}", id);
                 }
             }
             EngineCommand::Common(EngineCommandCommon::GetHudImagesList) => {
                 let images: Vec<crate::engine3d::ipc::HudImageInfo> = self
                     .hud_image_store
                     .iter()
-                    .map(|(path, meta)| crate::engine3d::ipc::HudImageInfo {
-                        path: path.clone(),
+                    .map(|(id, meta)| crate::engine3d::ipc::HudImageInfo {
+                        id: id.clone(),
+                        path: meta.path.clone(),
                         name: meta.name.clone(),
                         width: meta.width_px,
                         height: meta.height_px,
@@ -317,29 +371,44 @@ impl State {
                     .collect();
                 send_event(&EngineEvent::HudImagesList { images });
             }
-            EngineCommand::Common(EngineCommandCommon::LoadBackgroundAsset { path, name }) => {
-                self.background_store.insert(path.clone(), name.clone());
+            EngineCommand::Common(EngineCommandCommon::LoadBackgroundAsset { id, path, name }) => {
+                let id = rai_engine_core::resource_id::load_id(
+                    id,
+                    "bg",
+                    &path,
+                    self.background_store
+                        .iter()
+                        .map(|(id, b)| (id, b.0.as_str())),
+                );
+                self.background_store
+                    .insert(id.clone(), (path.clone(), name.clone()));
                 send_event(&EngineEvent::BackgroundAssetLoaded {
+                    id,
                     path: path.clone(),
                     name: name.clone(),
                 });
             }
-            EngineCommand::Common(EngineCommandCommon::RemoveBackgroundAsset { path }) => {
-                if self.background_store.remove(&path).is_some() {
-                    send_event(&EngineEvent::BackgroundAssetRemoved { path: path.clone() });
+            EngineCommand::Common(EngineCommandCommon::PurgeUserTexture { folder, apply }) => {
+                self.purge_user_texture(&folder, apply);
+            }
+            EngineCommand::Common(EngineCommandCommon::RemoveBackgroundAsset { id }) => {
+                if let Some(b) = self.background_store.remove(&id) {
+                    let path = b.0;
+                    send_event(&EngineEvent::BackgroundAssetRemoved {
+                        id,
+                        path: path.clone(),
+                    });
                     log::info!("[background] eliminado: {}", path);
                 } else {
-                    log::warn!(
-                        "[background] intento de eliminar fondo inexistente: {}",
-                        path
-                    );
+                    log::warn!("[background] intento de eliminar fondo inexistente: {}", id);
                 }
             }
             EngineCommand::Common(EngineCommandCommon::GetBackgroundsList) => {
                 let backgrounds: Vec<crate::engine3d::ipc::BackgroundInfo> = self
                     .background_store
                     .iter()
-                    .map(|(path, name)| crate::engine3d::ipc::BackgroundInfo {
+                    .map(|(id, (path, name))| crate::engine3d::ipc::BackgroundInfo {
+                        id: id.clone(),
                         path: path.clone(),
                         name: name.clone(),
                     })

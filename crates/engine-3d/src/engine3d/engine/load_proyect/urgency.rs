@@ -50,9 +50,7 @@ fn entity_facts(
             || !entity.bone_physics.is_empty()
             || entity.category == "projectile"
             || pending.visual_model_path.is_some()
-            || pending.retarget_source_model_id.is_some()
-            || !pending.retarget_clips.is_empty()
-            || pending.retarget_model_wide_source_model_id.is_some(),
+            || !pending.retarget_clips.is_empty(),
     }
 }
 

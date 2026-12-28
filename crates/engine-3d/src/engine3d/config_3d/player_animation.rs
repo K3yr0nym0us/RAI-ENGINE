@@ -86,7 +86,7 @@ impl State {
         let winners = self.animation_arbiter.take_winners(|id, name| {
             clips
                 .get(&id)
-                .is_some_and(|active| active.clip_name == name && active.finished)
+                .is_some_and(|active| active.clip_id == name && active.finished)
         });
         for active in self.active_model_clips.values_mut() {
             active.held = false;
@@ -96,7 +96,7 @@ impl State {
                 continue;
             }
             if let Some(active) = self.active_model_clips.get_mut(&id)
-                && active.clip_name == request.name
+                && active.clip_id == request.name
                 && active.loop_ == request.loop_
                 // A finished one-shot holds its last frame while still asked
                 // for; asking to play it once again restarts it.
@@ -111,7 +111,7 @@ impl State {
             }
             self.play_model_clip_with_options(id, &request.name, request.loop_, true, BLEND_S);
             match self.active_model_clips.get_mut(&id) {
-                Some(active) if active.clip_name == request.name => {
+                Some(active) if active.clip_id == request.name => {
                     active.speed = request.speed;
                     active.held = !request.loop_ && !request.once;
                     if request.speed < 0.0 {

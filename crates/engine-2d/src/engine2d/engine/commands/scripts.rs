@@ -19,20 +19,30 @@ impl State {
             EngineCommand::Common(EngineCommandCommon::EvalRhaiSnippet { source }) => {
                 self.handle_rhai_snippet(&source);
             }
-            EngineCommand::Common(EngineCommandCommon::LoadScript { id, path, source }) => {
-                log::info!("[IPC] LoadScript: entity_id={} path={}", id, path);
-                if let Err(e) = self.script_engine.attach_script(id, &path, &source) {
-                    log::error!("[scripting] Error cargando script '{}': {}", path, e);
+            EngineCommand::Common(EngineCommandCommon::LoadScript {
+                id,
+                script_id,
+                name,
+                source,
+            }) => {
+                log::info!("[IPC] LoadScript: entity_id={} script_id={}", id, script_id);
+                if let Err(e) = self.script_engine.attach_script(id, &script_id, &source) {
+                    log::error!("[scripting] Error cargando script '{}': {}", script_id, e);
                     send_event(&EngineEvent::Error {
-                        message: format!("Error en script '{path}': {e}"),
+                        message: format!("Error en script '{script_id}': {e}"),
                     });
                 } else {
                     use crate::engine2d::entity_save_meta::ScriptSourceRecord;
                     let list = self.save_registry.script_sources.entry(id).or_default();
-                    if let Some(existing) = list.iter_mut().find(|s| s.name == path) {
+                    if let Some(existing) = list.iter_mut().find(|s| s.id == script_id) {
+                        existing.name = name;
                         existing.source = source;
                     } else {
-                        list.push(ScriptSourceRecord { name: path, source });
+                        list.push(ScriptSourceRecord {
+                            id: script_id,
+                            name,
+                            source,
+                        });
                     }
                 }
             }
@@ -46,10 +56,10 @@ impl State {
             EngineCommand::Common(EngineCommandCommon::RunControlScript {
                 id,
                 control_key,
-                path,
+                name,
                 source,
             }) => {
-                self.execute_control_script(id, &control_key, &path, &source);
+                self.execute_control_script(id, &control_key, &name, &source);
             }
             EngineCommand::Common(EngineCommandCommon::UnloadScript { id }) => {
                 log::info!("[IPC] UnloadScript: entity_id={}", id);

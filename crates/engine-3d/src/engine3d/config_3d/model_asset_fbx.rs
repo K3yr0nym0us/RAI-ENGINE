@@ -208,7 +208,7 @@ pub fn load_fbx_asset(path: &Path, normalize_to_extent: Option<f32>) -> Option<A
             base_color_factor: [1.0, 1.0, 1.0, 1.0],
             emissive_factor: [0.0, 0.0, 0.0],
             normal_scale: 1.0,
-            // FBX/ufbx no expone alphaMode: OPAQUE (comportamiento histórico).
+            // FBX/ufbx no expone alphaMode: OPAQUE.
             alpha_mode: 0,
             alpha_cutoff: 0.5,
         });
@@ -761,6 +761,7 @@ fn parse_fbx_anim_stack(
 
     let duration_s = max_time.max(1.0 / 30.0);
     Some(AnimationClip {
+        id: rai_engine_core::resource_id::stable_animation_id(name),
         name: name.to_string(),
         duration_s,
         fps: 30.0,

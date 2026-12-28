@@ -2,8 +2,8 @@
 
 use super::*;
 
-/// Width the two buttons take in a row.
-pub(super) const WIDTH: f32 = 52.0;
+/// Width the shared buttons take in a row.
+pub(super) const WIDTH: f32 = 72.0;
 
 /// Draws the globe: share a local element, or keep a global one in this scene.
 pub(super) fn globe(

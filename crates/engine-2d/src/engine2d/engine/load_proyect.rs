@@ -151,7 +151,11 @@ impl State {
             .filter(|(id, _)| Some(*id) != player)
             .map(|(id, _)| (scene, u64::from(id)))
             .collect();
-        self.template_content.sprites = self.sprite_store.keys().cloned().collect();
+        self.template_content.sprites = self
+            .sprite_store
+            .values()
+            .map(|(path, ..)| path.clone())
+            .collect();
         self.template_content.background = self.background_path.clone();
     }
     /// Proyecto 2D nuevo (sin manifiesto): emite progreso y `project_loaded_2d` con Scene-01.

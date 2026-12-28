@@ -492,7 +492,7 @@ impl TextureUpscaleState {
                             job.pack_id
                         });
                     let Some(pack_id) = pack_id else {
-                        // Part without a pack (legacy path): discard temp.
+                        // Part without a pack: discard temp.
                         let _ = std::fs::remove_file(&data.temp_png);
                         continue;
                     };

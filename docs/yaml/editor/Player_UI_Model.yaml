@@ -48,11 +48,11 @@ scene_scope:
     Starts with the choices of the first scene that are project-wide. A new
     project has one entry of each type, all active.
   shadowing: |
-    In a scene, a local entry hides a project entry of the same name and takes
-    over its open_key.
+    In a scene, a local entry takes
+    over a project entry's open_key when both use the same key; entries are never hidden or matched by name.
   runtime: |
     Contents are kept per belt. Scripts address the active belt and life bar;
-    `engine.activate_ui(kind, name)` switches during Play and stopping restores
+    `engine.activate_ui(kind, id)` switches during Play and stopping restores
     the scene's choice.
   delete: |
     Deleting the active entry leaves its type with none active; nothing is
@@ -62,7 +62,7 @@ scene_scope:
     Any entry (content, scripts and styles): fresh ids, "(copy)" name, no
     open_key, inactive, local to the current scene, one undo step.
 
-native_sidebar:  source_of_truth: editor nativo (editor/ui_screens.rs); sin puente React -> main
+native_sidebar:  source_of_truth: editor nativo (editor/ui_screens.rs)
   commands: sync_player_ui_screens / sync_ui_overlays / sync_ui_selection enviados por Rust
   player:
     - Nuevo HUD (create_ui_screen_modal.rs; modal nativa Rust)
@@ -80,7 +80,7 @@ native_sidebar:  source_of_truth: editor nativo (editor/ui_screens.rs); sin puen
 text_value:
   description: |
     El campo text de text_box y button es un TextValue serializado. No hay un campo
-    de texto plano legacy en las listas/actualizaciones runtime del HUD.
+    de texto plano en las listas/actualizaciones runtime del HUD.
   localized: |
     {
       "kind": "localized",
@@ -176,7 +176,7 @@ edit_mode:
   modal:
     native: editor/ui/hud_editor_modal.rs + editor/hud_editor.rs
     state: HudEditorState + HudElements (evento player_ui_text_boxes_list)
-    note: Ventana nativa; sin host Electron, sesiones ni patches IPC.
+    note: Ventana nativa.
 
 persistence:
   manifest_fields:
@@ -206,7 +206,7 @@ key_files:
   modal: apps/editor/src/editor/ui/hud_editor_modal.rs (ventana nativa)
   font_details: apps/editor/src/editor/ui/font_details_modal.rs
   text_system: crates/core/src/text/
-  note: Sin bridge React; el editor nativo posee el catálogo y el guardado.
+  note: El editor nativo posee el catálogo y el guardado.
 
 rhai:
   note: API engine.* para mostrar/ocultar pantallas, leer input HUD y cambiar idioma/locale en play.
@@ -228,11 +228,6 @@ player_life:
     manifest_key: playerLife
     fields: { max_health: "f32 > 0, por defecto 100" }
     play: empieza llena (actual = máximo) al iniciar Play; parar Play la restaura.
-    migration: >
-      Manifiestos sin playerLife toman el max_health de la barra activa (campo
-      antiguo `active`) de la pantalla de jugador activa; si esa pantalla no
-      tiene barras, de otra barra; si no hay ninguna, 100. El current_health
-      antiguo se descarta (play empieza lleno).
   editor:
     location: acordeón «User interface» → «Life», campo «Maximum life»
     lock: >
@@ -242,11 +237,8 @@ player_life:
     event: player_max_life_changed { max_health }
   life_bars:
     role: solo aspecto (posición, colores, borde, fuente, texto, animación, script)
-    legacy_fields: >
-      `active`, `max_health` y `current_health` del manifiesto se leen solo para
-      migrar; al guardar se escriben como espejo (active false).
   on_life_change:
-    signature: on_life_change(key, value, max)
+    signature: on_life_change(id, value, max)
     rule: >
       Cuando la vida actual cambia de verdad se ejecuta una vez cada script
       DISTINTO de todas las barras del proyecto (visibles o no), en orden
@@ -257,9 +249,9 @@ player_life:
 game_menu:
   summary: >
     The "Settings" menu seeded in new 2D and 3D projects. Ordinary UI Menu buttons whose
-    keys have a built-in meaning (crates/core/src/player_ui/game_menu); restyle,
+    roles have a built-in meaning (crates/core/src/player_ui/game_menu); elements have a numeric stable id plus optional user label; restyle,
     move, retext or delete them in the UI editor (deleted rows stay deleted).
-  keys:
+  roles:
     tabs: menu_tab_{graphics|audio|controls|game}
     rows: opt_{setting} (quality, textures, shadows, reflections, antialiasing, fps_limit, vsync, fullscreen, master_volume, ui_volume, sensitivity, invert_y, bind_{forward|back|left|right|sprint|jump}, language, hud, fov, ui_motion)
     actions: menu_resume, menu_restart, menu_quit

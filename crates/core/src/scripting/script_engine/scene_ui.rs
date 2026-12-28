@@ -62,18 +62,31 @@ impl ScriptEngine {
         self.run_ui_method("on_ui_start", &[])
     }
 
-    pub fn run_ui_click(&mut self, key: &str) -> Vec<ScriptCmd> {
-        self.run_ui_method("on_ui_click", &[("key", key)])
+    pub fn run_ui_click(&mut self, id: u32) -> Vec<ScriptCmd> {
+        let id = rhai::Dynamic::from_int(i64::from(id));
+        self.run_ui_method("on_ui_click", &[("id", id)])
     }
 
-    /// `fn on_ui_drop(from_key, to_key)`: a slot dragged onto another.
-    pub fn run_ui_drop(&mut self, from_key: &str, to_key: &str) -> Vec<ScriptCmd> {
-        self.run_ui_method("on_ui_drop", &[("from_key", from_key), ("to_key", to_key)])
+    /// `fn on_ui_drop(from_id, to_id)`: a slot dragged onto another.
+    pub fn run_ui_drop(&mut self, from_id: u32, to_id: u32) -> Vec<ScriptCmd> {
+        self.run_ui_method(
+            "on_ui_drop",
+            &[
+                ("from_id", rhai::Dynamic::from_int(i64::from(from_id))),
+                ("to_id", rhai::Dynamic::from_int(i64::from(to_id))),
+            ],
+        )
     }
 
-    /// `fn on_ui_key(key, hovered_key)`: a number pressed over a button.
-    pub fn run_ui_key(&mut self, key: &str, hovered_key: &str) -> Vec<ScriptCmd> {
-        self.run_ui_method("on_ui_key", &[("key", key), ("hovered_key", hovered_key)])
+    /// `fn on_ui_key(key, hovered_id)`: a key pressed over a button.
+    pub fn run_ui_key(&mut self, key: &str, hovered_id: u32) -> Vec<ScriptCmd> {
+        self.run_ui_method(
+            "on_ui_key",
+            &[
+                ("key", rhai::Dynamic::from(key.to_string())),
+                ("hovered_id", rhai::Dynamic::from_int(i64::from(hovered_id))),
+            ],
+        )
     }
 
     pub fn run_ui_close(&mut self) -> Vec<ScriptCmd> {
@@ -107,7 +120,7 @@ impl ScriptEngine {
         &mut self,
         path: &str,
         source: &str,
-        key: &str,
+        id: u32,
         value: f32,
         max: f32,
     ) -> Vec<ScriptCmd> {
@@ -119,12 +132,12 @@ impl ScriptEngine {
         match self.invoke_script_ast(
             &cache_key,
             source,
-            "on_life_change!(key, value, max_value);",
+            "on_life_change!(id, value, max_value);",
             |src| wrap_ui_source(profile, src),
         ) {
             Ok(ast) => {
                 let mut scope = Scope::new();
-                scope.push("key", key.to_string());
+                scope.push("id", i64::from(id));
                 scope.push("value", value as f64);
                 scope.push("max_value", max as f64);
                 if let Err(e) = self.engine.run_ast_with_scope(&mut scope, &ast) {
@@ -136,7 +149,7 @@ impl ScriptEngine {
         self.api_ctx.drain_cmds()
     }
 
-    fn run_ui_method(&mut self, method: &str, args: &[(&str, &str)]) -> Vec<ScriptCmd> {
+    fn run_ui_method(&mut self, method: &str, args: &[(&str, rhai::Dynamic)]) -> Vec<ScriptCmd> {
         let Some(source) = self.ui_script_source.clone() else {
             return vec![];
         };
@@ -155,7 +168,7 @@ impl ScriptEngine {
             Ok(ast) => {
                 let mut scope = Scope::new();
                 for (name, value) in args {
-                    scope.push(name.to_string(), value.to_string());
+                    scope.push_dynamic(name.to_string(), value.clone());
                 }
                 if let Err(e) = self.engine.run_ast_with_scope(&mut scope, &ast) {
                     log::warn!("[scripting] {method}: {e}");
@@ -197,6 +210,36 @@ impl ScriptEngine {
             "on_scene_tick!(dt);",
             Some(dt),
         );
+        self.api_ctx.drain_cmds()
+    }
+
+    /// `fn on_footstep(event)` of the scene script: a detected footstep with
+    /// entity, foot, position, material, speed and intensity.
+    pub fn run_scene_footstep_event(
+        &mut self,
+        event: &crate::footsteps::FootstepEvent,
+    ) -> Vec<ScriptCmd> {
+        if self.scene_ast.is_none() {
+            return vec![];
+        }
+        let user_source = self.scene_user_source.clone().unwrap_or_default();
+        if !Self::source_defines_fn(&user_source, "on_footstep") {
+            return vec![];
+        }
+        let profile = self.profile;
+        let cache_key = "scene::on_footstep::invoke";
+        match self.invoke_script_ast(cache_key, &user_source, "on_footstep!(event);", |src| {
+            wrap_scene_source(profile, src)
+        }) {
+            Ok(ast) => {
+                let mut scope = Scope::new();
+                scope.push("event", event.rhai_map());
+                if let Err(e) = self.engine.run_ast_with_scope(&mut scope, &ast) {
+                    log::warn!("[scripting] on_footstep: {e}");
+                }
+            }
+            Err(e) => log::warn!("[scripting] compile on_footstep: {e}"),
+        }
         self.api_ctx.drain_cmds()
     }
 

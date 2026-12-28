@@ -22,7 +22,7 @@ pub(super) fn draw_button_widget(
     menu_open: bool,
     outcome: &mut HudOutcome,
 ) {
-    let slot = is_slot_key(&btn.script_key);
+    let slot = is_slot_role(&btn.role);
     let sense = if interact && slot {
         Sense::click_and_drag()
     } else if interact {
@@ -40,17 +40,17 @@ pub(super) fn draw_button_widget(
             let pointer = response.interact_pointer_pos();
             outcome.actions.push(match (&btn.value, pointer) {
                 (Some(_), Some(pointer)) => HudAction::UiStep {
-                    key: btn.script_key.clone(),
+                    id: btn.id,
                     direction: menu_button::click_direction(btn.rect, pointer.x),
                 },
-                _ => HudAction::UiClick(btn.script_key.clone()),
+                _ => HudAction::UiClick(btn.id),
             });
         }
         if slot {
             drag_slot(ui, btn, &response, texture, outcome);
         }
         if response.hovered() || (slot && response.contains_pointer()) {
-            outcome.hovered_button_key = Some(btn.script_key.clone());
+            outcome.hovered_button_id = Some(btn.id);
             response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
         }
     }
@@ -110,8 +110,7 @@ pub(super) fn draw_button_widget(
             btn.texture_tint,
         );
     } else if let Some(texture_id) = texture {
-        // Botón con textura: imagen estirada al rect (como el quad viejo),
-        // sin tinte de estado (el viejo tampoco lo aplicaba a la textura);
+        // Botón con textura: imagen estirada al rect, sin tinte de estado;
         // los colores de hover/pressed siguen mandando en la etiqueta.
         painter.image(
             texture_id,
@@ -163,8 +162,7 @@ pub(super) fn draw_button_widget(
         }
     }
     if let Some(stroke) = border {
-        // El camino viejo dibuja el marco rectangular también en las formas
-        // no rectangulares; se conserva esa paridad.
+        // El marco es rectangular también en las formas no rectangulares.
         painter.add(Shape::rect_stroke(
             rect,
             corner_radius(rect_radius),
@@ -175,8 +173,7 @@ pub(super) fn draw_button_widget(
     if let Some(menu) = &menu {
         menu_button::paint_accents(&painter, btn, rect, menu);
     } else if menu_open && hovered {
-        // Contorno azul de foco del menú (el mismo tono que
-        // `append_button_hover_outline` en el camino viejo).
+        // Contorno azul de foco del menú.
         painter.add(Shape::rect_stroke(
             rect,
             corner_radius(rect_radius),
@@ -208,9 +205,9 @@ pub(super) fn draw_button_widget(
 }
 
 /// `slot_N` (inventory) and `belt_N` buttons can be dragged.
-fn is_slot_key(key: &str) -> bool {
-    key.strip_prefix("slot_")
-        .or_else(|| key.strip_prefix("belt_"))
+fn is_slot_role(role: &str) -> bool {
+    role.strip_prefix("slot_")
+        .or_else(|| role.strip_prefix("belt_"))
         .is_some_and(|number| number.parse::<u16>().is_ok())
 }
 
@@ -223,13 +220,13 @@ fn drag_slot(
     texture: Option<TextureId>,
     outcome: &mut HudOutcome,
 ) {
-    response.dnd_set_drag_payload(btn.script_key.clone());
-    if let Some(from) = response.dnd_release_payload::<String>()
-        && *from != btn.script_key
+    response.dnd_set_drag_payload(btn.id);
+    if let Some(from) = response.dnd_release_payload::<u32>()
+        && *from != btn.id
     {
         outcome.actions.push(HudAction::SlotDrop {
-            from: from.as_ref().clone(),
-            to: btn.script_key.clone(),
+            from: *from,
+            to: btn.id,
         });
     }
     if response.dragged()

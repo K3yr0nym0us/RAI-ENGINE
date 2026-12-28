@@ -1,4 +1,4 @@
-use crate::player_ui::script_hud::{HudTarget, InventoryView};
+use crate::player_ui::script_hud::InventoryView;
 
 /// Comandos que los scripts Rhai pueden solicitar al motor host.
 #[derive(Debug, Clone)]
@@ -20,13 +20,13 @@ pub enum ScriptCmd {
     },
     PlayAnimation {
         id: u32,
-        name: String,
+        animation_id: String,
     },
     /// `engine.play_animation_ex/blend`: explicit loop/restart and optional
     /// crossfade duration (seconds) for 3D model clips; 2D ignores extras.
     PlayAnimationWithOptions {
         id: u32,
-        name: String,
+        animation_id: String,
         loop_: bool,
         restart: bool,
         blend_s: f32,
@@ -37,7 +37,7 @@ pub enum ScriptCmd {
     },
     SetDefaultAnimation {
         id: u32,
-        name: String,
+        animation_id: String,
     },
     StopAnimation {
         id: u32,
@@ -98,7 +98,7 @@ pub enum ScriptCmd {
     /// Asks for a clip this frame; the highest priority per entity plays.
     RequestAnimation {
         id: u32,
-        name: String,
+        animation_id: String,
         priority: i32,
         speed: f32,
         loop_: bool,
@@ -129,14 +129,11 @@ pub enum ScriptCmd {
         screen_id: String,
     },
     ClearActivePlayerUiScreen,
-    /// Picks the active hud, inventory, elt or life bar by name; an
-    /// empty name leaves none.
+    /// Picks the active hud, inventory, belt or life bar by id; an empty id
+    /// leaves none.
     ActivateUi {
         kind: String,
-        name: String,
-    },
-    SetActivePlayerUiScreenByName {
-        name: String,
+        id: String,
     },
     SetGraphicsTextureTier {
         tier: String,
@@ -159,9 +156,9 @@ pub enum ScriptCmd {
         id: u32,
         position: [f32; 3],
     },
-    /// Load another scene of the project by name (3D).
+    /// Load another scene of the project by id (3D).
     LoadScene {
-        name: String,
+        scene_id: u32,
     },
     /// Run the current level again from the start (3D).
     RestartLevel,
@@ -171,15 +168,15 @@ pub enum ScriptCmd {
     },
     /// Use a picture of an entity's model as the icon of an item (3D).
     SetItemIconFromEntity {
-        name: String,
+        item_id: String,
         entity: u32,
     },
     HudSetText {
-        target: HudTarget,
+        id: u32,
         text: String,
     },
     HudSetVisible {
-        target: HudTarget,
+        id: u32,
         visible: bool,
     },
     /// Abre una pantalla UI Menu durante play (solo 3D).
@@ -187,24 +184,60 @@ pub enum ScriptCmd {
         screen_id: String,
     },
     UiHideMenu,
-    /// Project sound by name, or a built-in menu tone by its key.
+    /// A sound slot of the open menu, as the menu editor stores it.
+    UiSetSound {
+        target: String,
+        slot: String,
+        value: String,
+    },
+    /// Built-in or project sound by id.
     PlaySound {
         name: String,
+    },
+    /// Built-in or project sound by id, with gain and playback rate, at a 3D
+    /// world position.
+    PlaySoundAt {
+        name: String,
+        position: [f32; 3],
+        volume: f32,
+        pitch: f32,
+    },
+    /// Footstep sound chosen by the script: the engine applies the footstep
+    /// mix of its material, a random pitch inside the configured spread and
+    /// the maximum hearing distance (3D).
+    PlayFootstep {
+        material: String,
+        sound: String,
+        position: [f32; 3],
+        volume: f32,
+    },
+    /// Changes one footstep setting by key (`master_volume`, `stride`,
+    /// `volume.<material>`, ...) for the rest of play (3D).
+    SetFootstepSetting {
+        key: String,
+        value: f32,
+    },
+    /// Turns an entity's footsteps on or off and sets its intensity
+    /// multiplier for the rest of play (3D).
+    SetFootstepEntity {
+        id: u32,
+        enabled: bool,
+        intensity: f32,
     },
     UiToggleMenu {
         screen_id: String,
     },
     /// Cambia el texto de un botón del menú abierto (por `key`).
     UiSetText {
-        key: String,
+        id: u32,
         text: String,
     },
     UiSetVisible {
-        key: String,
+        id: u32,
         visible: bool,
     },
     UiSetColor {
-        key: String,
+        id: u32,
         r: f32,
         g: f32,
         b: f32,
@@ -212,7 +245,7 @@ pub enum ScriptCmd {
     },
     /// Crea un botón en el menú abierto (layout desde Rhai).
     UiAddButton {
-        key: String,
+        id: u32,
         text: String,
         center_x: f32,
         center_y: f32,
@@ -220,7 +253,7 @@ pub enum ScriptCmd {
         height: f32,
     },
     UiRemoveElement {
-        key: String,
+        id: u32,
     },
     /// Daña la barra de vida ACTIVA (clamp `0..=max` en el motor).
     DamageLife {

@@ -23,7 +23,7 @@ pub(crate) fn generate_mip_chain_owned(base: Vec<u8>, base_w: u32, base_h: u32) 
         let nw = (cw / 2).max(1);
         let nh = (ch / 2).max(1);
         // El nivel siguiente se calcula desde el actual y se guarda el actual sin
-        // clonarlo (antes se clonaba cada nivel entero solo para conservarlo).
+        // clonarlo.
         let next = downsample_2x(&current, cw, ch, nw, nh);
         chain.push(current);
         current = next;
@@ -271,7 +271,7 @@ pub(super) fn resize_layer_pairs(packed_layers: u32) -> impl Iterator<Item = (u3
 /// Capas de un array comprimido que se rellenan al recrear la imagen con otro
 /// lado: solo la 0, que es el fallback blanco. Las demás las sube el repack del
 /// tier sobre la imagen nueva mientras la anterior sigue enlazada; pintarlas de
-/// blanco antes era trabajo tirado (una cadena de 21 MiB por capa en 4K, con su
+/// blanco antes sería trabajo tirado (una cadena de 21 MiB por capa en 4K, con su
 /// submit y espera).
 pub(super) fn resize_prefilled_layers(_packed_layers: u32) -> std::ops::Range<u32> {
     0..1

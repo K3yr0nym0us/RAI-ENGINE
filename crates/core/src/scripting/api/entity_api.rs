@@ -22,7 +22,7 @@ fn number(value: &Dynamic) -> Option<f32> {
         .filter(|n| n.is_finite())
 }
 
-/// Entity ids are positive 32-bit integers; `find_entity` returns -1 on a miss.
+/// Entity ids are positive 32-bit integers; lookup is by id only.
 fn entity_id(value: &Dynamic) -> Option<u32> {
     value
         .as_int()

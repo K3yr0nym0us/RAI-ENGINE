@@ -34,7 +34,7 @@ fn ssaa_extent_scales_and_clamps_uniformly() {
 
 #[test]
 fn sin_array_de_modelos_los_bindings_reptien_el_estandar() {
-    // Caso que se rompía: al crecer el array estándar b1 conservaba la vista vieja.
+    // Al crecer el array estándar, b1 no puede conservar la vista anterior.
     let bindings = texture_array_bindings(1u32, None, None, None, None);
     assert_eq!(bindings.standard, 1, "b0 es el array estándar");
     assert_eq!(

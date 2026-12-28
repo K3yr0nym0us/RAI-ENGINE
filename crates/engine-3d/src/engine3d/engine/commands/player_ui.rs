@@ -158,7 +158,7 @@ impl State {
                 locked,
                 z_index,
                 text,
-                key,
+                label,
                 visible,
                 shape_type,
                 round,
@@ -242,7 +242,7 @@ impl State {
                     locked,
                     z_index,
                     text,
-                    key,
+                    label,
                     visible,
                     &style,
                     center,
@@ -317,6 +317,10 @@ impl State {
             EngineCommand::Common(EngineCommandCommon::SyncPlayerUiScreens { screens }) => {
                 self.set_ui_screen_catalog("player", &screens);
             }
+            EngineCommand::Common(EngineCommandCommon::SetItemCatalog { items }) => {
+                self.script_engine
+                    .set_item_catalog(items.into_iter().map(|item| (item.id, item.name)));
+            }
             EngineCommand::Common(EngineCommandCommon::SyncUiMenus { screens }) => {
                 self.set_ui_screen_catalog("menu", &screens);
             }
@@ -342,21 +346,27 @@ impl State {
                     self.apply_player_ui_edit_mode(false, None, None);
                 }
                 if !playing && self.ui_menu_open() {
-                    self.close_ui_menu();
+                    self.dismiss_ui_menu();
                 }
+                self.game_menu.script_sounds.clear();
 
                 if playing {
                     self.begin_play_session();
                 }
                 self.preview_playing = playing;
+                if playing {
+                    self.footsteps.reset_entities();
+                } else {
+                    self.footsteps.reset_play();
+                }
                 self.script_hud = Default::default();
                 self.script_engine.reset_game_state();
                 self.reset_player_life();
                 if !playing {
                     // Un menú abierto nunca sobrevive al fin de play.
                     self.player_ui_active_menu_screen_id = None;
-                    self.player_ui_menu_focused_key = None;
-                    self.player_ui_menu_pressed_key = None;
+                    self.player_ui_menu_focused_id = None;
+                    self.player_ui_menu_pressed_id = None;
                     self.script_engine.clear_ui_script();
                     self.script_engine.sync_ui_menu_readback(false);
                 }
@@ -415,7 +425,7 @@ impl State {
                     let active: Vec<(u32, String)> = self
                         .active_animations
                         .iter()
-                        .map(|(&id, a)| (id, a.animation_name.clone()))
+                        .map(|(&id, a)| (id, a.animation_id.clone()))
                         .collect();
                     self.active_animations.clear();
                     for (entity_id, anim_name) in active {

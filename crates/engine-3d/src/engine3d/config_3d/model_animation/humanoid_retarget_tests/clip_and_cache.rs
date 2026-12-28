@@ -14,6 +14,7 @@ fn active_model_clip_drives_pose_and_finish_returns_to_bind() {
     // Like many authored clips (e.g. "Walking"), its first frame is the
     // bind/T-pose; only advancing time moves the pose away from it.
     let clip = AnimationClip {
+        id: "walk".to_string(),
         name: "walk".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -40,7 +41,7 @@ fn active_model_clip_drives_pose_and_finish_returns_to_bind() {
     assert_matrices_close(&pose_at_start, &bind);
 
     let mut active = ActiveModelClip {
-        clip_name: "walk".to_string(),
+        clip_id: "walk".to_string(),
         time_s: 0.0,
         loop_: false,
         playing: true,
@@ -105,6 +106,7 @@ fn without_toes_the_side_names_are_trusted() {
     assert!(!retarget_diagnostics(&source, &target).mirrored);
 
     let clip = AnimationClip {
+        id: "raise".to_string(),
         name: "raise".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -188,6 +190,7 @@ fn relaxed_gate_retargets_rig_without_spine_or_feet() {
         None
     );
     let clip = AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -257,6 +260,7 @@ fn relative_height_ratio_is_origin_shift_invariant() {
     };
     let (_, target) = selected_test_rigs();
     let clip = AnimationClip {
+        id: "run".to_string(),
         name: "run".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -298,42 +302,17 @@ fn retarget_clip_validation_rejects_unknown_clip_without_body_change() {
     let (mut source, _target) = selected_test_rigs();
     source.clips = vec![selected_test_clip()];
     assert_eq!(
-        validate_retarget_clip(&source, Some("missing")),
+        validate_retarget_clip(&source, "missing"),
         Err("clip_not_found".to_string())
     );
-    assert_eq!(validate_retarget_clip(&source, Some("wave")), Ok(()));
-    assert_eq!(validate_retarget_clip(&source, None), Ok(()));
-    assert_eq!(validate_retarget_clip(&source, Some("  ")), Ok(()));
-}
-
-#[test]
-fn unresolved_per_clip_entry_does_not_mask_resolved_model_wide_fallback() {
-    let (source, mut target) = selected_test_rigs();
-    target.clips = vec![selected_test_clip()];
-    let source_asset = Arc::new(source);
-    let mut binding = test_binding(Some(Arc::clone(&source_asset)));
-    binding.retarget_clips = vec![RetargetClipBinding {
-        clip: "wave".to_string(),
-        source_model_id: "missing_source".to_string(),
-        source_asset: None,
-    }];
-    let (selected, restriction) = binding.retarget_for_clip("wave");
-    assert!(
-        selected.is_some(),
-        "model-wide fallback must win when per-clip is unresolved"
-    );
-    assert_eq!(restriction, None);
-
-    let lookup = PoseRetargetLookup::from_binding(&binding);
-    let (lookup_source, lookup_restriction) = lookup.for_clip("wave");
-    assert!(lookup_source.is_some());
-    assert_eq!(lookup_restriction, None);
+    assert_eq!(validate_retarget_clip(&source, "wave"), Ok(()));
 }
 
 #[test]
 fn merged_clip_names_include_source_only_and_metadata_uses_source_timing() {
     let (mut source, mut target) = selected_test_rigs();
     let named = |name: &str, duration_s: f32, fps: f32| AnimationClip {
+        id: name.to_string(),
         name: name.to_string(),
         duration_s,
         fps,
@@ -351,18 +330,19 @@ fn merged_clip_names_include_source_only_and_metadata_uses_source_timing() {
     let source_asset = Arc::new(source);
     let mut binding = test_binding(None);
     binding.retarget_clips = vec![RetargetClipBinding {
-        clip: "wave".to_string(),
+        clip_id: "wave".to_string(),
         source_model_id: "test_source".to_string(),
         source_asset: Some(Arc::clone(&source_asset)),
     }];
     assert_eq!(
-        merged_model_clip_names(&target, &binding),
+        merged_model_clip_ids(&target, &binding),
         vec!["run", "idle", "wave"]
     );
     let target_infos: Vec<ModelClipInfoEvent> = target
         .clips
         .iter()
         .map(|c| ModelClipInfoEvent {
+            id: c.name.clone(),
             name: c.name.clone(),
             duration_s: c.duration_s,
             fps: c.fps,
@@ -372,22 +352,11 @@ fn merged_clip_names_include_source_only_and_metadata_uses_source_timing() {
     let merged = merge_retarget_clip_infos(&target_infos, &binding, &target, |_| false);
     let run = merged.iter().find(|c| c.name == "run").expect("run row");
     assert_eq!(run.duration_s, 4.0, "unsent homonym keeps target metadata");
-    let merged_wide =
-        merge_source_clip_infos(&target_infos, Some(&source_asset), &target, None, |_| false);
-    let run_wide = merged_wide
-        .iter()
-        .find(|c| c.name == "run")
-        .expect("run row");
-    assert_eq!(run_wide.duration_s, 2.5);
-    assert_eq!(run_wide.fps, 24.0);
 }
 
 #[test]
 fn entity_retarget_remove_transfer_clears_clip_or_all() {
-    let mut state = EntityRetarget {
-        model_wide: Some("wide".to_string()),
-        clips: Vec::new(),
-    };
+    let mut state = EntityRetarget::default();
     state.upsert_clip("hero", "wave");
     state.upsert_clip("hero", "jump");
     assert_eq!(
@@ -395,7 +364,7 @@ fn entity_retarget_remove_transfer_clears_clip_or_all() {
         Some("hero".to_string())
     );
     assert_eq!(state.clips.len(), 1);
-    assert_eq!(state.clips[0].clip, "jump");
+    assert_eq!(state.clips[0].clip_id, "jump");
     assert_eq!(state.remove_transfer(Some("missing")), None);
     assert_eq!(state.remove_transfer(None), Some("hero".to_string()));
     assert!(state.is_empty());
@@ -432,6 +401,7 @@ fn noncanonical_root_above_hips_maps_to_hips_and_locks_planar() {
     let mut source = simple_rig(&refs, source_bind);
     source.joint_parents[hips] = Some(0);
     source.clips = vec![AnimationClip {
+        id: "run".to_string(),
         name: "run".to_string(),
         duration_s: 1.0,
         fps: 30.0,

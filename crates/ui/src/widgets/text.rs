@@ -20,7 +20,7 @@ pub fn note(ui: &mut egui::Ui, text: &str) {
     );
 }
 
-/// Nota pequeña del sidebar derecho (React: 0.72rem).
+/// Nota pequeña del sidebar derecho.
 pub fn hint(ui: &mut egui::Ui, text: &str) {
     ui.label(
         RichText::new(text)
@@ -42,7 +42,7 @@ pub fn inline_loader(ui: &mut egui::Ui, text: &str) {
     });
 }
 
-/// Nota aún más pequeña (React: 0.68rem).
+/// Nota aún más pequeña.
 pub fn tiny(ui: &mut egui::Ui, text: &str) {
     ui.label(
         RichText::new(text)

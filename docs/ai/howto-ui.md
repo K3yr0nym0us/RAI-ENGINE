@@ -3,7 +3,7 @@
 ## HUD and menus ("User interface" accordion)
 - "Player UI" creates HUD screens ("Active in play" picks the shown one); "UI Menu" creates menu screens (2D and 3D). The menu's open key (default ESC, set in its script window) opens and closes it; F2 leaves play.
 - Belt: "Belt" → "New belt HUD" (9 slots, belt_1..belt_9). Rows: activate, edit, duplicate, globe (all scenes / local), delete. One active per scene.
-- Inventory: "Inventory" → "New inventory HUD" (menu "Inventory", key TAB, slots slot_1..slot_20, close button). Its checkbox disables it. New projects already have one, and one belt.
+- Inventory: "Inventory" → "New inventory HUD" (menu screen with an id `inv_*` or the default `menu-inventory`, key TAB, slots slot_1..slot_20, close button). Its checkbox disables it; renaming or repeating a name does not change what is an inventory. New projects already have one, and one belt.
 - Life: "Life" subsection. One global value (default 100); click the padlock to edit "Maximum life". "New life bar" only shows it; one active per scene.
 
 ## Camera ("Camera" accordion, 3D unless said)

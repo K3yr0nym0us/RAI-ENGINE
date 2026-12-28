@@ -578,6 +578,7 @@ impl crate::engine3d::engine::State {
         self.worldgen.scan = None;
         self.worldgen.column_epoch = self.worldgen.column_epoch.wrapping_add(1);
         self.worldgen.columns.clear();
+        self.worldgen.footstep_columns.clear();
         self.worldgen.ground_contacts.clear();
         self.worldgen.ground_cover.clear();
         self.worldgen.entity_splat_tile.clear();

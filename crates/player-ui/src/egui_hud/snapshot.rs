@@ -30,10 +30,7 @@ pub(crate) struct TextItem {
     /// Marco de edición (cromado del editor, solo en edición): relleno y
     /// borde ya resueltos para el estado (base/seleccionado/editando). Se
     /// pinta en la posición por z de este elemento, como el resto de
-    /// widgets, para que lo visible coincida con el hit-test inverso; antes
-    /// vivía en el pase NDC previo a egui y quedaba siempre bajo cualquier
-    /// Button aunque el z del texto fuera mayor (el «cuadrito» de las
-    /// cantidades de la plantilla de inventario).
+    /// widgets, para que lo visible coincida con el hit-test inverso.
     pub(super) frame: Option<(Color32, Color32)>,
     pub(super) selected: bool,
     pub(super) handle_radius: f32,
@@ -44,11 +41,11 @@ pub(crate) struct TextItem {
 /// en play (con `interact = false` incluso en la capa de menú); en edición
 /// no es pasivo y conserva el tratamiento normal de elemento HUD.
 pub(super) fn button_interaction(
-    key: &str,
+    role: &str,
     layer_interact: bool,
     edit_active: bool,
 ) -> (bool, bool) {
-    let passive_container = !edit_active && key == INVENTORY_PANEL_KEY;
+    let passive_container = !edit_active && role == INVENTORY_PANEL_KEY;
     (layer_interact && !passive_container, passive_container)
 }
 
@@ -63,9 +60,8 @@ pub(super) struct ButtonDraw {
     /// Panel contenedor pasivo en play: su `Area` va en `Order::Background`
     /// no interactuable para que un click no la eleve sobre las casillas.
     pub(super) passive_container: bool,
-    /// Clave de script al clicar: `key` o el id si la clave está vacía
-    /// (misma regla que el viejo hit-test de menú).
-    pub(super) script_key: String,
+    /// Rol interno de plantilla/menú (slot, panel, decoración).
+    pub(super) role: String,
     pub(super) rect: Rect,
     pub(super) shape_type: String,
     pub(super) corner_radius: f32,

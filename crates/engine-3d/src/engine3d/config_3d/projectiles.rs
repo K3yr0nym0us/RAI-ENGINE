@@ -10,7 +10,7 @@ use crate::engine3d::ipc::{EngineEvent, send_event};
 
 pub const DEFAULT_PROJECTILE_SPEED: f32 = 20.0;
 pub const DEFAULT_PROJECTILE_LIFETIME_S: f32 = 3.0;
-pub const DEFAULT_MUZZLE_SOCKET: &str = "muzzle";
+
 pub const DEFAULT_MAX_BOUNCES: u32 = 3;
 pub const DEFAULT_BOUNCE_SPEED_LOSS: f32 = 0.2;
 /// Máximo de rebotes/pierce-hits a resolver en un mismo `dt` (evita bucles infinitos).
@@ -18,10 +18,6 @@ const MAX_HIT_STEPS_PER_TICK: usize = 8;
 
 fn default_align_to_velocity() -> bool {
     true
-}
-
-fn default_muzzle_socket() -> Option<String> {
-    Some(DEFAULT_MUZZLE_SOCKET.to_string())
 }
 
 fn default_max_bounces() -> u32 {
@@ -40,6 +36,10 @@ fn default_hardness() -> u32 {
     0
 }
 
+fn default_model_rotation() -> [f32; 4] {
+    [0.0, 0.0, 0.0, 1.0]
+}
+
 /// Parámetros de disparo persistidos en entidades categoría `projectile`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProjectileConfig {
@@ -54,8 +54,13 @@ pub struct ProjectileConfig {
     /// Orientar el mesh al vector de velocidad (-Z local = forward).
     #[serde(default = "default_align_to_velocity")]
     pub align_to_velocity: bool,
-    /// Socket de origen en la plantilla al disparar (default `muzzle`); si no existe, Transform de la plantilla.
-    #[serde(default = "default_muzzle_socket")]
+    /// Orientación del modelo dentro del proyectil (quaternion x,y,z,w):
+    /// lleva la punta del modelo a -Z local. Identidad = el modelo ya mira a
+    /// -Z. No depende de cómo esté colocada la plantilla en la escena.
+    #[serde(default = "default_model_rotation")]
+    pub model_rotation: [f32; 4],
+    /// Id of the origin socket on the template; without one, the template Transform.
+    #[serde(default)]
     pub muzzle_socket: Option<String>,
     /// Rebotes restantes iniciales al disparar.
     #[serde(default = "default_max_bounces")]
@@ -76,7 +81,8 @@ impl Default for ProjectileConfig {
             affected_by_gravity: false,
             gravity_scale: default_gravity_scale(),
             align_to_velocity: true,
-            muzzle_socket: default_muzzle_socket(),
+            model_rotation: default_model_rotation(),
+            muzzle_socket: None,
             max_bounces: DEFAULT_MAX_BOUNCES,
             bounce_speed_loss: DEFAULT_BOUNCE_SPEED_LOSS,
             hardness: 0,
@@ -86,12 +92,22 @@ impl Default for ProjectileConfig {
 
 impl ProjectileConfig {
     pub fn clamped(self) -> Self {
+        let model_rotation = {
+            let [x, y, z, w] = self.model_rotation;
+            let q = Quat::from_xyzw(x, y, z, w);
+            if q.is_finite() && q.length_squared() > 1e-8 {
+                q.normalize().to_array()
+            } else {
+                default_model_rotation()
+            }
+        };
         Self {
             speed: self.speed.max(0.0),
             lifetime_s: self.lifetime_s.max(0.05),
             affected_by_gravity: self.affected_by_gravity,
             gravity_scale: self.gravity_scale.max(0.0),
             align_to_velocity: self.align_to_velocity,
+            model_rotation,
             muzzle_socket: self
                 .muzzle_socket
                 .map(|s| s.trim().to_string())
@@ -99,6 +115,17 @@ impl ProjectileConfig {
             max_bounces: self.max_bounces.min(64),
             bounce_speed_loss: self.bounce_speed_loss.clamp(0.0, 1.0),
             hardness: self.hardness,
+        }
+    }
+
+    /// Configurada orientación del modelo respecto al vuelo (-Z local = punta).
+    pub fn model_rotation_quat(&self) -> Quat {
+        let [x, y, z, w] = self.model_rotation;
+        let q = Quat::from_xyzw(x, y, z, w);
+        if q.is_finite() && q.length_squared() > 1e-8 {
+            q.normalize()
+        } else {
+            Quat::IDENTITY
         }
     }
 }
@@ -115,7 +142,7 @@ pub struct ActiveProjectile {
     pub affected_by_gravity: bool,
     pub gravity_scale: f32,
     pub align_to_velocity: bool,
-    /// Authored rotation of the template, as seen flying towards -Z.
+    /// Configured model orientation relative to flight (-Z local = nose).
     pub visual_offset: Quat,
     pub bounces_left: u32,
     pub bounce_speed_loss: f32,
@@ -133,6 +160,18 @@ fn projectile_rotation_for_velocity(visual_offset: Quat, velocity: Vec3) -> Quat
     let yaw = (-vel.x).atan2(-vel.z);
     let pitch = vel.y.clamp(-1.0, 1.0).asin();
     Quat::from_euler(EulerRot::YXZ, yaw, pitch, 0.0) * visual_offset
+}
+
+/// Orientación del modelo de un disparo: sólo intervienen la orientación
+/// configurada (`model_rotation`) y la dirección de vuelo. Dónde esté colocada
+/// la plantilla en la escena no cambia cómo se ve el proyectil.
+pub fn projectile_shot_rotation(config: &ProjectileConfig, dir: Vec3) -> Quat {
+    let offset = config.model_rotation_quat();
+    if config.align_to_velocity {
+        projectile_rotation_for_velocity(offset, dir)
+    } else {
+        offset
+    }
 }
 
 impl State {
@@ -168,6 +207,7 @@ impl State {
             affected_by_gravity: config.affected_by_gravity,
             gravity_scale: config.gravity_scale,
             align_to_velocity: config.align_to_velocity,
+            model_rotation: config.model_rotation,
             muzzle_socket: config.muzzle_socket.clone(),
             max_bounces: config.max_bounces,
             bounce_speed_loss: config.bounce_speed_loss,
@@ -215,8 +255,8 @@ impl State {
     }
 
     /// Busca socket `name` en `host_id` o en hijos enganchados a ese host (arma en personaje).
-    pub fn resolve_muzzle_world(&self, host_id: EntityId, socket_name: &str) -> Option<Transform> {
-        if let Some(socket) = self.find_socket_on_host(host_id, socket_name)
+    pub fn resolve_muzzle_world(&self, host_id: EntityId, socket_id: &str) -> Option<Transform> {
+        if let Some(socket) = self.find_socket_on_host(host_id, socket_id)
             && let Some(world) = self.socket_world_for_entity(host_id, &socket)
         {
             return Some(world);
@@ -233,7 +273,7 @@ impl State {
             })
             .collect();
         for child_id in child_hosts {
-            if let Some(socket) = self.find_socket_on_host(child_id, socket_name)
+            if let Some(socket) = self.find_socket_on_host(child_id, socket_id)
                 && let Some(world) = self.socket_world_for_entity(child_id, &socket)
             {
                 return Some(world);
@@ -268,11 +308,10 @@ impl State {
         let config = self.projectile_config_for(template_id);
         let shooter_id = from_id.filter(|&id| id != 0 && id != template_id);
 
-        let muzzle_name = config
+        let muzzle = config
             .muzzle_socket
             .as_deref()
-            .unwrap_or(DEFAULT_MUZZLE_SOCKET);
-        let muzzle = self.resolve_muzzle_world(template_id, muzzle_name);
+            .and_then(|socket_id| self.resolve_muzzle_world(template_id, socket_id));
 
         let start = start.filter(|point| point.is_finite());
         let (origin, muzzle_rot) = if let Some(point) = start {
@@ -304,13 +343,8 @@ impl State {
             dir / len
         };
 
-        let visual_offset = template_t.rotation;
-        let rotation = if config.align_to_velocity {
-            projectile_rotation_for_velocity(visual_offset, dir)
-        } else {
-            visual_offset
-        }
-        .to_array();
+        let visual_offset = config.model_rotation_quat();
+        let rotation = projectile_shot_rotation(&config, dir).to_array();
         let scale = template_t.scale.to_array();
 
         let spawned = self.spawn_cached_model_from_save(
@@ -631,6 +665,66 @@ mod tests {
             assert!((rotation * Vec3::X).distance(dir) < 1e-4, "{dir}");
             assert!((rotation * Vec3::Y).y > 0.0, "upside down at {dir}");
         }
+    }
+
+    #[test]
+    fn model_rotation_is_normalized_and_invalid_values_fall_back_to_identity() {
+        let zero = ProjectileConfig {
+            model_rotation: [0.0; 4],
+            ..Default::default()
+        }
+        .clamped();
+        assert_eq!(zero.model_rotation, [0.0, 0.0, 0.0, 1.0]);
+        let nan = ProjectileConfig {
+            model_rotation: [f32::NAN, 0.0, 0.0, 1.0],
+            ..Default::default()
+        }
+        .clamped();
+        assert_eq!(nan.model_rotation, [0.0, 0.0, 0.0, 1.0]);
+        let half_turn = ProjectileConfig {
+            model_rotation: [0.0, 2.0, 0.0, 0.0],
+            ..Default::default()
+        }
+        .clamped();
+        assert!((half_turn.model_rotation_quat() * Vec3::Z).distance(Vec3::NEG_Z) < 1e-4);
+    }
+
+    #[test]
+    fn shot_orientation_uses_the_configured_model_rotation_and_flight() {
+        let dirs = [
+            Vec3::NEG_Z,
+            Vec3::Z,
+            Vec3::X,
+            Vec3::NEG_X,
+            Vec3::new(-1.0, 0.7, 0.4).normalize(),
+            Vec3::new(0.3, -0.8, 0.5).normalize(),
+        ];
+        // Default: the model's nose is local -Z.
+        let default = ProjectileConfig::default();
+        for dir in dirs {
+            let rotation = projectile_shot_rotation(&default, dir * 30.0);
+            assert!((rotation * Vec3::NEG_Z).distance(dir) < 1e-4, "{dir}");
+            assert!((rotation * Vec3::Y).y >= 0.0, "upside down at {dir}");
+        }
+        // A model whose nose is local +X: turn it so +X looks at -Z.
+        let x_nose = ProjectileConfig {
+            model_rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_2).to_array(),
+            ..Default::default()
+        };
+        for dir in dirs {
+            let rotation = projectile_shot_rotation(&x_nose, dir * 30.0);
+            assert!((rotation * Vec3::X).distance(dir) < 1e-4, "{dir}");
+            assert!((rotation * Vec3::Y).y >= 0.0, "upside down at {dir}");
+        }
+        // Not aligning to the flight keeps the configured orientation as is.
+        let offset = Quat::from_euler(EulerRot::YXZ, 0.4, -0.3, 0.2);
+        let fixed = ProjectileConfig {
+            align_to_velocity: false,
+            model_rotation: offset.to_array(),
+            ..Default::default()
+        };
+        let rotation = projectile_shot_rotation(&fixed, Vec3::X);
+        assert!(rotation.abs_diff_eq(offset, 1e-4), "{rotation} {offset}");
     }
 
     #[test]

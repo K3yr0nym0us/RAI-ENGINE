@@ -70,12 +70,16 @@ fn snapshot(app: &EditorApp, kind: ScriptKind) -> Option<(String, String)> {
             ))
         }
         ScriptKind::Entity => match app.entity_properties.nested.as_ref()? {
-            NativeNested::ScriptEditor { name, source } => Some((
-                app.entity_properties
-                    .entity
-                    .as_ref()
-                    .map(|entity| entity.id.to_string())
-                    .unwrap_or_default(),
+            NativeNested::ScriptEditor { id, name, source } => Some((
+                format!(
+                    "{}/{}",
+                    app.entity_properties
+                        .entity
+                        .as_ref()
+                        .map(|entity| entity.id.to_string())
+                        .unwrap_or_default(),
+                    id
+                ),
                 format!("{name}\0{source}"),
             )),
             _ => None,
@@ -83,7 +87,7 @@ fn snapshot(app: &EditorApp, kind: ScriptKind) -> Option<(String, String)> {
         ScriptKind::Blueprint => {
             let draft = sidebar.blueprint_script.as_ref()?;
             Some((
-                format!("{}/{}", draft.blueprint_id, draft.stored_name),
+                format!("{}/{}", draft.blueprint_id, draft.stored_id),
                 format!("{}\0{}", draft.name, draft.source),
             ))
         }
@@ -324,13 +328,21 @@ fn save_control(app: &mut EditorApp) -> Option<String> {
 }
 
 fn save_entity(app: &mut EditorApp) -> Option<String> {
-    let Some(NativeNested::ScriptEditor { name, source }) = app.entity_properties.nested.clone()
+    let Some(NativeNested::ScriptEditor {
+        id: mut script_id,
+        name,
+        source,
+    }) = app.entity_properties.nested.clone()
     else {
         return None;
     };
     let entity = app.entity_properties.entity.clone()?;
-    if name.trim().is_empty() {
+    let name = name.trim().to_string();
+    if name.is_empty() {
         return None;
+    }
+    if script_id.is_empty() {
+        script_id = rai_engine_core::resource_id::new_resource_id("scr");
     }
     let key = entity.id.to_string();
     let mut scripts: Vec<Value> = app
@@ -341,13 +353,14 @@ fn save_entity(app: &mut EditorApp) -> Option<String> {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
+    let entry = json!({ "id": script_id, "name": name, "source": source });
     if let Some(existing) = scripts
         .iter_mut()
-        .find(|script| script.get("name").and_then(Value::as_str) == Some(name.trim()))
+        .find(|script| script.get("id").and_then(Value::as_str) == Some(script_id.as_str()))
     {
-        existing["source"] = json!(source);
+        *existing = entry;
     } else {
-        scripts.push(json!({ "name": name.trim(), "source": source }));
+        scripts.push(entry);
     }
     // Las entidades creadas en la sesión aún no tienen meta: si no se inserta,
     // el script no queda en el editor y el blueprint convertido no puede
@@ -370,10 +383,31 @@ fn save_entity(app: &mut EditorApp) -> Option<String> {
         .entry(key)
         .or_insert_with(|| json!({ "kind": kind, "path": path, "name": entity.name }));
     meta["scripts"] = json!(scripts);
+    if let Some(NativeNested::ScriptEditor { id, .. }) = app.entity_properties.nested.as_mut() {
+        *id = script_id.clone();
+    }
+    if let Some(script) = app
+        .entity_properties
+        .scripts
+        .iter_mut()
+        .find(|script| script.id == script_id)
+    {
+        script.name = name.clone();
+        script.source = source.clone();
+    } else {
+        app.entity_properties
+            .scripts
+            .push(crate::editor::entity_properties::PropScript {
+                id: script_id.clone(),
+                name: name.clone(),
+                source: source.clone(),
+            });
+    }
     app.send_engine(json!({
         "cmd": "load_script",
         "id": entity.id,
-        "path": name.trim(),
+        "script_id": script_id,
+        "name": name,
         "source": source,
     }));
     Some(source)

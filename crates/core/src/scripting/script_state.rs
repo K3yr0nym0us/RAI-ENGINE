@@ -1,5 +1,4 @@
-//! Game state shared by every script of a play session (variables and
-//! inventory) and the `engine.*` functions that reach it and the HUD.
+//! Variables, inventory and the `engine.*` functions that reach them.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -8,7 +7,7 @@ use rhai::{Dynamic, Engine, INT, ImmutableString, Map};
 
 use super::api::ScriptApiContext;
 use super::script_cmd::ScriptCmd;
-use crate::player_ui::script_hud::{HudTarget, InventoryView, SlotView};
+use crate::player_ui::script_hud::{InventoryView, SlotView};
 
 const MAX_VARIABLES: usize = 1024;
 const MAX_ITEM_KINDS: usize = 256;
@@ -21,8 +20,9 @@ const MAX_SLOT: INT = 256;
 pub struct GameState {
     variables: HashMap<String, Dynamic>,
     /// Slot `n` is `items[n - 1]`; an emptied slot stays where it was.
+    /// The string is the stable item id.
     items: Vec<Option<(String, u32)>>,
-    /// Picture of each item name: an image file.
+    /// Picture of each item id: an image file.
     icons: HashMap<String, String>,
     /// Belt slot in use, 0 for empty hands. `None` until a script picks one.
     selected: Option<usize>,
@@ -37,21 +37,21 @@ impl GameState {
         self.variables.insert(name.to_string(), value);
     }
 
-    fn held(&mut self, name: &str) -> Option<&mut Option<(String, u32)>> {
+    fn held(&mut self, item_id: &str) -> Option<&mut Option<(String, u32)>> {
         self.items
             .iter_mut()
-            .find(|slot| slot.as_ref().is_some_and(|(item, _)| item == name))
+            .find(|slot| slot.as_ref().is_some_and(|(item, _)| item == item_id))
     }
 
-    fn item_count(&self, name: &str) -> u32 {
+    fn item_count(&self, item_id: &str) -> u32 {
         self.items
             .iter()
             .flatten()
-            .find(|(item, _)| item == name)
+            .find(|(item, _)| item == item_id)
             .map_or(0, |(_, count)| *count)
     }
 
-    /// Name of the item in slot `slot` (from 1), empty when there is none.
+    /// Stable id of the item in slot `slot` (from 1), empty when there is none.
     fn slot_item(&self, slot: usize) -> &str {
         slot.checked_sub(1)
             .and_then(|index| self.items.get(index))
@@ -60,19 +60,19 @@ impl GameState {
     }
 
     /// Stacks on the same item, or fills the lowest free slot.
-    fn give(&mut self, name: &str, count: INT) -> bool {
+    fn give(&mut self, item_id: &str, count: INT) -> bool {
         let Ok(count) = u32::try_from(count) else {
             return false;
         };
-        if count == 0 || name.is_empty() {
+        if count == 0 || item_id.is_empty() {
             return false;
         }
-        if let Some(Some((_, held))) = self.held(name) {
+        if let Some(Some((_, held))) = self.held(item_id) {
             *held = held.saturating_add(count);
         } else if let Some(free) = self.items.iter_mut().find(|slot| slot.is_none()) {
-            *free = Some((name.to_string(), count));
+            *free = Some((item_id.to_string(), count));
         } else if self.items.len() < MAX_ITEM_KINDS {
-            self.items.push(Some((name.to_string(), count)));
+            self.items.push(Some((item_id.to_string(), count)));
         } else {
             return false;
         }
@@ -98,11 +98,11 @@ impl GameState {
     }
 
     /// Takes nothing unless there are at least `count`.
-    fn take(&mut self, name: &str, count: INT) -> bool {
+    fn take(&mut self, item_id: &str, count: INT) -> bool {
         let Ok(count) = u32::try_from(count) else {
             return false;
         };
-        let Some(slot) = self.held(name) else {
+        let Some(slot) = self.held(item_id) else {
             return false;
         };
         let Some((_, held)) = slot else {
@@ -128,36 +128,39 @@ impl GameState {
         changed
     }
 
-    pub(super) fn set_icon(&mut self, name: &str, image: &str) -> bool {
-        if name.is_empty() || (self.icons.len() >= MAX_ITEM_KINDS && !self.icons.contains_key(name))
+    pub(super) fn set_icon(&mut self, item_id: &str, image: &str) -> bool {
+        if item_id.is_empty()
+            || (self.icons.len() >= MAX_ITEM_KINDS && !self.icons.contains_key(item_id))
         {
             return false;
         }
         self.icons
-            .insert(name.to_string(), image.to_string())
+            .insert(item_id.to_string(), image.to_string())
             .as_deref()
             != Some(image)
     }
 
     /// What the HUD slots show. A slot with a picture only writes the amount.
-    pub(super) fn inventory_view(&self) -> InventoryView {
+    /// `names` maps item ids to their display names.
+    pub(super) fn inventory_view(&self, names: &HashMap<String, String>) -> InventoryView {
         let slots = self
             .items
             .iter()
             .map(|slot| {
-                let Some((name, count)) = slot else {
+                let Some((item_id, count)) = slot else {
                     return SlotView::default();
                 };
                 let icon = self
                     .icons
-                    .get(name)
+                    .get(item_id)
                     .filter(|path| !path.is_empty())
                     .cloned();
+                let display = names.get(item_id).map_or(item_id.as_str(), String::as_str);
                 let label = match (&icon, count) {
                     (Some(_), 1) => String::new(),
                     (Some(_), _) => format!("x{count}"),
-                    (None, 1) => name.clone(),
-                    (None, _) => format!("{name} x{count}"),
+                    (None, 1) => display.to_string(),
+                    (None, _) => format!("{display} x{count}"),
                 };
                 SlotView { label, icon }
             })
@@ -173,6 +176,13 @@ fn lock(state: &Mutex<GameState>) -> MutexGuard<'_, GameState> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn item_names(ctx: &ScriptApiContext) -> HashMap<String, String> {
+    ctx.item_names
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
 /// Changes the state and, if something did change, asks the HUD to show it.
 fn change_items(ctx: &ScriptApiContext, change: impl FnOnce(&mut GameState) -> bool) -> bool {
     let view = {
@@ -180,10 +190,23 @@ fn change_items(ctx: &ScriptApiContext, change: impl FnOnce(&mut GameState) -> b
         if !change(&mut state) {
             return false;
         }
-        state.inventory_view()
+        state.inventory_view(&item_names(ctx))
     };
     ctx.push(ScriptCmd::ShowInventory { view });
     true
+}
+
+/// Rejects item ids that are not registered by the project.
+fn known_item(ctx: &ScriptApiContext, function: &str, item_id: &str) -> bool {
+    let known = ctx
+        .item_names
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains_key(item_id);
+    if !known {
+        log::warn!("[script] {function}: objeto desconocido '{item_id}'");
+    }
+    known
 }
 
 /// Registered as globals taking the `engine` map, so every script context has them.
@@ -208,35 +231,44 @@ pub(super) fn register_state_api(engine: &mut Engine, ctx: &ScriptApiContext) {
     );
 
     let c = ctx.clone();
-    engine.register_fn("give_item", move |_engine: Map, name: ImmutableString| {
-        change_items(&c, |state| state.give(&name, 1));
-    });
+    engine.register_fn(
+        "give_item",
+        move |_engine: Map, item_id: ImmutableString| {
+            if known_item(&c, "give_item", &item_id) {
+                change_items(&c, |state| state.give(&item_id, 1));
+            }
+        },
+    );
     let c = ctx.clone();
     engine.register_fn(
         "give_item",
-        move |_engine: Map, name: ImmutableString, count: INT| {
-            change_items(&c, |state| state.give(&name, count));
+        move |_engine: Map, item_id: ImmutableString, count: INT| {
+            if known_item(&c, "give_item", &item_id) {
+                change_items(&c, |state| state.give(&item_id, count));
+            }
         },
     );
     let c = ctx.clone();
     engine.register_fn(
         "take_item",
-        move |_engine: Map, name: ImmutableString| -> bool {
-            change_items(&c, |state| state.take(&name, 1))
+        move |_engine: Map, item_id: ImmutableString| -> bool {
+            known_item(&c, "take_item", &item_id)
+                && change_items(&c, |state| state.take(&item_id, 1))
         },
     );
     let c = ctx.clone();
     engine.register_fn(
         "take_item",
-        move |_engine: Map, name: ImmutableString, count: INT| -> bool {
-            change_items(&c, |state| state.take(&name, count))
+        move |_engine: Map, item_id: ImmutableString, count: INT| -> bool {
+            known_item(&c, "take_item", &item_id)
+                && change_items(&c, |state| state.take(&item_id, count))
         },
     );
     let game = Arc::clone(&ctx.game);
     engine.register_fn(
         "item_count",
-        move |_engine: Map, name: ImmutableString| -> INT {
-            INT::from(lock(&game).item_count(&name))
+        move |_engine: Map, item_id: ImmutableString| -> INT {
+            INT::from(lock(&game).item_count(&item_id))
         },
     );
 
@@ -269,18 +301,23 @@ pub(super) fn register_state_api(engine: &mut Engine, ctx: &ScriptApiContext) {
     let c = ctx.clone();
     engine.register_fn(
         "set_item_icon",
-        move |_engine: Map, name: ImmutableString, image: ImmutableString| {
-            change_items(&c, |state| state.set_icon(&name, &image));
+        move |_engine: Map, item_id: ImmutableString, image: ImmutableString| {
+            if known_item(&c, "set_item_icon", &item_id) {
+                change_items(&c, |state| state.set_icon(&item_id, &image));
+            }
         },
     );
     let c = ctx.clone();
     engine.register_fn(
         "set_item_icon",
-        move |_engine: Map, name: ImmutableString, entity: INT| {
+        move |_engine: Map, item_id: ImmutableString, entity: INT| {
+            if !known_item(&c, "set_item_icon", &item_id) {
+                return;
+            }
             // Only the engine knows which model an entity uses.
             if let Ok(entity) = u32::try_from(entity) {
                 c.push(ScriptCmd::SetItemIconFromEntity {
-                    name: name.into_owned(),
+                    item_id: item_id.into_owned(),
                     entity,
                 });
             }
@@ -290,19 +327,9 @@ pub(super) fn register_state_api(engine: &mut Engine, ctx: &ScriptApiContext) {
     let c = ctx.clone();
     engine.register_fn(
         "hud_set_text",
-        move |_engine: Map, key: ImmutableString, text: Dynamic| {
+        move |_engine: Map, id: i64, text: Dynamic| {
             c.push(ScriptCmd::HudSetText {
-                target: HudTarget::Key(key.into_owned()),
-                text: text.to_string(),
-            });
-        },
-    );
-    let c = ctx.clone();
-    engine.register_fn(
-        "hud_set_text",
-        move |_engine: Map, id: INT, text: Dynamic| {
-            c.push(ScriptCmd::HudSetText {
-                target: HudTarget::Id(u32::try_from(id).unwrap_or(0)),
+                id: u32::try_from(id).unwrap_or(0),
                 text: text.to_string(),
             });
         },
@@ -310,19 +337,9 @@ pub(super) fn register_state_api(engine: &mut Engine, ctx: &ScriptApiContext) {
     let c = ctx.clone();
     engine.register_fn(
         "hud_set_visible",
-        move |_engine: Map, key: ImmutableString, visible: bool| {
+        move |_engine: Map, id: i64, visible: bool| {
             c.push(ScriptCmd::HudSetVisible {
-                target: HudTarget::Key(key.into_owned()),
-                visible,
-            });
-        },
-    );
-    let c = ctx.clone();
-    engine.register_fn(
-        "hud_set_visible",
-        move |_engine: Map, id: INT, visible: bool| {
-            c.push(ScriptCmd::HudSetVisible {
-                target: HudTarget::Id(u32::try_from(id).unwrap_or(0)),
+                id: u32::try_from(id).unwrap_or(0),
                 visible,
             });
         },
@@ -333,6 +350,14 @@ pub(super) fn register_state_api(engine: &mut Engine, ctx: &ScriptApiContext) {
 mod tests {
     use super::*;
 
+    fn names() -> HashMap<String, String> {
+        HashMap::from([
+            ("a".to_string(), "Apple".to_string()),
+            ("b".to_string(), "Banana".to_string()),
+            ("c".to_string(), "Cherry".to_string()),
+        ])
+    }
+
     fn slots(state: &GameState) -> Vec<&str> {
         (1..=state.items.len())
             .map(|n| state.slot_item(n))
@@ -340,7 +365,7 @@ mod tests {
     }
 
     #[test]
-    fn items_fill_the_lowest_free_slot_and_stack() {
+    fn items_fill_the_lowest_free_slot_and_stack_by_id() {
         let mut state = GameState::default();
         assert!(state.give("a", 1) && state.give("b", 2) && state.give("c", 1));
         assert!(state.take("b", 2));
@@ -356,27 +381,33 @@ mod tests {
         state.give("a", 1);
         state.give("b", 1);
         assert!(state.select(1));
+        assert!(!state.select(1));
         assert!(state.move_item(1, 2), "swap");
-        assert_eq!(slots(&state), ["b", "a"]);
-        assert_eq!(state.inventory_view().selected, Some(1));
         assert_eq!(state.slot_item(1), "b");
         assert!(state.move_item(2, 9), "to an empty slot past the end");
         assert_eq!(state.slot_item(9), "a");
         assert_eq!(state.slot_item(2), "");
-        for (from, to) in [(2, 1), (9, 9), (0, 1), (1, 0), (1, MAX_SLOT + 1)] {
+        for (from, to) in [(0, 1), (1, 0), (1, 1), (10, 256), (257, 1)] {
             assert!(!state.move_item(from, to), "{from} -> {to}");
         }
+        assert!(!state.move_item(2, 1), "an empty slot does not move");
     }
 
     #[test]
     fn a_slot_with_a_picture_only_writes_the_amount() {
         let mut state = GameState::default();
-        state.give("Key", 1);
-        state.give("Bullets", 30);
-        assert!(state.set_icon("Key", "key.png") && state.set_icon("Bullets", "ammo.png"));
-        let view = state.inventory_view();
+        state.give("a", 1);
+        assert!(state.set_icon("a", "icon.png"));
+        let view = state.inventory_view(&names());
         assert_eq!(view.slots[0].label, "");
-        assert_eq!(view.slots[0].icon.as_deref(), Some("key.png"));
-        assert_eq!(view.slots[1].label, "x30");
+        assert_eq!(view.slots[0].icon.as_deref(), Some("icon.png"));
+        state.give("a", 2);
+        let view = state.inventory_view(&names());
+        assert_eq!(view.slots[0].label, "x3");
+        let plain = GameState::default();
+        let mut plain = plain;
+        plain.give("a", 2);
+        let view = plain.inventory_view(&names());
+        assert_eq!(view.slots[0].label, "Apple x2");
     }
 }

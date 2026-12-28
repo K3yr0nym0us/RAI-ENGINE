@@ -40,8 +40,7 @@ impl Default for GridConfig {
 /// cuadrícula sin interferir con la geometría de escenario (Z=-1) o del
 /// personaje (Z=0).
 ///
-/// Devuelve datos CPU para que las dos rutas de render (wgpu y Ash) generen su
-/// propio buffer desde la misma fuente.
+/// Devuelve datos CPU; el renderer genera su propio buffer con ellos.
 pub fn grid_vertices(config: &GridConfig) -> Vec<GizmoVertex> {
     let mut verts: Vec<GizmoVertex> = Vec::new();
 

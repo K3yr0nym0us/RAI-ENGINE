@@ -414,6 +414,7 @@ mod tests {
 
     fn model(name: &str, asset: &str, state: &str) -> AssetEntry {
         AssetEntry {
+            id: None,
             name: name.to_string(),
             path: format!("C:/models/{name}.glb"),
             model_id: Some(format!("model_{name}")),

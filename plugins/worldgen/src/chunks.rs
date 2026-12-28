@@ -77,13 +77,8 @@ pub fn active_y_chunks(
         }
     }
 
-    let cave_drop = if config.caves.enabled {
-        config.caves.depth_max.max(0.0)
-    } else {
-        0.0
-    };
     let carve_floor = field.plan().lowest_carve_y();
-    let floor_y = (min_y - cave_drop).min(carve_floor);
+    let floor_y = min_y.min(carve_floor);
     let mut first = ((floor_y / cell).floor() - 1.0) as i32;
     if floor_y >= 0.0 {
         first = first.max(0);

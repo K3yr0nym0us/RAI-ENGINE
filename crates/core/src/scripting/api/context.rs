@@ -36,6 +36,10 @@ pub struct ScriptApiContext {
     pub taa_enabled: Arc<Mutex<bool>>,
     /// ¿Hay un menú UI abierto en play?
     pub ui_menu_open: Arc<Mutex<bool>>,
+    /// Sounds of the open menu by target (`button:<id>` / `screen:<id>`) and slot.
+    pub ui_menu_sounds: Arc<Mutex<std::collections::HashMap<(String, String), String>>>,
+    /// Slot numbers of the elements of the open menu (`element id -> slot`).
+    pub ui_menu_slots: Arc<Mutex<std::collections::HashMap<u32, u32>>>,
     /// Vida actual por `key` de barra de vida (readback para `engine.life`).
     pub life_values: Arc<Mutex<std::collections::HashMap<String, f32>>>,
     /// Tecla del binding activo en scripts de control 2D (`move_control`).
@@ -48,10 +52,14 @@ pub struct ScriptApiContext {
     pub particle_emitters: Arc<Mutex<Vec<u64>>>,
     /// Catálogos y selección de idioma compartidos por todas las funciones Rhai.
     pub i18n: Arc<Mutex<ScriptI18nState>>,
+    /// Footstep mix published by the 3D engine for `engine.footstep_settings`.
+    pub footstep_settings: Arc<Mutex<crate::footsteps::FootstepSettings>>,
     /// Entity names and positions, writable by the engine.
     pub world: Arc<Mutex<ScriptWorld>>,
     /// Variables and inventory of the play session.
     pub game: Arc<Mutex<GameState>>,
+    /// Item catalog of the project: item id -> display name.
+    pub item_names: Arc<Mutex<std::collections::HashMap<String, String>>>,
     pub profile: ScriptEngineProfile,
 }
 
@@ -67,14 +75,18 @@ impl ScriptApiContext {
             vsync_enabled: Arc::new(Mutex::new(true)),
             taa_enabled: Arc::new(Mutex::new(false)),
             ui_menu_open: Arc::new(Mutex::new(false)),
+            ui_menu_sounds: Default::default(),
+            ui_menu_slots: Default::default(),
             life_values: Arc::new(Mutex::new(std::collections::HashMap::new())),
             control_binding_key: Arc::new(Mutex::new(String::new())),
             play_input: Arc::new(Mutex::new(PlayScriptInput::default())),
             interaction: Arc::new(Mutex::new(InteractionState::default())),
             particle_emitters: Arc::new(Mutex::new(Vec::new())),
             i18n: Arc::new(Mutex::new(ScriptI18nState::default())),
+            footstep_settings: Arc::new(Mutex::new(crate::footsteps::FootstepSettings::default())),
             world: Arc::new(Mutex::new(ScriptWorld::default())),
             game: Arc::new(Mutex::new(GameState::default())),
+            item_names: Arc::new(Mutex::new(std::collections::HashMap::new())),
             profile,
         }
     }

@@ -265,9 +265,9 @@ fn unpinned_anchor_follows_the_content_rect_pinned_anchor_does_not() {
     let restore = rect(0.0, 0.0, 1536.0, 864.0);
     let maximized = rect(0.0, 0.0, 1920.0, 1080.0);
 
-    // Unpinned spawn: 48px above the old EDGE_MARGIN corner on Y
+    // Unpinned spawn: 48px above the EDGE_MARGIN corner on Y
     // (bottom == content bottom - PET_BOTTOM_MARGIN), right margin
-    // unchanged (right == content right - EDGE_MARGIN).
+    // EDGE_MARGIN (right == content right - EDGE_MARGIN).
     assert_eq!(pet_anchor(restore, None), egui::pos2(1392.0, 672.0));
     assert_eq!(pet_anchor(maximized, None), egui::pos2(1776.0, 888.0));
     for content in [restore, maximized] {
@@ -280,13 +280,13 @@ fn unpinned_anchor_follows_the_content_rect_pinned_anchor_does_not() {
     assert_eq!(pet_anchor(restore, Some(pinned)), pinned);
     assert_eq!(pet_anchor(maximized, Some(pinned)), pinned);
 
-    // A pinned position inside the content rect (even in the old
+    // A pinned position inside the content rect (even in the
     // bottom band below the raised spawn) is returned unchanged:
-    // only the unpinned spawn moved up.
+    // only the unpinned spawn is raised.
     let old_corner = egui::pos2(1392.0, 720.0);
     assert_eq!(pet_anchor(restore, Some(old_corner)), old_corner);
 
-    // A top-left pinned at the old 104px corner (1416, 744 in the
+    // A top-left pinned at a 104px-mascot corner (1416, 744 in the
     // restore rect) re-seats inside with the current PET_SIZE
     // instead of hanging partly off-screen. The pinned clamp bound
     // stays at the physical EDGE_MARGIN corner (720/936).
@@ -299,7 +299,7 @@ fn unpinned_anchor_follows_the_content_rect_pinned_anchor_does_not() {
         egui::pos2(1776.0, 936.0)
     );
 
-    // Tiny windows keep the old edge clamp.
+    // Tiny windows use the edge clamp.
     assert_eq!(
         pet_anchor(rect(0.0, 0.0, 100.0, 100.0), None),
         egui::pos2(EDGE_MARGIN, EDGE_MARGIN)
@@ -723,8 +723,7 @@ fn greeting_sits_left_of_the_spawn_corner() {
 
     assert_eq!(tail, TailSide::Right);
     assert!((pos.x + GREETING_WIDTH + BUBBLE_GAP - pet.left()).abs() < 0.01);
-    // Vertically centered on the mascot (the old bottom-aligned
-    // placement centered it near pet.bottom(), well below center).
+    // Vertically centered on the mascot, not bottom-aligned with it.
     assert!((pos.y + GREETING_HEIGHT * 0.5 - pet.center().y).abs() < 0.01);
 
     // Flipped to the right at the left edge, still centered.
@@ -791,11 +790,11 @@ fn gear_overlaps_the_painted_artwork_not_the_allocation_corner() {
     assert!(offset.x > 15.0 && offset.y > 15.0);
     assert!((offset.x - offset.y).abs() < 1.0);
     assert!((38.0..=42.0).contains(&offset.length()));
-    // ~5.5px beyond the previous on-edge center (89.4, 85.7 relative
-    // at the current PET_SIZE; 72.6, 69.6 at the old 104px size).
+    // ~5.5px beyond the on-edge center (89.4, 85.7 relative at the current
+    // PET_SIZE).
     let on_edge_center = egui::pos2(pet.left() + 89.4, pet.top() + 85.7);
     assert!((4.0..=6.5).contains(&(gear.center() - on_edge_center).length()));
-    // Far from the old allocation-corner anchor (pet corner inset 2px).
+    // Far from the allocation corner (pet corner inset 2px).
     let old_center = egui::pos2(pet.right() - 2.0, pet.bottom() - 2.0);
     assert!((gear.center() - old_center).length() > 35.0);
     // Still fully inside the allocation square after the outward

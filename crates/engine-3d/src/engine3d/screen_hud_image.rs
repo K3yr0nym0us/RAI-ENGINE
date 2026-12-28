@@ -47,8 +47,7 @@ fn rgba_region_len(w: u32, h: u32) -> Option<usize> {
 
 /// Atlas 2D para overlays de pantalla (shelf packing) sobre Ash.
 ///
-/// Sustituye al `ScreenHudAtlas` de wgpu del motor 2D: misma API de empaquetado,
-/// pero sube cada subrect con un command buffer de un solo uso.
+/// Se sube cada subrect con un command buffer de un solo uso.
 pub struct HudAtlas {
     image: GpuImage,
     width: u32,

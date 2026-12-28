@@ -6,9 +6,9 @@ Este documento fija el contrato tecnico actual del motor 2D para que el codigo n
 
 - `rai_engine_2d` y `rai_engine_3d` son **binarios distintos** con runtimes distintos
   (`crates/engine-2d` y `crates/engine-3d`, crates independientes).
-- El launcher nativo (`rai_engine_launcher`) lanza el editor y entrega la ruta del proyecto; no hay canal de comandos del motor en TypeScript. El crate compartido es `rai-engine-core`.
+- El launcher nativo (`rai_engine_launcher`) lanza el editor y entrega la ruta del proyecto; no envía comandos al motor. El crate compartido es `rai-engine-core`.
 - Contrato por motor: `src/engine2d/ipc.rs`; validación en Rust. Ver `docs/yaml/engine/IPC_Protocol.yaml`.
-- **No se copia runtime entre motores**: lo que el producto 3D necesitaba del stack 2D ya se extrajo; nuevas funciones 2D se implementan solo aqui (`config_2d/`, `physics_2d.rs`, `engine/`).
+- **No se copia runtime entre motores**: las funciones 2D se implementan solo aqui (`config_2d/`, `physics_2d.rs`, `engine/`).
 - Este documento no describe ni prescribe comportamiento del motor 3D.
 
 ## Politica GPU
@@ -33,7 +33,6 @@ Este documento fija el contrato tecnico actual del motor 2D para que el codigo n
 ## Ventana standalone
 
 - `rai_engine_2d` abre su propia ventana winit de debug (1280×720).
-- Ya no existe `--overlay`, tracker Win32 ni desplazamiento por `set_bounds`.
 
 ## Archivos fuente de verdad
 
@@ -51,7 +50,7 @@ El runtime real 2D vive principalmente en estos archivos (rutas relativas a `eng
 
 ## Que NO es runtime 2D real
 
-Los modulos bajo `src/engine2d/config_compat/` son shims minimos **dentro de este modulo** (`camera` orbita legacy, `mesh` ground plane). La fisica 2D vive solo en `physics_2d.rs` / `PhysicsWorld2D` — no queda shim de fisica en `config_compat`.
+Los modulos bajo `src/engine2d/config_compat/` son shims minimos **dentro de este modulo** (`camera` orbital, `mesh` ground plane). La fisica 2D vive solo en `physics_2d.rs` / `PhysicsWorld2D`, no en `config_compat`.
 
 ## Persistencia de escena (proyecto)
 

@@ -40,7 +40,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let full_height = ui.max_rect().height();
     let default_console_height = console_height(full_height);
 
-    // Las sidebars ocupan toda la altura, como en React.
+    // Las sidebars ocupan toda la altura.
     egui::Panel::left("editor_sidebar_left")
         .exact_size(crate::editor::theme::SIDEBAR_WIDTH)
         .resizable(false)

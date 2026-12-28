@@ -86,6 +86,21 @@ const RANGES: &[(&str, &str, &str)] = &[
     ("*", "hover_text_color", "RGBA, each 0..1; null clears it"),
     ("*", "pressed_text_color", "RGBA, each 0..1; null clears it"),
     (
+        "set_footstep_setting",
+        "key",
+        "master_volume | pitch_variation | stride | max_distance | run_intensity | crouch_intensity | volume.<material> (grass, forest, dirt, mud, clay, sand, rock, snow, water, default)",
+    ),
+    (
+        "set_footstep_setting",
+        "value",
+        "range depends on key: master_volume/volume.* 0..2, pitch_variation 0..0.5, stride 0.2..3 m, max_distance 2..200 m, run_intensity 0.5..2, crouch_intensity 0..1.5",
+    ),
+    (
+        "set_footstep_entity",
+        "intensity",
+        "0..2 intensity multiplier",
+    ),
+    (
         "*",
         "hover_sound",
         "menu button: project sound name, @builtin, @none or empty",
@@ -344,6 +359,17 @@ const RANGES: &[(&str, &str, &str)] = &[
     ),
     ("set_play_character_spawn", "yaw", "radians, unbounded"),
     ("set_play_character_spawn", "pitch", "radians, unbounded"),
+    (
+        "set_footstep_setting",
+        "value",
+        "clamped per key (0..2 gains, 0..0.5 pitch, 0.2..3 stride, 2..200 distance, 0.5..2 run, 0..1.5 crouch)",
+    ),
+    ("set_footstep_entity", "intensity", "0..2, non-finite = 1"),
+    (
+        "set_projectile_config",
+        "model_rotation",
+        "[x,y,z,w] quaternion, unbounded",
+    ),
     ("set_camera2d", "x", "world units, unbounded"),
     ("set_camera2d", "y", "world units, unbounded"),
     ("set_camera2d", "half_h", "1..50 world units"),
@@ -632,7 +658,6 @@ const RANGES: &[(&str, &str, &str)] = &[
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Field {
     pub name: String,
-    pub aliases: Vec<String>,
     pub ty: String,
     pub required: bool,
     pub doc: String,
@@ -734,9 +759,6 @@ fn describe_nested(cmd: &str, path: &str, field: &Field, depth: u8) -> Value {
     if !field.doc.is_empty() {
         out.insert("note".into(), json!(field.doc));
     }
-    if !field.aliases.is_empty() {
-        out.insert("aliases".into(), json!(field.aliases));
-    }
     let range = RANGES
         .iter()
         .find(|(c, f, _)| *c == cmd && *f == path)
@@ -784,10 +806,7 @@ fn check_object(
         if path.is_empty() && key == "cmd" {
             continue;
         }
-        let Some(field) = fields
-            .iter()
-            .find(|f| f.name == *key || f.aliases.iter().any(|a| a == key))
-        else {
+        let Some(field) = fields.iter().find(|f| f.name == *key) else {
             let expected: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
             return Err(format!(
                 "unknown field '{path}{key}' for command '{cmd}'; expected: {}",
@@ -1008,7 +1027,6 @@ fn parse_fields(body: &str, container_default: bool, rule: Option<&str>) -> Vec<
                 && (custom || !ty.starts_with("Option<"));
             Some(Field {
                 name: renamed.unwrap_or_else(|| apply_case(name, rule)),
-                aliases: attr_values(&member.attrs, "alias"),
                 required,
                 doc: member.docs,
                 flatten: has_flag(&member.attrs, "flatten"),
@@ -1118,14 +1136,13 @@ mod tests {
     }
 
     #[test]
-    fn flattens_payloads_and_keeps_aliases() {
+    fn flattens_payloads() {
         let button = command("add_player_ui_button", true).expect("button");
         let field = button
             .fields
             .iter()
             .find(|f| f.name == "transparencyBackground")
             .expect("flattened field");
-        assert_eq!(field.aliases, ["transparency_background"]);
         let described = describe_field("add_player_ui_button", field);
         assert_eq!(described["range"], "0..100 (percent)");
     }
@@ -1157,8 +1174,8 @@ mod tests {
                 .unwrap_err()
                 .contains("config.sped")
         );
-        let alias = json!({"cmd":"play_animation","id":1,"name":"a","loop":true});
-        assert!(check_unknown_fields(true, &alias).is_ok());
+        let renamed = json!({"cmd":"play_animation","id":1,"animation_id":"a","loop":true});
+        assert!(check_unknown_fields(true, &renamed).is_ok());
     }
 
     #[test]

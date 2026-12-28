@@ -144,9 +144,6 @@ impl WorldSettings {
         if let Some(value) = world.get("rt_tier").and_then(Value::as_str) {
             self.rt_tier = ReflectionTier::parse(value);
         }
-        if let Some(value) = boolean(world, "reflection_raytracing") {
-            self.reflection_raytracing = value;
-        }
         if let Some(value) = boolean(world, "reflection_probes") {
             self.reflection_probes = value;
         }
@@ -241,22 +238,11 @@ impl WorldSettings {
                         "rt" => "rt",
                         _ => "off",
                     };
-                    self.reflection_raytracing = self.reflection_mode == "rt";
                 }
             }
             "rt_tier_changed" => {
                 if let Some(value) = event.get("tier").and_then(Value::as_str) {
                     self.rt_tier = ReflectionTier::parse(value);
-                }
-            }
-            "reflection_raytracing_changed" => {
-                if let Some(value) = boolean(event, "enabled") {
-                    self.reflection_raytracing = value;
-                    if value {
-                        self.reflection_mode = "rt";
-                    } else if self.reflection_mode == "rt" {
-                        self.reflection_mode = "off";
-                    }
                 }
             }
             "reflection_probes_changed" => {

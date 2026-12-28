@@ -23,8 +23,8 @@ pub enum InjectedInput {
         yaw_degrees: f32,
         pitch_degrees: f32,
     },
-    /// Clicks a button of the open UI menu by its key.
-    ClickMenu(String),
+    /// Clicks a button of the open UI menu by its element id.
+    ClickMenu(u32),
     ReleaseAll,
 }
 
@@ -147,7 +147,7 @@ impl App {
                     pitch_degrees.to_radians() / unit / scale_y,
                 );
             }
-            InjectedInput::ClickMenu(key) => state.click_ui_menu_button(&key)?,
+            InjectedInput::ClickMenu(id) => state.click_ui_menu_button(id)?,
             InjectedInput::ReleaseAll => {
                 self.injected_taps.clear();
                 for key in held.drain().collect::<Vec<_>>() {

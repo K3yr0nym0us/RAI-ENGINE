@@ -15,23 +15,21 @@ pub(crate) fn element_mini_title(element: &HudElement, locale: Locale) -> String
 }
 
 pub(super) fn element_label(element: &HudElement, locale: Locale) -> String {
-    let header = match element.kind {
-        HudElementKind::TextInput
-        | HudElementKind::Range
-        | HudElementKind::Select
-        | HudElementKind::Radio
-        | HudElementKind::LifeBar => {
-            if !element.key.trim().is_empty() {
-                element.key.clone()
-            } else {
-                element.label.clone()
-            }
+    let header = if !element.user_label.trim().is_empty() {
+        element.user_label.clone()
+    } else {
+        match element.kind {
+            HudElementKind::TextInput
+            | HudElementKind::Range
+            | HudElementKind::Select
+            | HudElementKind::Radio
+            | HudElementKind::LifeBar => element.label.clone(),
+            _ => element
+                .text_value
+                .as_ref()
+                .map_or(element.label.as_str(), |text| text.source_text())
+                .to_string(),
         }
-        _ => element
-            .text_value
-            .as_ref()
-            .map_or(element.label.as_str(), |text| text.source_text())
-            .to_string(),
     };
     if header.trim().is_empty() {
         match element.kind {

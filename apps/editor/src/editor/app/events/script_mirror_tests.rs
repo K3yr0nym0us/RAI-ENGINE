@@ -17,7 +17,7 @@ fn app(project_type: &str) -> EditorApp {
         "id": 1, "name": "Level",
         "entities": [{
             "id": 7, "name": "Door", "model": "door.glb", "category": "object",
-            "scripts": [{ "name": "old.rhai", "source": "old" }]
+            "scripts": [{ "id": "scr_old", "name": "old.rhai", "source": "old" }]
         }],
     })];
     app
@@ -40,15 +40,18 @@ fn saved(app: &EditorApp, entities: Value) -> Value {
     })
 }
 
-fn load(id: u64, name: &str, source: &str) -> Value {
-    json!({ "cmd": "load_script", "id": id, "path": name, "source": source })
+fn load(id: u64, script_id: &str, name: &str, source: &str) -> Value {
+    json!({
+        "cmd": "load_script", "id": id, "script_id": script_id,
+        "name": name, "source": source
+    })
 }
 
 #[test]
 fn scripts_of_an_entity_without_meta_are_listed_and_saved() {
     for project_type in ["2D", "3D"] {
         let mut app = app(project_type);
-        run(&mut app, load(7, "open.rhai", "not ( valid"));
+        run(&mut app, load(7, "scr_open", "open.rhai", "not ( valid"));
 
         let meta = &app.project_state.entity_meta["7"];
         assert_eq!(meta["name"], "Door");
@@ -56,8 +59,8 @@ fn scripts_of_an_entity_without_meta_are_listed_and_saved() {
         // Scripts the engine already had are kept beside the new one, and a
         // script that does not compile stays where the author can fix it.
         let expected = json!([
-            { "name": "old.rhai", "source": "old" },
-            { "name": "open.rhai", "source": "not ( valid" }
+            { "id": "scr_old", "name": "old.rhai", "source": "old" },
+            { "id": "scr_open", "name": "open.rhai", "source": "not ( valid" }
         ]);
         assert_eq!(meta["scripts"], expected);
         let manifest = saved(&app, json!([{ "id": 7, "name": "Door" }]));
@@ -71,7 +74,8 @@ fn removed_scripts_stay_removed_after_saving() {
     run(&mut app, json!({ "cmd": "unload_script", "id": 7 }));
 
     assert_eq!(app.project_state.entity_meta["7"]["scripts"], json!([]));
-    let stale = json!([{ "id": 7, "scripts": [{ "name": "old.rhai", "source": "old" }] }]);
+    let stale =
+        json!([{ "id": 7, "scripts": [{ "id": "scr_old", "name": "old.rhai", "source": "old" }] }]);
     let manifest = saved(&app, stale);
     assert!(
         manifest["scenes"][0]["entities"][0]
@@ -79,7 +83,7 @@ fn removed_scripts_stay_removed_after_saving() {
             .is_none()
     );
 
-    run(&mut app, load(7, "new.rhai", "1"));
+    run(&mut app, load(7, "scr_new", "new.rhai", "1"));
     let manifest = saved(&app, json!([{ "id": 7 }]));
     assert_eq!(
         manifest["scenes"][0]["entities"][0]["scripts"][0]["name"],
@@ -177,28 +181,31 @@ fn hud_element_scripts_refresh_the_editor_list() {
 #[test]
 fn one_off_executions_are_not_stored() {
     let mut app = app("3D");
+    let scene_scripts_before = app.scene_scripts.clone();
     run(
         &mut app,
         json!({ "cmd": "eval_rhai_snippet", "source": "1" }),
     );
     run(
         &mut app,
-        json!({ "cmd": "run_control_script", "id": 7, "control_key": "F", "path": "a", "source": "1" }),
+        json!({ "cmd": "run_control_script", "id": 7, "control_key": "F", "name": "a", "source": "1" }),
     );
 
     assert!(app.project_state.entity_meta.is_empty());
-    assert!(app.scene_scripts.is_empty());
+    assert_eq!(app.scene_scripts, scene_scripts_before);
 }
 
 #[test]
 fn a_restored_entity_keeps_the_scripts_of_the_command() {
     let mut app = app("3D");
-    app.removed_entity_meta
-        .insert(7, json!({ "scripts": [{ "name": "a", "source": "1" }] }));
+    app.removed_entity_meta.insert(
+        7,
+        json!({ "scripts": [{ "id": "scr_a", "name": "a", "source": "1" }] }),
+    );
     run(
         &mut app,
         json!({ "cmd": "apply_entity_restore", "id": 7,
-            "scripts": [{ "path": "a", "source": "2" }] }),
+            "scripts": [{ "id": "scr_a", "name": "a", "source": "2" }] }),
     );
     app.handle_engine_event(&json!({ "event": "entity_restored", "target_id": 7 }));
 

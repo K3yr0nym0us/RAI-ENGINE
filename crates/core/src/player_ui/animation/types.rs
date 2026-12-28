@@ -81,13 +81,10 @@ fn default_animation_duration() -> f32 {
 
 /// Bloque serializable de las animaciones de un elemento (entrada + salida).
 ///
-/// El campo histórico `animation` (con `animation_duration`/`animation_delay`/
-/// `animation_loop`) es ahora la animación de **entrada**; los campos `exit_*`
-/// forman la animación de **salida**. Los saves anteriores sin `exit_*`
-/// deserializan como `None`/valores por defecto (sin animación de salida).
+/// `animation*` es la animación de **entrada** y `exit_animation*` la de
+/// **salida**.
 ///
-/// Se incrusta con `#[serde(flatten)]` en snapshots y listas para conservar
-/// exactamente el JSON plano previo y añadir solo los campos nuevos.
+/// Se incrusta con `#[serde(flatten)]` en snapshots y listas: el JSON es plano.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct HudElementAnimationFields {
     /// Animación de entrada (al mostrarse el elemento).
@@ -100,13 +97,9 @@ pub struct HudElementAnimationFields {
     #[serde(default)]
     pub animation_loop: bool,
     /// Animación de salida (al ocultarse/desaparecer el elemento).
-    #[serde(default)]
     pub exit_animation: HudElementAnimation,
-    #[serde(default = "default_animation_duration")]
     pub exit_animation_duration: f32,
-    #[serde(default)]
     pub exit_animation_delay: f32,
-    #[serde(default)]
     pub exit_animation_loop: bool,
 }
 

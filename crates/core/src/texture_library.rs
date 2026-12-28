@@ -73,7 +73,7 @@ impl Material {
     }
 
     /// Project-relative path of the cooked copy used by figures. The `_pbr`
-    /// name keeps older colour-only copies (`lib_<id>.raiasset`) untouched.
+    /// name keeps it apart from colour-only copies (`lib_<id>.raiasset`).
     pub fn project_path(&self) -> String {
         format!("textures/shapes/lib_{}_pbr.raiasset", self.id)
     }

@@ -194,9 +194,9 @@ impl Default for MaterialPbrMaps {
 #[derive(Default)]
 pub(super) struct MaterialPbrCache {
     maps: HashMap<u32, MaterialPbrMaps>,
-    // Sin clave por rol: los bytes ya no se reescriben según el canal (los
-    // mapas de datos van lineales tal cual la fuente y albedo/emisivo sRGB),
-    // así que la misma imagen produce la misma textura en cualquier ranura.
+    // Sin clave por rol: los bytes no se reescriben según el canal (los mapas de
+    // datos van lineales tal cual la fuente y albedo/emisivo sRGB), así que la
+    // misma imagen produce la misma textura en cualquier ranura.
     images: HashMap<usize, Arc<MaterialTextureCpu>>,
 }
 

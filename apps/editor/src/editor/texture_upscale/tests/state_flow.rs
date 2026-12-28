@@ -356,6 +356,7 @@ fn cancel_and_fail_delete_finished_temporary_pngs() {
 
 fn asset_entry(name: &str, category: Option<&str>) -> crate::editor::assets::AssetEntry {
     crate::editor::assets::AssetEntry {
+        id: None,
         name: name.to_string(),
         path: format!("{name}.glb"),
         model_id: Some(format!("model_{name}")),

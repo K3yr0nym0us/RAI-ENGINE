@@ -228,3 +228,54 @@ Las ecuaciones del solver de fluidos
   `https://raw.githubusercontent.com/google/fonts/main/ofl/notosansjp/OFL.txt`.
 - **Licencia de Noto Sans JP:** SIL Open Font License 1.1 — Copyright 2014-2021
   Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+
+---
+
+## Sonidos de armas integrados (CC0)
+
+- **Uso en RAI-ENGINE:** `assets/audio/` contiene los WAV mono de 44.1 kHz
+  incrustados en el binario con `include_bytes!` para los sonidos integrados
+  (`crates/core/src/built_in_sounds.rs`). La lista completa de archivos, su
+  URL de origen, su autor y los cambios aplicados está en
+  `assets/audio/LICENSE.txt`.
+- **Orígenes:**
+  - `weapon_pistol_shot.wav`, `weapon_rifle_shot.wav`,
+    `weapon_sniper_shot.wav`: "Gunshots" de kurt,
+    https://opengameart.org/content/gunshots
+  - `weapon_equip.wav`, `weapon_holster.wav`, `weapon_empty.wav`:
+    "equipment clicks III" de LFA,
+    https://opengameart.org/content/equipment-clicks-iii
+  - `weapon_pickup.wav`: "Gun Reload Sound Effects" de BMacZero,
+    https://opengameart.org/content/gun-reload-sound-effects
+  - `weapon_reload.wav`: "Handgun Reload Sound Effect" de zer0_sol,
+    https://opengameart.org/content/handgun-reload-sound-effect
+- **Licencia:** CC0 1.0 Universal (dominio público),
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+---
+
+## Sonidos de pasos integrados (CC0)
+
+- **Uso en RAI-ENGINE:** `assets/audio/footstep_*.ogg` contiene los OGG
+  originales incrustados en el binario con `include_bytes!` para los sonidos
+  integrados de pasos (`crates/core/src/built_in_sounds.rs`). La lista completa
+  de archivos, su URL de origen, su autor y el archivo original de cada uno
+  está en `assets/audio/LICENSE.txt`.
+- **Orígenes:**
+  - `footstep_grass_*.ogg`, `footstep_snow_*.ogg`, `footstep_default_*.ogg`:
+    "Impact Sounds" de Kenney, https://kenney.nl/assets/impact-sounds
+  - `footstep_forest_1.ogg`, `footstep_forest_2.ogg`, `footstep_dirt_1.ogg`:
+    "Different steps on wood, stone, leaves, gravel and mud" de tinyworlds,
+    https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+  - `footstep_dirt_2.ogg`, `footstep_dirt_3.ogg`, `footstep_clay_*.ogg`:
+    "100 CC0 SFX #2" de rubberduck,
+    https://opengameart.org/content/100-cc0-sfx-2
+  - `footstep_mud_*.ogg`: "25 CC0 Mud SFX" de rubberduck,
+    https://opengameart.org/content/25-cc0-mud-sfx
+  - `footstep_sand_*.ogg`, `footstep_rock_*.ogg`:
+    "Fantozzi's Footsteps (Grass/Sand & Stone)" de Fantozzi (subido por qubodup),
+    https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+  - `footstep_water_*.ogg`: "40 CC0 water / splash / slime SFX" de rubberduck,
+    https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+- **Licencia:** CC0 1.0 Universal (dominio público),
+  https://creativecommons.org/publicdomain/zero/1.0/

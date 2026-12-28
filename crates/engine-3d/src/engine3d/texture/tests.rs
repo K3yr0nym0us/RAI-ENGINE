@@ -212,7 +212,7 @@ fn a_layer_lowered_to_the_standard_array_records_the_tier_side() {
     let desired = source.min(cap);
     assert_eq!(desired, 512);
     assert!(!needs_tier_repack(Some(source), Some(desired), cap));
-    // El valor que se registraba antes sí se consideraba pendiente.
+    // Este valor cuenta como pendiente.
     assert!(needs_tier_repack(
         Some(source),
         Some(source.min(TextureArray::TEXTURE_SIZE)),
@@ -255,8 +255,8 @@ fn hi_res_layer_tag_is_inverse_and_unique() {
     assert_eq!(untag_layer(legacy_layer), legacy_layer);
     assert!(tagged & HI_RES_LAYER_TAG != 0);
     assert_eq!(legacy_layer & HI_RES_LAYER_TAG, 0);
-    // Una capa 4K etiquetada nunca compara igual que una legacy con el mismo
-    // número de capa real: los dos arrays empiezan a contar en 0.
+    // Una capa 4K etiquetada nunca compara igual que una del array estándar con el
+    // mismo número de capa real: los dos arrays empiezan a contar en 0.
     assert_ne!(tagged, legacy_layer);
     assert_ne!(tagged, 0);
     assert!(
@@ -322,7 +322,7 @@ fn a_layer_is_only_reuploadable_while_it_is_packed() {
     assert!(layer_is_packed(tag_hi_res_layer(2), 3));
     assert!(!layer_is_packed(tag_hi_res_layer(3), 3));
     assert!(!layer_is_packed(tag_hi_res_layer(0), 4));
-    // Una capa legacy del array estándar no tiene marca de array de bloques.
+    // Una capa del array estándar no tiene marca de array de bloques.
     assert!(!layer_is_packed(3, 4));
 }
 
@@ -713,7 +713,7 @@ fn resize_only_prefills_the_fallback_layer_of_a_compressed_array() {
 #[test]
 fn staged_activation_fills_only_the_live_layers_the_repack_did_not_touch() {
     // Capas 1, 2 y 4 las subió el repack; la 3 es una textura embebida del
-    // glTF que el job no cubre y se deja en blanco al enlazar (como antes).
+    // glTF que el job no cubre y se deja en blanco al enlazar.
     let uploaded: HashSet<TextureLayer> = [1, 2, 4].into_iter().collect();
     let live: HashSet<TextureLayer> = [1, 2, 3, 4].into_iter().collect();
     assert_eq!(staged_layers_to_fill(5, &uploaded, &live), vec![3]);

@@ -1,0 +1,103 @@
+Built-in sounds of RAI-ENGINE (also listed in THIRD_PARTY_NOTICES.md).
+
+All files in this folder are released under CC0 1.0 Universal (public domain
+dedication), https://creativecommons.org/publicdomain/zero/1.0/
+
+Every weapon file below was trimmed to one event, downmixed to mono, resampled
+to 44.1 kHz 16-bit PCM and peak-normalized to 0.95; short fades were added at
+the edges. The original downloads were not redistributed.
+
+weapon_pistol_shot.wav
+  Source: "Gunshots" by kurt, https://opengameart.org/content/gunshots
+  Original file: 22 Pistol.wav, first shot [0.13 s, 0.55 s]
+  License: CC0 1.0
+
+weapon_rifle_shot.wav
+  Source: "Gunshots" by kurt, https://opengameart.org/content/gunshots
+  Original file: Unkown.wav, first shot [0.25 s, 1.10 s]
+  License: CC0 1.0
+
+weapon_sniper_shot.wav
+  Source: "Gunshots" by kurt, https://opengameart.org/content/gunshots
+  Original file: Black Powder.wav, first shot [0.13 s, 0.70 s]
+  License: CC0 1.0
+
+weapon_equip.wav
+  Source: "equipment clicks III" by LFA,
+  https://opengameart.org/content/equipment-clicks-iii
+  Original file: equipment_clicks3.wav, segment [1.44 s, 1.68 s]
+  License: CC0 1.0
+
+weapon_holster.wav
+  Source: "equipment clicks III" by LFA,
+  https://opengameart.org/content/equipment-clicks-iii
+  Original file: equipment_clicks3.wav, segment [3.70 s, 3.90 s]
+  License: CC0 1.0
+
+weapon_pickup.wav
+  Source: "Gun Reload Sound Effects" by BMacZero,
+  https://opengameart.org/content/gun-reload-sound-effects
+  Original file: singlebullet1.wav, segment [0.05 s, 0.26 s]
+  License: CC0 1.0
+
+weapon_reload.wav
+  Source: "Handgun Reload Sound Effect" by zer0_sol,
+  https://opengameart.org/content/handgun-reload-sound-effect
+  Original file: reload.wav, segment [0.07 s, 1.40 s]
+  License: CC0 1.0
+
+weapon_empty.wav
+  Source: "equipment clicks III" by LFA,
+  https://opengameart.org/content/equipment-clicks-iii
+  Original file: equipment_clicks3.wav, segment [5.07 s, 5.17 s]
+  License: CC0 1.0
+
+Footstep sounds (CC0 1.0, copied unmodified from the original OGG files).
+
+Kenney "Impact Sounds" by Kenney (www.kenney.nl),
+https://kenney.nl/assets/impact-sounds
+  footstep_grass_1.ogg .. footstep_grass_5.ogg
+    Original files: footstep_grass_000.ogg .. footstep_grass_004.ogg
+  footstep_snow_1.ogg .. footstep_snow_5.ogg
+    Original files: footstep_snow_000.ogg .. footstep_snow_004.ogg
+  footstep_default_1.ogg .. footstep_default_5.ogg
+    Original files: footstep_concrete_000.ogg .. footstep_concrete_004.ogg
+
+"Different steps on wood, stone, leaves, gravel and mud" by tinyworlds,
+https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+  footstep_forest_1.ogg: leaves01.ogg
+  footstep_forest_2.ogg: leaves02.ogg
+  footstep_dirt_1.ogg: gravel.ogg
+
+"100 CC0 SFX #2" by rubberduck, https://opengameart.org/content/100-cc0-sfx-2
+  footstep_dirt_2.ogg: sfx100v2_footstep_01.ogg
+  footstep_dirt_3.ogg: sfx100v2_footstep_02.ogg
+  footstep_clay_1.ogg: sfx100v2_footstep_wet_01.ogg
+  footstep_clay_2.ogg: sfx100v2_footstep_wet_02.ogg
+  footstep_clay_3.ogg: sfx100v2_footstep_wet_03.ogg
+
+"25 CC0 Mud SFX" by rubberduck, https://opengameart.org/content/25-cc0-mud-sfx
+  footstep_mud_1.ogg: mud_01.ogg
+  footstep_mud_2.ogg: mud_02.ogg
+  footstep_mud_3.ogg: mud_03.ogg
+  footstep_mud_4.ogg: mud_04.ogg
+
+"Fantozzi's Footsteps (Grass/Sand & Stone)" (Fantozzi, uploaded by qubodup),
+https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+  footstep_sand_1.ogg: Fantozzi-SandL1.ogg
+  footstep_sand_2.ogg: Fantozzi-SandL2.ogg
+  footstep_sand_3.ogg: Fantozzi-SandR1.ogg
+  footstep_sand_4.ogg: Fantozzi-SandR2.ogg
+  footstep_rock_1.ogg: Fantozzi-StoneL1.ogg
+  footstep_rock_2.ogg: Fantozzi-StoneL2.ogg
+  footstep_rock_3.ogg: Fantozzi-StoneR1.ogg
+  footstep_rock_4.ogg: Fantozzi-StoneR2.ogg
+
+"40 CC0 water / splash / slime SFX" by rubberduck,
+https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+  footstep_water_1.ogg: splash_09.ogg
+  footstep_water_2.ogg: splash_10.ogg
+  footstep_water_3.ogg: splash_15.ogg
+
+License of every footstep file: CC0 1.0 Universal (public domain dedication),
+https://creativecommons.org/publicdomain/zero/1.0/

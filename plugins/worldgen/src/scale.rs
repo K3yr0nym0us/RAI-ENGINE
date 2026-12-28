@@ -124,7 +124,7 @@ fn current_grade_amplitude(radius: f32) -> f32 {
     (radius * 0.12).clamp(4.0, 56.0)
 }
 
-/// Amplitud anterior (máximo). Tenía mucha altura base; se reserva para los
+/// Amplitud máxima, con mucha altura base; se reserva para los
 /// mundos grandes, donde el desnivel absoluto debe notarse más.
 #[must_use]
 fn previous_grade_amplitude(radius: f32) -> f32 {
@@ -279,7 +279,6 @@ pub fn fit_config_to_world(config: &mut WorldGenConfig) {
         .min_size
         .min(config.mountains.base.max_size * 0.75)
         .max(10.0);
-    config.mountains.sharpness = config.mountains.sharpness.clamp(1.4, 2.2);
     fit_feature(
         &mut config.valleys.base,
         radius,
@@ -326,18 +325,6 @@ pub fn fit_config_to_world(config: &mut WorldGenConfig) {
 
     let cave_cap = ((area_radius / 22.0).floor() as u32).clamp(1, 16);
     config.caves.max_count = config.caves.max_count.min(cave_cap);
-    // La cueva puede bajar del volumen actual: el motor ensancha el piso
-    // al terminar si el tallado queda por debajo de y = 0.
-    let span = radius * 2.0;
-    config.caves.depth_max = config.caves.depth_max.max((span * 0.08).clamp(16.0, 160.0));
-    config.caves.depth_min = config
-        .caves
-        .depth_min
-        .min(config.caves.depth_max * 0.5)
-        .max(8.0);
-
-    let fall_cap = max_sites_in_disk(area_radius, radius * 0.7).max(1);
-    config.waterfalls.max_count = config.waterfalls.max_count.min(fall_cap);
 
     config.biomes = clamp_biomes(config.biomes, radius);
     limit_to_size(config, radius * 2.0);
@@ -359,10 +346,6 @@ fn limit_to_size(config: &mut WorldGenConfig, side: f32) {
     }
     config.rivers.max_count = config.rivers.max_count.min(cap(WorldFeature::Rivers));
     config.caves.max_count = config.caves.max_count.min(cap(WorldFeature::Caves));
-    config.waterfalls.max_count = config
-        .waterfalls
-        .max_count
-        .min(cap(WorldFeature::Waterfalls));
     config.cliffs.drop_height = config.cliffs.drop_height.min(cliff_drop_cap(side));
     config.valleys.max_depth = config.valleys.max_depth.min(valley_depth_cap(side));
     config.lakes.max_depth = config.lakes.max_depth.min(lake_depth_cap(side));
@@ -516,15 +499,6 @@ mod tests {
                 config.hills.max_height
             );
         }
-    }
-
-    #[test]
-    fn sharpness_is_clamped_to_pointed_peaks() {
-        let mut config = WorldGenConfig::default();
-        config.mountains.sharpness = 3.0;
-        fit_config_to_world(&mut config);
-        assert!(config.mountains.sharpness <= 2.2);
-        assert!(config.mountains.sharpness >= 1.4);
     }
 
     #[test]

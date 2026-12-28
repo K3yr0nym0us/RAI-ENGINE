@@ -16,8 +16,8 @@ pub struct PlayScenes {
     pub scripts: HashMap<u32, String>,
     /// A script asked to restart the level.
     pub restart_requested: bool,
-    /// Scene a script asked to load.
-    pub requested: Option<String>,
+    /// Scene id a script asked to load.
+    pub requested: Option<u32>,
     /// Set once play left the edited scene.
     origin: Option<Box<Origin>>,
     /// What the player had when the running scene was entered.
@@ -47,8 +47,8 @@ impl State {
     /// Runs the scripts' level requests once the frame is over.
     pub(crate) fn apply_level_requests(&mut self) {
         let restart = std::mem::take(&mut self.play_scenes.restart_requested);
-        if let Some(name) = self.play_scenes.requested.take() {
-            self.load_play_scene(&name);
+        if let Some(id) = self.play_scenes.requested.take() {
+            self.load_play_scene(id);
         } else if restart {
             self.restart_level();
         }
@@ -60,20 +60,14 @@ impl State {
         log::info!("[play] nivel reiniciado");
     }
 
-    fn load_play_scene(&mut self, name: &str) {
-        let records = &self.editor_scenes.records;
-        let Some(id) = records
-            .values()
-            .find(|record| record.name == name)
-            .or_else(|| {
-                let lower = name.to_lowercase();
-                records
-                    .values()
-                    .find(|record| record.name.to_lowercase() == lower)
-            })
-            .map(|record| record.id)
+    fn load_play_scene(&mut self, id: u32) {
+        let Some(name) = self
+            .editor_scenes
+            .records
+            .get(&id)
+            .map(|record| record.name.clone())
         else {
-            log::warn!("[script] load_scene: no existe la escena '{name}'");
+            log::warn!("[script] load_scene: no existe la escena {id}");
             return;
         };
         self.play_scenes.entry = Some((self.script_engine.game_state(), self.player_life));

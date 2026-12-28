@@ -29,29 +29,15 @@ pub fn source_fingerprint(path: &Path) -> (u64, u64) {
     (size, mtime)
 }
 
-pub fn generate_model_id(display_name: &str, source_path: &str) -> String {
+/// Stable id of an imported model, derived from its source path alone: its
+/// display name can change or repeat without affecting any reference.
+pub fn generate_model_id(source_path: &str) -> String {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
 
-    let slug: String = display_name
-        .to_ascii_lowercase()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .collect::<String>()
-        .trim_matches('_')
-        .chars()
-        .take(32)
-        .collect();
-    let slug = if slug.is_empty() {
-        "model".to_string()
-    } else {
-        slug
-    };
-
     let mut hasher = DefaultHasher::new();
     normalize_source_key(source_path).hash(&mut hasher);
-    let hash6 = format!("{:06x}", hasher.finish() & 0x00FF_FFFF);
-    format!("model_{slug}_{hash6}")
+    format!("model_{:012x}", hasher.finish() & 0x00FF_FFFF_FFFF)
 }
 
 /// Sufijo del `.glb` mejorado por Texture Upscale que vive en la caché de
@@ -321,4 +307,17 @@ pub fn mirror_source_file(source_path: &Path) -> Option<PathBuf> {
     let dest = dir.join(name);
     std::fs::copy(source_path, &dest).ok()?;
     Some(dest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::generate_model_id;
+
+    #[test]
+    fn a_model_id_depends_only_on_its_source_path() {
+        let first = generate_model_id("C:/models/hero.glb");
+        assert_eq!(first, generate_model_id("C:/models/hero.glb"));
+        assert_ne!(first, generate_model_id("C:/models/other.glb"));
+        assert!(first.starts_with("model_"));
+    }
 }

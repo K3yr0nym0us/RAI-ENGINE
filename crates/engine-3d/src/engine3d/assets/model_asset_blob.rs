@@ -493,6 +493,7 @@ pub fn deserialize_animation_clip(bytes: &[u8]) -> Result<AnimationClip, String>
         });
     }
     Ok(AnimationClip {
+        id: rai_engine_core::resource_id::stable_animation_id(&name),
         name,
         duration_s,
         fps,

@@ -166,8 +166,8 @@ fn terrain_queue_skipped_or_disconnected_still_finishes() {
 
 #[test]
 fn deferred_relink_applies_each_step_once_and_only_then_is_done() {
-    // El re-enlace ya no recorre todos los bindings en un frame: se
-    // consume paso a paso y solo al agotarlo el job puede cerrar.
+    // El re-enlace no recorre todos los bindings en un frame: se consume paso
+    // a paso y solo al agotarlo el job puede cerrar.
     let mut relink = DeferredRelink::default();
     assert!(!relink.is_done());
     relink.arm([

@@ -1,8 +1,8 @@
 //! Configuración del generador de mundos: dimensiones, resolución, features con
 //! cantidades máximas y parámetros por elemento.
 //!
-//! El esquema usa camelCase en serde para alinearse 1:1 con el catálogo de comandos
-//! del editor (`engineCommandCatalog.ts`) y con la sección `worldGen3d` del manifest.
+//! El esquema usa camelCase en serde para alinearse 1:1 con los comandos
+//! del editor y con la sección `worldGen3d` del manifest.
 
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -215,8 +215,6 @@ pub struct MountainsConfig {
     pub base: FeatureConfig,
     /// Altura máxima de las montañas generadas (metros).
     pub max_height: f32,
-    /// Afilado de la cresta (`pow(1 - |n|, k)`; mayor = más afilada).
-    pub sharpness: f32,
 }
 
 impl Default for MountainsConfig {
@@ -230,7 +228,6 @@ impl Default for MountainsConfig {
                 min_separation: 140.0,
             },
             max_height: 72.0,
-            sharpness: 1.8,
         }
     }
 }
@@ -424,16 +421,8 @@ pub struct CavesConfig {
     pub enabled: bool,
     /// Cantidad máxima de sistemas de cuevas.
     pub max_count: u32,
-    /// Profundidad mínima de los túneles bajo la superficie (metros).
-    pub depth_min: f32,
-    /// Profundidad máxima de los túneles bajo la superficie (metros).
-    pub depth_max: f32,
     /// Radio base de los túneles (metros).
     pub radius: f32,
-    /// Probabilidad de room por segmento `[0, 1]`.
-    pub room_chance: f32,
-    /// Segmentos por túnel.
-    pub segments: u32,
 }
 
 impl Default for CavesConfig {
@@ -441,11 +430,7 @@ impl Default for CavesConfig {
         Self {
             enabled: true,
             max_count: 8,
-            depth_min: 8.0,
-            depth_max: 36.0,
             radius: 3.0,
-            room_chance: 0.18,
-            segments: 18,
         }
     }
 }
@@ -458,67 +443,9 @@ impl CavesConfig {
                 reason: format!("no puede superar {MAX_FEATURE_COUNT}"),
             });
         }
-        if self.depth_min <= 0.0 || self.depth_min > self.depth_max {
-            return Err(ConfigError::InvalidField {
-                field: "caves.depthMin/depthMax".to_string(),
-                reason: "depthMin debe ser > 0 y <= depthMax".to_string(),
-            });
-        }
         if self.radius <= 0.0 {
             return Err(ConfigError::InvalidField {
                 field: "caves.radius".to_string(),
-                reason: "debe ser positivo".to_string(),
-            });
-        }
-        if !(0.0..=1.0).contains(&self.room_chance) {
-            return Err(ConfigError::InvalidField {
-                field: "caves.roomChance".to_string(),
-                reason: "debe estar entre 0 y 1".to_string(),
-            });
-        }
-        if self.segments == 0 || self.segments > 256 {
-            return Err(ConfigError::InvalidField {
-                field: "caves.segments".to_string(),
-                reason: "debe estar entre 1 y 256".to_string(),
-            });
-        }
-        Ok(())
-    }
-}
-
-/// Cascadas: detección de saltos de río; el plugin solo produce datos espaciales.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct WaterfallsConfig {
-    /// Activación individual de la característica.
-    pub enabled: bool,
-    /// Cantidad máxima de cascadas detectadas.
-    pub max_count: u32,
-    /// Salto mínimo de altura para considerar cascada (metros).
-    pub min_drop: f32,
-}
-
-impl Default for WaterfallsConfig {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            max_count: 3,
-            min_drop: 6.0,
-        }
-    }
-}
-
-impl WaterfallsConfig {
-    fn validate(&self) -> Result<(), ConfigError> {
-        if self.max_count > MAX_FEATURE_COUNT {
-            return Err(ConfigError::InvalidField {
-                field: "waterfalls.maxCount".to_string(),
-                reason: format!("no puede superar {MAX_FEATURE_COUNT}"),
-            });
-        }
-        if self.min_drop <= 0.0 {
-            return Err(ConfigError::InvalidField {
-                field: "waterfalls.minDrop".to_string(),
                 reason: "debe ser positivo".to_string(),
             });
         }
@@ -634,8 +561,6 @@ pub struct WorldGenConfig {
     pub rivers: RiversConfig,
     /// Cuevas y sistemas subterráneos.
     pub caves: CavesConfig,
-    /// Cascadas.
-    pub waterfalls: WaterfallsConfig,
     /// Biomas activables.
     pub biomes: BiomesConfig,
     /// Relieve por bioma y erosión.
@@ -656,7 +581,6 @@ impl Default for WorldGenConfig {
             lakes: LakesConfig::default(),
             rivers: RiversConfig::default(),
             caves: CavesConfig::default(),
-            waterfalls: WaterfallsConfig::default(),
             biomes: BiomesConfig::default(),
             terrain: TerrainConfig::default(),
         }
@@ -681,17 +605,10 @@ impl WorldGenConfig {
         self.lakes.base.validate("lakes")?;
         self.rivers.validate()?;
         self.caves.validate()?;
-        self.waterfalls.validate()?;
         if self.mountains.base.enabled && self.mountains.max_height <= 0.0 {
             return Err(ConfigError::InvalidField {
                 field: "mountains.maxHeight".to_string(),
                 reason: "debe ser positivo".to_string(),
-            });
-        }
-        if self.mountains.base.enabled && self.mountains.sharpness < 0.0 {
-            return Err(ConfigError::InvalidField {
-                field: "mountains.sharpness".to_string(),
-                reason: "no puede ser negativo".to_string(),
             });
         }
         if self.hills.base.enabled && self.hills.max_height <= 0.0 {

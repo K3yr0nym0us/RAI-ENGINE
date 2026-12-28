@@ -95,7 +95,7 @@ pub(super) fn dispatch_commands(app: &mut EditorApp, commands: Vec<Value>) {
         let Some(id) = command.get("id").and_then(Value::as_u64) else {
             continue;
         };
-        let Some(name) = command.get("name").and_then(Value::as_str) else {
+        let Some(animation_id) = command.get("animation_id").and_then(Value::as_str) else {
             continue;
         };
         let enabled = command
@@ -106,7 +106,7 @@ pub(super) fn dispatch_commands(app: &mut EditorApp, commands: Vec<Value>) {
             && let Some(animations) = meta.get_mut("animations").and_then(Value::as_array_mut)
             && let Some(anim) = animations
                 .iter_mut()
-                .find(|a| a.get("name").and_then(Value::as_str) == Some(name))
+                .find(|a| a.get("id").and_then(Value::as_str) == Some(animation_id))
         {
             anim["root_motion"] = json!(enabled);
         }
@@ -191,18 +191,15 @@ pub(super) fn dispatch_commands(app: &mut EditorApp, commands: Vec<Value>) {
         let Some(target_id) = command.get("target_id").and_then(Value::as_u64) else {
             continue;
         };
-        let clip_name = command
-            .get("clip_name")
+        let clip_id = command
+            .get("clip_id")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|clip| !clip.is_empty())
             .map(str::to_string);
-        let pending = crate::editor::retarget::PendingRetargetRemoval {
-            target_id,
-            clip_name,
-        };
+        let pending = crate::editor::retarget::PendingRetargetRemoval { target_id, clip_id };
         app.pending_retarget_removals.retain(|existing| {
-            !(existing.target_id == pending.target_id && existing.clip_name == pending.clip_name)
+            !(existing.target_id == pending.target_id && existing.clip_id == pending.clip_id)
         });
         app.pending_retarget_removals.push(pending);
     }

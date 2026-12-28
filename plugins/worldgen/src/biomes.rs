@@ -1,9 +1,7 @@
 //! Mapa de biomas: clasificación por temperatura + humedad con nieve
 //! solo por altitud.
 //!
-//! Antes el ruido 2D se partía en bandas iguales: con los 5 biomas activos el
-//! 20 % del disco era nieve a cualquier cota y otro 20 % desierto. Ahora la
-//! pradera es el suelo, el bosque sale de humedad, el desierto de calor seco,
+//! La pradera es el suelo, el bosque sale de humedad, el desierto de calor seco,
 //! el volcán de un hotspot raro y la nieve de la línea de cumbres.
 //!
 //! Con porcentajes (`BiomesConfig::shares`) un campo de regiones amplias se

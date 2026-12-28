@@ -15,6 +15,7 @@ pub mod entity_textures;
 pub mod execution_areas_3d;
 pub mod fbx_facing;
 pub mod figure_textures;
+pub mod footsteps;
 pub mod fps_camera;
 pub mod gltf_texture_load;
 pub mod interaction;

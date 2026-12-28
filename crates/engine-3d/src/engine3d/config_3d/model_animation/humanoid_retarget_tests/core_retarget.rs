@@ -15,6 +15,7 @@ fn retarget_identity_same_rig_matches_original_animation() {
     );
     let asset = test_asset(&source_names(), bind.clone());
     let clip = AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -68,6 +69,7 @@ fn retarget_compensates_bind_rotation_and_scales_hips_by_height() {
     let target = test_asset(&target_names(), target_bind.clone());
 
     let clip = AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -123,6 +125,7 @@ fn retarget_without_humanoid_map_falls_back_to_legacy_behavior() {
     let source = test_asset(&generic_name_refs, vec![Mat4::IDENTITY; JOINTS]);
 
     let clip = AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -167,6 +170,7 @@ fn retarget_bind_pose_from_ibm_uses_inverse_bind_bind_pose() {
     );
 
     let clip = AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -233,6 +237,7 @@ fn retarget_world_delta_compensates_parent_bind_in_hierarchy() {
     target.joint_parents[UPPER_ARM_L] = Some(SPINE);
 
     let clip = AnimationClip {
+        id: "wave".to_string(),
         name: "wave".to_string(),
         duration_s: 1.0,
         fps: 30.0,
@@ -264,6 +269,7 @@ fn retarget_world_delta_compensates_parent_bind_in_hierarchy() {
     // bind locals on the same chain yields exactly the target bind
     // world rotations (UpperArm identity).
     let bind_clip = AnimationClip {
+        id: "bind".to_string(),
         name: "bind".to_string(),
         duration_s: 1.0,
         fps: 30.0,

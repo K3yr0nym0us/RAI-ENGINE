@@ -39,7 +39,7 @@ pub fn gltf_scene_global_for_joint(
 }
 
 /// World matrix of every joint in `joint_gltf_nodes`. Builds the
-/// node→joint index once and memoizes node world matrices, avoiding the old
+/// node→joint index once and memoizes node world matrices, avoiding
 /// O(J²) repeated chain walks.
 pub fn compute_gltf_joint_worlds(
     joint_gltf_nodes: &[usize],

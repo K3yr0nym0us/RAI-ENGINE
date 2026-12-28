@@ -113,7 +113,7 @@ mod tests {
         }
         for command in [
             json!({"cmd":"set_animation","id":1,"scripts":[]}),
-            json!({"cmd":"load_script","id":1,"path":"a","source":"1"}),
+            json!({"cmd":"load_script","id":1,"script_id":"scr_a","name":"a","source":"1"}),
             json!({"cmd":"eval_rhai_snippet","source":"1"}),
         ] {
             assert!(reject_hidden_authoring(&command).is_ok(), "{command}");

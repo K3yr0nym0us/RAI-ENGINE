@@ -5,12 +5,13 @@ impl State {
         match cmd {
             EngineCommand::Common(EngineCommandCommon::SetAnimation {
                 id,
+                animation_id,
                 name,
                 frames,
                 fps,
                 loop_,
                 flip_horizontal,
-                audio_path,
+                audio_id,
                 logical_w,
                 logical_h,
                 scripts,
@@ -60,7 +61,11 @@ impl State {
                 }
 
                 let audio_decoded: Option<Arc<DecodedAudio>> =
-                    audio_path.as_deref().and_then(|p| {
+                    audio_id.as_deref().and_then(|audio| {
+                        let Some((p, _)) = self.sound_store.get(audio) else {
+                            log::warn!("[SetAnimation] sonido inexistente: {audio}");
+                            return None;
+                        };
                         let bytes = match std::fs::read(p) {
                             Ok(b) => b,
                             Err(e) => {
@@ -99,8 +104,9 @@ impl State {
                 }
 
                 self.animations.entry(id).or_default().insert(
-                    name.clone(),
+                    animation_id.clone(),
                     AnimationState {
+                        name: name.clone(),
                         frames,
                         fps,
                         loop_,
@@ -114,13 +120,14 @@ impl State {
                 );
                 self.default_animation_by_entity
                     .entry(id)
-                    .or_insert(name.clone());
+                    .or_insert(animation_id.clone());
                 self.root_motion_by_clip
                     .entry(id)
                     .or_default()
-                    .insert(name.clone(), root_motion);
+                    .insert(animation_id.clone(), root_motion);
                 send_event(&EngineEvent::AnimationLogicalResolved {
                     id,
+                    animation_id: animation_id.clone(),
                     name: name.clone(),
                     logical_w: resolved_logical_w,
                     logical_h: resolved_logical_h,
@@ -128,43 +135,39 @@ impl State {
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SetAnimationRootMotion {
                 id,
-                name,
+                animation_id,
                 enabled,
             }) => {
                 self.root_motion_by_clip
                     .entry(id)
                     .or_default()
-                    .insert(name, enabled);
+                    .insert(animation_id, enabled);
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SetRetargetSource {
                 target_id,
                 source_model_id,
-                clip_name,
+                clip_id,
                 clip_root_motion,
             }) => {
-                // Per-clip transfer: the sent clip name (editor confirm
-                // flow always sends it) restricts retargeting to that one
-                // clip. Absent/empty stays model-wide for legacy callers.
-                let clip_name = clip_name.unwrap_or_default();
-                let sent_clip = (!clip_name.trim().is_empty()).then_some(clip_name.as_str());
-                match self.set_entity_retarget_source(target_id, &source_model_id, sent_clip, true)
+                // Per-clip transfer: only the sent clip is retargeted.
+                match self.set_entity_retarget_source(target_id, &source_model_id, &clip_id, true)
                 {
                     Ok(key) => {
                         // El flag de root motion del clip enviado viaja con
                         // el comando: siembra el mapa del destino para que
                         // el clip solo-en-origen nazca con el mismo flag.
-                        if !clip_name.is_empty()
+                        if !clip_id.is_empty()
                             && let Some(enabled) = clip_root_motion
                         {
                             self.root_motion_by_clip
                                 .entry(target_id)
                                 .or_default()
-                                .insert(clip_name.clone(), enabled);
+                                .insert(clip_id.clone(), enabled);
                         }
                         send_event(&EngineEvent::AnimationRetargetResult {
                             target_id,
                             source_model_id: key,
-                            clip_name,
+                            clip_id,
                             success: true,
                             reason: None,
                         });
@@ -174,7 +177,7 @@ impl State {
                         send_event(&EngineEvent::AnimationRetargetResult {
                             target_id,
                             source_model_id,
-                            clip_name,
+                            clip_id,
                             success: false,
                             reason: Some(reason),
                         });
@@ -184,9 +187,9 @@ impl State {
             EngineCommand::Only3d(EngineCommand3dOnly::RemoveRetargetSource {
                 target_id,
                 source_model_id,
-                clip_name,
+                clip_id,
             }) => {
-                let normalized_clip = clip_name
+                let normalized_clip = clip_id
                     .as_deref()
                     .map(str::trim)
                     .filter(|name| !name.is_empty())
@@ -196,7 +199,7 @@ impl State {
                         send_event(&EngineEvent::AnimationRetargetResult {
                             target_id,
                             source_model_id: removed_source.or(source_model_id).unwrap_or_default(),
-                            clip_name: normalized_clip.unwrap_or_default(),
+                            clip_id: normalized_clip.unwrap_or_default(),
                             success: true,
                             reason: None,
                         });
@@ -205,18 +208,22 @@ impl State {
                         send_event(&EngineEvent::AnimationRetargetResult {
                             target_id,
                             source_model_id: source_model_id.unwrap_or_default(),
-                            clip_name: normalized_clip.unwrap_or_default(),
+                            clip_id: normalized_clip.unwrap_or_default(),
                             success: false,
                             reason: Some(reason),
                         });
                     }
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::RemoveAnimation { id, name }) => {
-                log::info!("[IPC] RemoveAnimation: entity_id={}, name='{}'", id, name);
+            EngineCommand::Common(EngineCommandCommon::RemoveAnimation { id, animation_id }) => {
+                log::info!(
+                    "[IPC] RemoveAnimation: entity_id={}, animation_id='{}'",
+                    id,
+                    animation_id
+                );
 
                 if let Some(active) = self.active_animations.get(&id)
-                    && active.animation_name == name
+                    && active.animation_id == animation_id
                 {
                     self.active_animations.remove(&id);
                     self.restore_animation_frame(id);
@@ -225,14 +232,14 @@ impl State {
                 }
 
                 if let Some(by_name) = self.root_motion_by_clip.get_mut(&id) {
-                    by_name.remove(&name);
+                    by_name.remove(&animation_id);
                     if by_name.is_empty() {
                         self.root_motion_by_clip.remove(&id);
                     }
                 }
 
                 if let Some(entity_anims) = self.animations.get_mut(&id) {
-                    entity_anims.remove(&name);
+                    entity_anims.remove(&animation_id);
 
                     if entity_anims.is_empty() {
                         self.animations.remove(&id);
@@ -241,7 +248,7 @@ impl State {
                 }
 
                 if let Some(default) = self.default_animation_by_entity.get(&id)
-                    && default == &name
+                    && default == &animation_id
                 {
                     let new_default = self
                         .animations
@@ -258,37 +265,37 @@ impl State {
                     }
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::SetDefaultAnimation { id, name }) => {
+            EngineCommand::Common(EngineCommandCommon::SetDefaultAnimation { id, animation_id }) => {
                 if self.model_animation_bindings.contains_key(&id) {
-                    self.set_default_model_clip(id, &name);
+                    self.set_default_model_clip(id, &animation_id);
 
                     return None;
                 }
                 let exists = self
                     .animations
                     .get(&id)
-                    .map(|m| m.contains_key(&name))
+                    .map(|m| m.contains_key(&animation_id))
                     .unwrap_or(false);
                 if exists {
-                    self.default_animation_by_entity.insert(id, name.clone());
+                    self.default_animation_by_entity.insert(id, animation_id.clone());
                 } else {
                     log::warn!(
                         "[animation] set_default_animation ignorado: '{}' no existe en entidad {}",
-                        name,
+                        animation_id,
                         id
                     );
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::PlayAnimation { id, name, loop_ }) => {
+            EngineCommand::Common(EngineCommandCommon::PlayAnimation { id, animation_id, loop_ }) => {
                 if self.model_animation_bindings.contains_key(&id) {
-                    self.play_model_clip(id, &name, loop_);
+                    self.play_model_clip(id, &animation_id, loop_);
                     return None;
                 }
 
                 if let Some(active) = self.active_animations.get(&id)
                     && !active.finished
                 {
-                    let current_name = active.animation_name.clone();
+                    let current_name = active.animation_id.clone();
                     let is_cancelable = self
                         .animations
                         .get(&id)
@@ -300,12 +307,12 @@ impl State {
                     }
                 }
 
-                let anim_opt = self.animations.get(&id).and_then(|m| m.get(&name)).cloned();
+                let anim_opt = self.animations.get(&id).and_then(|m| m.get(&animation_id)).cloned();
 
                 match anim_opt {
                     None => log::warn!(
                         "[IPC] Animación '{}' no encontrada para entidad {}",
-                        name,
+                        animation_id,
                         id
                     ),
                     Some(anim) => {
@@ -356,7 +363,7 @@ impl State {
 
                         self.script_engine.detach_animation_scripts(id);
                         for script in &anim.scripts {
-                            let anim_path = format!("$anim$::{}::{}", name, script.name);
+                            let anim_path = format!("$anim$::{}", script.id);
                             if let Err(e) =
                                 self.script_engine
                                     .attach_script(id, &anim_path, &script.source)
@@ -372,7 +379,7 @@ impl State {
                         self.active_animations.insert(
                             id,
                             ActiveAnimation {
-                                animation_name: name.clone(),
+                                animation_id: animation_id.clone(),
                                 current_frame: 0,
                                 last_frame_time: frame_start,
                                 fps: anim.fps,
@@ -389,8 +396,8 @@ impl State {
                     self.stop_model_clip(id);
                     return None;
                 }
-                let stopped_animation_name =
-                    self.active_animations.remove(&id).map(|a| a.animation_name);
+                let stopped_animation_id =
+                    self.active_animations.remove(&id).map(|a| a.animation_id);
                 if self.preview_playing {
                     let fallback_name =
                         self.default_animation_by_entity
@@ -406,7 +413,7 @@ impl State {
                     } else {
                         self.restore_animation_frame(id);
                     }
-                } else if let Some(name) = stopped_animation_name {
+                } else if let Some(name) = stopped_animation_id {
                     self.show_first_frame_of_animation(id, &name);
                 } else {
                     self.restore_animation_frame(id);

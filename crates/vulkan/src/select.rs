@@ -31,7 +31,7 @@ pub fn is_srgb_format(format: ash::vk::Format) -> bool {
     )
 }
 
-/// Mismo criterio que el init wgpu: primer formato sRGB, si no el primero de la lista.
+/// Primer formato sRGB; si no, el primero de la lista.
 pub fn pick_surface_format(
     formats: &[ash::vk::SurfaceFormatKHR],
 ) -> Option<ash::vk::SurfaceFormatKHR> {

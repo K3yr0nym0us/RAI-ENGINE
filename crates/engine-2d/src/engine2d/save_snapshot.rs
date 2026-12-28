@@ -66,7 +66,8 @@ impl State {
             sprites: self
                 .sprite_store
                 .iter()
-                .map(|(path, (name, _, _))| SaveAssetRefSnapshot {
+                .map(|(id, (path, name, _, _))| SaveAssetRefSnapshot {
+                    id: Some(id.clone()),
                     name: name.clone(),
                     path: path.clone(),
                 })
@@ -75,7 +76,8 @@ impl State {
             sounds: self
                 .sound_store
                 .iter()
-                .map(|(path, name)| SaveAssetRefSnapshot {
+                .map(|(id, (path, name))| SaveAssetRefSnapshot {
+                    id: Some(id.clone()),
                     name: name.clone(),
                     path: path.clone(),
                 })
@@ -83,7 +85,8 @@ impl State {
             backgrounds: self
                 .background_store
                 .iter()
-                .map(|(path, name)| SaveAssetRefSnapshot {
+                .map(|(id, (path, name))| SaveAssetRefSnapshot {
+                    id: Some(id.clone()),
                     name: name.clone(),
                     path: path.clone(),
                 })
@@ -91,7 +94,8 @@ impl State {
             fonts: self
                 .font_store
                 .iter()
-                .map(|(path, name)| SaveAssetRefSnapshot {
+                .map(|(id, (path, name))| SaveAssetRefSnapshot {
+                    id: Some(id.clone()),
                     name: name.clone(),
                     path: path.clone(),
                 })
@@ -99,9 +103,10 @@ impl State {
             hud_images: self
                 .hud_image_store
                 .iter()
-                .map(|(path, meta)| SaveAssetRefSnapshot {
+                .map(|(id, meta)| SaveAssetRefSnapshot {
+                    id: Some(id.clone()),
                     name: meta.name.clone(),
-                    path: path.clone(),
+                    path: meta.path.clone(),
                 })
                 .collect(),
             player_ui_text_boxes: self.export_player_ui_text_boxes_snapshot(),
@@ -166,7 +171,8 @@ impl State {
                     scope: scope.to_string(),
                     screen_id: screen_id.to_string(),
                     id: b.id,
-                    key: b.key.clone(),
+                    label: b.label.clone(),
+                    role: b.role.clone(),
                     visible: b.visible,
                     script_rhai: b.script_rhai.clone(),
                     shape_type: b.shape_type.clone(),
@@ -222,7 +228,7 @@ impl State {
                     scope: scope.to_string(),
                     screen_id: screen_id.to_string(),
                     id: b.id,
-                    key: b.key.clone(),
+                    label: b.label.clone(),
                     visible: b.visible,
                     text: b.text.clone(),
                     placeholder: b.placeholder.clone(),
@@ -265,7 +271,7 @@ impl State {
                     scope: scope.to_string(),
                     screen_id: screen_id.to_string(),
                     id: b.id,
-                    key: b.key.clone(),
+                    label: b.label.clone(),
                     visible: b.visible,
                     value: b.value,
                     min: b.min,
@@ -303,7 +309,7 @@ impl State {
                     scope: scope.to_string(),
                     screen_id: screen_id.to_string(),
                     id: b.id,
-                    key: b.key.clone(),
+                    label: b.label.clone(),
                     visible: b.visible,
                     options: b.options.clone(),
                     selected: b.selected,
@@ -344,7 +350,7 @@ impl State {
                     scope: scope.to_string(),
                     screen_id: screen_id.to_string(),
                     id: b.id,
-                    key: b.key.clone(),
+                    label: b.label.clone(),
                     visible: b.visible,
                     options: b.options.clone(),
                     selected: b.selected,
@@ -487,6 +493,7 @@ impl State {
                     sources
                         .iter()
                         .map(|s| SaveScriptSnapshot {
+                            id: s.id.clone(),
                             name: s.name.clone(),
                             source: s.source.clone(),
                         })
@@ -570,27 +577,28 @@ impl State {
     fn animation_to_snapshot(
         &self,
         entity_id: u32,
-        name: &str,
+        animation_id: &str,
         anim: &AnimationState,
     ) -> SaveAnimationSnapshot {
         let is_default = self
             .default_animation_by_entity
             .get(&entity_id)
-            .map(|d| d == name)
+            .map(|d| d == animation_id)
             .unwrap_or(false);
         // Autoría del sprite (no la dirección runtime del personaje al guardar).
         // manifiesto facing_right=true → arte dibujado mirando derecha → flip_horizontal=false en motor.
         let facing_right = Some(!anim.flip_horizontal);
 
         SaveAnimationSnapshot {
-            name: name.to_string(),
+            id: animation_id.to_string(),
+            name: anim.name.clone(),
             fps: anim.fps,
             loop_: anim.loop_,
             is_default: if is_default { Some(true) } else { None },
             facing_right,
             logical_w: anim.logical_w,
             logical_h: anim.logical_h,
-            audio_path: None,
+            audio_id: None,
             frames: anim
                 .frames
                 .iter()
@@ -611,6 +619,7 @@ impl State {
                 .scripts
                 .iter()
                 .map(|s| SaveScriptSnapshot {
+                    id: s.id.clone(),
                     name: s.name.clone(),
                     source: s.source.clone(),
                 })
@@ -644,7 +653,7 @@ mod tests {
                 "position": [1.0, 2.0, 0.0],
                 "rotation": [0.0, 0.0, 0.0, 1.0],
                 "scale": [1.0, 1.0, 1.0],
-                "scripts": [{ "name": "move.rhai", "source": "fn tick() { move_forward(); }" }]
+                "scripts": [{ "id": "scr_1", "name": "move.rhai", "source": "fn tick() { move_forward(); }" }]
             }],
             "sprites": [],
             "models": [],

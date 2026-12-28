@@ -42,6 +42,7 @@ fn build_motion_clip(source: &ModelAsset, source_map: &HumanoidMap) -> Animation
         channels.push(rot_channel(joint, [(0.0, base_rot), (1.0, moved)]));
     }
     AnimationClip {
+        id: "__synthetic_motion".to_string(),
         name: "__synthetic_motion".to_string(),
         duration_s: 1.0,
         fps: 30.0,

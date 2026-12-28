@@ -23,7 +23,6 @@ pub struct PanelState {
     pub lakes: u32,
     pub rivers: u32,
     pub caves: u32,
-    pub waterfalls: u32,
     pub biomes: [bool; 5],
     pub biome_shares: [u32; 5],
     pub biome_texture_overrides: [Option<String>; 5],
@@ -68,7 +67,6 @@ impl Default for PanelState {
             lakes: 2,
             rivers: 2,
             caves: 3,
-            waterfalls: 2,
             biomes,
             biome_shares: shares,
             biome_texture_overrides: std::array::from_fn(|_| None),
@@ -122,9 +120,6 @@ impl PanelState {
         biome_object.insert("shares".into(), Value::Object(shares));
 
         let caves = self.caves.min(feature_cap(WorldFeature::Caves, self.size));
-        let waterfalls = self
-            .waterfalls
-            .min(feature_cap(WorldFeature::Waterfalls, self.size));
 
         json!({
             "seed": self.seed,
@@ -139,11 +134,7 @@ impl PanelState {
             "rivers": feature(self.rivers, "rivers", WorldFeature::Rivers),
             "caves": {
                 "enabled": caves > 0, "maxCount": caves,
-                "depthMin": 10, "depthMax": 50, "radius": 3,
-                "roomChance": 0.2, "segments": 18,
-            },
-            "waterfalls": {
-                "enabled": waterfalls > 0, "maxCount": waterfalls, "minDrop": 6,
+                "radius": 3,
             },
             "biomes": Value::Object(biome_object),
             "water": { "fill": self.fill_water },

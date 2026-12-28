@@ -242,7 +242,7 @@ impl State {
     /// Sube por frame las texturas que el worker ya leyó del `.raiasset`.
     /// El presupuesto de 8 ms se comprueba **entre texturas**: una cadena 4K
     /// puede costar decenas de milisegundos y encadenar las cinco de un modelo en
-    /// el mismo frame era el congelón que se notaba al cambiar de tier.
+    /// el mismo frame congelaría la ventana al cambiar de tier.
     ///
     /// Al cerrar el repack el mismo job enlaza la imagen nueva y aplica, en
     /// orden y con el mismo presupuesto, el refresh por distancia, el terreno
@@ -426,8 +426,8 @@ impl State {
         // Re-enlace: tras subir las capas se re-apuntan las piezas skinned y
         // las del jugador desde el caché, una por paso con el mismo
         // presupuesto. No hace I/O: solo lee `texture_path_layers` y el
-        // recambio de capas que dejó este job. Es el último paso, igual que
-        // antes, para que el estado final no cambie con el refresh diferido.
+        // recambio de capas que dejó este job. Es el último paso, para que las piezas
+        // no queden en capas viejas tras el refresh diferido.
         if !job.relink_queue.is_done() {
             if !job.relink_queue.is_armed() {
                 let steps = self.relink_steps();
@@ -534,8 +534,7 @@ impl State {
     }
 
     /// Re-apunta las `part_tex_layers` de **un** binding a las capas cacheadas
-    /// de su modelo. El cuerpo es el de cada vuelta del antiguo bucle
-    /// monolítico: el job lo llama un paso por vuelta con presupuesto.
+    /// de su modelo. El job lo llama un paso por vuelta con presupuesto.
     fn relink_one_model_binding(&mut self, id: EntityId) {
         let Some((asset_path, parts_len)) = self
             .model_animation_bindings

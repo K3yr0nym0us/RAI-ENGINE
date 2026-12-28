@@ -89,7 +89,12 @@ pub(crate) enum LeftAction {
     ImportAsset(AssetKind),
     /// Plays a project sound.
     PreviewSound(String),
-    PreviewMenuSound(&'static str),
+    PreviewBuiltinSound(&'static str),
+    /// Changes one footstep setting by key (`master_volume`, `volume.grass`, ...).
+    SetFootstepSetting {
+        key: String,
+        value: f32,
+    },
     /// Texture new figures are created with; `None` leaves them plain.
     SetFigureTexture(Option<String>),
     /// Resources → modelos: abre la biblioteca de modelos en su ventana nativa.
@@ -100,14 +105,14 @@ pub(crate) enum LeftAction {
     OpenCreateEntity,
     /// Resources → modelos: convierte el modelo de la escena activa en global.
     GlobalizeModel {
-        path: String,
+        model_id: String,
         name: String,
     },
     /// Escenas → «Limpiar escena» (modal nativa de confirmación).
     ClearScene,
     OpenRemoveAsset {
         kind: AssetKind,
-        path: String,
+        id: String,
         name: String,
     },
     /// Abre el detalle de una fuente sin iniciar otro flujo de importación.
@@ -117,12 +122,49 @@ pub(crate) enum LeftAction {
     QuickBuild {
         active: bool,
     },
+    /// Creates or renames a project item (stable id + display name).
+    SaveItem {
+        id: Option<String>,
+        name: String,
+    },
+    /// Opens the delete confirmation for a project item.
+    RemoveItem {
+        id: String,
+        name: String,
+    },
     /// Opens the figures picker window (no figure selected until the user clicks one).
     OpenShapesTool,
 }
 
 pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
     match action {
+        LeftAction::SaveItem { id, name } => {
+            let name = name.trim().to_string();
+            if name.is_empty() {
+                return;
+            }
+            match id {
+                Some(id) => {
+                    for item in &mut app.project_state.items {
+                        if item.get("id").and_then(serde_json::Value::as_str)
+                            == Some(id.as_str())
+                        {
+                            item["name"] = json!(name);
+                        }
+                    }
+                }
+                None => {
+                    let id = rai_engine_core::resource_id::new_resource_id("itm");
+                    app.project_state
+                        .items
+                        .push(json!({ "id": id, "name": name }));
+                }
+            }
+            app.sync_item_catalog();
+        }
+        LeftAction::RemoveItem { id, name } => {
+            app.left_sidebar.pending_remove_item = Some((id, name));
+        }
         LeftAction::OpenCreateScene => {
             // La ventana nativa pide el nombre; el motor asigna el id al crear.
             let next_id = app
@@ -271,8 +313,8 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
             );
         }
         LeftAction::OpenControlBindings(mode) => {
-            // Los bindings se leen del `entity_meta` nativo del editor.
-            // El personaje efectivo se elige igual que en React (jugador primero).
+            // Los bindings se leen del `entity_meta` del editor.
+            // El personaje efectivo es el jugador primero.
             app.control_bindings.mode = ControlDeviceMode::parse(mode);
             control_bindings::ensure_character(app);
             app.control_bindings.editor = None;
@@ -304,7 +346,7 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
             // se abre y cierra con TAB (la normalización conserva TAB
             // solo en pantallas `Inventory*`).
             let name = unique_ui_screen_name(&app.ui_screens.menu, "Inventory");
-            let id = crate::editor::hud_editor::create_screen(app, "menu", &name);
+            let id = crate::editor::hud_editor::create_inventory_screen(app, &name);
             if let Some(screen) = app.ui_screens.menu.iter_mut().find(|s| s.id == id) {
                 screen.open_key = "TAB".to_string();
             }
@@ -361,8 +403,18 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
         LeftAction::PreviewSound(path) => {
             app.send_engine(json!({ "cmd": "play_audio", "path": path, "loop_": false }));
         }
-        LeftAction::PreviewMenuSound(sound) => {
-            app.send_engine(json!({ "cmd": "preview_menu_sound", "sound": sound }));
+        LeftAction::PreviewBuiltinSound(sound) => {
+            app.send_engine(json!({ "cmd": "preview_builtin_sound", "sound": sound }));
+        }
+        LeftAction::SetFootstepSetting { key, value } => {
+            if app.footstep_settings.set(&key, value) {
+                app.project_state.footsteps = app.footstep_settings.clone();
+                app.send_engine(json!({
+                    "cmd": "set_footstep_setting",
+                    "key": key,
+                    "value": value,
+                }));
+            }
         }
         LeftAction::SetFigureTexture(texture) => {
             let tool = &mut app.left_sidebar.box_shape_tool;
@@ -393,19 +445,19 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
         LeftAction::DuplicateUiScreen(id) => {
             crate::editor::ui_scope::duplicate_screen(app, &id);
         }
-        LeftAction::GlobalizeModel { path, name } => {
+        LeftAction::GlobalizeModel { model_id, name } => {
             // La modal nativa pide confirmación antes de enviar el comando.
-            app.left_sidebar.globalize_model = Some(GlobalizeModelDraft { path, name });
+            app.left_sidebar.globalize_model = Some(GlobalizeModelDraft { model_id, name });
         }
         LeftAction::ClearScene => {
             // La modal nativa pide confirmación antes de vaciar los DEMO.
             app.left_sidebar.pending_clear_scene = true;
         }
-        LeftAction::OpenRemoveAsset { kind, path, name } => {
+        LeftAction::OpenRemoveAsset { kind, id, name } => {
             // La modal nativa confirma antes de enviar el comando de borrado.
             app.left_sidebar.pending_remove_asset = Some(RemoveAssetDraft {
                 kind: Some(kind),
-                path,
+                id,
                 name,
             });
         }

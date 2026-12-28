@@ -6,7 +6,6 @@
 # Relacionado con:
 #   - docs/yaml/engine/IPC_Protocol.yaml (resize, comandos de escena)
 #   - docs/I18N_AND_TEXT.md (locale del editor vs i18n del proyecto)
-#   - docs/yaml/engine/Engine_Context.yaml (reportBounds)
 #   - docs/RUST_QUALITY.md (reglas extendidas de calidad/memoria)
 #   - AGENTS.md
 
@@ -28,18 +27,13 @@ editor_window:
     catálogos del proyecto se configuran
     aparte mediante `i18n.defaultLanguage`, `fallbackLanguage` y `catalogPaths`.
   editor_control:
-    note: "La confirmación de salida ya es una ventana nativa (editor/ui/exit_confirm_modal.rs); exit_request eliminado."
+    note: "La confirmación de salida es una ventana nativa (editor/ui/exit_confirm_modal.rs)."
     closing: "El launcher arranca el editor con --confirm-exit, así que la modal de salida aparece al cerrar."
-    historico_stdin: |
-      Guardar y salir, reanudar y salir sin guardar llegan como mensajes legacy
-      `exit_after_save` / `exit_cancelled` / `exit` leídos por stdin del editor;
-      no tienen emisor desde que el launcher nativo usa `--confirm-exit`.
   files:
     - apps/editor/src/editor/host.rs
     - apps/editor/src/editor/render.rs
     - apps/editor/src/editor/user_event.rs
     - apps/editor/src/bin/rai_engine_editor.rs (lanza el editor)
-    - src/renderer/src/pages/EngineView/EngineView.tsx
 
 gpu_policy:
   backend: Vulkan exclusivo — 2D y 3D usan Ash y rai_engine_core::vulkan::SharedGpu
@@ -54,9 +48,6 @@ gpu_policy:
     - Backends::all()
     - Selección automática de backend
     - Leer o setear RAI_GPU_BACKEND
-  historico_chromium: |
-    Desaparecido con el shell Electron (`c4377ed`): ya no hay Chromium cuya
-    aceleración GPU haya que desactivar. El único backend gráfico es Vulkan/Ash.
   init_errors: |
     GpuInitError en crates/vulkan/src/gpu/ con mensajes orientados al usuario
     (drivers, Vulkan runtime). El editor muestra el error si falla el arranque.
@@ -101,7 +92,7 @@ startup_config:
     `rai_engine_core::startup_config` expone `StartupConfig { extract_dir,
     start_from_save, build_dir }` tras un `RwLock`. El editor y los hosts instalan la
     configuración explícita (`configure`) antes de lanzar los hilos del motor; las variables
-    de entorno legacy (`RAI_PROJECT_EXTRACT_DIR`, `RAI_3D_START_FROM_SAVE`, `RAI_BUILD_DIR`) se leen solo como fallback de lanzamientos
+    de entorno (`RAI_PROJECT_EXTRACT_DIR`, `RAI_3D_START_FROM_SAVE`, `RAI_BUILD_DIR`) se leen solo como fallback de lanzamientos
     externos. No hay `std::env::set_var`/`remove_var` en runtime; en tests se usa
     `configure_scoped` con un mutex. Única excepción: las variables de display/backend de
     Linux (`WAYLAND_DISPLAY`, `GDK_BACKEND`, `GTK_THEME`, `_GTK_THEME_VARIANT`) en
@@ -116,8 +107,8 @@ lifetimes:
     `docs/RUST_QUALITY.md`.
 
 do_not:
-  - Reintroducir overlay, tracker Win32, set_bounds o proceso 2D legacy
-  - Reintroducir with_embed_parent_window / rutas Linux-X11 de overlay (no la compatibilidad Linux del editor)
-  - Usar WebGL en el renderer para el mundo del juego
+  - Overlays, trackers Win32, set_bounds o un proceso de motor aparte
+  - Embeber el motor en una ventana padre (with_embed_parent_window, overlays X11)
+  - Usar WebGL para el mundo del juego
   - Cambiar backend según variable de entorno en producción
   - Añadir compatibilidad macOS / WSL (fuera de alcance) o romper el comportamiento Windows existente

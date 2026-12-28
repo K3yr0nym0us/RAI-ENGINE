@@ -59,7 +59,7 @@ fn number_stepper_half(
 pub const AXIS_NUMBER_LABEL_WIDTH: f32 = 22.0;
 
 /// Alto fijo del grupo de [`axis_number_input`]: el del campo de texto
-/// (26 px, igual que las celdas de eje históricas de la modal de propiedades).
+/// (26 px).
 pub const AXIS_NUMBER_HEIGHT: f32 = 26.0;
 
 /// Celda de etiqueta pegada a la izquierda del stepper (grupo Bootstrap).

@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 use rai_engine_core::assets::AssetState;
 
 use super::paths::{
-    imported_models_dir, normalize_source_key, pick_tier_asset, relative_source_manifest_path,
-    tier_side_from_file_name,
+    imported_models_dir, normalize_source_key, pick_tier_asset, tier_side_from_file_name,
 };
 
 #[derive(Clone, Debug)]
@@ -84,17 +83,13 @@ impl ImportedModelRegistry {
         self.link_imported_model_aliases(&model_id, &source_path);
     }
 
-    /// Registra alias de path → `model_id` (basename, `source/models/…`, id).
+    /// Registra la ruta fuente completa y el id como claves de `model_id`.
     pub fn link_imported_model_aliases(&mut self, model_id: &str, source_path: &str) {
         if !self.by_id.contains_key(model_id) {
             return;
         }
         self.link_alias(model_id, source_path);
         self.link_alias(model_id, model_id);
-        if let Some(base) = Path::new(source_path).file_name().and_then(|n| n.to_str()) {
-            self.link_alias(model_id, base);
-            self.link_alias(model_id, &relative_source_manifest_path(base));
-        }
     }
 
     fn link_alias(&mut self, model_id: &str, alias_path: &str) {

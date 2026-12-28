@@ -32,7 +32,6 @@ fn world() -> ProjectLoaded3dWorld {
         reflectionTier: None,
         reflectionMode: None,
         rtTier: None,
-        reflectionRaytracing: None,
         reflectionProbes: None,
         shadowTier: None,
         msaaTier: None,
@@ -52,7 +51,7 @@ fn common_snapshot_roundtrip() {
         scope: "player".into(),
         screen_id: "main".into(),
         id: 3,
-        key: "player_name".into(),
+        label: "player_name".into(),
         visible: true,
         text: TextValue::literal("Ana"),
         placeholder: "Name".into(),
@@ -80,7 +79,7 @@ fn common_snapshot_roundtrip() {
         scope: "player".into(),
         screen_id: "main".into(),
         id: 4,
-        key: "volume".into(),
+        label: "volume".into(),
         visible: true,
         value: 40.0,
         min: 0.0,
@@ -157,7 +156,8 @@ fn hud_snapshot_and_list_text_values_roundtrip_without_legacy_fields() {
         scope: "player".into(),
         screen_id: "main".into(),
         id: 2,
-        key: "play".into(),
+        label: "play".into(),
+        role: String::new(),
         visible: true,
         script_rhai: String::new(),
         shape_type: "rect".into(),
@@ -194,7 +194,7 @@ fn hud_snapshot_and_list_text_values_roundtrip_without_legacy_fields() {
     let box_json = serde_json::to_value(&text_box).unwrap();
     assert_eq!(box_json["text"], serde_json::to_value(&localized).unwrap());
     // Color/tamaño de la caja: siempre presentes en el snapshot (sin
-    // defaults de rescate para proyectos viejos).
+    // defaults de rescate).
     assert_eq!(
         box_json["text_color"],
         serde_json::to_value([0.15f32, 0.25, 0.35, 0.85]).unwrap()
@@ -255,7 +255,8 @@ fn hud_snapshot_and_list_text_values_roundtrip_without_legacy_fields() {
     );
     let button_item = serde_json::to_value(PlayerUiButtonListItem {
         id: 2,
-        key: "play".into(),
+        label: "play".into(),
+        role: String::new(),
         script_rhai: String::new(),
         visible: true,
         text: TextValue::literal("Jugar"),
@@ -355,9 +356,13 @@ fn hud_snapshot_animation_loads_as_enter_and_exit_fields_roundtrip_flat() {
         "animation": "slide_in_from_bottom",
         "animation_duration": 1.1,
         "animation_delay": 0.2,
-        "animation_loop": false
+        "animation_loop": false,
+        "exit_animation": "none",
+        "exit_animation_duration": 0.6,
+        "exit_animation_delay": 0.0,
+        "exit_animation_loop": false
     }))
-    .expect("legacy snapshot without exit fields must load");
+    .expect("button snapshot must load");
     assert_eq!(
         enter_only.animations.animation,
         rai_engine_core::player_ui::HudElementAnimation::SlideInFromBottom

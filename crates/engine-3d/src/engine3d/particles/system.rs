@@ -99,26 +99,14 @@ fn config_from_saved(
     config.wind = saved.wind;
     config.billboard_mode = saved.billboard;
     config.soft = saved.soft;
-    // Guardados antiguos sin `softness`: queda el default del preset (la
-    // niebla hereda su banda ancha sin tocar el guardado).
-    if let Some(value) = saved.softness {
-        config.softness = value;
-    }
+    config.softness = saved.softness;
     config.ground_collision = saved.ground_collision;
     config.accumulate = saved.accumulate;
     config.splash = saved.splash;
-    if let Some(value) = saved.bounciness {
-        config.bounciness = value;
-    }
-    if let Some(value) = saved.friction {
-        config.friction = value;
-    }
-    if let Some(value) = saved.size_end {
-        config.size_end = value;
-    }
-    if let Some(value) = saved.stretch {
-        config.stretch = value;
-    }
+    config.bounciness = saved.bounciness;
+    config.friction = saved.friction;
+    config.size_end = saved.size_end;
+    config.stretch = saved.stretch;
     config
 }
 
@@ -376,8 +364,8 @@ impl ParticleSystem {
                 self.set_weather(
                     Some(kind),
                     weather.intensity,
-                    weather.fall_speed.unwrap_or(1.0),
-                    weather.wind_x.unwrap_or(0.0),
+                    weather.fall_speed,
+                    weather.wind_x,
                 );
             }
         }
@@ -427,8 +415,8 @@ impl ParticleSystem {
                 weather = Some(SaveWeatherSnapshot {
                     kind: config.material.wire().to_string(),
                     intensity: config.intensity,
-                    fall_speed: Some(fall_multiplier),
-                    wind_x: Some(config.wind[0]),
+                    fall_speed: fall_multiplier,
+                    wind_x: config.wind[0],
                 });
                 continue;
             }
@@ -454,14 +442,14 @@ impl ParticleSystem {
                 wind: config.wind,
                 billboard: config.billboard_mode,
                 soft: config.soft,
-                softness: Some(config.softness),
+                softness: config.softness,
                 ground_collision: config.ground_collision,
                 accumulate: config.accumulate,
                 splash: config.splash,
-                bounciness: Some(config.bounciness),
-                friction: Some(config.friction),
-                size_end: Some(config.size_end),
-                stretch: Some(config.stretch),
+                bounciness: config.bounciness,
+                friction: config.friction,
+                size_end: config.size_end,
+                stretch: config.stretch,
                 amount: None,
                 fill_level: None,
                 cell_size: None,

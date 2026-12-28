@@ -1,6 +1,6 @@
 #version 450
 
-// Port GLSL del `fs_screen_hud` de shader_screen_hud.wgsl. Exclusivo del pase de imágenes HUD en
+// Exclusivo del pase de imágenes HUD en
 // espacio de pantalla: no reutilizar para la escena.
 layout(location = 0) in vec2 v_uv;
 layout(location = 1) in float v_alpha_mul;

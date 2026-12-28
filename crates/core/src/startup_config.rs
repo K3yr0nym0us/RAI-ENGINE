@@ -4,7 +4,7 @@
 //! Runtime code must not mutate the process environment: concurrent
 //! `getenv`/`setenv` is unsound once threads exist. The editor installs this
 //! configuration before spawning its engine threads, and standalone binaries
-//! install CLI-derived overrides after argument parsing. Legacy environment
+//! install CLI-derived overrides after argument parsing. Environment
 //! variables are still read as a fallback for external launches, but nothing in
 //! this module writes to the environment.
 
@@ -58,7 +58,7 @@ pub fn configure(config: StartupConfig) {
     });
 }
 
-/// Clears explicit overrides, returning getters to the legacy environment fallback.
+/// Clears explicit overrides, returning getters to the environment fallback.
 pub fn clear() {
     update_config(|current| *current = Config::default());
 }
@@ -97,7 +97,7 @@ pub fn set_build_dir(value: Option<PathBuf>) {
     update_config(|current| current.build_dir = value);
 }
 
-/// Extracted project directory: explicit configuration first, legacy env fallback.
+/// Extracted project directory: explicit configuration first, env fallback.
 pub fn extract_dir() -> Option<String> {
     let config = read_config();
     match config.extract_dir {
@@ -108,7 +108,7 @@ pub fn extract_dir() -> Option<String> {
     }
 }
 
-/// Whether 3D engines start from a save: explicit configuration first, legacy env fallback.
+/// Whether 3D engines start from a save: explicit configuration first, env fallback.
 pub fn start_from_save() -> bool {
     let config = read_config();
     if let Some(value) = config.start_from_save {
@@ -119,7 +119,7 @@ pub fn start_from_save() -> bool {
         .unwrap_or(false)
 }
 
-/// Standalone build root: explicit configuration first, legacy env fallback.
+/// Standalone build root: explicit configuration first, env fallback.
 pub fn build_dir() -> Option<PathBuf> {
     let config = read_config();
     match config.build_dir {

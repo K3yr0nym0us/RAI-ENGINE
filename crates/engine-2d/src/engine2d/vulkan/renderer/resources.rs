@@ -73,8 +73,8 @@ impl Renderer {
         self.scene.extent
     }
 
-    /// Copia una región RGBA al atlas. La llama `TextureAtlas` en cada `pack`/`update`, así que el
-    /// atlas de la ruta Ash recibe exactamente los mismos píxeles que el de wgpu.
+    /// Copia una región RGBA al atlas. La llama `TextureAtlas` en cada `pack`/`update`, así que
+    /// ambos tienen los mismos píxeles.
     pub fn upload_atlas_region(
         &self,
         rgba: &[u8],
@@ -87,7 +87,7 @@ impl Renderer {
             .upload_rgba_region(&self.atlas.image, x, y, width, height, rgba)
     }
 
-    /// Espejo del atlas de glyphs/UI de pantalla. Mismos píxeles y coordenadas que el atlas wgpu.
+    /// Espejo del atlas de glyphs/UI de pantalla (mismos píxeles y coordenadas).
     pub fn upload_hud_atlas_region(
         &self,
         rgba: &[u8],

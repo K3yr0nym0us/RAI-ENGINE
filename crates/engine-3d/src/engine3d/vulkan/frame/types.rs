@@ -69,7 +69,7 @@ pub struct SkinnedBatch<'a> {
     /// Una paleta por instancia, en el mismo orden que `instances`.
     /// `prepare_uploads` deduplica por puntero, calcula la base de cada una
     /// en el SSBO de joints y la parchea en el campo `joint_base` de su
-    /// instancia empaquetada (ya no viaja en push constants por draw).
+    /// instancia empaquetada.
     pub palettes: &'a [&'a [[[f32; 4]; 4]]],
     /// Ver `MeshBatch::albedo`.
     pub albedo: crate::engine3d::texture::AlbedoArray,
@@ -128,7 +128,7 @@ pub struct FrameInput<'a> {
     pub taa_enabled: bool,
     pub taa_blend: f32,
     /// Filtros de cámara del pase final (`present.frag`). Todo apagado =
-    /// copia neutra del color fuente, igual que antes de los filtros.
+    /// copia neutra del color fuente.
     pub camera_filters: rai_engine_core::camera_filters::CameraFilters,
     /// Tint of the whole view while the camera is under water.
     pub underwater: Option<[f32; 3]>,

@@ -1,7 +1,5 @@
 #version 450
 
-// Port GLSL del `fs_main` de scene_blit.wgsl.
-//
 // El viewport del motor tiene altura negativa (misma convención que el 3D). Con ese viewport un
 // triángulo full-screen que muestree `v_uv` tal cual escribe la imagen espejada en Y: por eso se
 // muestrea `1.0 - v_uv.y`, exactamente igual que el `present` del 3D. El escenario del 2D ya se

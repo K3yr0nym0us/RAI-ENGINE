@@ -207,7 +207,7 @@ impl State {
                 t.scale = GlamVec3::new(new_scale_x, new_scale_y, 1.0);
                 // Entidades con física: t.position es el body position (pivot point),
                 // el offset visual se aplica al renderizar vía visual_offsets.
-                // Entidades sin física: ajuste directo de posición para backward compat.
+                // Entidades sin física: ajuste directo de posición.
                 if self.physics_2d.has_physics(id) {
                     let vis_offset = GlamVec3::new(-offset_x, -offset_y, 0.0);
                     self.visual_offsets.insert(id, vis_offset);
@@ -573,7 +573,7 @@ pub fn current_character_cache_entry(
     entity_id: u32,
 ) -> Option<AnimTextureCacheEntry> {
     let (anim_name, frame_index) = if let Some(active) = state.active_animations.get(&entity_id) {
-        (active.animation_name.clone(), active.current_frame)
+        (active.animation_id.clone(), active.current_frame)
     } else {
         let default_name = state.default_animation_by_entity.get(&entity_id)?.clone();
         (default_name, 0)

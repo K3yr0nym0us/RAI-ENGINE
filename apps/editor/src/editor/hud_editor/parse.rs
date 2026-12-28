@@ -36,9 +36,8 @@ fn float_required(value: Option<&Value>) -> f32 {
         .expect("la lista HUD del motor siempre incluye los campos de estilo del build actual")
 }
 
-/// Animaci�n persistida de la entrada (`"animation"`, `"none"` si
-/// ausente/desconocida; legacy compatible: el campo �nico pasa a ser la de
-/// entrada).
+/// Animación de entrada persistida (`"animation"`; `"none"` si
+/// ausente o desconocida).
 fn animation_of(entry: &Value) -> HudElementAnimation {
     entry
         .get("animation")
@@ -109,7 +108,8 @@ fn parse_text_inputs(entries: &[Value]) -> Vec<HudElement> {
             HudElement {
                 kind: HudElementKind::TextInput,
                 id: number(entry.get("id")),
-                key: text(entry.get("key")),
+                role: text(entry.get("role")),
+                user_label: text(entry.get("label")),
                 script_rhai: String::new(),
                 label: text_value
                     .as_ref()
@@ -175,7 +175,8 @@ fn parse_ranges(entries: &[Value]) -> Vec<HudElement> {
         .map(|entry| HudElement {
             kind: HudElementKind::Range,
             id: number(entry.get("id")),
-            key: text(entry.get("key")),
+            role: text(entry.get("role")),
+            user_label: text(entry.get("label")),
             script_rhai: String::new(),
             label: String::new(),
             text_value: None,
@@ -239,7 +240,8 @@ fn parse_selects(entries: &[Value]) -> Vec<HudElement> {
             HudElement {
                 kind: HudElementKind::Select,
                 id: number(entry.get("id")),
-                key: text(entry.get("key")),
+                role: text(entry.get("role")),
+                user_label: text(entry.get("label")),
                 script_rhai: String::new(),
                 label: options
                     .get(number(entry.get("selected")) as usize)
@@ -307,7 +309,8 @@ fn parse_radios(entries: &[Value]) -> Vec<HudElement> {
             HudElement {
                 kind: HudElementKind::Radio,
                 id: number(entry.get("id")),
-                key: text(entry.get("key")),
+                role: text(entry.get("role")),
+                user_label: text(entry.get("label")),
                 script_rhai: String::new(),
                 label: options
                     .get(number(entry.get("selected")) as usize)
@@ -373,9 +376,10 @@ fn parse_life_bars(entries: &[Value]) -> Vec<HudElement> {
         .map(|entry| HudElement {
             kind: HudElementKind::LifeBar,
             id: number(entry.get("id")),
-            key: text(entry.get("key")),
+            role: text(entry.get("role")),
+            user_label: text(entry.get("label")),
             script_rhai: text(entry.get("script_rhai")),
-            label: text(entry.get("key")),
+            label: String::new(),
             text_value: None,
             z_index: integer(entry.get("z_index")),
             locked: bool_value(entry.get("locked")),
@@ -446,7 +450,8 @@ impl HudElements {
             items.push(HudElement {
                 kind: HudElementKind::Text,
                 id: number(entry.get("id")),
-                key: String::new(),
+                role: String::new(),
+                user_label: String::new(),
                 script_rhai: String::new(),
                 label: text_value
                     .as_ref()
@@ -508,7 +513,8 @@ impl HudElements {
             items.push(HudElement {
                 kind: HudElementKind::Button,
                 id: number(entry.get("id")),
-                key: text(entry.get("key")),
+                role: text(entry.get("role")),
+                user_label: text(entry.get("label")),
                 script_rhai: text(entry.get("script_rhai")),
                 label: text_value
                     .as_ref()
@@ -573,7 +579,8 @@ impl HudElements {
             items.push(HudElement {
                 kind: HudElementKind::Image,
                 id: number(entry.get("id")),
-                key: String::new(),
+                role: String::new(),
+                user_label: String::new(),
                 script_rhai: String::new(),
                 label: text(entry.get("image_name")),
                 text_value: None,
@@ -632,7 +639,8 @@ impl HudElements {
             items.push(HudElement {
                 kind: HudElementKind::Object,
                 id,
-                key: String::new(),
+                role: String::new(),
+                user_label: String::new(),
                 script_rhai: String::new(),
                 label: format!(
                     "{} #{}",

@@ -14,8 +14,8 @@ use crate::player_ui::animation::HudElementAnimation;
 #[derive(Clone, Debug)]
 pub struct PlayerUiTextInput {
     pub id: u32,
-    /// Identidad estable para scripts (`ui_set_text`-like, diseño futuro).
-    pub key: String,
+    /// Etiqueta opcional del usuario (solo interfaz).
+    pub label: String,
     pub visible: bool,
     /// Valor actual (en edición, el texto inicial).
     pub text: TextValue,

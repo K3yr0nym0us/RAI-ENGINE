@@ -153,7 +153,7 @@ impl State {
                 locked,
                 z_index,
                 text,
-                key,
+                label,
                 visible,
                 shape_type,
                 round,
@@ -237,7 +237,7 @@ impl State {
                     locked,
                     z_index,
                     text,
-                    key,
+                    label,
                     visible,
                     &style,
                     center,
@@ -278,6 +278,10 @@ impl State {
             }
             EngineCommand::Common(EngineCommandCommon::SyncPlayerUiScreens { screens }) => {
                 self.set_ui_screen_catalog("player", &screens);
+            }
+            EngineCommand::Common(EngineCommandCommon::SetItemCatalog { items }) => {
+                self.script_engine
+                    .set_item_catalog(items.into_iter().map(|item| (item.id, item.name)));
             }
             EngineCommand::Common(EngineCommandCommon::SyncUiMenus { screens }) => {
                 self.set_ui_screen_catalog("menu", &screens);

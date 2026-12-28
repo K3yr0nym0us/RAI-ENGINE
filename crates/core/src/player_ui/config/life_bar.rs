@@ -9,8 +9,8 @@ use crate::player_ui::animation::HudElementAnimation;
 #[derive(Clone, Debug)]
 pub struct PlayerUiLifeBar {
     pub id: u32,
-    /// Clave estable de la barra (informativa; la recibe `on_life_change`).
-    pub key: String,
+    /// Etiqueta opcional del usuario (solo interfaz).
+    pub label: String,
     pub visible: bool,
     /// Script Rhai opcional (`fn on_life_change(key, value, max) { ... }`),
     /// ejecutado al cambiar la vida en play (mismo contexto UI que el botón).
@@ -62,15 +62,18 @@ pub const DEFAULT_LIFE_BORDER_COLOR: [f32; 4] = [0.25, 0.52, 0.92, 1.0];
 /// ejemplos (`engine.damage_life(50)`) y la consola. Una barra nueva
 /// nace con esta clave si está libre en su pantalla; si otra barra ya la
 /// ocupa, se cae al fallback autogenerado `life_{id}` para no colisionar.
-pub const DEFAULT_LIFE_BAR_KEY: &str = "life";
+pub const DEFAULT_LIFE_BAR_LABEL: &str = "life";
 
-/// Clave para una barra de vida nueva con `id`: [`DEFAULT_LIFE_BAR_KEY`] si
+/// Etiqueta para una barra de vida nueva con `id`: [`DEFAULT_LIFE_BAR_LABEL`] si
 /// ninguna barra existente en la pantalla la usa; si no, `life_{id}`.
-pub fn life_bar_key_for_new(id: u32, existing: &[PlayerUiLifeBar]) -> String {
-    if existing.iter().any(|bar| bar.key == DEFAULT_LIFE_BAR_KEY) {
+pub fn life_bar_label_for_new(id: u32, existing: &[PlayerUiLifeBar]) -> String {
+    if existing
+        .iter()
+        .any(|bar| bar.label == DEFAULT_LIFE_BAR_LABEL)
+    {
         format!("life_{id}")
     } else {
-        DEFAULT_LIFE_BAR_KEY.to_string()
+        DEFAULT_LIFE_BAR_LABEL.to_string()
     }
 }
 

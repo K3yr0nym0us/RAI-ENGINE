@@ -68,7 +68,7 @@ impl Renderer {
         }
 
         // Rejilla + colisiones + overlay de herramienta en un solo buffer de líneas de mundo; tres
-        // draws con distinto `first_vertex` y el mismo uniform (igual que la ruta wgpu).
+        // draws con distinto `first_vertex` y el mismo uniform.
         let grid_verts = input.grid.as_ref().map(|g| g.vertices).unwrap_or(&[]);
         if let Some(grid) = &input.grid {
             self.line_uniforms[slot].write(0, bytemuck::bytes_of(&grid.uniforms))?;

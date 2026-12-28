@@ -101,7 +101,7 @@ pub fn selected_skeleton_overlay_key(state: &State) -> u64 {
         gizmo::mix_u64(&mut hash, clip.playing as u64);
         gizmo::mix_u64(&mut hash, clip.finished as u64);
         gizmo::mix_f32(&mut hash, clip.time_s);
-        gizmo::mix_u64(&mut hash, fxhash_bytes(clip.clip_name.as_bytes()));
+        gizmo::mix_u64(&mut hash, fxhash_bytes(clip.clip_id.as_bytes()));
     }
     if let Some(binding) = state.model_animation_bindings.get(&id) {
         gizmo::mix_u64(&mut hash, fxhash_bytes(binding.asset_path.as_bytes()));

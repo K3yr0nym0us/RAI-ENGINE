@@ -176,8 +176,9 @@ fn send_project_loaded_2d_for_store(
         hudImages: state
             .hud_image_store
             .iter()
-            .map(|(path, meta)| HudImageInfo {
-                path: path.clone(),
+            .map(|(id, meta)| HudImageInfo {
+                id: id.clone(),
+                path: meta.path.clone(),
                 name: meta.name.clone(),
                 width: meta.width_px,
                 height: meta.height_px,
@@ -407,6 +408,15 @@ impl State {
                 .unwrap_or_else(|| rec.baseline.clone())
         };
 
+        self.show_editor_scene(target_id, target_scene);
+    }
+
+    /// Puts a scene on screen.
+    pub(in crate::engine2d::engine) fn show_editor_scene(
+        &mut self,
+        target_id: u32,
+        target_scene: super::load_proyect::manifest::SavedScene,
+    ) {
         let project = if let Some(ref dir) = self.editor_scenes.extract_dir.clone() {
             match load_project_from_extract_dir(dir) {
                 Ok(p) => p,

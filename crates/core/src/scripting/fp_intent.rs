@@ -10,8 +10,8 @@ const INTENT_CALLS: [&str; 4] = [
 
 /// `true` when the script names its player action, so the name of the key it
 /// is bound to must not move the player. Scripts without any of these calls
-/// keep the old rule: the bound key name (W, A, S, D, SHIFT, SPACE, CTRL, C)
-/// acts by itself.
+/// is bound to must not move the player. In scripts without any of these calls
+/// the bound key name (W, A, S, D, SHIFT, SPACE, CTRL, C)
 ///
 /// The answer comes from the source text, not from what ran this frame, so a
 /// call inside an `if` still counts. Comments are ignored.

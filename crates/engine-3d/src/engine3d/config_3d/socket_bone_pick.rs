@@ -86,7 +86,7 @@ impl State {
     /// shares the GPU palette's retarget selection; backs socket picking
     /// here and bone-physics picking (`pick_bone_at_pixel` →
     /// `collect_joint_screen_hits`). With no source asset on the binding
-    /// that variant is the exact legacy pose, bit-for-bit.
+    /// it returns the plain target pose.
     pub fn entity_skeleton_globals(
         &self,
         entity_id: EntityId,
@@ -104,7 +104,7 @@ impl State {
                 asset
                     .clips
                     .iter()
-                    .find(|c| c.name == a.clip_name)
+                    .find(|c| crate::engine3d::config_3d::model_animation::clip_id(c) == a.clip_id)
                     .map(|clip| (Some(clip), a.time_s))
             })
             .unwrap_or((None, 0.0));

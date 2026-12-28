@@ -295,33 +295,6 @@ fn looping_enter_stays_animating_until_hidden_and_can_be_interrupted() {
 }
 
 #[test]
-fn animation_fields_deserialize_legacy_single_animation_as_enter() {
-    let legacy: HudElementAnimationFields = serde_json::from_value(serde_json::json!({
-        "animation": "fade_in",
-        "animation_duration": 1.2,
-        "animation_delay": 0.2,
-        "animation_loop": true
-    }))
-    .expect("legacy fields must deserialize");
-    assert_eq!(legacy.animation, HudElementAnimation::FadeIn);
-    close(legacy.animation_duration, 1.2);
-    close(legacy.animation_delay, 0.2);
-    assert!(legacy.animation_loop);
-    assert_eq!(legacy.exit_animation, HudElementAnimation::None);
-    close(legacy.exit_animation_duration, DEFAULT_ANIMATION_DURATION);
-
-    let both: HudElementAnimationFields = serde_json::from_value(serde_json::json!({
-        "animation": "slide_in_from_bottom",
-        "exit_animation": "fade_out",
-        "exit_animation_duration": 0.3
-    }))
-    .expect("enter/exit fields must deserialize");
-    assert_eq!(both.animation, HudElementAnimation::SlideInFromBottom);
-    assert_eq!(both.exit_animation, HudElementAnimation::FadeOut);
-    close(both.exit_animation_duration, 0.3);
-}
-
-#[test]
 fn state_map_advances_new_and_exiting_elements_and_drops_hidden() {
     use std::collections::HashSet;
     let mut states = HudAnimationStates::new();

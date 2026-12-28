@@ -24,11 +24,11 @@ principle:
   mode: |
     `ReflectionMode::Ssr` ejecuta SSR; `ReflectionMode::Rt` ejecuta trazado HW/BVH y NO ejecuta
     SSR. `depth_plane.z` codifica 0 Off / 1 SSR / 2 RT. composite, denoise y TAA reciben el modo
-    explícito para que las correcciones SSR no alteren RT.
+    explícito para que las reglas de SSR no alteren RT.
   material_gate: |
     `albedo.a` procedente de forward es un flag reflectivo/Fresnel, NO opacidad. SSR exige
     `albedo.a >= 0.5`. En SSR, forward marca todos los SurfacePbr y deja que `roughness_support`
-    del tier decida; terreno y materiales sin PBR quedan excluidos. RT conserva su gate histórico
+    del tier decida; terreno y materiales sin PBR quedan excluidos. RT usa su propio gate
     roughness <= 0.35.
 
 source_of_truth:
@@ -78,7 +78,7 @@ shader_input:
 order_in_frame: |
   1. Forward MRT. En SSR los transparentes usan una pipeline específica: mezclan solo color,
      hacen depth test contra opacos y no escriben depth ni G-buffer. RT/probes usan la pipeline
-     heredada.
+     transparente que sí escribe el G-buffer.
   2. Barreras explícitas de color forward → SSR para scene, normal y albedo. La depth ya está en
      DEPTH_STENCIL_READ_ONLY_OPTIMAL desde forward.
   3. `ssr.frag` → `targets.ssr`; barrera SSR → denoise.
@@ -101,18 +101,18 @@ orientation_note: |
 
 mode_isolation:
   forward: |
-    SSR conserva especular directo y sondas como fallback. RT mantiene la supresión histórica
-    de spec directo y de sondas en roughness <= 0.35.
+    SSR conserva especular directo y sondas como fallback. RT suprime spec directo y sondas en
+    roughness <= 0.35.
   composite: |
     Push `params.x`: 1 SSR / 2 RT. SSR usa F0 físico, tinte metálico con albedo, gloss,
-    confianza y atenuación por `scene.a` cuando el color incluye transparencia. RT conserva
-    su fórmula histórica.
+    confianza y atenuación por `scene.a` cuando el color incluye transparencia. RT usa su
+    propia fórmula.
   denoise: |
     Push `(step_px, near, far, mode)`: SSR (1) decodifica normales, linealiza depth y separa
-    RGB/confianza; RT (2) ejecuta el filtro histórico sin cambios.
+    RGB/confianza; RT (2) ejecuta su propio filtro.
   taa: |
     Push `(blend, mode, near, far)`: SSR (2) usa blend de TAA de escena y rechaza historial por
-    profundidad lineal/normal; RT/escena (1) conserva el TAA histórico y el blend RT.
+    profundidad lineal/normal; RT/escena (1) usa el TAA de escena y el blend RT.
 
 transparency: |
   SSR refleja solo la geometría opaca del G-buffer. El color de escena sí puede contener
@@ -120,9 +120,9 @@ transparency: |
   `scene.a`. RT y las capturas de probes no usan la pipeline transparente SSR.
 
 temporal: |
-  No hay un historial temporal de reflejos separado en Ash. SSR reutiliza el TAA de escena con
-  rechazo por disoclusión; RT conserva su blend temporal. El campo `SsrPreset::temporal_blend`
-  queda reservado por compatibilidad y no controla el TAA SSR.
+  No hay un historial temporal de reflejos separado. SSR reutiliza el TAA de escena con
+  rechazo por disoclusión; RT usa su blend temporal. El campo `SsrPreset::temporal_blend`
+  está reservado y no controla el TAA SSR.
 
 composite:
   miss: |
@@ -130,14 +130,13 @@ composite:
     directo y sondas como fallback; no se sintetiza un reflejo negro.
   energy: |
     SSR usa `f0 = mix(0.04, 1.0, metallic)`, `gloss = 1 - roughness`, confianza SSR,
-    Fresnel/cobertura y tinte metálico. Ya no usa la fuerza plana 0.90.
+    Fresnel/cobertura y tinte metálico, sin fuerza plana.
 
 known_issues:
   sphere_center_reflection:
     status: pending-manual-gpu-validation
     symptom: |
-      El bug histórico de centro/corona debe reprobarse con la nueva marcha. La causa anterior
-      (dirección mundial XY sin reflect) ya no existe en el shader.
+      En esferas convexas, verificar que refleje tanto el centro como la corona.
   remaining_limits:
     - SSR sigue siendo de un rebote; RT es el sistema multipaso/rebotes.
     - Escena y target SSR siguen en RGBA8; no hay HDR ni cadena de mips para roughness.
@@ -156,12 +155,6 @@ debug_views:
         Presenta `targets.ssr` en crudo, saltando composite y TAA. Sirve para aislar el marchado.
     - id: rt_debug
       note: presenta `targets.reflection` en crudo; no ejecuta SSR.
-  not_ported: [ssr_miss_green, ssr_exit_reason, ssr_vector_rgb, ssr_hit_class, ssr_path_px, ssr_march_refl_dir, ssr_hit_uv, ssr_hit_sample_color, ssr_proj_depth_delta]
-
-profiler:
-  status: |
-    El readback de estadísticas SSR (`ssr_trace_readback.rs`, `stats_readback.rs`) y el evento
-    `reflection_profiler` no se portaron a Ash; no hay `ssr_ms` en el motor actual.
 
 ipc:
   mode: set_reflection_mode      # "ssr" activa SSR y desactiva RT

@@ -23,7 +23,7 @@ pub(in crate::engine2d::engine) const ENTITY_MARKERS: &[&str] = &[
     "[ExecutionArea]",
 ];
 
-// ── Manifest: nombres de campo = claves JSON en `src/shared-types/types.ts`. ─
+// ── Manifest: nombres de campo = claves JSON del manifiesto. ─
 
 #[allow(non_snake_case)]
 #[derive(Debug, Deserialize)]
@@ -33,6 +33,8 @@ pub(in crate::engine2d::engine) struct ProjectSaveData {
     pub(in crate::engine2d::engine) gameStyle: String,
     #[serde(default)]
     pub(in crate::engine2d::engine) activeSceneId: Option<u32>,
+    #[serde(default)]
+    pub(in crate::engine2d::engine) items: Vec<rai_engine_core::ipc::types::ItemDefinition>,
     #[serde(default)]
     pub(in crate::engine2d::engine) sounds: Vec<NamedPath>,
     #[serde(default)]
@@ -105,6 +107,8 @@ pub(in crate::engine2d::engine) struct SavedCamera2d {
 
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub(in crate::engine2d::engine) struct NamedPath {
+    #[serde(default)]
+    pub(in crate::engine2d::engine) id: Option<String>,
     pub(in crate::engine2d::engine) name: String,
     pub(in crate::engine2d::engine) path: String,
 }
@@ -120,7 +124,7 @@ pub(in crate::engine2d::engine) struct SavedScene {
     pub(in crate::engine2d::engine) backgroundPath: Option<String>,
     #[serde(default)]
     pub(in crate::engine2d::engine) entities: Vec<SavedEntity>,
-    /// Real player entity (3D-compatible scene contract).
+    /// Real player entity (same scene contract as 3D).
     #[serde(default)]
     pub(in crate::engine2d::engine) player: Option<SavedEntity>,
     #[serde(default)]
@@ -165,6 +169,7 @@ pub(in crate::engine2d::engine) struct SavedEntity {
 
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub(in crate::engine2d::engine) struct SavedAnimation {
+    pub(in crate::engine2d::engine) id: String,
     pub(in crate::engine2d::engine) name: String,
     pub(in crate::engine2d::engine) fps: u32,
     pub(in crate::engine2d::engine) r#loop: bool,
@@ -175,7 +180,7 @@ pub(in crate::engine2d::engine) struct SavedAnimation {
     pub(in crate::engine2d::engine) logical_w: u32,
     pub(in crate::engine2d::engine) logical_h: u32,
     #[serde(default)]
-    pub(in crate::engine2d::engine) audio_path: Option<String>,
+    pub(in crate::engine2d::engine) audio_id: Option<String>,
     pub(in crate::engine2d::engine) frames: Vec<SavedAnimationFrame>,
     #[serde(default)]
     pub(in crate::engine2d::engine) scripts: Option<Vec<SavedScript>>,
@@ -212,6 +217,13 @@ pub(in crate::engine2d::engine) struct SavedAnimationFrame {
 
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub(in crate::engine2d::engine) struct SavedScript {
+    pub(in crate::engine2d::engine) id: String,
+    pub(in crate::engine2d::engine) name: String,
+    pub(in crate::engine2d::engine) source: String,
+}
+
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub(in crate::engine2d::engine) struct SavedControlScript {
     pub(in crate::engine2d::engine) name: String,
     pub(in crate::engine2d::engine) source: String,
 }
@@ -219,12 +231,12 @@ pub(in crate::engine2d::engine) struct SavedScript {
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub(in crate::engine2d::engine) struct SavedControlBindings {
     #[serde(default)]
-    pub(in crate::engine2d::engine) keyboard_mouse: HashMap<String, SavedScript>,
+    pub(in crate::engine2d::engine) keyboard_mouse: HashMap<String, SavedControlScript>,
     #[serde(default)]
-    pub(in crate::engine2d::engine) gamepad: HashMap<String, SavedScript>,
+    pub(in crate::engine2d::engine) gamepad: HashMap<String, SavedControlScript>,
 }
 
-/// `BluePrintEntry` en types.ts.
+/// Entrada de blueprint.
 #[allow(non_snake_case)]
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub(in crate::engine2d::engine) struct SavedBlueprint {

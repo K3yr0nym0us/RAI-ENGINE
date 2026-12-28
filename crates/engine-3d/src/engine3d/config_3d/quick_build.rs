@@ -43,12 +43,7 @@ pub struct QuickBuildBlueprint {
     pub default_animation: Option<String>,
     /// Clips con root motion activado en la entidad original.
     pub root_motion_animations: Option<Vec<String>>,
-    /// Retarget humanoid heredado de la plantilla (mismo contrato `retarget_*`
-    /// que el snapshot de entidad).
-    pub retarget_source_model_id: Option<String>,
-    pub retarget_clip: Option<String>,
     pub retarget_clips: Vec<crate::engine3d::ipc::RetargetClipSource>,
-    pub retarget_model_wide_source_model_id: Option<String>,
     /// Set when the blueprint is a figure or a merged entity.
     pub geometry: Option<BlueprintGeometry>,
 }
@@ -84,10 +79,7 @@ impl QuickBuildBlueprint {
             animations: meta.animations.clone(),
             default_animation: meta.default_animation.clone(),
             root_motion_animations: meta.root_motion_animations.clone(),
-            retarget_source_model_id: meta.retarget_source_model_id.clone(),
-            retarget_clip: meta.retarget_clip.clone(),
             retarget_clips: meta.retarget_clips.clone(),
-            retarget_model_wide_source_model_id: meta.retarget_model_wide_source_model_id.clone(),
             geometry: BlueprintGeometry::from_parts(
                 meta.box_shape.as_ref(),
                 meta.merged_mesh.as_ref(),
@@ -165,18 +157,12 @@ pub(crate) fn apply_blueprint_instance_metadata(
     // Retarget humanoid de la plantilla: se registra en la instancia con el
     // mismo camino que un restore (fuentes aún no cargadas se calientan async
     // y la lista de clips se reemite cuando resuelven).
-    state.apply_retarget_source_from_restore(
-        id,
-        bp.retarget_source_model_id.as_deref(),
-        bp.retarget_clip.as_deref(),
-        &bp.retarget_clips,
-        bp.retarget_model_wide_source_model_id.as_deref(),
-    );
+    state.apply_retarget_source_from_restore(id, &bp.retarget_clips);
     if let Some(name) = bp.default_animation.as_deref() {
         state.handle_command(EngineCommand::Common(
             EngineCommandCommon::SetDefaultAnimation {
                 id,
-                name: name.to_string(),
+                animation_id: name.to_string(),
             },
         ));
     }
@@ -184,7 +170,7 @@ pub(crate) fn apply_blueprint_instance_metadata(
         state.handle_command(EngineCommand::Only3d(
             EngineCommand3dOnly::SetAnimationRootMotion {
                 id,
-                name: name.clone(),
+                animation_id: name.clone(),
                 enabled: true,
             },
         ));
@@ -326,7 +312,7 @@ impl State {
     }
 
     /// Si Quick Build pidió el ghost mientras la malla se precargaba, lo crea en
-    /// cuanto está en caché (sustituye a la espera bloqueante anterior).
+    /// cuanto está en caché, sin bloquear.
     pub fn try_spawn_deferred_quick_build_ghost(&mut self) {
         if !matches!(self.active_tool, ActiveTool::QuickBuildPlace { .. })
             || self.quick_build_ghost_id.is_some()
@@ -968,39 +954,21 @@ mod tests {
             "scale": [1.0, 1.0, 1.0],
             "blueprint_id": "bp_hero",
             "template_name": "Hero",
-            "retarget_source_model_id": "model_source",
-            "retarget_clip": "Wave",
             "retarget_clips": [
-                { "clip": "Wave", "source_model_id": "model_source" }
+                { "clip_id": "Wave", "source_model_id": "model_source" }
             ],
-            "retarget_model_wide_source_model_id": "model_wide",
         });
         let meta: BlueprintPlacementMeta =
             serde_json::from_value(payload).expect("preview_blueprint deserializa");
-        assert_eq!(
-            meta.retarget_source_model_id.as_deref(),
-            Some("model_source")
-        );
-        assert_eq!(meta.retarget_clip.as_deref(), Some("Wave"));
         assert_eq!(meta.retarget_clips.len(), 1);
-        assert_eq!(
-            meta.retarget_model_wide_source_model_id.as_deref(),
-            Some("model_wide")
-        );
 
         let bp = QuickBuildBlueprint::from_placement_meta(&meta, "model_player");
-        assert_eq!(bp.retarget_source_model_id.as_deref(), Some("model_source"));
-        assert_eq!(bp.retarget_clip.as_deref(), Some("Wave"));
         assert_eq!(
             bp.retarget_clips,
             vec![RetargetClipSource {
-                clip: "Wave".to_string(),
+                clip_id: "Wave".to_string(),
                 source_model_id: "model_source".to_string(),
             }]
-        );
-        assert_eq!(
-            bp.retarget_model_wide_source_model_id.as_deref(),
-            Some("model_wide")
         );
     }
 
@@ -1011,10 +979,7 @@ mod tests {
             "blueprint_id": "bp_rock"
         }))
         .expect("preview_blueprint sin retarget");
-        assert!(meta.retarget_source_model_id.is_none());
-        assert!(meta.retarget_clip.is_none());
         assert!(meta.retarget_clips.is_empty());
-        assert!(meta.retarget_model_wide_source_model_id.is_none());
     }
 
     #[test]
@@ -1038,13 +1003,10 @@ mod tests {
                 animations: None,
                 default_animation: None,
                 root_motion_animations: None,
-                retarget_source_model_id: Some("model_source".to_string()),
-                retarget_clip: Some("Wave".to_string()),
                 retarget_clips: vec![RetargetClipSource {
-                    clip: "Wave".to_string(),
+                    clip_id: "Wave".to_string(),
                     source_model_id: "model_source".to_string(),
                 }],
-                retarget_model_wide_source_model_id: None,
             },
         );
         let mut meta = BlueprintPlacementMeta {
@@ -1063,10 +1025,7 @@ mod tests {
             animations: None,
             default_animation: None,
             root_motion_animations: None,
-            retarget_source_model_id: None,
-            retarget_clip: None,
             retarget_clips: Vec::new(),
-            retarget_model_wide_source_model_id: None,
         };
         enrich_blueprint_placement_meta(
             &registry,
@@ -1075,11 +1034,6 @@ mod tests {
             &mut meta,
             "model_player",
         );
-        assert_eq!(
-            meta.retarget_source_model_id.as_deref(),
-            Some("model_source")
-        );
-        assert_eq!(meta.retarget_clip.as_deref(), Some("Wave"));
         assert_eq!(meta.retarget_clips.len(), 1);
     }
 

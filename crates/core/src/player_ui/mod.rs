@@ -32,19 +32,19 @@ pub use animation::{
 };
 pub use config::{
     BOX_STACK_GAP, BUTTON_FONT_SIZE_RANGE, BUTTON_PADDING_RANGE, DEFAULT_BUTTON_FONT_SIZE,
-    DEFAULT_BUTTON_PADDING, DEFAULT_LIFE_BACKGROUND_COLOR, DEFAULT_LIFE_BAR_KEY,
+    DEFAULT_BUTTON_PADDING, DEFAULT_LIFE_BACKGROUND_COLOR, DEFAULT_LIFE_BAR_LABEL,
     DEFAULT_LIFE_BORDER_COLOR, DEFAULT_LIFE_FILL_COLOR, DEFAULT_LIFE_MAX_HEALTH,
     DEFAULT_TEXT_COLOR, DEFAULT_TEXT_FONT_SIZE, HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX,
-    HasUiHudRect, LegacyLifeBar, LifeChangeScript, PLAYER_LIFE_READBACK_KEY, PlayerLife,
-    PlayerLifeSnapshot, PlayerUiButton, PlayerUiImage, PlayerUiLifeBar, PlayerUiObject,
-    PlayerUiRadioGroup, PlayerUiRange, PlayerUiResizeHandle, PlayerUiSelect, PlayerUiTextBox,
-    PlayerUiTextInput, TEXT_FONT_SIZE_RANGE, UiHudRect, apply_resize_free,
-    apply_resize_locked_aspect, box_corners, button_size_ndc_for_text, clamped_life_current_health,
-    default_button_size_ndc, default_image_width_ndc, effective_hud_rect, format_life_value,
-    hud_layout_factors, hud_layout_scale, life_bar_key_for_new, life_change_scripts,
-    ndc_height_for_width, parse_hex_color_rgba, point_in_hud_rect, quantize_range_value,
-    radio_group_height_ndc, rendered_to_authored_ndc, sanitized_life_max_health,
-    source_aspect_from_ndc_rect, source_aspect_from_vertices, vertices_bbox,
+    HasUiHudRect, LifeChangeScript, PLAYER_LIFE_READBACK_KEY, PlayerLife, PlayerLifeSnapshot,
+    PlayerUiButton, PlayerUiImage, PlayerUiLifeBar, PlayerUiObject, PlayerUiRadioGroup,
+    PlayerUiRange, PlayerUiResizeHandle, PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput,
+    TEXT_FONT_SIZE_RANGE, UiHudRect, apply_resize_free, apply_resize_locked_aspect, box_corners,
+    button_size_ndc_for_text, clamped_life_current_health, default_button_size_ndc,
+    default_image_width_ndc, effective_hud_rect, format_life_value, hud_layout_factors,
+    hud_layout_scale, life_bar_label_for_new, life_change_scripts, ndc_height_for_width,
+    parse_hex_color_rgba, point_in_hud_rect, quantize_range_value, radio_group_height_ndc,
+    rendered_to_authored_ndc, sanitized_life_max_health, source_aspect_from_ndc_rect,
+    source_aspect_from_vertices, vertices_bbox,
 };
 pub use defaults::{default_life_bar, is_belt_slot_key, seed_default_life_bar_in};
 pub use geometry::{point_in_polygon, polygon_centroid};

@@ -14,7 +14,8 @@ pub fn apply_entity_scripts_snapshots(
     for script in list {
         state.handle_command(EngineCommand::Common(EngineCommandCommon::LoadScript {
             id,
-            path: script.name.clone(),
+            script_id: script.id.clone(),
+            name: script.name.clone(),
             source: script.source.clone(),
         }));
     }
@@ -47,18 +48,20 @@ pub fn apply_entity_animations_snapshots(
             .scripts
             .iter()
             .map(|s| AnimScriptData {
+                id: s.id.clone(),
                 name: s.name.clone(),
                 source: s.source.clone(),
             })
             .collect();
         state.handle_command(EngineCommand::Common(EngineCommandCommon::SetAnimation {
             id,
+            animation_id: anim.id.clone(),
             name: anim.name.clone(),
             frames,
             fps: anim.fps,
             loop_: anim.loop_,
             flip_horizontal: !(anim.facing_right.unwrap_or(true)),
-            audio_path: anim.audio_path.clone(),
+            audio_id: anim.audio_id.clone(),
             logical_w: Some(anim.logical_w),
             logical_h: Some(anim.logical_h),
             scripts: anim_scripts,
@@ -69,7 +72,7 @@ pub fn apply_entity_animations_snapshots(
             state.handle_command(EngineCommand::Common(
                 EngineCommandCommon::SetDefaultAnimation {
                     id,
-                    name: anim.name.clone(),
+                    animation_id: anim.id.clone(),
                 },
             ));
         }

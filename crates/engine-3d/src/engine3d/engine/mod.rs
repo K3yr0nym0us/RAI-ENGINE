@@ -17,6 +17,7 @@ pub mod save_snapshot;
 pub mod scene_scripts;
 pub mod scene_stream;
 pub mod scripts;
+mod texture_purge;
 pub mod tick;
 pub mod types;
 pub mod undo_bone_physics;

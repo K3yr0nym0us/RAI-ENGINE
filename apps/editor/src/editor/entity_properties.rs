@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::editor::assets::AssetEntry;
 use crate::editor::ui::sidebar_right::particles::EmitterRow;
 
-/// Pestaña activa del inspector ( mismo orden que `PropertiesTab` en React ).
+/// Pestaña activa del inspector.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum PropTab {
     #[default]
@@ -41,7 +41,7 @@ pub(crate) enum ConfirmAction {
     DeleteScript(String),
     RemoveRetargetClip {
         entity_id: u64,
-        clip_name: String,
+        clip_id: String,
         source_model_id: String,
     },
     RemoveAllRetarget,
@@ -84,6 +84,9 @@ pub(crate) enum AnimationSendPhase {
 pub(crate) struct AnimationSendDraft {
     pub source_entity_id: u64,
     pub source_model_id: String,
+    /// Stable id of the clip to transfer.
+    pub clip_id: String,
+    /// Display-only clip name.
     pub clip_name: String,
     pub clip_root_motion: bool,
     pub phase: AnimationSendPhase,
@@ -93,7 +96,7 @@ pub(crate) struct AnimationSendDraft {
 #[derive(Debug, Clone)]
 pub(crate) struct ModelChoice {
     pub label: String,
-    pub path: String,
+    pub model_id: String,
     pub state: String,
 }
 
@@ -121,6 +124,9 @@ pub(crate) struct ConfirmDialog {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct PropAnimation {
+    /// Stable animation id; renaming keeps it.
+    pub id: String,
+    /// Display-only name.
     pub name: String,
     pub loop_: bool,
     pub embedded_in_model: bool,
@@ -171,6 +177,8 @@ pub(crate) fn animation_clip_display_name(name: &str) -> &str {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct PropScript {
+    pub id: String,
+    /// Display only.
     pub name: String,
     pub source: String,
 }
@@ -179,11 +187,14 @@ pub(crate) struct PropScript {
 #[derive(Debug, Clone)]
 pub(crate) enum NativeNested {
     ScriptEditor {
+        id: String,
         name: String,
         source: String,
     },
     Animation {
         index: Option<usize>,
+        /// Stable animation id; new animations get a fresh one.
+        id: String,
         name: String,
         sprite: String,
         fps: u32,
@@ -236,6 +247,7 @@ pub(crate) struct ProjectileCfg {
     pub affected_by_gravity: bool,
     pub gravity_scale: f32,
     pub align_to_velocity: bool,
+    pub model_rotation: [f32; 4],
     pub muzzle_socket: String,
     pub max_bounces: u32,
     pub bounce_speed_loss: f32,
@@ -250,7 +262,8 @@ impl Default for ProjectileCfg {
             affected_by_gravity: false,
             gravity_scale: 1.0,
             align_to_velocity: true,
-            muzzle_socket: "muzzle".to_string(),
+            model_rotation: [0.0, 0.0, 0.0, 1.0],
+            muzzle_socket: String::new(),
             max_bounces: 3,
             bounce_speed_loss: 0.2,
             hardness: 0,
@@ -273,6 +286,17 @@ impl ProjectileCfg {
                 .get("align_to_velocity")
                 .and_then(Value::as_bool)
                 .unwrap_or(base.align_to_velocity),
+            model_rotation: value
+                .get("model_rotation")
+                .and_then(Value::as_array)
+                .and_then(|values| {
+                    let values: Vec<f32> = values
+                        .iter()
+                        .filter_map(|v| v.as_f64().map(|n| n as f32))
+                        .collect();
+                    (values.len() == 4).then(|| [values[0], values[1], values[2], values[3]])
+                })
+                .unwrap_or(base.model_rotation),
             muzzle_socket: value
                 .get("muzzle_socket")
                 .and_then(Value::as_str)
@@ -356,7 +380,7 @@ pub(crate) struct EntityPropertiesState {
     pub linked_blueprint_name: Option<String>,
 
     pub scripts: Vec<PropScript>,
-    pub playing_animation_name: Option<String>,
+    pub playing_animation_id: Option<String>,
     pub can_have_bone_physics: bool,
     pub projectile_config: Option<ProjectileCfg>,
     pub entity_hardness: u32,
@@ -379,6 +403,8 @@ pub(crate) struct EntityPropertiesState {
     pub affected_by_gravity_draft: bool,
     pub gravity_draft: String,
     pub align_draft: bool,
+    pub model_rotation_draft: [String; 3],
+    pub model_rotation_focus_deg: [f32; 3],
     pub muzzle_draft: String,
     pub max_bounces_draft: String,
     pub bounce_loss_draft: String,
@@ -397,7 +423,7 @@ pub(crate) struct EntityPropertiesState {
     /// Ancho real del contenido (pestañas sobre todo) para ajustar la ventana.
     pub content_width: f32,
 
-    /// Posición/rotación/escala en texto, como los `input` number de React.
+    /// Posición/rotación/escala en texto, para los campos numéricos.
     pub pos_draft: [String; 3],
     pub rot_draft: [String; 4],
     pub scl_draft: [String; 3],
@@ -443,7 +469,7 @@ impl Default for EntityPropertiesState {
             reopen_after_model_picker: Default::default(),
             linked_blueprint_name: Default::default(),
             scripts: Default::default(),
-            playing_animation_name: Default::default(),
+            playing_animation_id: Default::default(),
             can_have_bone_physics: Default::default(),
             projectile_config: Default::default(),
             entity_hardness: Default::default(),
@@ -463,6 +489,8 @@ impl Default for EntityPropertiesState {
             affected_by_gravity_draft: Default::default(),
             gravity_draft: Default::default(),
             align_draft: Default::default(),
+            model_rotation_draft: Default::default(),
+            model_rotation_focus_deg: Default::default(),
             muzzle_draft: Default::default(),
             max_bounces_draft: Default::default(),
             bounce_loss_draft: Default::default(),
@@ -652,6 +680,7 @@ impl EntityPropertiesState {
             .map(|list| {
                 list.iter()
                     .map(|s| PropScript {
+                        id: str_field(s, "id"),
                         name: str_field(s, "name"),
                         source: str_field(s, "source"),
                     })
@@ -660,9 +689,9 @@ impl EntityPropertiesState {
             .unwrap_or_default();
         // `playing_animation_name` NO se machaca aquí en cada refresh: solo
         // se siembra al cambiar de entidad (bloque inferior) y la verdad la
-        // pone el evento `entity_animation_play_state` del motor. Antes se
-        // reasignaba desde el meta en cada cambio de firma y el STOP se
-        // perdía al mover la entidad o al reabrir la modal.
+        // pone el evento `entity_animation_play_state` del motor. Reasignarlo
+        // desde el meta en cada cambio de firma perdería el STOP al mover la
+        // entidad o al reabrir la modal.
         self.can_have_bone_physics = meta
             .get("canHaveBonePhysics")
             .and_then(Value::as_bool)
@@ -688,7 +717,7 @@ impl EntityPropertiesState {
             };
             self.tooltip_create_pending = None;
             self.tooltip_delete_pending = None;
-            self.playing_animation_name = playing_name_from_meta(&meta);
+            self.playing_animation_id = playing_id_from_meta(&meta);
             if let Some(entity) = selected.as_ref() {
                 app.send_engine(serde_json::json!({
                     "cmd": "query_entity_animation_play_state",
@@ -714,6 +743,13 @@ impl EntityPropertiesState {
                 self.affected_by_gravity_draft = cfg.affected_by_gravity;
                 self.gravity_draft = cfg.gravity_scale.to_string();
                 self.align_draft = cfg.align_to_velocity;
+                let euler = quat_to_euler_degrees(cfg.model_rotation);
+                self.model_rotation_draft = [
+                    format!("{:.1}", euler[0]),
+                    format!("{:.1}", euler[1]),
+                    format!("{:.1}", euler[2]),
+                ];
+                self.model_rotation_focus_deg = euler;
                 self.muzzle_draft = cfg.muzzle_socket.clone();
                 self.max_bounces_draft = cfg.max_bounces.to_string();
                 self.bounce_loss_draft = cfg.bounce_speed_loss.to_string();
@@ -763,6 +799,7 @@ fn animations_from(meta: &Value, models: &[AssetEntry]) -> Vec<PropAnimation> {
         .map(|list| {
             list.iter()
                 .map(|a| PropAnimation {
+                    id: str_field(a, "id"),
                     name: str_field(a, "name"),
                     loop_: a
                         .get("loop")
@@ -794,9 +831,10 @@ fn animations_from(meta: &Value, models: &[AssetEntry]) -> Vec<PropAnimation> {
     // Keep saved retarget rows visible even if the engine has not emitted
     // them yet (loading/fallback warm-up).
     for entry in &retarget_entries {
-        if !animations.iter().any(|anim| anim.name == entry.clip) {
+        if !animations.iter().any(|anim| anim.id == entry.clip_id) {
             animations.push(PropAnimation {
-                name: entry.clip.clone(),
+                id: entry.clip_id.clone(),
+                name: entry.name.clone(),
                 loop_: true,
                 embedded_in_model: true,
                 retarget_pending: true,
@@ -807,7 +845,7 @@ fn animations_from(meta: &Value, models: &[AssetEntry]) -> Vec<PropAnimation> {
     for anim in &mut animations {
         let Some(entry) = retarget_entries
             .iter()
-            .find(|entry| entry.clip == anim.name)
+            .find(|entry| entry.clip_id == anim.id)
         else {
             continue;
         };
@@ -823,17 +861,29 @@ fn animations_from(meta: &Value, models: &[AssetEntry]) -> Vec<PropAnimation> {
 /// Animación en preview según el meta guardado (semilla al cambiar de
 /// entidad; la respuesta del motor vía `entity_animation_play_state` manda).
 /// Vacío o ausente = sin stop.
-fn playing_name_from_meta(meta: &Value) -> Option<String> {
-    meta.get("playingAnimationName")
+fn playing_id_from_meta(meta: &Value) -> Option<String> {
+    meta.get("playingAnimationId")
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
 }
 
 /// YXZ -> grados, en orden [pitch (X), yaw (Y), roll (Z)] como espera el panel.
-fn quat_to_euler_degrees(q: [f32; 4]) -> [f32; 3] {
+pub(crate) fn quat_to_euler_degrees(q: [f32; 4]) -> [f32; 3] {
     let (yaw, pitch, roll) = glam::Quat::from_array(q).to_euler(glam::EulerRot::YXZ);
     [pitch.to_degrees(), yaw.to_degrees(), roll.to_degrees()]
+}
+
+/// `[pitch (X), yaw (Y), roll (Z)]` en grados, el mismo orden que el panel.
+pub(crate) fn euler_degrees_to_quat([pitch, yaw, roll]: [f32; 3]) -> [f32; 4] {
+    glam::Quat::from_euler(
+        glam::EulerRot::YXZ,
+        yaw.to_radians(),
+        pitch.to_radians(),
+        roll.to_radians(),
+    )
+    .normalize()
+    .to_array()
 }
 
 #[cfg(test)]
@@ -895,18 +945,18 @@ mod tests {
     }
 
     #[test]
-    fn playing_name_from_meta_empty_or_absent_means_no_stop() {
-        assert_eq!(playing_name_from_meta(&json!({})), None);
+    fn playing_id_from_meta_empty_or_absent_means_no_stop() {
+        assert_eq!(playing_id_from_meta(&json!({})), None);
         assert_eq!(
-            playing_name_from_meta(&json!({ "playingAnimationName": "" })),
+            playing_id_from_meta(&json!({ "playingAnimationId": "" })),
             None
         );
         assert_eq!(
-            playing_name_from_meta(&json!({ "playingAnimationName": "Walk" })),
+            playing_id_from_meta(&json!({ "playingAnimationId": "Walk" })),
             Some("Walk".to_string())
         );
         assert_eq!(
-            playing_name_from_meta(&json!({ "playingAnimationName": 7 })),
+            playing_id_from_meta(&json!({ "playingAnimationId": 7 })),
             None
         );
     }
@@ -924,12 +974,33 @@ mod tests {
         assert_eq!(cfg.speed, 30.0);
         assert_eq!(cfg.max_bounces, 5);
         assert_eq!(cfg.lifetime_s, 3.0);
-        assert_eq!(cfg.muzzle_socket, "muzzle");
+        assert_eq!(cfg.muzzle_socket, "");
+        assert_eq!(cfg.model_rotation, [0.0, 0.0, 0.0, 1.0]);
         assert!(cfg.align_to_velocity);
+    }
+
+    #[test]
+    fn projectile_model_rotation_parses_and_roundtrips_degrees() {
+        let cfg = ProjectileCfg::from_value(&json!({
+            "model_rotation": [0.0, 1.0, 0.0, 0.0]
+        }));
+        assert_eq!(cfg.model_rotation, [0.0, 1.0, 0.0, 0.0]);
+        assert_eq!(quat_to_euler_degrees(cfg.model_rotation), [0.0, 180.0, 0.0]);
+        for degrees in [[0.0, 0.0, 0.0], [-25.0, 40.0, 15.0], [30.0, -40.0, 20.0]] {
+            let q = euler_degrees_to_quat(degrees);
+            let back = quat_to_euler_degrees(q);
+            assert!(
+                back.iter()
+                    .zip(degrees)
+                    .all(|(got, want)| (got - want).abs() < 1e-3),
+                "{degrees:?} -> {back:?}"
+            );
+        }
     }
 
     fn character_model(id: &str, name: &str) -> AssetEntry {
         AssetEntry {
+            id: None,
             name: name.to_string(),
             path: format!("C:/models/{name}.glb"),
             model_id: Some(id.to_string()),
@@ -944,14 +1015,12 @@ mod tests {
     fn animations_from_keeps_saved_retarget_rows_and_marks_origin() {
         let models = vec![character_model("model_hero", "Hero")];
         let meta = json!({
-            "retarget_source_model_id": "model_hero",
-            "retarget_clip": "Wave",
             "retarget_clips": [
-                { "clip": "Wave", "source_model_id": "model_hero" },
-                { "clip": "Lost", "source_model_id": "model_missing" }
+                { "clip_id": "Wave", "name": "Wave", "source_model_id": "model_hero" },
+                { "clip_id": "Lost", "name": "Lost", "source_model_id": "model_missing" }
             ],
             "animations": [
-                { "name": "Idle", "embedded_in_model": true, "frames": [] }
+                { "id": "Idle", "name": "Idle", "embedded_in_model": true, "frames": [] }
             ]
         });
         let animations = animations_from(&meta, &models);

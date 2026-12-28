@@ -154,11 +154,10 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     ui.add_space(8.0);
                 }
 
-                // Zona única de alta: pulsar un tipo crea el elemento
-                // (mismo comando de siempre) y esta modal PERMANECE abierta
-                // (se pueden crear varios seguidos, también tras colocarlos
-                // en el viewport); su configuración continúa en la
-                // mini-modal flotante. Esta ventana ya no lista los
+                // Zona única de alta: pulsar un tipo crea el elemento y esta
+                // modal PERMANECE abierta (se pueden crear varios seguidos,
+                // también tras colocarlos en el viewport); su configuración
+                // continúa en la mini-modal flotante. Esta ventana no lista los
                 // elementos creados (se configuran desde la mini).
                 ui_kit::caption(ui, tr(locale, "Add element"));
                 ui.add_space(4.0);
@@ -189,5 +188,5 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     // pueda crecer hasta su tope y dejar scroll solo cuando sea necesario.
     app.hud_editor.content_height = content_height.max(panel.response.rect.height());
     // Los borradores de elemento se limpian en `begin_edit`/`end_edit`; esta
-    // ventana ya no lista elementos, así que aquí no se poda nada.
+    // ventana no lista elementos, así que aquí no se poda nada.
 }

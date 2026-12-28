@@ -1,7 +1,5 @@
 use egui::{Color32, FontId, Rect, Vec2};
-use rai_engine_core::player_ui::config::{
-    PlayerUiButton, UiHudRect, effective_hud_rect, quantize_range_value,
-};
+use rai_engine_core::player_ui::config::{UiHudRect, effective_hud_rect, quantize_range_value};
 
 use super::snapshot::HudRef;
 
@@ -48,19 +46,8 @@ pub(super) fn transformed_effective_rect_points(
     )
 }
 
-/// Clave de script de un botón al clicar: su `key`, o el id si está vacía
-/// (misma regla que el viejo `ui_menu_target_key`).
-pub(super) fn button_script_key(btn: &PlayerUiButton) -> String {
-    let key = btn.key.trim();
-    if key.is_empty() {
-        btn.id.to_string()
-    } else {
-        key.to_string()
-    }
-}
-
 /// Tamaño de fuente (puntos) de una caja de texto: el persistido reescalado
-/// a 1080p, o el fallback histórico (`0.62·alto del rect`) si es `0`.
+/// a 1080p, o `0.62·alto del rect` si es `0`.
 pub(super) fn text_box_font_size_pts(
     font_size: f32,
     rect_height_pts: f32,
@@ -82,7 +69,7 @@ pub(super) fn truncate_chars(value: &str, max_length: u32) -> String {
 }
 
 /// Valor cuantizado de un Range ya con el widget aplicado (paso `<= 0` =
-/// continuo), con la misma regla de core que usaba el arrastre viejo.
+/// continuo), con la regla de core.
 pub(super) fn range_action_value(value: f32, min: f32, max: f32, step: f32) -> f32 {
     quantize_range_value(value, min, max, step)
 }
@@ -114,11 +101,13 @@ pub(super) fn line_height_pts(ui: &egui::Ui, font_id: &FontId) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rai_engine_core::player_ui::config::PlayerUiButton;
 
     fn test_button(texture_path: Option<&str>) -> PlayerUiButton {
         PlayerUiButton {
-            id: 1,
-            key: "play".to_string(),
+            id: 42,
+            label: "play".to_string(),
+            role: String::new(),
             visible: true,
             script_rhai: String::new(),
             shape_type: "rect".to_string(),
@@ -161,23 +150,18 @@ mod tests {
     }
 
     #[test]
-    fn textured_buttons_keep_their_script_key_and_texture_path() {
-        // Fase 2: el botón con textura también va por egui (no cae a legacy).
+    fn textured_buttons_keep_their_id_and_texture_path() {
+        // El botón con textura también va por egui y el click usa su id.
         let plain = test_button(None);
-        assert_eq!(button_script_key(&plain), "play");
+        assert_eq!(plain.id, 42);
 
-        let mut textured = test_button(Some("btn.png"));
-        assert_eq!(button_script_key(&textured), "play");
+        let textured = test_button(Some("btn.png"));
+        assert_eq!(textured.id, 42);
         assert_eq!(
             textured.texture_path.as_deref(),
             Some("btn.png"),
             "la textura viaja en el snapshot para subirla a egui"
         );
-
-        // Sin clave, el click cae al id (regla del viejo hit-test de menú).
-        textured.key = "  ".to_string();
-        textured.id = 42;
-        assert_eq!(button_script_key(&textured), "42");
     }
 
     #[test]
@@ -254,7 +238,7 @@ mod tests {
     fn text_box_font_size_falls_back_to_rect_height_when_zero() {
         // Persistido: 30 px a 1080p sobre viewport de 540 pt → 15 pt.
         assert!((text_box_font_size_pts(30.0, 100.0, 0.5) - 15.0).abs() < 1e-4);
-        // Fallback histórico: 0.62 del alto del rect.
+        // Fallback: 0.62 del alto del rect.
         assert!((text_box_font_size_pts(0.0, 100.0, 0.5) - 62.0).abs() < 1e-4);
     }
 

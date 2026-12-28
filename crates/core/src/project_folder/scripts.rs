@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 
 /// Manifest keys whose string value is Rhai code.
-const SCRIPT_KEYS: [&str; 3] = ["script_rhai", "scriptRhai", "visualScriptRhai"];
+const SCRIPT_KEYS: [&str; 2] = ["script_rhai", "visualScriptRhai"];
 const FILE_SUFFIX: &str = "File";
 const SCRIPT_DIR: &str = "scripts";
 const MAX_SEGMENT: usize = 40;

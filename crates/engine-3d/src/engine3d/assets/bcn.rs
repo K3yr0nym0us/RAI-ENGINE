@@ -7,7 +7,7 @@
 //! material van a BC7 (RGBA); los normal maps tangentes verificados van a BC5,
 //! que guarda solo `x`/`y` con más precisión por bit y reconstruye la `z` al
 //! muestrear en el shader. BC1 solo lo lee el loader (vía core) para assets de
-//! build/legados: el bake nunca lo escribe.
+//! build: el bake nunca lo escribe.
 //! El cook de build de core (`assets::transcode`) es independiente y trabaja
 //! sobre copias en staging, nunca sobre los `.raiasset` del proyecto.
 
@@ -181,8 +181,8 @@ pub fn is_tangent_space_normal_map(rgba: &[u8], width: u32, height: u32) -> bool
         let px = &rgba[index * 4..index * 4 + 4];
         samples += 1;
         // Coordenadas reales del normal y `z` esperada a partir de ellas.
-        // Los bytes van cuantizados lineales 0..1 (ya no se reescriben a sRGB
-        // al importar), así que firmado = byte/255*2-1 sin curva.
+        // Los bytes van cuantizados lineales 0..1, así que firmado = byte/255*2-1
+        // sin curva.
         let nx = byte_to_normal(px[0]);
         let ny = byte_to_normal(px[1]);
         let squared = nx * nx + ny * ny;
@@ -197,9 +197,8 @@ pub fn is_tangent_space_normal_map(rgba: &[u8], width: u32, height: u32) -> bool
     valid * 100 >= samples * 90
 }
 
-/// Byte de un canal normal → componente firmado en [-1, 1]. Los normales se
-/// guardan cuantizados lineales 0..1 tal como vienen de la fuente (sin curva):
-/// el import ya no reescribe los mapas de datos a bytes sRGB.
+/// guardan cuantizados lineales 0..1 tal como vienen de la fuente (sin curva).
+/// el import no reescribe los mapas de datos a bytes sRGB.
 fn byte_to_normal(byte: u8) -> f32 {
     byte as f32 / 255.0 * 2.0 - 1.0
 }

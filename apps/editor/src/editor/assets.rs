@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssetEntry {
+    /// Stable id of the library resources (all but models, which use `model_id`).
+    pub id: Option<String>,
     pub name: String,
     pub path: String,
     pub model_id: Option<String>,
@@ -26,6 +28,14 @@ impl AssetEntry {
     pub fn is_visible_in_scene(&self, active_scene_id: u64) -> bool {
         self.scene_id
             .is_none_or(|id| u64::from(id) == active_scene_id)
+    }
+
+    /// Id that commands use: `model_id` for models, `id` for the rest.
+    pub fn resource_id(&self) -> &str {
+        self.model_id
+            .as_deref()
+            .or(self.id.as_deref())
+            .unwrap_or_default()
     }
 
     /// `true` si el modelo ya se puede elegir en el editor (mismo criterio que
@@ -112,11 +122,11 @@ impl AssetLists {
             "model_asset_load_failed" => {
                 upsert_state(&mut self.models, entry_from_event(event), Some("failed"))
             }
-            "sprite_removed" => remove_path(&mut self.sprites, event),
-            "sound_removed" => remove_path(&mut self.sounds, event),
-            "font_removed" => remove_path(&mut self.fonts, event),
-            "hud_image_removed" => remove_path(&mut self.hud_images, event),
-            "background_asset_removed" => remove_path(&mut self.backgrounds, event),
+            "sprite_removed" => remove_id(&mut self.sprites, event),
+            "sound_removed" => remove_id(&mut self.sounds, event),
+            "font_removed" => remove_id(&mut self.fonts, event),
+            "hud_image_removed" => remove_id(&mut self.hud_images, event),
+            "background_asset_removed" => remove_id(&mut self.backgrounds, event),
             "model_asset_removed" => remove_model_entry(&mut self.models, event),
             _ => {}
         }
@@ -370,13 +380,12 @@ pub fn collect_entity_asset_refs(
 }
 
 /// `true` si una referencia de entidad cita a este asset. Igualdad exacta tras
-/// normalizar separadores, o mismo basename (la entidad puede guardar la ruta
-/// relativa del manifiesto y la lista, la absoluta de origen), como el
-/// fallback de `attach_model_ids`.
+/// normalizar separadores: por `model_id`, ruta fuente o `.raiasset` completos.
+/// El nombre de archivo no identifica nada.
 pub fn asset_reference_matches(reference: &str, asset: &AssetEntry) -> bool {
     let reference = normalized_ref(reference);
-    let base = ref_basename(&reference);
-    if reference.is_empty() || base.is_empty() || base.starts_with('[') {
+    let marker = reference.rsplit('/').next().unwrap_or_default();
+    if marker.is_empty() || marker.starts_with('[') {
         return false;
     }
     [
@@ -388,7 +397,7 @@ pub fn asset_reference_matches(reference: &str, asset: &AssetEntry) -> bool {
     .flatten()
     .any(|identity| {
         let identity = normalized_ref(identity);
-        !identity.is_empty() && (identity == reference || ref_basename(&identity) == base)
+        identity == reference
     })
 }
 
@@ -407,14 +416,6 @@ pub fn entities_using_asset(refs: &[EntityAssetRef], asset: &AssetEntry) -> Vec<
 
 fn normalized_ref(value: &str) -> String {
     value.trim().replace('\\', "/")
-}
-
-fn ref_basename(value: &str) -> String {
-    normalized_ref(value)
-        .rsplit('/')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase()
 }
 
 /// Mismo mapeo `kind` → categoría que usa el guardado (`kind_to_category`).
@@ -437,6 +438,7 @@ fn parse_list(value: Option<&Value>) -> Vec<AssetEntry> {
 
 fn entry_from_event(event: &Value) -> AssetEntry {
     entry_from_value(event).unwrap_or(AssetEntry {
+        id: None,
         name: String::new(),
         path: String::new(),
         model_id: None,
@@ -455,6 +457,7 @@ fn entry_from_value(value: &Value) -> Option<AssetEntry> {
         .unwrap_or(&path)
         .to_string();
     Some(AssetEntry {
+        id: value.get("id").and_then(Value::as_str).map(str::to_string),
         name,
         path,
         model_id: value
@@ -504,6 +507,9 @@ fn upsert_state(list: &mut Vec<AssetEntry>, entry: AssetEntry, state: Option<&st
         return;
     }
     let existing = list.iter_mut().find(|item| {
+        if entry.id.is_some() {
+            return item.id == entry.id;
+        }
         item.path == entry.path || (entry.model_id.is_some() && item.model_id == entry.model_id)
     });
     if let Some(existing) = existing {
@@ -537,11 +543,11 @@ fn upsert_state(list: &mut Vec<AssetEntry>, entry: AssetEntry, state: Option<&st
     }
 }
 
-fn remove_path(list: &mut Vec<AssetEntry>, event: &Value) {
-    let Some(path) = event.get("path").and_then(Value::as_str) else {
+fn remove_id(list: &mut Vec<AssetEntry>, event: &Value) {
+    let Some(id) = event.get("id").and_then(Value::as_str) else {
         return;
     };
-    list.retain(|item| item.path != path);
+    list.retain(|item| item.id.as_deref() != Some(id));
 }
 
 /// Elimina un modelo por `path` o por `model_id`. El motor emite
@@ -814,6 +820,7 @@ mod tests {
     #[test]
     fn hides_models_from_other_scenes() {
         let global = AssetEntry {
+            id: None,
             name: "Global".into(),
             path: "model_g".into(),
             model_id: Some("model_g".into()),
@@ -823,6 +830,7 @@ mod tests {
             scene_id: None,
         };
         let scene_two = AssetEntry {
+            id: None,
             name: "SceneTwo".into(),
             path: "model_s2".into(),
             model_id: Some("model_s2".into()),
@@ -839,13 +847,50 @@ mod tests {
     }
 
     #[test]
+    fn resources_that_share_a_name_are_told_apart_by_id() {
+        let mut assets = AssetLists::default();
+        for id in ["fnt_1", "fnt_2"] {
+            assets.apply_event(&json!({
+                "event": "font_loaded",
+                "id": id,
+                "name": "Inter",
+                "path": format!("library/{id}/Inter.ttf"),
+            }));
+        }
+        assets.apply_event(&json!({
+            "event": "font_removed",
+            "id": "fnt_1",
+            "path": "library/fnt_1/Inter.ttf"
+        }));
+        assert_eq!(assets.fonts.len(), 1);
+        assert_eq!(assets.fonts[0].id.as_deref(), Some("fnt_2"));
+    }
+
+    #[test]
+    fn renaming_a_sound_or_a_library_asset_keeps_the_same_resource() {
+        let mut assets = AssetLists::default();
+        for (event, id) in [("sound_loaded", "snd_1"), ("font_loaded", "fnt_1")] {
+            for name in ["Before", "After"] {
+                assets.apply_event(&json!({
+                    "event": event, "id": id, "name": name, "path": format!("library/{id}/file"),
+                }));
+            }
+        }
+        for (list, id) in [(&assets.sounds, "snd_1"), (&assets.fonts, "fnt_1")] {
+            assert_eq!(list.len(), 1);
+            assert_eq!(list[0].resource_id(), id);
+            assert_eq!(list[0].name, "After");
+        }
+    }
+
+    #[test]
     fn reads_sprite_list_and_updates() {
         let mut assets = AssetLists::default();
         assets.apply_event(&json!({
             "event": "sprites_list",
             "sprites": [
                 { "name": "Hero", "path": "C:/sprites/hero.png" },
-                { "name": "Enemy", "path": "C:/sprites/enemy.png" }
+                { "id": "spr_2", "name": "Enemy", "path": "C:/sprites/enemy.png" }
             ]
         }));
         assert_eq!(assets.sprites.len(), 2);
@@ -859,6 +904,7 @@ mod tests {
 
         assets.apply_event(&json!({
             "event": "sprite_removed",
+            "id": "spr_2",
             "path": "C:/sprites/enemy.png"
         }));
         assert_eq!(assets.sprites.len(), 2);
@@ -890,6 +936,7 @@ mod tests {
 
     fn entry(path: &str, model_id: Option<&str>, asset: Option<&str>) -> AssetEntry {
         AssetEntry {
+            id: None,
             name: "Hero".to_string(),
             path: path.to_string(),
             model_id: model_id.map(str::to_string),
@@ -946,6 +993,14 @@ mod tests {
             entities_using_asset(&refs, &sword),
             vec![("MetaOnly".to_string(), "weapon".to_string())]
         );
+    }
+
+    #[test]
+    fn a_file_name_does_not_identify_a_model() {
+        let other = entry("C:/other/hero.glb", Some("model_other"), None);
+        assert!(!asset_reference_matches("C:/models/hero.glb", &other));
+        assert!(!asset_reference_matches("hero.glb", &other));
+        assert!(asset_reference_matches("model_other", &other));
     }
 
     #[test]

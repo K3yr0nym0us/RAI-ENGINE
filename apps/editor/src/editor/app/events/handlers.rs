@@ -51,8 +51,30 @@ impl EditorApp {
             "background_asset_removed" => &mut project.backgrounds,
             _ => return,
         };
-        let path = event.get("path");
-        list.retain(|asset| asset.get("path") != path);
+        let id = event.get("id");
+        list.retain(|asset| asset.get("id") != id);
+    }
+
+    /// Who draws with a texture; once it has been cleared, the project is
+    /// saved so the folder on disk does not keep pointing at deleted files.
+    fn apply_texture_users(&mut self, event: &Value) {
+        let folder = event
+            .get("folder")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let users = event
+            .get("users")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|user| user.as_str().map(str::to_string))
+            .collect();
+        self.texture_library
+            .set_engine_users(folder.to_string(), users);
+        if event.get("applied").and_then(Value::as_bool) == Some(true) && self.project_dir.is_some()
+        {
+            self.begin_save(true);
+        }
     }
 
     fn sync_project_state_scenes_from_event(&mut self, event: &Value) {
@@ -125,6 +147,7 @@ impl EditorApp {
                 self.prune_ui_screens();
             }
             Some("editor_scenes_updated") => self.prune_ui_screens(),
+            Some("user_texture_users") => self.apply_texture_users(event),
             Some("player_ui_screen_copy_changed") => {
                 crate::editor::ui_scope::apply_screen_copy_changed(self, event);
             }
@@ -237,18 +260,9 @@ impl EditorApp {
                     .remove(&target_id)
                     .or_else(|| self.project_state.entity_meta_for(target_id).cloned())
                     .unwrap_or_else(|| json!({}));
-                let source = event
-                    .get("retarget_source_model_id")
-                    .and_then(Value::as_str);
-                let clip = event.get("retarget_clip").and_then(Value::as_str);
                 let clips = crate::editor::retarget::entries_from_event(event);
-                let wide = event
-                    .get("retarget_model_wide_source_model_id")
-                    .and_then(Value::as_str);
                 let had_archived_meta = !meta.as_object().is_some_and(|obj| obj.is_empty());
-                let has_retarget = crate::editor::retarget::restore_saved_state(
-                    &mut meta, source, clip, &clips, wide,
-                );
+                let has_retarget = crate::editor::retarget::restore_saved_state(&mut meta, &clips);
                 if had_archived_meta || has_retarget {
                     self.project_state
                         .entity_meta
@@ -373,7 +387,7 @@ impl EditorApp {
                                     .unwrap_or(false)
                             })
                         })
-                        .and_then(|a| a.get("name").and_then(Value::as_str).map(str::to_string))
+                        .and_then(|a| a.get("id").and_then(Value::as_str).map(str::to_string))
                 };
                 // Igual que el default: el flag de root motion es configuración
                 // del editor y sobrevive al re-bind del modelo por nombre de clip.
@@ -392,12 +406,12 @@ impl EditorApp {
                                         != Some(true)
                                 })
                                 .filter_map(|a| {
-                                    let name = a.get("name")?.as_str()?.to_string();
+                                    let id = a.get("id")?.as_str()?.to_string();
                                     let enabled = a
                                         .get("root_motion")
                                         .and_then(Value::as_bool)
                                         .unwrap_or(false);
-                                    Some((name, enabled))
+                                    Some((id, enabled))
                                 })
                                 .collect()
                         })
@@ -407,6 +421,11 @@ impl EditorApp {
                 let mut animations: Vec<Value> = clips
                     .iter()
                     .map(|clip| {
+                        let id = clip
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string();
                         let name = clip
                             .get("name")
                             .and_then(Value::as_str)
@@ -419,6 +438,7 @@ impl EditorApp {
                             .max(1.0)
                             .round() as u32;
                         json!({
+                            "id": id,
                             "name": name,
                             "fps": fps,
                             "loop": true,
@@ -426,10 +446,10 @@ impl EditorApp {
                             "logical_w": 1,
                             "logical_h": 1,
                             "frames": [],
-                            "is_default": prev_default.as_deref() == Some(name.as_str()),
+                            "is_default": prev_default.as_deref() == Some(id.as_str()),
                             "root_motion": prev_root_motion
                                 .iter()
-                                .find(|(prev_name, _)| prev_name == &name)
+                                .find(|(prev_id, _)| prev_id == &id)
                                 .map(|(_, enabled)| *enabled)
                                 // Clip nuevo en esta entidad (p. ej. solo-en-origen
                                 // importado por retarget): manda el flag que el
@@ -449,17 +469,18 @@ impl EditorApp {
                 for entry in &saved_retarget {
                     if animations
                         .iter()
-                        .any(|a| a.get("name").and_then(Value::as_str) == Some(entry.clip.as_str()))
+                        .any(|a| a.get("id").and_then(Value::as_str) == Some(entry.clip_id.as_str()))
                     {
                         continue;
                     }
                     let root_motion = prev_root_motion
                         .iter()
-                        .find(|(prev_name, _)| prev_name == &entry.clip)
+                        .find(|(prev_id, _)| prev_id == &entry.clip_id)
                         .map(|(_, enabled)| *enabled)
                         .unwrap_or(false);
                     animations.push(json!({
-                        "name": entry.clip,
+                        "id": entry.clip_id,
+                        "name": entry.name,
                         "fps": 30,
                         "loop": true,
                         "embedded_in_model": true,
@@ -492,7 +513,7 @@ impl EditorApp {
                             .unwrap_or(false)
                             && a.get("retarget_pending").and_then(Value::as_bool) != Some(true)
                     })
-                    .and_then(|a| a.get("name").and_then(Value::as_str).map(str::to_string));
+                    .and_then(|a| a.get("id").and_then(Value::as_str).map(str::to_string));
 
                 let mut meta = prev.unwrap_or_else(|| {
                     json!({
@@ -510,7 +531,7 @@ impl EditorApp {
 
                 if let Some(name) = default_clip {
                     self.send_engine(json!({
-                        "cmd": "set_default_animation", "id": id, "name": name,
+                        "cmd": "set_default_animation", "id": id, "animation_id": name,
                     }));
                 }
                 // El motor limpia el mapa al reenlazar el modelo: reenviamos los
@@ -520,7 +541,7 @@ impl EditorApp {
                     self.send_engine(json!({
                         "cmd": "set_animation_root_motion",
                         "id": id,
-                        "name": name,
+                        "animation_id": name,
                         "enabled": enabled,
                     }));
                 }
@@ -531,8 +552,8 @@ impl EditorApp {
                     .get("source_model_id")
                     .and_then(Value::as_str)
                     .unwrap_or_default();
-                let clip_name = event
-                    .get("clip_name")
+                let clip_id = event
+                    .get("clip_id")
                     .and_then(Value::as_str)
                     .unwrap_or_default();
                 let success = event
@@ -547,7 +568,7 @@ impl EditorApp {
                 let pending_removal = self
                     .pending_retarget_removals
                     .iter()
-                    .position(|pending| pending.matches_event(target_id, clip_name))
+                    .position(|pending| pending.matches_event(target_id, clip_id))
                     .map(|position| self.pending_retarget_removals.remove(position));
                 if let Some(pending) = pending_removal {
                     if success {
@@ -562,11 +583,11 @@ impl EditorApp {
                             if let Some(meta) = self.project_state.entity_meta.get_mut(&key) {
                                 crate::editor::retarget::remove_send(
                                     meta,
-                                    pending.clip_name.as_deref(),
+                                    pending.clip_id.as_deref(),
                                 );
                             }
                             let removed =
-                                pending.clip_name.clone().unwrap_or_else(|| "*".to_string());
+                                pending.clip_id.clone().unwrap_or_else(|| "*".to_string());
                             self.push_log(
                                 format!("[Animación] «{removed}» retirada de «{target_label}»"),
                                 false,
@@ -591,7 +612,7 @@ impl EditorApp {
                                     draft,
                                     target_id,
                                     source_model_id,
-                                    clip_name,
+                                    clip_id,
                                     &self.assets.models,
                                 )
                             });
@@ -628,18 +649,19 @@ impl EditorApp {
                                 .entity_meta
                                 .entry(target_id.to_string())
                                 .or_insert_with(|| json!({}));
-                            let clip_label = if clip_name.is_empty() {
+                            let (sent_clip_id, clip_label) = if clip_id.is_empty() {
                                 self.entity_properties
                                     .animation_send
                                     .as_ref()
-                                    .map(|draft| draft.clip_name.clone())
+                                    .map(|draft| (draft.clip_id.clone(), draft.clip_name.clone()))
                                     .unwrap_or_default()
                             } else {
-                                clip_name.to_string()
+                                (clip_id.to_string(), clip_id.to_string())
                             };
                             crate::editor::retarget::record_send(
                                 meta,
                                 source_model_id,
+                                &sent_clip_id,
                                 &clip_label,
                             );
                             self.push_log(
@@ -670,7 +692,7 @@ impl EditorApp {
             }
             "animation_finished" => {
                 // Solo limpia si la animación que terminó es la de esta
-                // entidad (sin id en el evento se conserva el limpiado legacy).
+                // entidad (sin id en el evento se limpia igualmente).
                 let props_id = self
                     .entity_properties
                     .entity()
@@ -678,7 +700,7 @@ impl EditorApp {
                     .or_else(|| self.selected_entity.as_ref().map(|e| e.id));
                 let event_id = event.get("entity_id").and_then(Value::as_u64);
                 if event_id.is_none() || event_id == props_id {
-                    self.entity_properties.playing_animation_name = None;
+                    self.entity_properties.playing_animation_id = None;
                 }
             }
             "entity_animation_play_state" => {
@@ -698,7 +720,7 @@ impl EditorApp {
                 if let Some(assigned) =
                     play_state_assignment(event_entity, props_entity, playing, name)
                 {
-                    self.entity_properties.playing_animation_name = assigned;
+                    self.entity_properties.playing_animation_id = assigned;
                 }
             }
             "play_character_view_changed" => {

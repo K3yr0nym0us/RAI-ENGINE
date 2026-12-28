@@ -1,8 +1,8 @@
 //! Viewer de `egui-snarl` para los nodos de lógica de RAI.
 //!
-//! Reproduce el aspecto del `VisualScriptNode` de React: cabecera coloreada
-//! según categoría (cian/verde/azul), cuerpo con el resumen de datos, pines
-//! circulares grises con variantes verde/rojo/ámbar y fondo de rejilla.
+//! Cabecera coloreada según categoría (cian/verde/azul), cuerpo con el resumen
+//! de datos, pines circulares grises con variantes verde/rojo/ámbar y fondo de
+//! rejilla.
 
 use egui::{Color32, Frame, Margin, RichText, Stroke, Ui, Vec2};
 use egui_snarl::{
@@ -130,7 +130,7 @@ impl SnarlViewer<VisualNode> for VisualViewer {
         snarl: &Snarl<VisualNode>,
     ) -> Frame {
         let color = category_color(snarl[node].kind.category());
-        // El header de React es una franja sólida del color de la categoría.
+        // El header es una franja sólida del color de la categoría.
         default.fill(color)
     }
 

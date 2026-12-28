@@ -350,7 +350,7 @@ fn show_body(ui: &mut egui::Ui, app: &mut EditorApp) {
         .map(|option| option.1.to_string())
         .unwrap_or_else(|| material.to_string());
 
-    // En 2D no hay ghost de viewport: se aplica directamente, como antes.
+    // En 2D no hay ghost de viewport: se aplica directamente.
     if !is_3d {
         apply_properties(app, &draft);
         app.right_sidebar.particles.modal = None;

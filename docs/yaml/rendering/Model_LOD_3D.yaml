@@ -80,7 +80,7 @@ extended_scope:
   lod_terrain_worldgen:
     status: implementado
     detail: |
-      El terrain worldgen ya aplica LOD por chunk. Política (engine,
+      El terrain worldgen aplica LOD por chunk. Política (engine,
       `config_3d/worldgen/mod.rs::finalize_pending` + `terrain_lod_for_distance`):
       el nivel se asigna por distancia XZ de la cámara de generación al centro
       del chunk — nunca por la capa Y, así un chunk bajo la cámara no se degrada
@@ -95,8 +95,8 @@ extended_scope:
       política; `false`, ausente o una distancia no finita fuerzan LOD 0.
       Muestreo en `plugins/worldgen/src/chunks.rs::sample_chunk_grid_lod`
       (niveles 0/1/2 duplicando el voxel sobre las mismas celdas de chunk) y
-      skirt de perímetro preexistente del mesher (`mesher/mod.rs::add_lod_skirt`,
-      un voxel LOD, solo con LOD > 0) con el winding corregido hacia fuera.
+      skirt de perímetro del mesher (`mesher/mod.rs::add_lod_skirt`,
+      un voxel LOD, solo con LOD > 0) con el winding hacia fuera.
       Test de costura entre chunks vecinos a distinto LOD (pares 1/0 y 2/1) en
       `plugins/worldgen/tests/lod_skirt.rs`: el escalón positivo cabe en el drop
       y la skirt lo tapa; la banda negativa queda acotada en el test.

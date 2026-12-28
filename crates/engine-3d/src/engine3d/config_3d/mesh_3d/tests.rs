@@ -3,8 +3,8 @@ use super::*;
 #[test]
 fn group_normalization_shares_factor_between_parts() {
     // Personaje con dos mallas de alturas distintas: el cuerpo mide 3.4 y el
-    // arma 1.7. Antes cada parte se normalizaba a 1.7 por separado; ahora el
-    // grupo comparte factor y pivote, así que las proporciones se mantienen.
+    // arma 1.7. El grupo comparte factor y pivote, así que las proporciones se
+    // mantienen (no se normaliza cada parte a 1.7 por separado).
     let (scale, offset) = uniform_height_feet_pivot([0.0, 0.0, 0.0], [4.0, 3.4, 2.0], 1.7);
     assert!((scale - 0.5).abs() < 1e-6, "scale = {scale}");
     assert!((offset[0] + 2.0).abs() < 1e-6, "centro X");
@@ -20,7 +20,7 @@ fn group_normalization_shares_factor_between_parts() {
 
 #[test]
 fn pbr_data_maps_keep_source_bytes_and_normal_scale_is_read() {
-    // Los mapas de datos (MR/AO/normales) ya no se reescriben a sRGB al
+    // Los mapas de datos (MR/AO/normales) no se reescriben a sRGB al
     // importar: los bytes de la fuente pasan intactos a la cadena de mips.
     // Y `normalTexture.scale` del glTF llega a `MaterialPbrMaps`.
     let source = [64u8, 128, 192, 255];

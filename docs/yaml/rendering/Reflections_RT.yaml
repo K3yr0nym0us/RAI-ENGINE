@@ -24,8 +24,7 @@ principle:
     del frame queda en SSR + composite.
   toggle: |
     `ReflectionMode::Rt` (editor: check RTX / proyecto reflectionMode = rt). SSR y RTX son mutuamente
-    excluyentes: con mode=rt NO se ejecuta el pase SSR. `reflection_raytracing_enabled` queda como
-    espejo del modo por compatibilidad. `record()` ejecuta `reflection_pass` cuando raytracing.
+    excluyentes: con mode=rt NO se ejecuta el pase SSR. `record()` ejecuta `reflection_pass` cuando raytracing.
   extension_gate: |
     `crates/vulkan/src/select.rs` pide juntas `VK_KHR_acceleration_structure`, `VK_KHR_ray_tracing_pipeline`
     y `VK_KHR_deferred_host_operations`; si falta alguna (o sus features al crear el device) se
@@ -50,17 +49,13 @@ source_of_truth:
     - shaders/bvh/trace.comp
     - shaders/raster/sky_bg.frag  # fondo cuando RT está apagado
 
-not_ported_from_wgpu:
+limits:
   quality_preset: |
-    El preset de la era wgpu fue sustituido por `RtxPreset` (ver `tier_table`). Sigue sin haber
-    shadow rays ni material_quality. Sí hay resolución, rayos, rebotes, denoise, TAA, roughness,
-    distancia y calidad de BVH por tier.
-  rt_flags: |
-    Los bits x/y/z/w (refracción, segundo rebote, SSIL/GI, shadow rays) desaparecieron con el
-    módulo. El SSIL de la era wgpu ya era un placeholder nunca cableado (`ssil_strength = 0`).
+    `RtxPreset` (ver `tier_table`) define resolución, rayos, rebotes, denoise, TAA, roughness,
+    distancia y calidad de BVH por tier. No hay shadow rays ni material_quality.
   events: |
-    `reflection_profiler` ya no existe y `reflection_tier_effective` quedó declarado en el IPC sin
-    emisor: hoy no hay degradado de tier comunicado al editor, solo el log del cambio.
+    `reflection_tier_effective` está declarado en el IPC sin emisor: el editor no recibe aviso de
+    degradado de tier, solo el log del cambio.
   shadows: |
     No hay sombras por ray tracing: `primary.rchit` y `trace.comp` iluminan con N·L + ambiente,
     sin disparar un rayo hacia la luz.
@@ -74,7 +69,7 @@ tier_table:
     medium: { resolution: 67%, rays: 1, bounces: 1, denoise: 2×0.75, temporal: 0.60, roughness: 0.40, distance: media,  bvh: medio }
     high:   { resolution: 85%, rays: 2, bounces: 2, denoise: 3×0.55, temporal: 0.60, roughness: 0.70, distance: alta,   bvh: alto }
     ultra:  { resolution: 100%, rays: 4, bounces: 3, denoise: 4×0.45, temporal: 0.60, roughness: 1.00, distance: máxima, bvh: alto }
-  denoise_note: más pasadas con paso menor mantienen el radio total ~1-2 px; antes crecía a 8 px en Ultra y desenfocaba el reflejo.
+  denoise_note: más pasadas con paso menor mantienen el radio total ~1-2 px; un radio de 8 px desenfoca el reflejo.
 
 pipeline:
   order_in_frame: |
@@ -100,7 +95,7 @@ pipeline:
     Cada slot en vuelo (`FRAMES=2`) tiene su propio `TlasSlot`: buffer de instancias host-visible,
     scratch GPU y storage del TLAS, todos con capacidad creciente y device address estable.
     `record_tlas` escribe las instancias y graba el build en el command buffer del frame
-    (ya no hay `one_shot` + `wait_for_fences` por fotograma).
+    (sin `one_shot` + `wait_for_fences` por fotograma).
     `pack_instances` serializa explícitamente el layout Vulkan de 64 bytes por instancia
     (`VkAccelerationStructureInstanceKHR`) en vez de reinterpretar la struct Ash como bytes;
     así no depende de padding. Si solo cambian transforms (misma topología: count, orden,
@@ -113,7 +108,7 @@ pipeline:
     reemplazar un `Accel` en `record_tlas` o invalidar un `TlasSlot` (`TlasSlot::invalidate`)
     es seguro con el otro slot en vuelo. `record_blas` crea primero el storage/AS nuevos y,
     si había handle previo, espera idle antes de destruirlo. `grow_gpu_buffer` sigue esperando
-    idle al crecer AS/TLAS (raro); `grow_host` ya NO espera idle: los buffers host
+    idle al crecer AS/TLAS (raro); `grow_host` NO espera idle: los buffers host
     (`instances`, `joints`, `geos`, `materials`, `nodes`, `tris`) son por slot
     (`[GpuBuffer; FRAMES]`), `begin_frame` ya esperó el fence del slot y el `Drop` del buffer
     retirado es diferido en `SharedGpu`. `materials`, `geos`, `nodes` y `tris` son por slot
@@ -123,26 +118,26 @@ denoise:
   shader: shaders/raster/denoise.frag
   profile: |
     El push constant es `vec4 params`: `x=step_px`, `y=near`, `z=far`, `w=modo`. En RT (`w=2`)
-    se conserva el kernel histórico `exp(-|Δdepth| · 80) · pow(max(dot(n, n0), 0), 16) · alpha`
+    se usa el kernel `exp(-|Δdepth| · 80) · pow(max(dot(n, n0), 0), 16) · alpha`
     con normales codificadas y profundidad no lineal. En SSR (`w=1`) se decodifican/normalizan
     normales, se linealiza profundidad a metros y RGB/confianza se acumulan por separado.
     El radio llega por `step_px` y sale del preset del tier. Los tiers Medio/Alto/Máximo
     encadenan 2/3/4 pasadas con ping-pong (`denoise`/`denoise2` y sets de descriptores separados).
-  gate: corre en modo RT y SSR con perfiles exclusivos; la rama RT no cambia.
+  gate: corre en modo RT y SSR con perfiles exclusivos.
 
 sampling:
   primary_ray: de 1 a 4 rayos por píxel según el tier, desde `inv_view_proj` (cámara) o G-buffer (reflejo), con 1 a 3 rebotes
-  bounce_energy: solo el rayo primario toma el cielo como fallback; los rebotes que fallan no suman luz y cada rebote aporta como máximo 0.35 del anterior (antes se acumulaba cielo en cada miss y High/Ultra se sobreiluminaban)
+  bounce_energy: solo el rayo primario toma el cielo como fallback; los rebotes que fallan no suman luz (acumular cielo en cada miss sobreilumina) y cada rebote aporta como máximo 0.35 del anterior
   recursion: |
     Los rebotes de geometría solo se habilitan en superficies con roughness > 0.30. En espejos
-    (roughness <= 0.30) se fuerza 1 rebote: un segundo rebote reflejado en el suelo volvía a tocar
-    la esfera y producía el reflejo duplicado/recursivo de High/Ultra. La calidad de esos tiers
+    (roughness <= 0.30) se fuerza 1 rebote: un segundo rebote reflejado en el suelo vuelve a tocar
+    la esfera y produce un reflejo duplicado/recursivo. La calidad de High/Ultra
     la dan los rayos extra (2/4), la resolución, el denoise y el TAA.
   material_gate: |
     `forward.frag` escribe en `out_albedo.a` un flag de material reflectivo = `SurfacePbr` con
     roughness <= 0.35, excluyendo el terreno. Entran chrome, acero, plástico, vidrio y agua;
-    el suelo demo tiene roughness 0.50 y NO refleja en ningún tier (antes aparecía en High/Ultra
-    porque el umbral del tier llegaba a 0.70/1.00). `reflect.rgen` y `trace.comp` leen el flag
+    el suelo demo tiene roughness 0.50 y NO refleja en ningún tier, aunque el umbral del tier
+    llegue a 0.70/1.00. `reflect.rgen` y `trace.comp` leen el flag
     (binding 7). En RT el pase transparente conserva la escritura tradicional del G-buffer SIN
     mezcla alfa (solo el color de escena se mezcla) para que la roughness de agua/cristal no se
     corrompa con la del fondo. SSR usa una pipeline transparente separada que no escribe depth
@@ -150,10 +145,9 @@ sampling:
   roughness_gate: |
     El límite superior lo da `rt_params.w` del tier RTX (0.25 / 0.40 / 0.70 / 1.00). Es un
     límite, no un selector: solo se aplica a superficies que ya pasaron el `material_gate`.
-  mirror_bypass: |
-    Eliminado: en modo RT no se ejecuta SSR, así que los espejos (roughness ≤ 0.04) también los
-    traza el rayo. Antes se saltaban esperando que SSR los resolviera y, al separar los sistemas,
-    se quedaban sin reflejo. `composite.frag` solo fuerza SSR en espejos si el pase SSR corrió.
+  mirrors: |
+    En modo RT no se ejecuta SSR, así que los espejos (roughness ≤ 0.04) también los traza el
+    rayo. `composite.frag` solo fuerza SSR en espejos si el pase SSR corrió.
   miss: |
     `primary.rmiss` devuelve el color de cielo (0.72, 0.86, 0.98), el mismo del viewport y del
     fallback procedural del IBL.
@@ -179,15 +173,12 @@ ipc:
   commands:
     - set_reflection_mode: { mode: off | ssr | rt }
     - set_rt_tier: { tier: off | low | medium | high | ultra }
-    - set_reflection_raytracing: { enabled: bool }  # legacy
   events:
     - reflection_mode_changed: { mode: String }
     - rt_tier_changed: { tier: String }
-    - reflection_raytracing_changed: { enabled: bool }  # legacy
   save_fields:
     - reflectionMode (world)
     - rtTier (world)
-    - reflectionRaytracing (legacy, se migra)
 
 debug:
   tip_log: |

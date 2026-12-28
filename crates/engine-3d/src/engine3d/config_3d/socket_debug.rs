@@ -46,7 +46,7 @@ pub fn selected_socket_overlay_key(state: &State) -> u64 {
         gizmo::mix_u64(&mut hash, clip.playing as u64);
         gizmo::mix_u64(&mut hash, clip.finished as u64);
         gizmo::mix_f32(&mut hash, clip.time_s);
-        for byte in clip.clip_name.as_bytes() {
+        for byte in clip.clip_id.as_bytes() {
             gizmo::mix_u64(&mut hash, u64::from(*byte));
         }
     }

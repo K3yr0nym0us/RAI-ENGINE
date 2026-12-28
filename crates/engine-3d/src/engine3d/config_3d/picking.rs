@@ -35,8 +35,7 @@ fn emitter_circle_color(hovered: bool) -> [f32; 4] {
 }
 
 /// Disco relleno en el plano de la cámara para marcar la zona clickeable.
-/// Un único color en todos los vértices: se ve como un área homogénea y no
-/// como el anillo de líneas que usábamos antes para los emisores.
+/// Un único color en todos los vértices: se ve como un área homogénea.
 fn filled_disc(
     origin: GlamVec3,
     right: GlamVec3,

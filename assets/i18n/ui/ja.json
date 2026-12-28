@@ -6616,16 +6616,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Waterfalls"
-      },
-      "source": "Waterfalls",
-      "template": {
-        "text": "滝"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Weapons"
       },
       "source": "Weapons",
@@ -11427,6 +11417,726 @@
       "source": "Back sound",
       "template": {
         "text": "戻るときの音"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clay step 1"
+      },
+      "source": "Clay step 1",
+      "template": {
+        "text": "粘土の足音 1"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clay step 2"
+      },
+      "source": "Clay step 2",
+      "template": {
+        "text": "粘土の足音 2"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clay step 3"
+      },
+      "source": "Clay step 3",
+      "template": {
+        "text": "粘土の足音 3"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Crouch intensity"
+      },
+      "source": "Crouch intensity",
+      "template": {
+        "text": "しゃがみ時の強さ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Default floor"
+      },
+      "source": "Default floor",
+      "template": {
+        "text": "既定の床"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Default step 1"
+      },
+      "source": "Default step 1",
+      "template": {
+        "text": "床の足音 1"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Default step 2"
+      },
+      "source": "Default step 2",
+      "template": {
+        "text": "床の足音 2"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Default step 3"
+      },
+      "source": "Default step 3",
+      "template": {
+        "text": "床の足音 3"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Default step 4"
+      },
+      "source": "Default step 4",
+      "template": {
+        "text": "床の足音 4"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Default step 5"
+      },
+      "source": "Default step 5",
+      "template": {
+        "text": "床の足音 5"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Default textures cannot be deleted"
+      },
+      "source": "Default textures cannot be deleted",
+      "template": {
+        "text": "標準テクスチャは削除できません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dirt step 1"
+      },
+      "source": "Dirt step 1",
+      "template": {
+        "text": "土の足音 1"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dirt step 2"
+      },
+      "source": "Dirt step 2",
+      "template": {
+        "text": "土の足音 2"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dirt step 3"
+      },
+      "source": "Dirt step 3",
+      "template": {
+        "text": "土の足音 3"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Empty click"
+      },
+      "source": "Empty click",
+      "template": {
+        "text": "空撃ちのクリック"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Footsteps"
+      },
+      "source": "Footsteps",
+      "template": {
+        "text": "足音"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Forest step 1"
+      },
+      "source": "Forest step 1",
+      "template": {
+        "text": "森の落ち葉の足音 1"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Forest step 2"
+      },
+      "source": "Forest step 2",
+      "template": {
+        "text": "森の落ち葉の足音 2"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass step 1"
+      },
+      "source": "Grass step 1",
+      "template": {
+        "text": "草の足音 1"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass step 2"
+      },
+      "source": "Grass step 2",
+      "template": {
+        "text": "草の足音 2"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass step 3"
+      },
+      "source": "Grass step 3",
+      "template": {
+        "text": "草の足音 3"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass step 4"
+      },
+      "source": "Grass step 4",
+      "template": {
+        "text": "草の足音 4"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass step 5"
+      },
+      "source": "Grass step 5",
+      "template": {
+        "text": "草の足音 5"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "It is in use. Deleting it sets these back to their default:"
+      },
+      "source": "It is in use. Deleting it sets these back to their default:",
+      "template": {
+        "text": "使用中です。削除すると次の項目は既定値に戻ります："
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Master volume"
+      },
+      "source": "Master volume",
+      "template": {
+        "text": "全体音量"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Material volume"
+      },
+      "source": "Material volume",
+      "template": {
+        "text": "素材ごとの音量"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max hearing distance"
+      },
+      "source": "Max hearing distance",
+      "template": {
+        "text": "最大可聴距離"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mud step 1"
+      },
+      "source": "Mud step 1",
+      "template": {
+        "text": "泥の足音 1"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mud step 2"
+      },
+      "source": "Mud step 2",
+      "template": {
+        "text": "泥の足音 2"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mud step 3"
+      },
+      "source": "Mud step 3",
+      "template": {
+        "text": "泥の足音 3"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mud step 4"
+      },
+      "source": "Mud step 4",
+      "template": {
+        "text": "泥の足音 4"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pistol shot"
+      },
+      "source": "Pistol shot",
+      "template": {
+        "text": "ピストル発射"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pitch variation"
+      },
+      "source": "Pitch variation",
+      "template": {
+        "text": "ピッチのばらつき"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rifle shot"
+      },
+      "source": "Rifle shot",
+      "template": {
+        "text": "ライフル発射"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rock step 1"
+      },
+      "source": "Rock step 1",
+      "template": {
+        "text": "岩の足音 1"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rock step 2"
+      },
+      "source": "Rock step 2",
+      "template": {
+        "text": "岩の足音 2"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rock step 3"
+      },
+      "source": "Rock step 3",
+      "template": {
+        "text": "岩の足音 3"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rock step 4"
+      },
+      "source": "Rock step 4",
+      "template": {
+        "text": "岩の足音 4"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Run intensity"
+      },
+      "source": "Run intensity",
+      "template": {
+        "text": "走行時の強さ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sand step 1"
+      },
+      "source": "Sand step 1",
+      "template": {
+        "text": "砂の足音 1"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sand step 2"
+      },
+      "source": "Sand step 2",
+      "template": {
+        "text": "砂の足音 2"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sand step 3"
+      },
+      "source": "Sand step 3",
+      "template": {
+        "text": "砂の足音 3"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sand step 4"
+      },
+      "source": "Sand step 4",
+      "template": {
+        "text": "砂の足音 4"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shallow water"
+      },
+      "source": "Shallow water",
+      "template": {
+        "text": "浅瀬"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sniper shot"
+      },
+      "source": "Sniper shot",
+      "template": {
+        "text": "スナイパー発射"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Snow step 1"
+      },
+      "source": "Snow step 1",
+      "template": {
+        "text": "雪の足音 1"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Snow step 2"
+      },
+      "source": "Snow step 2",
+      "template": {
+        "text": "雪の足音 2"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Snow step 3"
+      },
+      "source": "Snow step 3",
+      "template": {
+        "text": "雪の足音 3"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Snow step 4"
+      },
+      "source": "Snow step 4",
+      "template": {
+        "text": "雪の足音 4"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Snow step 5"
+      },
+      "source": "Snow step 5",
+      "template": {
+        "text": "雪の足音 5"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Step stride"
+      },
+      "source": "Step stride",
+      "template": {
+        "text": "歩幅"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stop play before deleting a texture"
+      },
+      "source": "Stop play before deleting a texture",
+      "template": {
+        "text": "テクスチャを削除する前にプレイを停止してください"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water step 1"
+      },
+      "source": "Water step 1",
+      "template": {
+        "text": "水しぶきの足音 1"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water step 2"
+      },
+      "source": "Water step 2",
+      "template": {
+        "text": "水しぶきの足音 2"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water step 3"
+      },
+      "source": "Water step 3",
+      "template": {
+        "text": "水しぶきの足音 3"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Weapon equip"
+      },
+      "source": "Weapon equip",
+      "template": {
+        "text": "武器を構える"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Weapon holster"
+      },
+      "source": "Weapon holster",
+      "template": {
+        "text": "武器をしまう"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Weapon pickup"
+      },
+      "source": "Weapon pickup",
+      "template": {
+        "text": "武器を拾う"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Weapon reload"
+      },
+      "source": "Weapon reload",
+      "template": {
+        "text": "武器をリロード"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Muzzle socket ID"
+      },
+      "source": "Muzzle socket ID",
+      "template": {
+        "text": "マズルソケットID"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Socket ID"
+      },
+      "source": "Socket ID",
+      "template": {
+        "text": "ソケットID"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy socket ID"
+      },
+      "source": "Copy socket ID",
+      "template": {
+        "text": "ソケットIDをコピー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Items"
+      },
+      "source": "Items",
+      "template": {
+        "text": "アイテム"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Item name"
+      },
+      "source": "Item name",
+      "template": {
+        "text": "アイテム名"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New item"
+      },
+      "source": "New item",
+      "template": {
+        "text": "新しいアイテム"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No items yet"
+      },
+      "source": "No items yet",
+      "template": {
+        "text": "アイテムはまだありません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete item"
+      },
+      "source": "Delete item",
+      "template": {
+        "text": "アイテムを削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit item"
+      },
+      "source": "Edit item",
+      "template": {
+        "text": "アイテムを編集"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy item ID"
+      },
+      "source": "Copy item ID",
+      "template": {
+        "text": "アイテムIDをコピー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove this item from the project?"
+      },
+      "source": "Remove this item from the project?",
+      "template": {
+        "text": "このアイテムをプロジェクトから削除しますか？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Label"
+      },
+      "source": "Label",
+      "template": {
+        "text": "ラベル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy element ID"
+      },
+      "source": "Copy element ID",
+      "template": {
+        "text": "要素IDをコピー"
       }
     }
   ]

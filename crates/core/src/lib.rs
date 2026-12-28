@@ -1,9 +1,11 @@
 pub mod assets;
 pub mod backend_policy;
+pub mod built_in_sounds;
 pub mod bundled_models;
 pub mod camera_filters;
 pub mod editor_defaults;
 pub mod embedded_fonts;
+pub mod footsteps;
 pub mod gizmo;
 pub mod ground_blend;
 pub mod i18n;
@@ -16,6 +18,7 @@ pub mod preferences;
 pub mod process_metrics;
 pub mod project_folder;
 pub mod projectile_hardness;
+pub mod resource_id;
 pub mod save_format;
 pub mod scripting;
 pub mod sculpt;
@@ -25,6 +28,7 @@ pub mod template_content;
 pub mod terraform;
 pub mod text;
 pub mod texture_library;
+pub mod texture_refs;
 
 /// Magnitud de gravedad por defecto del mundo (m/s², positiva = hacia abajo).
 pub const DEFAULT_GRAVITY_MAGNITUDE: f32 = 15.0;

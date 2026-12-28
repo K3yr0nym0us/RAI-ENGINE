@@ -1,16 +1,16 @@
-//! Renderer Vulkan del 2D (fase 5): escena instanciada a un objetivo fuera de pantalla, blit al
+//! Renderer Vulkan del 2D: escena instanciada a un objetivo fuera de pantalla, blit al
 //! swapchain, rejilla/colisiones y gizmo.
 //!
-//! Es la traducción del `render()` wgpu a Ash. La lógica de qué se dibuja (culling, orden, flags,
+//! La lógica de qué se dibuja (culling, orden, flags,
 //! UVs, rejilla, colisiones, gizmo) se calcula fuera, en `engine/vulkan_render.rs`, y llega aquí
 //! como datos CPU; este módulo solo se ocupa de Vulkan.
 //!
-//! Orden del frame, calcado del camino wgpu ya validado:
+//! Orden del frame:
 //! 1. pase de escena en `SceneTargets` (color+depth, `load CLEAR`) con el pipeline instanciado;
 //! 2. la imagen de color pasa a `GENERAL` y se muestrea;
 //! 3. un único `begin_rendering` en el swapchain: blit fullscreen + rejilla + colisiones + gizmo.
-//!    Al ser un solo pase sobre la misma imagen no hace falta dependencia entre ellos (el fallo de
-//!    los `begin_rendering` consecutivos que documentó el CSM).
+//!    Al ser un solo pase sobre la misma imagen no hace falta dependencia entre ellos (con
+//!    `begin_rendering` consecutivos sí haría falta).
 
 use ash::vk;
 use rai_engine_core::player_ui::grid::NDC_SCREEN_UNIFORM;
@@ -31,8 +31,7 @@ const ATLAS_SIZE: u32 = 4096;
 const ATLAS_FORMAT: vk::Format = vk::Format::R8G8B8A8_SRGB;
 
 /// Uniformes NDC compartidos por la rejilla de pantalla y todos los overlays de Player UI:
-/// `view_proj` + `model` identidad + `flags` (-1,-1,0,0). Los dos `NDC_IDENTITY` que usaba wgpu
-/// eran idénticos a `NDC_SCREEN_UNIFORM`, así que aquí se usa uno solo.
+/// `view_proj` + `model` identidad + `flags` (-1,-1,0,0).
 const NDC_UNIFORM: [[f32; 4]; 9] = NDC_SCREEN_UNIFORM;
 
 /// Un batch de rejilla: uniformes + vértices de línea.
@@ -64,7 +63,7 @@ pub struct HudBatch<'a> {
     pub quad: &'a Mesh,
 }
 
-/// Datos CPU de un frame. Se construyen en `render_vulkan` desde el `State`, sin depender de wgpu.
+/// Datos CPU de un frame. Se construyen en `render_vulkan` desde el `State`.
 pub struct FrameInput<'a> {
     pub clear: [f32; 4],
     pub scene_uniforms: &'a SceneUniforms,
@@ -95,7 +94,7 @@ pub struct Renderer {
     gpu: SharedGpu,
     scene: SceneTargets,
     atlas: Atlas,
-    /// Atlas de glyphs/UI de pantalla (espejo del atlas wgpu de `ScreenHudAtlas`).
+    /// Atlas de glyphs/UI de pantalla (espejo de `ScreenHudAtlas`).
     hud_atlas: Atlas,
     meshes: Vec<VkMesh>,
     /// Firma del último contenido subido; `None` hasta la primera subida.

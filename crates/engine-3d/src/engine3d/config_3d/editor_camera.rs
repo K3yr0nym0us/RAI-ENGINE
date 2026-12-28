@@ -59,7 +59,7 @@ impl State {
         }
     }
 
-    /// Lee la entidad ECS y actualiza los campos legacy del viewport.
+    /// Lee la entidad ECS y actualiza los campos del viewport.
     pub fn sync_editor_viewport_from_camera_entity(&mut self) {
         let Some(id) = self.editor_camera_entity else {
             return;

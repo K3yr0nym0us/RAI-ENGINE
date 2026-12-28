@@ -19,7 +19,7 @@ use super::config::{HasUiHudRect, PlayerUiTextBox};
 use super::font::text_caret_line_ndc;
 use super::ndc_draw::push_line_segment;
 
-/// Radio NDC de los discos de esquina del editor (antes en `text_render`).
+/// Radio NDC de los discos de esquina del editor.
 pub const HANDLE_RADIUS: f32 = 0.008;
 
 impl State {
@@ -732,7 +732,7 @@ impl State {
         // cada elemento, sobre su widget.
         let mut verts = self.scene_stream_bar();
         // Selección efectiva de edición: marcas múltiples (Ctrl+click) o, si
-        // no las hay, la selección única heredada (los discos de resize de
+        // no las hay, la selección única (los discos de resize de
         // texto/botón/imagen/comunes los decide el snapshot egui).
         let effective_marked: Vec<HitTarget> = if self.player_ui_edit_active {
             self.player_ui_effective_marked()
@@ -817,8 +817,8 @@ impl State {
 
 /// Estilo de una caja de texto: tinte y tamaño persistidos (px a 1080p
 /// reescalados por `vh / 1080`, como el botón) dentro del rect existente; la
-/// caja no crece con el contenido (su tamaño lo fijan drag/resize). Fallback
-/// histórico solo si `font_size` es `0`/no finito en memoria (instancia creada
+/// caja no crece con el contenido (su tamaño lo fijan drag/resize). Fallback solo
+/// si `font_size` es `0`/no finito en memoria (instancia creada
 /// por código sin pasar por el alta): tamaño derivado de la altura del rect
 /// vía [`hud_style`] (`0.62·h`); con saves nuevos el campo siempre trae valor.
 fn text_box_style(

@@ -1,9 +1,7 @@
 //! Activate, globalize, make local and duplicate the elements of the User
 //! Interface accordion. The rules live in `rai_engine_core::player_ui::scope`.
 
-use rai_engine_core::editor_defaults::player_ui::{
-    DEFAULT_INVENTORY_MENU_SCREEN_NAME, is_inventory_menu_screen, is_inventory_screen_name,
-};
+use rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen;
 use rai_engine_core::ipc::PlayerUiScreenInfo;
 use rai_engine_core::player_ui::scope::{self, UI_KINDS, UiSlot};
 use serde_json::json;
@@ -54,7 +52,7 @@ impl EditorApp {
         let Some(slot) = self
             .ui_screens
             .find(id)
-            .and_then(|(kind, entry)| UiSlot::of(kind, id, &entry.name))
+            .and_then(|(kind, _entry)| UiSlot::of(kind, id))
         else {
             return;
         };
@@ -65,6 +63,7 @@ impl EditorApp {
 
     /// Catalogs the engine does not read from the scene, and the active choices.
     pub(crate) fn sync_ui_catalogs(&self) {
+        self.sync_item_catalog();
         self.sync_ui_menus();
         self.sync_ui_overlays("belt");
         self.sync_ui_overlays("life");
@@ -183,7 +182,12 @@ pub(crate) fn duplicate_screen(app: &mut EditorApp, id: &str) -> Option<String> 
         .ui_screens
         .find(id)
         .map(|(kind, entry)| (kind, entry.clone()))?;
-    let new_id = app.ui_screens.next_id();
+    let is_inventory = kind == "menu" && is_inventory_menu_screen(&source.id);
+    let new_id = if is_inventory {
+        app.ui_screens.next_inventory_id()
+    } else {
+        app.ui_screens.next_id()
+    };
     let taken = |name: &str| {
         UI_KINDS.into_iter().any(|kind| {
             app.ui_screens
@@ -192,14 +196,7 @@ pub(crate) fn duplicate_screen(app: &mut EditorApp, id: &str) -> Option<String> 
                 .any(|screen| screen.name.eq_ignore_ascii_case(name))
         })
     };
-    let mut name = copy_name(app.cli.locale, &source.name, taken);
-    // An inventory copy must stay an inventory.
-    if kind == "menu"
-        && is_inventory_menu_screen(&source.id, &source.name)
-        && !is_inventory_screen_name(&name)
-    {
-        name = format!("{DEFAULT_INVENTORY_MENU_SCREEN_NAME} {name}");
-    }
+    let name = copy_name(app.cli.locale, &source.name, taken);
     let copy = UiScreenEntry {
         id: new_id.clone(),
         name: name.clone(),

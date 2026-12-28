@@ -16,7 +16,7 @@ pub use settings::{
 };
 pub use sound::{
     MENU_CLIP_MAX_SECONDS, MenuClip, MenuSound, SOUND_BUILT_IN, SOUND_NONE, SOUND_SAMPLE_RATE,
-    SoundChoice, sound_choice, tone,
+    SoundChoice, clamped_pitch, clamped_volume, sound_choice, tone,
 };
 pub use template::default_game_menu;
 

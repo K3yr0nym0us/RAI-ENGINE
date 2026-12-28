@@ -25,8 +25,7 @@ principle:
        `blend` es el peso del historial (0 = frame actual, 1 = historial completo).
     5. Present lee el resultado; los overlays del editor se dibujan después.
   note: |
-    En Ash hay UN solo TAA (escena). El TAA de máscara de sombra (`SHADOW_HISTORY_BLEND`,
-    lit-composite por separado) era de la era wgpu y se retiró con `src/taa/`.
+    Hay UN solo TAA (escena).
     El historial es un ping-pong de dos imágenes (`targets.history[2]` sin reflejos y
     `targets.refl_history[2]` con reflejos) y la acumulación no arranca hasta el segundo frame
     con TAA activo (`taa_history_valid`): el primer frame usa blend = 0 para no mezclar con un
@@ -37,7 +36,7 @@ principle:
     altura negativa) e invierte `velocity.y`, que viene en el espacio del G-buffer.
     El push constant es `vec4 params`: `x=blend`, `y=modo/enabled` (0 off, 1 RT/escena,
     2 SSR), `z=near`, `w=far`. Solo el modo SSR (`y=2`) linealiza profundidad y rechaza historial
-    por disoclusión/normal; RT y escena conservan el comportamiento anterior. En SSR el blend
+    por disoclusión/normal; RT y escena no aplican ese rechazo. En SSR el blend
     procede del TAA de escena, no del preset SSR; en RT sigue procediendo de `RtxPreset`.
 
 jitter:
@@ -47,8 +46,6 @@ jitter:
     escalado por `taa_jitter_scale` (0–2). El offset se aplica solo a `view_proj` (la matriz
     que rasteriza); `view_proj_stable` se usa para `v_curr`/`v_prev` y para el historial, de
     modo que velocity no contiene el jitter. Con TAA off o jitter 0 el offset es cero.
-  previous: |
-    La era wgpu usaba Halton (2, 3) centrado en [-0.5, 0.5] escalado por `jitter_scale`.
 
 commands:
   set_taa:

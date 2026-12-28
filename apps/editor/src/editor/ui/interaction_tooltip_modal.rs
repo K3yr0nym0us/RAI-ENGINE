@@ -282,9 +282,9 @@ pub(crate) fn definition_form(ui: &mut egui::Ui, app: &mut EditorApp) -> Tooltip
 }
 
 /// Guarda el borrador en el registro del proyecto (upsert por id) y lo
-/// sincroniza al motor, como hacía la ventana nativa. El propietario viaja
-/// en el propio borrador (`owner_entity_id`, fijado por la entidad que abrió
-/// el editor; `None` = definición legada/global). Devuelve el id.
+/// sincroniza al motor. El propietario viaja en el propio borrador
+/// (`owner_entity_id`, fijado por la entidad que abrió el editor; `None` =
+/// definición global). Devuelve el id.
 pub(crate) fn save_tooltip_draft(app: &mut EditorApp) -> String {
     let draft = app.left_sidebar.tooltip_draft.clone();
     let id = if draft.id.trim().is_empty() {

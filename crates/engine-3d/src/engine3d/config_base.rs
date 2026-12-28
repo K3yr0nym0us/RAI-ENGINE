@@ -543,7 +543,8 @@ impl State {
         let (name, source) = controls::default_play_character_script();
         self.cmd_scripts(EngineCommand::Common(EngineCommandCommon::LoadScript {
             id,
-            path: name.to_string(),
+            script_id: rai_engine_core::resource_id::new_resource_id("scr"),
+            name: name.to_string(),
             source: source.to_string(),
         }));
     }
@@ -1302,6 +1303,15 @@ impl State {
             .to_ascii_lowercase();
         if ext == "raiasset" {
             return None;
+        }
+        // A user texture keeps everything made from it in its own folder.
+        if rai_engine_core::texture_refs::user_texture_folder(path).is_some() {
+            return crate::engine3d::assets::shape_texture::bake_user_shape_texture(&raw)
+                .inspect_err(|error| log::warn!("{path}: {error}"))
+                .ok()
+                .and_then(|baked| {
+                    rai_engine_core::texture_refs::user_texture_rel(&baked.to_string_lossy())
+                });
         }
         let extract = Self::shape_texture_project_dir()?;
         if raw.starts_with(&extract) {

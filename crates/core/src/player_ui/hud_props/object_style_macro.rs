@@ -29,7 +29,7 @@ macro_rules! __rai_player_ui_hud_props_extras {
 
                 if let Some(ref path) = texture_path
                     && !path.trim().is_empty()
-                    && !self.hud_image_store.contains_key(path)
+                    && !self.hud_image_store.values().any(|meta| meta.path == *path)
                 {
                     return Err(format!("imagen no registrada: {path}"));
                 }

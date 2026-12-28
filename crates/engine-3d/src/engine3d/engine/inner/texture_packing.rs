@@ -564,7 +564,7 @@ impl State {
                             Ok(layer) if layer != TextureArray::fallback_layer() => {
                                 // Se devuelve la capa MARCADA: viaja por `tex_layers`,
                                 // `texture_path_layers` y `part_tex_layers`, donde debe ser
-                                // única frente a las capas legacy y a las de los otros arrays
+                                // única frente a las capas del estándar y a las de los otros arrays
                                 // con el mismo número real.
                                 packed = Some(tag_block_layer(kind, slot, layer));
                             }

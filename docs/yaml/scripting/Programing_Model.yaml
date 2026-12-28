@@ -15,29 +15,15 @@ summary: |
 open_from:
   scene:
     sidebar_path: "Escenas → Programación"
-    file: src/renderer/src/pages/EngineView/components/sidebar/ScenesAccordion.tsx
-    nested_accordion: ProgrammingAccordion
+    file: apps/editor/src/editor/ui/sidebar_left/scenes.rs
     buttons:
-      - label: "Script de escena (Rhai)"
-        action: openSceneScriptEditor
-      - label: "Lógica de escena (nodos)"
-        action: openVisualScriptingModal
-    hook: src/renderer/src/pages/EngineView/hooks/useSceneManager.tsx
+      - "Script de escena (Rhai)"
+      - "Lógica de escena (nodos)"
 
   entity:
     sidebar_path: "Propiedades → Programar entidad"
-    file: src/renderer/src/pages/EngineView/components/sidebar/PropertiesAccordion/ScriptingAccordion.tsx
+    file: apps/editor/src/editor/ui/entity_properties_modal/nested.rs
     requires: entidad seleccionada en el viewport
-    buttons:
-      - label: "Lógica de entidad (nodos)"
-        action: openVisualScripting (useScripting)
-      - label: "Nuevo script (Rhai)"
-        action: openEditor
-    hook: src/renderer/src/hooks/useScripting.tsx
-
-  note: |
-    Programación ya no es un acordeón de nivel superior en SideBarLeft.
-    Solo vive dentro del acordeón Escenas (lógica de escena).
 
 # ── Ventana nativa del editor de nodos ───────────────────────────────────────
 
@@ -45,7 +31,7 @@ editor_nodos:
   why: |
     El canvas de nodos abre en una ventana winit nativa
     (`editor/ui/visual_script_modal.rs`, host `editor/modal_window.rs`),
-    AlwaysOnTop sobre el editor y sin estado de UI ajeno al editor.
+    AlwaysOnTop sobre el editor.
   data_flow:
     - El editor nativo lee el visualGraph del project_state cargado del manifest.json
     - No hay serialización IPC ni otra ventana: todo ocurre en Rust
@@ -53,9 +39,9 @@ editor_nodos:
     state: apps/editor/src/editor/visual_script/state.rs
     modal: apps/editor/src/editor/ui/visual_script_modal.rs
   merge_sources:
-    - entityMeta del motor (fuente principal en runtime)
-    - savedEntities del manifest / sceneStateStore
-    - savedPlayer (jugador FP va aparte de entities en SavedScene)
+    - meta de entidades del motor (fuente principal en runtime)
+    - entidades guardadas del manifest
+    - jugador FP (va aparte de entities en cada escena)
     - animaciones desde meta o entidad guardada
 
 # ── Persistencia en el proyecto ─────────────────────────────────────────────────────
@@ -69,15 +55,15 @@ persistence:
     priority: |
       Si visualGraph tiene nodos → visualScriptRhai (o recompilar al cargar).
       Si no hay grafo → sceneScriptRhai.
-    store: sceneStateStore + export_save_snapshot
+    store: project_state del editor + export_save_snapshot
     motor_ipc: load_scene_visual_script
 
   entity:
     fields:
       - visualGraph: VisualGraphDocument (context entity, entityId)
       - visualScriptRhai: Rhai compilado (cache)
-      - scripts[]: scripts Rhai manuales con nombre
-    script_name_visual: visual_logic (entityVisualScript.ts)
+      - scripts[]: scripts Rhai manuales con id estable, nombre visible y fuente
+    script_id_visual: "visual_logic_<entity_id>"
     motor: el Rhai de nodos se adjunta como script de entidad al play
 
 # ── Catálogo de nodos ─────────────────────────────────────────────────────────
@@ -177,8 +163,8 @@ nodes:
       intents: |
         The script names the action: engine.fp_move(forward, right), fp_sprint(), fp_jump(),
         fp_crouch(). Any key or button bound to it then works.
-      legacy_key_name: |
-        A control script with none of those four calls (comments ignored) keeps the old rule:
+      key_name_fallback: |
+        With a control script that has none of those four calls (comments ignored),
         the play character also gets the bound key name (W, A, S, D, SHIFT, SPACE, CTRL, C).
         See core/src/scripting/fp_intent.rs.
       example_bare_body: |
@@ -186,7 +172,7 @@ nodes:
         let WALK_SPEED = 4;
         engine.fp_set_walk_speed(WALK_SPEED);
 
-  catalog_file: src/renderer/src/visualScripting/nodeDefinitions.ts
+  catalog_file: apps/editor/src/editor/visual_script/model.rs
 
 # ── Panel izquierdo del editor de nodos ───────────────────────────────────────
 
@@ -194,8 +180,8 @@ variables_panel:
   scene:
     accordions:
       - Scene logic: dt, engine.log, lista de ids, referencias por entidad
-      - Por categoría Entity3DCategory: environment, character, player, object, sun, ground
-      - Animations: subacordeón por entidad con nombres de animación (solo lectura)
+      - Por categoría: environment (incluye sun y ground), characters, player, objects
+      - Animations: nombres de animación por entidad (solo lectura)
   entity:
     accordions:
       - Transform: entity.x, entity.y, entity.scale_x, entity.scale_y
@@ -205,15 +191,13 @@ variables_panel:
       Las acciones engine.set_scale, engine.move_to, engine.translate,
       engine.play_animation y engine.log NO aparecen en el panel de entidad.
       Van exclusivamente como nodos de acción en el canvas.
-  file: src/renderer/src/visualScripting/contextVariables.ts
+  file: apps/editor/src/editor/visual_script/variables.rs
 
 # ── Compilador ────────────────────────────────────────────────────────────────
 
 compiler:
-  entry: src/renderer/src/visualScripting/compileGraphToRhai.ts
-  validation: src/renderer/src/visualScripting/validateGraph.ts
-  helpers:
-    - compileEntityId.ts (compileEntityIdExpr, compileRhaiExprField)
+  entry: apps/editor/src/editor/visual_script/compile.rs (`compile`)
+  validation: apps/editor/src/editor/visual_script/compile.rs (`validate`)
   rules:
     - Un solo nodo raíz por evento (Scene start, Each frame, On start, Each frame entidad)
     - Cadenas exec conectadas por exec_out → exec_in
@@ -226,29 +210,22 @@ compiler:
     fn on_start(entity) { ... }
     fn update(entity, dt) { ... }
 
-# ── Archivos clave (renderer) ─────────────────────────────────────────────────
+# ── Archivos clave ────────────────────────────────────────────────────────────
 
 files:
   core:
-    - src/renderer/src/visualScripting/nodeDefinitions.ts
-    - src/renderer/src/visualScripting/compileGraphToRhai.ts
-    - src/renderer/src/visualScripting/validateGraph.ts
-    - src/renderer/src/visualScripting/contextVariables.ts
-    - src/renderer/src/visualScripting/resolveSceneEntities.ts
-    - src/renderer/src/visualScripting/compileEntityId.ts
-  persistence:
-    - src/renderer/src/visualScripting/sceneVisualScript.ts
-    - src/renderer/src/visualScripting/entityVisualScript.ts
+    - apps/editor/src/editor/visual_script/model.rs
+    - apps/editor/src/editor/visual_script/compile.rs
+    - apps/editor/src/editor/visual_script/variables.rs
+    - apps/editor/src/editor/visual_script/document.rs
+    - apps/editor/src/editor/visual_script/state.rs
+    - apps/editor/src/editor/visual_script/viewer.rs
   ui:
-    - src/renderer/src/visualScripting/components/VisualScriptCanvas.tsx
-    - src/renderer/src/visualScripting/components/VisualScriptNode.tsx
-    - src/renderer/src/visualScripting/components/VisualScriptVariablesPanel.tsx
-    - src/renderer/src/visualScripting/components/VisualScriptingModalBody.tsx
-    - apps/editor/src/editor/ui/scene_script_modal.rs  # editor Rhai nativo (egui_code_editor); sustituye al modal Monaco
+    - apps/editor/src/editor/ui/visual_script_modal.rs
+    - apps/editor/src/editor/ui/scene_script_modal.rs  # editor Rhai (egui_code_editor)
   sidebar:
-    - src/renderer/src/pages/EngineView/components/sidebar/ScenesAccordion.tsx
-    - src/renderer/src/pages/EngineView/components/sidebar/ProgrammingAccordion/ProgrammingAccordion.tsx
-    - src/renderer/src/pages/EngineView/components/sidebar/PropertiesAccordion/ScriptingAccordion.tsx
+    - apps/editor/src/editor/ui/sidebar_left/scenes.rs
+    - apps/editor/src/editor/ui/entity_properties_modal/nested.rs
 
 # ── Motor Rhai (invoke pattern) ───────────────────────────────────────────────
 

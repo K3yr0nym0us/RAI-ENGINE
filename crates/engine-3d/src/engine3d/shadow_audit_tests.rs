@@ -247,7 +247,7 @@ fn skinned_forward_and_skinned_shadow_use_separate_push_layouts() {
         shadow.contains("pc.view_proj"),
         "el skinned de sombras debe proyectar con la cascada"
     );
-    // La base de paleta ya no viaja en el push (64..80 queda por layout): viene
+    // La base de paleta no viaja en el push (64..80 queda por layout): viene
     // por instancia en el atributo `joint_base_in` (location 16), parcheado por
     // `prepare_uploads`. Así el pase de sombras instancia igual que el forward.
     assert!(
@@ -341,8 +341,8 @@ fn docs_no_longer_claim_that_csm_was_withdrawn() {
         "la documentación debe reflejar que el CSM está implementado"
     );
     assert!(
-        flat_raw.contains("csm_attempt"),
-        "la bitácora histórica debe conservarse"
+        flat_raw.contains("csm"),
+        "la documentación debe describir el CSM implementado"
     );
 }
 

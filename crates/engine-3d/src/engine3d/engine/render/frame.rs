@@ -55,7 +55,7 @@ impl State {
         };
         let probes_active = reflections && self.reflection_probes_enabled && !probe_list.is_empty();
 
-        // Uniformes de escena completos (c├ímara + luz + bias), como en el render wgpu.
+        // Uniformes de escena completos (cámara + luz + bias).
         let view = self.camera_view_matrix();
         let eye = self.camera_world_position();
         let proj_stable = self.camera.proj_matrix(aspect);
@@ -120,9 +120,9 @@ impl State {
             depth_plane: [
                 self.camera.near,
                 self.camera.far,
-                // Modo de reflejos: 0 = Off, 1 = SSR, 2 = RT. RT sigue siendo "activo" con
-                // >= 0.5 (igual que antes); SSR se distingue con ~= 1.0 para que el forward
-                // recupere spec directo y sondas como fallback sin tocar el camino RT.
+                // Modo de reflejos: 0 = Off, 1 = SSR, 2 = RT. RT es "activo" con >= 0.5;
+                // SSR se distingue con ~= 1.0 para que el forward recupere spec directo y
+                // sondas como fallback sin tocar el camino RT.
                 if raytracing {
                     2.0
                 } else if ssr {
@@ -315,7 +315,7 @@ impl State {
                     .unwrap_or(binding.tex_layer);
                 // El n├║mero de capa se repite entre el array est├índar y los de
                 // bloques: resolverlo por b├║squeda en `tex_layers` dar├¡a el primer
-                // ├¡ndice (legacy) y enlazar├¡a el set equivocado. Cada pieza trae su
+                // ├¡ndice (del estándar) y enlazar├¡a el set equivocado. Cada pieza trae su
                 // capa marcada: la marca decide el descriptor set por pieza.
                 let albedo = crate::engine3d::texture::AlbedoArray::from_layer(layer);
                 let mut inst =
@@ -358,8 +358,7 @@ impl State {
                 let needs_forward = strict;
                 let needs_shadow = casts_shadow && !transparent;
                 if needs_forward || needs_shadow {
-                    // Sin entrada GPU no hay geometr├¡a que agrupar ni dibujar
-                    // (antes la pieza se saltaba al construir el lote).
+                    // Sin entrada GPU no hay geometría que agrupar ni dibujar.
                     let Some(entry) = self.skinned_gpu_meshes.get(gpu_idx) else {
                         continue;
                     };
@@ -547,7 +546,7 @@ impl State {
             });
         }
 
-        // ── Overlays gizmo (paridad con `grid_pipeline`/`gizmo_pipeline` de wgpu) ──
+        // ── Overlays gizmo ──
         phase!(phase, "render/gizmo_batches");
         let gizmo_vp = self
             .camera_to_uniform_at_anchor(self.orbit_view_anchor(), aspect)
@@ -954,9 +953,8 @@ impl State {
             volumetric_blend: self.shadow_tier.volumetric_blend(),
         };
 
-        // `last_draw_calls` se inicializaba a 0 y nunca se actualizaba en 3D
-        // (el 2D s├¡ lo cuenta en `vulkan_render.rs`). Reflejamos los lotes que
-        // este frame env├¡a al renderer antes de grabarlo.
+        // `last_draw_calls` refleja los lotes que este frame envía al renderer,
+        // antes de grabarlo.
         phase!(phase, "render/count_load");
         self.last_draw_calls = count_frame_draws(&input);
         let load = crate::engine3d::frame_timing::FrameLoad {
