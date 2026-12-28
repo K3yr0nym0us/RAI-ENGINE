@@ -103,5 +103,5 @@ pub fn catalog_gltf_embedded_textures(path: &Path) -> Result<Vec<MaterialTexture
 }
 
 pub fn bootstrap_entity_model_textures(state: &mut State, entity_id: EntityId, _model_path: &str) {
-    state.refresh_entity_textures_with_distance(entity_id);
+    state.refresh_entity_textures(entity_id);
 }

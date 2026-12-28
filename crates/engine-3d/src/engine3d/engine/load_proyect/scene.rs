@@ -457,7 +457,6 @@ pub fn apply_loaded_proyect_3d_with_scene(
     crate::engine3d::config_3d::entity_textures::apply_graphics_settings_from_world_wire(
         state,
         view.world.graphicsTextureTier.as_deref(),
-        view.world.textureDetailDistance,
     );
     crate::engine3d::config_3d::reflection_settings::apply_reflection_settings_from_world_wire(
         state,
@@ -495,9 +494,6 @@ pub fn apply_loaded_proyect_3d_with_scene(
     }
     send_event(&EngineEvent::GraphicsTextureTierChanged {
         tier: state.graphics_texture_tier.wire().to_string(),
-    });
-    send_event(&EngineEvent::TextureDetailDistanceChanged {
-        distance_m: state.texture_detail_near_m,
     });
     send_event(&EngineEvent::ReflectionTierChanged {
         tier: state.reflection_tier.wire().to_string(),

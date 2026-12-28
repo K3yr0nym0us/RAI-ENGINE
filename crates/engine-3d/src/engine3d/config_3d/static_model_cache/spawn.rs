@@ -378,7 +378,7 @@ impl State {
         );
         for root in plan.lod_entries_to_forget {
             self.mesh_lod_variants.remove(&root);
-            self.billboard_tex.remove(&root);
+            self.billboards.remove(&root);
         }
         for mesh_idx in plan.mesh_indices_to_retire {
             self.retire_static_model_mesh(mesh_idx);

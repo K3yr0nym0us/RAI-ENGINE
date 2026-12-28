@@ -64,7 +64,9 @@ impl State {
         self.world.clear();
         self.meshes.clear();
         self.mesh_lod_variants.clear();
-        self.billboard_tex.clear();
+        self.billboards.clear();
+        self.billboard_reuploads.clear();
+        self.lod_transitions.clear();
         self.runtime_lods.clear();
         self.tex_layers.clear();
         self.tex_layer_albedo.clear();
@@ -126,7 +128,6 @@ impl State {
         self.tier_bake_tracker.clear();
         self.drain_all_texture_work();
         self.glb_texture_catalog_cache.clear();
-        self.entity_texture_effective_cap.clear();
         self.animations.clear();
         self.active_animations.clear();
         self.default_animation_by_entity.clear();

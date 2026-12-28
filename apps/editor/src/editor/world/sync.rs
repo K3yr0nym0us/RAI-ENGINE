@@ -131,9 +131,6 @@ impl WorldSettings {
         if let Some(value) = world.get("graphics_texture_tier").and_then(Value::as_str) {
             self.graphics_texture_tier = TextureTier::parse(value);
         }
-        if let Some(value) = number(world, "texture_detail_distance_m") {
-            self.texture_detail_distance = value as f32;
-        }
         if let Some(value) = world.get("reflection_tier").and_then(Value::as_str) {
             self.reflection_tier = ReflectionTier::parse(value);
         }
@@ -226,11 +223,6 @@ impl WorldSettings {
             }
             "texture_tier_apply_finished" => {
                 self.texture_tier_apply = None;
-            }
-            "texture_detail_distance_changed" => {
-                if let Some(value) = number(event, "distance_m") {
-                    self.texture_detail_distance = value as f32;
-                }
             }
             "reflection_tier_changed" => {
                 if let Some(value) = event.get("tier").and_then(Value::as_str) {

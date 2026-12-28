@@ -255,9 +255,6 @@ pub enum EngineCommand3dOnly {
     SetGraphicsTextureTier {
         tier: String,
     },
-    SetTextureDetailDistance {
-        distance_m: f32,
-    },
     SetReflectionTier {
         tier: String,
     },

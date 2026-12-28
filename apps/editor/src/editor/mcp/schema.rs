@@ -255,7 +255,6 @@ const RANGES: &[(&str, &str, &str)] = &[
         "lod2_distance_m",
         "lod1_distance_m..1000 m",
     ),
-    ("set_texture_detail_distance", "distance_m", "1..500 m"),
     ("render_model_thumbnail", "size", "32..128 px"),
     (
         "render_model_thumbnail",

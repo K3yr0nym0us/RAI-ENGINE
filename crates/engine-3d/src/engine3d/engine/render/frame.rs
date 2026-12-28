@@ -241,6 +241,8 @@ impl State {
         let view_rows = view.transpose();
         self.ground_cover_update(eye, -view_rows.z_axis.truncate());
 
+        let skinned_levels = self.skinned_lod_levels(eye);
+
         phase!(phase, "render/static_batches");
         let ghost_instances = self.build_tool_ghost_overlay();
         let (mut static_batches, shadow_static_batches, static_transparent_batches) =
@@ -300,11 +302,7 @@ impl State {
                 continue;
             }
             let casts_shadow = caster && !entity_skips_shadow_cast(self, id);
-            let level = if is_ground {
-                0
-            } else {
-                self.lod_level_for(mesh_center, mesh_half, eye).min(2) as u8
-            };
+            let level = skinned_levels.get(&id).copied().unwrap_or(0);
             let is_selected =
                 self.selected_entity == Some(id) || self.selected_entities.contains(&id);
             let is_hovered = self.hovered_entity == Some(id);

@@ -11,6 +11,7 @@
 layout(location = 0) in vec3 v_world;
 layout(location = 2) in vec2 v_uv;
 layout(location = 4) flat in vec4 v_tex;
+layout(location = 11) flat in vec4 v_alpha_params;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -34,7 +35,23 @@ layout(push_constant) uniform Push {
     float pass_kind;
 } pc;
 
+// LOD cross-fade: the two levels keep complementary pixels of a fixed
+// screen-space noise. `fade` is `alpha_params.w` (see `lod_transition.rs`).
+bool lod_fade_discards(float fade) {
+    if (fade == 0.0) {
+        return false;
+    }
+    float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (fade > 0.0) {
+        return noise >= fade;
+    }
+    return noise < (fade < -1.0 ? -fade - 1.0 : -fade);
+}
+
 void main() {
+    if (lod_fade_discards(v_alpha_params.w)) {
+        discard;
+    }
     // Mismo recorte por radio que `forward.frag`: la geometría del rostro que
     // no se pinta en color tampoco debe escribir profundidad.
     if (u.cam_pos.w > 0.0 && distance(v_world, u.cam_pos.xyz) < u.cam_pos.w) {

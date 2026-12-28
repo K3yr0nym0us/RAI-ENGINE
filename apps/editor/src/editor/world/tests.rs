@@ -10,7 +10,7 @@ fn reads_world_from_3d_snapshot() {
             "world_radius": 50.0, "grid_visible": false, "grid_cell_size": 2.5,
             "gravity": 9.81, "target_fps": 144,
             "light_ambient": 0.1, "light_intensity": 1.4, "shadow_darkness": 0.3,
-            "graphics_texture_tier": "high", "texture_detail_distance_m": 42.0,
+            "graphics_texture_tier": "high",
             "reflection_tier": "medium", "reflection_raytracing": true,
             "reflection_probes": true, "shadow_tier": "ultra", "msaa_tier": "high",
             "ssaa_tier": "medium"
@@ -25,7 +25,6 @@ fn reads_world_from_3d_snapshot() {
     assert_eq!(world.shadow_tier, ShadowTier::Ultra);
     assert_eq!(world.msaa_tier, MsaaTier::High);
     assert_eq!(world.ssaa_tier, SsaaTier::Medium);
-    assert_eq!(world.texture_detail_distance, 42.0);
 }
 
 #[test]

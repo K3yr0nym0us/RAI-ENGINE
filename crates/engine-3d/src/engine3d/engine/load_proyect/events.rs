@@ -94,9 +94,6 @@ pub fn send_project_loaded_3d(
             .graphicsTextureTier
             .clone()
             .or_else(|| Some("medium".to_string())),
-        textureDetailDistance: view.world.textureDetailDistance.or_else(|| {
-            Some(crate::engine3d::config_3d::entity_textures::default_texture_detail_near_m())
-        }),
         reflectionTier: view.world.reflectionTier.clone().or_else(|| {
             Some(
                 crate::engine3d::config_3d::reflection_graphics::DEFAULT_REFLECTION_TIER

@@ -112,11 +112,6 @@ impl WorldSettings {
                     self.graphics_texture_tier = TextureTier::parse(value);
                 }
             }
-            "set_texture_detail_distance" => {
-                if let Some(value) = number(command, "distance_m") {
-                    self.texture_detail_distance = value as f32;
-                }
-            }
             "set_reflection_tier" => {
                 if let Some(value) = command.get("tier").and_then(Value::as_str) {
                     self.reflection_tier = ReflectionTier::parse(value);

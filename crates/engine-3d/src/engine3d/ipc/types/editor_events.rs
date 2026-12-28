@@ -535,8 +535,6 @@ pub struct ProjectLoaded3dWorld {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub graphicsTextureTier: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub textureDetailDistance: Option<f32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub reflectionTier: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reflectionMode: Option<String>,

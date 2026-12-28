@@ -358,7 +358,6 @@ fn only3d_commands() -> &'static [&'static str] {
         "set_play_character_spawn",
         "set_play_character_view",
         "set_graphics_texture_tier",
-        "set_texture_detail_distance",
         "set_reflection_tier",
         "set_reflection_mode",
         "set_rt_tier",

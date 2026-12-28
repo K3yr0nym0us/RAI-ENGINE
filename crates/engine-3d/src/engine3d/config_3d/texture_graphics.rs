@@ -1,5 +1,5 @@
 //! Nivel gráfico global de texturas (modelos GLB, `.raiasset`, terreno del
-//! worldgen y cualquier otra textura del motor) y LOD por distancia a cámara.
+//! worldgen y cualquier otra textura del motor). La distancia la cubren los mips.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum TextureGraphicsTier {
@@ -42,28 +42,6 @@ impl TextureGraphicsTier {
             Self::Ultra => 4096,
         }
     }
-}
-
-pub const DEFAULT_TEXTURE_DETAIL_NEAR_M: f32 = 10.0;
-pub const TEXTURE_DISTANCE_STEP_M: f32 = 12.0;
-pub const MIN_TEXTURE_CAP_PX: u32 = 256;
-
-/// Tope efectivo según distancia: dentro de `near_m` usa `base_cap`; cada `STEP_M` adicional divide entre 2.
-pub fn distance_adjusted_cap(base_cap: u32, distance_m: f32, near_m: f32) -> u32 {
-    let near = near_m.clamp(1.0, 500.0);
-    if distance_m <= near {
-        return base_cap;
-    }
-    let extra = distance_m - near;
-    let halvings = (extra / TEXTURE_DISTANCE_STEP_M).floor() as u32;
-    let mut cap = base_cap;
-    for _ in 0..halvings.min(4) {
-        cap = (cap / 2).max(MIN_TEXTURE_CAP_PX);
-        if cap <= MIN_TEXTURE_CAP_PX {
-            break;
-        }
-    }
-    cap
 }
 
 /// Elige la variante embebida más cercana al tope: mayor resolución ≤ cap, o la menor disponible si todas superan cap.

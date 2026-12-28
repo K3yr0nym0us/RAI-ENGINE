@@ -198,7 +198,6 @@ command_categories:
       - set_entity_colision
       - clear_scene_content
       - set_graphics_texture_tier
-      - set_texture_detail_distance
       - set_reflection_mode       # off | ssr | rt (mutuamente excluyentes)
       - set_reflection_tier       # tier de SSR
       - set_rt_tier               # tier de RTX (resolución, rayos, rebotes, denoise...)

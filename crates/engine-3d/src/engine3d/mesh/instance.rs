@@ -36,7 +36,7 @@ pub const NO_MATERIAL_MAP: f32 = -1.0;
 ///   offset 112..128 → emissive_factor (xyz emissive, w = normal_scale;
 ///                     0 en instancias legadas se lee como 1.0 en el shader)
 ///   offset 128..144 → material_maps (x = MR layer, y = AO layer, z = emissive layer, w = normal layer)
-///   offset 144..160 → alpha_params (x = alphaCutoff glTF, y = alphaMode 0/1/2, z = 1 derivative tangent frame, w = 0)
+///   offset 144..160 → alpha_params (x = alphaCutoff glTF, y = alphaMode 0/1/2, z = 1 derivative tangent frame, w = LOD cross-fade code)
 ///
 /// Los material maps codifican array + capa en el MISMO float (ver
 /// [`material_map_layer_f32`]): `-1` = sin mapa, `>= 0` = capa del array

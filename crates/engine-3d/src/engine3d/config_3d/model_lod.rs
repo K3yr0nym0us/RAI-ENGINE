@@ -27,6 +27,11 @@ pub fn select_lod_level(distance_m: f32, lod1_m: f32, lod2_m: f32) -> usize {
     }
 }
 
+/// Distance from the camera to the surface of the bounds.
+pub fn lod_distance(center: glam::Vec3, half: glam::Vec3, eye: glam::Vec3) -> f32 {
+    (center.distance(eye) - half.abs().max_element()).max(0.0)
+}
+
 /// Level of the billboard.
 pub const BILLBOARD_LEVEL: usize = 3;
 
@@ -51,13 +56,20 @@ impl super::super::engine::State {
             .and_then(|variants| *variants.get(level.checked_sub(1)?)?)
     }
 
+    /// Start distances of levels 1, 2 and billboard; empty with the LOD off.
+    pub fn lod_thresholds(&self) -> ([f32; 3], usize) {
+        let lod2 = self.model_lod2_distance_m;
+        let thresholds = [self.model_lod1_distance_m, lod2, billboard_distance(lod2)];
+        (thresholds, if self.model_lod_enabled { 3 } else { 0 })
+    }
+
     /// Level of an element whose world bounds are `center`/`half`, measured
     /// from the camera to its surface so large objects do not degrade early.
     pub fn lod_level_for(&self, center: glam::Vec3, half: glam::Vec3, eye: glam::Vec3) -> usize {
         if !self.model_lod_enabled {
             return 0;
         }
-        let distance = (center.distance(eye) - half.abs().max_element()).max(0.0);
+        let distance = lod_distance(center, half, eye);
         if distance >= billboard_distance(self.model_lod2_distance_m) {
             return BILLBOARD_LEVEL;
         }

@@ -145,8 +145,6 @@ pub struct SaveWorldSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub graphics_texture_tier: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub texture_detail_distance_m: Option<f32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reflection_tier: Option<String>,
     /// Sistema activo (off/ssr/rt). `None` = off.
     #[serde(default, skip_serializing_if = "Option::is_none")]

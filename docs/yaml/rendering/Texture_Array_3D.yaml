@@ -149,9 +149,8 @@ canonical_model_loading_path:
     Sampler de material (`vulkan/frame/layouts.rs::material_sampler`): LINEAR
     en mag/min y MIPMAP_LINEAR, anisotropía `min(16, límite del dispositivo)`
     solo si el límite > 1 (feature habilitada al crear el dispositivo), sin
-    `mip_lod_bias` explícito (defecto Vulkan 0.0). El tope por distancia lo fija
-    `texture_graphics::distance_adjusted_cap`: dentro de `near_m` el tope del
-    tier; cada 12 m extra divide entre 2 (máximo 4 divisiones, suelo 256 px).
+    `mip_lod_bias` explícito (defecto Vulkan 0.0). La distancia
+    la cubren los mips; la resolución residente solo depende del tier.
   build_separation: |
     El build del juego (`scripts/build-game.*` -> `texture_cook`) transcodifica
     SOLO la copia del payload ya staged en `<Out>/game/`: las texturas ya en BC

@@ -36,13 +36,6 @@ pub(super) use super::{SceneUniforms, State};
 /// aporte; un factor extra apagaba los metales (cromo/acero sin difusa propia).
 pub(super) const PROBE_IBL_WEIGHT: f32 = 1.0;
 
-/// Entidad seleccionada para el frame y flag de visibilidad estricta en el forward.
-/// Las que no son estrictas entran solo en el conjunto de casters del shadow map.
-pub(super) type StagedEntity = (
-    (crate::engine3d::ecs::EntityId, usize, usize, Mat4, i32),
-    bool,
-);
-
 /// Cascadas del frame, listas para volcar en `SceneUniforms` y en `FrameInput`.
 pub(super) struct CascadeFrame {
     /// Una matriz luz·proyección por capa del array de sombras.

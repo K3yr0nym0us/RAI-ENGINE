@@ -2,8 +2,8 @@
 #
 # Related: Raiasset_Format.yaml, Project_Load_3D.yaml, editor/Entity_Textures.yaml
 
-version: 2
-updated: 2026-12-27
+version: 3
+updated: 2026-12-28
 
 levels:
   0: full mesh (distance < lod1)
@@ -11,6 +11,17 @@ levels:
   2: distance >= lod2
   3: billboard, distance >= 1.5 * lod2 (vegetation models only, others stay at 2)
   distance: camera to the surface of the element bounds (`State::lod_level_for`)
+  transitions: |
+    Static entities (models, vegetation, meshes, terrain) keep a level until the
+    distance passes a threshold by 5 %, then cross-fade for 0.35 s with
+    complementary screen-space dither (`config_3d/lod_transition.rs`,
+    `alpha_params.w`). Only the incoming level casts a shadow, except towards
+    the billboard, where the outgoing mesh casts until the fade ends. Something
+    that was not drawn the previous frame appears at its level without fading.
+    Skinned meshes and the ray tracing scene switch without a fade.
+  independence: |
+    The distances are set only by `set_model_lod` and the project; the texture
+    tier never changes them.
 
 coverage:
   static_models: |
@@ -22,9 +33,12 @@ coverage:
     MASK/BLEND parts made of many cards (<= 64 triangles each) are thinned, keeping
     UVs and growing the kept cards to preserve area (`config_3d/mesh_lod.rs`).
   billboard: |
-    Models with foliage and >= 5000 triangles: two crossed quads with a 512x512
-    front/side atlas rasterized on the CPU (`config_3d/mesh_impostor.rs`). Casts no
-    shadow and is skipped by ray tracing (both ignore alpha). Not cached on disk.
+    Models with foliage and >= 5000 triangles: two crossed quads with front/side
+    albedo and normal atlases rasterized on the CPU (`config_3d/mesh_impostor.rs`)
+    at 1024, plus a 512 copy. They go to the standard texture array: 512 on the low
+    tier, 1024 above; a tier change re-uploads one model per frame
+    (`config_3d/billboard.rs`). Casts no shadow and is skipped by ray tracing
+    (both ignore alpha). Not cached on disk.
   other_meshes: |
     Terrain chunks, primitives, figures, merged and sculpted meshes: index-only LODs
     (locked borders) generated on demand, 3 ms per frame (`config_3d/runtime_lod.rs`).

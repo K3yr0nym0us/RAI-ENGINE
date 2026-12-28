@@ -121,7 +121,6 @@ fn world_section(app: &EditorApp) -> Value {
             "phase": w.sun_cycle_phase,
         },
         "graphicsTextureTier": w.graphics_texture_tier.as_str(),
-        "textureDetailDistance": w.texture_detail_distance,
         "reflectionMode": w.reflection_mode,
         "reflectionTier": w.reflection_tier.as_str(),
         "reflectionRtTier": w.rt_tier.as_str(),

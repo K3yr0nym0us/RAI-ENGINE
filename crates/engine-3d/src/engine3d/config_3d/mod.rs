@@ -1,3 +1,4 @@
+pub mod billboard;
 pub mod blueprint_geometry;
 pub mod bone_physics;
 pub mod bone_physics_pick;
@@ -18,6 +19,7 @@ pub mod fps_camera;
 pub mod gltf_texture_load;
 pub mod interaction;
 pub mod interaction_demo;
+pub mod lod_transition;
 pub mod material_validation;
 pub mod mesh_3d;
 pub mod mesh_3d_fbx;

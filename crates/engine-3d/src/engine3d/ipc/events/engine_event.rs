@@ -705,10 +705,6 @@ pub enum EngineEvent {
     TextureTierApplyFinished {
         tier: String,
     },
-    #[serde(rename = "texture_detail_distance_changed")]
-    TextureDetailDistanceChanged {
-        distance_m: f32,
-    },
     #[serde(rename = "reflection_tier_changed")]
     ReflectionTierChanged {
         tier: String,

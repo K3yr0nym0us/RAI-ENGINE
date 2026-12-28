@@ -1,10 +1,7 @@
 use std::path::Path;
-use std::time::{Duration, Instant};
 
-use crate::engine3d::config_3d::texture_graphics::{
-    self, DEFAULT_TEXTURE_DETAIL_NEAR_M, TextureGraphicsTier,
-};
-use crate::engine3d::ecs::{EntityId, Transform};
+use crate::engine3d::config_3d::texture_graphics::{self, TextureGraphicsTier};
+use crate::engine3d::ecs::EntityId;
 use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::is_model_3d_asset_path;
 use crate::engine3d::ipc::{EngineEvent, send_event};
@@ -32,62 +29,9 @@ impl State {
         Ok(catalog)
     }
 
-    pub(super) fn effective_texture_cap_for_entity(&self, entity_id: EntityId) -> u32 {
-        let camera = self.camera_world_position();
-        let distance = self
-            .world
-            .get::<Transform>(entity_id)
-            .map(|t| (t.position - camera).length())
-            .unwrap_or(0.0);
-        let base = self.graphics_texture_tier.max_dimension();
-        texture_graphics::distance_adjusted_cap(base, distance, self.texture_detail_near_m)
-    }
-
-    pub fn refresh_entity_textures_with_distance(&mut self, entity_id: EntityId) {
-        let cap = self.effective_texture_cap_for_entity(entity_id);
-        self.entity_texture_effective_cap.insert(entity_id, cap);
+    pub fn refresh_entity_textures(&mut self, entity_id: EntityId) {
+        let cap = self.graphics_texture_tier.max_dimension();
         self.apply_entity_textures_at_cap(entity_id, cap);
-    }
-
-    pub fn refresh_all_entity_textures(&mut self) {
-        let ids: Vec<EntityId> = self.model_animation_bindings.keys().copied().collect();
-        self.entity_texture_effective_cap.clear();
-        for id in ids {
-            self.refresh_entity_textures_with_distance(id);
-        }
-    }
-
-    pub fn set_texture_detail_near_m(&mut self, distance_m: f32) {
-        let clamped = distance_m.clamp(1.0, 500.0);
-        if (self.texture_detail_near_m - clamped).abs() < f32::EPSILON {
-            return;
-        }
-        self.texture_detail_near_m = clamped;
-        send_event(&EngineEvent::TextureDetailDistanceChanged {
-            distance_m: clamped,
-        });
-        self.refresh_all_entity_textures();
-    }
-
-    pub fn update_texture_distance_lod(&mut self) {
-        const MIN_INTERVAL: Duration = Duration::from_millis(250);
-        if self.texture_lod_last_update.elapsed() < MIN_INTERVAL {
-            return;
-        }
-        self.texture_lod_last_update = Instant::now();
-
-        let ids: Vec<EntityId> = self.model_animation_bindings.keys().copied().collect();
-        for id in ids {
-            if self.entity_model_path_for_textures(id).is_none() {
-                continue;
-            }
-            let cap = self.effective_texture_cap_for_entity(id);
-            if self.entity_texture_effective_cap.get(&id) == Some(&cap) {
-                continue;
-            }
-            self.entity_texture_effective_cap.insert(id, cap);
-            self.apply_entity_textures_at_cap(id, cap);
-        }
     }
 
     pub fn apply_entity_textures_at_cap(&mut self, entity_id: EntityId, cap_px: u32) {
@@ -331,11 +275,7 @@ fn pack_skinned_part_embedded_texture(
     ))
 }
 
-pub fn apply_graphics_settings_from_world_wire(
-    state: &mut State,
-    tier: Option<&str>,
-    detail_distance_m: Option<f32>,
-) {
+pub fn apply_graphics_settings_from_world_wire(state: &mut State, tier: Option<&str>) {
     if let Some(t) = tier.and_then(TextureGraphicsTier::from_wire) {
         let busy = state.texture_work_busy();
         // Restore del mundo con trabajo de texturas en marcha: se encola igual
@@ -344,11 +284,4 @@ pub fn apply_graphics_settings_from_world_wire(
             state.apply_graphics_texture_tier(t, false);
         }
     }
-    if let Some(d) = detail_distance_m {
-        state.texture_detail_near_m = d.clamp(1.0, 500.0);
-    }
-}
-
-pub fn default_texture_detail_near_m() -> f32 {
-    DEFAULT_TEXTURE_DETAIL_NEAR_M
 }

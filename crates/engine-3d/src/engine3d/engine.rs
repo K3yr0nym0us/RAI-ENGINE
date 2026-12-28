@@ -648,7 +648,6 @@ pub struct State {
     /// Contador de frames para el refresco periódico de la geometría skinned trazable.
     pub rt_skinned_tick: u32,
     /// Distancia (m) a la cámara con textura al tope del tier activo.
-    pub texture_detail_near_m: f32,
     /// LOD de mallas estáticas GLB por distancia (`set_model_lod`).
     pub model_lod_enabled: bool,
     /// Distancia (m) desde la que una entidad usa su variante LOD1.
@@ -657,14 +656,15 @@ pub struct State {
     pub model_lod2_distance_m: f32,
     /// `mesh_idx` LOD0 → variantes simplificadas `[LOD1, LOD2]` en `self.meshes`.
     pub mesh_lod_variants: HashMap<usize, [Option<usize>; 3]>,
-    /// Albedo of each model billboard, keyed by its LOD0 mesh.
-    pub billboard_tex: HashMap<usize, usize>,
+    /// Billboard of each vegetation model, keyed by its LOD0 mesh.
+    pub billboards: HashMap<usize, crate::engine3d::config_3d::billboard::Billboard>,
+    /// Billboards waiting to be uploaded again after a texture tier change.
+    pub billboard_reuploads: Vec<usize>,
+    pub lod_transitions: crate::engine3d::config_3d::lod_transition::LodTransitions,
     /// Lazy index LODs of every other mesh (terrain, primitives, merged...).
     pub runtime_lods: HashMap<usize, crate::engine3d::config_3d::runtime_lod::RuntimeLod>,
     pub glb_texture_catalog_cache:
         HashMap<String, Vec<crate::engine3d::config_3d::entity_textures::MaterialTexturesCatalog>>,
-    pub entity_texture_effective_cap: HashMap<EntityId, u32>,
-    pub texture_lod_last_update: Instant,
     /// Entidad icono del sol (luz direccional).
     pub sun_entity: Option<EntityId>,
     /// The sun was "deleted": no light, shadows or gizmo.

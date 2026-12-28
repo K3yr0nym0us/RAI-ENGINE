@@ -1,5 +1,6 @@
 use super::*;
-use crate::engine3d::config_3d::model_lod::BILLBOARD_LEVEL;
+use crate::engine3d::config_3d::lod_transition::{fade_in_code, fade_out_code};
+use crate::engine3d::config_3d::model_lod::{BILLBOARD_LEVEL, lod_distance};
 use crate::engine3d::config_3d::runtime_lod::lod_indices;
 
 pub(super) fn build_static_mesh_batches<'a>(
@@ -123,6 +124,34 @@ impl State {
             .collect()
     }
 
+    /// Level of every animated model, with the same hysteresis as the static
+    /// ones; index-only LODs switch without a cross-fade. Call it after
+    /// collect_scene_partitioned, which starts the LOD frame.
+    pub(super) fn skinned_lod_levels(
+        &mut self,
+        eye: GlamVec3,
+    ) -> std::collections::HashMap<crate::engine3d::ecs::EntityId, u8> {
+        let distances: Vec<_> = self
+            .model_animation_bindings
+            .keys()
+            .filter_map(|&id| {
+                let transform = self.world.get::<crate::engine3d::ecs::Transform>(id)?;
+                let (center, half) = self.entity_world_pick_aabb(id, transform);
+                Some((id, lod_distance(center, half, eye)))
+            })
+            .collect();
+        let (thresholds, levels) = self.lod_thresholds();
+        let now = std::time::Instant::now();
+        distances
+            .into_iter()
+            .map(|(id, distance)| {
+                let thresholds = &thresholds[..levels.min(2)];
+                let choice = self.lod_transitions.update(id, distance, thresholds, now);
+                (id, choice.level as u8)
+            })
+            .collect()
+    }
+
     pub(super) fn collect_scene_partitioned(
         &mut self,
         frustum_vp: &Mat4,
@@ -134,7 +163,7 @@ impl State {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("collect_scene_partitioned");
         let mut bounds = Default::default();
-        let staged: Vec<StagedEntity> = self
+        let staged: Vec<_> = self
             .world
             .query2::<crate::engine3d::ecs::MeshComponent, crate::engine3d::ecs::Transform>()
             .filter_map(|(id, mc, t)| {
@@ -176,39 +205,50 @@ impl State {
                 if !strict && !caster {
                     return None;
                 }
-                let mut level = if is_ground {
-                    0
-                } else {
-                    self.lod_level_for(mesh_center, mesh_half, eye)
-                };
-                let (mut mesh_idx, mut tex_idx) = (mc.mesh_idx, mc.tex_idx);
-                if level == BILLBOARD_LEVEL {
-                    // Only vegetation models have one; the rest stay at LOD 2.
-                    match self
-                        .lod_mesh_idx_for(mc.mesh_idx, level)
-                        .zip(self.billboard_tex.get(&mc.mesh_idx))
-                    {
-                        Some((billboard, &tex)) => (mesh_idx, tex_idx) = (billboard, tex),
-                        None => level = 2,
-                    }
-                }
-                if level > 0 && level < BILLBOARD_LEVEL {
-                    mesh_idx = self
-                        .lod_mesh_idx_for(mc.mesh_idx, level)
-                        .unwrap_or(mc.mesh_idx);
-                }
-                Some(((id, mesh_idx, tex_idx, t.to_matrix(), level as i32), strict))
+                let distance = (!is_ground).then(|| lod_distance(mesh_center, mesh_half, eye));
+                Some((id, mc.mesh_idx, mc.tex_idx, t.to_matrix(), distance, strict))
             })
             .collect();
 
-        let mut entities = Vec::with_capacity(staged.len());
+        let mut entities: Vec<SceneEntry> = Vec::with_capacity(staged.len());
         let mut forward_ids: HashSet<crate::engine3d::ecs::EntityId> =
             HashSet::with_capacity(staged.len());
-        for (entry, strict) in staged {
+        self.lod_transitions.begin_frame();
+        let now = std::time::Instant::now();
+        let (thresholds, levels) = self.lod_thresholds();
+        for (id, mesh_idx, tex_idx, model, distance, strict) in staged {
             if strict {
-                forward_ids.insert(entry.0);
+                forward_ids.insert(id);
             }
-            entities.push(entry);
+            let Some(distance) = distance else {
+                entities.push((id, mesh_idx, tex_idx, model, 0, 0.0));
+                continue;
+            };
+            // Only vegetation models have a billboard; the rest stop at LOD 2.
+            let billboard = self.billboards.get(&mesh_idx).map(|b| b.albedo_tex);
+            let count = levels.min(if billboard.is_some() { 3 } else { 2 });
+            let choice = self
+                .lod_transitions
+                .update(id, distance, &thresholds[..count], now);
+            let entry = |level: usize, fade: f32| {
+                let simplified = (level > 0)
+                    .then(|| self.lod_mesh_idx_for(mesh_idx, level))
+                    .flatten()
+                    .unwrap_or(mesh_idx);
+                let tex = match billboard {
+                    Some(billboard) if level == BILLBOARD_LEVEL => billboard,
+                    _ => tex_idx,
+                };
+                (id, simplified, tex, model, level as i32, fade)
+            };
+            match choice.fading {
+                Some((from, progress)) => {
+                    let keeps_shadow = choice.level == BILLBOARD_LEVEL;
+                    entities.push(entry(choice.level, fade_in_code(progress)));
+                    entities.push(entry(from, fade_out_code(progress, keeps_shadow)));
+                }
+                None => entities.push(entry(choice.level, 0.0)),
+            }
         }
         // Equal meshes together: instancing extends consecutive entries only.
         entities.sort_by_key(|a| (a.4, a.1, a.2));

@@ -165,7 +165,6 @@ pub fn saved_scene_from_snapshot_payload(
             sunCycleNight: p.world.sun_cycle_night,
             sunCyclePhase: p.world.sun_cycle_phase,
             graphicsTextureTier: p.world.graphics_texture_tier.clone(),
-            textureDetailDistance: p.world.texture_detail_distance_m,
             reflectionTier: p.world.reflection_tier.clone(),
             reflectionMode: p.world.reflection_mode.clone(),
             rtTier: p.world.rt_tier.clone(),
@@ -310,9 +309,6 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
         sunCycleNight: Some(1000.0),
         sunCyclePhase: Some(0.25),
         graphicsTextureTier: Some("medium".to_string()),
-        textureDetailDistance: Some(
-            crate::engine3d::config_3d::entity_textures::default_texture_detail_near_m(),
-        ),
         reflectionTier: Some(
             crate::engine3d::config_3d::reflection_graphics::DEFAULT_REFLECTION_TIER
                 .wire()

@@ -3,8 +3,13 @@
 use std::collections::HashSet;
 
 use super::*;
+use crate::engine3d::config_3d::lod_transition::fade_casts_shadow;
 use crate::engine3d::config_3d::mesh_impostor::IMPOSTOR_ALPHA_CUTOFF;
 use crate::engine3d::config_3d::model_lod::BILLBOARD_LEVEL;
+
+/// One drawn level of an entity: `(id, mesh_idx, tex_idx, model, lod, fade)`.
+/// `fade` is the `lod_transition` code, 0 outside a cross-fade.
+pub type SceneEntry = (crate::engine3d::ecs::EntityId, usize, usize, Mat4, i32, f32);
 
 #[repr(C)]
 #[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
@@ -159,7 +164,10 @@ pub fn partition_scene_batches(
                 continue;
             }
             // Billboards cast no shadow: the shadow pass ignores alpha.
-            if usize::from(batch.lod) == BILLBOARD_LEVEL || skip_shadow(entity_id) {
+            if usize::from(batch.lod) == BILLBOARD_LEVEL
+                || !fade_casts_shadow(inst.alpha_params[3])
+                || skip_shadow(entity_id)
+            {
                 if in_forward {
                     forward_skip.push(inst);
                     forward_skip_ids.push(entity_id);
@@ -226,13 +234,13 @@ pub fn partition_scene_batches(
 /// Instancias estáticas para escena o captura de probe.
 pub fn build_scene_instance_batches(
     state: &State,
-    entities: &[(crate::engine3d::ecs::EntityId, usize, usize, Mat4, i32)],
+    entities: &[SceneEntry],
     probe_fields: &[crate::engine3d::probe_registry::ProbeField],
 ) -> Vec<SceneInstanceBatch> {
     #[cfg(feature = "profiling")]
     puffin::profile_scope!("build_scene_instance_batches");
     let mut batches: Vec<SceneInstanceBatch> = Vec::new();
-    for (entity_id, mesh_idx, tex_idx, model_matrix, level) in entities {
+    for (entity_id, mesh_idx, tex_idx, model_matrix, level, fade) in entities {
         if state.quick_build_ghost_id == Some(*entity_id)
             || state.plane_tool_ghost_id == Some(*entity_id)
         {
@@ -259,6 +267,9 @@ pub fn build_scene_instance_batches(
         let billboard = *level == BILLBOARD_LEVEL as i32;
         if billboard {
             crate::engine3d::mesh::apply_alpha_params(&mut inst, 1, IMPOSTOR_ALPHA_CUTOFF);
+            if let Some(normal_tex) = state.billboard_normal_tex(*tex_idx) {
+                inst.material_maps[3] = tex_layer_f32(state, normal_tex);
+            }
         } else if let Some(parts) = state
             .world
             .get::<crate::engine3d::ecs::StaticModelParts>(*entity_id)
@@ -278,10 +289,9 @@ pub fn build_scene_instance_batches(
                 part0.alpha_cutoff,
             );
         }
-        if !billboard
-            && let Some(pbr) = state
-                .world
-                .get::<crate::engine3d::ecs::SurfacePbr>(*entity_id)
+        if let Some(pbr) = state
+            .world
+            .get::<crate::engine3d::ecs::SurfacePbr>(*entity_id)
         {
             // `tex_layer_pad.w` es IOR en modelos y la capa Grass en terreno. El IOR
             // del terreno es 0 y coincidiría con el checker (capa 0).
@@ -295,6 +305,7 @@ pub fn build_scene_instance_batches(
             }
         }
         apply_figure_maps(state, &mut inst, *tex_idx);
+        inst.alpha_params[3] = *fade;
         // Ranura de sonda de la entidad: la más cercana cuyo volumen la contiene (`-1` = ninguna →
         // el shader cae al cielo procedural). Se resuelve por entidad y entra en la clave de lote,
         // así dos entidades con la misma malla pero distinta sonda no comparten instancing.
@@ -354,7 +365,7 @@ pub fn build_scene_instance_batches(
 /// crear N entidades ni duplicar selección/física.
 pub fn append_static_model_part_batches(
     state: &State,
-    entities: &[(crate::engine3d::ecs::EntityId, usize, usize, Mat4, i32)],
+    entities: &[SceneEntry],
     probe_fields: &[crate::engine3d::probe_registry::ProbeField],
     batches: &mut Vec<SceneInstanceBatch>,
 ) {
@@ -366,7 +377,7 @@ pub fn append_static_model_part_batches(
         (usize, u32, i32, i32, crate::engine3d::texture::AlbedoArray),
         SceneInstanceBatch,
     > = std::collections::HashMap::new();
-    for (entity_id, _, _, model_matrix, level) in entities {
+    for (entity_id, _, _, model_matrix, level, fade) in entities {
         if *level == BILLBOARD_LEVEL as i32 {
             continue;
         }
@@ -413,6 +424,7 @@ pub fn append_static_model_part_batches(
                 part.alpha_cutoff,
             );
             apply_figure_maps(state, &mut inst, part.tex_idx);
+            inst.alpha_params[3] = *fade;
             inst.tex_layer_pad[2] = probe_layer as f32;
             let mesh_idx = state
                 .lod_mesh_idx_for(part.mesh_idx, *level as usize)

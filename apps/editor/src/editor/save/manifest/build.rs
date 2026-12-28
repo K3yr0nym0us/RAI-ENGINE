@@ -402,7 +402,6 @@ fn build_world(world: Option<&Value>) -> Value {
         ("sunCycleNight", "sun_cycle_night"),
         ("sunCyclePhase", "sun_cycle_phase"),
         ("graphicsTextureTier", "graphics_texture_tier"),
-        ("textureDetailDistance", "texture_detail_distance_m"),
         ("reflectionTier", "reflection_tier"),
         ("reflectionMode", "reflection_mode"),
         ("rtTier", "rt_tier"),

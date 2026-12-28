@@ -12,9 +12,6 @@ impl State {
                     self.set_graphics_texture_tier(t);
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetTextureDetailDistance { distance_m }) => {
-                self.set_texture_detail_near_m(distance_m);
-            }
             EngineCommand::Only3d(EngineCommand3dOnly::SetReflectionTier { tier }) => {
                 log::info!("[reflexiones] IPC set_reflection_tier: {tier}");
                 if let Some(t) =

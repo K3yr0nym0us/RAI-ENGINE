@@ -54,7 +54,6 @@ pub struct WorldSettings {
     /// `Some((aplicados, total))` mientras el motor re-sube texturas al cambiar
     /// de tier; `None` cuando el control está libre.
     pub texture_tier_apply: Option<(u32, u32)>,
-    pub texture_detail_distance: f32,
     pub reflection_tier: ReflectionTier,
     pub reflection_tier_effective: Option<ReflectionTier>,
     /// Sistema activo: off / ssr / rt (mutuamente excluyentes).
@@ -116,7 +115,6 @@ impl Default for WorldSettings {
             graphics_texture_tier: TextureTier::Low,
             texture_tier_pending: None,
             texture_tier_apply: None,
-            texture_detail_distance: 10.0,
             reflection_tier: ReflectionTier::Off,
             reflection_tier_effective: None,
             reflection_mode: "off",

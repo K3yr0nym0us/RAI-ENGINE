@@ -59,14 +59,11 @@ graphics_tiers:
          `texture_tier_apply_started` / `_progress` / `_finished`.
     Modelos directos GLB (no importados) se re-resuelven por el catálogo de
     variantes embebidas; con una sola imagen por material el índice no cambia.
-  distance_slider: |
-    El antiguo control «Texture detail distance» (5–80 m) se retiró del editor
-    (2026-12-07): solo refrescaba entidades con animation bindings y, para modelos
-    importados, el tope de distancia se ignoraba porque la re-subida usa siempre el
-    tope GLOBAL del tier. El campo `textureDetailDistance` sigue persistiendo en el
-    proyecto y el comando `set_texture_detail_distance` sigue existiendo en el motor
-    (se aplica a `texture_detail_near_m`, usado por el cap por distancia de modelos
-    directos GLB), pero ya no tiene control de UI.
+  distance_setting: |
+    Retirado por completo el 2026-12-28 (comando, evento y campo
+    `textureDetailDistance`): los modelos importados lo ignoraban y la distancia
+    ya la cubren los mips. Un proyecto antiguo con el campo carga igual y el
+    siguiente guardado lo omite.
   tiers:
     - id: low
       aliases: [bajo]

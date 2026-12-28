@@ -324,7 +324,7 @@ impl State {
         self.terraform_tick();
         self.sculpt_tick();
         self.update_scene_scripts();
-        self.update_texture_distance_lod();
+        self.poll_billboard_reuploads();
         if self.preview_playing {
             let skip_sync = self
                 .play_character_entity

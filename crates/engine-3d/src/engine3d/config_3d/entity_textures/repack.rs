@@ -58,6 +58,7 @@ impl State {
         self.graphics_texture_tier = tier;
 
         self.apply_texture_source_cap();
+        self.queue_billboard_reuploads();
         self.reload_figure_textures();
 
         // Un asset por tier: se re-apunta cada modelo al archivo del tier nuevo
@@ -77,22 +78,14 @@ impl State {
         self.start_texture_tier_repack(refresh_pending);
     }
 
-    /// Calcula el tope por distancia de cada entidad con binding y lo deja en la
-    /// cola del refresh diferido. No aplica ninguna textura: solo mapa y queue,
-    /// igual que hacía `refresh_all_entity_textures` antes de recorrer bindings.
+    /// Deja cada entidad con binding en la cola del refresh diferido. No aplica
+    /// ninguna textura: solo arma la cola.
     fn defer_entity_texture_refresh(&mut self) -> VecDeque<(EntityId, u32)> {
-        let ids: Vec<EntityId> = self.model_animation_bindings.keys().copied().collect();
-        self.entity_texture_effective_cap.clear();
-        let mut entries = VecDeque::with_capacity(ids.len());
-        for id in ids {
-            let cap = self.effective_texture_cap_for_entity(id);
-            // Se fija ya el tope para que el LOD por distancia no aplique la
-            // textura por su cuenta en un frame intermedio (sería el trabajo
-            // síncrono que se acaba de diferir).
-            self.entity_texture_effective_cap.insert(id, cap);
-            entries.push_back((id, cap));
-        }
-        entries
+        let cap = self.graphics_texture_tier.max_dimension();
+        self.model_animation_bindings
+            .keys()
+            .map(|&id| (id, cap))
+            .collect()
     }
 
     /// Lanza en segundo plano la re-subida de texturas de los modelos en uso.

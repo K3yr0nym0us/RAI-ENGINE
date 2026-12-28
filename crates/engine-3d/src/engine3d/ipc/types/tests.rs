@@ -29,7 +29,6 @@ fn world() -> ProjectLoaded3dWorld {
         sunCycleNight: None,
         sunCyclePhase: None,
         graphicsTextureTier: None,
-        textureDetailDistance: None,
         reflectionTier: None,
         reflectionMode: None,
         rtTier: None,

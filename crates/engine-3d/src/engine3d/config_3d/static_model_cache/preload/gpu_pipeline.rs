@@ -1,7 +1,6 @@
 use super::super::*;
 use crate::engine3d::assets::texture_work::WorkKey;
-use crate::engine3d::config_3d::mesh_impostor::IMPOSTOR_SIDE;
-use crate::engine3d::config_3d::model_asset::MaterialTextureCpu;
+
 use crate::engine3d::engine::scene_stream::FRAME_BUDGET;
 use crate::engine3d::texture::MaterialTextureKind;
 
@@ -97,33 +96,20 @@ impl State {
             );
             variants[level] = Some(self.install_static_model_mesh(mesh));
         }
-        if let Some(impostor) = &part.impostor {
-            let side = IMPOSTOR_SIDE as u32;
-            let texture = MaterialTextureCpu {
-                rgba: impostor.rgba.clone(),
-                width: side,
-                height: side,
-                layer_mips: None,
-                encoded_chain: None,
-            };
-            let tex_idx = self.upload_optional_material_texture_slot(
-                &format!("{texture_key}::billboard"),
-                Some(&texture),
-                MaterialTextureKind::Color,
+        if let Some(impostor) = &part.impostor
+            && let Some(billboard) = self.upload_billboard(impostor, texture_key)
+        {
+            let mut mesh = crate::engine3d::mesh::upload(
+                &self.vulkan,
+                &impostor.vertices,
+                &impostor.indices,
+                &format!("{label}-billboard"),
+                None,
             );
-            if tex_idx != usize::MAX {
-                let mut mesh = crate::engine3d::mesh::upload(
-                    &self.vulkan,
-                    &impostor.vertices,
-                    &impostor.indices,
-                    &format!("{label}-billboard"),
-                    None,
-                );
-                // Ray tracing ignores alpha: the cards would be solid squares.
-                mesh.rt_indices = Vec::new();
-                variants[2] = Some(self.install_static_model_mesh(mesh));
-                self.billboard_tex.insert(mesh_idx, tex_idx);
-            }
+            // Ray tracing ignores alpha: the cards would be solid squares.
+            mesh.rt_indices = Vec::new();
+            variants[2] = Some(self.install_static_model_mesh(mesh));
+            self.billboards.insert(mesh_idx, billboard);
         }
         self.register_mesh_lod_variants(mesh_idx, variants);
         mesh_idx

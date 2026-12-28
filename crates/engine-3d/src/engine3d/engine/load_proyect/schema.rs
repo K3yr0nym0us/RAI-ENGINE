@@ -123,8 +123,6 @@ pub struct SavedWorldConfig {
     #[serde(default)]
     pub graphicsTextureTier: Option<String>,
     #[serde(default)]
-    pub textureDetailDistance: Option<f32>,
-    #[serde(default)]
     pub reflectionTier: Option<String>,
     #[serde(default)]
     pub reflectionMode: Option<String>,
