@@ -499,8 +499,8 @@ TerrainSurface terrain_materials(vec3 n) {
     TerrainSurface surface;
     surface.albedo = mixed.rgb * macro_shade(v_world) * vegetation_tone(k[0] + k[7]);
     surface.roughness = clamp(mix(mixed.a, max(mixed.a, 0.45), far_k), 0.08, 1.0);
-    // Grass and forest floor: their roughness maps made the ground look like plastic.
-    float matte = clamp(k[0] + k[7], 0.0, 1.0);
+    // Only mud is wet: the roughness maps made every dry layer look like plastic.
+    float matte = clamp(1.0 - k[6], 0.0, 1.0);
     surface.roughness = mix(surface.roughness, 1.0, matte);
     surface.specular = 1.0 - matte;
     float nz = sqrt(max(1.0 - dot(bent, bent), 0.04));
