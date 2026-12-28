@@ -43,6 +43,18 @@ pub(super) fn strip_scenes(scenes: &mut [Value], template: &TemplateContent) {
                     .is_some_and(is_demo_emitter_id)
             });
         }
+        // A reopened scene without emitters exports no list at all.
+        if let Some(particles) = scene
+            .get_mut("world")
+            .and_then(|world| world.get_mut("particles"))
+            .and_then(Value::as_object_mut)
+            && particles
+                .get("emitters")
+                .and_then(Value::as_array)
+                .is_some_and(Vec::is_empty)
+        {
+            particles.remove("emitters");
+        }
         if let Some(background) = scene.get_mut("backgroundPath")
             && template.background.is_some()
             && background.as_str() == template.background.as_deref()

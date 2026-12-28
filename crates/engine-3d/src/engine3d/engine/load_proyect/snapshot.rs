@@ -6,6 +6,7 @@ pub fn active_view_from_saved_scene(scene: &SavedScene) -> ActiveSaveView {
         entities: scene.entities.clone(),
         player: scene.player.clone(),
         config_camera: scene.config_camera.clone(),
+        config_editor_camera: scene.config_editor_camera.clone(),
         sceneId: scene.id,
         sceneName: scene.name.clone(),
     }
@@ -87,6 +88,7 @@ pub fn saved_scene_from_snapshot_payload(
                         scripts: (!a.scripts.is_empty()).then(|| map_scripts(&a.scripts)),
                         is_cancelable: a.is_cancelable,
                         root_motion: a.root_motion,
+                        embedded_in_model: a.embedded_in_model,
                     })
                     .collect()
             }),

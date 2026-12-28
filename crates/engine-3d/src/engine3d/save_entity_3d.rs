@@ -84,6 +84,13 @@ fn saved_position(state: &State, id: u32, t: &Transform) -> [f32; 3] {
     t.position.to_array()
 }
 
+/// The player is placed from its feet through its model bounds, which leaves
+/// rounding residue that would change the file on every save.
+fn settled(position: [f32; 3]) -> [f32; 3] {
+    // Adding zero turns -0.0 into 0.0.
+    position.map(|v| (v * 1.0e4).round() / 1.0e4 + 0.0)
+}
+
 pub fn build_entity_3d_snapshot(
     state: &State,
     id: u32,
@@ -344,7 +351,7 @@ pub fn build_player_snapshot(state: &State) -> Option<SaveEntity3DSnapshot> {
     let meta = state.resolve_entity_save_meta(id)?;
     let t = state.world.get::<Transform>(id)?;
     let mut snap = build_entity_3d_snapshot(state, id, &meta, t);
-    snap.position = state.play_character_feet_position().to_array();
+    snap.position = settled(state.play_character_feet_position().to_array());
     Some(snap)
 }
 
@@ -380,4 +387,16 @@ pub fn build_config_editor_camera_snapshot(
         position: t.position.to_array(),
         rotation: Some([t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w]),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::settled;
+
+    #[test]
+    fn settled_position_drops_placement_residue() {
+        let saved = settled([-2.814_213e-8, 2.614_548e-8, 8.224_538e-6]);
+        assert!(saved.iter().all(|v| v.to_bits() == 0.0_f32.to_bits()));
+        assert_eq!(settled([1.5, -2.25, 0.5]), [1.5, -2.25, 0.5]);
+    }
 }

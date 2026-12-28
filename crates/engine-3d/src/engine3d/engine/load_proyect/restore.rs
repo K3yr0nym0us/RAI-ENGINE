@@ -12,6 +12,7 @@ pub fn pick_active_save_view(project: &ProjectSaveData) -> Result<ActiveSaveView
         entities: active.entities.clone(),
         player: active.player.clone(),
         config_camera: active.config_camera.clone(),
+        config_editor_camera: active.config_editor_camera.clone(),
         sceneId: active.id,
         sceneName: active.name.clone(),
     })
@@ -188,6 +189,23 @@ pub fn apply_entity_scripts(state: &mut State, id: u32, scripts: Option<&[SavedS
 pub fn apply_entity_animations(state: &mut State, id: u32, animations: Option<&[SavedAnimation]>) {
     let Some(list) = animations else { return };
     for anim in list {
+        // Registering a model clip as a sprite animation would shadow the
+        // model's own list and rewrite it on the next save.
+        if anim.embedded_in_model == Some(true) {
+            if anim.is_default == Some(true) {
+                state.model_clip_defaults.insert(id, anim.name.clone());
+            }
+            if anim.root_motion == Some(true) {
+                state.handle_command(EngineCommand::Only3d(
+                    EngineCommand3dOnly::SetAnimationRootMotion {
+                        id,
+                        name: anim.name.clone(),
+                        enabled: true,
+                    },
+                ));
+            }
+            continue;
+        }
         let frames: Vec<AnimationFrameData> = anim
             .frames
             .iter()

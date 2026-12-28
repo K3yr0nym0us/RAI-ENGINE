@@ -325,6 +325,9 @@ pub struct SavedAnimation {
     pub is_cancelable: Option<bool>,
     #[serde(default)]
     pub root_motion: Option<bool>,
+    /// The clip belongs to the model file: it is not a sprite animation.
+    #[serde(default)]
+    pub embedded_in_model: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, Clone, Serialize)]
@@ -383,6 +386,7 @@ pub struct ActiveSaveView {
     pub entities: Vec<SavedEntity3D>,
     pub player: Option<SavedEntity3D>,
     pub config_camera: Option<SavedConfigCamera>,
+    pub config_editor_camera: Option<SavedConfigEditorCamera>,
     pub sceneId: u32,
     pub sceneName: String,
 }

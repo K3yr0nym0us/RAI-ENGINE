@@ -10539,6 +10539,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Demo objects, tooltips and effects are not saved with the project, even if edited. Copy them to keep your changes."
+      },
+      "source": "Demo objects, tooltips and effects are not saved with the project, even if edited. Copy them to keep your changes.",
+      "template": {
+        "text": "デモのオブジェクト、ツールチップ、エフェクトは、編集してもプロジェクトには保存されません。変更を残すにはコピーしてください。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Replace"
       },
       "source": "Replace",

@@ -984,3 +984,19 @@ fn belts_life_bars_and_active_choices_reach_the_manifest() {
     assert_eq!(manifest["beltUiScreens"][0]["id"], "belt-01");
     assert_eq!(manifest["uiSelections"][0]["belt"], "belt-01");
 }
+
+/// A new project and the same one reopened must write the same scene.
+#[test]
+fn a_scene_left_without_emitters_writes_no_emitter_list() {
+    let mut scene = engine_scene();
+    scene["world"]["particles"] = json!({ "emitters": [
+        { "id": rai_engine_3d::particles::demo_emitter_id(0), "material": "fire" },
+    ] });
+    let manifest = build_manifest(&ManifestInput {
+        engine_scene: &scene,
+        state: &state(),
+        project_type: "3D",
+        game_style: "first-person",
+    });
+    assert_eq!(manifest["scenes"][0]["world"]["particles"], json!({}));
+}

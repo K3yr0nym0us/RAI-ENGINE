@@ -988,6 +988,13 @@ pub fn apply_loaded_proyect_3d_with_scene(
         }
     }
 
+    // Placing the player re-centres the orbit on it; the saved pivot wins.
+    if let Some(camera) = view.config_editor_camera.as_ref() {
+        state.editor_orbit_target = glam::Vec3::from_array(camera.position);
+        state.ensure_editor_camera_entity();
+        state.sync_editor_camera_entity_from_viewport();
+    }
+
     if burst_load_planned {
         log_load_step(
             load_started_at,

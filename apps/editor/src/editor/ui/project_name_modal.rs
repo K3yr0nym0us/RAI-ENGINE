@@ -30,6 +30,15 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 rai_engine_core::preferences::projects_directory().display()
             ),
         );
+        // Only an unsaved project holds the demo, so this is where to say it.
+        ui.add_space(6.0);
+        ui_kit::note(
+            ui,
+            tr(
+                locale,
+                "Demo objects, tooltips and effects are not saved with the project, even if edited. Copy them to keep your changes.",
+            ),
+        );
         if let Some(problem) = check.problem {
             ui.add_space(6.0);
             ui_kit::body_text(ui, problem);
