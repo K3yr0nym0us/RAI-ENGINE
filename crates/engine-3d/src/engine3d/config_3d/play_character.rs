@@ -261,6 +261,10 @@ impl State {
         let Some(id) = self.play_character_entity else {
             return;
         };
+        if self.is_play_controller_active() && self.play_camera_view.is_fixed_angle() {
+            // Fixed-angle views: movement controls facing; mouse look is ignored.
+            return;
+        }
         let body_yaw = if self.is_play_controller_active() {
             self.play_session_body_yaw_baseline
                 - (self.camera.yaw - self.play_session_camera_yaw_baseline)

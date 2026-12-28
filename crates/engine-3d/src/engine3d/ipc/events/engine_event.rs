@@ -673,6 +673,7 @@ pub enum EngineEvent {
         /// Radio de exclusión alrededor del ojo en primera persona (m).
         camera_clip_radius: f32,
         camera_follow_mode: PlayCameraFollowMode,
+        camera_view: crate::engine3d::ipc::PlayCameraView,
         /// Filtros de cámara vigentes (editor + runtime Rhai).
         #[serde(default)]
         camera_filters: rai_engine_core::camera_filters::CameraFilters,

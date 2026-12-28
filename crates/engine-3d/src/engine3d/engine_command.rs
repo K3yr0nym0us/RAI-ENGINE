@@ -236,6 +236,8 @@ pub enum EngineCommand3dOnly {
         #[serde(default)]
         camera_follow_mode: Option<PlayCameraFollowMode>,
         #[serde(default)]
+        camera_view: Option<crate::engine3d::ipc::PlayCameraView>,
+        #[serde(default)]
         body_rotation: Option<[f32; 4]>,
         #[serde(default)]
         body_scale: Option<[f32; 3]>,

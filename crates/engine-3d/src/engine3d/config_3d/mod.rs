@@ -36,6 +36,7 @@ pub mod placement_ghost;
 pub mod placement_solid;
 pub mod plane_tool_rotate_dbg;
 pub mod plane_tools;
+pub mod play_camera_view;
 pub mod play_character;
 pub mod play_character_swap;
 pub mod play_controller;

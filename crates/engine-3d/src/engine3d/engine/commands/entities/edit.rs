@@ -9,7 +9,7 @@ impl State {
                 pitch,
             }) => {
                 self.apply_play_character_view(
-                    position, yaw, pitch, None, None, None, None, None, None, None, None,
+                    position, yaw, pitch, None, None, None, None, None, None, None, None, None,
                 );
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SetBoxShape { id, mut shape }) => {
@@ -53,6 +53,7 @@ impl State {
                 camera_clip_radius,
                 camera_only,
                 camera_follow_mode,
+                camera_view,
                 body_rotation,
                 body_scale,
                 camera_eye_position,
@@ -68,6 +69,7 @@ impl State {
                         fov_y,
                         frustum_distance,
                         camera_follow_mode,
+                        camera_view,
                         camera_clip_radius,
                         camera_filters,
                     );
@@ -87,6 +89,7 @@ impl State {
                         fov_y,
                         frustum_distance,
                         camera_follow_mode,
+                        camera_view,
                         body_rotation,
                         body_scale,
                         camera_eye_position,

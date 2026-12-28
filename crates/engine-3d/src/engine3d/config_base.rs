@@ -685,6 +685,7 @@ impl State {
             None,
             None,
             Some(crate::engine3d::ipc::PlayCameraFollowMode::MoveWithCharacter),
+            Some(crate::engine3d::ipc::PlayCameraView::FirstPerson),
             body_rotation,
             body_scale,
             None,
@@ -788,6 +789,8 @@ impl State {
             crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_CAMERA_CLIP_RADIUS;
         self.play_camera_follow_mode =
             crate::engine3d::ipc::PlayCameraFollowMode::MoveWithCharacter;
+        self.play_camera_view = crate::engine3d::ipc::PlayCameraView::FirstPerson;
+        self.play_camera_fixed_position = None;
         self.play_camera_follow_offset = glam::Vec3::ZERO;
         self.play_camera_follow_offset_local = glam::Vec3::ZERO;
         self.particles.clear();

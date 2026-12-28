@@ -191,6 +191,10 @@ pub struct SavedConfigCamera {
     pub camera_clip_radius: Option<f32>,
     #[serde(default)]
     pub camera_follow_mode: Option<String>,
+    #[serde(default)]
+    pub camera_view: Option<String>,
+    #[serde(default)]
+    pub camera_fixed_position: Option<[f32; 3]>,
     /// Filtros de cámara persistidos junto a la config de cámara.
     #[serde(default)]
     pub camera_filters: rai_engine_core::camera_filters::CameraFilters,

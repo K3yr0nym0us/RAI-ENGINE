@@ -115,11 +115,7 @@ impl State {
 
     pub fn camera_view_matrix(&self) -> glam::Mat4 {
         if self.uses_player_fps_viewport() {
-            return self.camera.view_matrix_from_eye(
-                self.play_view_eye(),
-                self.camera.yaw,
-                self.camera.pitch,
-            );
+            return self.play_camera_pose().view_matrix();
         }
         let anchor = self.orbit_view_anchor();
         let (yaw, pitch, dist) = self.viewport_orbit_angles();
@@ -128,7 +124,7 @@ impl State {
 
     pub fn camera_world_position(&self) -> Vec3 {
         if self.uses_player_fps_viewport() {
-            return self.play_view_eye();
+            return self.play_camera_pose().eye;
         }
         let anchor = self.orbit_view_anchor();
         let (yaw, pitch, dist) = self.viewport_orbit_angles();
@@ -141,11 +137,7 @@ impl State {
         aspect: f32,
     ) -> crate::engine3d::config_3d::camera_3d::CameraUniform {
         let view = if self.uses_player_fps_viewport() {
-            self.camera.view_matrix_from_eye(
-                self.play_view_eye(),
-                self.camera.yaw,
-                self.camera.pitch,
-            )
+            self.play_camera_pose().view_matrix()
         } else {
             let (yaw, pitch, dist) = self.viewport_orbit_angles();
             self.camera.view_matrix_at_angles(anchor, yaw, pitch, dist)
@@ -155,18 +147,12 @@ impl State {
         }
     }
 
-    /// Pose visual de la c?mara FPS para dibujar el gizmo de frustum en el editor.
-    ///
-    /// Posici?n/yaw/pitch vienen del estado independiente de la c?mara FPS
-    /// (`self.play_camera_eye_position`, `self.camera.yaw/pitch`).
-    /// Mover o rotar al Player en el panel Transform NO afecta este gizmo.
+    /// Pose visual de la cámara de juego para dibujar el gizmo de frustum en el editor.
+    /// Usa la vista activa (first/third/top-down...) como única fuente de verdad.
     pub fn play_character_camera_gizmo_pose(&self) -> Option<(Vec3, f32, f32)> {
         let _ = self.play_character_entity?;
-        Some((
-            self.play_camera_eye_position,
-            self.camera.yaw,
-            self.camera.pitch,
-        ))
+        let pose = self.play_camera_pose();
+        Some((pose.eye, pose.yaw, pose.pitch))
     }
 
     /// Eye offset SIEMPRE en world Y (cámara FPS anclada al pivote del jugador).
@@ -322,7 +308,7 @@ impl State {
     }
 
     pub(crate) fn resolve_play_camera_eye_line_of_sight(
-        &mut self,
+        &self,
         focus: Vec3,
         desired_eye: Vec3,
     ) -> Vec3 {
@@ -359,6 +345,9 @@ impl State {
         if delta.length_squared() < 1e-10 {
             return;
         }
+        // The saved first-person eye must keep following in all views so switching
+        // back to first person restores correctly. (Fixed-tracking uses its own
+        // camera position and is not affected.)
         match self.play_camera_follow_mode {
             crate::engine3d::ipc::PlayCameraFollowMode::MoveWithCharacter => {
                 self.play_camera_eye_position += delta;
@@ -377,12 +366,15 @@ impl State {
             return;
         }
         self.play_camera_follow_mode = mode;
-        self.capture_play_camera_follow_offset();
-        if mode == crate::engine3d::ipc::PlayCameraFollowMode::FollowCharacter {
-            self.apply_follow_character_camera_snap();
+        // Only first person uses the saved eye as the active camera.
+        if self.play_camera_view.is_first_person() {
+            self.capture_play_camera_follow_offset();
+            if mode == crate::engine3d::ipc::PlayCameraFollowMode::FollowCharacter {
+                self.apply_follow_character_camera_snap();
+            }
         }
         log::info!(
-            "[c?mara] modo de seguimiento: {}",
+            "[cámara] modo de seguimiento: {}",
             match mode {
                 crate::engine3d::ipc::PlayCameraFollowMode::FollowCharacter => "seguir personaje",
                 crate::engine3d::ipc::PlayCameraFollowMode::MoveWithCharacter =>
@@ -391,7 +383,31 @@ impl State {
         );
     }
 
-    /// Aplica cambios parciales de la c?mara FPS en editor (sin tocar al Player).
+    pub fn set_play_camera_view(&mut self, view: crate::engine3d::ipc::PlayCameraView) {
+        if self.play_camera_view == view {
+            return;
+        }
+        self.play_camera_view = view;
+        if view == crate::engine3d::ipc::PlayCameraView::FixedTracking
+            && self.play_camera_fixed_position.is_none()
+        {
+            // Initialise from the current saved eye when fixed_tracking is first selected.
+            self.play_camera_fixed_position = Some(self.play_camera_eye_position);
+        }
+        // Switching views never overwrites play_camera_eye_position, saved yaw/pitch,
+        // or follow offset. First-person restores them as-is.
+        if view.is_first_person() {
+            self.capture_play_camera_follow_offset();
+            if self.play_camera_follow_mode
+                == crate::engine3d::ipc::PlayCameraFollowMode::FollowCharacter
+            {
+                self.apply_follow_character_camera_snap();
+            }
+        }
+        log::info!("[cámara] vista de juego: {:?}", view);
+    }
+
+    /// Aplica cambios parciales de la cámara de juego en editor (sin tocar al Player).
     pub fn apply_play_camera_view_patch(
         &mut self,
         position_axis: Option<crate::engine3d::ipc::AxisValue>,
@@ -400,19 +416,37 @@ impl State {
         fov_y: Option<f32>,
         frustum_distance: Option<f32>,
         camera_follow_mode: Option<crate::engine3d::ipc::PlayCameraFollowMode>,
+        camera_view: Option<crate::engine3d::ipc::PlayCameraView>,
         camera_clip_radius: Option<f32>,
         camera_filters: Option<rai_engine_core::camera_filters::CameraFilters>,
     ) {
+        if let Some(view) = camera_view {
+            self.set_play_camera_view(view);
+        }
         if let Some(av) = position_axis {
-            let mut eye = self.play_camera_eye_position;
-            match av.axis {
-                0 => eye.x = av.value,
-                1 => eye.y = av.value,
-                2 => eye.z = av.value,
-                _ => {}
+            if self.play_camera_view == crate::engine3d::ipc::PlayCameraView::FixedTracking {
+                let mut eye = self
+                    .play_camera_fixed_position
+                    .unwrap_or(self.play_camera_eye_position);
+                match av.axis {
+                    0 => eye.x = av.value,
+                    1 => eye.y = av.value,
+                    2 => eye.z = av.value,
+                    _ => {}
+                }
+                // Fixed-tracking owns this position; never move the saved first-person eye.
+                self.play_camera_fixed_position = Some(eye);
+            } else {
+                let mut eye = self.play_camera_eye_position;
+                match av.axis {
+                    0 => eye.x = av.value,
+                    1 => eye.y = av.value,
+                    2 => eye.z = av.value,
+                    _ => {}
+                }
+                self.play_camera_eye_position = eye;
+                self.capture_play_camera_follow_offset();
             }
-            self.play_camera_eye_position = eye;
-            self.capture_play_camera_follow_offset();
         }
         if let Some(mode) = camera_follow_mode {
             self.set_play_camera_follow_mode(mode);
@@ -450,7 +484,7 @@ impl State {
         self.emit_play_character_view_changed(false);
     }
 
-    /// Aplica vista (pies + c?mara + opcional FOV/frustum/cuerpo) y notifica al frontend.
+    /// Aplica vista (pies + cámara + opcional FOV/frustum/cuerpo) y notifica al frontend.
     pub fn apply_play_character_view(
         &mut self,
         position: [f32; 3],
@@ -459,6 +493,7 @@ impl State {
         fov_y: Option<f32>,
         frustum_distance: Option<f32>,
         camera_follow_mode: Option<crate::engine3d::ipc::PlayCameraFollowMode>,
+        camera_view: Option<crate::engine3d::ipc::PlayCameraView>,
         body_rotation: Option<[f32; 4]>,
         body_scale: Option<[f32; 3]>,
         camera_eye_position: Option<[f32; 3]>,
@@ -507,6 +542,9 @@ impl State {
         } else {
             self.capture_play_camera_follow_offset();
         }
+        if let Some(view) = camera_view {
+            self.set_play_camera_view(view);
+        }
         if let Some(eye) = camera_eye_position {
             self.play_camera_eye_position = Vec3::from_array(eye);
             self.capture_play_camera_follow_offset();
@@ -538,17 +576,25 @@ impl State {
         let (yaw, pitch) = if self.uses_editor_viewport_camera() {
             (self.editor_viewport_yaw, self.editor_viewport_pitch)
         } else {
-            (self.camera.yaw, self.camera.pitch)
+            let pose = self.play_camera_pose();
+            (pose.yaw, pose.pitch)
         };
         let editor_orbit_target = self
             .editor_camera_entity
             .map(|_| self.editor_orbit_target.to_array());
+        let reported_eye =
+            if self.play_camera_view == crate::engine3d::ipc::PlayCameraView::FixedTracking {
+                self.play_camera_fixed_position
+                    .unwrap_or(self.play_camera_eye_position)
+            } else {
+                self.play_camera_eye_position
+            };
         send_event(&EngineEvent::PlayCharacterViewChanged {
             player_id,
             editor_camera_id: self.editor_camera_entity,
             editor_orbit_target,
             position: feet.to_array(),
-            camera_eye_position: self.play_camera_eye_position.to_array(),
+            camera_eye_position: reported_eye.to_array(),
             fps_camera_yaw: self.camera.yaw,
             fps_camera_pitch: self.camera.pitch,
             yaw,
@@ -557,6 +603,7 @@ impl State {
             frustum_distance: self.fps_editor_frustum_distance,
             camera_clip_radius: self.play_camera_clip_radius,
             camera_follow_mode: self.play_camera_follow_mode,
+            camera_view: self.play_camera_view,
             camera_filters: self.camera_filters.sanitized(),
             body_center,
             body_rotation,
@@ -567,6 +614,9 @@ impl State {
 
     pub fn apply_fps_mouse_look(&mut self, dx: f32, dy: f32) {
         if !self.is_play_controller_active() {
+            return;
+        }
+        if !self.play_camera_view.uses_mouse_look() {
             return;
         }
 

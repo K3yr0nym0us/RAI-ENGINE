@@ -374,6 +374,8 @@ pub fn build_config_camera_snapshot(state: &State) -> Option<SaveConfigCameraSna
         frustum_distance: state.fps_editor_frustum_distance,
         camera_clip_radius: Some(state.play_camera_clip_radius),
         camera_follow_mode: state.play_camera_follow_mode,
+        camera_view: state.play_camera_view,
+        camera_fixed_position: state.play_camera_fixed_position.map(|p| p.to_array()),
         camera_filters: state.camera_filters.sanitized(),
     })
 }

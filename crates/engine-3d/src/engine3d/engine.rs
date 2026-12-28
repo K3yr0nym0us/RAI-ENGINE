@@ -115,6 +115,10 @@ pub struct State {
     pub play_camera_eye_position: glam::Vec3,
     /// Modo de seguimiento del ojo FPS respecto al jugador en editor.
     pub play_camera_follow_mode: PlayCameraFollowMode,
+    /// Vista de cámara de juego seleccionada (solo play/preview UI).
+    pub play_camera_view: crate::engine3d::ipc::PlayCameraView,
+    /// Posición propia de la vista fixed_tracking (no mueve el ojo de primera persona).
+    pub play_camera_fixed_position: Option<glam::Vec3>,
     /// Filtros de cámara del pase final (present). Runtime + persistido en
     /// `config_camera`; Rhai lo muta sin tocar el guardado salvo save.
     pub camera_filters: rai_engine_core::camera_filters::CameraFilters,

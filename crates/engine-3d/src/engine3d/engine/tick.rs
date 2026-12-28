@@ -281,10 +281,11 @@ impl State {
             let physics_bodies = self.physics.body_count();
             let (play_character_position, play_character_yaw, play_character_pitch) =
                 if self.play_character_entity.is_some() {
+                    let pose = self.play_camera_pose();
                     (
                         Some(self.play_character_feet_position().to_array()),
-                        Some(self.camera.yaw),
-                        Some(self.camera.pitch),
+                        Some(pose.yaw),
+                        Some(pose.pitch),
                     )
                 } else {
                     (None, None, None)

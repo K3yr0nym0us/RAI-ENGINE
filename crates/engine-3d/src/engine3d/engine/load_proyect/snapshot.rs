@@ -197,10 +197,21 @@ pub fn saved_scene_from_snapshot_payload(
         entities: p.entities.iter().map(map_entity).collect(),
         player: p.player.as_ref().map(map_entity),
         config_camera: p.config_camera.as_ref().map(|c| {
-            use crate::engine3d::ipc::PlayCameraFollowMode;
+            use crate::engine3d::ipc::{PlayCameraFollowMode, PlayCameraView};
             let follow = match c.camera_follow_mode {
                 PlayCameraFollowMode::FollowCharacter => "follow_character",
                 PlayCameraFollowMode::MoveWithCharacter => "move_with_character",
+            };
+            let view = match c.camera_view {
+                PlayCameraView::FirstPerson => "first_person",
+                PlayCameraView::OverShoulder => "over_shoulder",
+                PlayCameraView::ThirdPerson => "third_person",
+                PlayCameraView::TopDown => "top_down",
+                PlayCameraView::Isometric => "isometric",
+                PlayCameraView::SideScroller => "side_scroller",
+                PlayCameraView::Front => "front",
+                PlayCameraView::HighAngle => "high_angle",
+                PlayCameraView::FixedTracking => "fixed_tracking",
             };
             SavedConfigCamera {
                 camera_eye_position: c.camera_eye_position,
@@ -212,6 +223,8 @@ pub fn saved_scene_from_snapshot_payload(
                 frustum_distance: Some(c.frustum_distance),
                 camera_clip_radius: c.camera_clip_radius,
                 camera_follow_mode: Some(follow.to_string()),
+                camera_view: Some(view.to_string()),
+                camera_fixed_position: c.camera_fixed_position,
                 camera_filters: c.camera_filters.sanitized(),
             }
         }),
@@ -474,6 +487,8 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
             frustum_distance: None,
             camera_clip_radius: None,
             camera_follow_mode: Some("move_with_character".to_string()),
+            camera_view: Some("first_person".to_string()),
+            camera_fixed_position: None,
             camera_filters: rai_engine_core::camera_filters::CameraFilters::default(),
         }),
         config_editor_camera: None,

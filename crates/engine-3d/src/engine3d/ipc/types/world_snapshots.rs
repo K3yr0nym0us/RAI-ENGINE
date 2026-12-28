@@ -18,6 +18,92 @@ pub enum PlayCameraFollowMode {
     MoveWithCharacter,
 }
 
+/// Vista seleccionable de la cámara de juego (play / build / preview UI).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayCameraView {
+    #[default]
+    FirstPerson,
+    OverShoulder,
+    ThirdPerson,
+    TopDown,
+    Isometric,
+    SideScroller,
+    Front,
+    HighAngle,
+    FixedTracking,
+}
+
+impl<'de> Deserialize<'de> for PlayCameraView {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        Ok(Self::from_wire(raw.as_str()))
+    }
+}
+
+impl PlayCameraView {
+    #[must_use]
+    pub fn from_wire(value: &str) -> Self {
+        match value {
+            "over_shoulder" => Self::OverShoulder,
+            "third_person" => Self::ThirdPerson,
+            "top_down" => Self::TopDown,
+            "isometric" => Self::Isometric,
+            "side_scroller" => Self::SideScroller,
+            "front" => Self::Front,
+            "high_angle" => Self::HighAngle,
+            "fixed_tracking" => Self::FixedTracking,
+            // Missing or unknown value = first_person.
+            _ => Self::FirstPerson,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_wire(self) -> &'static str {
+        match self {
+            Self::FirstPerson => "first_person",
+            Self::OverShoulder => "over_shoulder",
+            Self::ThirdPerson => "third_person",
+            Self::TopDown => "top_down",
+            Self::Isometric => "isometric",
+            Self::SideScroller => "side_scroller",
+            Self::Front => "front",
+            Self::HighAngle => "high_angle",
+            Self::FixedTracking => "fixed_tracking",
+        }
+    }
+
+    /// The saved first-person eye/yaw/pitch are the active camera.
+    #[must_use]
+    pub const fn is_first_person(self) -> bool {
+        matches!(self, Self::FirstPerson)
+    }
+
+    /// Mouse controls yaw/pitch as the FPS camera does.
+    #[must_use]
+    pub const fn uses_mouse_look(self) -> bool {
+        matches!(
+            self,
+            Self::FirstPerson | Self::OverShoulder | Self::ThirdPerson
+        )
+    }
+
+    /// Fixed-angle camera: mouse look ignored, screen-relative WASD.
+    #[must_use]
+    pub const fn is_fixed_angle(self) -> bool {
+        !self.uses_mouse_look()
+    }
+
+    /// The camera follows the character's head position.
+    #[must_use]
+    pub const fn follows_head(self) -> bool {
+        !matches!(self, Self::FirstPerson | Self::FixedTracking)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Tipos y eventos exclusivos del motor 3D (comandos comunes -> core/src/ipc)
 // ---------------------------------------------------------------------------
@@ -456,6 +542,10 @@ pub struct SaveConfigCameraSnapshot {
     pub camera_clip_radius: Option<f32>,
     #[serde(default)]
     pub camera_follow_mode: PlayCameraFollowMode,
+    #[serde(default)]
+    pub camera_view: PlayCameraView,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera_fixed_position: Option<[f32; 3]>,
     /// Filtros de cámara: siempre presentes en el snapshot.
     #[serde(default)]
     pub camera_filters: rai_engine_core::camera_filters::CameraFilters,

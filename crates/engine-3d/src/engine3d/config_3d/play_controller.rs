@@ -91,6 +91,8 @@ impl State {
             return;
         }
         self.play_crouch_drop = drop;
+        // The saved first-person eye must keep following in all views.
+        // (Fixed-tracking has its own camera position and is not affected.)
         match self.play_camera_follow_mode {
             crate::engine3d::ipc::PlayCameraFollowMode::MoveWithCharacter => {
                 self.play_camera_eye_position.y -= delta;
@@ -208,9 +210,15 @@ impl State {
             };
         }
 
-        let (sy, cy) = self.camera.yaw.sin_cos();
-        let forward = Vec3::new(-cy, 0.0, -sy).normalize_or_zero();
-        let right = forward.cross(Vec3::Y).normalize_or_zero();
+        let fixed_angle = self.play_camera_view.is_fixed_angle();
+        let (forward, right) = if fixed_angle {
+            self.play_screen_move_basis()
+        } else {
+            let (sy, cy) = self.camera.yaw.sin_cos();
+            let forward = Vec3::new(-cy, 0.0, -sy).normalize_or_zero();
+            let right = forward.cross(Vec3::Y).normalize_or_zero();
+            (forward, right)
+        };
 
         let mut wish = Vec3::ZERO;
         if pressed_inputs.contains("W") {
@@ -226,8 +234,36 @@ impl State {
             wish -= right;
         }
 
+        let mut facing_wish = wish;
         if wish.length_squared() > f32::EPSILON {
             wish = wish.normalize() * move_speed;
+            facing_wish = wish;
+        }
+
+        // Fixed-angle views: the character turns to face where it walks.
+        if fixed_angle
+            && facing_wish.length_squared() > f32::EPSILON
+            && let Some(player_id) = self.play_character_entity
+            && let Some(t) = self.world.get_mut::<Transform>(player_id)
+        {
+            let dir = facing_wish.normalize();
+            let yaw_for_look = (-dir.z).atan2(-dir.x);
+            let target_yaw =
+                crate::engine3d::config_3d::fps_camera::mesh_yaw_from_camera_and_forward(
+                    yaw_for_look,
+                    self.play_character_mesh_forward_xz,
+                );
+            let (cur_y, _, _) = t.rotation.to_euler(glam::EulerRot::YXZ);
+            let mut delta = target_yaw - cur_y;
+            while delta > std::f32::consts::PI {
+                delta -= std::f32::consts::TAU;
+            }
+            while delta < -std::f32::consts::PI {
+                delta += std::f32::consts::TAU;
+            }
+            let turn = (dt * 12.0).min(1.0);
+            let new_yaw = cur_y + delta * turn;
+            t.rotation = glam::Quat::from_rotation_y(new_yaw);
         }
         let drag = swim.map_or(1.0, |s| s.speed);
         velocity.x = wish.x * drag;
@@ -273,7 +309,8 @@ impl State {
         let motion = &mut self.play_character_motion;
         motion.crouching = crouching;
         motion.moving = wish.length_squared() > f32::EPSILON;
-        motion.moving_back = pressed_inputs.contains("S") && !pressed_inputs.contains("W");
+        motion.moving_back =
+            !fixed_angle && pressed_inputs.contains("S") && !pressed_inputs.contains("W");
         motion.on_floor = on_floor;
         motion.rising = !on_floor && velocity.y > 0.0;
         if on_floor {

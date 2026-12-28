@@ -278,6 +278,18 @@ pub fn restore_player_from_manifest(
         "follow_character" => crate::engine3d::ipc::PlayCameraFollowMode::FollowCharacter,
         _ => crate::engine3d::ipc::PlayCameraFollowMode::MoveWithCharacter,
     });
+    let camera_view = cam.camera_view.as_deref().map(|v| match v {
+        "over_shoulder" => crate::engine3d::ipc::PlayCameraView::OverShoulder,
+        "third_person" => crate::engine3d::ipc::PlayCameraView::ThirdPerson,
+        "top_down" => crate::engine3d::ipc::PlayCameraView::TopDown,
+        "isometric" => crate::engine3d::ipc::PlayCameraView::Isometric,
+        "side_scroller" => crate::engine3d::ipc::PlayCameraView::SideScroller,
+        "front" => crate::engine3d::ipc::PlayCameraView::Front,
+        "high_angle" => crate::engine3d::ipc::PlayCameraView::HighAngle,
+        "fixed_tracking" => crate::engine3d::ipc::PlayCameraView::FixedTracking,
+        // Missing or unknown value = first_person.
+        _ => crate::engine3d::ipc::PlayCameraView::FirstPerson,
+    });
     let yaw = cam.yaw.unwrap_or(PLAY_CHARACTER_EDITOR_ORBIT_YAW);
     let pitch = cam.pitch.unwrap_or(PLAY_CHARACTER_EDITOR_ORBIT_PITCH);
     state.apply_play_character_view(
@@ -287,12 +299,16 @@ pub fn restore_player_from_manifest(
         cam.fov_y,
         cam.frustum_distance,
         follow_mode,
+        camera_view,
         player.rotation,
         Some(player.scale),
         cam.camera_eye_position,
         cam.fps_camera_yaw,
         cam.fps_camera_pitch,
     );
+    if let Some(pos) = cam.camera_fixed_position {
+        state.play_camera_fixed_position = Some(glam::Vec3::from_array(pos));
+    }
     state.play_camera_clip_radius = cam
         .camera_clip_radius
         .unwrap_or(crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_CAMERA_CLIP_RADIUS);
@@ -300,6 +316,11 @@ pub fn restore_player_from_manifest(
     if let Some(eye) = cam.camera_eye_position {
         state.play_camera_eye_position = glam::Vec3::from_array(eye);
         state.capture_play_camera_follow_offset();
+    }
+    if state.play_camera_view == crate::engine3d::ipc::PlayCameraView::FixedTracking
+        && state.play_camera_fixed_position.is_none()
+    {
+        state.play_camera_fixed_position = Some(state.play_camera_eye_position);
     }
     if let Some(rot) = player.rotation {
         let rot_q = glam::Quat::from_xyzw(rot[0], rot[1], rot[2], rot[3]);

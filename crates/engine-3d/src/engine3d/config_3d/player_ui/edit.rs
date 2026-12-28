@@ -18,6 +18,8 @@ pub struct PlayerUiEditViewportRestore {
     editor_viewport_distance: f32,
     editor_orbit_target: Vec3,
     play_camera_eye_position: Vec3,
+    /// Posicion propia de fixed_tracking (no mueve el ojo de primera persona).
+    play_camera_fixed_position: Option<Vec3>,
     /// Pies del jugador al entrar: el ojo se restaura como offset sobre los
     /// pies actuales, nunca como posición absoluta (la instalación diferida
     /// del modelo puede mover los pies mientras dura la edición y dejar el
@@ -78,6 +80,7 @@ impl State {
                 editor_viewport_distance: self.editor_viewport_distance,
                 editor_orbit_target: self.editor_orbit_target,
                 play_camera_eye_position: self.play_camera_eye_position,
+                play_camera_fixed_position: self.play_camera_fixed_position,
                 play_character_feet: self.play_character_feet_position(),
                 camera_yaw: self.camera.yaw,
                 camera_pitch: self.camera.pitch,
@@ -113,6 +116,7 @@ impl State {
                     restore.play_camera_eye_position,
                     restore.play_character_feet,
                 );
+                self.play_camera_fixed_position = restore.play_camera_fixed_position;
                 if self.has_play_character() {
                     self.capture_play_camera_follow_offset();
                 }

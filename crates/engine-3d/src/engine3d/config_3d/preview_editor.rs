@@ -14,11 +14,13 @@ pub struct PreviewEntityTransform {
 #[derive(Clone, Copy)]
 pub struct PreviewFpEditorView {
     pub play_camera_eye_position: Vec3,
+    pub play_camera_fixed_position: Option<Vec3>,
     pub camera_yaw: f32,
     pub camera_pitch: f32,
     pub fov_y: f32,
     pub frustum_distance: f32,
     pub follow_mode: PlayCameraFollowMode,
+    pub camera_view: crate::engine3d::ipc::PlayCameraView,
     pub editor_orbit_target: Vec3,
     pub editor_viewport_yaw: f32,
     pub editor_viewport_pitch: f32,
@@ -45,11 +47,13 @@ impl State {
         self.preview_fp_view_snapshot = if self.has_play_character() {
             Some(PreviewFpEditorView {
                 play_camera_eye_position: self.play_camera_eye_position,
+                play_camera_fixed_position: self.play_camera_fixed_position,
                 camera_yaw: self.camera.yaw,
                 camera_pitch: self.camera.pitch,
                 fov_y: self.camera.fov_y,
                 frustum_distance: self.fps_editor_frustum_distance,
                 follow_mode: self.play_camera_follow_mode,
+                camera_view: self.play_camera_view,
                 editor_orbit_target: self.editor_orbit_target,
                 editor_viewport_yaw: self.editor_viewport_yaw,
                 editor_viewport_pitch: self.editor_viewport_pitch,
@@ -79,11 +83,13 @@ impl State {
 
         if let Some(fp) = self.preview_fp_view_snapshot {
             self.play_camera_eye_position = fp.play_camera_eye_position;
+            self.play_camera_fixed_position = fp.play_camera_fixed_position;
             self.camera.yaw = fp.camera_yaw;
             self.camera.pitch = fp.camera_pitch;
             self.camera.fov_y = fp.fov_y;
             self.fps_editor_frustum_distance = fp.frustum_distance;
             self.play_camera_follow_mode = fp.follow_mode;
+            self.play_camera_view = fp.camera_view;
             self.editor_orbit_target = fp.editor_orbit_target;
             self.editor_viewport_yaw = fp.editor_viewport_yaw;
             self.editor_viewport_pitch = fp.editor_viewport_pitch;

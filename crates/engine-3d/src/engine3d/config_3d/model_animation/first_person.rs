@@ -69,8 +69,10 @@ fn hide_joints(palette: &mut [[[f32; 4]; 4]], hidden: &[usize], pivot: Vec3) {
 
 impl State {
     /// The play camera is the player's own eyes, not a follow camera.
+    /// Head hiding / neck follow is active ONLY in first-person view.
     pub(crate) fn first_person_view_active(&self) -> bool {
-        self.is_play_controller_active()
+        self.play_camera_view.is_first_person()
+            && self.is_play_controller_active()
             && self.uses_player_fps_viewport()
             && self
                 .play_camera_eye_position

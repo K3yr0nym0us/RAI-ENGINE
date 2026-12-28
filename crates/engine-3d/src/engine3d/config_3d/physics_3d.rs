@@ -451,7 +451,7 @@ impl PhysicsWorld {
 
     /// Distancia al primer obstáculo a lo largo de un rayo (ignora colliders en `exclude_colliders`).
     pub fn raycast_first_hit_distance(
-        &mut self,
+        &self,
         from: Vec3,
         direction: Vec3,
         max_dist: f32,
@@ -463,7 +463,7 @@ impl PhysicsWorld {
 
     /// Primer hit de rayo: (toi, collider, normal mundo).
     pub fn raycast_first_hit(
-        &mut self,
+        &self,
         from: Vec3,
         direction: Vec3,
         max_dist: f32,
