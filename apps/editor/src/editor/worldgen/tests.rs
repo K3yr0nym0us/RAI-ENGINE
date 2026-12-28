@@ -169,6 +169,7 @@ fn scatter_distribution_uses_configured_entry_rules() {
             random_rotation: false,
             cluster_enabled: true,
             cluster_size: 4,
+            ..ScatterRules::default()
         },
     }];
     state.start_distribution(&[plugin.ready_model()]);

@@ -25,6 +25,7 @@ pub use types::CHUNKS_PER_FRAME;
 
 mod bounds;
 mod commands;
+pub mod ground_blend;
 mod ground_cover;
 mod ground_cover_meshes;
 mod lifecycle;

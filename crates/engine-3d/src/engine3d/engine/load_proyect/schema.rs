@@ -271,6 +271,9 @@ pub struct SavedEntity3D {
     pub hardness: u32,
     #[serde(default)]
     pub is_npc: bool,
+    /// Blend into the terrain at scale 1, absent when off.
+    #[serde(default)]
+    pub ground_blend: Option<f32>,
     #[serde(default)]
     pub npc_ai: Option<crate::engine3d::config_3d::npc_ai::NpcAiConfig>,
     #[serde(default)]
@@ -404,6 +407,7 @@ pub struct PendingRestore {
     pub colision: bool,
     pub hardness: u32,
     pub is_npc: bool,
+    pub ground_blend: Option<f32>,
     pub npc_ai: Option<crate::engine3d::config_3d::npc_ai::NpcAiConfig>,
     pub animations: Option<Vec<SavedAnimation>>,
     pub scripts: Option<Vec<SavedScript>>,

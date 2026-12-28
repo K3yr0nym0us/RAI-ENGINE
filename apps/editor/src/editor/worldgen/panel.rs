@@ -172,7 +172,14 @@ pub struct ScatterRules {
     pub random_rotation: bool,
     pub cluster_enabled: bool,
     pub cluster_size: u32,
+    /// The lower part of the model takes the terrain material under it.
+    pub blend_ground: bool,
+    /// Height of that blend in metres, at scale 100 %.
+    pub blend_height: f32,
 }
+
+/// Blend height offered when a model without a preset turns the blend on.
+pub const DEFAULT_BLEND_HEIGHT: f32 = 0.15;
 
 impl Default for ScatterRules {
     fn default() -> Self {
@@ -188,11 +195,22 @@ impl Default for ScatterRules {
             random_rotation: true,
             cluster_enabled: false,
             cluster_size: 12,
+            blend_ground: false,
+            blend_height: DEFAULT_BLEND_HEIGHT,
         }
     }
 }
 
 impl ScatterRules {
+    /// Blend height the engine gets: 0 turns it off.
+    pub fn ground_blend(&self) -> f32 {
+        if self.blend_ground {
+            self.blend_height
+        } else {
+            0.0
+        }
+    }
+
     /// Instances the plugin aims for: `max_instances` scaled by the density.
     pub fn quota(&self) -> u32 {
         (self.max_instances as f32 * (self.density.min(100) as f32 / 100.0)).round() as u32
@@ -214,6 +232,7 @@ pub fn biome_scatter_rules(biome_index: usize) -> ScatterRules {
             random_rotation: true,
             cluster_enabled: true,
             cluster_size: 10,
+            ..ScatterRules::default()
         },
         // Forest: ferns/logs/stumps.
         1 => ScatterRules {
@@ -228,6 +247,7 @@ pub fn biome_scatter_rules(biome_index: usize) -> ScatterRules {
             random_rotation: true,
             cluster_enabled: true,
             cluster_size: 8,
+            ..ScatterRules::default()
         },
         // Snow: tundra grass.
         2 => ScatterRules {
@@ -242,6 +262,7 @@ pub fn biome_scatter_rules(biome_index: usize) -> ScatterRules {
             random_rotation: true,
             cluster_enabled: true,
             cluster_size: 8,
+            ..ScatterRules::default()
         },
         _ => ScatterRules::default(),
     }

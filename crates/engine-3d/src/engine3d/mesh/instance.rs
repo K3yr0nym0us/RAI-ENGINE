@@ -28,7 +28,7 @@ pub const NO_MATERIAL_MAP: f32 = -1.0;
 // ---------------------------------------------------------------------------
 /// Data uploaded per draw instance to the GPU.
 ///
-/// Layout (160 bytes):
+/// Layout (192 bytes):
 ///   offset   0..64  → model matrix, column-major (4 × vec4<f32>)
 ///   offset  64..80  → flag_pad  (x = selection flag, y = alpha, z = render_kind, w = roughness o -1)
 ///   offset  80..96  → tex_layer_pad  (x = capa albedo; y = metallic; z = probe index; w = ior/terrain base)
@@ -37,12 +37,13 @@ pub const NO_MATERIAL_MAP: f32 = -1.0;
 ///                     0 en instancias legadas se lee como 1.0 en el shader)
 ///   offset 128..144 → material_maps (x = MR layer, y = AO layer, z = emissive layer, w = normal layer)
 ///   offset 144..160 → alpha_params (x = alphaCutoff glTF, y = alphaMode 0/1/2, z = 1 derivative tangent frame, w = LOD cross-fade code)
+///   offset 160..192  blend_ground, blend_splat (see `ground_blend.rs`)
 ///
 /// Los material maps codifican array + capa en el MISMO float (ver
 /// [`material_map_layer_f32`]): `-1` = sin mapa, `>= 0` = capa del array
 /// estándar y `<= -2` = capa del array de modelos.
 ///
-/// Coincide con las locations 3..11 de `InstanceInput` en `shaders/raster/forward.vert`.
+/// Coincide con las locations 4..15 de `InstanceInput` en `shaders/raster/forward.vert`.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct InstanceData {
@@ -57,6 +58,11 @@ pub struct InstanceData {
     /// opaco y las tarjetas de pelo MASK/BLEND desaparecían al colocar la
     /// entidad (el ghost, con descarte desactivado, las mostraba completas).
     pub alpha_params: [f32; 4],
+    /// Ground blend: x ground height under the origin, yz slope, w blend height
+    /// (0 = off).
+    pub blend_ground: [f32; 4],
+    /// x splat tile + 256 * atlas layer, yz chunk origin, w 1 / chunk side.
+    pub blend_splat: [f32; 4],
 }
 
 /// Codifica una capa de material map para `InstanceData::material_maps`.
@@ -94,6 +100,8 @@ impl InstanceData {
             // OPAQUE con cutoff por defecto: el shader conserva el descarte
             // histórico (<0.98 opaco / >=0.98 blend) hasta que la pieza fija modo.
             alpha_params: [0.5, 0.0, 0.0, 0.0],
+            blend_ground: [0.0; 4],
+            blend_splat: [0.0; 4],
         }
     }
 }

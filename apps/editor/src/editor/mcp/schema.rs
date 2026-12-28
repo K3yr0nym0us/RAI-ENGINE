@@ -419,6 +419,7 @@ const RANGES: &[(&str, &str, &str)] = &[
         "mesh part indices of the model",
     ),
     ("set_entity_hardness", "hardness", "any integer >= 0"),
+    ("set_ground_blend", "height", "0..2 m, 0 = off"),
     ("set_interactable", "max_distance", "0.5..100 m"),
     ("set_interactable", "tooltip_distance", "0.5..100 m"),
     ("set_interactable", "highlight_color", "RGB, each 0..255"),

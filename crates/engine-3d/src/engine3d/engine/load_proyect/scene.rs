@@ -259,6 +259,7 @@ pub fn restore_player_from_manifest(
     state.entity_colision.insert(id, pending.colision);
     state.entity_hardness.insert(id, pending.hardness);
     state.set_entity_npc(id, pending.is_npc);
+    state.set_entity_ground_blend(id, pending.ground_blend.unwrap_or(0.0));
     if let Some(config) = pending.npc_ai.filter(|_| pending.is_npc) {
         state.set_npc_ai(id, config);
     }

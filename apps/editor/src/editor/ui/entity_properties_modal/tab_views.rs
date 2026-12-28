@@ -19,6 +19,11 @@ use super::projectile::projectile_tab;
 use super::scripting_tooltips::{bones_tab, scripting_tab, tooltips_tab};
 use super::texture_picker::{selected_material, texture_picker};
 
+/// Width of the blend height field.
+const BLEND_HEIGHT_WIDTH: f32 = 84.0;
+/// Same limit as the engine.
+const MAX_BLEND_HEIGHT: f32 = 2.0;
+
 pub(super) fn physics(
     ui: &mut egui::Ui,
     state: &mut EntityPropertiesState,
@@ -279,7 +284,10 @@ pub(super) fn tabs(
         PropTab::Transform => transform_tab(ui, state, locale, commands),
         PropTab::Shape => shape_tab(ui, state, locale, commands),
         PropTab::Particles => particles_tab(ui, state, locale, commands),
-        PropTab::Physics => physics(ui, state, locale, commands),
+        PropTab::Physics => {
+            physics(ui, state, locale, commands);
+            ground_blend_field(ui, state, locale, commands);
+        }
         PropTab::Animations => animations_tab(ui, state, locale, commands, models, is_3d),
         PropTab::Scripting => scripting_tab(ui, state, locale, commands),
         PropTab::Bones => bones_tab(ui, state, locale, commands),
@@ -608,6 +616,66 @@ pub(super) fn transform_tab(
                 });
             }
         });
+    }
+}
+
+/// Ground blend of a generated model: switch and height in one row.
+fn ground_blend_field(
+    ui: &mut egui::Ui,
+    state: &mut EntityPropertiesState,
+    locale: Locale,
+    commands: &mut Vec<Value>,
+) {
+    let Some(current) = state.ground_blend else {
+        return;
+    };
+    let Some(id) = state.entity.as_ref().map(|entity| entity.id) else {
+        return;
+    };
+    let mut enabled = current > 0.0;
+    let mut next = None;
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        if super::super::components::check_value(
+            ui,
+            &mut enabled,
+            t(locale, "Blend with ground"),
+            &t(
+                locale,
+                "Blends the base of the model into the terrain under it",
+            ),
+        )
+        .changed()
+        {
+            next = Some(if enabled {
+                state.ground_blend_height
+            } else {
+                0.0
+            });
+        }
+        if enabled {
+            widgets::caption(ui, &t(locale, "Blend height (m)"));
+            if let Some(height) = widgets::number_input_stepper_text(
+                ui,
+                BLEND_HEIGHT_WIDTH,
+                &mut state.ground_blend_draft,
+                current,
+                0.05,
+                MAX_BLEND_HEIGHT,
+                0.05,
+                "entity_ground_blend_height",
+            ) {
+                next = Some(height);
+            }
+        }
+    });
+    if let Some(height) = next {
+        state.ground_blend = Some(height);
+        if height > 0.0 {
+            state.ground_blend_height = height;
+            state.ground_blend_draft = format!("{height:.2}");
+        }
+        commands.push(json!({ "cmd": "set_ground_blend", "id": id, "height": height }));
     }
 }
 

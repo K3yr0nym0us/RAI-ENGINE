@@ -29,6 +29,21 @@ pub struct SelectedEntity {
     /// Comportamiento de NPC que guarda el motor.
     pub npc_ai: Option<Value>,
     pub is_npc: bool,
+    /// Blend height into the terrain (0 = off); `None` when the entity neither
+    /// comes from the world generator nor has it on.
+    pub ground_blend: Option<f32>,
+}
+
+fn ground_blend_from_event(event: &Value) -> Option<f32> {
+    let height = event
+        .get("ground_blend")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0) as f32;
+    let scattered = event
+        .get("blueprint_id")
+        .and_then(Value::as_str)
+        .is_some_and(|id| id.starts_with("worldgen:"));
+    (scattered || height > 0.0).then_some(height)
 }
 
 impl SelectedEntity {
@@ -40,6 +55,7 @@ impl SelectedEntity {
                 .get("is_npc")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            ground_blend: ground_blend_from_event(event),
             id: event.get("id")?.as_u64()?,
             name: event
                 .get("name")

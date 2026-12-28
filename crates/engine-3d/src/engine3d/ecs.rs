@@ -152,6 +152,13 @@ pub struct NameComponent {
     pub name: String,
 }
 
+/// Height in metres, at scale 1, of the lower part of a model that takes the
+/// terrain material under it (see `config_3d/worldgen/ground_blend.rs`).
+#[derive(Debug, Clone, Copy)]
+pub struct GroundBlend {
+    pub height: f32,
+}
+
 /// Roughness / metallic / IOR por entidad (G-buffer â†’ SSR / RT).
 #[derive(Debug, Clone, Copy)]
 pub struct SurfacePbr {
@@ -396,6 +403,7 @@ impl Default for World {
         w.register::<SurfacePbr>();
         w.register::<Interactable>();
         w.register::<Hidden>();
+        w.register::<GroundBlend>();
         w
     }
 }

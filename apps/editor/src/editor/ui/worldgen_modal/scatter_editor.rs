@@ -14,6 +14,10 @@ use super::textures::sync_biome_scatter_to_project;
 
 /// Width of the footer button.
 const DONE_WIDTH: f32 = 110.0;
+/// Width of the blend height field.
+const BLEND_HEIGHT_WIDTH: f32 = 84.0;
+/// Same limit as the engine.
+pub(crate) const MAX_BLEND_HEIGHT: f32 = 2.0;
 
 /// Window title: the action plus the translated model name.
 pub(crate) fn scatter_editor_title(app: &EditorApp) -> String {
@@ -71,6 +75,7 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
     };
     let mut changed = false;
     let mut done = false;
+    let mut ground_blend = None;
 
     widgets::modal_panel(ui, |ui| {
         let ids = worldgen::worldgen_env_models_for_biome(biome);
@@ -93,7 +98,19 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
         ui.add_space(10.0);
 
         let rules = &mut entry.rules;
-        let [_, distance, density, slope, low, high, small, big, cluster] = &mut editor.drafts;
+        let [
+            _,
+            distance,
+            density,
+            slope,
+            low,
+            high,
+            small,
+            big,
+            cluster,
+            blend,
+        ] = &mut editor.drafts;
+        let mut blend_changed = false;
         ui.columns(2, |columns| {
             let ui = &mut columns[0];
             widgets::caption(ui, tr(locale, "Max instances"));
@@ -183,6 +200,39 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
         });
 
         ui.horizontal(|ui| {
+            let hint = tr(
+                locale,
+                "Blends the base of the model into the terrain under it",
+            );
+            blend_changed |= widgets::check_value(
+                ui,
+                &mut rules.blend_ground,
+                tr(locale, "Blend with ground"),
+                hint,
+            )
+            .changed();
+            if rules.blend_ground {
+                widgets::caption(ui, tr(locale, "Blend height (m)"));
+                if let Some(value) = widgets::number_input_stepper(
+                    ui,
+                    BLEND_HEIGHT_WIDTH,
+                    blend,
+                    rules.blend_height,
+                    0.05,
+                    MAX_BLEND_HEIGHT,
+                    0.05,
+                    "scatter_blend_height",
+                ) {
+                    rules.blend_height = value;
+                    blend_changed = true;
+                }
+            }
+        });
+        if blend_changed {
+            changed = true;
+            ground_blend = worldgen::ground_blend_command(biome, &entry.model_id, rules);
+        }
+        ui.horizontal(|ui| {
             changed |= widgets::switch_value(ui, &mut rules.random_rotation, "");
             widgets::body_text(ui, tr(locale, "Random rotation"));
         });
@@ -222,6 +272,7 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
         });
     });
 
+    app.worldgen.commands.extend(ground_blend);
     if done {
         app.worldgen.scatter_editor = None;
     }

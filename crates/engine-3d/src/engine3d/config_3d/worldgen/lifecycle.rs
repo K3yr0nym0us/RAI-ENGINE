@@ -245,6 +245,7 @@ impl crate::engine3d::engine::State {
                 .physics_type
                 .clone()
                 .unwrap_or_else(|| "dynamic".to_string()),
+            ground_blend: super::ground_blend::rules_blend_height(rules_json),
             remaining,
             placed: 0,
         });

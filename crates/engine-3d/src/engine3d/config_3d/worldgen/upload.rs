@@ -50,6 +50,7 @@ impl crate::engine3d::engine::State {
             let category = front.category.clone();
             let physics_enabled = front.physics_enabled;
             let physics_type = front.physics_type.clone();
+            let ground_blend = front.ground_blend;
             let Some(pose) = self
                 .worldgen
                 .scatter_jobs
@@ -83,6 +84,7 @@ impl crate::engine3d::engine::State {
             ) else {
                 continue;
             };
+            self.set_entity_ground_blend(entity_id, ground_blend);
             self.worldgen.placements.push(WorldgenPlacement {
                 blueprint_id,
                 position: pose.position,

@@ -27,6 +27,7 @@ impl crate::engine3d::engine::State {
         self.worldgen_poll_terrain_prep();
         self.worldgen_tick_scatter();
         self.worldgen_tick_placements();
+        self.worldgen_tick_ground_blend();
         if self.worldgen.status != WorldgenStatus::Generating {
             return;
         }
@@ -462,6 +463,7 @@ impl crate::engine3d::engine::State {
         self.physics.remove_entity_body(chunk.entity_id);
         self.entity_colision.remove(&chunk.entity_id);
         self.worldgen.entity_splat_tile.remove(&chunk.entity_id);
+        self.worldgen.ground_contacts.terrain_changed();
         if let Some(aabb) = self
             .world
             .get::<crate::engine3d::ecs::MeshLocalAabb>(chunk.entity_id)
@@ -561,6 +563,7 @@ impl crate::engine3d::engine::State {
         let position = self.worldgen.scene_offset.to_array();
         self.physics
             .set_entity_static_trimesh(entity_id, position, points, tris);
+        self.worldgen.ground_contacts.terrain_changed();
         self.entity_colision.insert(entity_id, true);
     }
 
@@ -575,6 +578,7 @@ impl crate::engine3d::engine::State {
         self.worldgen.scan = None;
         self.worldgen.column_epoch = self.worldgen.column_epoch.wrapping_add(1);
         self.worldgen.columns.clear();
+        self.worldgen.ground_contacts.clear();
         self.worldgen.ground_cover.clear();
         self.worldgen.entity_splat_tile.clear();
         self.worldgen.splat_atlas.next_tile = 0;

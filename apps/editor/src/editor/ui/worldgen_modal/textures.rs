@@ -213,6 +213,8 @@ pub(super) fn sync_biome_scatter_to_project(app: &mut EditorApp) {
                             random_rotation: entry.rules.random_rotation,
                             cluster_enabled: entry.rules.cluster_enabled,
                             cluster_size: entry.rules.cluster_size,
+                            blend_ground: entry.rules.blend_ground,
+                            blend_height: entry.rules.blend_height,
                         },
                     )
                     .collect::<Vec<_>>()

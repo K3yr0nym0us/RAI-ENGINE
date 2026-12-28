@@ -44,6 +44,32 @@ pub(in crate::engine3d::engine) fn tex_layer_f32(state: &super::State, tex_idx: 
     crate::engine3d::mesh::material_map_layer_f32(state.texture_layer_for(tex_idx))
 }
 
+/// Terrain under the lower part of a model with the ground blend option.
+fn apply_ground_blend(
+    state: &super::State,
+    inst: &mut crate::engine3d::mesh::InstanceData,
+    entity_id: crate::engine3d::ecs::EntityId,
+) {
+    let Some(blend) = state
+        .world
+        .get::<crate::engine3d::ecs::GroundBlend>(entity_id)
+    else {
+        return;
+    };
+    let scale = state
+        .world
+        .get::<crate::engine3d::ecs::Transform>(entity_id)
+        .map_or(1.0, |t| t.scale.y.abs());
+    if let Some((ground, splat)) = state
+        .worldgen
+        .ground_contacts
+        .instance_data(entity_id, blend.height * scale)
+    {
+        inst.blend_ground = ground;
+        inst.blend_splat = splat;
+    }
+}
+
 fn apply_material_maps(
     state: &super::State,
     inst: &mut crate::engine3d::mesh::InstanceData,
@@ -305,6 +331,7 @@ pub fn build_scene_instance_batches(
             }
         }
         apply_figure_maps(state, &mut inst, *tex_idx);
+        apply_ground_blend(state, &mut inst, *entity_id);
         inst.alpha_params[3] = *fade;
         // Ranura de sonda de la entidad: la más cercana cuyo volumen la contiene (`-1` = ninguna →
         // el shader cae al cielo procedural). Se resuelve por entidad y entra en la clave de lote,
@@ -424,6 +451,7 @@ pub fn append_static_model_part_batches(
                 part.alpha_cutoff,
             );
             apply_figure_maps(state, &mut inst, part.tex_idx);
+            apply_ground_blend(state, &mut inst, *entity_id);
             inst.alpha_params[3] = *fade;
             inst.tex_layer_pad[2] = probe_layer as f32;
             let mesh_idx = state

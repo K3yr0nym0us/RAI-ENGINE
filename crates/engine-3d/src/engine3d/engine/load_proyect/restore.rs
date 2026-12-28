@@ -114,6 +114,7 @@ pub fn build_generic_pending_restore(
         colision: bp.map(|b| b.colision).unwrap_or(entity.colision),
         hardness: entity.hardness,
         is_npc: entity.is_npc,
+        ground_blend: entity.ground_blend,
         npc_ai: entity.npc_ai,
         animations: bp
             .and_then(|b| b.animations.clone())
@@ -159,6 +160,7 @@ pub fn build_player_pending_restore_from_entity(entity: &SavedEntity3D) -> Pendi
         colision: entity.colision,
         hardness: entity.hardness,
         is_npc: entity.is_npc,
+        ground_blend: entity.ground_blend,
         npc_ai: entity.npc_ai,
         animations: entity.animations.clone(),
         scripts: entity.scripts.clone(),
@@ -321,6 +323,7 @@ pub fn apply_full_entity_restore(
     state.entity_colision.insert(id, pending.colision);
     state.entity_hardness.insert(id, pending.hardness);
     state.set_entity_npc(id, pending.is_npc);
+    state.set_entity_ground_blend(id, pending.ground_blend.unwrap_or(0.0));
     if let Some(config) = pending.npc_ai.filter(|_| pending.is_npc) {
         state.set_npc_ai(id, config);
     }

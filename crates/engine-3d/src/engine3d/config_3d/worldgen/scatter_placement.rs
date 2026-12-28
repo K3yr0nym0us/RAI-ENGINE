@@ -213,6 +213,15 @@ impl State {
         let Some(spawn) = placement.restore.take() else {
             return;
         };
+        let ground_blend = self
+            .worldgen
+            .scatter_rules
+            .iter()
+            .find(|(id, _)| *id == placement.blueprint_id)
+            .map_or(0.0, |(_, rules)| {
+                super::ground_blend::rules_blend_height(rules)
+            });
+        // An adopted entity keeps what its manifest says.
         let entity_id = adopted.or_else(|| {
             let position = self.scatter_spawn_position(
                 &spawn.model_path,
@@ -236,6 +245,7 @@ impl State {
                 None,
                 false,
             )
+            .inspect(|&id| self.set_entity_ground_blend(id, ground_blend))
         });
         if let Some(entity_id) = entity_id {
             placement.entity_id = entity_id;

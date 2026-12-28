@@ -40,6 +40,10 @@ impl State {
             box_shape: save_meta.as_ref().and_then(|meta| meta.box_shape.clone()),
             npc_ai: self.entity_npc_ai_for(id),
             is_npc: self.entity_is_npc_for(id),
+            ground_blend: self
+                .world
+                .get::<crate::engine3d::ecs::GroundBlend>(id)
+                .map_or(0.0, |blend| blend.height),
             blueprint_id: self.entity_blueprint_ids.get(&id).cloned(),
             entity_category: save_meta
                 .as_ref()

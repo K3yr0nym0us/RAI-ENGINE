@@ -405,6 +405,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Blend height (m)"
+      },
+      "source": "Blend height (m)",
+      "template": {
+        "text": "融合高度（米）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blend with ground"
+      },
+      "source": "Blend with ground",
+      "template": {
+        "text": "与地面融合"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blends the base of the model into the terrain under it"
+      },
+      "source": "Blends the base of the model into the terrain under it",
+      "template": {
+        "text": "将模型底部与下方地形融合"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Distance LOD"
       },
       "source": "Distance LOD",

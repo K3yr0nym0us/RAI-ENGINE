@@ -986,6 +986,7 @@ mod tests {
             box_shape: None,
             npc_ai: None,
             is_npc: false,
+            ground_blend: None,
             id: 42,
             name: "Placed".to_string(),
             position: [0.0; 3],

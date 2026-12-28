@@ -395,6 +395,7 @@ fn only3d_commands() -> &'static [&'static str] {
         "fire_projectile",
         "set_entity_hardness",
         "set_entity_npc",
+        "set_ground_blend",
         "set_npc_ai",
         "set_interactable",
         "sync_interaction_tooltips",

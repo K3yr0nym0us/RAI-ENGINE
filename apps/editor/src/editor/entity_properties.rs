@@ -4,6 +4,7 @@
 //! entidad seleccionada y los metadatos del proyecto, así que construye el estado
 //! aquí mismo (sin snapshot IPC) y envía los mismos comandos al motor.
 
+use crate::editor::worldgen::DEFAULT_BLEND_HEIGHT;
 use serde_json::Value;
 
 use crate::editor::assets::AssetEntry;
@@ -329,6 +330,11 @@ pub(crate) struct EntityPropertiesState {
     pub is_from_blueprint: bool,
     pub is_projectile: bool,
     pub is_npc: bool,
+    /// Blend into the terrain of a generated model, `None` when it has no option.
+    pub ground_blend: Option<f32>,
+    /// Height applied when the blend is turned on.
+    pub ground_blend_height: f32,
+    pub ground_blend_draft: String,
     pub npc_ai: rai_engine_3d::engine3d::config_3d::npc_ai::NpcAiConfig,
     /// Speed, vision range, patrol distance and damage fields.
     pub npc_drafts: [rai_engine_ui::number_draft::NumberDraft; 4],
@@ -421,6 +427,9 @@ impl Default for EntityPropertiesState {
             is_from_blueprint: Default::default(),
             is_projectile: Default::default(),
             is_npc: Default::default(),
+            ground_blend: None,
+            ground_blend_height: DEFAULT_BLEND_HEIGHT,
+            ground_blend_draft: String::new(),
             npc_ai: Default::default(),
             npc_drafts: Default::default(),
             shape_drafts: Default::default(),
@@ -500,6 +509,7 @@ impl EntityPropertiesState {
                 selected.as_ref().and_then(|e| e.box_shape.as_ref()),
                 selected.as_ref().and_then(|e| e.npc_ai.as_ref()),
                 selected.as_ref().is_some_and(|e| e.is_npc),
+                selected.as_ref().and_then(|e| e.ground_blend),
             ),
         );
         if signature == self.signature {
@@ -568,6 +578,14 @@ impl EntityPropertiesState {
         };
         self.is_projectile = is_projectile;
         self.is_npc = selected.as_ref().is_some_and(|e| e.is_npc);
+        self.ground_blend = selected.as_ref().and_then(|e| e.ground_blend);
+        if let Some(height) = self.ground_blend.filter(|height| *height > 0.0) {
+            self.ground_blend_height = height;
+            self.ground_blend_draft = format!("{height:.2}");
+        } else if id_changed {
+            self.ground_blend_height = DEFAULT_BLEND_HEIGHT;
+            self.ground_blend_draft = format!("{DEFAULT_BLEND_HEIGHT:.2}");
+        }
         self.npc_ai = selected
             .as_ref()
             .and_then(|e| e.npc_ai.clone())

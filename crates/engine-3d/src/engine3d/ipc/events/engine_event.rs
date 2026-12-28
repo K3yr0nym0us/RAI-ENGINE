@@ -86,6 +86,8 @@ pub enum EngineEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         npc_ai: Option<crate::engine3d::config_3d::npc_ai::NpcAiConfig>,
         is_npc: bool,
+        /// Height of the blend into the terrain at scale 1, 0 when off.
+        ground_blend: f32,
         #[serde(skip_serializing_if = "Option::is_none")]
         blueprint_id: Option<String>,
         /// Categoría real de la entidad en el motor (`character`, `environment`,

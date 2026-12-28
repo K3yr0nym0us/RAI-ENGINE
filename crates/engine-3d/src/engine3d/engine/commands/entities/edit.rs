@@ -301,6 +301,10 @@ impl State {
                         box_shape: save_meta.as_ref().and_then(|meta| meta.box_shape.clone()),
                         npc_ai: self.entity_npc_ai_for(id),
                         is_npc: self.entity_is_npc_for(id),
+                        ground_blend: self
+                            .world
+                            .get::<crate::engine3d::ecs::GroundBlend>(id)
+                            .map_or(0.0, |blend| blend.height),
                         blueprint_id: self.entity_blueprint_ids.get(&id).cloned(),
                         entity_category: save_meta
                             .as_ref()
@@ -449,6 +453,21 @@ impl State {
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SetEntityHardness { id, hardness }) => {
                 self.set_entity_hardness(id, hardness);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetGroundBlend {
+                id,
+                blueprint_id,
+                height,
+            }) => {
+                if let Some(blueprint_id) = blueprint_id {
+                    self.set_blueprint_ground_blend(&blueprint_id, height);
+                }
+                if let Some(id) = id {
+                    self.set_entity_ground_blend(id, height);
+                }
+                if let Some(selected) = self.selected_entity {
+                    self.send_entity_selected_event(selected);
+                }
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SetEntityNpc { id, is_npc }) => {
                 self.set_entity_npc(id, is_npc);

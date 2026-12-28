@@ -15,6 +15,11 @@ layout(location = 8) flat in vec4 v_emissive_factor;
 layout(location = 9) flat in vec4 v_material_maps;
 layout(location = 10) in vec4 v_tangent;
 layout(location = 11) flat in vec4 v_alpha_params;
+// Ground blend (see `ground_blend.rs`): x = splat tile + 256 * atlas layer,
+// yz = world XZ of the chunk column, w = 1 / chunk side.
+layout(location = 12) flat in vec4 v_blend_splat;
+// x = height above the ground, y = blend height (0 = off), zw = ground slope.
+layout(location = 13) in vec4 v_blend;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -379,7 +384,20 @@ vec3 vegetation_tone(float vegetation) {
     return mix(vec3(1.0), tone, vegetation);
 }
 
-TerrainSurface terrain_materials(vec3 n) {
+// Splat of one chunk column of the terrain.
+struct TerrainSplat {
+    vec2 uv;
+    float layer;
+    float tile;
+    float forest_tile;
+    // Base colour layer when the scene uniform carries none.
+    float base;
+    bool cave_rock;
+};
+
+// `dx`/`dy` are the screen derivatives of `v_world`: the caller takes them in
+// uniform control flow.
+TerrainSurface terrain_materials(vec3 n, TerrainSplat splat, vec3 dx, vec3 dy) {
     // Atlas de splats: la capa del array estándar se parte en 16×16 tiles y el
     // lado del tile sigue al de la capa (64 px con el array a 1024, 32 px con el
     // de 512 del tier Low): `textureSize` da el lado vivo, así que el mismo
@@ -388,26 +406,25 @@ TerrainSurface terrain_materials(vec3 n) {
     // sangrar al tile vecino.
     // uv.x >= 1.5: interior de cueva (mesher suma 2.0). La boca y el túnel
     // visto desde fuera se quedan en [0, 1] y usan el splat de superficie.
-    bool cave_rock = v_uv.x >= 1.5;
-    vec2 tile_uv = cave_rock ? vec2(v_uv.x - 2.0, v_uv.y) : v_uv;
-    tile_uv = clamp(tile_uv, 0.0, 1.0);
+    bool cave_rock = splat.cave_rock;
+    vec2 tile_uv = clamp(splat.uv, 0.0, 1.0);
     // = SPLAT_ATLAS_TILES de engine-3d (`worldgen/types.rs`).
     const float SPLAT_ATLAS_TILES = 16.0;
-    float tile_px = float(textureSize(albedo_tex, 0).x) / SPLAT_ATLAS_TILES;
-    float tile = floor(v_tex.y + 0.5);
+    float tile_px = float(textureSize(map_std_tex, 0).x) / SPLAT_ATLAS_TILES;
+    float tile = floor(splat.tile + 0.5);
     float tx = mod(tile, SPLAT_ATLAS_TILES);
     float tz = floor(tile / SPLAT_ATLAS_TILES);
     vec2 splat_uv = (vec2(tx, tz) + tile_uv * ((tile_px - 1.0) / tile_px) + 0.5 / tile_px)
         / SPLAT_ATLAS_TILES;
-    float splat_layer = max(v_tex.x, 0.0);
-    vec4 w = textureLod(albedo_tex, vec3(splat_uv, splat_layer), 0.0);
+    float splat_layer = max(splat.layer, 0.0);
+    vec4 w = textureLod(map_std_tex, vec3(splat_uv, splat_layer), 0.0);
     // Splat secundario (mismo atlas/capa): R = peso de bosque.
-    float forest_tile = floor(v_tex.z + 0.5);
+    float forest_tile = floor(splat.forest_tile + 0.5);
     float ftx = mod(forest_tile, SPLAT_ATLAS_TILES);
     float ftz = floor(forest_tile / SPLAT_ATLAS_TILES);
     vec2 forest_splat_uv = (vec2(ftx, ftz) + tile_uv * ((tile_px - 1.0) / tile_px) + 0.5 / tile_px)
         / SPLAT_ATLAS_TILES;
-    float forest_w = textureLod(albedo_tex, vec3(forest_splat_uv, splat_layer), 0.0).r;
+    float forest_w = textureLod(map_std_tex, vec3(forest_splat_uv, splat_layer), 0.0).r;
     // El uniforme manda. `v_tex.w` se queda en 0 cuando el IOR del terreno pisa
     // la capa, y base 0 es el checker del editor: solo Grass (base+0) se ve a cuadros.
     // `depth_plane.w` = capa base de color + 256 * capa base de normales.
@@ -415,7 +432,7 @@ TerrainSurface terrain_materials(vec3 n) {
     float normal_base = floor(code / 256.0);
     float base = code - normal_base * 256.0;
     if (base < 0.5) {
-        base = floor(v_tex.w + 0.5);
+        base = floor(splat.base + 0.5);
     }
     // Capa 0 = checker del editor. Si el uniforme o el IOR se quedan en 0,
     // Grass no puede usar esa capa: se salta a 1 (aislamiento verde).
@@ -456,9 +473,6 @@ TerrainSurface terrain_materials(vec3 n) {
     for (int i = 0; i < 8; i++) {
         used += k[i] < LAYER_CUTOFF ? 0.0 : k[i];
     }
-    // Derivatives stay outside the branches: their control flow is uniform.
-    vec3 dx = dFdx(v_world);
-    vec3 dy = dFdy(v_world);
     vec4 mixed = vec4(0.0);
     vec3 bent = vec3(0.0);
     // 0 = X walls, 1 = ground and ceilings, 2 = Z walls. +U follows `right` and
@@ -481,11 +495,11 @@ TerrainSurface terrain_materials(vec3 n) {
             vec2 uv = p / tile_m;
             vec2 gx = px / tile_m;
             vec2 gy = py / tile_m;
-            vec4 s = textureGrad(albedo_tex, vec3(uv, base + float(i)), gx, gy);
+            vec4 s = textureGrad(map_std_tex, vec3(uv, base + float(i)), gx, gy);
             mixed += vec4(mix(TERRAIN_TINT[i], s.rgb, 0.62), s.a) * weight;
             if (relief && far_k < 1.0) {
                 vec3 normal_uv = vec3(uv, normal_base + float(i));
-                bump += (textureGrad(albedo_tex, normal_uv, gx, gy).rg * 2.0 - 1.0) * weight;
+                bump += (textureGrad(map_std_tex, normal_uv, gx, gy).rg * 2.0 - 1.0) * weight;
             }
         }
         vec3 right = a == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
@@ -509,6 +523,17 @@ TerrainSurface terrain_materials(vec3 n) {
         ground_detail(surface, k, n, max(length(dx), length(dy)));
     }
     return surface;
+}
+
+// Weight of the terrain material on the lower part of a model resting on it,
+// with the same noisy edge as between terrain materials.
+float ground_blend_weight() {
+    float reach = v_blend.y;
+    if (reach <= 0.0 || v_blend.x >= reach * 1.5) {
+        return 0.0;
+    }
+    float height = v_blend.x + (patch_noise(v_world.xz * 3.5 + v_world.y * 2.0) - 0.5) * reach;
+    return 1.0 - smoothstep(reach * 0.35, reach, height);
 }
 
 // LOD cross-fade: the two levels keep complementary pixels of a fixed
@@ -561,6 +586,10 @@ void main() {
     vec3 shadow_n = n;
     float terrain_roughness = 1.0;
     float terrain_specular = 1.0;
+    float ground_k = 0.0;
+    TerrainSurface ground;
+    vec3 world_dx = dFdx(v_world);
+    vec3 world_dy = dFdy(v_world);
     if (terrain) {
         // Cara vista desde dentro (aleros, bordes recortados): la normal se
         // orienta hacia la cámara antes de medir la pendiente y la luz.
@@ -568,7 +597,12 @@ void main() {
         if (dot(n, to_eye) < 0.0) {
             n = -n;
         }
-        TerrainSurface surface = terrain_materials(n);
+        // uv.x >= 1.5: cave interior (the mesher adds 2.0). The mouth and the
+        // tunnel seen from outside stay in [0, 1] and use the surface splat.
+        bool cave_rock = v_uv.x >= 1.5;
+        TerrainSplat splat = TerrainSplat(vec2(cave_rock ? v_uv.x - 2.0 : v_uv.x, v_uv.y),
+            v_tex.x, v_tex.y, v_tex.z, v_tex.w, cave_rock);
+        TerrainSurface surface = terrain_materials(n, splat, world_dx, world_dy);
         shadow_n = n;
         n = surface.normal;
         terrain_roughness = surface.roughness;
@@ -602,6 +636,18 @@ void main() {
                 vec3 b = cross(n, t) * (v_tangent.w < 0.0 ? -1.0 : 1.0);
                 n = normalize(mat3(t, b, n) * nm);
             }
+        }
+        ground_k = ground_blend_weight();
+        if (ground_k > 0.0) {
+            vec3 ground_n = normalize(vec3(-v_blend.z, 1.0, -v_blend.w));
+            float tile = mod(v_blend_splat.x, 256.0);
+            TerrainSplat splat = TerrainSplat((v_world.xz - v_blend_splat.yz) * v_blend_splat.w,
+                floor(v_blend_splat.x / 256.0), tile, tile + 1.0, 0.0, false);
+            ground = terrain_materials(ground_n, splat, world_dx, world_dy);
+            albedo = mix(albedo, ground.albedo, ground_k);
+            ao = mix(ao, 1.0, ground_k);
+            emissive *= 1.0 - ground_k;
+            n = normalize(mix(n, ground.normal, ground_k));
         }
     }
     // Water: two crossing ripples tilt the normal; no vertex work, also at rest.
@@ -638,6 +684,11 @@ void main() {
         // glTF: G = roughness, B = metallic; factors are already in roughness/metallic.
         roughness = clamp(roughness * mr.g, 0.04, 1.0);
         metallic = clamp(metallic * mr.b, 0.0, 1.0);
+    }
+    if (ground_k > 0.0) {
+        roughness = mix(roughness, ground.roughness, ground_k);
+        metallic *= 1.0 - ground_k;
+        terrain_specular = mix(1.0, ground.specular, ground_k);
     }
     vec3 l = normalize(u.light_dir.xyz);
     vec3 v = normalize(u.cam_pos.xyz - v_world);
@@ -785,7 +836,7 @@ void main() {
     // tope duro: el limite real lo aplica `roughness_support` del preset en ssr.frag. El terreno
     // sigue excluido de SSR; en RT su comportamiento no cambia.
     float reflective = 0.0;
-    if (!terrain && v_flag.w >= 0.0) {
+    if (!terrain && v_flag.w >= 0.0 && ground_k < 0.5) {
         reflective = (ssr_mode || v_flag.w <= 0.35) ? 1.0 : 0.0;
     }
     // En superficies transparentes reflectivas, albedo.a codifica el Fresnel en 0.55..1

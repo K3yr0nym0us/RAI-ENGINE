@@ -846,6 +846,7 @@ mod tests {
             box_shape: None,
             npc_ai: None,
             is_npc: false,
+            ground_blend: None,
             id,
             name: "Entity".to_string(),
             position: [0.0; 3],

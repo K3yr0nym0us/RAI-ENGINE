@@ -482,6 +482,16 @@ pub enum EngineCommand3dOnly {
         id: u32,
         hardness: u32,
     },
+    /// Blends the lower part of a model into the terrain under it. `height` is
+    /// in metres at scale 1, 0 turns it off. Give the entity `id`, or
+    /// `blueprint_id` for every instance of a blueprint.
+    SetGroundBlend {
+        #[serde(default)]
+        id: Option<u32>,
+        #[serde(default)]
+        blueprint_id: Option<String>,
+        height: f32,
+    },
     /// Marks an entity as an NPC (gameplay-agnostic role flag).
     SetEntityNpc {
         id: u32,

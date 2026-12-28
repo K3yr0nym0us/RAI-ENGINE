@@ -136,6 +136,8 @@ pub struct PendingScatterJob {
     pub category: Option<String>,
     pub physics_enabled: bool,
     pub physics_type: String,
+    /// Ground blend height of every instance, 0 for none.
+    pub ground_blend: f32,
     pub remaining: VecDeque<PendingScatterPose>,
     pub placed: u32,
 }
@@ -343,6 +345,10 @@ pub struct WorldgenState {
     pub terrain_prep_token: u64,
     /// Hierba, piedrecitas, ramas y raíces alrededor de la cámara.
     pub(crate) ground_cover: super::ground_cover::GroundCover,
+    /// Ground under the models that blend into the terrain.
+    pub ground_contacts: super::ground_blend::GroundContacts,
+    /// Side of a chunk column in metres, 0 before the first generation.
+    pub chunk_cell: f32,
     /// Capa de textura de fallback (checker) mientras no haya texturas.
     pub fallback_tex_idx: Option<usize>,
     /// Lake and river columns of the generation in progress and their size.
@@ -413,6 +419,8 @@ impl Default for WorldgenState {
             terrain_prep_rx: None,
             terrain_prep_token: 0,
             ground_cover: Default::default(),
+            ground_contacts: Default::default(),
+            chunk_cell: 0.0,
             fallback_tex_idx: None,
             water: None,
             water_done: false,

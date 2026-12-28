@@ -85,6 +85,8 @@ fn authored_state(project_type: &str, files: &Path) -> ProjectState {
                 random_rotation: true,
                 cluster_enabled: false,
                 cluster_size: 3,
+                blend_ground: true,
+                blend_height: 0.3,
             }]
         })),
     }

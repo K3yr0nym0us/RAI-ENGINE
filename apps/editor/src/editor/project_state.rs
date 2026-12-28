@@ -55,6 +55,8 @@ pub struct WorldgenScatterEntryConfig {
     pub random_rotation: bool,
     pub cluster_enabled: bool,
     pub cluster_size: u32,
+    pub blend_ground: bool,
+    pub blend_height: f32,
 }
 
 impl ProjectState {
@@ -326,6 +328,8 @@ fn worldgen_biome_scatter_field(value: &Value) -> Option<[Vec<WorldgenScatterEnt
             random_rotation: rules.random_rotation,
             cluster_enabled: rules.cluster_enabled,
             cluster_size: rules.cluster_size,
+            blend_ground: rules.blend_ground,
+            blend_height: rules.blend_height,
         });
     }
     Some(out)
@@ -339,6 +343,8 @@ fn parse_worldgen_scatter_entry(value: &Value) -> Option<WorldgenScatterEntryCon
         .filter(|s| !s.is_empty())?
         .to_string();
     let defaults = crate::editor::worldgen::ScatterRules::default();
+    // Projects saved before the option take the default of the model.
+    let (blend_ground, blend_height) = crate::editor::worldgen::model_ground_blend(&model_id);
     let u32_field = |key: &str, default: u32| {
         value
             .get(key)
@@ -368,6 +374,8 @@ fn parse_worldgen_scatter_entry(value: &Value) -> Option<WorldgenScatterEntryCon
         random_rotation: bool_field("randomRotation", defaults.random_rotation),
         cluster_enabled: bool_field("clusterEnabled", defaults.cluster_enabled),
         cluster_size: u32_field("clusterSize", defaults.cluster_size).max(1),
+        blend_ground: bool_field("blendGround", blend_ground),
+        blend_height: f32_field("blendHeight", blend_height).clamp(0.0, 2.0),
     })
 }
 
@@ -393,6 +401,8 @@ pub fn worldgen_biome_scatter_to_json(entries: &[Vec<WorldgenScatterEntryConfig>
                                 "randomRotation": entry.random_rotation,
                                 "clusterEnabled": entry.cluster_enabled,
                                 "clusterSize": entry.cluster_size,
+                                "blendGround": entry.blend_ground,
+                                "blendHeight": entry.blend_height,
                             })
                         })
                         .collect(),

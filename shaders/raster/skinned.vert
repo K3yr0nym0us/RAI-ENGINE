@@ -68,6 +68,9 @@ layout(location = 8) flat out vec4 v_emissive_factor;
 layout(location = 9) flat out vec4 v_material_maps;
 layout(location = 10) out vec4 v_tangent;
 layout(location = 11) flat out vec4 v_alpha_params;
+// Characters never blend into the ground.
+layout(location = 12) flat out vec4 v_blend_splat;
+layout(location = 13) out vec4 v_blend;
 
 // Octaédrico `snorm16` → dirección unitaria. Espejo exacto de `mesh::oct_decode`.
 vec3 oct_to_direction(ivec2 raw) {
@@ -116,6 +119,8 @@ void main() {
     v_emissive_factor = emissive_factor;
     v_material_maps = material_maps;
     v_alpha_params = alpha_params;
+    v_blend_splat = vec4(0.0);
+    v_blend = vec4(0.0);
     mat4 vp = u.view_proj;
     if (PROBE_MULTIVIEW) {
         vp = probe_faces.face_vp[gl_ViewIndex];

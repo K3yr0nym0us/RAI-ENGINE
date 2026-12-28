@@ -106,10 +106,22 @@ pub(super) fn scatter_commands(scatter: &PendingWorldgenScatter) -> [Value; 2] {
                 "randomRotation": rules.random_rotation,
                 "minDistance": rules.min_distance,
                 "cluster": { "enabled": rules.cluster_enabled, "size": rules.cluster_size, "radius": 0 },
+                "groundBlend": rules.ground_blend(),
             })
             .to_string(),
         }),
     ]
+}
+
+/// Applies the ground blend of an entry to what is already placed, without
+/// scattering again. The prefix covers the entry ids of earlier sessions.
+pub fn ground_blend_command(biome: usize, model_id: &str, rules: &ScatterRules) -> Option<Value> {
+    let biome_id = BIOME_IDS.get(biome)?;
+    Some(json!({
+        "cmd": "set_ground_blend",
+        "blueprint_id": format!("worldgen:biome:{biome_id}:{model_id}:"),
+        "height": rules.ground_blend(),
+    }))
 }
 
 /// Model entry open in its own editor window.
@@ -117,8 +129,8 @@ pub(super) fn scatter_commands(scatter: &PendingWorldgenScatter) -> [Value; 2] {
 pub struct ScatterEditor {
     pub biome: usize,
     pub index: usize,
-    /// Typed text of the nine numeric fields.
-    pub drafts: [NumberDraft; 9],
+    /// Typed text of the ten numeric fields.
+    pub drafts: [NumberDraft; 10],
 }
 
 /// Estado completo de la ventana nativa.

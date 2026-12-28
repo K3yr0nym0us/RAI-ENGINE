@@ -44,7 +44,7 @@ pub fn static_vertex() -> VertexSpec {
             },
             vk::VertexInputBindingDescription {
                 binding: 1,
-                stride: 160,
+                stride: 192,
                 input_rate: vk::VertexInputRate::INSTANCE,
             },
         ],
@@ -63,6 +63,8 @@ pub fn static_vertex() -> VertexSpec {
             attr(11, 1, vk::Format::R32G32B32A32_SFLOAT, 112),
             attr(12, 1, vk::Format::R32G32B32A32_SFLOAT, 128),
             attr(13, 1, vk::Format::R32G32B32A32_SFLOAT, 144),
+            attr(14, 1, vk::Format::R32G32B32A32_SFLOAT, 160),
+            attr(15, 1, vk::Format::R32G32B32A32_SFLOAT, 176),
         ],
         samples: 1,
     }
@@ -80,9 +82,8 @@ pub fn shadow_static_vertex() -> VertexSpec {
 /// `hud_inst.vert` no consume el normal (location 1) ni el tangent (location 3).
 pub fn hud_instance_vertex() -> VertexSpec {
     let mut spec = static_vertex();
-    spec.attributes.retain(|attribute| {
-        attribute.location != 1 && attribute.location != 3 && attribute.location != 13
-    });
+    spec.attributes
+        .retain(|attribute| !matches!(attribute.location, 1 | 3 | 13..=15));
     spec
 }
 
@@ -794,11 +795,12 @@ mod tests {
             skinned_vertex().bindings[1].stride as usize,
             size_of::<SkinnedInstanceData>()
         );
-        assert_eq!(size_of::<InstanceData>(), 160);
+        assert_eq!(size_of::<InstanceData>(), 192);
         assert_eq!(size_of::<SkinnedInstanceData>(), 176);
-        // La última location de instancia estática (alpha_params, 144..160) acaba
+        // La última location de instancia estática (blend_splat, 176..192) acaba
         // justo al final; la skinned añade joint_base en 160..176 como location 16,
-        // la base de paleta por instancia que lee el shader skinned.
+        // la base de paleta por instancia que lee el shader skinned. Los personajes no
+        // llevan los atributos de fundido.
         let spec = skinned_vertex();
         let attr16 = spec
             .attributes

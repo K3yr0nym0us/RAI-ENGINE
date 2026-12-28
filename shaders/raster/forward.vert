@@ -17,6 +17,9 @@ layout(location = 10) in vec4 base_color_factor;
 layout(location = 11) in vec4 emissive_factor;
 layout(location = 12) in vec4 material_maps;
 layout(location = 13) in vec4 alpha_params;
+// x = ground height under the instance origin, yz = slope, w = blend height.
+layout(location = 14) in vec4 blend_ground;
+layout(location = 15) in vec4 blend_splat;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -52,6 +55,8 @@ layout(location = 8) flat out vec4 v_emissive_factor;
 layout(location = 9) flat out vec4 v_material_maps;
 layout(location = 10) out vec4 v_tangent;
 layout(location = 11) flat out vec4 v_alpha_params;
+layout(location = 12) flat out vec4 v_blend_splat;
+layout(location = 13) out vec4 v_blend;
 
 // Octaédrico `snorm16` → dirección unitaria. Espejo exacto de `mesh::oct_decode`.
 vec3 oct_to_direction(ivec2 raw) {
@@ -89,6 +94,9 @@ void main() {
     v_emissive_factor = emissive_factor;
     v_material_maps = material_maps;
     v_alpha_params = alpha_params;
+    v_blend_splat = blend_splat;
+    float ground = blend_ground.x + dot(blend_ground.yz, world.xz - model3.xz);
+    v_blend = vec4(world.y - ground, blend_ground.w, blend_ground.yz);
     mat4 vp = u.view_proj;
     if (PROBE_MULTIVIEW) {
         vp = probe_faces.face_vp[gl_ViewIndex];

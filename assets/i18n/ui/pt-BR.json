@@ -405,6 +405,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Blend height (m)"
+      },
+      "source": "Blend height (m)",
+      "template": {
+        "text": "Altura da mesclagem (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blend with ground"
+      },
+      "source": "Blend with ground",
+      "template": {
+        "text": "Mesclar com o solo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blends the base of the model into the terrain under it"
+      },
+      "source": "Blends the base of the model into the terrain under it",
+      "template": {
+        "text": "Mescla a base do modelo com o terreno abaixo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Distance LOD"
       },
       "source": "Distance LOD",

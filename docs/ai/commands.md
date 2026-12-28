@@ -17,6 +17,7 @@ Both engines: `load_model`, `replace_entity_model`, `load_character`, `reload_as
 
 ## World generator (3D, needs the plugin; see build.md)
 `world_gen_set_config`, `world_gen_start`, `world_gen_stop`, `world_gen_reset`, `world_gen_unload`, `world_gen_scatter`, `world_gen_set_library_path`
+(3D) `set_ground_blend` (entity id or blueprint id, plus height): the base of a model takes the terrain material under it; height in metres at scale 1 (0 = off, max 2); a blueprint id ending in a colon matches every blueprint with that prefix. Scatter rules take the same value as `{"groundBlend": m}`.
 
 ## Camera and player (3D)
 `set_play_character_view`, `set_play_character_spawn`, `set_camera_fov`, `set_play_editor_frustum_distance`

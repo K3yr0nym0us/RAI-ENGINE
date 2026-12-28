@@ -54,6 +54,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) -> WorldGen
                                 random_rotation: entry.random_rotation,
                                 cluster_enabled: entry.cluster_enabled,
                                 cluster_size: entry.cluster_size,
+                                blend_ground: entry.blend_ground,
+                                blend_height: entry.blend_height,
                             },
                         })
                         .collect()

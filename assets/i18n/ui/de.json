@@ -405,6 +405,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Blend height (m)"
+      },
+      "source": "Blend height (m)",
+      "template": {
+        "text": "Übergangshöhe (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blend with ground"
+      },
+      "source": "Blend with ground",
+      "template": {
+        "text": "Mit dem Boden verschmelzen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blends the base of the model into the terrain under it"
+      },
+      "source": "Blends the base of the model into the terrain under it",
+      "template": {
+        "text": "Lässt die Basis des Modells in das Gelände darunter übergehen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Distance LOD"
       },
       "source": "Distance LOD",

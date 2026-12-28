@@ -199,6 +199,7 @@ impl crate::engine3d::engine::State {
 
         let voxel = config.resolution.voxel_size.max(0.001);
         let cell = CHUNK_SIZE as f32 * voxel;
+        self.worldgen.chunk_cell = cell;
         let (chunks_x, chunks_z, _) =
             chunk_grid_size(area.width, area.depth, config.bounds.height, voxel);
         let (min_y, max_y) = scan_y_span(cell);
