@@ -264,7 +264,7 @@ pub(super) fn fieldset(
 
 /// Altura fija para todos los labels: así un texto de dos líneas no desplaza
 /// su input respecto a los de la misma fila.
-pub(super) const FIELD_LABEL_HEIGHT: f32 = 30.0;
+pub(super) const FIELD_LABEL_HEIGHT: f32 = 20.0;
 
 /// Slider of a count with its icon and name. `value` is what was asked for;
 /// the knob and the figure show what the map size allows.
@@ -277,12 +277,11 @@ pub(super) fn count_slider(
     cap: u32,
 ) {
     ui.vertical(|ui| {
-        ui.add_space(6.0);
         let width = ui.available_width();
         // Not `add_sized`: its justified layout letter-spaces wrapped text.
         ui.allocate_ui_with_layout(
             egui::vec2(width, FIELD_LABEL_HEIGHT),
-            egui::Layout::top_down(egui::Align::Min),
+            egui::Layout::top_down(egui::Align::Center),
             |ui| {
                 ui.set_min_size(egui::vec2(width, FIELD_LABEL_HEIGHT));
                 ui.add(
