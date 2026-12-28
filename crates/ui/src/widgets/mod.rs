@@ -8,6 +8,7 @@
 //! Cada componente vive en su propio subarchivo; este módulo solo declara y
 //! reexporta para conservar la API `crate::widgets::*`.
 
+pub mod asset_card;
 pub mod button;
 pub mod color;
 pub mod combo;
@@ -33,6 +34,7 @@ pub mod texture_tile;
 pub mod toggle;
 pub mod tool_card;
 
+pub use asset_card::*;
 pub use button::*;
 pub use color::*;
 pub use combo::*;

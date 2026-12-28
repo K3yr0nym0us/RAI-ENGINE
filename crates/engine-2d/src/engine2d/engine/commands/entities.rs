@@ -1,3 +1,4 @@
+use crate::engine2d::config_2d::library_textures::resolve_library_path;
 use glam::Vec3 as GlamVec3;
 
 use crate::engine2d::config_2d::ActiveTool;
@@ -13,7 +14,7 @@ impl State {
     pub(super) fn handle_entities_command(&mut self, cmd: EngineCommand) -> Option<EngineCommand> {
         match cmd {
             EngineCommand::Only2d(EngineCommand2dOnly::LoadScenario { path, track_undo }) => {
-                self.load_scenario(&path);
+                self.load_scenario(&resolve_library_path(path));
                 if track_undo.unwrap_or(false)
                     && let Some(&id) = self.scenario_entities.last()
                 {

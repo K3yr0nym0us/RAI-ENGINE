@@ -114,6 +114,7 @@ impl ModalWindow {
             NativeModal::QuickBuild => (QUICKBUILD_WIDTH, QUICKBUILD_HEIGHT),
             NativeModal::ModelLibrary => (MODEL_LIBRARY_WIDTH, MODEL_LIBRARY_HEIGHT),
             NativeModal::CreateEntity => (MODEL_LIBRARY_WIDTH, MODEL_LIBRARY_HEIGHT),
+            NativeModal::TextureLibrary => (MODEL_LIBRARY_WIDTH, MODEL_LIBRARY_HEIGHT),
             NativeModal::ModelSplit => (MODEL_SPLIT_WIDTH, MODEL_SPLIT_HEIGHT),
             NativeModal::SocketConfig => (SOCKETS_WIDTH, SOCKETS_INITIAL_HEIGHT),
             NativeModal::SceneScript => (SCRIPT_WIDTH, SCRIPT_HEIGHT),
@@ -576,6 +577,9 @@ impl ModalWindow {
                 }
                 NativeModal::ModelLibrary => {
                     crate::editor::ui::model_library_modal::show_in_window(ui, app)
+                }
+                NativeModal::TextureLibrary => {
+                    crate::editor::ui::texture_library_modal::show_in_window(ui, app)
                 }
                 NativeModal::CreateEntity => {
                     crate::editor::ui::create_entity_modal::show_in_window(ui, app)

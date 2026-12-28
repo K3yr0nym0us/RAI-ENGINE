@@ -44,8 +44,6 @@ impl Section {
 
 #[derive(Default)]
 pub struct SidebarLeftState {
-    /// Previews and file states of the Textures accordion.
-    pub(super) textures: super::textures::TextureListCache,
     /// «Life»: maximum life input unlocked (never saved, locked by default).
     pub(crate) life_max_unlocked: bool,
     pub(crate) life_max_draft: crate::editor::ui::components::NumberDraft,

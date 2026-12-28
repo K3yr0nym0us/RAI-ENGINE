@@ -99,6 +99,8 @@ pub(crate) enum LeftAction {
     SetFigureTexture(Option<String>),
     /// Resources → modelos: abre la biblioteca de modelos en su ventana nativa.
     OpenModelLibrary,
+    /// Resources → textures: opens the texture library window.
+    OpenTextureLibrary,
     /// Sidebar → «Crear entidad»: abre su ventana nativa de tarjetas.
     OpenCreateEntity,
     /// Resources → modelos: convierte el modelo de la escena activa en global.
@@ -391,6 +393,9 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
             // Refresca el espejo de entidades (snapshot existente del motor)
             // para que el bloqueo por uso de la biblioteca sea actual.
             app.request_world_sync();
+        }
+        LeftAction::OpenTextureLibrary => {
+            app.texture_library.open = true;
         }
         LeftAction::SetUiScope { id, name, global } => {
             app.left_sidebar.ui_scope = Some(UiScopeDraft { id, name, global });

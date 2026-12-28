@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use super::*;
 
@@ -7,8 +6,6 @@ use super::*;
 #[derive(Clone, Copy)]
 pub(super) struct ProjectResources<'a> {
     pub menu_sounds: &'a BTreeMap<String, String>,
-    pub extract_dir: Option<&'a Path>,
-    pub biome_images: &'a [Option<String>],
 }
 
 pub(super) fn resources_body(
@@ -92,30 +89,25 @@ pub(super) fn resources_body(
         actions,
     );
 
-    if context.is_3d() {
-        let textures = &mut state.textures;
-        let figure_texture = state.box_shape_tool.texture_path.clone();
-        sub_at(
-            ui,
-            &mut state.open_sub,
-            "res_textures",
-            icons::CHECKERBOARD,
-            crate::editor::i18n::tr(locale, "Textures"),
-            |ui| {
-                super::textures::textures_body(
-                    ui,
-                    textures,
-                    super::textures::ProjectTextures {
-                        dir: project.extract_dir,
-                        biome_images: project.biome_images,
-                        figure_texture: &figure_texture,
-                    },
-                    locale,
-                    actions,
-                );
-            },
-        );
-    }
+    sub_at(
+        ui,
+        &mut state.open_sub,
+        "res_textures",
+        icons::CHECKERBOARD,
+        crate::editor::i18n::tr(locale, "Textures"),
+        |ui| {
+            if widgets::wide_button_click_sized(
+                ui,
+                ui.available_width(),
+                icons::PLUS,
+                crate::editor::i18n::tr(locale, "Manage textures"),
+                "",
+                crate::editor::theme::ACCENT,
+            ) {
+                actions.push(LeftAction::OpenTextureLibrary);
+            }
+        },
+    );
 
     if !context.is_3d() {
         asset_section(

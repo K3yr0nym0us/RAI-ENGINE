@@ -78,6 +78,11 @@ impl Material {
         format!("textures/shapes/lib_{}_pbr.raiasset", self.id)
     }
 
+    /// Project-relative path of the copy the 2D engine draws.
+    pub fn image_path_2d(&self) -> String {
+        format!("textures/library/{}.png", self.id)
+    }
+
     /// Changes whenever a pinned original image does.
     pub fn source_key(&self) -> String {
         self.extra

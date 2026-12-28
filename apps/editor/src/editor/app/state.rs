@@ -1,6 +1,7 @@
 use super::*;
 
 pub struct EditorApp {
+    pub(crate) texture_library: crate::editor::ui::texture_library_modal::TextureLibraryState,
     pub cli: Cli,
     pub status: EditorStatus,
     pub preview_playing: bool,
@@ -397,6 +398,7 @@ impl EditorApp {
             right_sidebar: SidebarRightState::default(),
             model_split: crate::editor::model_split::ModelSplitState::default(),
             model_thumbnails: crate::editor::model_thumbnails::ModelThumbnailCache::default(),
+            texture_library: Default::default(),
             viewport_rect: None,
             central_rect: None,
             screen_preview: Default::default(),

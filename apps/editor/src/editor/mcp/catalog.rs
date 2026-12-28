@@ -63,7 +63,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "list_textures",
-            "description": "Built-in figure textures. Use texture_path (library:<id>) in spawn_editor_box or set_box_shape.",
+            "description": "Built-in textures (library:<id>). 3D: texture_path of a figure. 2D: path of load_background, load_scenario or load_sprite.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

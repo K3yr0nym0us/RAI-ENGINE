@@ -32,6 +32,8 @@ pub mod drawing_tool;
 
 #[path = "config_2d/assets.rs"]
 pub mod assets;
+#[path = "config_2d/library_textures.rs"]
+pub(crate) mod library_textures;
 #[path = "config_2d/overlay.rs"]
 pub mod overlay;
 #[path = "config_2d/projectiles.rs"]

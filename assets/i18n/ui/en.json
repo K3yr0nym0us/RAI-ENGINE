@@ -11462,36 +11462,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Project textures"
-      },
-      "source": "Project textures",
-      "template": {
-        "text": "Project textures"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Engine library"
-      },
-      "source": "Engine library",
-      "template": {
-        "text": "Engine library"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Ground of a generated biome"
-      },
-      "source": "Ground of a generated biome",
-      "template": {
-        "text": "Ground of a generated biome"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Missing from this installation"
       },
       "source": "Missing from this installation",
@@ -11607,6 +11577,106 @@
       "source": "Organic",
       "template": {
         "text": "Organic"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Manage textures"
+      },
+      "source": "Manage textures",
+      "template": {
+        "text": "Manage textures"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project"
+      },
+      "source": "Project",
+      "template": {
+        "text": "Project"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Use as background"
+      },
+      "source": "Use as background",
+      "template": {
+        "text": "Use as background"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add to scene"
+      },
+      "source": "Add to scene",
+      "template": {
+        "text": "Add to scene"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add to sprites"
+      },
+      "source": "Add to sprites",
+      "template": {
+        "text": "Add to sprites"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import"
+      },
+      "source": "Import",
+      "template": {
+        "text": "Import"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "an image"
+      },
+      "source": "an image",
+      "template": {
+        "text": "an image"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Use an image"
+      },
+      "source": "Use an image",
+      "template": {
+        "text": "Use an image"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "from disk"
+      },
+      "source": "from disk",
+      "template": {
+        "text": "from disk"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No textures in this category"
+      },
+      "source": "No textures in this category",
+      "template": {
+        "text": "No textures in this category"
       }
     }
   ]

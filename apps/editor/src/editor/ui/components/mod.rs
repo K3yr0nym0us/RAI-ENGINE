@@ -49,6 +49,7 @@
 //! | Aviso flotante animado | [`floating_toast`] + [`ToastKind`] | `ui.label` de estado |
 //! | Idioma | [`language_combo`] | botón o `ComboBox` genérico |
 //! | Miniatura de textura seleccionable | [`texture_tile`] | `ImageButton` |
+//! | Tarjeta de biblioteca (modelos, texturas) | [`asset_card`] | tarjeta pintada en la vista |
 //! | Color | `crate::editor::theme::*` | `Color32::from_rgb` nuevo |
 //! | Icono | `egui_phosphor::regular` | emoji, FontAwesome, `egui::include_image` |
 //!

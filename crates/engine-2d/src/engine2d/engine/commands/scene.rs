@@ -1,3 +1,4 @@
+use crate::engine2d::config_2d::library_textures::resolve_library_path;
 use rai_engine_core::player_ui::game_menu::GameMenuHost;
 use std::time::Instant;
 
@@ -215,6 +216,7 @@ impl State {
                 }
             }
             EngineCommand::Only2d(EngineCommand2dOnly::LoadBackground { path }) => {
+                let path = resolve_library_path(path);
                 self.background_path = Some(path.clone());
                 self.load_background(&path);
             }

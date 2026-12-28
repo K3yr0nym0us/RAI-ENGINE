@@ -14,14 +14,14 @@ use crate::editor::assets::{
 };
 use crate::editor::cli::Locale;
 use crate::editor::i18n::tr;
-use crate::editor::model_thumbnails::{ModelThumbnailCache, THUMBNAIL_SIZE, ThumbnailState};
+use crate::editor::model_thumbnails::{ModelThumbnailCache, ThumbnailState};
 use crate::editor::theme;
 
 use super::sidebar_left::RemoveAssetDraft;
 use super::truncated_name;
 use super::widgets;
 
-const CARD_SIZE: f32 = 104.0;
+const CARD_SIZE: f32 = widgets::ASSET_CARD_SIZE;
 
 /// Categorías de la biblioteca de modelos. Las claves son las que normaliza el
 /// motor en `normalize_model_library_category`.
@@ -209,50 +209,31 @@ fn model_card(
     thumbnails: &mut ModelThumbnailCache,
     usage: &[(String, String)],
 ) -> bool {
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(CARD_SIZE, CARD_SIZE), egui::Sense::hover());
-    let fill = if response.hovered() {
-        egui::Color32::from_white_alpha(12)
-    } else {
-        egui::Color32::TRANSPARENT
-    };
-    let painter = ui.painter().clone();
-    painter.rect(
-        rect,
-        egui::CornerRadius::same(8),
-        fill,
-        egui::Stroke::new(1.0, theme::OUTLINE_SECONDARY),
-        egui::StrokeKind::Inside,
-    );
-
-    let preview_side = THUMBNAIL_SIZE as f32;
-    let preview_rect = egui::Rect::from_center_size(
-        egui::pos2(rect.center().x, rect.min.y + 6.0 + preview_side * 0.5),
-        egui::vec2(preview_side, preview_side),
-    );
     let model_id = model.model_id.as_deref().unwrap_or_default();
     let loading = card_is_loading(model.state.as_deref());
-    if let Some(texture) = thumbnails.texture(ui.ctx(), model_id) {
-        painter.image(
-            texture.id(),
-            preview_rect,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            egui::Color32::WHITE,
-        );
-    } else if !loading {
-        let pending = matches!(thumbnails.state(model_id), Some(ThumbnailState::Pending));
-        painter.text(
-            preview_rect.center(),
-            egui::Align2::CENTER_CENTER,
-            icons::CUBE,
-            egui::FontId::proportional(26.0),
-            if pending {
-                theme::TEXT_MUTED
-            } else {
-                theme::TEXT
-            },
-        );
-    }
+    let texture = thumbnails.texture(ui.ctx(), model_id);
+    let pending = matches!(thumbnails.state(model_id), Some(ThumbnailState::Pending));
+    let icon_color = if pending {
+        theme::TEXT_MUTED
+    } else {
+        theme::TEXT
+    };
+    // The loader already shows the state while importing/baking: no extra
+    // clock icon on the card.
+    let badge = state_badge(model.state.as_deref(), locale)
+        .filter(|_| !loading)
+        .map(|(icon, color, _)| (icon, color));
+    let (response, preview_rect) = widgets::asset_card(
+        ui,
+        widgets::AssetCard {
+            name: &truncated_name(&model.name),
+            preview: texture.as_ref(),
+            placeholder: (!loading).then_some((icons::CUBE, icon_color)),
+            badge,
+            selected: false,
+        },
+    );
+    let rect = response.rect;
     if loading {
         // Loader inside this card while the model imports or bakes its tiers.
         // A child UI keeps it out of the grid flow: allocating it in the parent
@@ -263,27 +244,6 @@ fn model_card(
             egui::Layout::centered_and_justified(egui::Direction::TopDown),
         ));
         overlay.add(egui::Spinner::new().size(22.0));
-    }
-
-    painter.text(
-        egui::pos2(rect.center().x, rect.max.y - 18.0),
-        egui::Align2::CENTER_CENTER,
-        truncated_name(&model.name),
-        egui::FontId::proportional(10.5),
-        theme::TEXT,
-    );
-
-    let badge = state_badge(model.state.as_deref(), locale);
-    // The loader already shows the state while importing/baking: no extra
-    // clock icon on the card.
-    if !loading && let Some((icon, color, _)) = badge {
-        painter.text(
-            egui::pos2(rect.center().x, rect.max.y - 7.0),
-            egui::Align2::CENTER_CENTER,
-            icon,
-            egui::FontId::proportional(9.0),
-            color,
-        );
     }
 
     let _ = response.on_hover_text(model_tooltip(model, locale));

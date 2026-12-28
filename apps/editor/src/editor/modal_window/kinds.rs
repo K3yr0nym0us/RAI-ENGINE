@@ -39,6 +39,8 @@ pub(crate) enum NativeModal {
     QuickBuild,
     /// Biblioteca de modelos: pestañas por categoría, rejilla e importación.
     ModelLibrary,
+    /// Biblioteca de texturas (2D y 3D): pestañas por categoría y rejilla.
+    TextureLibrary,
     /// «Crear entidad»: misma ventana que la biblioteca, con la rejilla de
     /// recursos elegibles; al elegir uno se crea la entidad y se cierra.
     CreateEntity,

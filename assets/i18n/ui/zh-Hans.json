@@ -11212,36 +11212,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Project textures"
-      },
-      "source": "Project textures",
-      "template": {
-        "text": "项目纹理"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Engine library"
-      },
-      "source": "Engine library",
-      "template": {
-        "text": "引擎素材库"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Ground of a generated biome"
-      },
-      "source": "Ground of a generated biome",
-      "template": {
-        "text": "生成生物群系的地面"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Missing from this installation"
       },
       "source": "Missing from this installation",
@@ -11357,6 +11327,106 @@
       "source": "Organic",
       "template": {
         "text": "有机"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Manage textures"
+      },
+      "source": "Manage textures",
+      "template": {
+        "text": "管理纹理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project"
+      },
+      "source": "Project",
+      "template": {
+        "text": "项目"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Use as background"
+      },
+      "source": "Use as background",
+      "template": {
+        "text": "用作背景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add to scene"
+      },
+      "source": "Add to scene",
+      "template": {
+        "text": "添加到场景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add to sprites"
+      },
+      "source": "Add to sprites",
+      "template": {
+        "text": "添加到精灵"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import"
+      },
+      "source": "Import",
+      "template": {
+        "text": "导入"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "an image"
+      },
+      "source": "an image",
+      "template": {
+        "text": "图片"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Use an image"
+      },
+      "source": "Use an image",
+      "template": {
+        "text": "使用图片"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "from disk"
+      },
+      "source": "from disk",
+      "template": {
+        "text": "本地文件"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No textures in this category"
+      },
+      "source": "No textures in this category",
+      "template": {
+        "text": "此类别没有纹理"
       }
     }
   ]

@@ -91,6 +91,10 @@ impl EditorApplication {
             Some(NativeModal::ModelLibrary) => {
                 editor.app.left_sidebar.model_library_open = false;
             }
+            Some(NativeModal::TextureLibrary) => {
+                editor.app.texture_library.open = false;
+                editor.app.texture_library.clear_textures();
+            }
             Some(NativeModal::CreateEntity) => {
                 editor.app.left_sidebar.create_entity_open = false;
             }

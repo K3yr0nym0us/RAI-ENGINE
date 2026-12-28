@@ -411,6 +411,7 @@ impl EditorWindow {
             NativeModal::QuickBuild => tr(locale, "Construction").to_string(),
             NativeModal::ModelLibrary => tr(locale, "Models").to_string(),
             NativeModal::CreateEntity => tr(locale, "Create entity").to_string(),
+            NativeModal::TextureLibrary => tr(locale, "Textures").to_string(),
             NativeModal::ModelSplit => tr(locale, "Import model variants").to_string(),
             NativeModal::EntityProperties => tr(locale, "Entity properties").to_string(),
             NativeModal::ModelPicker => tr(locale, "Replace model").to_string(),
@@ -599,6 +600,8 @@ impl EditorWindow {
             // Lower priority than the split modal: importing a multi-variant
             // file opens it over the library, which comes back when it closes.
             Some(NativeModal::ModelLibrary)
+        } else if self.app.texture_library.open {
+            Some(NativeModal::TextureLibrary)
         } else if self.app.left_sidebar.create_entity_open {
             Some(NativeModal::CreateEntity)
         } else if self.app.entity_properties.animation_send.is_some() {
@@ -731,6 +734,10 @@ impl EditorWindow {
                     }
                     NativeModal::ModelLibrary => {
                         self.app.left_sidebar.model_library_open = false;
+                    }
+                    NativeModal::TextureLibrary => {
+                        self.app.texture_library.open = false;
+                        self.app.texture_library.clear_textures();
                     }
                     NativeModal::CreateEntity => {
                         self.app.left_sidebar.create_entity_open = false;

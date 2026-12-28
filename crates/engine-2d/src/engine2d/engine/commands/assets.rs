@@ -1,3 +1,4 @@
+use crate::engine2d::config_2d::library_textures::resolve_library_path;
 use std::sync::Arc;
 
 use rodio::Source as RodioSource;
@@ -34,6 +35,7 @@ impl State {
                 self.stop_audio_internal();
             }
             EngineCommand::Common(EngineCommandCommon::LoadSprite { path, name }) => {
+                let path = resolve_library_path(path);
                 // Cargar PNG y almacenar sus dimensiones; no se crea entidad ECS.
                 match std::fs::read(&path) {
                     Ok(bytes) => {
