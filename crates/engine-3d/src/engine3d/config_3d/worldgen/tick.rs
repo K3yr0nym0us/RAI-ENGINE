@@ -26,6 +26,7 @@ impl crate::engine3d::engine::State {
     pub fn worldgen_tick(&mut self) {
         self.worldgen_poll_terrain_prep();
         self.worldgen_tick_scatter();
+        self.worldgen_tick_placements();
         if self.worldgen.status != WorldgenStatus::Generating {
             return;
         }

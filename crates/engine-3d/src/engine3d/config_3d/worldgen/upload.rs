@@ -59,9 +59,17 @@ impl crate::engine3d::engine::State {
                 break;
             };
             let name = format!("{} #{}", display, pose.index);
-            let Some(entity_id) = self.spawn_cached_model_entity_at(
+            let spawn_position = self.scatter_spawn_position(
                 &model_path,
                 pose.position,
+                pose.scale,
+                &blueprint_id,
+                &name,
+                physics_enabled && physics_type != "static",
+            );
+            let Some(entity_id) = self.spawn_cached_model_entity_at(
+                &model_path,
+                spawn_position,
                 pose.rotation,
                 pose.scale,
                 &name,
@@ -81,6 +89,8 @@ impl crate::engine3d::engine::State {
                 rotation: pose.rotation,
                 scale: pose.scale,
                 entity_id,
+                snap: true,
+                restore: None,
             });
             if let Some(job) = self.worldgen.scatter_jobs.front_mut() {
                 job.placed += 1;

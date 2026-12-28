@@ -154,6 +154,20 @@ pub struct WorldgenPlacement {
     /// Entidad ECS de esta instancia. `0` si se restauró sin spawn.
     /// No se persiste: el manifiesto guarda posición, rotación y escala.
     pub entity_id: crate::engine3d::ecs::EntityId,
+    /// The entity still has to be rested on the terrain mesh.
+    pub snap: bool,
+    /// Loaded from the manifest and not yet linked to an entity.
+    pub restore: Option<Box<RestoreSpawn>>,
+}
+
+/// What is needed to spawn a saved placement that has no saved entity.
+#[derive(Debug, Clone)]
+pub struct RestoreSpawn {
+    pub model_path: String,
+    pub name: String,
+    pub category: Option<String>,
+    pub physics_enabled: bool,
+    pub physics_type: String,
 }
 
 /// Barrido de columnas XZ repartido en varios frames antes de meshear.

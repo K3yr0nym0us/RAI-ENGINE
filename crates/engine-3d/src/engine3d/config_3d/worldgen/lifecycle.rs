@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use crate::engine3d::assets::model_radius::read_raiasset_radius;
 use crate::engine3d::config_3d::worldgen::types::{
-    PendingScatterJob, PendingScatterPose, WorldgenPlacement, WorldgenStatus,
+    PendingScatterJob, PendingScatterPose, RestoreSpawn, WorldgenPlacement, WorldgenStatus,
 };
 use crate::engine3d::engine::scene_stream::plan::{EntityFacts, is_essential};
 use crate::engine3d::engine::scene_stream::{PendingPlacement, StreamItem, StreamSpawn};
@@ -254,34 +254,27 @@ impl crate::engine3d::engine::State {
         self.worldgen.status == WorldgenStatus::Generating
     }
 
-    /// Instantiates a saved blueprint placement whose model is already cached.
+    /// Records a saved blueprint placement whose model is already cached. The
+    /// tick links it to its saved entity, or spawns it, once the scene is whole.
     pub(crate) fn spawn_worldgen_placement(
         &mut self,
         model_path: &str,
         placement: PendingPlacement,
     ) {
-        let Some(entity_id) = self.spawn_cached_model_entity_at(
-            model_path,
-            placement.position,
-            placement.rotation,
-            placement.scale,
-            &placement.name,
-            "model",
-            Some(placement.blueprint_id.clone()),
-            placement.category,
-            placement.physics_enabled,
-            &placement.physics_type,
-            None,
-            false,
-        ) else {
-            return;
-        };
         self.worldgen.placements.push(WorldgenPlacement {
             blueprint_id: placement.blueprint_id,
             position: placement.position,
             rotation: placement.rotation,
             scale: placement.scale,
-            entity_id,
+            entity_id: 0,
+            snap: false,
+            restore: Some(Box::new(RestoreSpawn {
+                model_path: model_path.to_string(),
+                name: placement.name,
+                category: placement.category,
+                physics_enabled: placement.physics_enabled,
+                physics_type: placement.physics_type,
+            })),
         });
     }
 
@@ -297,6 +290,9 @@ impl crate::engine3d::engine::State {
         anchors: Option<&[glam::Vec3]>,
     ) -> Vec<StreamItem> {
         let mut deferred = Vec::new();
+        // Left over from the replaced scene: their entity ids are gone, and the
+        // restored entities reuse them.
+        self.worldgen.placements.clear();
         let Some(section) = &project.worldGen3d else {
             return deferred;
         };
@@ -318,7 +314,15 @@ impl crate::engine3d::engine::State {
             }
         }
 
-        // 3) Colocaciones guardadas: recolocación por el registro de blueprints.
+        // 3) Generación del terreno: automática si el plugin está cargado.
+        // Restaurar no quita el suelo: ese check solo viaja con Generar mundo.
+        if self.worldgen.library.is_some() && self.worldgen.config_json.is_some() {
+            // A saved player stays where it was, in the water too.
+            self.worldgen.leave_water = false;
+            self.worldgen_start(false, false);
+        }
+
+        // 4) Colocaciones guardadas: recolocación por el registro de blueprints.
         let placements = section
             .get("placements")
             .and_then(|p| p.as_array())
@@ -399,14 +403,6 @@ impl crate::engine3d::engine::State {
                 continue;
             }
             self.spawn_worldgen_placement(&model_path, placement);
-        }
-
-        // 4) Generación del terreno: automática si el plugin está cargado.
-        // Restaurar no quita el suelo: ese check solo viaja con Generar mundo.
-        if self.worldgen.library.is_some() && self.worldgen.config_json.is_some() {
-            // A saved player stays where it was, in the water too.
-            self.worldgen.leave_water = false;
-            self.worldgen_start(false, false);
         }
 
         // 5) Terraforming edits: se parsean tras `worldgen_start` (que limpia

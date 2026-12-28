@@ -28,6 +28,7 @@ mod commands;
 mod lifecycle;
 mod lod;
 mod rescue;
+mod scatter_placement;
 mod splat;
 mod terrain_prep;
 mod tick;

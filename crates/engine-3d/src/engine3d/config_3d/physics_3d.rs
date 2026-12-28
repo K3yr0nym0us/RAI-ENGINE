@@ -347,6 +347,21 @@ impl PhysicsWorld {
         }
     }
 
+    /// Moves the body of an entity, keeping its shape; queries see it at once.
+    pub fn translate_entity_body(&mut self, entity: EntityId, delta: Vec3) {
+        let Some(body) = self
+            .entity_bodies
+            .get(&entity)
+            .and_then(|&handle| self.bodies.get_mut(handle))
+        else {
+            return;
+        };
+        let position = body.translation() + Vector::new(delta.x, delta.y, delta.z);
+        body.set_translation(position, true);
+        self.bodies
+            .propagate_modified_body_positions_to_colliders(&mut self.colliders);
+    }
+
     pub fn has_physics(&self, entity: EntityId) -> bool {
         self.entity_bodies.contains_key(&entity)
     }
