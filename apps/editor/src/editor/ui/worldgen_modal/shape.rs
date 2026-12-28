@@ -1,4 +1,4 @@
-//! Shape options of the generator: one captioned tier row per option.
+//! Shape options of the generator: captioned tier rows side by side.
 
 use crate::editor::cli::Locale;
 use crate::editor::ui::components as ui_kit;
@@ -6,6 +6,8 @@ use crate::editor::worldgen::PanelState;
 
 use super::common::t;
 
+/// Space between two option groups of the row.
+const FIELD_GAP: f32 = 24.0;
 /// Relief strengths offered, with their labels.
 const RELIEF: [(&str, f32); 3] = [("Off", 0.0), ("Normal", 1.0), ("Strong", 1.6)];
 
@@ -15,11 +17,12 @@ const EROSION: [(&str, f32); 3] = [("Off", 0.0), ("Normal", 1.0), ("Strong", 1.8
 const COVER: [(&str, f32); 3] = [("Off", 0.0), ("Normal", 1.0), ("Dense", 1.7)];
 
 pub(super) fn shape_options(ui: &mut egui::Ui, panel: &mut PanelState, locale: Locale) {
-    tier_field(ui, locale, "Erosion", &EROSION, &mut panel.erosion);
-    ui.add_space(8.0);
-    tier_field(ui, locale, "Ground relief", &RELIEF, &mut panel.relief);
-    ui.add_space(8.0);
-    tier_field(ui, locale, "Grass and pebbles", &COVER, &mut panel.cover);
+    ui_kit::top_row(ui, |ui| {
+        ui.spacing_mut().item_spacing.x = FIELD_GAP;
+        ui.vertical(|ui| tier_field(ui, locale, "Erosion", &EROSION, &mut panel.erosion));
+        ui.vertical(|ui| tier_field(ui, locale, "Ground relief", &RELIEF, &mut panel.relief));
+        ui.vertical(|ui| tier_field(ui, locale, "Grass and pebbles", &COVER, &mut panel.cover));
+    });
 }
 
 /// Caption above its choices.

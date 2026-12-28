@@ -404,6 +404,8 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                 ui.add_space(8.0);
                 ui.separator();
                 ui.add_space(8.0);
+                super::shape::shape_options(ui, panel, locale);
+                ui.add_space(8.0);
                 ui.horizontal_wrapped(|ui| {
                     let item_gap = ui.spacing().item_spacing.x;
                     ui.spacing_mut().item_spacing.x = SWITCH_GROUP_GAP;
@@ -426,8 +428,6 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                         );
                     });
                 });
-                ui.add_space(8.0);
-                super::shape::shape_options(ui, panel, locale);
             },
         );
     }
