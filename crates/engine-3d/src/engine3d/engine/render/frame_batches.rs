@@ -133,6 +133,7 @@ impl State {
     ) -> (PartitionedBatches, HashSet<crate::engine3d::ecs::EntityId>) {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("collect_scene_partitioned");
+        let mut bounds = Default::default();
         let staged: Vec<StagedEntity> = self
             .world
             .query2::<crate::engine3d::ecs::MeshComponent, crate::engine3d::ecs::Transform>()
@@ -152,7 +153,7 @@ impl State {
                 let (mesh_center, mesh_half) = if is_ground {
                     (t.position, t.scale.abs() * 0.5)
                 } else {
-                    self.entity_world_pick_aabb(id, t)
+                    self.entity_world_pick_aabb_with(id, t, &mut bounds)
                 };
                 if !is_ground
                     && !self

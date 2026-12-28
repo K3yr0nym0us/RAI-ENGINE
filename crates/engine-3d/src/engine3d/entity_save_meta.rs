@@ -99,6 +99,10 @@ pub fn entity_category_uses_mesh_collision(category: Option<&str>) -> bool {
 
 /// Ruta simbólica de plantilla (`[Player]`, `[EditorBox]`, …), no un archivo en disco.
 pub fn entity_path_marker(p: &str) -> Option<&'static str> {
+    // Every marker ends with `]`; culling asks this of every entity on every frame.
+    if !p.ends_with(']') {
+        return None;
+    }
     let marker = p.split(['/', '\\']).next_back().unwrap_or(p);
     ENTITY_MARKERS.iter().copied().find(|m| *m == marker)
 }
@@ -180,14 +184,17 @@ impl EntitySaveRegistry {
 impl State {
     /// Ruta del archivo 3D para caché / AABB de física (respeta `visual_model_path` en marcadores).
     pub fn entity_asset_path_for_bounds(&self, id: EntityId) -> Option<String> {
+        self.entity_asset_path_ref(id).map(str::to_owned)
+    }
+
+    pub(crate) fn entity_asset_path_ref(&self, id: EntityId) -> Option<&str> {
         let m = self.save_registry.meta.get(&id)?;
         if let Some(visual) = m.visual_model_path.as_ref().filter(|p| !p.is_empty()) {
-            return Some(visual.clone());
+            return Some(visual);
         }
-        if entity_path_marker(&m.path).is_none() {
-            return Some(m.path.clone());
-        }
-        None
+        entity_path_marker(&m.path)
+            .is_none()
+            .then_some(m.path.as_str())
     }
 
     pub fn register_or_update_visual_model_meta(
@@ -349,6 +356,18 @@ impl Default for EntitySaveRegistry {
 #[cfg(test)]
 mod demo_marker_tests {
     use super::*;
+
+    #[test]
+    fn every_marker_is_found_past_the_bracket_shortcut() {
+        for marker in ENTITY_MARKERS {
+            assert_eq!(entity_path_marker(marker), Some(*marker));
+            assert_eq!(
+                entity_path_marker(&format!("C:\\project\\{marker}")),
+                Some(*marker)
+            );
+        }
+        assert_eq!(entity_path_marker("C:/models/tree.glb"), None);
+    }
 
     #[test]
     fn demo_markers_cover_scene_test_content() {

@@ -3,6 +3,21 @@
 use super::*;
 use crate::engine3d::config_3d::static_model_cache::StaticModelCacheOutcome;
 
+type LocalBounds = Option<([f32; 3], [f32; 3])>;
+
+/// Local bounds by model path for one pass over the entities. It borrows the `State`
+/// it was filled from, so nothing can change while it is alive.
+#[derive(Default)]
+pub(crate) struct ModelBoundsMemo<'a> {
+    by_path: std::collections::HashMap<&'a str, LocalBounds>,
+}
+
+impl<'a> ModelBoundsMemo<'a> {
+    fn resolve(&mut self, path: &'a str, resolve: impl FnOnce() -> LocalBounds) -> LocalBounds {
+        *self.by_path.entry(path).or_insert_with(resolve)
+    }
+}
+
 impl State {
     /// AABB de **todas** las mallas cacheadas del modelo (no solo la primera).
     ///
@@ -271,6 +286,17 @@ impl State {
         id: EntityId,
         transform: &Transform,
     ) -> (GlamVec3, GlamVec3) {
+        self.entity_world_pick_aabb_with(id, transform, &mut ModelBoundsMemo::default())
+    }
+
+    /// [`Self::entity_world_pick_aabb`] for a pass over many entities: the bounds of
+    /// each model are resolved once and reused through `memo`.
+    pub(crate) fn entity_world_pick_aabb_with<'a>(
+        &'a self,
+        id: EntityId,
+        transform: &Transform,
+        memo: &mut ModelBoundsMemo<'a>,
+    ) -> (GlamVec3, GlamVec3) {
         if self.is_reflection_probe_entity(id) {
             return self.reflection_probe_pick_aabb(transform);
         }
@@ -285,10 +311,18 @@ impl State {
             let center = physics_body_world_center(transform, bounds, "", half);
             return (GlamVec3::from_array(center), GlamVec3::from_array(half));
         }
-        let model_path = self.entity_asset_path_for_bounds(id).unwrap_or_default();
-        let bounds = self.resolve_entity_visual_local_bounds(id);
+        let model_path = self.entity_asset_path_ref(id);
+        // Without a `MeshLocalAabb` the bounds depend on the model alone, except for
+        // the player, who has its own mesh extents.
+        let bounds = match model_path {
+            Some(path) if self.play_character_entity != Some(id) => {
+                memo.resolve(path, || self.resolve_entity_visual_local_bounds(id))
+            }
+            _ => self.resolve_entity_visual_local_bounds(id),
+        };
         let half = physics_half_extents_for_model(transform.scale.abs().to_array(), bounds);
-        let center = physics_body_world_center(transform, bounds, model_path.as_str(), half);
+        let center =
+            physics_body_world_center(transform, bounds, model_path.unwrap_or_default(), half);
         (GlamVec3::from_array(center), GlamVec3::from_array(half))
     }
 
@@ -851,5 +885,15 @@ mod tests {
             glam::Vec3::ONE,
         );
         assert_eq!(toi, None);
+    }
+
+    #[test]
+    fn bounds_are_resolved_once_per_model() {
+        let mut memo = ModelBoundsMemo::default();
+        let tree = Some(([0.0; 3], [1.0; 3]));
+        assert_eq!(memo.resolve("tree.glb", || tree), tree);
+        assert_eq!(memo.resolve("tree.glb", || panic!("resolved twice")), tree);
+        assert_eq!(memo.resolve("rock.glb", || None), None);
+        assert_eq!(memo.resolve("rock.glb", || panic!("resolved twice")), None);
     }
 }
