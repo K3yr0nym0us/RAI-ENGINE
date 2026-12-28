@@ -178,8 +178,7 @@ pub struct ScatterRules {
     pub blend_height: f32,
 }
 
-/// Blend height offered when a model without a preset turns the blend on.
-pub const DEFAULT_BLEND_HEIGHT: f32 = 0.15;
+pub use rai_engine_core::ground_blend::DEFAULT_BLEND_HEIGHT;
 
 impl Default for ScatterRules {
     fn default() -> Self {

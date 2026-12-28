@@ -347,6 +347,8 @@ pub struct WorldgenState {
     pub(crate) ground_cover: super::ground_cover::GroundCover,
     /// Ground under the models that blend into the terrain.
     pub ground_contacts: super::ground_blend::GroundContacts,
+    /// Blend values of the loaded project.
+    pub(crate) blend_settings: super::ground_blend::BlendSettings,
     /// Side of a chunk column in metres, 0 before the first generation.
     pub chunk_cell: f32,
     /// Capa de textura de fallback (checker) mientras no haya texturas.
@@ -420,6 +422,7 @@ impl Default for WorldgenState {
             terrain_prep_token: 0,
             ground_cover: Default::default(),
             ground_contacts: Default::default(),
+            blend_settings: Default::default(),
             chunk_cell: 0.0,
             fallback_tex_idx: None,
             water: None,

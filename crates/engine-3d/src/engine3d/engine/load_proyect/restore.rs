@@ -323,7 +323,11 @@ pub fn apply_full_entity_restore(
     state.entity_colision.insert(id, pending.colision);
     state.entity_hardness.insert(id, pending.hardness);
     state.set_entity_npc(id, pending.is_npc);
-    state.set_entity_ground_blend(id, pending.ground_blend.unwrap_or(0.0));
+    let ground_blend = state
+        .worldgen
+        .blend_settings
+        .resolve(pending.ground_blend, pending.blueprint_id.as_deref());
+    state.set_entity_ground_blend(id, ground_blend);
     if let Some(config) = pending.npc_ai.filter(|_| pending.is_npc) {
         state.set_npc_ai(id, config);
     }

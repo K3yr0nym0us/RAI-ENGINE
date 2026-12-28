@@ -5,6 +5,7 @@ pub mod camera_filters;
 pub mod editor_defaults;
 pub mod embedded_fonts;
 pub mod gizmo;
+pub mod ground_blend;
 pub mod i18n;
 pub mod i18n_runtime;
 pub mod ipc;

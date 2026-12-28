@@ -23,6 +23,9 @@ pub struct ProjectSaveData {
     pub blueprints: Vec<SavedBlueprint>,
     #[serde(default, rename = "worldGen3d")]
     pub worldGen3d: Option<serde_json::Value>,
+    /// Model lists of the world generator, as the editor saves them.
+    #[serde(default)]
+    pub worldGenBiomeScatter: Option<serde_json::Value>,
     #[serde(default)]
     pub i18n: I18nConfig,
     #[serde(default)]

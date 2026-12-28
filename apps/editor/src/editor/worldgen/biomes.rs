@@ -10,7 +10,7 @@ pub const SIZE_DEFAULT: u32 = 256;
 pub const MIN_BIOME_SHARE: u32 = 10;
 
 /// Orden de prioridad de la UI (distinto del índice canónico del crate worldgen).
-pub const BIOME_IDS: [&str; 5] = ["grassland", "forest", "snow", "desert", "volcanic"];
+pub use rai_engine_core::ground_blend::BIOME_IDS;
 
 use super::catalog::worldgen_env_model;
 

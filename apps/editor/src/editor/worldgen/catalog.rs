@@ -1,6 +1,7 @@
 //! Environment models bundled with the worldgen plugin and how each biome uses them.
 
-use super::panel::{DEFAULT_BLEND_HEIGHT, ScatterRules, biome_scatter_rules};
+use super::panel::{ScatterRules, biome_scatter_rules};
+pub use rai_engine_core::ground_blend::model_ground_blend;
 
 #[derive(Debug, Clone, Copy)]
 pub struct WorldgenEnvModel {
@@ -144,20 +145,6 @@ pub fn default_worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'
         ],
         4 => &["boulder_01", "dead_tree_trunk_02"],
         _ => &[],
-    }
-}
-
-/// Whether a model blends into the ground, and how high in metres. Trees,
-/// stumps and roots do; most of these carry their own patch of soil. Rocks,
-/// logs and small plants do not.
-pub fn model_ground_blend(model_id: &str) -> (bool, f32) {
-    match model_id {
-        "tree_stump_01" | "tree_stump_02" => (true, 0.3),
-        "fir_tree_01" | "pine_tree_01" | "jacaranda_tree" => (true, 0.25),
-        "tree_small_02" => (true, 0.12),
-        "pine_roots" | "dead_quiver_trunk" => (true, 0.1),
-        "pine_sapling_small" => (true, 0.08),
-        _ => (false, DEFAULT_BLEND_HEIGHT),
     }
 }
 

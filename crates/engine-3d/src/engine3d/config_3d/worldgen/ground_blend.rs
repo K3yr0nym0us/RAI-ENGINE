@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 
+use rai_engine_core::ground_blend::{BIOME_IDS, model_ground_blend};
 use rapier3d::prelude::ColliderHandle;
 
 use crate::engine3d::ecs::{EntityId, GroundBlend, Transform};
@@ -94,6 +95,100 @@ fn ground_plane(sample: impl Fn(f32, f32) -> Option<f32>, x: f32, z: f32) -> Opt
     ])
 }
 
+/// Blend of the entities of the project being loaded. A scattered entity saved
+/// without a value takes the one the editor shows for it.
+#[derive(Default)]
+pub struct BlendSettings {
+    /// Changes asked for since the load, for entities still streaming in.
+    overrides: Vec<(String, f32)>,
+    /// `groundBlend` of the saved scatter rules, by blueprint.
+    rules: Vec<(String, f32)>,
+    /// `worldGenBiomeScatter` of the manifest.
+    entries: serde_json::Value,
+}
+
+impl BlendSettings {
+    pub(crate) fn from_project(
+        world_gen: Option<&serde_json::Value>,
+        biome_scatter: Option<&serde_json::Value>,
+    ) -> Self {
+        let rules = world_gen
+            .and_then(|section| section.get("scatterRules")?.as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|rule| {
+                let id = rule.get("blueprintId")?.as_str()?;
+                let height = rule.get("groundBlend")?.as_f64()?;
+                Some((id.to_string(), clamp_blend_height(height as f32)))
+            })
+            .collect();
+        Self {
+            overrides: Vec::new(),
+            rules,
+            entries: biome_scatter.cloned().unwrap_or_default(),
+        }
+    }
+
+    /// Height of an entity with the saved value `stored`; 0 is off.
+    pub(crate) fn resolve(&self, stored: Option<f32>, blueprint_id: Option<&str>) -> f32 {
+        let changed = blueprint_id.and_then(|id| {
+            self.overrides
+                .iter()
+                .rev()
+                .find(|(wanted, _)| matches_blueprint(id, wanted))
+        });
+        if let Some(&(_, height)) = changed {
+            return height;
+        }
+        if let Some(height) = stored {
+            return clamp_blend_height(height);
+        }
+        let Some(id) = blueprint_id else {
+            return 0.0;
+        };
+        if let Some(&(_, height)) = self.rules.iter().find(|(rule, _)| rule == id) {
+            return height;
+        }
+        self.entry_height(id).unwrap_or(0.0)
+    }
+
+    /// From the biome model list: `worldgen:biome:{biome}:{model}:{entry}`.
+    fn entry_height(&self, blueprint_id: &str) -> Option<f32> {
+        let mut parts = blueprint_id.strip_prefix("worldgen:biome:")?.split(':');
+        let (biome, model) = (parts.next()?, parts.next()?);
+        let index = BIOME_IDS.iter().position(|id| *id == biome)?;
+        let entry = self
+            .entries
+            .get(index)
+            .and_then(|list| list.as_array())
+            .and_then(|list| {
+                list.iter()
+                    .find(|entry| entry.get("modelId").and_then(|v| v.as_str()) == Some(model))
+            });
+        let (on, height) = model_ground_blend(model);
+        let on = entry
+            .and_then(|entry| entry.get("blendGround")?.as_bool())
+            .unwrap_or(on);
+        let height = entry
+            .and_then(|entry| entry.get("blendHeight")?.as_f64())
+            .map_or(height, |value| value as f32);
+        Some(if on { clamp_blend_height(height) } else { 0.0 })
+    }
+}
+
+/// Value a save keeps: scattered entities store 0 when off, so that loading
+/// does not take it for a missing one.
+pub(crate) fn saved_blend_height(
+    blend: Option<&GroundBlend>,
+    blueprint_id: Option<&str>,
+) -> Option<f32> {
+    blend.map(|blend| blend.height).or_else(|| {
+        blueprint_id
+            .is_some_and(|id| id.starts_with("worldgen:"))
+            .then_some(0.0)
+    })
+}
+
 impl State {
     /// Sets the blend of one entity; 0 turns it off.
     pub(crate) fn set_entity_ground_blend(&mut self, id: EntityId, height: f32) {
@@ -112,6 +207,10 @@ impl State {
     /// without scattering again. A `blueprint_id` ending in `:` is a prefix.
     pub(crate) fn set_blueprint_ground_blend(&mut self, blueprint_id: &str, height: f32) {
         let height = clamp_blend_height(height);
+        self.worldgen
+            .blend_settings
+            .overrides
+            .push((blueprint_id.to_string(), height));
         let entities: Vec<EntityId> = self
             .entity_blueprint_ids
             .iter()
@@ -235,6 +334,50 @@ mod tests {
         assert!(matches_blueprint(id, "worldgen:biome:forest:fir_tree_01:"));
         assert!(matches_blueprint(id, id));
         assert!(!matches_blueprint(id, "worldgen:biome:forest:fir_tree"));
+    }
+
+    #[test]
+    fn a_loaded_scattered_entity_takes_what_the_editor_shows() {
+        let world_gen = serde_json::json!({ "scatterRules": [
+            { "blueprintId": "worldgen:biome:forest:fern_02:a", "groundBlend": 0.4 },
+            { "blueprintId": "worldgen:biome:forest:tree_stump_01:b" },
+        ]});
+        let entries = serde_json::json!([
+            [],
+            [
+                { "modelId": "fir_tree_01", "blendGround": false, "blendHeight": 0.25 },
+                { "modelId": "boulder_01", "blendGround": true, "blendHeight": 0.5 },
+                { "modelId": "tree_stump_01" },
+            ],
+        ]);
+        let settings = BlendSettings::from_project(Some(&world_gen), Some(&entries));
+        let load = |stored, model: &str, entry: &str| {
+            let id = format!("worldgen:biome:forest:{model}:{entry}");
+            settings.resolve(stored, Some(&id))
+        };
+
+        // Saved before the option: rules, then the model list, then the default.
+        assert_eq!(load(None, "fern_02", "a"), 0.4);
+        assert_eq!(load(None, "fir_tree_01", "c"), 0.0);
+        assert_eq!(load(None, "boulder_01", "d"), 0.5);
+        assert_eq!(load(None, "tree_stump_01", "b"), 0.3);
+        assert_eq!(load(None, "pine_roots", "e"), 0.1);
+        // A stored value wins, off included.
+        assert_eq!(load(Some(0.0), "tree_stump_01", "b"), 0.0);
+        assert_eq!(load(Some(0.2), "fir_tree_01", "c"), 0.2);
+        // Anything not scattered stays off.
+        assert_eq!(settings.resolve(None, Some("bp_1")), 0.0);
+        assert_eq!(settings.resolve(None, None), 0.0);
+    }
+
+    #[test]
+    fn a_scattered_entity_saves_that_the_blend_is_off() {
+        let scattered = Some("worldgen:biome:forest:fir_tree_01:a");
+
+        assert_eq!(saved_blend_height(None, scattered), Some(0.0));
+        assert_eq!(saved_blend_height(None, Some("bp_1")), None);
+        let on = GroundBlend { height: 0.3 };
+        assert_eq!(saved_blend_height(Some(&on), None), Some(0.3));
     }
 
     #[test]

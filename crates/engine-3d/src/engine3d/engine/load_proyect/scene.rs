@@ -419,6 +419,11 @@ pub fn apply_loaded_proyect_3d_with_scene(
     // Cargar un proyecto reemplaza el mundo: no disparar el crecimiento
     // automático del plugin antes de restaurar su sección `worldGen3d`.
     state.worldgen.generated = false;
+    state.worldgen.blend_settings =
+        crate::engine3d::config_3d::worldgen::ground_blend::BlendSettings::from_project(
+            project.worldGen3d.as_ref(),
+            project.worldGenBiomeScatter.as_ref(),
+        );
     state.handle_command(EngineCommand::Only3d(EngineCommand3dOnly::SetWorldBounds {
         north: (depth * 0.5 - center_z).max(1.0),
         south: (depth * 0.5 + center_z).max(1.0),

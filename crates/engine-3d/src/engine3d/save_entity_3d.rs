@@ -342,10 +342,10 @@ pub fn build_entity_3d_snapshot(
         box_shape: meta.box_shape.clone(),
         merged_mesh: meta.merged_mesh.clone(),
         is_npc: state.entity_is_npc_for(id),
-        ground_blend: state
-            .world
-            .get::<crate::engine3d::ecs::GroundBlend>(id)
-            .map(|blend| blend.height),
+        ground_blend: crate::engine3d::config_3d::worldgen::ground_blend::saved_blend_height(
+            state.world.get::<crate::engine3d::ecs::GroundBlend>(id),
+            state.entity_blueprint_ids.get(&id).map(String::as_str),
+        ),
         npc_ai: state.entity_npc_ai_for(id),
     }
 }
