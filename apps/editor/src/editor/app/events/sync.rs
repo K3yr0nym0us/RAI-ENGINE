@@ -232,6 +232,11 @@ impl EditorApp {
         let Some(meta) = meta.as_object_mut() else {
             return;
         };
+        // Another event (e.g. model_clips_ready) may have created this meta first
+        // with a generic kind and a real model path. This entity is the scene
+        // player, so keep it recognisable as a character without touching its
+        // existing bindings/scripts (a deleted binding must stay deleted).
+        meta.insert("kind".into(), json!("character"));
         if meta.contains_key("controlBindings") || meta.contains_key("controls") {
             return;
         }

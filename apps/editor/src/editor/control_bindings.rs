@@ -94,7 +94,14 @@ pub fn characters(app: &EditorApp) -> Vec<CharacterOption> {
             continue;
         }
         let kind = meta.get("kind").and_then(Value::as_str).unwrap_or("");
-        let is_player = path_marker(path) == Some("[Player]");
+        let is_player = path_marker(path) == Some("[Player]")
+            || app.project_state.scenes.iter().any(|scene| {
+                scene
+                    .get("player")
+                    .and_then(|player| player.get("id"))
+                    .and_then(Value::as_u64)
+                    == Some(entity_id)
+            });
         if kind != "character" && !is_player {
             continue;
         }
@@ -325,7 +332,7 @@ const MOUSE_LEFT_3D_ES: &str = "\
 
 #[cfg(test)]
 mod tests {
-    use super::{ControlDeviceMode, bindings};
+    use super::{ControlDeviceMode, bindings, characters, ensure_character};
     use crate::editor::app::EditorApp;
     use crate::editor::cli::Cli;
     use crate::editor::context::{ProjectContext, ProjectType};
@@ -375,5 +382,106 @@ mod tests {
         let keyboard = bindings(&app, ControlDeviceMode::KeyboardMouse);
         assert_eq!(keyboard.len(), 1);
         assert_eq!(keyboard["W"].0, "walk");
+    }
+
+    #[test]
+    fn player_controls_visible_when_model_clips_ready_meta_exists_before_snapshot() {
+        // Real event order: model_clips_ready created meta first (kind "model",
+        // real GLB path, no controls), then the world snapshot arrived.
+        let mut app = app_with_meta(
+            json!({
+                "kind": "model",
+                "path": "C:/models/hero.glb",
+                "name": "Entity 7",
+                "animations": [],
+                "visualModelPath": "C:/models/hero.glb",
+                "skinnedModelBound": true
+            }),
+            true,
+        );
+        app.control_bindings.character_id = None;
+
+        app.apply_world_snapshot(&json!({
+            "player": {
+                "id": 7,
+                "name": "Player",
+                "model": "C:/models/hero.glb",
+                "controls": {
+                    "keyboard_mouse": {
+                        "W": { "name": "walk", "source": "engine.fp_set_walk_speed(4.0);" }
+                    },
+                    "gamepad": {}
+                },
+                "scripts": []
+            },
+            "entities": []
+        }));
+
+        let chars = characters(&app);
+        assert_eq!(chars.len(), 1);
+        assert_eq!(chars[0].id, 7);
+
+        ensure_character(&mut app);
+        assert_eq!(app.control_bindings.character_id, Some(7));
+
+        let keyboard = bindings(&app, ControlDeviceMode::KeyboardMouse);
+        assert_eq!(keyboard.len(), 1);
+        assert_eq!(keyboard["W"].0, "walk");
+    }
+
+    #[test]
+    fn player_with_saved_bindings_stays_recognized_and_keeps_deletions() {
+        // Reopened/broken project: meta was persisted with kind "model" and
+        // real path, but already carries the author's (possibly pruned) bindings.
+        let mut app = app_with_meta(
+            json!({
+                "kind": "model",
+                "path": "C:/models/hero.glb",
+                "name": "Hero",
+                "controlBindings": {
+                    "keyboard_mouse": {
+                        "W": { "name": "walk", "source": "engine.fp_set_walk_speed(9.0);" }
+                    },
+                    "gamepad": {}
+                }
+            }),
+            true,
+        );
+        // Scene tab knows this is the player (reopened project).
+        app.project_state.scenes = vec![json!({
+            "id": 1,
+            "name": "Scene 1",
+            "player": { "id": 7, "name": "Hero" },
+            "entities": []
+        })];
+        app.control_bindings.character_id = None;
+
+        app.apply_world_snapshot(&json!({
+            "player": {
+                "id": 7,
+                "name": "Hero",
+                "model": "C:/models/hero.glb",
+                "controls": {
+                    "keyboard_mouse": {
+                        "W": { "name": "default_walk", "source": "engine.fp_set_walk_speed(4.0);" },
+                        "SPACE": { "name": "jump", "source": "engine.fp_jump();" }
+                    },
+                    "gamepad": {}
+                }
+            },
+            "entities": []
+        }));
+
+        let chars = characters(&app);
+        assert_eq!(chars.len(), 1, "player must be recognized as a character");
+
+        ensure_character(&mut app);
+        assert_eq!(app.control_bindings.character_id, Some(7));
+
+        let keyboard = bindings(&app, ControlDeviceMode::KeyboardMouse);
+        // Bindings deleted by the author must stay deleted (SPACE not restored).
+        assert_eq!(keyboard.len(), 1);
+        assert_eq!(keyboard["W"].0, "walk");
+        assert!(!keyboard.contains_key("SPACE"));
     }
 }
