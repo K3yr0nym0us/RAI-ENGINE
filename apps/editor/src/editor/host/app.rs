@@ -250,35 +250,7 @@ impl EditorApplication {
         let Some((project_dir, mut state, build_target)) = editor.app.take_pending_save() else {
             return;
         };
-        // Las pantallas UI las gestiona el editor nativo, no el snapshot de React.
-        let screens = |list: &[crate::editor::ui_screens::UiScreenEntry]| {
-            crate::editor::ui_scope::infos(list)
-                .iter()
-                .map(|screen| json!(screen))
-                .collect()
-        };
-        state.player_ui_screens = screens(&editor.app.ui_screens.player);
-        state.menu_ui_screens = screens(&editor.app.ui_screens.menu);
-        state.belt_ui_screens = screens(&editor.app.ui_screens.belt);
-        state.life_ui_screens = screens(&editor.app.ui_screens.life);
-        state.ui_selections = editor
-            .app
-            .ui_screens
-            .selections
-            .iter()
-            .map(|selection| json!(selection))
-            .collect();
-        // Los scripts Rhai también viven en el editor desde su ventana nativa.
-        for scene in state.scenes.iter_mut() {
-            if let Some(id) = scene.get("id").and_then(Value::as_u64)
-                && let Some(script) = editor.app.scene_scripts.get(&id)
-            {
-                scene["sceneScriptRhai"] = json!(script);
-            }
-        }
-        // Blueprints y metadatos de entidad también los gestiona el editor.
-        state.blueprints = editor.app.project_state.blueprints.clone();
-        state.entity_meta = editor.app.project_state.entity_meta.clone();
+        editor.app.collect_editor_state(&mut state);
 
         let project_type = editor.app.project_type_string(&state);
         let game_style = editor.app.game_style_string(&state);

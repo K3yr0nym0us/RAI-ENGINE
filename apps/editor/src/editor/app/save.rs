@@ -144,6 +144,36 @@ impl EditorApp {
     }
 
     /// Extrae el estado pendiente cuando llega el snapshot del motor.
+    /// Copies into `state` what the native editor owns and the engine snapshot
+    /// does not carry.
+    pub fn collect_editor_state(&self, state: &mut ProjectState) {
+        let screens = |list: &[UiScreenEntry]| {
+            crate::editor::ui_scope::infos(list)
+                .iter()
+                .map(|screen| json!(screen))
+                .collect()
+        };
+        state.player_ui_screens = screens(&self.ui_screens.player);
+        state.menu_ui_screens = screens(&self.ui_screens.menu);
+        state.belt_ui_screens = screens(&self.ui_screens.belt);
+        state.life_ui_screens = screens(&self.ui_screens.life);
+        state.ui_selections = self
+            .ui_screens
+            .selections
+            .iter()
+            .map(|selection| json!(selection))
+            .collect();
+        for scene in state.scenes.iter_mut() {
+            if let Some(id) = scene.get("id").and_then(Value::as_u64)
+                && let Some(script) = self.scene_scripts.get(&id)
+            {
+                scene["sceneScriptRhai"] = json!(script);
+            }
+        }
+        state.blueprints = self.project_state.blueprints.clone();
+        state.entity_meta = self.project_state.entity_meta.clone();
+    }
+
     pub fn take_pending_save(&mut self) -> Option<(PathBuf, ProjectState, bool)> {
         let pending = self.pending_save.as_mut()?;
         let state = pending.state.clone()?;

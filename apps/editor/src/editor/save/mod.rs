@@ -3,6 +3,8 @@
 
 pub mod manifest;
 pub mod pack;
+#[cfg(test)]
+mod round_trip_tests;
 
 use std::path::{Path, PathBuf};
 

@@ -93,27 +93,23 @@ impl ProjectState {
         let manifest: Value = rai_engine_core::save_format::decode_value(&raw).ok()?;
         let i18n: I18nConfig =
             serde_json::from_value(manifest.get("i18n").cloned().unwrap_or(Value::Null)).ok()?;
-        let take = |key: &str| manifest.get(key).cloned().unwrap_or(Value::Null);
-        let models = manifest
-            .get("resources")
-            .and_then(|resources| resources.get("models"))
-            .cloned()
-            .or_else(|| Some(take("models")));
-        let mut state = Self::from_value(&json!({
-            "projectType": take("type"),
-            "gameStyle": take("gameStyle"),
-            "scenes": take("scenes"),
-            "activeSceneId": take("activeSceneId"),
-            "blueprints": take("blueprints"),
-            "sounds": take("sounds"),
-            "fonts": take("fonts"),
-            "hudImages": take("hudImages"),
-            "models": models,
-            "backgrounds": take("backgrounds"),
-            "playerUiScreens": take("playerUiScreens"),
-            "menuUiScreens": take("menuUiScreens"),
-            "interactionTooltips": take("interactionTooltips"),
-        }));
+        // The whole manifest is handed over, only renaming what differs: a
+        // list of keys here once dropped the ones added later, and the next
+        // save erased them from disk.
+        let mut document = manifest.clone();
+        if let Some(object) = document.as_object_mut() {
+            if let Some(kind) = object.get("type").cloned() {
+                object.insert("projectType".into(), kind);
+            }
+            if let Some(models) = object
+                .get("resources")
+                .and_then(|resources| resources.get("models"))
+                .cloned()
+            {
+                object.insert("models".into(), models);
+            }
+        }
+        let mut state = Self::from_value(&document);
         state.i18n = i18n;
         // The engine names library files by their path inside the session, and
         // the two lists are matched by path on save and on removal.
@@ -129,8 +125,6 @@ impl ProjectState {
             resolve_asset_path(asset, extract_dir);
         }
         state.entity_meta = entity_meta_from_manifest(&manifest);
-        state.worldgen_biome_textures = worldgen_biome_textures_field(&manifest);
-        state.worldgen_biome_scatter = worldgen_biome_scatter_field(&manifest);
         Some(state)
     }
 }
