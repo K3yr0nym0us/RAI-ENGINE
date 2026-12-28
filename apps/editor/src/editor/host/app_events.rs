@@ -73,6 +73,12 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         }
     }
 
+    fn new_events(&mut self, _event_loop: &ActiveEventLoop, _cause: winit::event::StartCause) {
+        if let Some(since) = self.idle_since.take() {
+            rai_engine_3d::frame_timing::add_since(rai_engine_3d::frame_timing::Stage::Idle, since);
+        }
+    }
+
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::Mcp(call) => {
@@ -539,6 +545,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
     /// Mantiene el editor al FPS configurado por el proyecto: el motor en proceso
     /// necesita frames continuos y egui solo pide repintar cuando hay animaciones/cambios.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.idle_since = Some(Instant::now());
         // La modal nativa de salida deja la acción aquí; el host la aplica una vez
         // por frame (mismo camino que los mensajes `exit_*`).
         if let Some(editor) = self.editor.as_mut()

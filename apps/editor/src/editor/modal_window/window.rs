@@ -21,6 +21,18 @@ use super::kinds::*;
 use super::layout::*;
 use super::work_area::{content_window_size, keep_inside, work_area};
 
+/// Drawing the profiler costs several milliseconds of the main thread, so it only runs
+/// fast while someone is using it.
+fn profiler_redraw_due(
+    since_render: Option<std::time::Duration>,
+    since_input: Option<std::time::Duration>,
+) -> bool {
+    use std::time::Duration;
+    let interacting = since_input.is_some_and(|age| age < Duration::from_millis(500));
+    let interval = Duration::from_millis(if interacting { 30 } else { 200 });
+    since_render.is_none_or(|age| age >= interval)
+}
+
 pub(crate) struct ModalWindow {
     egui_renderer: Option<OverlayRenderer>,
     textures: EguiTextureSync,
@@ -52,6 +64,8 @@ pub(crate) struct ModalWindow {
     locale: Locale,
     /// `WindowEvent::Occluded`: DWM no va a completar un present FIFO de esta surface.
     occluded: bool,
+    last_render: Option<std::time::Instant>,
+    last_input: Option<std::time::Instant>,
     /// Button clicked (or Esc pressed) in a confirmation window, taken by the host.
     choice: Option<Choice>,
     /// Kept last: fields drop in declaration order, so the native window must
@@ -284,6 +298,8 @@ impl ModalWindow {
             egui_renderer: Some(egui_renderer),
             textures,
             pending_texture_ops: Vec::new(),
+            last_render: None,
+            last_input: None,
             egui_ctx,
             egui_state,
             clear: vk::ClearValue {
@@ -373,6 +389,14 @@ impl ModalWindow {
         if !self.can_present() {
             return;
         }
+        if self.kind == NativeModal::Profiler
+            && !profiler_redraw_due(
+                self.last_render.map(|at| at.elapsed()),
+                self.last_input.map(|at| at.elapsed()),
+            )
+        {
+            return;
+        }
         self.window.request_redraw();
     }
 
@@ -394,6 +418,15 @@ impl ModalWindow {
     }
 
     pub(crate) fn on_window_event(&mut self, event: &WindowEvent) -> egui_winit::EventResponse {
+        if matches!(
+            event,
+            WindowEvent::MouseInput { .. }
+                | WindowEvent::CursorMoved { .. }
+                | WindowEvent::MouseWheel { .. }
+                | WindowEvent::KeyboardInput { .. }
+        ) {
+            self.last_input = Some(std::time::Instant::now());
+        }
         self.egui_state.on_window_event(self.window.as_ref(), event)
     }
 
@@ -407,6 +440,10 @@ impl ModalWindow {
         if !self.can_present() {
             return Ok(());
         }
+        crate::editor_profile_scope!("editor/aux_window");
+        let _timing =
+            rai_engine_3d::frame_timing::Span::new(rai_engine_3d::frame_timing::Stage::AuxWindows);
+        self.last_render = Some(std::time::Instant::now());
         let kind = self.kind;
         let raw_input = self.egui_state.take_egui_input(self.window.as_ref());
         // Plugins es flex: el layout se calcula antes de pintar para que las
@@ -907,5 +944,22 @@ impl Drop for ModalWindow {
     fn drop(&mut self) {
         let _ = self.present.gpu().wait_idle();
         self.egui_renderer.take();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::profiler_redraw_due;
+    use std::time::Duration;
+
+    #[test]
+    fn an_idle_profiler_redraws_slowly_and_a_used_one_fast() {
+        let ms = |value| Some(Duration::from_millis(value));
+        assert!(profiler_redraw_due(None, None));
+        assert!(!profiler_redraw_due(ms(33), None));
+        assert!(profiler_redraw_due(ms(200), None));
+        assert!(profiler_redraw_due(ms(33), ms(100)));
+        assert!(!profiler_redraw_due(ms(10), ms(100)));
+        assert!(!profiler_redraw_due(ms(33), ms(600)));
     }
 }

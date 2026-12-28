@@ -47,6 +47,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         .show_separator_line(false)
         .frame(panel_frame(crate::editor::theme::PANEL_BG))
         .show(ui, |ui| {
+            crate::editor_profile_scope!("ui/sidebar_left");
             sidebar_left::show(ui, app);
             sidebar_divider(ui, true);
         });
@@ -57,6 +58,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         .show_separator_line(false)
         .frame(panel_frame(crate::editor::theme::PANEL_BG))
         .show(ui, |ui| {
+            crate::editor_profile_scope!("ui/sidebar_right");
             sidebar_right::show(ui, app);
             sidebar_divider(ui, false);
         });
@@ -67,6 +69,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         .show_separator_line(false)
         .frame(panel_frame(crate::editor::theme::PANEL_BG))
         .show(ui, |ui| {
+            crate::editor_profile_scope!("ui/top_bar");
             top_bar::show(ui, app);
         });
 
@@ -81,6 +84,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         .show_separator_line(false)
         .frame(panel_frame(crate::editor::theme::LOG_BG))
         .show(ui, |ui| {
+            crate::editor_profile_scope!("ui/console");
             bottom_bar::show(ui, app);
         });
 
@@ -89,6 +93,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE)
         .show(ui, |ui| {
+            crate::editor_profile_scope!("ui/viewport");
             let central = ui.max_rect();
             let screen = app.screen_preview.fit(central, ui.ctx().pixels_per_point());
             app.viewport_rect = Some(screen);

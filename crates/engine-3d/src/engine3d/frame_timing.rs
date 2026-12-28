@@ -26,9 +26,15 @@ pub enum Stage {
     Ui,
     /// Envío y present del frame del editor.
     Present,
+    /// Teselado, texturas y grabado de la UI del editor.
+    Egui,
+    /// Ventanas auxiliares del editor (modales, perfilador).
+    AuxWindows,
+    /// El bucle de eventos dormido hasta el siguiente frame (límite de FPS).
+    Idle,
 }
 
-const STAGES: usize = 8;
+const STAGES: usize = 11;
 const NAMES: [&str; STAGES] = [
     "lógica",
     "worldgen",
@@ -38,15 +44,21 @@ const NAMES: [&str; STAGES] = [
     "espera GPU",
     "UI",
     "presentar",
+    "egui",
+    "ventanas",
+    "reposo",
 ];
 
 /// Tramos que no se solapan entre sí; el resto del frame queda sin medir.
-const TOP_LEVEL: [Stage; 5] = [
+const TOP_LEVEL: [Stage; 8] = [
     Stage::Update,
     Stage::Scene,
     Stage::GpuWait,
     Stage::Ui,
     Stage::Present,
+    Stage::Egui,
+    Stage::AuxWindows,
+    Stage::Idle,
 ];
 
 /// Geometría enviada en el último frame.

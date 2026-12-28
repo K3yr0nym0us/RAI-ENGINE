@@ -107,7 +107,11 @@ impl EditorGpu {
             window.set_cursor_visible(false);
         }
 
-        let mut primitives = egui_ctx.tessellate(full_output.shapes, full_output.pixels_per_point);
+        let mut primitives = {
+            let _timing =
+                rai_engine_3d::frame_timing::Span::new(rai_engine_3d::frame_timing::Stage::Egui);
+            egui_ctx.tessellate(full_output.shapes, full_output.pixels_per_point)
+        };
         let repaint_delay = full_output
             .viewport_output
             .get(&egui::ViewportId::ROOT)
@@ -156,6 +160,7 @@ impl EditorGpu {
             .into_iter()
             .map(|(id, deltas)| (id, deltas.into_iter().collect()))
             .collect::<Vec<_>>();
+        let textures_started = std::time::Instant::now();
         self.textures
             .apply(
                 &mut self.egui_renderer,
@@ -166,6 +171,10 @@ impl EditorGpu {
             )
             .map_err(|error| format!("No se pudieron subir texturas egui: {error}"))?;
         self.textures.remap(&mut primitives);
+        rai_engine_3d::frame_timing::add_since(
+            rai_engine_3d::frame_timing::Stage::Egui,
+            textures_started,
+        );
 
         let command = frame.command;
         let extent = frame.extent;
@@ -217,6 +226,7 @@ impl EditorGpu {
             },
             pixels_per_point: full_output.pixels_per_point,
         };
+        let record_started = std::time::Instant::now();
         unsafe {
             record_egui_overlay(
                 self.gpu.device(),
@@ -228,6 +238,10 @@ impl EditorGpu {
             )
         }
         .map_err(|error| format!("No se pudo grabar egui: {error}"))?;
+        rai_engine_3d::frame_timing::add_since(
+            rai_engine_3d::frame_timing::Stage::Egui,
+            record_started,
+        );
 
         let presented = {
             let _timing =
