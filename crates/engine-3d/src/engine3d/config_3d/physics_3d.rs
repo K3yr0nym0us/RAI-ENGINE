@@ -13,6 +13,8 @@ use crate::engine3d::config_3d::WorldBounds3D;
 use crate::engine3d::ecs::{EntityId, Transform, World};
 
 mod buried;
+#[cfg(test)]
+mod seam_tests;
 mod snapshot;
 mod static_solids;
 pub use snapshot::EntityBodySnapshot;
@@ -23,6 +25,9 @@ pub use static_solids::{SolidStamp, StaticSolids};
 pub struct RigidBodyComponent {
     pub handle: RigidBodyHandle,
 }
+
+/// Gap between the real capsule and the one that is shape cast.
+const CONTACT_SKIN: f32 = 0.01;
 
 pub struct PhysicsWorld {
     gravity: Vector,
@@ -621,38 +626,47 @@ impl PhysicsWorld {
         None
     }
 
-    /// Sondea el suelo bajo los pies con un raycast vertical. Devuelve `Some(ground_y)`
-    /// si hay suelo cuya normal cumple `floor_max_angle ≈ 45°`.
-    /// El caller decide si hacer "snap" de los pies a `ground_y`.
-    pub fn floor_probe(&mut self, feet: Vec3, exclude_colliders: &[ColliderHandle]) -> Option<f32> {
+    /// Looks for walkable ground (up to about 45°) just under or slightly
+    /// above the feet, and returns the feet height at which the capsule rests
+    /// on it. A ray at the feet would sink the rounded bottom into slopes.
+    fn ground_snap(
+        &mut self,
+        feet: Vec3,
+        radius: f32,
+        half_height: f32,
+        exclude_colliders: &[ColliderHandle],
+    ) -> Option<f32> {
+        const LIFT: f32 = 0.15;
+        const REACH: f32 = 0.10;
         let excluded: HashSet<ColliderHandle> = exclude_colliders.iter().copied().collect();
-        let filter = if excluded.is_empty() {
-            QueryFilter::default()
-        } else if excluded.len() == 1 {
-            QueryFilter::default().exclude_collider(*excluded.iter().next().unwrap())
-        } else {
-            QueryFilter {
-                predicate: Some(&|handle, _| !excluded.contains(&handle)),
-                ..QueryFilter::default()
-            }
+        let predicate = |handle: ColliderHandle, _: &Collider| !excluded.contains(&handle);
+        let filter = QueryFilter {
+            predicate: Some(&predicate),
+            ..QueryFilter::default()
         };
-        const SKIN: f32 = 0.02;
-        const PROBE: f32 = 0.10;
-        let origin = Vector::new(feet.x, feet.y + SKIN, feet.z);
-        let dir = Vector::new(0.0, -1.0, 0.0);
-        let ray = Ray::new(origin, dir);
+        let capsule = Capsule::new_y(half_height, radius - CONTACT_SKIN);
+        let queries = self.query_pipeline(filter);
+        let cast = |from: Vec3, motion: f32| {
+            queries.cast_shape(
+                &capsule_pose_at_feet(from, Vec3::Y, radius, half_height),
+                Vector::new(0.0, motion, 0.0),
+                &capsule,
+                ShapeCastOptions {
+                    max_time_of_impact: 1.0,
+                    target_distance: 0.0,
+                    stop_at_penetration: motion < 0.0,
+                    compute_impact_geometry_on_penetration: true,
+                },
+            )
+        };
 
-        if let Some((_, hit)) =
-            self.query_pipeline(filter)
-                .cast_ray_and_get_normal(&ray, SKIN + PROBE, true)
-            && hit.normal.y > 0.707
-        {
-            let ground_y = feet.y + SKIN - hit.time_of_impact;
-            return Some(ground_y);
-        }
-        None
+        // Do not lift the capsule through a low ceiling.
+        let lift = cast(feet, LIFT).map_or(LIFT, |(_, hit)| LIFT * hit.time_of_impact);
+        let drop = lift + REACH;
+        let (_, hit) = cast(feet + Vec3::Y * lift, -drop)?;
+        let up = hit.normal1.y;
+        (up > 0.707).then(|| feet.y + lift - drop * hit.time_of_impact + CONTACT_SKIN / up)
     }
-
     /// `move_and_slide` con cápsula anclada en los pies (estilo cuerpo cinemático).
     pub fn move_character_capsule_at_feet(
         &mut self,
@@ -698,7 +712,7 @@ impl PhysicsWorld {
         let on_floor = if velocity.y > 0.0 {
             false
         } else {
-            match self.floor_probe(feet_pos, exclude_colliders) {
+            match self.ground_snap(feet_pos, radius, half_height, exclude_colliders) {
                 Some(ground_y) => {
                     feet_pos.y = ground_y;
                     true
@@ -757,7 +771,9 @@ impl PhysicsWorld {
             }
         };
 
-        let capsule = Capsule::new_y(half_height, radius);
+        // Cast a slightly thinner capsule: the real one rests in exact contact
+        // with the ground, where a cast reports hits at time zero and stops it.
+        let capsule = Capsule::new_y(half_height, radius - CONTACT_SKIN);
         let up = up.normalize_or_zero();
         let mut current_feet = feet;
         let mut remaining = movement;
@@ -776,7 +792,7 @@ impl PhysicsWorld {
                 &capsule,
                 ShapeCastOptions {
                     max_time_of_impact: 1.0,
-                    target_distance: 0.0,
+                    target_distance: CONTACT_SKIN * 0.5,
                     stop_at_penetration: falling,
                     compute_impact_geometry_on_penetration: falling,
                 },
@@ -791,18 +807,17 @@ impl PhysicsWorld {
 
             let toi = hit_data.time_of_impact.clamp(0.0, 1.0);
             let center = capsule_center_from_feet(current_feet, up, radius, half_height);
-            let new_center = center + remaining * toi;
+            // Back off to the full radius so the next cast starts clear.
+            let outward = Vec3::new(hit_data.normal1.x, hit_data.normal1.y, hit_data.normal1.z)
+                .normalize_or_zero();
+            let new_center = center + remaining * toi + outward * (CONTACT_SKIN * 0.5);
             current_feet = feet_from_capsule_center(new_center, up, radius, half_height);
 
-            if falling {
-                let n = hit_data.normal2;
-                if n.y > 0.45 {
-                    break;
-                }
+            if falling && outward.y > 0.45 {
+                break;
             }
 
-            let normal = hit_data.normal2;
-            let slide_normal = Vec3::new(normal.x, normal.y, normal.z).normalize_or_zero();
+            let slide_normal = outward;
             let slide = remaining - slide_normal * remaining.dot(slide_normal);
             let remainder_factor = (1.0 - toi).max(0.0);
             if slide.length_squared() <= 1e-6 || remainder_factor <= 1e-3 {
