@@ -12,6 +12,7 @@ use rai_engine_core::player_ui::{
     PlayerUiRange, PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput,
 };
 
+use super::physics_3d::EntityBodySnapshot;
 use super::reflection_graphics::{ReflectionMode, ReflectionTier};
 use super::shadow_graphics::ShadowTier;
 use super::texture_graphics::TextureGraphicsTier;
@@ -23,7 +24,7 @@ use crate::engine3d::particles::EmitterConfig;
 type Screens<T> = HashMap<String, Vec<T>>;
 
 struct EntityBaseline {
-    physics: Option<String>,
+    physics: Option<EntityBodySnapshot>,
     interactable: Option<Interactable>,
 }
 
@@ -85,10 +86,7 @@ impl State {
             .iter()
             .map(|&id| {
                 let baseline = EntityBaseline {
-                    physics: self
-                        .physics
-                        .has_physics(id)
-                        .then(|| self.physics.get_body_type(id).to_string()),
+                    physics: self.physics.snapshot_entity_body(id),
                     interactable: self.world.get::<Interactable>(id).cloned(),
                 };
                 (id, baseline)
@@ -242,7 +240,7 @@ impl State {
         self.restore_play_physics(session.entities);
     }
 
-    /// Bodies are rebuilt after the transforms so they start at rest in place.
+    /// Bodies go back after the transforms so they start at rest in place.
     fn restore_play_physics(&mut self, entities: HashMap<EntityId, EntityBaseline>) {
         self.restore_preview_editor_snapshots_on_enter();
         for (id, baseline) in entities {
@@ -250,10 +248,9 @@ impl State {
                 self.world.insert(id, interactable);
             }
             match baseline.physics {
-                Some(body_type) => {
-                    self.set_entity_physics_from_mesh_aabb(id, &body_type);
-                    self.sync_entity_physics_collider(id);
-                }
+                // Gone with a scene change: no body without its entity.
+                Some(_) if self.world.get::<Transform>(id).is_none() => {}
+                Some(saved) => self.physics.restore_entity_body(id, saved),
                 None => self.physics.remove_entity_body(id),
             }
         }

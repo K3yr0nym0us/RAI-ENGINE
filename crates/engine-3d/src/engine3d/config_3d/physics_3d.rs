@@ -13,7 +13,9 @@ use crate::engine3d::config_3d::WorldBounds3D;
 use crate::engine3d::ecs::{EntityId, Transform, World};
 
 mod buried;
+mod snapshot;
 mod static_solids;
+pub use snapshot::EntityBodySnapshot;
 pub use static_solids::{SolidStamp, StaticSolids};
 
 #[allow(dead_code)]
