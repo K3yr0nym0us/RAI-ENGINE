@@ -160,6 +160,16 @@ fn engine_scene(project_type: &str, state: &ProjectState, reversed: bool) -> Val
         "backgrounds": state.backgrounds
     });
     hud_elements(&mut scene);
+    // The first session still holds the demo; a reopened project never does.
+    if !reversed {
+        let demo = json!({
+            "id": 90, "name": "Demo", "category": "object", "kind": "model",
+            "model": "[Ball]", "path": "[Ball]", "position": [0.0, 0.0, 0.0],
+            "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]
+        });
+        scene["entities"] = json!([demo]);
+        scene["template_content"] = json!({ "entities": [[1, 90]] });
+    }
     if project_type == "3D" {
         scene["world_gen_3d"] = json!({ "config": null, "terraformEdits": [[]] });
     }
@@ -235,6 +245,8 @@ fn round_trip(project_type: &str) {
         &sources,
     );
     let first = files(&project);
+    let level: Value = serde_json::from_slice(&first[Path::new("scenes/scene-1.json")]).unwrap();
+    assert_eq!(level["entities"], json!([]));
 
     let document: Value = serde_json::from_slice(&first[Path::new("project.rai.json")]).unwrap();
     let saved = document["project"].as_object().unwrap();

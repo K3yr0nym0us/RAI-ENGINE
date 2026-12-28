@@ -228,6 +228,8 @@ pub struct State {
     pub player_ui_text_drag: Option<crate::engine2d::config_2d::player_ui::PlayerUiTextDrag>,
     pub player_ui_last_text_click: Option<(u32, Instant)>,
     pub hud_quad_mesh: Mesh,
+    /// Demo objects of a new project, never saved.
+    pub template_content: rai_engine_core::template_content::TemplateContent,
     pub hud_image_store: HashMap<String, crate::engine2d::hud_image_asset::HudImageAssetMeta>,
     /// Muestra los colliders overlay incluso en modo juego (debug toggle).
     pub debug_mode: bool,

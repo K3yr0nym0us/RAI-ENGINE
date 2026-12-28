@@ -215,6 +215,7 @@ impl State {
             player_ui_text_drag: None,
             player_ui_last_text_click: None,
             hud_quad_mesh,
+            template_content: Default::default(),
             hud_image_store: HashMap::new(),
             debug_mode: false,
             vsync_enabled: false,

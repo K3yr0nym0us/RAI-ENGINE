@@ -214,6 +214,7 @@ fn project_loader_rejects_manifests_without_scenes() {
 fn scene_snapshot_roundtrip_preserves_player() {
     let snapshot = crate::engine2d::ipc::SaveSceneSnapshotPayload {
         other_scenes: Vec::new(),
+        template_content: Default::default(),
         world: crate::engine2d::ipc::SaveWorldSnapshot {
             world_width: 100.0,
             world_height: 50.0,

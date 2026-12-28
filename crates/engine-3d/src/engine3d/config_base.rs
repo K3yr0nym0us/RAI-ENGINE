@@ -444,6 +444,7 @@ impl State {
         // Solo la demo que arranca sin proyecto siembra la fila de partículas.
         // Los proyectos guardados restauran sus emisores desde el manifest.
         self.ensure_particle_demo_row();
+        self.mark_template_content();
 
         send_load_progress("Plantilla 3D lista", None, None);
         let scene_name = rai_engine_core::editor_defaults::default_scene_name(1);
@@ -451,6 +452,26 @@ impl State {
         send_event(&EngineEvent::Ready {
             gravity: self.physics.gravity_magnitude(),
         });
+    }
+
+    /// Every object the template put in the world. The player, the sun, the
+    /// ground and the editor camera stay part of the project.
+    fn mark_template_content(&mut self) {
+        let kept = [
+            self.play_character_entity,
+            self.sun_entity,
+            self.ground_entity_id(),
+            self.editor_camera_entity,
+        ];
+        let scene = u64::from(self.editor_scenes.active_scene_id);
+        self.template_content = Default::default();
+        self.template_content.entities = self
+            .world
+            .entities()
+            .iter()
+            .filter(|&&id| !kept.contains(&Some(id)))
+            .map(|&id| (scene, u64::from(id)))
+            .collect();
     }
 
     pub fn apply_empty_3d_editor_defaults(&mut self) {

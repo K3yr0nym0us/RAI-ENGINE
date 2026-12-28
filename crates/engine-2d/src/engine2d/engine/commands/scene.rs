@@ -24,19 +24,7 @@ impl State {
                             self.load_proyect_from_dir(&path);
                         } else {
                             // Proyecto nuevo: plantilla 2D embebida en el binario.
-                            match crate::engine2d::bundled_demo::ensure_bundled_demo_2d_extract_dir(
-                            ) {
-                                Ok(dir) => {
-                                    self.load_proyect_from_dir(&dir.to_string_lossy());
-                                    self.seed_default_player_ui();
-                                }
-                                Err(err) => {
-                                    log::warn!(
-                                        "[demo_2d] plantilla no disponible ({err}); fallback vacío"
-                                    );
-                                    self.emit_default_2d_boot_loaded();
-                                }
-                            }
+                            self.load_demo_template();
                         }
                     }
                     "scratch" => {

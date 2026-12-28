@@ -252,6 +252,7 @@ project_folder:
     .rai/: "estado local de la transacción; se ignora a sí misma en git"
   determinism: "JSON con formato legible y claves ordenadas; un archivo sin cambios no se reescribe."
   stable_values: "Sprites, animaciones y modelos se ordenan (los mapas del motor no tienen orden) y sunCyclePhase es la fase puesta por el autor, no la del ciclo en marcha."
+  demo_content: "Los objetos de mundo de la demo de un proyecto nuevo (con sus tooltips, emisores, fondo 2D y modelos) no se guardan aunque se editen ni se vuelven a sembrar; sí las copias del usuario y lo que estas usen, la interfaz, los controles, el jugador, el sol, el suelo y los ajustes del mundo."
   atomicity: |
     Los archivos cambiados se preparan en .rai/pending y el guardado se confirma con
     un registro (.rai/commit.json). Tras un fallo, la siguiente lectura o escritura

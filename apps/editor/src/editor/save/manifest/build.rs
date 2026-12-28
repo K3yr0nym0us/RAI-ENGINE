@@ -7,6 +7,7 @@ use super::models::{
     attach_model_ids, attach_model_ids_to_scene, build_resources_models, merge_library_assets,
     merged_models, rewrite_imported_paths,
 };
+use super::template;
 
 pub struct ManifestInput<'a> {
     pub engine_scene: &'a Value,
@@ -56,6 +57,9 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
             .collect()
     };
 
+    let template = template::content(engine_scene);
+    template::strip_scenes(&mut scenes, &template);
+
     let merged_models = merged_models(&state.models, engine_scene);
 
     for scene in &mut scenes {
@@ -65,7 +69,7 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
     let merged_fonts = merge_library_assets(&state.fonts, engine_scene.get("fonts"));
     let merged_hud_images = merge_library_assets(&state.hud_images, engine_scene.get("hud_images"));
     let merged_sounds = merge_library_assets(&state.sounds, engine_scene.get("sounds"));
-    let merged_backgrounds =
+    let mut merged_backgrounds =
         merge_library_assets(&state.backgrounds, engine_scene.get("backgrounds"));
 
     let mut blueprints = state.blueprints.clone();
@@ -94,11 +98,20 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
     }
 
     let is_3d = input.project_type == "3D";
-    let resources_models = if is_3d {
+    let mut resources_models = if is_3d {
         build_resources_models(engine_scene.get("models"), &merged_models, &scenes, state)
     } else {
         Vec::new()
     };
+
+    template::strip_libraries(
+        &mut scenes,
+        &blueprints,
+        &template,
+        &mut merged_backgrounds,
+        &mut resources_models,
+    );
+    let tooltips = template::tooltips(&state.interaction_tooltips, &scenes, &blueprints);
 
     let mut root = Map::new();
     root.insert("type".into(), json!(input.project_type));
@@ -151,10 +164,7 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
     ] {
         root.insert(key.into(), Value::Array(list.clone()));
     }
-    root.insert(
-        "interactionTooltips".into(),
-        Value::Array(state.interaction_tooltips.clone()),
-    );
+    root.insert("interactionTooltips".into(), Value::Array(tooltips));
 
     copy_engine_list(
         &mut root,

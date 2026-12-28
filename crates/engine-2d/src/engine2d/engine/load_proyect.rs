@@ -27,6 +27,7 @@ use self::resolve::{built_game_root, resolve_loaded_paths, resolve_project_root}
 impl State {
     /// Carga proyecto 2D desde la carpeta ya extraída por el editor (manifest + assets).
     pub fn load_proyect_from_dir(&mut self, extract_path: &str) {
+        self.template_content = Default::default();
         let path = if extract_path.trim().is_empty() {
             rai_engine_core::startup_config::extract_dir().unwrap_or_default()
         } else {
@@ -117,9 +118,15 @@ impl State {
             self.load_proyect_from_dir(path);
             return;
         }
+        self.load_demo_template();
+    }
+
+    /// World of a new project: the bundled demo, or an empty scene without it.
+    pub(super) fn load_demo_template(&mut self) {
         match crate::engine2d::bundled_demo::ensure_bundled_demo_2d_extract_dir() {
             Ok(dir) => {
                 self.load_proyect_from_dir(&dir.to_string_lossy());
+                self.mark_template_content();
                 self.seed_default_player_ui();
             }
             Err(err) => {
@@ -129,6 +136,19 @@ impl State {
         }
     }
 
+    /// Everything the demo put in the world except the player.
+    fn mark_template_content(&mut self) {
+        let scene = u64::from(self.editor_scenes.active_scene_id);
+        let player = self.find_player_entity();
+        self.template_content.entities = self
+            .world
+            .query::<crate::engine2d::ecs::NameComponent>()
+            .filter(|(id, _)| Some(*id) != player)
+            .map(|(id, _)| (scene, u64::from(id)))
+            .collect();
+        self.template_content.sprites = self.sprite_store.keys().cloned().collect();
+        self.template_content.background = self.background_path.clone();
+    }
     /// Proyecto 2D nuevo (sin manifiesto): emite progreso y `project_loaded_2d` con Scene-01.
     /// Equivalente funcional a la plantilla 3D (`setup_default_3d_scene` + `editor_scenes_init_from_boot`).
     pub fn emit_default_2d_boot_loaded(&mut self) {

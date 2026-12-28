@@ -551,6 +551,8 @@ pub struct State {
     pub sound_store: HashMap<String, String>,
     pub font_store: HashMap<String, String>,
     /// Imágenes HUD (Resources → Images): path → metadatos para UI del jugador.
+    /// Demo objects of a new project, never saved.
+    pub template_content: rai_engine_core::template_content::TemplateContent,
     pub hud_image_store: HashMap<String, crate::engine3d::hud_image_asset::HudImageAssetMeta>,
     pub background_store: HashMap<String, String>,
     pub undo_stack: Vec<UndoAction>,

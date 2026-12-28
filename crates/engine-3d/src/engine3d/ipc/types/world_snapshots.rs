@@ -546,6 +546,12 @@ pub struct SaveSceneSnapshotPayload {
     /// Manifest-shaped content of the non-active editor scenes (export only).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub other_scenes: Vec<serde_json::Value>,
+    /// Demo content the editor leaves out of the project.
+    #[serde(
+        default,
+        skip_serializing_if = "rai_engine_core::template_content::TemplateContent::is_empty"
+    )]
+    pub template_content: rai_engine_core::template_content::TemplateContent,
 }
 
 /// Entity under the viewport context menu.

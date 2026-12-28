@@ -421,6 +421,7 @@ impl State {
             play_character_variant_loads: HashSet::new(),
             sound_store: HashMap::new(),
             font_store: HashMap::new(),
+            template_content: Default::default(),
             hud_image_store: HashMap::new(),
             background_store: HashMap::new(),
             undo_stack: Vec::new(),

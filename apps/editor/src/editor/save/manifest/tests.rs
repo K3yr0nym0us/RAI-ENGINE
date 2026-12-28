@@ -914,30 +914,38 @@ fn an_untouched_scene_keeps_the_manifest_tab_and_fills_a_bare_one() {
     assert!(document["scenes"][1].get("untouched").is_none());
 }
 
-/// Template content is ordinary project content: edits to it are saved and
-/// what is not in the engine or the editor is not written back.
+/// The demo's objects, emitters, tooltips and raptor never reach the project,
+/// however edited; the user's copies and what they use do.
 #[test]
-fn template_entities_and_tooltips_are_saved_as_edited() {
+fn demo_content_is_not_saved_but_copies_of_it_are() {
+    let demo_box = |id: u64, tooltip: &str| {
+        json!({
+            "id": id, "name": "Box moved", "category": "object", "model": "box/[InteractDemo]",
+            "position": [4.0, 1.0, 2.0], "rotation": [0.0, 0.0, 0.0, 1.0],
+            "scale": [1.0, 1.0, 1.0], "interactable": { "tooltip_id": tooltip }
+        })
+    };
+    let raptor = rai_engine_3d::assets::raptor_bake::DEMO_RAPTOR_MODEL_ID;
     let mut scene = engine_scene();
-    scene["entities"] = json!([{
-        "id": 100,
-        "name": "Ball moved",
-        "category": "object",
-        "model": "[Ball]",
-        "position": [4.0, 1.0, 2.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0],
+    // 100 and 101 come from the template; 200 is a pasted copy of 100.
+    scene["entities"] = json!([
+        demo_box(100, "demo_move"),
+        demo_box(101, "demo_drop"),
+        demo_box(200, "demo_move"),
+    ]);
+    scene["template_content"] = json!({ "entities": [[1, 100], [1, 101]] });
+    scene["models"] = json!([{
+        "name": "Velociraptor", "path": "raptor.glb", "model_id": raptor,
+        "asset": "imported/models/raptor.raiasset"
     }]);
+    scene["world"]["particles"] = json!({ "emitters": [
+        { "id": rai_engine_3d::particles::demo_emitter_id(0), "material": "fire" },
+        { "id": 7, "material": "fire" },
+    ] });
     let mut s = state();
+    s.models = Vec::new();
     s.interaction_tooltips = crate::editor::ui::sidebar_left::demo_tooltips();
-    s.interaction_tooltips[0]["name"] = json!("Edited");
-    s.interaction_tooltips.truncate(1);
-    // Demo particle emitters are content too.
-    scene["world"]["particles"] = json!({ "emitters": [{
-        "id": rai_engine_3d::particles::demo_emitter_id(0),
-        "material": "fire",
-        "position": [10.0, 0.35, -1.0],
-    }] });
+    s.interaction_tooltips.push(json!({ "id": "mine" }));
 
     let manifest = build_manifest(&ManifestInput {
         engine_scene: &scene,
@@ -945,16 +953,21 @@ fn template_entities_and_tooltips_are_saved_as_edited() {
         project_type: "3D",
         game_style: "first-person",
     });
-    let saved = manifest["scenes"][0]["entities"].as_array().unwrap();
-    assert_eq!(saved.len(), 1);
-    assert_eq!(saved[0]["position"], json!([4.0, 1.0, 2.0]));
-    let tooltips = manifest["interactionTooltips"].as_array().unwrap();
-    assert_eq!(tooltips.len(), 1);
-    assert_eq!(tooltips[0]["name"], json!("Edited"));
-    let emitters = &manifest["scenes"][0]["world"]["particles"]["emitters"];
-    assert_eq!(emitters.as_array().unwrap().len(), 1);
+    let ids = |list: &Value| -> Vec<Value> {
+        let list = list.as_array().unwrap();
+        list.iter().map(|item| item["id"].clone()).collect()
+    };
+    assert_eq!(ids(&manifest["scenes"][0]["entities"]), [json!(200)]);
+    assert_eq!(
+        ids(&manifest["interactionTooltips"]),
+        [json!("demo_move"), json!("mine")]
+    );
+    assert_eq!(
+        ids(&manifest["scenes"][0]["world"]["particles"]["emitters"]),
+        [json!(7)]
+    );
+    assert!(ids(&manifest["resources"]["models"]).is_empty());
 }
-
 #[test]
 fn belts_life_bars_and_active_choices_reach_the_manifest() {
     let state = ProjectState {

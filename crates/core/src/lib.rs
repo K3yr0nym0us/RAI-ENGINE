@@ -20,6 +20,7 @@ pub mod scripting;
 pub mod sculpt;
 pub mod startup_config;
 pub mod surface;
+pub mod template_content;
 pub mod terraform;
 pub mod text;
 pub mod texture_library;

@@ -8,6 +8,7 @@
 mod build;
 mod entity;
 mod models;
+mod template;
 #[cfg(test)]
 mod tests;
 
