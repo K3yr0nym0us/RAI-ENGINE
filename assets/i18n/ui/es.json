@@ -9588,6 +9588,17 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Push",
+        "context": "git"
+      },
+      "source": "Push",
+      "template": {
+        "text": "Enviar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Pull"
       },
       "source": "Pull",

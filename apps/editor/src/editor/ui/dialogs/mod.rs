@@ -13,7 +13,7 @@ mod tests;
 use crate::editor::app::EditorApp;
 use crate::editor::entity_properties::NativeNested;
 use crate::editor::hud_editor::HudNested;
-use crate::editor::i18n::tr;
+use crate::editor::i18n::{t_ctx, tr};
 use crate::editor::modal_window::{FormDialog, NativeModal};
 use crate::editor::script_editors::{self, ScriptKind};
 
@@ -76,7 +76,7 @@ pub(crate) fn title(app: &EditorApp, kind: NativeModal) -> String {
             .map(|content| content.title)
             .unwrap_or_default(),
         NativeModal::Form(FormDialog::ProjectName) => tr(locale, "Save project").to_string(),
-        NativeModal::Form(FormDialog::GitRemote) => tr(locale, "Push").to_string(),
+        NativeModal::Form(FormDialog::GitRemote) => t_ctx(locale, "Push", "git").to_string(),
         NativeModal::Form(FormDialog::LoadFromScene) => {
             tr(locale, "Load from another scene").to_string()
         }

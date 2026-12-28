@@ -4,7 +4,7 @@ use egui_phosphor::regular as icons;
 
 use crate::editor::cli::Locale;
 use crate::editor::git::{Change, ChangeKind, Done, GitPanel, REFRESH};
-use crate::editor::i18n::tr;
+use crate::editor::i18n::{t_ctx, tr};
 use crate::editor::ui::components::{self as ui_kit, ModalButtonStyle};
 
 use super::super::git_text::problem_text;
@@ -103,7 +103,7 @@ pub(super) fn git_body(ui: &mut egui::Ui, panel: &mut GitPanel, saving: bool, lo
         if ui_kit::modal_button(
             ui,
             icons::UPLOAD_SIMPLE,
-            tr(locale, "Push"),
+            t_ctx(locale, "Push", "git"),
             ModalButtonStyle::Secondary,
             width,
             idle,
