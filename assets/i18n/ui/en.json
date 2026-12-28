@@ -11297,6 +11297,66 @@
       "template": {
         "text": "New script"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ground relief"
+      },
+      "source": "Ground relief",
+      "template": {
+        "text": "Ground relief"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Normal"
+      },
+      "source": "Normal",
+      "template": {
+        "text": "Normal"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Strong"
+      },
+      "source": "Strong",
+      "template": {
+        "text": "Strong"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass and pebbles"
+      },
+      "source": "Grass and pebbles",
+      "template": {
+        "text": "Grass and pebbles"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dense"
+      },
+      "source": "Dense",
+      "template": {
+        "text": "Dense"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Erosion"
+      },
+      "source": "Erosion",
+      "template": {
+        "text": "Erosion"
+      }
     }
   ]
 }

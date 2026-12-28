@@ -11047,6 +11047,66 @@
       "template": {
         "text": "Novo script"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ground relief"
+      },
+      "source": "Ground relief",
+      "template": {
+        "text": "Relevo do solo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Normal"
+      },
+      "source": "Normal",
+      "template": {
+        "text": "Normal"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Strong"
+      },
+      "source": "Strong",
+      "template": {
+        "text": "Forte"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass and pebbles"
+      },
+      "source": "Grass and pebbles",
+      "template": {
+        "text": "Grama e pedrinhas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dense"
+      },
+      "source": "Dense",
+      "template": {
+        "text": "Densa"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Erosion"
+      },
+      "source": "Erosion",
+      "template": {
+        "text": "Erosão"
+      }
     }
   ]
 }

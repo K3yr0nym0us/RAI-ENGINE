@@ -462,6 +462,14 @@ impl crate::engine3d::engine::State {
         self.physics.remove_entity_body(chunk.entity_id);
         self.entity_colision.remove(&chunk.entity_id);
         self.worldgen.entity_splat_tile.remove(&chunk.entity_id);
+        if let Some(aabb) = self
+            .world
+            .get::<crate::engine3d::ecs::MeshLocalAabb>(chunk.entity_id)
+        {
+            let offset = self.worldgen.scene_offset;
+            let (min, max) = (aabb.min + offset, aabb.max + offset);
+            self.worldgen.ground_cover.invalidate(min, max);
+        }
         self.worldgen_retire_mesh(chunk.mesh_idx);
         self.world.despawn(chunk.entity_id);
     }
@@ -567,6 +575,7 @@ impl crate::engine3d::engine::State {
         self.worldgen.scan = None;
         self.worldgen.column_epoch = self.worldgen.column_epoch.wrapping_add(1);
         self.worldgen.columns.clear();
+        self.worldgen.ground_cover.clear();
         self.worldgen.entity_splat_tile.clear();
         self.worldgen.splat_atlas.next_tile = 0;
         self.worldgen.total_chunks = 0;

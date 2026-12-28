@@ -6,11 +6,15 @@
 //! densidad es una **función pura del espacio de mundo** dado el plan, por lo
 //! que los chunks comparten puntos exactos y las regeneraciones son fiables.
 
+mod erosion;
+mod relief;
 pub(crate) mod spatial;
 
 use glam::{Vec2, Vec3};
 
 use crate::config::{WorldGenConfig, plains_height};
+use crate::field::erosion::Erosion;
+use crate::field::relief::Relief;
 use crate::field::spatial::{CarveIndex, SiteIndex};
 use crate::noise::{FractalType, Noise};
 use crate::planner::FeaturePlan;
@@ -344,6 +348,8 @@ impl HeightField {
 pub(crate) struct Terrain {
     base: HeightField,
     sites: SiteIndex,
+    relief: Option<Relief>,
+    erosion: Option<Erosion>,
 }
 
 impl Terrain {
@@ -352,6 +358,8 @@ impl Terrain {
         Self {
             base,
             sites: SiteIndex::new(sites),
+            relief: None,
+            erosion: None,
         }
     }
 
@@ -414,6 +422,13 @@ impl Terrain {
             h -= site.value * basin * ripples;
         }
 
+        if let Some(erosion) = &self.erosion {
+            h += erosion.offset(x, z);
+        }
+        if let Some(relief) = &self.relief {
+            h += relief.offset(x, z, h);
+        }
+
         h.clamp(crate::config::TERRAIN_FLOOR, self.base.world_max_y() - 2.0)
     }
 }
@@ -468,7 +483,17 @@ impl DensityField {
         let config = &fitted;
         let base = HeightField::new(config);
         let plan = FeaturePlan::generate(config, &base);
-        let terrain = Terrain::new(base, plan.sites.clone());
+        let mut terrain = Terrain::new(base, plan.sites.clone());
+        let relief = Relief::build(config, &plan);
+        // La erosión parte del terreno sin relieve, que se suma encima.
+        terrain.erosion = relief.as_ref().and_then(|relief| {
+            Erosion::build(
+                config,
+                |x, z| terrain.height_at(x, z),
+                |x, z| relief.keep(x, z),
+            )
+        });
+        terrain.relief = relief;
         let cave_noise = Noise::new(domain_seed(config.seed, SALT_CAVE_NOISE))
             .frequency(0.045)
             .fractal(FractalType::FBm, 3, 0.5, 0.0);
@@ -486,6 +511,11 @@ impl DensityField {
     #[must_use]
     pub fn plan(&self) -> &FeaturePlan {
         &self.plan
+    }
+
+    /// `true` en los mundos con relieve por bioma (`terrain.version >= 2`).
+    pub(crate) fn has_relief(&self) -> bool {
+        self.terrain.relief.is_some()
     }
 
     /// Índice espacial de sitios ya construido con el plan (splat y scatter).

@@ -58,6 +58,23 @@ defecto); `fit_config_to_world` escala features al área generada.
 Límites de tamaño y biomas: `editor/worldgen.rs` (ventana nativa) y `scale.rs` /
 `config.rs` (Rust).
 
+## Forma del terreno (`terrain`)
+
+Un mundo guardado se regenera desde su `config_json`, así que todo lo que
+cambia la forma va detrás de `terrain.version`. Sin el bloque (mundos
+anteriores) la salida es idéntica a la de antes; `tests/mesher_golden.rs` lo
+vigila. Para que un mundo antiguo gane estas formas hay que generarlo de nuevo.
+
+| Clave (`version: 2`) | Efecto |
+|---|---|
+| `erosion` (0–2) | Ruido deformado por ruido y erosión hídrica y térmica sobre una rejilla de 2 m (`field/erosion.rs`) |
+| `relief` (0–2) | Relieve de 1–10 m por bioma (`field/relief.rs`) y tierra oscura en las hondonadas |
+| `cover` (0–2) | Hierba, piedrecitas, ramas y raíces cerca de la cámara; las genera el engine (`config_3d/worldgen/ground_cover.rs`) |
+
+El detalle sin geometría (guijarros, grietas, variación de color) es del
+shader (`shaders/raster/forward.frag`), vale también para mundos antiguos y no
+existe con las texturas en `Low`.
+
 ## Biomas y splat
 
 Con porcentajes, un campo de **regiones grandes** (`biomes/regions.rs`) se

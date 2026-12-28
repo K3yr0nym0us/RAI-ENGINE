@@ -566,6 +566,53 @@ pub struct BiomeShares {
     pub volcanic: u8,
 }
 
+/// Forma añadida por versiones posteriores del generador.
+///
+/// Un mundo guardado se regenera desde su configuración: lo que cambie la forma
+/// va detrás de `version`, para que los mundos antiguos no cambien al reabrir.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TerrainConfig {
+    /// `1` (o ausente) = terreno original; `2` = admite las opciones siguientes.
+    pub version: u32,
+    /// Fuerza del relieve de 1–10 m por bioma, `0..=2`.
+    pub relief: f32,
+    /// Ruido deformado y erosión de agua y taludes, `0..=2`.
+    pub erosion: f32,
+}
+
+impl Default for TerrainConfig {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            relief: 1.0,
+            erosion: 0.0,
+        }
+    }
+}
+
+impl TerrainConfig {
+    /// Fuerza efectiva de la erosión (`0` en mundos de la versión 1).
+    #[must_use]
+    pub fn erosion_strength(&self) -> f32 {
+        if self.version >= 2 && self.erosion.is_finite() {
+            self.erosion.clamp(0.0, 2.0)
+        } else {
+            0.0
+        }
+    }
+
+    /// Fuerza efectiva del relieve (`0` en mundos de la versión 1).
+    #[must_use]
+    pub fn relief_strength(&self) -> f32 {
+        if self.version >= 2 && self.relief.is_finite() {
+            self.relief.clamp(0.0, 2.0)
+        } else {
+            0.0
+        }
+    }
+}
+
 /// Configuración raíz de generación de un mundo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -597,6 +644,8 @@ pub struct WorldGenConfig {
     pub waterfalls: WaterfallsConfig,
     /// Biomas activables.
     pub biomes: BiomesConfig,
+    /// Forma añadida por versiones posteriores del generador.
+    pub terrain: TerrainConfig,
 }
 
 impl Default for WorldGenConfig {
@@ -615,6 +664,7 @@ impl Default for WorldGenConfig {
             caves: CavesConfig::default(),
             waterfalls: WaterfallsConfig::default(),
             biomes: BiomesConfig::default(),
+            terrain: TerrainConfig::default(),
         }
     }
 }

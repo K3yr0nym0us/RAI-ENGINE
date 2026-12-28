@@ -11047,6 +11047,66 @@
       "template": {
         "text": "新建脚本"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ground relief"
+      },
+      "source": "Ground relief",
+      "template": {
+        "text": "地面起伏"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Normal"
+      },
+      "source": "Normal",
+      "template": {
+        "text": "普通"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Strong"
+      },
+      "source": "Strong",
+      "template": {
+        "text": "强"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass and pebbles"
+      },
+      "source": "Grass and pebbles",
+      "template": {
+        "text": "草和小石子"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dense"
+      },
+      "source": "Dense",
+      "template": {
+        "text": "茂密"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Erosion"
+      },
+      "source": "Erosion",
+      "template": {
+        "text": "侵蚀"
+      }
     }
   ]
 }

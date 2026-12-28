@@ -284,6 +284,99 @@ struct TerrainSurface {
     vec3 normal;
 };
 
+// Value noise and its gradient, from the same four corners.
+vec3 value_noise_grad(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 s = f * f * (3.0 - 2.0 * f);
+    vec2 ds = 6.0 * f * (1.0 - f);
+    float a = hash12(i);
+    float b = hash12(i + vec2(1.0, 0.0));
+    float c = hash12(i + vec2(0.0, 1.0));
+    float d = hash12(i + vec2(1.0, 1.0));
+    float k = a - b - c + d;
+    return vec3(a + (b - a) * s.x + (c - a) * s.y + k * s.x * s.y,
+        ds * vec2(b - a + k * s.y, c - a + k * s.x));
+}
+
+const float PEBBLE_CELL = 0.24;
+
+// At most one pebble per cell, kept inside it, so one lookup is enough.
+// `shade` is its own brightness; `slope` is the gradient of its dome.
+float pebble_at(vec2 p, float density, out vec2 slope, out float shade) {
+    vec2 q = p / PEBBLE_CELL;
+    vec2 cell = floor(q);
+    slope = vec2(0.0);
+    shade = hash12(cell + vec2(17.0, 59.0));
+    if (hash12(cell + vec2(131.0, 7.0)) >= density) {
+        return 0.0;
+    }
+    float radius = 0.14 + 0.24 * hash12(cell + vec2(3.0, 97.0));
+    vec2 jitter = vec2(hash12(cell + vec2(71.0, 13.0)), hash12(cell + vec2(29.0, 83.0)));
+    vec2 d = (q - cell - radius - jitter * (1.0 - 2.0 * radius)) / radius;
+    float d2 = dot(d, d);
+    if (d2 >= 1.0) {
+        return 0.0;
+    }
+    slope = -0.9 * d;
+    return 1.0 - smoothstep(0.65, 1.0, d2);
+}
+
+// Thin grooves along the middle level of a warped noise. Returns their
+// coverage; `slope` is the gradient of a groove 1 cm deep.
+float crack_at(vec2 p, out vec2 slope) {
+    const float SCALE = 2.3;
+    const float WIDTH = 0.035;
+    vec2 q = p * SCALE;
+    q += vec2(value_noise(q * 2.3), value_noise(q * 2.3 + 41.0)) * 0.35;
+    vec3 v = value_noise_grad(q);
+    float away = v.x - 0.5;
+    float t = clamp(abs(away) / WIDTH, 0.0, 1.0);
+    slope = 0.01 * SCALE * (6.0 * t * (1.0 - t) / WIDTH) * sign(away) * v.yz;
+    return 1.0 - t * t * (3.0 - 2.0 * t);
+}
+
+// Pebbles and cracks without geometry, on flat ground near the camera only:
+// they fade as soon as a pixel covers a few centimetres.
+void ground_detail(inout TerrainSurface surface, float k[8], vec3 n, float footprint) {
+    float fade = (1.0 - smoothstep(0.012, 0.04, footprint)) * smoothstep(0.6, 0.8, n.y);
+    if (fade <= 0.0) {
+        return;
+    }
+    float stony = clamp(k[0] * 0.05 + k[1] * 0.5 + k[2] * 0.2 + k[3] * 0.07 + k[4] * 0.35
+        + k[6] * 0.35 + k[7] * 0.08, 0.0, 1.0);
+    float cracked = clamp(k[1] * 0.45 + k[2] * 0.9 + k[4], 0.0, 1.0);
+    vec2 bump = vec2(0.0);
+    // Patches, so that neither covers the ground evenly.
+    float patches = patch_noise(v_world.xz * 0.21 + 11.0);
+    if (cracked > 0.05) {
+        vec2 slope;
+        float amount = fade * cracked * smoothstep(0.45, 0.7, patches);
+        float line = crack_at(v_world.xz, slope) * amount;
+        surface.albedo *= 1.0 - 0.4 * line;
+        bump += slope * amount;
+    }
+    vec2 slope;
+    float shade;
+    float stone = pebble_at(v_world.xz, stony * (1.6 - patches * 1.2), slope, shade) * fade;
+    if (stone > 0.0) {
+        surface.albedo = mix(surface.albedo, vec3(0.42, 0.39, 0.34) * (0.55 + 0.8 * shade), stone * 0.8);
+        surface.roughness = mix(surface.roughness, 0.75, stone);
+        bump = mix(bump, slope * fade, stone);
+    }
+    surface.normal = normalize(surface.normal - vec3(bump.x, 0.0, bump.y));
+}
+
+// Dry and lush stretches of vegetation, tens of metres wide.
+vec3 vegetation_tone(float vegetation) {
+    if (vegetation < LAYER_CUTOFF) {
+        return vec3(1.0);
+    }
+    float dry = smoothstep(0.3, 0.7, patch_noise(v_world.xz * 0.021 + 31.0));
+    vec3 tone = mix(vec3(0.88, 0.98, 1.04), vec3(1.22, 1.07, 0.74), dry);
+    return mix(vec3(1.0), tone, vegetation);
+}
+
 TerrainSurface terrain_materials(vec3 n) {
     // Atlas de splats: la capa del array estándar se parte en 16×16 tiles y el
     // lado del tile sigue al de la capa (64 px con el array a 1024, 32 px con el
@@ -402,10 +495,13 @@ TerrainSurface terrain_materials(vec3 n) {
     }
 
     TerrainSurface surface;
-    surface.albedo = mixed.rgb * macro_shade(v_world);
+    surface.albedo = mixed.rgb * macro_shade(v_world) * vegetation_tone(k[0] + k[7]);
     surface.roughness = clamp(mix(mixed.a, max(mixed.a, 0.45), far_k), 0.08, 1.0);
     float nz = sqrt(max(1.0 - dot(bent, bent), 0.04));
     surface.normal = relief ? normalize(n * nz + bent * strength) : n;
+    if (relief && !cave_rock) {
+        ground_detail(surface, k, n, max(length(dx), length(dy)));
+    }
     return surface;
 }
 

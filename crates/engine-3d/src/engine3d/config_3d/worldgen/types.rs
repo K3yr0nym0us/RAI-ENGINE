@@ -341,6 +341,8 @@ pub struct WorldgenState {
     /// Token de la preparación vigente; al cambiar la ruta de la DLL se
     /// incrementa y el resultado en vuelo se descarta.
     pub terrain_prep_token: u64,
+    /// Hierba, piedrecitas, ramas y raíces alrededor de la cámara.
+    pub(crate) ground_cover: super::ground_cover::GroundCover,
     /// Capa de textura de fallback (checker) mientras no haya texturas.
     pub fallback_tex_idx: Option<usize>,
     /// Lake and river columns of the generation in progress and their size.
@@ -410,6 +412,7 @@ impl Default for WorldgenState {
             normal_base: None,
             terrain_prep_rx: None,
             terrain_prep_token: 0,
+            ground_cover: Default::default(),
             fallback_tex_idx: None,
             water: None,
             water_done: false,

@@ -11047,6 +11047,66 @@
       "template": {
         "text": "新しいスクリプト"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ground relief"
+      },
+      "source": "Ground relief",
+      "template": {
+        "text": "地面の起伏"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Normal"
+      },
+      "source": "Normal",
+      "template": {
+        "text": "標準"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Strong"
+      },
+      "source": "Strong",
+      "template": {
+        "text": "強"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass and pebbles"
+      },
+      "source": "Grass and pebbles",
+      "template": {
+        "text": "草と小石"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dense"
+      },
+      "source": "Dense",
+      "template": {
+        "text": "密"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Erosion"
+      },
+      "source": "Erosion",
+      "template": {
+        "text": "侵食"
+      }
     }
   ]
 }

@@ -340,6 +340,11 @@ impl State {
         }
         self.world
             .insert(entity_id, crate::engine3d::ecs::MeshLocalAabb { min, max });
+        if !is_ground {
+            self.worldgen
+                .ground_cover
+                .invalidate(min + offset, max + offset);
+        }
 
         // Static trimesh collider with the same winding rule as worldgen
         // chunks: flip triangles whose face normal opposes the vertex normals.

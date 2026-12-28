@@ -237,15 +237,21 @@ impl State {
             self.rt_skinned_instances.clear();
         }
 
+        phase!(phase, "render/ground_cover");
+        let view_rows = view.transpose();
+        self.ground_cover_update(eye, -view_rows.z_axis.truncate());
+
         phase!(phase, "render/static_batches");
         let ghost_instances = self.build_tool_ghost_overlay();
-        let (static_batches, shadow_static_batches, static_transparent_batches) =
+        let (mut static_batches, shadow_static_batches, static_transparent_batches) =
             super::frame_batches::build_static_mesh_batches(
                 &self.meshes,
                 &self.runtime_lods,
                 &partitioned,
                 &ghost_instances,
             );
+        // Sin sombra propia: solo entran en los lotes del pase visible.
+        self.worldgen.ground_cover.push_batches(&mut static_batches);
 
         // ÔöÇÔöÇ Instancias skinned (modelos animados por joints) ÔöÇÔöÇ
         // Se recolectan las piezas visibles y se agrupan DESPU├ëS: las del

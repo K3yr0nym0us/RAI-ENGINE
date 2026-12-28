@@ -55,6 +55,8 @@ pub const SALT_LAKES: u32 = 7_000;
 pub const SALT_CAVE_NOISE: u32 = 8_000;
 /// Dominio del planificador de features y del scatter de blueprints.
 pub const SALT_PLANNER: u32 = 9_000;
+pub const SALT_RELIEF: u32 = 10_000;
+pub const SALT_EROSION: u32 = 11_000;
 
 /// RNG determinista xoshiro256\*\* sembrado con SplitMix64.
 ///

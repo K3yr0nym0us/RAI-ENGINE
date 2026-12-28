@@ -7,6 +7,7 @@
 mod blueprints;
 mod common;
 mod scatter_editor;
+mod shape;
 mod terrain;
 mod textures;
 mod window;

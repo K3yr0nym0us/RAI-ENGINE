@@ -188,8 +188,11 @@ impl crate::engine3d::engine::State {
         self.worldgen.scene_offset = scene_offset(area.min_x, area.min_z);
 
         let config_json = config_with_bounds(&config_json, &area, &self.world_bounds_3d);
+        let config_json_for_cover = config_json.clone();
         self.worldgen.config_json = Some(config_json);
         self.worldgen_reset_generation_state();
+        let cover = super::ground_cover::cover_density(&config_json_for_cover);
+        self.worldgen.ground_cover.set_density(cover);
         self.worldgen.generated = true;
         // Restarts of the same generation keep it.
         self.worldgen.leave_water |= resize_world;

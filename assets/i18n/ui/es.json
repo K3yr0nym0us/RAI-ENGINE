@@ -11297,6 +11297,66 @@
       "template": {
         "text": "Nuevo script"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ground relief"
+      },
+      "source": "Ground relief",
+      "template": {
+        "text": "Relieve del suelo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Normal"
+      },
+      "source": "Normal",
+      "template": {
+        "text": "Normal"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Strong"
+      },
+      "source": "Strong",
+      "template": {
+        "text": "Marcado"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grass and pebbles"
+      },
+      "source": "Grass and pebbles",
+      "template": {
+        "text": "Hierba y piedrecitas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dense"
+      },
+      "source": "Dense",
+      "template": {
+        "text": "Densa"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Erosion"
+      },
+      "source": "Erosion",
+      "template": {
+        "text": "Erosión"
+      }
     }
   ]
 }

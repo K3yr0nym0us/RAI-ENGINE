@@ -172,6 +172,12 @@ impl crate::engine3d::engine::State {
                 .as_ref()
                 .map(|(pixels, dim)| (pixels.as_slice(), *dim)),
         );
+        if let Some((pixels, dim)) = &chunk.splat {
+            let forest = chunk.forest_splat.as_ref().map(|(p, _)| p.as_slice());
+            self.worldgen
+                .ground_cover
+                .store_column((cx, cz), pixels, forest, *dim);
+        }
         let tex_idx = stamped
             .map(|(tex_idx, _, _)| tex_idx)
             .unwrap_or_else(|| self.worldgen_ensure_fallback_texture());
@@ -198,6 +204,10 @@ impl crate::engine3d::engine::State {
         );
         let (min, max) = chunk_vertex_aabb(&vertices);
         self.world.insert(entity_id, MeshLocalAabb { min, max });
+        let offset = self.worldgen.scene_offset;
+        self.worldgen
+            .ground_cover
+            .invalidate(min + offset, max + offset);
         // Terreno: no seleccionable. Los vértices vienen en el espacio de la DLL;
         // la traslación centra la huella y apoya el suelo del terreno en y = 0.
         // La AABB local evita que el culling use un cubo de 1 m en esa esquina.

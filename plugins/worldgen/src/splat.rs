@@ -26,6 +26,8 @@ use crate::planner::{FeatureKind, RiverPath};
 pub const SPLAT_DIM: u32 = 64;
 /// Paso de muestreo de pendiente (metros).
 const SLOPE_STEP: f32 = 2.0;
+/// Parte de tierra oscura en el fondo de una hondonada.
+const HOLLOW_SOIL: f32 = 0.32;
 
 /// Pesos de material de superficie normalizados (suman 255).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,25 +115,48 @@ impl<'a> SplatContext<'a> {
     /// Pendiente en grados a partir de la altura con plan.
     #[must_use]
     pub fn slope_deg(&self, x: f32, z: f32) -> f32 {
-        let gx = (self.field.height_at(x + SLOPE_STEP, z)
-            - self.field.height_at(x - SLOPE_STEP, z))
-            / (2.0 * SLOPE_STEP);
-        let gz = (self.field.height_at(x, z + SLOPE_STEP)
-            - self.field.height_at(x, z - SLOPE_STEP))
-            / (2.0 * SLOPE_STEP);
-        gx.hypot(gz).atan().to_degrees()
+        self.shape_at(x, z).0
+    }
+
+    /// Pendiente en grados y altura media de los cuatro vecinos.
+    fn shape_at(&self, x: f32, z: f32) -> (f32, f32) {
+        let east = self.field.height_at(x + SLOPE_STEP, z);
+        let west = self.field.height_at(x - SLOPE_STEP, z);
+        let south = self.field.height_at(x, z + SLOPE_STEP);
+        let north = self.field.height_at(x, z - SLOPE_STEP);
+        let gx = (east - west) / (2.0 * SLOPE_STEP);
+        let gz = (south - north) / (2.0 * SLOPE_STEP);
+        (
+            gx.hypot(gz).atan().to_degrees(),
+            (east + west + south + north) * 0.25,
+        )
+    }
+
+    /// Pesos en la superficie, con la tierra de las hondonadas en los mundos
+    /// con relieve.
+    fn surface_weights(&self, x: f32, z: f32, y: f32) -> SplatWeights {
+        let (slope_deg, around) = self.shape_at(x, z);
+        let hollow = if self.field.has_relief() {
+            smoothstep(0.03, 0.18, around - y)
+        } else {
+            0.0
+        };
+        self.weights(x, z, y, slope_deg, hollow)
     }
 
     /// Pesos de material en el punto de superficie `(x, z)` a la altitud `y`.
     #[must_use]
     pub fn weights_at(&self, x: f32, z: f32, y: f32) -> SplatWeights {
-        let slope_deg = self.slope_deg(x, z);
-        self.weights_with_slope(x, z, y, slope_deg)
+        self.surface_weights(x, z, y)
     }
 
     /// Igual que [`weights_at`] con la pendiente ya calculada (un muestreo por texel).
     #[must_use]
     pub fn weights_with_slope(&self, x: f32, z: f32, y: f32, slope_deg: f32) -> SplatWeights {
+        self.weights(x, z, y, slope_deg, 0.0)
+    }
+
+    fn weights(&self, x: f32, z: f32, y: f32, slope_deg: f32, hollow: f32) -> SplatWeights {
         // Roca: pendiente alta o altitud de alta montaña.
         let rock_alt = smoothstep(self.world_max_y * 0.60, self.world_max_y * 0.72, y);
         let mut rock = crate::field::smoothstep(24.0, 42.0, slope_deg).max(rock_alt);
@@ -158,6 +183,7 @@ impl<'a> SplatContext<'a> {
             }
         }
         mud = mud.max(river_bed_mud(self.rivers, x, z));
+        let bed = mud;
         // Volcánico: roca oscura (roca + algo de arena, ya sumada arriba).
         // La boca y el túnel visto desde fuera conservan el bioma de superficie;
         // el interior de la cueva se marca en el mesher, no en este splat 2D.
@@ -169,6 +195,8 @@ impl<'a> SplatContext<'a> {
         rock *= 1.0 - snow * 0.8;
         sand *= 1.0 - rock;
 
+        // Tierra en las hondonadas, no sobre nieve ni arena.
+        mud = bed.max(hollow * HOLLOW_SOIL * (1.0 - snow) * (1.0 - sand).max(0.0));
         let keep = (1.0 - mud).max(0.0);
         let mut grass = (1.0 - rock - snow - sand).max(0.0);
         rock *= keep;
@@ -259,8 +287,7 @@ pub fn chunk_splat(
         for (tx, texel) in row.iter_mut().enumerate() {
             let x = origin_x + (tx as f32 + 0.5) * step;
             let y = field.height_at(x, z);
-            let slope = ctx.slope_deg(x, z);
-            let w = ctx.weights_with_slope(x, z, y, slope);
+            let w = ctx.surface_weights(x, z, y);
             let rgb = SplatContext::albedo_from_weights(w);
             *texel = (w.to_rgba(), [rgb[0], rgb[1], rgb[2], w.forest]);
         }

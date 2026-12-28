@@ -426,6 +426,8 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                         );
                     });
                 });
+                ui.add_space(8.0);
+                super::shape::shape_options(ui, panel, locale);
             },
         );
     }

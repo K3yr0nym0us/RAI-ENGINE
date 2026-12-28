@@ -25,7 +25,8 @@ const CONFIG: &str = r#"{
     "caves": { "enabled": true, "maxCount": 3, "depthMin": 10, "depthMax": 50,
         "radius": 3, "roomChance": 0.2, "segments": 18 },
     "biomes": { "grassland": true, "forest": true, "snow": true,
-        "shares": { "grassland": 40, "forest": 40, "snow": 20 } }
+        "shares": { "grassland": 40, "forest": 40, "snow": 20 } },
+    "terrain": { "version": 2, "relief": 1.0, "erosion": 1.0 }
 }"#;
 
 #[test]

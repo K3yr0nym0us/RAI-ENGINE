@@ -31,6 +31,12 @@ pub struct PanelState {
     pub replace_world: bool,
     /// Lakes and rivers come filled with mass water.
     pub fill_water: bool,
+    /// Strength of the 1–10 m relief (`0` = none).
+    pub relief: f32,
+    /// Density of the grass, pebbles and twigs near the camera (`0` = none).
+    pub cover: f32,
+    /// Strength of the warped shapes and erosion (`0` = none).
+    pub erosion: f32,
 }
 
 fn random_seed() -> u32 {
@@ -68,6 +74,9 @@ impl Default for PanelState {
             biome_scatter_entries: default_biome_scatter_entries(&biomes),
             replace_world: true,
             fill_water: true,
+            relief: 1.0,
+            cover: 1.0,
+            erosion: 1.0,
         }
     }
 }
@@ -139,6 +148,12 @@ impl PanelState {
             },
             "biomes": Value::Object(biome_object),
             "water": { "fill": self.fill_water },
+            "terrain": {
+                "version": 2,
+                "relief": self.relief,
+                "cover": self.cover,
+                "erosion": self.erosion,
+            },
         })
         .to_string()
     }

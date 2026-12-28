@@ -175,28 +175,34 @@ impl BiomeMap {
         config: &crate::config::WorldGenConfig,
         field: &crate::field::DensityField,
     ) -> Self {
+        let mut map = Self::for_plan(config, field.plan());
+        map.fit_snow_to_terrain(|x, z| field.height_at(x, z));
+        map
+    }
+
+    /// Mapa con los rasgos del plan y la nieve aún sin ajustar al relieve.
+    pub(crate) fn for_plan(
+        config: &crate::config::WorldGenConfig,
+        plan: &crate::planner::FeaturePlan,
+    ) -> Self {
         let mut map = Self::new(config);
-        map.mountains = field
-            .plan()
+        map.mountains = plan
             .sites
             .iter()
             .copied()
             .filter(|site| site.kind == FeatureKind::Mountain)
             .collect();
-        map.lakes = field
-            .plan()
+        map.lakes = plan
             .sites
             .iter()
             .copied()
             .filter(|site| site.kind == FeatureKind::Lake)
             .collect();
-        map.rivers = field
-            .plan()
+        map.rivers = plan
             .rivers
             .iter()
             .map(|river| river.points.iter().map(|(pos, _)| *pos).collect())
             .collect();
-        map.fit_snow_to_terrain(|x, z| field.height_at(x, z));
         map.fit_volcanic_to_mountains();
         map
     }
