@@ -207,6 +207,13 @@ impl State {
         if trimmed.is_empty() {
             return;
         }
+        // The level being played must come back as it was.
+        if self.preview_playing {
+            send_event(&EngineEvent::Error {
+                message: "Stop play before creating a scene".to_string(),
+            });
+            return;
+        }
         let id = self.editor_scenes.next_scene_id;
         self.editor_scenes.next_scene_id = id.saturating_add(1);
         let scene_name = trimmed.to_string();
