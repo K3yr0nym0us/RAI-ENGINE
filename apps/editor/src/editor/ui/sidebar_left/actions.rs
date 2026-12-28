@@ -146,9 +146,7 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
             match id {
                 Some(id) => {
                     for item in &mut app.project_state.items {
-                        if item.get("id").and_then(serde_json::Value::as_str)
-                            == Some(id.as_str())
-                        {
+                        if item.get("id").and_then(serde_json::Value::as_str) == Some(id.as_str()) {
                             item["name"] = json!(name);
                         }
                     }
@@ -407,14 +405,9 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
             app.send_engine(json!({ "cmd": "preview_builtin_sound", "sound": sound }));
         }
         LeftAction::SetFootstepSetting { key, value } => {
-            if app.footstep_settings.set(&key, value) {
-                app.project_state.footsteps = app.footstep_settings.clone();
-                app.send_engine(json!({
-                    "cmd": "set_footstep_setting",
-                    "key": key,
-                    "value": value,
-                }));
-            }
+            let command = json!({ "cmd": "set_footstep_setting", "key": key, "value": value });
+            app.apply_engine_command(&command);
+            app.send_engine(command);
         }
         LeftAction::SetFigureTexture(texture) => {
             let tool = &mut app.left_sidebar.box_shape_tool;

@@ -383,13 +383,13 @@ fn spawn_items(state: &mut State) {
     if let Some(t) = state.world.get_mut::<Transform>(bullet_id) {
         t.scale = Vec3::from_array(BULLET_SCALE);
     }
-    set_marker(state, bullet_id, "bullet", Some(weapon_demo_model_path(&AMMO)));
-    attach_script(
+    set_marker(
         state,
         bullet_id,
-        "demo_bullet",
-        BULLET_SCRIPT.to_string(),
+        "bullet",
+        Some(weapon_demo_model_path(&AMMO)),
     );
+    attach_script(state, bullet_id, "demo_bullet", BULLET_SCRIPT.to_string());
     state.set_projectile_config(
         bullet_id,
         ProjectileConfig {

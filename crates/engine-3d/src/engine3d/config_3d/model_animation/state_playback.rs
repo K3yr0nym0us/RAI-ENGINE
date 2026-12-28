@@ -72,8 +72,7 @@ impl State {
             let (source_asset, retarget_clip) = binding.retarget_for_clip(name);
             let playable = effective_clip_by_name(source_asset, retarget_clip, &asset, name)
                 .is_some_and(|effective| {
-                    effective.source.is_some()
-                        || asset.clips.iter().any(|c| clip_id(c) == name)
+                    effective.source.is_some() || asset.clips.iter().any(|c| clip_id(c) == name)
                 });
             (binding.asset_path.clone(), playable)
         };
@@ -128,10 +127,7 @@ impl State {
         if names.is_empty() {
             return;
         }
-        let current = self
-            .active_model_clips
-            .get(&id)
-            .map(|a| a.clip_id.as_str());
+        let current = self.active_model_clips.get(&id).map(|a| a.clip_id.as_str());
         let next = current
             .and_then(|name| names.iter().position(|n| n == name))
             .map(|i| (i + 1) % names.len())
@@ -405,12 +401,9 @@ impl State {
                 }
                 if let Some(blend) = blend {
                     let (prev_source, prev_restriction) = lookup.for_clip(blend.clip_id);
-                    if let Some(prev_effective) = effective_clip_by_name(
-                        prev_source,
-                        prev_restriction,
-                        asset,
-                        blend.clip_id,
-                    ) {
+                    if let Some(prev_effective) =
+                        effective_clip_by_name(prev_source, prev_restriction, asset, blend.clip_id)
+                    {
                         let mut prev_locals = asset.bind_local[..joint_count].to_vec();
                         apply_clip_to_locals_selected_with_options(
                             prev_effective.source,
@@ -528,10 +521,10 @@ impl State {
         let binding = self.model_animation_bindings.get(&entity_id);
         match clip {
             Some(target_clip) => {
-                let (source_asset, retarget_clip) = binding
-                    .map(|binding| binding.retarget_for_clip(&target_clip.name))
-                    .unwrap_or((None, None));
-                let effective = effective_clip(source_asset, retarget_clip, asset, target_clip);
+                let effective = match binding {
+                    Some(binding) => binding.effective_for_clip(asset, target_clip),
+                    None => effective_clip(None, None, asset, target_clip),
+                };
                 asset_joint_globals_with_clip_selected(
                     effective.source,
                     Some(effective.clip),

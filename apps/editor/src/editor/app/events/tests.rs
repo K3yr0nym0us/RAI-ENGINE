@@ -24,6 +24,43 @@ fn play_state_assignment_only_applies_to_the_props_entity() {
 }
 
 #[test]
+fn a_footstep_command_updates_what_the_project_saves() {
+    let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+    app.apply_engine_command(
+        &json!({ "cmd": "set_footstep_setting", "key": "stride", "value": 2.0 }),
+    );
+    assert_eq!(app.footstep_settings.stride, 2.0);
+    assert_eq!(app.project_state.footsteps, app.footstep_settings);
+    let mut saved = app.project_state.clone();
+    app.collect_editor_state(&mut saved);
+    assert_eq!(saved.footsteps.stride, 2.0);
+}
+
+#[test]
+fn the_play_state_event_assigns_the_animation_id() {
+    let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+    app.handle_engine_event(&json!({
+        "event": "entity_selected",
+        "id": 9,
+        "name": "Box",
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0],
+    }));
+    app.handle_engine_event(&json!({
+        "event": "entity_animation_play_state",
+        "entity_id": 9,
+        "playing": true,
+        "animation_id": "anim_walk",
+        "loop_": true,
+    }));
+    assert_eq!(
+        app.entity_properties.playing_animation_id.as_deref(),
+        Some("anim_walk")
+    );
+}
+
+#[test]
 fn game_language_and_editor_language_are_independent() {
     let mut app = EditorApp::new(crate::editor::cli::Cli::default());
     let editor = app.cli.locale;

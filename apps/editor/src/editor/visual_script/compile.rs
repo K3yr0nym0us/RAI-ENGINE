@@ -72,7 +72,7 @@ fn compile_chain(
                 lines.push(format!(
                     "engine.play_animation({}, \"{}\");",
                     entity_id_expr(doc, data.entity_id),
-                    escape_rhai(data.animation_name.trim())
+                    escape_rhai(data.animation_id.trim())
                 ));
                 current = next_target(doc, node, Pin::Exec);
             }
@@ -441,7 +441,7 @@ pub(crate) fn validate(doc: &GraphDocument) -> Vec<String> {
                 if resolved == 0 {
                     issues.push(format!("Play animation node {uid}: select entity"));
                 }
-                if data.animation_name.trim().is_empty() {
+                if data.animation_id.trim().is_empty() {
                     issues.push(format!("Play animation node {uid}: select animation"));
                 }
             }
@@ -596,7 +596,7 @@ mod tests {
             VisualNode::new(NodeKind::EntityStart, "event".into(), NodeData::default()),
         );
         let mut data = NodeKind::PlayAnimation.default_data();
-        data.animation_name = "Run".into();
+        data.animation_id = "anim_run".into();
         let anim = doc.graph.insert_node(
             egui::pos2(200.0, 0.0),
             VisualNode::new(NodeKind::PlayAnimation, "anim".into(), data),
@@ -613,6 +613,6 @@ mod tests {
         );
         let source = compile(&doc, &[]).expect("grafo válido");
         assert!(source.contains("fn on_start(entity)"));
-        assert!(source.contains("engine.play_animation(entity.id, \"Run\");"));
+        assert!(source.contains("engine.play_animation(entity.id, \"anim_run\");"));
     }
 }

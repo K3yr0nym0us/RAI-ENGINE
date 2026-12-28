@@ -299,6 +299,14 @@ impl EditorApp {
         {
             self.project_state.i18n.default_language = language;
         }
+        // The footstep mix is saved from the editor's copy, whoever changes it.
+        if command.get("cmd").and_then(Value::as_str) == Some("set_footstep_setting")
+            && let Some(key) = command.get("key").and_then(Value::as_str)
+            && let Some(value) = command.get("value").and_then(Value::as_f64)
+            && self.footstep_settings.set(key, value as f32)
+        {
+            self.project_state.footsteps = self.footstep_settings.clone();
+        }
     }
 }
 

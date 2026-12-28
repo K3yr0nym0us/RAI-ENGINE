@@ -64,6 +64,8 @@ pub(crate) fn show_in_window(ui: &mut Ui, app: &mut EditorApp) {
         locale,
         context,
         seq,
+        entities: &entities,
+        owner: entity_id,
     };
     let doc = &mut app.visual_script.doc;
     let mut save = false;
@@ -534,13 +536,13 @@ fn variable_list(
             ui.ctx().copy_text(copy.clone());
             // Al elegir una animación se rellena el nodo "Play animation"
             // seleccionado.
-            if let Some((entity_id, animation)) = &item.animation
+            if let Some((entity_id, animation_id)) = &item.animation
                 && let Some(node) = selected.and_then(|uid| doc.node_by_uid(uid))
                 && doc.graph[node].kind == crate::editor::visual_script::NodeKind::PlayAnimation
             {
                 let data = &mut doc.graph[node].data;
                 data.entity_id = *entity_id;
-                data.animation_name = animation.clone();
+                data.animation_id = animation_id.clone();
             }
         }
     }
@@ -743,11 +745,11 @@ fn inspector(
                         });
                     if entity_id != data.entity_id {
                         data.entity_id = entity_id;
-                        let names = crate::editor::visual_script::animation_names_for(
-                            entities.iter().find(|e| e.id == entity_id),
-                        );
-                        if !names.contains(&data.animation_name) {
-                            data.animation_name = names.first().cloned().unwrap_or_default();
+                        let animations =
+                            crate::editor::visual_script::animations_for(entities, entity_id);
+                        if !animations.iter().any(|a| a.id == data.animation_id) {
+                            data.animation_id =
+                                animations.first().map(|a| a.id.clone()).unwrap_or_default();
                         }
                     }
                     ui.add_space(6.0);
@@ -756,26 +758,36 @@ fn inspector(
                             .size(12.0)
                             .color(theme::TEXT_MUTED),
                     );
-                    let names = crate::editor::visual_script::animation_names_for(
-                        entities.iter().find(|e| e.id == data.entity_id),
-                    );
-                    if names.is_empty() {
+                    let animations =
+                        crate::editor::visual_script::animations_for(entities, data.entity_id);
+                    if animations.is_empty() {
                         ui.label(
                             RichText::new(tr(locale, "No animations for this entity"))
                                 .size(12.0)
                                 .color(theme::TEXT_MUTED),
                         );
                     } else {
-                        let mut animation = data.animation_name.clone();
+                        let mut animation = data.animation_id.clone();
+                        let selected = crate::editor::visual_script::animation_name(
+                            entities,
+                            data.entity_id,
+                            &animation,
+                        )
+                        .unwrap_or(&animation)
+                        .to_string();
                         egui::ComboBox::from_id_salt("visual_script_animation")
-                            .selected_text(animation.clone())
+                            .selected_text(selected)
                             .width(ui.available_width())
                             .show_ui(ui, |ui| {
-                                for name in &names {
-                                    ui.selectable_value(&mut animation, name.clone(), name);
+                                for option in animations {
+                                    ui.selectable_value(
+                                        &mut animation,
+                                        option.id.clone(),
+                                        &option.name,
+                                    );
                                 }
                             });
-                        data.animation_name = animation;
+                        data.animation_id = animation;
                     }
                     ui.add_space(6.0);
                     ui.label(

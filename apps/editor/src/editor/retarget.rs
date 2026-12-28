@@ -125,12 +125,7 @@ fn entries_value(entries: &[RetargetClipEntry]) -> Value {
 /// Records a successful `set_retarget_source` in `entity_meta`:
 /// `retarget_clips` accumulates every sent clip (re-sending a clip replaces
 /// its source instead of duplicating it).
-pub(crate) fn record_send(
-    meta: &mut Value,
-    source_model_id: &str,
-    clip_id: &str,
-    clip_name: &str,
-) {
+pub(crate) fn record_send(meta: &mut Value, source_model_id: &str, clip_id: &str, clip_name: &str) {
     let source_model_id = source_model_id.trim();
     let clip_id = clip_id.trim();
     if source_model_id.is_empty() || clip_id.is_empty() {

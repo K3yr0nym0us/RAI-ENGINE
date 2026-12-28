@@ -111,6 +111,7 @@ impl State {
                         fps,
                         loop_,
                         flip_horizontal,
+                        audio_id,
                         audio_decoded,
                         logical_w: resolved_logical_w,
                         logical_h: resolved_logical_h,
@@ -150,8 +151,7 @@ impl State {
                 clip_root_motion,
             }) => {
                 // Per-clip transfer: only the sent clip is retargeted.
-                match self.set_entity_retarget_source(target_id, &source_model_id, &clip_id, true)
-                {
+                match self.set_entity_retarget_source(target_id, &source_model_id, &clip_id, true) {
                     Ok(key) => {
                         // El flag de root motion del clip enviado viaja con
                         // el comando: siembra el mapa del destino para que
@@ -265,7 +265,10 @@ impl State {
                     }
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::SetDefaultAnimation { id, animation_id }) => {
+            EngineCommand::Common(EngineCommandCommon::SetDefaultAnimation {
+                id,
+                animation_id,
+            }) => {
                 if self.model_animation_bindings.contains_key(&id) {
                     self.set_default_model_clip(id, &animation_id);
 
@@ -277,7 +280,8 @@ impl State {
                     .map(|m| m.contains_key(&animation_id))
                     .unwrap_or(false);
                 if exists {
-                    self.default_animation_by_entity.insert(id, animation_id.clone());
+                    self.default_animation_by_entity
+                        .insert(id, animation_id.clone());
                 } else {
                     log::warn!(
                         "[animation] set_default_animation ignorado: '{}' no existe en entidad {}",
@@ -286,7 +290,11 @@ impl State {
                     );
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::PlayAnimation { id, animation_id, loop_ }) => {
+            EngineCommand::Common(EngineCommandCommon::PlayAnimation {
+                id,
+                animation_id,
+                loop_,
+            }) => {
                 if self.model_animation_bindings.contains_key(&id) {
                     self.play_model_clip(id, &animation_id, loop_);
                     return None;
@@ -307,7 +315,11 @@ impl State {
                     }
                 }
 
-                let anim_opt = self.animations.get(&id).and_then(|m| m.get(&animation_id)).cloned();
+                let anim_opt = self
+                    .animations
+                    .get(&id)
+                    .and_then(|m| m.get(&animation_id))
+                    .cloned();
 
                 match anim_opt {
                     None => log::warn!(

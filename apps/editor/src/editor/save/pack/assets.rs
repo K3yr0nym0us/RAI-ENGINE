@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
 
@@ -68,7 +68,7 @@ pub(super) fn pack_into_staging(
 
         // Relative project asset (e.g. textures/shapes/foo.raiasset): keep the
         // relative path stable and copy it from extract_dir into staging.
-        if text.is_empty() || text.contains("://") {
+        if text.is_empty() || text.contains("://") || !stays_inside(text) {
             return;
         }
         let rel = text.replace('\\', "/");
@@ -102,6 +102,13 @@ pub(super) fn pack_into_staging(
     });
 
     Ok(report)
+}
+
+/// A manifest path is untrusted: joined to a folder it must not leave it.
+fn stays_inside(rel: &str) -> bool {
+    Path::new(&rel.replace('\\', "/"))
+        .components()
+        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
 }
 
 fn copy_owned_file(source: &Path, dest: &Path, report: &mut PackReport) -> Result<(), String> {

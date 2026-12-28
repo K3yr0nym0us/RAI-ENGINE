@@ -40,6 +40,34 @@ impl EditorApp {
         }
     }
 
+    /// Saves now, or as soon as the running save ends.
+    pub(crate) fn request_save(&mut self) {
+        if self.saving {
+            self.save_queued = true;
+        } else {
+            self.begin_save(true);
+        }
+    }
+
+    /// Removes a session folder, waiting for a running save that may read it.
+    pub(crate) fn discard_session_folder(&mut self, folder: PathBuf) {
+        if self.saving {
+            self.pending_discards.push(folder);
+        } else {
+            crate::editor::user_textures::discard_folder(&folder);
+        }
+    }
+
+    /// What waited for the save that just ended.
+    fn finish_deferred(&mut self) {
+        for folder in std::mem::take(&mut self.pending_discards) {
+            crate::editor::user_textures::discard_folder(&folder);
+        }
+        if self.save_queued {
+            self.begin_save(true);
+        }
+    }
+
     /// Primer guardado, ya con la carpeta elegida.
     pub(crate) fn begin_save_to_folder(&mut self, dir: PathBuf) -> Option<u64> {
         if !self.can_save() {
@@ -82,6 +110,8 @@ impl EditorApp {
         self.saving = true;
         self.save_error = None;
         if !build_target {
+            // This save already carries what a queued one would.
+            self.save_queued = false;
             self.push_log(
                 if silent {
                     "[Autoguardado] guardando…".to_string()
@@ -229,6 +259,7 @@ impl EditorApp {
                 }
             }
         }
+        self.finish_deferred();
     }
 
     /// Falla un guardado que excedió el tiempo de espera.
@@ -256,6 +287,7 @@ impl EditorApp {
         let message = self.text().save_timeout.to_string();
         self.save_error = Some(message.clone());
         self.push_log(message.clone(), true);
+        self.finish_deferred();
     }
 
     /// Lanza un hilo que dispara el timeout si el guardado no arranca.

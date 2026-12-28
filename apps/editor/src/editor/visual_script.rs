@@ -19,5 +19,6 @@ pub(crate) use model::{
 };
 pub(crate) use state::{VisualScriptState, load_document};
 pub(crate) use variables::{
-    SceneEntity, VariableGroup, VariableItem, animation_names_for, scene_entities, variable_groups,
+    SceneEntity, VariableGroup, VariableItem, animation_name, animations_for, scene_entities,
+    variable_groups,
 };

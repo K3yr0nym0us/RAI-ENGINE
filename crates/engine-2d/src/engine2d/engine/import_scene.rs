@@ -51,7 +51,7 @@ impl State {
 
         for sprite in &payload.sprites {
             self.handle_command(EngineCommand::Common(EngineCommandCommon::LoadSprite {
-                id: None,
+                id: sprite.id.clone(),
                 path: sprite.path.clone(),
                 name: sprite.name.clone(),
             }));

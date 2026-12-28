@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::{HashMap, HashSet};
 
 /// One clip retargeted from `source_model_id` onto this entity's rig.
 #[derive(Clone)]
@@ -111,6 +112,17 @@ impl ModelAnimationBinding {
         (None, None)
     }
 
+    /// Effective clip for a playback selected as `target_clip` on
+    /// `target_asset`, applying the transfer registered for its id.
+    pub(super) fn effective_for_clip<'a>(
+        &'a self,
+        target_asset: &'a ModelAsset,
+        target_clip: &'a AnimationClip,
+    ) -> EffectiveClip<'a> {
+        let (source_asset, retarget_clip) = self.retarget_for_clip(&clip_id(target_clip));
+        effective_clip(source_asset, retarget_clip, target_asset, target_clip)
+    }
+
     /// Every resolved `(source asset, clip restriction)` pair for merging
     /// clip lists.
     pub fn retarget_pairs(&self) -> Vec<(&ModelAsset, Option<&str>)> {
@@ -210,14 +222,26 @@ pub(super) fn reset_binding_retarget(binding: &mut ModelAnimationBinding) -> boo
     had
 }
 
-/// Validates a requested retarget clip name before mutating any entity state:
+/// Validates a requested retarget clip id before mutating any entity state:
 /// the clip must exist in the source asset (`clip_not_found` error code).
-pub(super) fn validate_retarget_clip(source_asset: &ModelAsset, clip: &str) -> Result<(), String> {
-    if source_asset.clips.iter().any(|c| c.name == clip) {
+pub(super) fn validate_retarget_clip(source_asset: &ModelAsset, id: &str) -> Result<(), String> {
+    if find_clip_by_id(source_asset, id).is_some() {
         Ok(())
     } else {
         Err("clip_not_found".to_string())
     }
+}
+
+/// Drops the root-motion flags and default clip (both keyed by clip id) that
+/// do not belong to one of the target's own clips.
+pub(super) fn prune_non_target_clip_settings(
+    target_asset: &ModelAsset,
+    root_motion: &mut HashMap<String, bool>,
+    default_clip: &mut Option<String>,
+) {
+    let target_ids: HashSet<String> = target_asset.clips.iter().map(clip_id).collect();
+    root_motion.retain(|id, _| target_ids.contains(id));
+    default_clip.take_if(|id| !target_ids.contains(id.as_str()));
 }
 
 /// Merged clip name list for cycling: target's own clips in order plus every

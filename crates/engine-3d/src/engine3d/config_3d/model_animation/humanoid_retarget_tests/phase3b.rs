@@ -151,6 +151,25 @@ fn phase3b_source_without_homonym_clip_falls_back_to_legacy_completely() {
 }
 
 #[test]
+fn selected_target_clip_resolves_its_transfer_by_id() {
+    let (mut source, mut target) = selected_test_rigs();
+    let named = |name: &str| {
+        let mut clip = selected_test_clip();
+        clip.id = "anim_wave".to_string();
+        clip.name = name.to_string();
+        clip
+    };
+    source.clips = vec![named("Source wave")];
+    target.clips = vec![named("Target wave")];
+    let mut binding = test_binding(Some(Arc::new(source)));
+    binding.retarget_clips[0].clip_id = "anim_wave".to_string();
+
+    let effective = binding.effective_for_clip(&target, &target.clips[0]);
+    assert!(effective.source.is_some());
+    assert_eq!(effective.clip.name, "Source wave");
+}
+
+#[test]
 fn source_only_clip_resolves_retargeted_by_name() {
     let (mut source, mut target) = selected_test_rigs();
     source.clips = vec![selected_test_clip()];

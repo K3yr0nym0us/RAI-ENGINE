@@ -28,9 +28,7 @@ impl State {
                 let id = id
                     .map(|id| id.trim().to_string())
                     .filter(|id| !id.is_empty())
-                    .unwrap_or_else(|| {
-                        rai_engine_core::resource_id::new_resource_id("sock")
-                    });
+                    .unwrap_or_else(|| rai_engine_core::resource_id::new_resource_id("sock"));
                 let socket = crate::engine3d::config_3d::entity_sockets::EntitySocket {
                     id,
                     name,

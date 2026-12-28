@@ -64,6 +64,10 @@ impl EditorApp {
     /// Called when a save ends. Returns `true` when the editor must exit now;
     /// a failure keeps it open and shows why.
     pub(crate) fn finish_exit_save(&mut self, error: Option<String>) -> bool {
+        // A queued follow-up save is already running: the exit waits for it.
+        if error.is_none() && self.saving {
+            return false;
+        }
         let exit = std::mem::take(&mut self.exit_after_save);
         let Some(error) = error else {
             return exit;

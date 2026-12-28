@@ -137,6 +137,60 @@ mod tests {
         rai_engine_core::save_format::decode_value(&bytes).expect("embedded demo manifest document")
     }
 
+    /// Every string of the manifest, plus the ids of every animation in it.
+    fn collect(value: &Value, strings: &mut Vec<String>, animation_ids: &mut Vec<String>) {
+        match value {
+            Value::String(text) => strings.push(text.clone()),
+            Value::Array(items) => items
+                .iter()
+                .for_each(|item| collect(item, strings, animation_ids)),
+            Value::Object(map) => {
+                if let Some(animations) = map.get("animations").and_then(Value::as_array) {
+                    animation_ids.extend(
+                        animations
+                            .iter()
+                            .filter_map(|anim| anim["id"].as_str().map(str::to_string)),
+                    );
+                }
+                map.values()
+                    .for_each(|item| collect(item, strings, animation_ids));
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn embedded_demo_scripts_play_existing_animation_ids() {
+        let mut sources = Vec::new();
+        let mut animation_ids = Vec::new();
+        collect(&embedded_manifest(), &mut sources, &mut animation_ids);
+
+        let cursor = std::io::Cursor::new(DEMO_SAVE_BYTES);
+        let mut archive = zip::ZipArchive::new(cursor).expect("embedded demo zip");
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index).expect("embedded demo entry");
+            if !entry.name().expect("entry name").ends_with(".rhai") {
+                continue;
+            }
+            let mut source = String::new();
+            std::io::Read::read_to_string(&mut entry, &mut source).expect("demo script");
+            sources.push(source);
+        }
+
+        let mut calls = 0;
+        for source in &sources {
+            for call in source.split("play_animation").skip(1) {
+                let id = call.split('"').nth(1).expect("literal animation id");
+                assert!(
+                    animation_ids.iter().any(|known| known == id),
+                    "unknown animation: {id}"
+                );
+                calls += 1;
+            }
+        }
+        assert!(calls > 0);
+    }
+
     #[test]
     fn embedded_demo_manifest_roundtrips_with_the_versioned_format() {
         let manifest = embedded_manifest();

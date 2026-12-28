@@ -103,7 +103,8 @@ impl SocketConfigState {
             }
             "entity_removed" => {
                 if let Some(id) = event.get("id").and_then(Value::as_u64) {
-                    self.links.retain(|link| link.child_id != id && link.host_id != id);
+                    self.links
+                        .retain(|link| link.child_id != id && link.host_id != id);
                 }
             }
             "entity_bones_list" => {

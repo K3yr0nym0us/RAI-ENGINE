@@ -330,20 +330,14 @@ impl State {
                 // Removing every transfer: prune root-motion flags and default
                 // clip that only belonged to removed source-only clips.
                 if let Some(asset) = target_asset.as_deref() {
-                    let target_names: std::collections::HashSet<&str> =
-                        asset.clips.iter().map(|c| c.name.as_str()).collect();
-                    if let Some(by_name) = self.root_motion_by_clip.get_mut(&id) {
-                        by_name.retain(|name, _| target_names.contains(name.as_str()));
-                        if by_name.is_empty() {
-                            self.root_motion_by_clip.remove(&id);
-                        }
+                    let mut root_motion = self.root_motion_by_clip.remove(&id).unwrap_or_default();
+                    let mut default_clip = self.model_clip_defaults.remove(&id);
+                    prune_non_target_clip_settings(asset, &mut root_motion, &mut default_clip);
+                    if !root_motion.is_empty() {
+                        self.root_motion_by_clip.insert(id, root_motion);
                     }
-                    if self
-                        .model_clip_defaults
-                        .get(&id)
-                        .is_some_and(|d| !target_names.contains(d.as_str()))
-                    {
-                        self.model_clip_defaults.remove(&id);
+                    if let Some(default_clip) = default_clip {
+                        self.model_clip_defaults.insert(id, default_clip);
                     }
                 }
             }

@@ -266,6 +266,26 @@ fn animation_retarget_result_matches_target_clip_and_source() {
 }
 
 #[test]
+fn a_retarget_result_stores_the_clip_name_next_to_its_id() {
+    let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+    let mut draft = send_draft("model_hero", "anim_1");
+    draft.clip_name = "Wave".to_string();
+    app.entity_properties.animation_send = Some(draft);
+    app.handle_engine_event(&json!({
+        "event": "animation_retarget_result",
+        "target_id": 7,
+        "source_model_id": "model_hero",
+        "clip_id": "anim_1",
+        "success": true
+    }));
+    let meta = app.project_state.entity_meta_for(7).expect("target meta");
+    assert_eq!(
+        meta["retarget_clips"],
+        json!([{ "clip_id": "anim_1", "name": "Wave", "source_model_id": "model_hero" }])
+    );
+}
+
+#[test]
 fn retarget_removal_result_removes_meta_instead_of_recording_send() {
     let mut app = EditorApp::new(crate::editor::cli::Cli::default());
     let mut meta = json!({ "name": "Target" });

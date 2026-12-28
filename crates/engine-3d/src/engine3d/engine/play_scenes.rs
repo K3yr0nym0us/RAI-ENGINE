@@ -8,6 +8,7 @@ use rai_engine_core::scripting::GameState;
 
 use super::load_proyect::{self, ProjectSaveData, SavedScene};
 use super::{State, UndoAction};
+use crate::engine3d::config_3d::footsteps::FootstepEntityConfigs;
 use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon};
 
 #[derive(Default)]
@@ -41,6 +42,8 @@ struct Origin {
     project: ProjectSaveData,
     undo: Vec<UndoAction>,
     redo: Vec<UndoAction>,
+    /// Edit-time footstep configuration, dropped by every scene mount.
+    footsteps: FootstepEntityConfigs,
 }
 
 impl State {
@@ -127,6 +130,7 @@ impl State {
             return;
         };
         let project = origin.project.clone();
+        let footsteps = (origin.scene.id == id).then(|| origin.footsteps.clone());
         let scene = if origin.scene.id == id {
             origin.scene.clone()
         } else if let Some(record) = self.editor_scenes.records.get(&id) {
@@ -139,6 +143,9 @@ impl State {
             return;
         };
         self.mount_scene(&project, &scene);
+        if let Some(footsteps) = footsteps {
+            self.footsteps.configs = footsteps;
+        }
     }
 
     fn capture_origin(&mut self) -> Option<Origin> {
@@ -168,6 +175,7 @@ impl State {
             project,
             undo: std::mem::take(&mut self.undo_stack),
             redo: std::mem::take(&mut self.redo_stack),
+            footsteps: self.footsteps.configs.clone(),
         })
     }
 
@@ -213,6 +221,7 @@ impl State {
             return;
         };
         self.mount_scene(&origin.project, &origin.scene);
+        self.footsteps.configs = origin.footsteps;
         self.undo_stack = origin.undo;
         self.redo_stack = origin.redo;
         self.sync_editor_scenes_undo_dirty_to_renderer();

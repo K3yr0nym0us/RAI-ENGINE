@@ -78,9 +78,12 @@ pub fn free_scene_model_gpu(state: &mut State, model_id: &str) {
 
 pub fn load_project_asset_stores(state: &mut State, project: &ProjectSaveData) {
     state.game_menu.clear_clips();
-    state
-        .script_engine
-        .set_item_catalog(project.items.iter().map(|item| (item.id.clone(), item.name.clone())));
+    state.script_engine.set_item_catalog(
+        project
+            .items
+            .iter()
+            .map(|item| (item.id.clone(), item.name.clone())),
+    );
     state.footsteps.settings = project.footstepSettings.clone();
     state.footsteps.settings.sanitize();
     state

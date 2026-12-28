@@ -256,9 +256,9 @@ fn an_empty_click_sounds_at_the_muzzle_without_firing() {
     assert_eq!(shown(&tick(&mut engine)), Some(true));
     engine
         .eval_console_snippet(&format!(
-        "engine.take_item(\"{}\", 30)",
-        rai_engine_core::editor_defaults::items::DEMO_BULLETS_ID
-    ))
+            "engine.take_item(\"{}\", 30)",
+            rai_engine_core::editor_defaults::items::DEMO_BULLETS_ID
+        ))
         .unwrap();
     frame(&mut engine, &["MOUSE_LEFT"]);
     let clicked = tick(&mut engine);
@@ -466,7 +466,11 @@ fn switching_weapons_keeps_shot_velocity_and_mesh_orientation() {
     frame(&mut engine, &[]);
     for (id, weapon) in ids.iter().zip(WEAPONS.iter()) {
         engine
-            .attach_script(*id, &format!("demo_{}", weapon.key), &weapon_script(weapon, BULLET))
+            .attach_script(
+                *id,
+                &format!("demo_{}", weapon.key),
+                &weapon_script(weapon, BULLET),
+            )
             .unwrap();
         let _ = engine.run_interact_hook(*id, PLAYER, None, None);
     }

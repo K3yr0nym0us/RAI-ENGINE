@@ -23,7 +23,17 @@ fn rel_from(path: &str, root: &str) -> Option<String> {
     }
     let path = path.replace('\\', "/");
     let start = path.find(&format!("{root}/"))?;
-    (start == 0 || path[..start].ends_with('/')).then(|| path[start..].to_string())
+    if start != 0 && !path[..start].ends_with('/') {
+        return None;
+    }
+    // Manifests are untrusted: the result is joined to a project folder, so it
+    // may not climb out of it or restart from a root or drive.
+    let rel = &path[start..];
+    let escapes = rel.split('/').any(|part| {
+        matches!(part, "" | "." | "..")
+            || matches!(part.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic())
+    });
+    (!escapes).then(|| rel.to_string())
 }
 
 /// Project-relative path of a user texture file, from any form of its path.
@@ -163,6 +173,24 @@ mod tests {
             Some("library/fnt_1/Inter.ttf")
         );
         assert_eq!(owned_rel("C:/Users/me/library/fonts/Inter.ttf"), None);
+    }
+
+    #[test]
+    fn paths_that_leave_the_owned_folder_are_rejected() {
+        for path in [
+            "textures/user/../../secret.png",
+            "library/fnt_1/..\\..\\..\\secret.ttf",
+            "textures/user//etc/passwd",
+            "textures/user/C:/secret.png",
+            "library/fnt_1/./Inter.ttf",
+        ] {
+            assert_eq!(owned_rel(path), None, "{path}");
+        }
+        // Only the returned part is checked, not the absolute prefix.
+        assert_eq!(
+            owned_rel("/games/demo/../demo/textures/user/wall_1/a..b.png").as_deref(),
+            Some("textures/user/wall_1/a..b.png")
+        );
     }
 
     #[test]

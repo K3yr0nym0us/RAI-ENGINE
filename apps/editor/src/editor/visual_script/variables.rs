@@ -14,7 +14,8 @@ pub(crate) struct VariableItem {
     pub(crate) detail: String,
     /// Si se pulsa, copia este texto en el portapapeles.
     pub(crate) copy: Option<String>,
-    /// Al copiar una animación se rellena el nodo Play animation seleccionado.
+    /// `(entidad, id de animación)`: al copiar una animación se rellena el
+    /// nodo Play animation seleccionado.
     pub(crate) animation: Option<(u64, String)>,
 }
 
@@ -57,6 +58,13 @@ impl VariableGroup {
     }
 }
 
+/// Animation of an entity: scripts reference `id`, `name` is display-only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AnimationRef {
+    pub(crate) id: String,
+    pub(crate) name: String,
+}
+
 /// Entidad de escena ya resuelta (categoría + animaciones).
 #[derive(Debug, Clone)]
 pub(crate) struct SceneEntity {
@@ -64,7 +72,7 @@ pub(crate) struct SceneEntity {
     pub(crate) name: String,
     pub(crate) category: String,
     pub(crate) blueprint_id: String,
-    pub(crate) animations: Vec<String>,
+    pub(crate) animations: Vec<AnimationRef>,
 }
 
 /// Extrae las entidades de escena del último snapshot.
@@ -135,10 +143,12 @@ fn entity_from_value(value: &Value, app: &crate::editor::app::EditorApp) -> Scen
         })
         .unwrap_or_default()
         .to_string();
-    let animations = animation_names(value)
+    let animations = value
+        .get("animations")
+        .and_then(animation_refs)
         .or_else(|| {
             meta.and_then(|m| m.get("animations"))
-                .and_then(animation_names)
+                .and_then(animation_refs)
         })
         .unwrap_or_default();
     SceneEntity {
@@ -170,23 +180,47 @@ fn entity_from_meta(id: u64, meta: &Value) -> SceneEntity {
             .to_string(),
         animations: meta
             .get("animations")
-            .and_then(animation_names)
+            .and_then(animation_refs)
             .unwrap_or_default(),
     }
 }
 
-fn animation_names(value: &Value) -> Option<Vec<String>> {
+fn animation_refs(value: &Value) -> Option<Vec<AnimationRef>> {
     let list = value.as_array()?;
-    let names: Vec<String> = list
+    let refs = list
         .iter()
-        .filter_map(|a| a.get("name").and_then(Value::as_str))
-        .map(str::to_string)
+        .filter_map(|animation| {
+            let id = animation.get("id").and_then(Value::as_str)?;
+            if id.is_empty() {
+                return None;
+            }
+            let name = animation.get("name").and_then(Value::as_str).unwrap_or(id);
+            Some(AnimationRef {
+                id: id.to_string(),
+                name: name.to_string(),
+            })
+        })
         .collect();
-    Some(names)
+    Some(refs)
 }
 
-pub(crate) fn animation_names_for(entity: Option<&SceneEntity>) -> Vec<String> {
-    entity.map(|e| e.animations.clone()).unwrap_or_default()
+pub(crate) fn animations_for(entities: &[SceneEntity], entity_id: u64) -> &[AnimationRef] {
+    entities
+        .iter()
+        .find(|entity| entity.id == entity_id)
+        .map_or(&[], |entity| entity.animations.as_slice())
+}
+
+/// Display name of an animation; `None` when the entity has no such id.
+pub(crate) fn animation_name<'a>(
+    entities: &'a [SceneEntity],
+    entity_id: u64,
+    animation_id: &str,
+) -> Option<&'a str> {
+    animations_for(entities, entity_id)
+        .iter()
+        .find(|animation| animation.id == animation_id)
+        .map(|animation| animation.name.as_str())
 }
 
 /// Nombres de los blueprints del proyecto (para agrupar el entorno).
@@ -237,9 +271,9 @@ pub(crate) fn variable_groups(
             .iter()
             .filter(|e| app.visual_script.entity_id.is_none_or(|id| id == e.id))
             .flat_map(|e| {
-                e.animations.iter().map(move |name| {
-                    let mut item = VariableItem::new(name.clone(), name.clone());
-                    item.animation = Some((e.id, name.clone()));
+                e.animations.iter().map(move |animation| {
+                    let mut item = VariableItem::new(animation.name.clone(), animation.id.clone());
+                    item.animation = Some((e.id, animation.id.clone()));
                     item.with_detail(format!("id {}", e.id))
                 })
             })
@@ -366,9 +400,9 @@ pub(crate) fn variable_groups(
         let animations: Vec<VariableItem> = player
             .animations
             .iter()
-            .map(|name| {
-                let mut item = VariableItem::new(name.clone(), name.clone());
-                item.animation = Some((player.id, name.clone()));
+            .map(|animation| {
+                let mut item = VariableItem::new(animation.name.clone(), animation.id.clone());
+                item.animation = Some((player.id, animation.id.clone()));
                 item.with_detail(format!("id {}", player.id))
             })
             .collect();
@@ -394,4 +428,30 @@ pub(crate) fn variable_groups(
         ));
     }
     groups
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn animations_keep_the_id_and_show_the_name() {
+        let refs = animation_refs(&json!([
+            { "id": "anim_run", "name": "Run" },
+            { "name": "without id" },
+        ]))
+        .expect("array");
+        let entities = [SceneEntity {
+            id: 4,
+            name: "Hero".into(),
+            category: "player".into(),
+            blueprint_id: String::new(),
+            animations: refs,
+        }];
+        assert_eq!(animations_for(&entities, 4).len(), 1);
+        assert_eq!(animation_name(&entities, 4, "anim_run"), Some("Run"));
+        assert_eq!(animation_name(&entities, 4, "Run"), None);
+    }
 }

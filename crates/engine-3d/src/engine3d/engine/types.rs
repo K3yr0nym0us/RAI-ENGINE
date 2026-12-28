@@ -125,6 +125,8 @@ pub struct AnimationState {
     pub fps: u32,
     pub loop_: bool,
     pub flip_horizontal: bool,
+    /// Sound id as assigned, kept so saves and scene switches preserve it.
+    pub audio_id: Option<String>,
     pub audio_decoded: Option<Arc<DecodedAudio>>,
     pub logical_w: u32,
     pub logical_h: u32,

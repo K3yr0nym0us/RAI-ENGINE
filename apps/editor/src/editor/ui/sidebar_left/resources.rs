@@ -198,8 +198,14 @@ fn items_section(
                 return;
             }
             for item in items {
-                let id = item.get("id").and_then(serde_json::Value::as_str).unwrap_or_default();
-                let name = item.get("name").and_then(serde_json::Value::as_str).unwrap_or(id);
+                let id = item
+                    .get("id")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default();
+                let name = item
+                    .get("name")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(id);
                 widgets::list_row(ui, name, 84.0, |ui| {
                     if widgets::small_icon_button_click(
                         ui,

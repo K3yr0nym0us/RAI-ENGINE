@@ -145,6 +145,7 @@ fn send_project_loaded_2d_for_store(
             .sprites
             .iter()
             .map(|s| ImportSceneSprite {
+                id: s.id.clone(),
                 path: s.path.clone(),
                 name: s.name.clone(),
             })
@@ -153,6 +154,7 @@ fn send_project_loaded_2d_for_store(
             .sounds
             .iter()
             .map(|s| ImportSceneSprite {
+                id: s.id.clone(),
                 path: s.path.clone(),
                 name: s.name.clone(),
             })
@@ -161,6 +163,7 @@ fn send_project_loaded_2d_for_store(
             .fonts
             .iter()
             .map(|f| ImportSceneSprite {
+                id: f.id.clone(),
                 path: f.path.clone(),
                 name: f.name.clone(),
             })
@@ -169,6 +172,7 @@ fn send_project_loaded_2d_for_store(
             .backgrounds
             .iter()
             .map(|b| ImportSceneSprite {
+                id: b.id.clone(),
                 path: b.path.clone(),
                 name: b.name.clone(),
             })

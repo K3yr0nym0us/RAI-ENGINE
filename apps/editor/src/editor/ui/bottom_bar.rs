@@ -142,7 +142,22 @@ struct LogGalley {
     generation: u64,
     wrap_width: u32,
     pixels_per_point: u32,
+    atlas: std::sync::Arc<egui::Galley>,
     galley: std::sync::Arc<egui::Galley>,
+}
+
+/// Identity of the current font atlas. egui returns the same `Arc` for a text
+/// laid out on every pass, until it rebuilds the atlas (new font definitions,
+/// atlas overflow, text options), which also drops its galley cache. Glyphs of
+/// a galley laid out against an older atlas would be drawn garbled.
+fn font_atlas_sentinel(ui: &egui::Ui) -> std::sync::Arc<egui::Galley> {
+    ui.fonts_mut(|fonts| {
+        fonts.layout_no_wrap(
+            ".".to_owned(),
+            egui::FontId::monospace(LOG_FONT_SIZE),
+            egui::Color32::WHITE,
+        )
+    })
 }
 
 /// Read-only log view backed by the cached console text.
@@ -186,6 +201,7 @@ fn show_logs(ui: &mut egui::Ui, app: &mut EditorApp, log_len: usize, empty_log: 
                 let cache_id = egui::Id::new("editor_log_text_galley");
                 let wrap_bits = wrap_width.to_bits();
                 let ppp_bits = ui.ctx().pixels_per_point().to_bits();
+                let atlas = font_atlas_sentinel(ui);
                 let cached = ui.ctx().data_mut(|data| {
                     let slot = data.get_temp_mut_or_insert_with(cache_id, || None::<LogGalley>);
                     slot.as_ref()
@@ -193,6 +209,7 @@ fn show_logs(ui: &mut egui::Ui, app: &mut EditorApp, log_len: usize, empty_log: 
                             cache.generation == generation
                                 && cache.wrap_width == wrap_bits
                                 && cache.pixels_per_point == ppp_bits
+                                && std::sync::Arc::ptr_eq(&cache.atlas, &atlas)
                         })
                         .map(|cache| cache.galley.clone())
                 });
@@ -229,6 +246,7 @@ fn show_logs(ui: &mut egui::Ui, app: &mut EditorApp, log_len: usize, empty_log: 
                         generation,
                         wrap_width: wrap_bits,
                         pixels_per_point: ppp_bits,
+                        atlas: atlas.clone(),
                         galley: galley.clone(),
                     });
                 });

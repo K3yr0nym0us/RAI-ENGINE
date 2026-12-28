@@ -92,6 +92,9 @@ pub struct ImportSceneCamera2d {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ImportSceneSprite {
+    /// Resource id; `None` only for a sender that has not assigned one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub path: String,
     pub name: String,
 }

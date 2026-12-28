@@ -256,13 +256,14 @@ pub(super) fn ensure_console_candidates(app: &mut EditorApp) {
                 .get("name")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or(id);
-            app.rhai_console_candidates
-                .push(rai_engine_core::scripting::ConsoleCompletionCandidate {
+            app.rhai_console_candidates.push(
+                rai_engine_core::scripting::ConsoleCompletionCandidate {
                     label: id.to_string(),
                     name: id.to_string(),
                     is_function: false,
                     detail: name.to_string(),
-                });
+                },
+            );
         }
     }
 }

@@ -34,11 +34,76 @@ const MAX_WADE_DEPTH: f32 = 1.5;
 /// Feet above the water surface by less than this are not in water.
 const WATER_MARGIN: f32 = 0.02;
 
+/// Explicit per-entity footstep configuration (`set_footstep_entity`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FootstepEntityConfig {
+    pub enabled: bool,
+    pub intensity: f32,
+}
+
+/// Per-entity configurations. Those set while editing survive play; those set
+/// during play take precedence and are dropped when the run ends.
+#[derive(Clone, Default)]
+pub struct FootstepEntityConfigs {
+    edit: HashMap<u32, FootstepEntityConfig>,
+    play: HashMap<u32, FootstepEntityConfig>,
+}
+
+impl FootstepEntityConfigs {
+    pub fn set(&mut self, id: u32, config: FootstepEntityConfig, playing: bool) {
+        let map = if playing {
+            &mut self.play
+        } else {
+            &mut self.edit
+        };
+        map.insert(id, config);
+    }
+
+    #[must_use]
+    pub fn get(&self, id: u32) -> Option<FootstepEntityConfig> {
+        self.play.get(&id).or_else(|| self.edit.get(&id)).copied()
+    }
+
+    pub fn clear_play(&mut self) {
+        self.play.clear();
+    }
+
+    /// The world is being replaced and its entity ids may be reused.
+    pub fn clear(&mut self) {
+        self.edit.clear();
+        self.play.clear();
+    }
+}
+
+/// Whether an entity can produce footsteps: the player, characters, NPCs and
+/// animals or creatures, plus any entity explicitly turned on. Attached
+/// entities never walk and an explicit "off" always wins.
+fn is_walker(
+    is_player: bool,
+    is_character: bool,
+    is_npc: bool,
+    category: Option<&str>,
+    attached: bool,
+    configured: Option<bool>,
+) -> bool {
+    if attached {
+        return false;
+    }
+    configured.unwrap_or(
+        is_player
+            || is_character
+            || is_npc
+            || matches!(category, Some("character" | "animal" | "creature")),
+    )
+}
+
 /// Footstep runtime of the 3D engine: settings, per-entity state, decoded
 /// footstep clips and the pitch random generator.
 pub struct FootstepsRuntime {
     pub settings: FootstepSettings,
+    /// Stride tracking of the current play run.
     pub entities: HashMap<u32, FootstepEntityState>,
+    pub configs: FootstepEntityConfigs,
     clips: HashMap<String, MenuClip>,
     rng: u64,
 }
@@ -48,6 +113,7 @@ impl Default for FootstepsRuntime {
         Self {
             settings: FootstepSettings::default(),
             entities: HashMap::new(),
+            configs: FootstepEntityConfigs::default(),
             clips: HashMap::new(),
             rng: 0x9E37_79B9_7F4A_7C15,
         }
@@ -55,15 +121,23 @@ impl Default for FootstepsRuntime {
 }
 
 impl FootstepsRuntime {
-    /// Forgets tracked entities and decoded clips when play starts or stops;
-    /// settings (and script changes made during play) stay.
+    /// Forgets tracked entities, per-run configurations and decoded clips when
+    /// play stops; settings and edit-time configurations stay.
     pub fn reset_play(&mut self) {
-        self.entities.clear();
+        self.reset_entities();
         self.clips.clear();
     }
 
+    /// Forgets everything tied to entity ids when the scene is replaced.
+    pub fn reset_scene(&mut self) {
+        self.entities.clear();
+        self.configs.clear();
+    }
+
+    /// Fresh stride state for a new run.
     pub fn reset_entities(&mut self) {
         self.entities.clear();
+        self.configs.clear_play();
     }
 
     /// Next random value in `0..1`.
@@ -196,9 +270,11 @@ impl State {
 
     /// Per-entity footsteps on/off and intensity multiplier.
     pub fn set_footstep_entity(&mut self, id: u32, enabled: bool, intensity: f32) {
-        let state = self.footsteps.entities.entry(id).or_default();
-        state.enabled = enabled;
-        state.intensity = clamp_volume(intensity);
+        let config = FootstepEntityConfig {
+            enabled,
+            intensity: clamp_volume(intensity),
+        };
+        self.footsteps.configs.set(id, config, self.preview_playing);
     }
 
     /// Decoded clip for a built-in or project sound, cached for the play run.
@@ -303,7 +379,7 @@ impl State {
         .unwrap_or(FootstepMaterial::Default)
     }
 
-    /// Detects footsteps of every moving entity once per play frame and runs
+    /// Detects footsteps of every walking entity once per play frame and runs
     /// the scene script event for each step.
     pub fn update_footsteps(&mut self) {
         if !self.preview_playing {
@@ -337,6 +413,23 @@ impl State {
             let Some(transform) = self.world.get::<Transform>(id) else {
                 continue;
             };
+            let config = self.footsteps.configs.get(id);
+            let walks = is_walker(
+                Some(id) == player,
+                self.character_entities.contains(&id),
+                self.entity_is_npc_for(id),
+                self.save_registry
+                    .meta
+                    .get(&id)
+                    .and_then(|meta| meta.entity_category.as_deref()),
+                self.entity_attachments.contains_key(&id),
+                config.map(|config| config.enabled),
+            );
+            if !walks {
+                // Forget the stride so it does not resume from a stale position.
+                self.footsteps.entities.remove(&id);
+                continue;
+            }
             let position = if Some(id) == player {
                 self.play_character_feet_position()
             } else {
@@ -346,10 +439,6 @@ impl State {
             let Some(previous) = state.last_position.replace(position.to_array()) else {
                 continue;
             };
-            if !state.enabled {
-                state.travel = 0.0;
-                continue;
-            }
             let previous = Vec3::from_array(previous);
             let delta = position - previous;
             let horizontal = (delta.x * delta.x + delta.z * delta.z).sqrt();
@@ -382,7 +471,7 @@ impl State {
             state.travel %= stride;
             let left = state.left_foot;
             state.left_foot = !left;
-            let entity_intensity = state.intensity;
+            let entity_intensity = config.map_or(1.0, |config| config.intensity);
             let side = if left { -1.0 } else { 1.0 } * FOOT_LATERAL_OFFSET;
             let dx = delta.x / horizontal;
             let dz = delta.z / horizontal;
@@ -496,6 +585,43 @@ mod tests {
             count += 1;
         }
         assert_eq!(count, 38);
+    }
+
+    #[test]
+    fn only_walkers_and_opted_in_entities_step() {
+        let prop = |attached, configured| {
+            is_walker(false, false, false, Some("object"), attached, configured)
+        };
+        assert!(!prop(false, None));
+        assert!(prop(false, Some(true)));
+        assert!(!prop(true, Some(true)));
+        assert!(is_walker(true, false, false, None, false, None));
+        assert!(is_walker(false, true, false, None, false, None));
+        assert!(is_walker(false, false, true, None, false, None));
+        assert!(is_walker(false, false, false, Some("animal"), false, None));
+        assert!(!is_walker(false, false, false, Some("weapon"), false, None));
+        assert!(!is_walker(true, true, false, None, true, None));
+        assert!(!is_walker(true, true, false, None, false, Some(false)));
+    }
+
+    #[test]
+    fn edit_configs_survive_play_and_play_configs_do_not_leak() {
+        let config = |intensity| FootstepEntityConfig {
+            enabled: true,
+            intensity,
+        };
+        let mut runtime = FootstepsRuntime::default();
+        runtime.configs.set(1, config(0.5), false);
+        runtime.reset_entities();
+        assert_eq!(runtime.configs.get(1), Some(config(0.5)));
+        runtime.configs.set(1, config(2.0), true);
+        runtime.configs.set(2, config(1.5), true);
+        assert_eq!(runtime.configs.get(1), Some(config(2.0)));
+        runtime.reset_play();
+        assert_eq!(runtime.configs.get(1), Some(config(0.5)));
+        assert_eq!(runtime.configs.get(2), None);
+        runtime.reset_scene();
+        assert_eq!(runtime.configs.get(1), None);
     }
 
     #[test]

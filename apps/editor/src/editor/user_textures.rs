@@ -3,7 +3,7 @@
 //! made from it live there, so deleting the texture is deleting that folder and
 //! every path into it.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rai_engine_core::texture_refs::{self, USER_TEXTURES_DIR, refers_to};
@@ -17,6 +17,18 @@ use crate::editor::project_state::ProjectState;
 pub(crate) const CATEGORIES: [&str; 6] = ["wood", "stone", "masonry", "metal", "ground", "organic"];
 /// Larger images do not fit the 2D atlas, so 2D projects keep a smaller copy.
 const MAX_SIDE_2D: u32 = 2048;
+const ID_PREFIX: &str = "tex_";
+
+/// An id names a folder that gets deleted and the manifest is untrusted, so
+/// only what `new_id` can produce is listed.
+fn is_texture_id(id: &str) -> bool {
+    id.strip_prefix(ID_PREFIX).is_some_and(|rest| {
+        !rest.is_empty()
+            && rest
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    })
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UserTexture {
@@ -40,7 +52,7 @@ pub(crate) fn list(state: &ProjectState) -> Vec<UserTexture> {
         .filter_map(|value| {
             let field = |key: &str| value.get(key)?.as_str().map(str::to_string);
             Some(UserTexture {
-                id: field("id")?,
+                id: field("id").filter(|id| is_texture_id(id))?,
                 name: field("name")?,
                 path: field("path")?,
                 category: field("category")?,
@@ -61,7 +73,7 @@ fn new_id(project: &Path) -> String {
     let root = project.join(USER_TEXTURES_DIR);
     let mut counter = 0u32;
     loop {
-        let id = format!("tex_{millis:x}_{counter}");
+        let id = format!("{ID_PREFIX}{millis:x}_{counter}");
         if !root.join(&id).exists() {
             return id;
         }
@@ -138,7 +150,7 @@ pub(crate) fn add(
     Ok(texture)
 }
 
-fn discard_folder(folder: &Path) {
+pub(crate) fn discard_folder(folder: &Path) {
     if folder.is_dir()
         && let Err(error) = std::fs::remove_dir_all(folder)
     {
@@ -163,8 +175,10 @@ pub(crate) fn users(app: &EditorApp, texture: &UserTexture) -> Vec<String> {
     found
 }
 
-/// Deletes a texture: every reference goes back to its default and its files
-/// are removed. The image it was loaded from is not the project's to delete.
+/// Deletes a texture: every reference goes back to its default and its session
+/// files are removed. The project folder loses them with the next save, so a
+/// save that fails leaves it whole. The image it was loaded from is not the
+/// project's to delete.
 pub(crate) fn delete(app: &mut EditorApp, id: &str) -> Result<(), String> {
     if app.preview_playing {
         return Err("stop play before deleting a texture".into());
@@ -200,12 +214,8 @@ pub(crate) fn delete(app: &mut EditorApp, id: &str) -> Result<(), String> {
     for command in resources {
         app.send_engine(command);
     }
-    let project_dirs: Vec<PathBuf> = [app.extract_dir.clone(), app.project_dir.clone()]
-        .into_iter()
-        .flatten()
-        .collect();
-    for dir in project_dirs {
-        discard_folder(&dir.join(&folder));
+    if let Some(session) = app.extract_dir.clone() {
+        app.discard_session_folder(session.join(&folder));
     }
     Ok(())
 }
@@ -261,6 +271,111 @@ mod tests {
         assert!(source.is_file(), "the picked file is not the project's");
         assert!(users(&app, &first).is_empty());
         assert_eq!(users(&app, &second), ["Box"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ids_that_are_not_a_texture_folder_are_neither_listed_nor_deleted() {
+        let root = std::env::temp_dir().join(format!("rai-texture-ids-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let session = root.join("project");
+        std::fs::create_dir_all(session.join(USER_TEXTURES_DIR).join("tex_1_0")).unwrap();
+        let mut app = EditorApp::new(Cli::default());
+        app.extract_dir = Some(session.clone());
+        let unsafe_ids = [
+            "",
+            ".",
+            "..",
+            "../..",
+            "tex_",
+            "tex_1/..",
+            "tex_1\\..\\..",
+            "tex_..",
+            "C:\\",
+            "/",
+            "wall_1",
+        ];
+        for id in unsafe_ids {
+            app.project_state.textures =
+                vec![json!({ "id": id, "name": "x", "path": "x.png", "category": "stone" })];
+            assert!(list(&app.project_state).is_empty(), "{id:?}");
+            assert!(delete(&mut app, id).is_err(), "{id:?}");
+            assert!(session.join(USER_TEXTURES_DIR).join("tex_1_0").is_dir());
+        }
+        assert!(app.pending_engine.borrow().is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_project_folder_loses_a_deleted_texture_only_by_saving() {
+        let root = std::env::temp_dir().join(format!("rai-texture-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let source = root.join("wall.png");
+        image::RgbaImage::new(2, 2).save(&source).unwrap();
+        let session = root.join("session");
+        let project = root.join("Game");
+        let mut app = EditorApp::new(Cli::default());
+        app.extract_dir = Some(session.clone());
+        app.project_state.scenes = vec![json!({ "id": 1, "name": "Level", "entities": [] })];
+        app.project_state.active_scene_id = Some(1);
+        let texture = add(&mut app, &source, "stone").unwrap();
+        let scene = json!({
+            "world": { "world_width": 10.0, "world_height": 10.0, "world_depth": 10.0,
+                       "world_radius": 5.0, "grid_visible": true, "grid_cell_size": 1.0,
+                       "gravity": 9.81, "target_fps": 60 },
+            "entities": [], "sprites": [], "models": [], "sounds": [], "backgrounds": []
+        });
+        let save = |app: &EditorApp| {
+            crate::editor::save::write_save(
+                &scene,
+                &app.project_state,
+                "2D",
+                "top-down",
+                crate::editor::save::SaveTarget::Project(&project),
+                Some(&session),
+            )
+            .unwrap();
+        };
+        let saved = project.join(texture.folder()).join("image.png");
+        save(&app);
+        assert!(saved.is_file());
+
+        delete(&mut app, &texture.id).unwrap();
+        assert!(saved.is_file(), "not before the save");
+        assert!(!session.join(texture.folder()).exists());
+
+        save(&app);
+        assert!(!saved.exists());
+        assert!(!session.join(texture.folder()).exists(), "not resurrected");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_delete_during_a_save_waits_for_it_and_saves_again() {
+        let root = std::env::temp_dir().join(format!("rai-texture-busy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let source = root.join("wall.png");
+        image::RgbaImage::new(2, 2).save(&source).unwrap();
+        let mut app = EditorApp::new(Cli::default());
+        app.extract_dir = Some(root.join("session"));
+        app.project_dir = Some(root.join("Game"));
+        app.status = crate::editor::app::EditorStatus::Ready;
+        let texture = add(&mut app, &source, "stone").unwrap();
+        let running = app.begin_save(true).unwrap();
+
+        delete(&mut app, &texture.id).unwrap();
+        app.request_save();
+        assert!(Path::new(&texture.path).is_file(), "the save reads it");
+
+        app.complete_save(Err("conflict".into()));
+        assert!(!Path::new(&texture.path).exists());
+        assert!(
+            app.pending_save
+                .as_ref()
+                .is_some_and(|save| save.id != running)
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

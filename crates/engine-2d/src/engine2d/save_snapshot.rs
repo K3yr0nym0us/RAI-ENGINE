@@ -585,53 +585,62 @@ impl State {
             .get(&entity_id)
             .map(|d| d == animation_id)
             .unwrap_or(false);
-        // Autoría del sprite (no la dirección runtime del personaje al guardar).
-        // manifiesto facing_right=true → arte dibujado mirando derecha → flip_horizontal=false en motor.
-        let facing_right = Some(!anim.flip_horizontal);
+        animation_snapshot(animation_id, anim, is_default)
+    }
+}
 
-        SaveAnimationSnapshot {
-            id: animation_id.to_string(),
-            name: anim.name.clone(),
-            fps: anim.fps,
-            loop_: anim.loop_,
-            is_default: if is_default { Some(true) } else { None },
-            facing_right,
-            logical_w: anim.logical_w,
-            logical_h: anim.logical_h,
-            audio_id: None,
-            frames: anim
-                .frames
-                .iter()
-                .map(|f| {
-                    let (pivot_x, pivot_y) = f.resolved_pivot(anim.logical_w, anim.logical_h);
-                    SaveAnimationFrameSnapshot {
-                        path: f.path.clone(),
-                        pivot_x,
-                        pivot_y,
-                        src_x: f.src_x,
-                        src_y: f.src_y,
-                        src_w: f.src_w,
-                        src_h: f.src_h,
-                    }
-                })
-                .collect(),
-            scripts: anim
-                .scripts
-                .iter()
-                .map(|s| SaveScriptSnapshot {
-                    id: s.id.clone(),
-                    name: s.name.clone(),
-                    source: s.source.clone(),
-                })
-                .collect(),
-            is_cancelable: if anim.is_cancelable { Some(true) } else { None },
-            root_motion: None,
-        }
+fn animation_snapshot(
+    animation_id: &str,
+    anim: &AnimationState,
+    is_default: bool,
+) -> SaveAnimationSnapshot {
+    // Autoría del sprite (no la dirección runtime del personaje al guardar).
+    // manifiesto facing_right=true → arte dibujado mirando derecha → flip_horizontal=false en motor.
+    let facing_right = Some(!anim.flip_horizontal);
+
+    SaveAnimationSnapshot {
+        id: animation_id.to_string(),
+        name: anim.name.clone(),
+        fps: anim.fps,
+        loop_: anim.loop_,
+        is_default: if is_default { Some(true) } else { None },
+        facing_right,
+        logical_w: anim.logical_w,
+        logical_h: anim.logical_h,
+        audio_id: anim.audio_id.clone(),
+        frames: anim
+            .frames
+            .iter()
+            .map(|f| {
+                let (pivot_x, pivot_y) = f.resolved_pivot(anim.logical_w, anim.logical_h);
+                SaveAnimationFrameSnapshot {
+                    path: f.path.clone(),
+                    pivot_x,
+                    pivot_y,
+                    src_x: f.src_x,
+                    src_y: f.src_y,
+                    src_w: f.src_w,
+                    src_h: f.src_h,
+                }
+            })
+            .collect(),
+        scripts: anim
+            .scripts
+            .iter()
+            .map(|s| SaveScriptSnapshot {
+                id: s.id.clone(),
+                name: s.name.clone(),
+                source: s.source.clone(),
+            })
+            .collect(),
+        is_cancelable: if anim.is_cancelable { Some(true) } else { None },
+        root_motion: None,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::engine2d::engine::AnimationState;
     use crate::engine2d::ipc::SaveSceneSnapshotPayload;
 
     fn sample_save_payload() -> SaveSceneSnapshotPayload {
@@ -678,5 +687,24 @@ mod tests {
             serde_json::to_value(&decoded).expect("decoded json"),
             serde_json::to_value(&payload).expect("payload json")
         );
+    }
+
+    #[test]
+    fn animation_snapshot_keeps_its_audio_id() {
+        let anim = AnimationState {
+            name: "Attack".to_string(),
+            frames: Vec::new(),
+            fps: 12,
+            loop_: false,
+            flip_horizontal: false,
+            audio_id: Some("snd_saved".to_string()),
+            audio_decoded: None,
+            logical_w: 64,
+            logical_h: 64,
+            scripts: Vec::new(),
+            is_cancelable: true,
+        };
+        let snapshot = super::animation_snapshot("anim_saved", &anim, false);
+        assert_eq!(snapshot.audio_id.as_deref(), Some("snd_saved"));
     }
 }

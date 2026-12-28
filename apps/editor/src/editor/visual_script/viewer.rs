@@ -17,7 +17,8 @@ use crate::editor::cli::Locale;
 use crate::editor::theme;
 
 use super::{
-    GraphContext, NodeCategory, NodeKind, Pin, VisualNode, chrono_stamp, node_summary, pin_layout,
+    GraphContext, NodeCategory, NodeKind, Pin, SceneEntity, VisualNode, chrono_stamp, node_summary,
+    pin_layout,
 };
 
 const REACT_BG: Color32 = Color32::from_rgb(0x1e, 0x28, 0x38);
@@ -89,14 +90,18 @@ pub(crate) fn snarl_style() -> SnarlStyle {
 }
 
 /// `SnarlViewer` del editor de nodos de escena/entidad.
-pub(crate) struct VisualViewer {
+pub(crate) struct VisualViewer<'a> {
     pub(crate) locale: Locale,
     pub(crate) context: GraphContext,
     /// Contador para ids únicos; se devuelve al estado al terminar el frame.
     pub(crate) seq: u64,
+    /// Entities used to show animation names on the nodes.
+    pub(crate) entities: &'a [SceneEntity],
+    /// Entity that owns an entity graph (0 in scene graphs).
+    pub(crate) owner: u64,
 }
 
-impl SnarlViewer<VisualNode> for VisualViewer {
+impl SnarlViewer<VisualNode> for VisualViewer<'_> {
     fn title(&mut self, node: &VisualNode) -> String {
         node.kind.label(self.locale).to_string()
     }
@@ -152,7 +157,7 @@ impl SnarlViewer<VisualNode> for VisualViewer {
     }
 
     fn has_body(&mut self, node: &VisualNode) -> bool {
-        !node_summary(node, self.locale).is_empty()
+        !node_summary(node, self.locale, self.entities, self.owner).is_empty()
     }
 
     fn show_body(
@@ -163,7 +168,7 @@ impl SnarlViewer<VisualNode> for VisualViewer {
         ui: &mut Ui,
         snarl: &mut Snarl<VisualNode>,
     ) {
-        let summary = node_summary(&snarl[node], self.locale);
+        let summary = node_summary(&snarl[node], self.locale, self.entities, self.owner);
         ui.label(RichText::new(summary).size(12.0).color(REACT_TEXT));
     }
 

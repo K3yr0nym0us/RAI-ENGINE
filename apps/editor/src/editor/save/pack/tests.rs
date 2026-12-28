@@ -41,6 +41,28 @@ fn renames_duplicate_basenames() {
 }
 
 #[test]
+fn manifest_paths_cannot_leave_the_staging_folder() {
+    let root = std::env::temp_dir().join(format!("rai-pack-escape-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let session = root.join("session");
+    let staging = root.join("out").join("staging");
+    fs::create_dir_all(session.join("textures").join("user")).unwrap();
+    fs::create_dir_all(&staging).unwrap();
+    fs::write(session.join("outside.png"), b"PNG").unwrap();
+    fs::write(root.join("secret.txt"), b"x").unwrap();
+    let owned = format!("{}/textures/user/../../outside.png", session.display());
+    let mut manifest = json!({ "owned": owned, "relative": "../secret.txt" });
+
+    pack_into_staging(&mut manifest, Some(&session), &staging).unwrap();
+
+    assert_eq!(manifest["owned"], "hud-images/outside.png");
+    assert_eq!(manifest["relative"], "../secret.txt");
+    assert!(!root.join("out").join("outside.png").exists());
+    assert!(!root.join("out").join("secret.txt").exists());
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn walks_every_string() {
     let mut value = json!({ "a": ["x", { "b": "y" }], "c": 1 });
     let mut seen = Vec::new();

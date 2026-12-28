@@ -117,6 +117,7 @@ impl State {
                         fps,
                         loop_,
                         flip_horizontal,
+                        audio_id,
                         audio_decoded,
                         logical_w: resolved_logical_w,
                         logical_h: resolved_logical_h,

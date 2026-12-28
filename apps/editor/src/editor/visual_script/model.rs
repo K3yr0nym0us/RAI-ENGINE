@@ -147,7 +147,7 @@ impl NodeKind {
             Self::Log => data.message = "Hello from logic".into(),
             Self::PlayAnimation => {
                 data.entity_id = 0;
-                data.animation_name.clear();
+                data.animation_id.clear();
             }
             Self::SetScale => {
                 data.scale_x = "1.0".into();
@@ -180,7 +180,7 @@ pub(crate) struct NodeData {
     pub(crate) count: u64,
     pub(crate) entity_ids: Vec<u64>,
     pub(crate) entity_id: u64,
-    pub(crate) animation_name: String,
+    pub(crate) animation_id: String,
     pub(crate) scale_x: String,
     pub(crate) scale_y: String,
     pub(crate) x: String,
@@ -201,7 +201,7 @@ impl Default for NodeData {
             count: 1,
             entity_ids: Vec::new(),
             entity_id: 0,
-            animation_name: String::new(),
+            animation_id: String::new(),
             scale_x: String::new(),
             scale_y: String::new(),
             x: String::new(),
@@ -227,7 +227,7 @@ impl NodeData {
             NodeKind::Log => json!({ "message": self.message }),
             NodeKind::PlayAnimation => json!({
                 "entityId": self.entity_id,
-                "animationName": self.animation_name,
+                "animationId": self.animation_id,
             }),
             NodeKind::SetScale => json!({ "scaleX": self.scale_x, "scaleY": self.scale_y }),
             NodeKind::MoveTo => json!({ "x": self.x, "y": self.y }),
@@ -277,8 +277,8 @@ impl NodeData {
                 if let Some(value) = u64_field("entityId") {
                     out.entity_id = value;
                 }
-                if let Some(value) = str_field("animationName") {
-                    out.animation_name = value;
+                if let Some(value) = str_field("animationId") {
+                    out.animation_id = value;
                 }
             }
             NodeKind::SetScale => {
@@ -405,7 +405,12 @@ pub(crate) fn pin_layout(kind: NodeKind) -> (Vec<Pin>, Vec<Pin>) {
 }
 
 /// Texto del cuerpo del nodo.
-pub(crate) fn node_summary(node: &VisualNode, locale: crate::editor::cli::Locale) -> String {
+pub(crate) fn node_summary(
+    node: &VisualNode,
+    locale: crate::editor::cli::Locale,
+    entities: &[super::SceneEntity],
+    owner: u64,
+) -> String {
     let d = &node.data;
     let tr = |en: &'static str| crate::editor::i18n::tr(locale, en);
     match node.kind {
@@ -419,10 +424,13 @@ pub(crate) fn node_summary(node: &VisualNode, locale: crate::editor::cli::Locale
             format!(
                 "{}{}",
                 prefix,
-                if d.animation_name.is_empty() {
+                if d.animation_id.is_empty() {
                     tr("Select animation").to_string()
                 } else {
-                    d.animation_name.clone()
+                    let entity_id = if d.entity_id == 0 { owner } else { d.entity_id };
+                    super::animation_name(entities, entity_id, &d.animation_id)
+                        .unwrap_or(&d.animation_id)
+                        .to_string()
                 }
             )
         }

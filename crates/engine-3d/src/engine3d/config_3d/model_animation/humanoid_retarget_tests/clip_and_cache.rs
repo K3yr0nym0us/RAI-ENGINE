@@ -300,12 +300,44 @@ fn relative_height_ratio_is_origin_shift_invariant() {
 #[test]
 fn retarget_clip_validation_rejects_unknown_clip_without_body_change() {
     let (mut source, _target) = selected_test_rigs();
-    source.clips = vec![selected_test_clip()];
+    let mut clip = selected_test_clip();
+    clip.id = "anim_wave".to_string();
+    source.clips = vec![clip];
     assert_eq!(
-        validate_retarget_clip(&source, "missing"),
+        validate_retarget_clip(&source, "anim_missing"),
         Err("clip_not_found".to_string())
     );
-    assert_eq!(validate_retarget_clip(&source, "wave"), Ok(()));
+    // The display name is not a reference.
+    assert_eq!(
+        validate_retarget_clip(&source, "wave"),
+        Err("clip_not_found".to_string())
+    );
+    assert_eq!(validate_retarget_clip(&source, "anim_wave"), Ok(()));
+}
+
+#[test]
+fn removing_all_transfers_keeps_target_settings_keyed_by_id() {
+    let (_, mut target) = selected_test_rigs();
+    let mut idle = selected_test_clip();
+    idle.id = "anim_idle".to_string();
+    idle.name = "Idle".to_string();
+    target.clips = vec![idle];
+
+    let mut root_motion = HashMap::from([
+        ("anim_idle".to_string(), true),
+        ("anim_wave".to_string(), true),
+    ]);
+    let mut default_clip = Some("anim_idle".to_string());
+    prune_non_target_clip_settings(&target, &mut root_motion, &mut default_clip);
+    assert_eq!(
+        root_motion,
+        HashMap::from([("anim_idle".to_string(), true)])
+    );
+    assert_eq!(default_clip.as_deref(), Some("anim_idle"));
+
+    let mut default_clip = Some("anim_wave".to_string());
+    prune_non_target_clip_settings(&target, &mut root_motion, &mut default_clip);
+    assert_eq!(default_clip, None);
 }
 
 #[test]

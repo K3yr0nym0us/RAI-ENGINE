@@ -148,6 +148,10 @@ pub struct EditorApp {
     pub(crate) exit_blocked_reason: Option<String>,
     pub request_seq: u64,
     pub pending_save: Option<PendingSave>,
+    /// Save again once the running one ends.
+    pub(crate) save_queued: bool,
+    /// Session folders to remove once the running save ends.
+    pub(crate) pending_discards: Vec<PathBuf>,
     /// Build de juego confirmado, esperando el empaquetado intermedio.
     pub pending_build: Option<PendingBuild>,
     /// Job de cook+instalador corriendo en segundo plano.
@@ -418,6 +422,8 @@ impl EditorApp {
             exit_blocked_reason: None,
             request_seq: 0,
             pending_save: None,
+            save_queued: false,
+            pending_discards: Vec::new(),
             pending_build: None,
             build_running: false,
             build_events: None,

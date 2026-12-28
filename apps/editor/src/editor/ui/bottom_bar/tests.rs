@@ -631,3 +631,28 @@ fn console_completion_state_resets_and_esc_suppresses() {
     assert!(!app.rhai_console_completion_active);
     assert_eq!(sugg.filtered.len(), 1);
 }
+
+#[test]
+fn font_atlas_sentinel_changes_only_when_the_fonts_are_rebuilt() {
+    let ctx = egui::Context::default();
+    let sentinel = || {
+        let mut galley = None;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            galley = Some(super::font_atlas_sentinel(ui));
+        });
+        output.textures_delta.clear();
+        galley.expect("pass ran")
+    };
+
+    let first = sentinel();
+    assert!(std::sync::Arc::ptr_eq(&first, &sentinel()));
+
+    let mut fonts = egui::FontDefinitions::default();
+    let family = fonts
+        .families
+        .get_mut(&egui::FontFamily::Monospace)
+        .expect("monospace family");
+    family.reverse();
+    ctx.set_fonts(fonts);
+    assert!(!std::sync::Arc::ptr_eq(&first, &sentinel()));
+}

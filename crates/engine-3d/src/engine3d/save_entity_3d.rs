@@ -122,8 +122,7 @@ pub fn build_entity_3d_snapshot(
                 .clips
                 .iter()
                 .map(|c| {
-                    let clip_id =
-                        crate::engine3d::config_3d::model_animation::clip_id(c);
+                    let clip_id = crate::engine3d::config_3d::model_animation::clip_id(c);
                     // A homonym retargeted from a source plays the source clip;
                     // persist its effective fps (source-only clips already use
                     // their own source fps below).
@@ -132,8 +131,7 @@ pub fn build_entity_3d_snapshot(
                         .0
                         .and_then(|source| {
                             source.clips.iter().find(|sc| {
-                                crate::engine3d::config_3d::model_animation::clip_id(sc)
-                                    == clip_id
+                                crate::engine3d::config_3d::model_animation::clip_id(sc) == clip_id
                             })
                         })
                         .map(|sc| sc.fps.round().max(1.0) as u32)
@@ -177,7 +175,9 @@ pub fn build_entity_3d_snapshot(
     let retarget_clips: Vec<crate::engine3d::ipc::RetargetClipSource> = retarget_state
         .clips
         .iter()
-        .filter(|entry| !entry.clip_id.trim().is_empty() && !entry.source_model_id.trim().is_empty())
+        .filter(|entry| {
+            !entry.clip_id.trim().is_empty() && !entry.source_model_id.trim().is_empty()
+        })
         .cloned()
         .collect();
     if let Some(binding) = state.model_animation_bindings.get(&id)
@@ -199,9 +199,10 @@ pub fn build_entity_3d_snapshot(
                 if entry.clip_id != crate::engine3d::config_3d::model_animation::clip_id(clip) {
                     continue;
                 }
-                if list.iter().any(|own| {
-                    own.id == crate::engine3d::config_3d::model_animation::clip_id(clip)
-                }) {
+                if list
+                    .iter()
+                    .any(|own| own.id == crate::engine3d::config_3d::model_animation::clip_id(clip))
+                {
                     continue;
                 }
                 let clip_id = crate::engine3d::config_3d::model_animation::clip_id(clip);

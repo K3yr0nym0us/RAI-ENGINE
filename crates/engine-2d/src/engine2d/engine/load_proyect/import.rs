@@ -278,6 +278,7 @@ pub(in crate::engine2d::engine) fn build_import_scene_payload(
             .sprites
             .iter()
             .map(|s| ImportSceneSprite {
+                id: s.id.clone(),
                 path: s.path.clone(),
                 name: s.name.clone(),
             })
@@ -529,6 +530,7 @@ pub(in crate::engine2d::engine) fn send_project_loaded_2d(
             .sprites
             .iter()
             .map(|s| ImportSceneSprite {
+                id: s.id.clone(),
                 path: s.path.clone(),
                 name: s.name.clone(),
             })
@@ -537,6 +539,7 @@ pub(in crate::engine2d::engine) fn send_project_loaded_2d(
             .sounds
             .iter()
             .map(|s| ImportSceneSprite {
+                id: s.id.clone(),
                 path: s.path.clone(),
                 name: s.name.clone(),
             })
@@ -545,6 +548,7 @@ pub(in crate::engine2d::engine) fn send_project_loaded_2d(
             .fonts
             .iter()
             .map(|f| ImportSceneSprite {
+                id: f.id.clone(),
                 path: f.path.clone(),
                 name: f.name.clone(),
             })
@@ -553,6 +557,7 @@ pub(in crate::engine2d::engine) fn send_project_loaded_2d(
             .backgrounds
             .iter()
             .map(|b| ImportSceneSprite {
+                id: b.id.clone(),
                 path: b.path.clone(),
                 name: b.name.clone(),
             })

@@ -348,12 +348,12 @@ gravity_and_controls_2d:
   example_2d_control: |
     fn on_keep(entity, control_key) {
         engine.move_control(entity.id, 7.0);
-        engine.play_animation(entity.id, "Run");
+        engine.play_animation(entity.id, "anim_9fbbc819fe7e66aa"); // id of "Run"
     }
 
     fn on_press(entity, control_key) {
         engine.move_entity_facing(entity.id, 12.0, 0.2, 1.0);
-        engine.play_animation(entity.id, "JumpPj");
+        engine.play_animation(entity.id, "anim_be191415e4421397"); // id of "JumpPj"
     }
 
 # ── Solo motor 3D ─────────────────────────────────────────────────────────────
@@ -404,15 +404,15 @@ engine_3d_only:
       description: Impulso de salto.
     - function: engine.fp_set_crouch_speed(speed)
       description: Velocidad agachado (por defecto 2).
-    - function: engine.request_animation(entity_id, name, priority)
+    - function: engine.request_animation(entity_id, animation_id, priority)
       description: |
         Pide un clip en bucle para este frame. Por entidad gana la prioridad más alta y
         se mezcla en ~0,15 s; al dejar de pedirlo se vuelve a lo que siga pedido.
-    - function: engine.request_animation_ex(entity_id, name, priority, speed, loop)
+    - function: engine.request_animation_ex(entity_id, animation_id, priority, speed, loop)
       description: |
         Igual, con velocidad (negativa = al revés) y bucle. Sin bucle, el último
         fotograma se mantiene mientras se siga pidiendo.
-    - function: engine.play_animation_once(entity_id, name, priority)
+    - function: engine.play_animation_once(entity_id, animation_id, priority)
       description: Reproduce el clip una vez entero, salvo que otro de más prioridad lo corte.
     - function: engine.fp_is_crouching() / fp_is_moving() / fp_is_moving_back()
       description: Estado del jugador en el último paso del controlador.
@@ -507,7 +507,14 @@ engine_3d_only:
     - function: engine.set_footstep_entity(id, enabled, intensity)
       description: |
         (3D) Activa/desactiva los pasos de una entidad y fija su multiplicador
-        de intensidad (0..2). Ejemplo:
+        de intensidad (0..2). Por defecto dan pasos el jugador, los personajes,
+        los NPC y los modelos de categoría character, animal o creature;
+        `true` añade cualquier otra entidad. Las entidades acopladas, ocultas,
+        no seleccionables y los proyectiles nunca dan pasos.
+        Un valor fijado durante play dura hasta detenerlo, reiniciar el nivel o
+        cambiar de escena; uno fijado en edición sobrevive a play, pero no se
+        guarda en el proyecto y se borra al cargarlo o cambiar de escena en el
+        editor. Ejemplo:
         `engine.set_footstep_entity(player_id(), true, 0.5);`
     - function: engine.ui_hide_menu()
       description: Cierra el menú abierto y ejecuta `on_ui_close`.

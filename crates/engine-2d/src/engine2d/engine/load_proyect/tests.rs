@@ -313,3 +313,16 @@ fn scene_snapshot_roundtrip_preserves_player() {
     assert!(bindings.keyboard_mouse.contains_key("SPACE"));
     assert!(bindings.gamepad.contains_key("D-LEFT"));
 }
+
+#[test]
+fn import_payload_keeps_saved_sprite_ids() {
+    let mut scene = super::scene_store::build_empty_saved_scene(1, "Escena 1");
+    scene.sprites = vec![super::manifest::NamedPath {
+        id: Some("spr_saved".to_string()),
+        name: "Hero".to_string(),
+        path: "sprites/hero.png".to_string(),
+    }];
+    let view = super::scene_store::active_view_from_saved_scene(&scene);
+    let payload = super::import::build_import_scene_payload(&view, &[]);
+    assert_eq!(payload.sprites[0].id.as_deref(), Some("spr_saved"));
+}

@@ -56,7 +56,7 @@ impl EditorApp {
     }
 
     /// Who draws with a texture; once it has been cleared, the project is
-    /// saved so the folder on disk does not keep pointing at deleted files.
+    /// saved, which also removes its files from the folder on disk.
     fn apply_texture_users(&mut self, event: &Value) {
         let folder = event
             .get("folder")
@@ -71,9 +71,10 @@ impl EditorApp {
             .collect();
         self.texture_library
             .set_engine_users(folder.to_string(), users);
-        if event.get("applied").and_then(Value::as_bool) == Some(true) && self.project_dir.is_some()
+        if event.get("applied").and_then(Value::as_bool) == Some(true)
+            && (self.project_dir.is_some() || self.saving)
         {
-            self.begin_save(true);
+            self.request_save();
         }
     }
 
@@ -467,10 +468,9 @@ impl EditorApp {
                 // filas guardadas en meta en estado degradado hasta que el
                 // motor caliente la fuente y reemita `model_clips_ready`.
                 for entry in &saved_retarget {
-                    if animations
-                        .iter()
-                        .any(|a| a.get("id").and_then(Value::as_str) == Some(entry.clip_id.as_str()))
-                    {
+                    if animations.iter().any(|a| {
+                        a.get("id").and_then(Value::as_str) == Some(entry.clip_id.as_str())
+                    }) {
                         continue;
                     }
                     let root_motion = prev_root_motion
@@ -649,15 +649,29 @@ impl EditorApp {
                                 .entity_meta
                                 .entry(target_id.to_string())
                                 .or_insert_with(|| json!({}));
-                            let (sent_clip_id, clip_label) = if clip_id.is_empty() {
-                                self.entity_properties
-                                    .animation_send
-                                    .as_ref()
-                                    .map(|draft| (draft.clip_id.clone(), draft.clip_name.clone()))
-                                    .unwrap_or_default()
-                            } else {
-                                (clip_id.to_string(), clip_id.to_string())
+                            // The result carries no name: take it from the
+                            // draft it answers, else from the clip list.
+                            let draft = self
+                                .entity_properties
+                                .animation_send
+                                .as_ref()
+                                .filter(|_| clip_id.is_empty() || draft_matches);
+                            let sent_clip_id = match draft {
+                                Some(draft) if clip_id.is_empty() => draft.clip_id.clone(),
+                                _ => clip_id.to_string(),
                             };
+                            let clip_label = draft
+                                .map(|draft| draft.clip_name.clone())
+                                .or_else(|| {
+                                    self.entity_properties
+                                        .entity()?
+                                        .animations
+                                        .iter()
+                                        .find(|clip| clip.id == sent_clip_id)
+                                        .map(|clip| clip.name.clone())
+                                })
+                                .filter(|label| !label.is_empty())
+                                .unwrap_or_else(|| sent_clip_id.clone());
                             crate::editor::retarget::record_send(
                                 meta,
                                 source_model_id,
@@ -711,14 +725,14 @@ impl EditorApp {
                     .get("playing")
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
-                let name = event.get("name").and_then(Value::as_str);
+                let animation_id = event.get("animation_id").and_then(Value::as_str);
                 let props_entity = self
                     .entity_properties
                     .entity()
                     .map(|e| e.id)
                     .or_else(|| self.selected_entity.as_ref().map(|e| e.id));
                 if let Some(assigned) =
-                    play_state_assignment(event_entity, props_entity, playing, name)
+                    play_state_assignment(event_entity, props_entity, playing, animation_id)
                 {
                     self.entity_properties.playing_animation_id = assigned;
                 }

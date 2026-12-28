@@ -167,10 +167,7 @@ impl State {
         }
 
         let sockets = self.entity_sockets.entry(entity_id).or_default();
-        let created_new = if let Some(existing) = sockets
-            .iter_mut()
-            .find(|s| s.id == socket_id)
-        {
+        let created_new = if let Some(existing) = sockets.iter_mut().find(|s| s.id == socket_id) {
             *existing = EntitySocket {
                 id: socket_id.clone(),
                 name: name.clone(),
@@ -237,12 +234,7 @@ impl State {
         });
     }
 
-    pub fn attach_to_socket(
-        &mut self,
-        child_ids: &[EntityId],
-        host_id: EntityId,
-        socket_id: &str,
-    ) {
+    pub fn attach_to_socket(&mut self, child_ids: &[EntityId], host_id: EntityId, socket_id: &str) {
         let socket_id = socket_id.trim();
         if socket_id.is_empty() {
             send_event(&EngineEvent::Error {
@@ -375,14 +367,10 @@ impl State {
         Some(socket_world_transform(&bone, socket))
     }
 
-    pub fn find_socket_on_host(
-        &self,
-        host_id: EntityId,
-        socket_id: &str,
-    ) -> Option<EntitySocket> {
-        self.entity_sockets.get(&host_id).and_then(|sockets| {
-            sockets.iter().find(|s| s.id == socket_id).cloned()
-        })
+    pub fn find_socket_on_host(&self, host_id: EntityId, socket_id: &str) -> Option<EntitySocket> {
+        self.entity_sockets
+            .get(&host_id)
+            .and_then(|sockets| sockets.iter().find(|s| s.id == socket_id).cloned())
     }
 
     /// The host's socket with this id.

@@ -114,8 +114,8 @@ nodes:
     - id: action.play_animation
       label: Play animation
       contexts: [scene, entity]
-      fields: [entityId, animationName]
-      compiles_to: engine.play_animation(id_expr, "name")
+      fields: [entityId, animationId]
+      compiles_to: engine.play_animation(id_expr, "animation_id")
 
     - id: action.set_scale
       label: Set scale

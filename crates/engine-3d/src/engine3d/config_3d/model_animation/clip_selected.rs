@@ -76,9 +76,12 @@ pub(super) fn effective_clip<'a>(
     target_asset: &'a ModelAsset,
     target_clip: &'a AnimationClip,
 ) -> EffectiveClip<'a> {
-    if let Some(effective) =
-        effective_clip_by_name(source_asset, retarget_clip, target_asset, &clip_id(target_clip))
-    {
+    if let Some(effective) = effective_clip_by_name(
+        source_asset,
+        retarget_clip,
+        target_asset,
+        &clip_id(target_clip),
+    ) {
         return effective;
     }
     // Sin clip con ese nombre ni en el target ni (bajo gate) en la fuente:
