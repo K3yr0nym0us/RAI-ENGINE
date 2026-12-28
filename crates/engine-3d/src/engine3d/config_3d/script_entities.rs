@@ -29,6 +29,16 @@ pub fn look_yaw(forward: Vec3) -> f32 {
     (-forward.x).atan2(-forward.z)
 }
 
+/// Rotation that takes what a carrier facing `carrier_forward` holds to the
+/// view: turns it by the angle between both and raises it by `pitch` radians.
+pub fn view_tilt(view_forward: Vec3, carrier_forward: Option<Vec3>, pitch: f32) -> Quat {
+    let view_yaw = look_yaw(view_forward);
+    let turn = carrier_forward.map_or(0.0, |forward| view_yaw - look_yaw(forward));
+    let right = Quat::from_rotation_y(view_yaw) * Vec3::X;
+    let limit = std::f32::consts::FRAC_PI_2;
+    Quat::from_axis_angle(right, pitch.clamp(-limit, limit)) * Quat::from_rotation_y(turn)
+}
+
 /// Whether anchoring `child` to `parent` would close a loop.
 pub fn attachment_would_cycle(
     attachments: &HashMap<EntityId, EntityAttachmentLocal>,
@@ -98,6 +108,34 @@ impl State {
         self.sync_attached_children_of(id);
     }
 
+    /// The entity keeps following its socket, turned up or down with the view.
+    pub(crate) fn script_set_attach_tilt(&mut self, id: EntityId, pitch: f32) {
+        if !self.preview_playing
+            || !pitch.is_finite()
+            || !self.script_target_exists("set_attach_tilt", id)
+        {
+            return;
+        }
+        // The player body may not face exactly where the camera looks.
+        let held_by_player = self.entity_attachments.get(&id).is_some_and(|attachment| {
+            matches!(
+                attachment.anchor,
+                AttachmentAnchor::Socket { host_entity_id, .. }
+                    if Some(host_entity_id) == self.play_character_entity
+            )
+        });
+        let carrier_forward = self
+            .play_character_entity
+            .filter(|_| held_by_player)
+            .and_then(|player| self.world.get::<Transform>(player))
+            .map(|body| {
+                let forward = self.play_character_mesh_forward_xz;
+                body.rotation * Vec3::new(forward.x, 0.0, forward.y)
+            });
+        let tilt = view_tilt(self.camera.view_forward(), carrier_forward, pitch);
+        self.script_tilts.insert(id, tilt);
+    }
+
     pub(crate) fn script_attach(&mut self, id: EntityId, parent: EntityId, socket: &str) {
         if !self.preview_playing
             || !self.script_target_exists("attach", id)
@@ -137,6 +175,7 @@ impl State {
             return;
         };
         self.script_rotations.remove(&id);
+        self.script_tilts.remove(&id);
         self.entity_attachments.insert(
             id,
             EntityAttachmentLocal {
@@ -161,6 +200,7 @@ impl State {
         }
         self.detach_entity_attachment(id);
         self.script_rotations.remove(&id);
+        self.script_tilts.remove(&id);
         self.script_attached.remove(&id);
     }
 
@@ -205,6 +245,7 @@ impl State {
 
     pub(crate) fn forget_script_entity_state(&mut self) {
         self.script_rotations.clear();
+        self.script_tilts.clear();
         self.script_attached.clear();
         self.script_warnings.clear();
     }

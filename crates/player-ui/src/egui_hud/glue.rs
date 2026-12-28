@@ -249,6 +249,9 @@ macro_rules! impl_egui_hud_glue {
                             self.player_ui_menu_pressed_key = None;
                             self.run_ui_menu_click(&target);
                         }
+                        $crate::egui_hud::HudAction::SlotDrop { from, to } => {
+                            self.run_ui_menu_drop(&from, &to);
+                        }
                         $crate::egui_hud::HudAction::UiStep { key, direction } => {
                             self.player_ui_menu_pressed_key = None;
                             self.run_ui_menu_step(&key, direction);

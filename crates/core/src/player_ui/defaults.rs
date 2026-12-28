@@ -144,7 +144,8 @@ macro_rules! impl_player_ui_default_hud {
             pub(crate) fn seed_default_inventory_menu(&mut self) {
                 use $crate::editor_defaults::player_ui::{
                     DEFAULT_INVENTORY_MENU_SCREEN_ID, DEFAULT_INVENTORY_MENU_SCREEN_NAME,
-                    DEFAULT_INVENTORY_OPEN_KEY, is_inventory_screen_name,
+                    DEFAULT_INVENTORY_MENU_SCRIPT, DEFAULT_INVENTORY_OPEN_KEY,
+                    is_inventory_screen_name,
                 };
                 let registered = self
                     .player_ui_menu_screen_names
@@ -173,8 +174,10 @@ macro_rules! impl_player_ui_default_hud {
                     DEFAULT_INVENTORY_MENU_SCREEN_ID.to_string(),
                     DEFAULT_INVENTORY_MENU_SCREEN_NAME.to_string(),
                 );
-                self.player_ui_menu_screen_scripts
-                    .insert(DEFAULT_INVENTORY_MENU_SCREEN_ID.to_string(), String::new());
+                self.player_ui_menu_screen_scripts.insert(
+                    DEFAULT_INVENTORY_MENU_SCREEN_ID.to_string(),
+                    DEFAULT_INVENTORY_MENU_SCRIPT.to_string(),
+                );
                 self.player_ui_menu_screen_open_keys.insert(
                     DEFAULT_INVENTORY_MENU_SCREEN_ID.to_string(),
                     DEFAULT_INVENTORY_OPEN_KEY.to_string(),

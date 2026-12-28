@@ -1,4 +1,4 @@
-use crate::player_ui::script_hud::HudTarget;
+use crate::player_ui::script_hud::{HudTarget, InventoryView};
 
 /// Comandos que los scripts Rhai pueden solicitar al motor host.
 #[derive(Debug, Clone)]
@@ -165,9 +165,14 @@ pub enum ScriptCmd {
     },
     /// Run the current level again from the start (3D).
     RestartLevel,
-    /// Inventory labels to write into the HUD slots.
+    /// Inventory to show in the HUD slots.
     ShowInventory {
-        labels: Vec<String>,
+        view: InventoryView,
+    },
+    /// Use a picture of an entity's model as the icon of an item (3D).
+    SetItemIconFromEntity {
+        name: String,
+        entity: u32,
     },
     HudSetText {
         target: HudTarget,
@@ -243,6 +248,8 @@ pub enum ScriptCmd {
         dir_x: f32,
         dir_y: f32,
         dir_z: f32,
+        /// Where the shot starts; `None` = at the template (3D).
+        origin: Option<[f32; 3]>,
     },
     /// Habilita/deshabilita una entidad interactuable en runtime (solo 3D).
     SetInteractable {
@@ -258,6 +265,11 @@ pub enum ScriptCmd {
         id: u64,
         material: String,
         position: [f32; 3],
+    },
+    /// Tilts an attached entity up or down on top of its socket (3D).
+    SetAttachTilt {
+        id: u32,
+        pitch: f32,
     },
     /// Orientation in radians: yaw around +Y, then pitch, then roll (3D).
     SetRotation {

@@ -354,6 +354,7 @@ pub struct State {
     pub player_ui_text_next_id: u32,
     /// HUD changes made by scripts during play.
     pub script_hud: rai_engine_core::player_ui::script_hud::ScriptHud,
+    pub(crate) item_icons: crate::engine3d::config_3d::item_icons::ItemIcons,
     /// Level changes requested by scripts and the way back to the edited scene.
     pub play_scenes: crate::engine3d::engine::play_scenes::PlayScenes,
     /// Set while a scene is loaded during play: it loads synchronously.
@@ -516,6 +517,8 @@ pub struct State {
     pub script_attached: HashSet<crate::engine3d::ecs::EntityId>,
     /// Script mistakes already logged.
     pub script_warnings: HashSet<String>,
+    /// Upward tilt scripts give to attached entities, on top of their socket.
+    pub script_tilts: std::collections::HashMap<crate::engine3d::ecs::EntityId, glam::Quat>,
     pub sprite_store: HashMap<String, (String, u32, u32)>,
     /// Modelos 3D precargados: clave de ruta normalizada → nombre + categoría de biblioteca.
     pub model_store: HashMap<String, crate::engine3d::ipc::ModelStoreEntry>,

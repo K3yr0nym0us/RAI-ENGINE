@@ -11108,6 +11108,256 @@
       "template": {
         "text": "侵蚀"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Game menu sounds"
+      },
+      "source": "Game menu sounds",
+      "template": {
+        "text": "游戏菜单音效"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project sounds"
+      },
+      "source": "Project sounds",
+      "template": {
+        "text": "项目声音"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Built-in sound"
+      },
+      "source": "Built-in sound",
+      "template": {
+        "text": "内置音效"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Menu hover"
+      },
+      "source": "Menu hover",
+      "template": {
+        "text": "菜单：悬停"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Menu select"
+      },
+      "source": "Menu select",
+      "template": {
+        "text": "菜单：选择"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Menu open"
+      },
+      "source": "Menu open",
+      "template": {
+        "text": "菜单：打开"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Menu back"
+      },
+      "source": "Menu back",
+      "template": {
+        "text": "菜单：返回"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Play sound"
+      },
+      "source": "Play sound",
+      "template": {
+        "text": "播放声音"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Used by the game menu"
+      },
+      "source": "Used by the game menu",
+      "template": {
+        "text": "游戏菜单正在使用"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Textures"
+      },
+      "source": "Textures",
+      "template": {
+        "text": "纹理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project textures"
+      },
+      "source": "Project textures",
+      "template": {
+        "text": "项目纹理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Engine library"
+      },
+      "source": "Engine library",
+      "template": {
+        "text": "引擎素材库"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ground of a generated biome"
+      },
+      "source": "Ground of a generated biome",
+      "template": {
+        "text": "生成生物群系的地面"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Missing from this installation"
+      },
+      "source": "Missing from this installation",
+      "template": {
+        "text": "此安装中缺失"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Included with the engine"
+      },
+      "source": "Included with the engine",
+      "template": {
+        "text": "随引擎提供"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copied into the project"
+      },
+      "source": "Copied into the project",
+      "template": {
+        "text": "已复制到项目"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy texture path"
+      },
+      "source": "Copy texture path",
+      "template": {
+        "text": "复制纹理路径"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Use for new figures"
+      },
+      "source": "Use for new figures",
+      "template": {
+        "text": "用于新建图形"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stop using it for new figures"
+      },
+      "source": "Stop using it for new figures",
+      "template": {
+        "text": "不再用于新建图形"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Wood"
+      },
+      "source": "Wood",
+      "template": {
+        "text": "木材"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stone"
+      },
+      "source": "Stone",
+      "template": {
+        "text": "石材"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Masonry"
+      },
+      "source": "Masonry",
+      "template": {
+        "text": "砌体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Metal"
+      },
+      "source": "Metal",
+      "template": {
+        "text": "金属"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ground"
+      },
+      "source": "Ground",
+      "template": {
+        "text": "地面"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Organic"
+      },
+      "source": "Organic",
+      "template": {
+        "text": "有机"
+      }
     }
   ]
 }

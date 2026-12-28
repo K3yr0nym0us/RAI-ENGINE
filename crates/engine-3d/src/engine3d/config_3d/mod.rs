@@ -19,6 +19,7 @@ pub mod fps_camera;
 pub mod gltf_texture_load;
 pub mod interaction;
 pub mod interaction_demo;
+pub(crate) mod item_icons;
 pub mod lod_transition;
 pub mod material_validation;
 pub mod mesh_3d;

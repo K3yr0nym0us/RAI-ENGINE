@@ -59,15 +59,25 @@ impl ScriptEngine {
     }
 
     pub fn run_ui_start(&mut self) -> Vec<ScriptCmd> {
-        self.run_ui_method("on_ui_start", None)
+        self.run_ui_method("on_ui_start", &[])
     }
 
     pub fn run_ui_click(&mut self, key: &str) -> Vec<ScriptCmd> {
-        self.run_ui_method("on_ui_click", Some(key))
+        self.run_ui_method("on_ui_click", &[("key", key)])
+    }
+
+    /// `fn on_ui_drop(from_key, to_key)`: a slot dragged onto another.
+    pub fn run_ui_drop(&mut self, from_key: &str, to_key: &str) -> Vec<ScriptCmd> {
+        self.run_ui_method("on_ui_drop", &[("from_key", from_key), ("to_key", to_key)])
+    }
+
+    /// `fn on_ui_key(key, hovered_key)`: a number pressed over a button.
+    pub fn run_ui_key(&mut self, key: &str, hovered_key: &str) -> Vec<ScriptCmd> {
+        self.run_ui_method("on_ui_key", &[("key", key), ("hovered_key", hovered_key)])
     }
 
     pub fn run_ui_close(&mut self) -> Vec<ScriptCmd> {
-        self.run_ui_method("on_ui_close", None)
+        self.run_ui_method("on_ui_close", &[])
     }
 
     /// Script opcional de un botón del menú (`fn on_click() { ... }`).
@@ -126,7 +136,7 @@ impl ScriptEngine {
         self.api_ctx.drain_cmds()
     }
 
-    fn run_ui_method(&mut self, method: &str, key: Option<&str>) -> Vec<ScriptCmd> {
+    fn run_ui_method(&mut self, method: &str, args: &[(&str, &str)]) -> Vec<ScriptCmd> {
         let Some(source) = self.ui_script_source.clone() else {
             return vec![];
         };
@@ -135,10 +145,8 @@ impl ScriptEngine {
             return vec![];
         }
 
-        let invoke_suffix = match key {
-            Some(_) => format!("{method}!(key);"),
-            None => format!("{method}!();"),
-        };
+        let names: Vec<&str> = args.iter().map(|(name, _)| *name).collect();
+        let invoke_suffix = format!("{method}!({});", names.join(", "));
         let cache_key = format!("ui::{screen_id}::{method}::invoke");
         let profile = self.profile;
         match self.invoke_script_ast(&cache_key, &source, &invoke_suffix, |src| {
@@ -146,8 +154,8 @@ impl ScriptEngine {
         }) {
             Ok(ast) => {
                 let mut scope = Scope::new();
-                if let Some(key) = key {
-                    scope.push("key", key.to_string());
+                for (name, value) in args {
+                    scope.push(name.to_string(), value.to_string());
                 }
                 if let Err(e) = self.engine.run_ast_with_scope(&mut scope, &ast) {
                     log::warn!("[scripting] {method}: {e}");

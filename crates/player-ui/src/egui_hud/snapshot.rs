@@ -92,6 +92,8 @@ pub(super) struct ButtonDraw {
     /// Ruta de textura propia (el pase la resuelve a `TextureId`).
     pub(super) texture_path: Option<String>,
     /// Tinte de la textura (blanco; la animación solo le multiplica el alfa).
+    /// The texture is the picture of an item, not the face of the button.
+    pub(super) icon: bool,
     pub(super) texture_tint: Color32,
     /// Seleccionado en el editor (contorno amarillo).
     pub(super) selected: bool,

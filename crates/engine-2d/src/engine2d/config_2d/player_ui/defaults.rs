@@ -76,7 +76,7 @@ pub fn default_2d_project_ui_screens_info() -> Vec<PlayerUiScreenInfo> {
 pub fn default_2d_project_menu_screens_info() -> Vec<SaveUiScreenSnapshot> {
     use rai_engine_core::editor_defaults::player_ui::{
         DEFAULT_INVENTORY_MENU_SCREEN_ID, DEFAULT_INVENTORY_MENU_SCREEN_NAME,
-        DEFAULT_INVENTORY_OPEN_KEY,
+        DEFAULT_INVENTORY_MENU_SCRIPT, DEFAULT_INVENTORY_OPEN_KEY,
     };
     let settings = SaveUiScreenSnapshot {
         id: DEFAULT_3D_MENU_SCREEN_ID.to_string(),
@@ -90,7 +90,7 @@ pub fn default_2d_project_menu_screens_info() -> Vec<SaveUiScreenSnapshot> {
         SaveUiScreenSnapshot {
             id: DEFAULT_INVENTORY_MENU_SCREEN_ID.to_string(),
             name: DEFAULT_INVENTORY_MENU_SCREEN_NAME.to_string(),
-            script_rhai: String::new(),
+            script_rhai: DEFAULT_INVENTORY_MENU_SCRIPT.to_string(),
             open_key: DEFAULT_INVENTORY_OPEN_KEY.to_string(),
             scene_id: None,
         },

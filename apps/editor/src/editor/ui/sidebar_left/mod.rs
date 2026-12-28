@@ -26,6 +26,8 @@ mod interface;
 mod resources;
 mod scenes;
 mod scope_actions;
+mod sounds;
+mod textures;
 mod tools;
 
 pub use self::layout::show;

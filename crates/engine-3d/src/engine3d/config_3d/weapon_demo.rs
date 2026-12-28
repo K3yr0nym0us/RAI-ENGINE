@@ -5,7 +5,9 @@
 
 use glam::{Quat, Vec3};
 use rai_engine_core::editor_defaults::controls::default_play_character_control_bindings;
+use rai_engine_core::player_ui::BELT_SLOT_COUNT;
 
+use super::entity_sockets::EntitySocket;
 use super::projectiles::ProjectileConfig;
 use super::transform_position_for_visual_center;
 use crate::engine3d::assets::weapon_demo_models::{
@@ -30,21 +32,27 @@ const LEG: f32 = 0.1;
 
 const WEAPON_SCRIPT: &str = include_str!("weapon_demo/weapon.rhai");
 const AMMO_SCRIPT: &str = include_str!("weapon_demo/ammo.rhai");
-const EQUIP_SCRIPT: &str = include_str!("weapon_demo/equip.rhai");
+const BELT_SCRIPT: &str = include_str!("weapon_demo/belt_slot.rhai");
 const BULLET_SCRIPT: &str = include_str!("weapon_demo/bullet.rhai");
 /// Bone of the default player in its right hand (its left/right names are
 /// swapped).
-const HAND: &str = "LeftHand";
+const HAND_BONE: &str = "LeftHand";
+/// Turn of a weapon socket on that bone: with the pistol aiming pose the
+/// barrel (model +X) points where the player faces, upright.
+const GRIP_ROTATION: [f32; 4] = [-0.1874, 0.6655, 0.7220, 0.0253];
 
 struct Weapon {
     key: &'static str,
-    control_key: &'static str,
     model: &'static WeaponDemoModel,
     scale: f32,
     z: f32,
     bullets: u32,
-    /// Distance from the hand to where shots start.
-    muzzle: f32,
+    /// Player socket that holds it, and where that socket sits on the hand
+    /// bone (metres) so the grip of this model ends up in the palm.
+    socket: &'static str,
+    grip: [f32; 3],
+    /// End of the barrel from the model origin: metres forward and up.
+    muzzle: [f32; 2],
     /// Speed (m/s) and lifetime (s) of its shots.
     speed: f32,
     lifetime: f32,
@@ -53,38 +61,46 @@ struct Weapon {
 const WEAPONS: [Weapon; 3] = [
     Weapon {
         key: "pistol",
-        control_key: "1",
         model: &PISTOL,
         scale: 0.14,
         z: 8.3,
         bullets: 12,
-        muzzle: 0.3,
+        socket: "grip_pistol",
+        grip: [-0.0494, -0.0512, -0.0009],
+        muzzle: [0.21, 0.077],
         speed: 35.0,
         lifetime: 1.5,
     },
     Weapon {
         key: "rifle",
-        control_key: "2",
         model: &RIFLE,
         scale: 0.17,
         z: 8.85,
         bullets: 30,
-        muzzle: 0.7,
+        socket: "grip_rifle",
+        grip: [-0.0644, -0.0550, 0.0030],
+        muzzle: [0.65, 0.099],
         speed: 60.0,
         lifetime: 2.0,
     },
     Weapon {
         key: "sniper",
-        control_key: "3",
         model: &SNIPER,
         scale: 0.165,
         z: 9.45,
         bullets: 5,
-        muzzle: 0.9,
+        socket: "grip_sniper",
+        grip: [-0.0827, -0.0605, 0.0261],
+        muzzle: [0.87, 0.038],
         speed: 120.0,
         lifetime: 3.0,
     },
 ];
+
+const BELT_KEYS: [&str; BELT_SLOT_COUNT] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+const BULLET_NAME: &str = "Demo Bullet";
+/// The ammo box model, thin and long along its nose.
+const BULLET_SCALE: [f32; 3] = [0.12, 0.12, 0.4];
 
 const AMMO_Z: f32 = 10.0;
 const BULLET_Z: f32 = 10.35;
@@ -98,11 +114,19 @@ fn weapon_script(weapon: &Weapon) -> String {
     format!(
         "const ITEM = \"{}\";\n\
          const BULLETS_ON_TAKE = {};\n\
-         const HAND = \"{HAND}\"; // player socket or bone that carries it\n\
-         const MUZZLE = {:?}; // metres from the hand to where shots start\n\
+         const SOCKET = \"{}\"; // player socket that holds it (edit it in Sockets)\n\
+         const BULLET = \"{BULLET_NAME}\"; // projectile template it fires\n\
+         const MUZZLE_FORWARD = {:?}; // end of the barrel: metres forward\n\
+         const MUZZLE_UP = {:?}; // and up, from the weapon's origin\n\
          const SPEED = {:?}; // metres per second\n\
          const LIFETIME = {:?}; // seconds a shot lasts\n\n{WEAPON_SCRIPT}",
-        weapon.model.name, weapon.bullets, weapon.muzzle, weapon.speed, weapon.lifetime
+        weapon.model.name,
+        weapon.bullets,
+        weapon.socket,
+        weapon.muzzle[0],
+        weapon.muzzle[1],
+        weapon.speed,
+        weapon.lifetime
     )
 }
 
@@ -110,25 +134,35 @@ fn ammo_script() -> String {
     format!("const BULLETS = {AMMO_BOX_BULLETS};\n\n{AMMO_SCRIPT}")
 }
 
-fn equip_script(weapon: &Weapon) -> String {
-    format!(
-        "const WEAPON = \"{}\";\n\n{EQUIP_SCRIPT}",
-        weapon.model.name
-    )
+/// Controls the demo adds to the player: (key, script name, source). One
+/// script for every belt slot; it takes the slot from the key.
+fn player_controls() -> Vec<(&'static str, String, String)> {
+    BELT_KEYS
+        .iter()
+        .map(|&key| (key, "belt_slot".to_string(), BELT_SCRIPT.to_string()))
+        .collect()
 }
 
-/// Controls the demo adds to the player: (key, script name, source).
-fn player_controls() -> Vec<(&'static str, String, String)> {
-    WEAPONS
-        .iter()
-        .map(|weapon| {
-            (
-                weapon.control_key,
-                format!("demo_hold_{}", weapon.key),
-                equip_script(weapon),
-            )
-        })
-        .collect()
+/// Grip sockets of the weapons on the player. They are ordinary sockets:
+/// listed in the editor, editable there and saved with the player. One the
+/// player already has is left as it is.
+fn seed_weapon_sockets(state: &mut State) {
+    let Some(id) = state.play_character_entity else {
+        return;
+    };
+    let sockets = state.entity_sockets.entry(id).or_default();
+    for weapon in &WEAPONS {
+        if sockets.iter().any(|s| s.name == weapon.socket) {
+            continue;
+        }
+        sockets.push(EntitySocket {
+            name: weapon.socket.to_string(),
+            bone_name: HAND_BONE.to_string(),
+            local_position: Vec3::from_array(weapon.grip),
+            local_rotation: Quat::from_array(GRIP_ROTATION).normalize(),
+        });
+    }
+    state.emit_entity_sockets_if_any(id);
 }
 
 fn demo_ids(state: &State) -> Vec<EntityId> {
@@ -309,8 +343,11 @@ fn spawn_items(state: &mut State) {
         state.world.insert(id, interactable([255, 191, 26]));
         attach_script(state, id, "demo_ammo", ammo_script());
     }
-    if let Some(id) = spawn_model(state, &AMMO, "Demo Bullet") {
-        rest_on_table(state, id, &AMMO, 0.4, BULLET_Z);
+    if let Some(id) = spawn_model(state, &AMMO, BULLET_NAME) {
+        rest_on_table(state, id, &AMMO, BULLET_SCALE[2], BULLET_Z);
+        if let Some(t) = state.world.get_mut::<Transform>(id) {
+            t.scale = Vec3::from_array(BULLET_SCALE);
+        }
         set_marker(state, id, "bullet", Some(weapon_demo_model_path(&AMMO)));
         attach_script(state, id, "demo_bullet", BULLET_SCRIPT.to_string());
         state.set_projectile_config(
@@ -360,6 +397,7 @@ pub fn ensure_weapon_demo(state: &mut State) {
         spawn_items(state);
     }
     seed_player_controls(state);
+    seed_weapon_sockets(state);
 }
 
 /// Rebuilds a saved piece of the demo when a scene is loaded again. Transform,

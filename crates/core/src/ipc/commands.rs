@@ -272,6 +272,17 @@ pub enum EngineCommandCommon {
         path: String,
     },
     GetSoundsList,
+    /// Replaces a game menu sound (`hover`, `select`, `open`, `back`) with a
+    /// project sound; no `path` restores the built-in tone.
+    SetMenuSound {
+        sound: String,
+        #[serde(default)]
+        path: Option<String>,
+    },
+    /// Plays a game menu sound as the game would, at full volume.
+    PreviewMenuSound {
+        sound: String,
+    },
     LoadFont {
         path: String,
         name: String,

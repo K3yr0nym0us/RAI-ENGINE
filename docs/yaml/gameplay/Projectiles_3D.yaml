@@ -97,7 +97,8 @@ runtime:
     - clon vía spawn_cached_model_from_save con physics_enabled = false,
       track_undo = false, categoría "projectile", nombre
       ProjectileRuntime_{template_id}; rotación y escala = las de la plantilla
-      (NO las del muzzle). visual_offset alinea -Z local a la velocidad.
+      (NO las del muzzle). visual_offset es la rotación de la plantilla,
+      entendida con la punta hacia -Z; el clon se orienta con yaw+pitch de la velocidad (sin roll).
     - exclude_entities inicial: [template_id, clon_id] + from_id si
       from_id != 0 y != template_id.
   active_instances: |

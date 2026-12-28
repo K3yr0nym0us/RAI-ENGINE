@@ -310,6 +310,14 @@ impl State {
     /// Devuelve `true` si el menú consumió la tecla.
     pub fn handle_ui_menu_key(&mut self, key: &str) -> bool {
         if self.ui_menu_open() {
+            // 1 to 9 over a button belong to the menu script.
+            if matches!(key.as_bytes(), [b'1'..=b'9'])
+                && let Some(hovered) = self.egui_hud_input.hovered_button_key.clone()
+            {
+                let commands = self.script_engine.run_ui_key(key, &hovered);
+                self.apply_script_commands(commands);
+                return true;
+            }
             if self.game_menu.capturing.is_some() && self.game_menu_key(key) {
                 return true;
             }
@@ -341,6 +349,12 @@ impl State {
         if self.player_ui_menu_pressed_key.take().is_some() {
             self.rebuild_player_ui_overlay();
         }
+    }
+
+    /// A slot of the HUD dragged onto another; the menu script decides.
+    pub(crate) fn run_ui_menu_drop(&mut self, from_key: &str, to_key: &str) {
+        let commands = self.script_engine.run_ui_drop(from_key, to_key);
+        self.apply_script_commands(commands);
     }
 
     pub(crate) fn run_ui_menu_click(&mut self, key: &str) {

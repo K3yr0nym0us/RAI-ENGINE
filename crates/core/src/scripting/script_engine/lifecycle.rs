@@ -1,3 +1,4 @@
+use crate::player_ui::script_hud::InventoryView;
 use std::collections::HashMap;
 
 use rhai::Engine;
@@ -222,15 +223,26 @@ impl ScriptEngine {
             .clone()
     }
 
-    /// Returns the inventory labels to show in the HUD.
-    pub fn restore_game_state(&self, mut state: GameState) -> Vec<String> {
-        let labels = state.slot_labels();
+    /// Sets the picture of an item and returns what the HUD has to show.
+    pub fn set_item_icon(&self, name: &str, image: &str) -> InventoryView {
+        let mut state = self
+            .api_ctx
+            .game
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state.set_icon(name, image);
+        state.inventory_view()
+    }
+
+    /// Returns the inventory to show in the HUD.
+    pub fn restore_game_state(&self, state: GameState) -> InventoryView {
+        let view = state.inventory_view();
         *self
             .api_ctx
             .game
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = state;
-        labels
+        view
     }
 
     /// Drops every entity script, for when the scene that owns them is unloaded.

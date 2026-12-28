@@ -229,6 +229,8 @@ fn common_commands() -> &'static [&'static str] {
         "load_sound",
         "remove_sound",
         "get_sounds_list",
+        "set_menu_sound",
+        "preview_menu_sound",
         "load_font",
         "remove_font",
         "get_fonts_list",

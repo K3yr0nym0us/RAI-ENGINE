@@ -13,7 +13,39 @@ pub enum MenuSound {
     Back,
 }
 
+/// Audio that replaces a built-in tone, decoded from a project sound.
+#[derive(Clone, Debug)]
+pub struct MenuClip {
+    /// Project sound it comes from.
+    pub path: String,
+    /// Interleaved PCM.
+    pub samples: Vec<f32>,
+    pub channels: u16,
+    pub sample_rate: u32,
+}
+
+/// Longest replacement the menu keeps in memory.
+pub const MENU_CLIP_MAX_SECONDS: usize = 10;
+
 impl MenuSound {
+    pub const ALL: [Self; 4] = [Self::Hover, Self::Select, Self::Open, Self::Back];
+
+    /// Stable name used by the project file and the engine commands.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Hover => "hover",
+            Self::Select => "select",
+            Self::Open => "open",
+            Self::Back => "back",
+        }
+    }
+
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|sound| sound.key() == key)
+    }
+
     /// `(start Hz, end Hz, seconds, gain)`.
     const fn shape(self) -> (f32, f32, f32, f32) {
         match self {
@@ -44,6 +76,14 @@ pub fn tone(sound: MenuSound, volume: f32) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_round_trip() {
+        for sound in MenuSound::ALL {
+            assert_eq!(MenuSound::from_key(sound.key()), Some(sound));
+        }
+        assert_eq!(MenuSound::from_key("nope"), None);
+    }
 
     #[test]
     fn tones_are_short_quiet_and_end_in_silence() {

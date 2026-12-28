@@ -202,7 +202,7 @@ fn variables_and_inventory_are_shared_until_play_resets_them() {
     assert_eq!(value.unwrap(), "[true, false, true, 0, true]");
     assert!(matches!(
         &commands[..],
-        [ScriptCmd::ShowInventory { labels }] if labels == &[String::new()]
+        [ScriptCmd::ShowInventory { view }] if view.slots == [Default::default()]
     ));
 
     engine.reset_game_state();

@@ -68,6 +68,12 @@ pub fn console_completion_candidates(
         "give_item",
         "take_item",
         "item_count",
+        "move_item",
+        "select_slot",
+        "selected_slot",
+        "selected_item",
+        "slot_item",
+        "set_item_icon",
         "hud_set_text",
         "hud_set_visible",
     ] {
@@ -230,8 +236,8 @@ mod completion_catalog_tests {
     #[test]
     fn catalog_matches_preamble_members_without_invented_names() {
         for (profile, expected_members) in [
-            (ScriptEngineProfile::Engine2d, 55usize),
-            (ScriptEngineProfile::Engine3d, 110usize),
+            (ScriptEngineProfile::Engine2d, 61usize),
+            (ScriptEngineProfile::Engine3d, 118usize),
         ] {
             let catalog = console_completion_candidates(profile);
             // Namespace `engine` primero y sin paréntesis.

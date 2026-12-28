@@ -42,6 +42,7 @@ pub(crate) mod git_text;
 /// Cuerpo de la ventana nativa del editor de HUD.
 pub(crate) mod hud_editor_modal;
 pub(crate) mod interaction_tooltip_modal;
+pub(crate) mod library_thumbnail;
 pub(crate) mod load_from_scene_modal;
 /// Overlay de métricas sobre el viewport del motor.
 pub(crate) mod metrics_overlay;

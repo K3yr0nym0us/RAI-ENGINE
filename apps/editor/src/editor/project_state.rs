@@ -20,6 +20,8 @@ pub struct ProjectState {
     pub blueprints: Vec<Value>,
     pub entity_meta: BTreeMap<String, Value>,
     pub sounds: Vec<Value>,
+    /// Project sounds replacing game menu tones, by event key (`menuSounds`).
+    pub menu_sounds: BTreeMap<String, String>,
     pub fonts: Vec<Value>,
     pub hud_images: Vec<Value>,
     pub models: Vec<Value>,
@@ -67,6 +69,10 @@ impl ProjectState {
             blueprints: array_field(value, "blueprints"),
             entity_meta: entity_meta_field(value),
             sounds: array_field(value, "sounds"),
+            menu_sounds: value
+                .get("menuSounds")
+                .and_then(|map| serde_json::from_value(map.clone()).ok())
+                .unwrap_or_default(),
             fonts: array_field(value, "fonts"),
             hud_images: array_field(value, "hudImages"),
             models: array_field(value, "models"),
@@ -123,6 +129,13 @@ impl ProjectState {
         .flatten()
         {
             resolve_asset_path(asset, extract_dir);
+        }
+        for path in state.menu_sounds.values_mut() {
+            let mut asset = json!({ "path": path });
+            resolve_asset_path(&mut asset, extract_dir);
+            if let Some(resolved) = asset["path"].as_str() {
+                *path = resolved.to_string();
+            }
         }
         state.entity_meta = entity_meta_from_manifest(&manifest);
         Some(state)

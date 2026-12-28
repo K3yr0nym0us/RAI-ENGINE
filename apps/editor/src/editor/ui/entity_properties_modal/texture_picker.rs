@@ -7,11 +7,11 @@ use rai_engine_3d::engine3d::ipc::BoxShapeSnapshot;
 use rai_engine_core::texture_library::{self, Material, REFERENCE_PREFIX};
 
 use crate::editor::cli::Locale;
+use crate::editor::ui::library_thumbnail;
 
 use super::super::widgets;
 use super::common::*;
 
-const THUMBNAIL_PIXELS: u32 = 96;
 /// Thumbnails decoded per frame, so opening the tab does not stall.
 const LOADS_PER_FRAME: usize = 3;
 
@@ -59,7 +59,7 @@ pub(super) fn texture_picker(
             if !thumbnails.contains_key(id) {
                 if loads > 0 {
                     loads -= 1;
-                    thumbnails.insert(id, load_thumbnail(ui.ctx(), material));
+                    thumbnails.insert(id, library_thumbnail::load(ui.ctx(), material));
                 } else {
                     ui.ctx().request_repaint();
                 }
@@ -87,17 +87,4 @@ pub(super) fn texture_picker(
         material.tile_meters,
     );
     true
-}
-
-fn load_thumbnail(ctx: &egui::Context, material: &Material) -> Option<egui::TextureHandle> {
-    let path = material.thumbnail_path()?;
-    let image = rai_engine_core::assets::image_decode::decode_image_file(&path)?
-        .thumbnail(THUMBNAIL_PIXELS, THUMBNAIL_PIXELS)
-        .to_rgba8();
-    let size = [image.width() as usize, image.height() as usize];
-    Some(ctx.load_texture(
-        format!("texture_library_{}", material.id),
-        egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw()),
-        egui::TextureOptions::LINEAR,
-    ))
 }

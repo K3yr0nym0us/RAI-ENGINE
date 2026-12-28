@@ -40,7 +40,7 @@ pub(super) const SLOT_BACKGROUND: [f32; 4] = [0.10, 0.11, 0.14, 0.92];
 /// Borde normal de un slot.
 pub(super) const SLOT_BORDER: [f32; 4] = [0.55, 0.60, 0.68, 1.0];
 /// Borde/acento del slot seleccionado (el primero del cinturón).
-pub(super) const SLOT_BORDER_SELECTED: [f32; 4] = [1.0, 0.72, 0.25, 1.0];
+pub(crate) const SLOT_BORDER_SELECTED: [f32; 4] = [1.0, 0.72, 0.25, 1.0];
 /// Fondo del panel del inventario (semitransparente, como un menú).
 pub(super) const PANEL_BACKGROUND: [f32; 4] = [0.07, 0.08, 0.11, 0.88];
 /// Tinta de los textos de plantilla (números, título, cantidades).

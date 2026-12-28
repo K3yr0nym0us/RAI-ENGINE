@@ -182,7 +182,7 @@ fn console_snippet_float_natives_accept_integers_3d() {
     assert!(
         cmds.iter().any(|c| matches!(
             c,
-            ScriptCmd::FireProjectile { template_id, from_id, dir_x, dir_y, dir_z }
+            ScriptCmd::FireProjectile { template_id, from_id, dir_x, dir_y, dir_z, .. }
                 if *template_id == 1 && *from_id == 2 && *dir_x == 1.0 && *dir_y == 0.0 && *dir_z == 0.0
         )),
         "expected FireProjectile 1,2,1,0,0, got {cmds:?}"
@@ -209,7 +209,7 @@ fn console_snippet_float_natives_accept_integers_2d() {
     assert!(
         cmds.iter().any(|c| matches!(
             c,
-            ScriptCmd::FireProjectile { template_id, from_id, dir_x, dir_y, dir_z }
+            ScriptCmd::FireProjectile { template_id, from_id, dir_x, dir_y, dir_z, .. }
                 if *template_id == 1 && *from_id == 2 && *dir_x == 1.0 && *dir_y == 0.0 && *dir_z == 0.0
         )),
         "expected FireProjectile 2d 1,2,1,0,0, got {cmds:?}"

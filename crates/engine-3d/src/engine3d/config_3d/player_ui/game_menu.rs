@@ -5,8 +5,10 @@ use rai_engine_core::i18n_runtime::I18nRuntime;
 use rai_engine_core::player_ui::PlayerUiButton;
 pub use rai_engine_core::player_ui::game_menu::GameMenu;
 use rai_engine_core::player_ui::game_menu::{
-    GameMenuHost, MenuPlatform, MenuSetting, flag_value, stored_setting_value,
+    GameMenuHost, MENU_CLIP_MAX_SECONDS, MenuClip, MenuPlatform, MenuSetting, MenuSound,
+    flag_value, stored_setting_value,
 };
+use rodio::Source as _;
 
 use crate::engine3d::config_3d::reflection_graphics::{ReflectionMode, ReflectionTier};
 use crate::engine3d::config_3d::shadow_graphics::ShadowTier;
@@ -93,10 +95,10 @@ impl GameMenuHost for State {
         self.play_scenes.replaying()
     }
 
-    fn play_menu_tone(&mut self, samples: Vec<f32>, sample_rate: u32) {
+    fn play_menu_tone(&mut self, samples: Vec<f32>, channels: u16, sample_rate: u32) {
         let audio = DecodedAudio {
             samples,
-            channels: 1,
+            channels,
             sample_rate,
         };
         self.play_audio_internal(std::sync::Arc::new(audio), false);
@@ -241,5 +243,45 @@ impl State {
             .map_or(1.0, |percent| (percent / 100.0).clamp(0.1, 4.0));
         let invert = self.game_menu.settings.get(MenuSetting::InvertY) == Some("on");
         (sensitivity, if invert { -sensitivity } else { sensitivity })
+    }
+}
+
+/// Decodes a project sound that replaces a menu tone.
+fn decode_menu_clip(path: &str) -> Option<MenuClip> {
+    let file = std::fs::File::open(path).ok()?;
+    let decoder = rodio::Decoder::new(std::io::BufReader::new(file)).ok()?;
+    let channels = decoder.channels().get();
+    let sample_rate = decoder.sample_rate().get();
+    let limit = sample_rate as usize * usize::from(channels) * MENU_CLIP_MAX_SECONDS;
+    Some(MenuClip {
+        path: path.to_string(),
+        samples: decoder.take(limit).collect(),
+        channels,
+        sample_rate,
+    })
+}
+
+impl State {
+    /// Assigns a project sound to a menu event; no path restores the tone.
+    pub(crate) fn set_menu_sound(&mut self, key: &str, path: Option<&str>) {
+        let Some(sound) = MenuSound::from_key(key) else {
+            log::warn!("[menu] sonido desconocido: {key}");
+            return;
+        };
+        let clip = path.filter(|path| !path.is_empty()).and_then(|path| {
+            let clip = decode_menu_clip(path);
+            if clip.is_none() {
+                log::warn!("[menu] no se pudo decodificar {path}; queda el sonido integrado");
+            }
+            clip
+        });
+        self.game_menu.set_sound(sound, clip);
+    }
+
+    pub(crate) fn preview_menu_sound(&mut self, key: &str) {
+        if let Some(sound) = MenuSound::from_key(key) {
+            let (samples, channels, rate) = self.game_menu.sound_samples(sound, 1.0);
+            self.play_menu_tone(samples, channels, rate);
+        }
     }
 }

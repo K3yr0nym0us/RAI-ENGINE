@@ -295,6 +295,9 @@ pub fn resolve_player_entity(
 }
 
 pub fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir: &Path) {
+    for path in project.menuSounds.values_mut() {
+        *path = resolve_path(path, extracted_dir);
+    }
     project.sounds = project
         .sounds
         .iter()

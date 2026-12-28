@@ -88,6 +88,43 @@ pub(super) fn register_entity_api(engine: &mut Engine, ctx: &ScriptApiContext) {
 
     let c = ctx.clone();
     engine.register_fn(
+        "__engine_set_attach_tilt",
+        move |id: Dynamic, pitch: Dynamic| match (entity_id(&id), number(&pitch)) {
+            (Some(id), Some(pitch)) => c.push(ScriptCmd::SetAttachTilt { id, pitch }),
+            _ => reject(&c, "set_attach_tilt", "argumentos no válidos"),
+        },
+    );
+
+    let c = ctx.clone();
+    engine.register_fn(
+        "__engine_fire_projectile_at",
+        move |template_id: Dynamic,
+              from_id: Dynamic,
+              x: Dynamic,
+              y: Dynamic,
+              z: Dynamic,
+              dir_x: Dynamic,
+              dir_y: Dynamic,
+              dir_z: Dynamic| {
+            let values = [x, y, z, dir_x, dir_y, dir_z].map(|value| number(&value));
+            let (Some(template_id), [Some(x), Some(y), Some(z), Some(dx), Some(dy), Some(dz)]) =
+                (entity_id(&template_id), values)
+            else {
+                return reject(&c, "fire_projectile_at", "argumentos no válidos");
+            };
+            c.push(ScriptCmd::FireProjectile {
+                template_id,
+                from_id: entity_id(&from_id).unwrap_or(0),
+                dir_x: dx,
+                dir_y: dy,
+                dir_z: dz,
+                origin: Some([x, y, z]),
+            });
+        },
+    );
+
+    let c = ctx.clone();
+    engine.register_fn(
         "__engine_set_projectile",
         move |id: Dynamic, settings: Map| {
             let Some(id) = entity_id(&id) else {

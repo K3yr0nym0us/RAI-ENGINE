@@ -38,6 +38,7 @@ fn state() -> ProjectState {
             "state": "ready"
         })],
         sounds: vec![json!({ "name": "hit", "path": "C:/sfx/hit.wav" })],
+        menu_sounds: Default::default(),
         fonts: vec![json!({ "name": "ui", "path": "C:/fonts/ui.ttf" })],
         hud_images: Vec::new(),
         backgrounds: Vec::new(),

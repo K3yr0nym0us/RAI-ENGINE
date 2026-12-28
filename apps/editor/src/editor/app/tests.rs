@@ -95,7 +95,10 @@ fn new_3d_project_seeds_settings_menu_screen() {
         rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_NAME
     );
     assert_eq!(app.ui_screens.menu[1].open_key, "TAB");
-    assert!(app.ui_screens.menu[1].script_rhai.is_empty());
+    assert_eq!(
+        app.ui_screens.menu[1].script_rhai,
+        rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCRIPT
+    );
 }
 
 #[test]

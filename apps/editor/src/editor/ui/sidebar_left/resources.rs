@@ -1,10 +1,22 @@
+use std::collections::BTreeMap;
+use std::path::Path;
+
 use super::*;
+
+/// Project data the resource lists show besides the engine's libraries.
+#[derive(Clone, Copy)]
+pub(super) struct ProjectResources<'a> {
+    pub menu_sounds: &'a BTreeMap<String, String>,
+    pub extract_dir: Option<&'a Path>,
+    pub biome_images: &'a [Option<String>],
+}
 
 pub(super) fn resources_body(
     ui: &mut egui::Ui,
     state: &mut SidebarLeftState,
     assets: &AssetLists,
     entity_refs: &[crate::editor::assets::EntityAssetRef],
+    project: ProjectResources<'_>,
     context: ProjectContext,
     locale: Locale,
     active_scene_id: u64,
@@ -19,6 +31,7 @@ pub(super) fn resources_body(
             crate::editor::i18n::tr(locale, "Models"),
             assets,
             entity_refs,
+            project,
             locale,
             active_scene_id,
             actions,
@@ -32,6 +45,7 @@ pub(super) fn resources_body(
             crate::editor::i18n::tr(locale, "Sprites"),
             assets,
             entity_refs,
+            project,
             locale,
             active_scene_id,
             actions,
@@ -46,6 +60,7 @@ pub(super) fn resources_body(
         crate::editor::i18n::tr(locale, "Sounds"),
         assets,
         entity_refs,
+        project,
         locale,
         active_scene_id,
         actions,
@@ -58,6 +73,7 @@ pub(super) fn resources_body(
         crate::editor::i18n::tr(locale, "Fonts"),
         assets,
         entity_refs,
+        project,
         locale,
         active_scene_id,
         actions,
@@ -70,10 +86,36 @@ pub(super) fn resources_body(
         crate::editor::i18n::tr(locale, "Images"),
         assets,
         entity_refs,
+        project,
         locale,
         active_scene_id,
         actions,
     );
+
+    if context.is_3d() {
+        let textures = &mut state.textures;
+        let figure_texture = state.box_shape_tool.texture_path.clone();
+        sub_at(
+            ui,
+            &mut state.open_sub,
+            "res_textures",
+            icons::CHECKERBOARD,
+            crate::editor::i18n::tr(locale, "Textures"),
+            |ui| {
+                super::textures::textures_body(
+                    ui,
+                    textures,
+                    super::textures::ProjectTextures {
+                        dir: project.extract_dir,
+                        biome_images: project.biome_images,
+                        figure_texture: &figure_texture,
+                    },
+                    locale,
+                    actions,
+                );
+            },
+        );
+    }
 
     if !context.is_3d() {
         asset_section(
@@ -84,6 +126,7 @@ pub(super) fn resources_body(
             crate::editor::i18n::tr(locale, "Backgrounds"),
             assets,
             entity_refs,
+            project,
             locale,
             active_scene_id,
             actions,
@@ -99,6 +142,7 @@ pub(super) fn asset_section(
     title: &str,
     assets: &AssetLists,
     entity_refs: &[crate::editor::assets::EntityAssetRef],
+    project: ProjectResources<'_>,
     locale: Locale,
     active_scene_id: u64,
     actions: &mut Vec<LeftAction>,
@@ -140,11 +184,18 @@ pub(super) fn asset_section(
             .iter()
             .filter(|asset| asset.is_visible_in_scene(active_scene_id))
             .collect();
+        if kind == AssetKind::Sound {
+            ui.add_space(8.0);
+            super::sounds::menu_sounds(ui, project.menu_sounds, &list, locale, actions);
+            widgets::caption(ui, crate::editor::i18n::tr(locale, "Project sounds"));
+            ui.add_space(4.0);
+        }
         asset_rows(
             ui,
             list,
             kind,
             entity_refs,
+            project.menu_sounds,
             locale,
             active_scene_id,
             actions,
@@ -159,6 +210,7 @@ fn asset_rows(
     list: Vec<&crate::editor::assets::AssetEntry>,
     kind: AssetKind,
     entity_refs: &[crate::editor::assets::EntityAssetRef],
+    menu_sounds: &BTreeMap<String, String>,
     locale: Locale,
     active_scene_id: u64,
     actions: &mut Vec<LeftAction>,
@@ -185,7 +237,7 @@ fn asset_rows(
                 ui.horizontal(|ui| {
                     let trailing = if loading {
                         46.0
-                    } else if can_globalize {
+                    } else if can_globalize || kind == AssetKind::Sound {
                         48.0
                     } else {
                         30.0
@@ -237,7 +289,21 @@ fn asset_rows(
                             // deshabilitada con el tooltip que la nombra.
                             let usage =
                                 crate::editor::assets::entities_using_asset(entity_refs, asset);
-                            if usage.is_empty() {
+                            let in_menu = kind == AssetKind::Sound
+                                && menu_sounds.values().any(|path| *path == asset.path);
+                            if in_menu {
+                                ui.add_enabled_ui(false, |ui| {
+                                    widgets::icon_action_response(
+                                        ui,
+                                        icons::TRASH,
+                                        18.0,
+                                        crate::editor::theme::DANGER,
+                                    )
+                                    .on_disabled_hover_text(
+                                        crate::editor::i18n::tr(locale, "Used by the game menu"),
+                                    );
+                                });
+                            } else if usage.is_empty() {
                                 if widgets::icon_action(
                                     ui,
                                     icons::TRASH,
@@ -265,6 +331,17 @@ fn asset_rows(
                                         ),
                                     );
                                 });
+                            }
+                            if kind == AssetKind::Sound
+                                && widgets::icon_action(
+                                    ui,
+                                    icons::PLAY,
+                                    18.0,
+                                    crate::editor::theme::INFO,
+                                    crate::editor::i18n::tr(locale, "Play sound"),
+                                )
+                            {
+                                actions.push(LeftAction::PreviewSound(asset.path.clone()));
                             }
                             if can_globalize
                                 && widgets::icon_action(

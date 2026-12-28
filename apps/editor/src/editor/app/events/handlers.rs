@@ -53,6 +53,12 @@ impl EditorApp {
         };
         let path = event.get("path");
         list.retain(|asset| asset.get("path") != path);
+        if name == "sound_removed" {
+            let removed = path.and_then(Value::as_str);
+            project
+                .menu_sounds
+                .retain(|_, used| Some(used.as_str()) != removed);
+        }
     }
 
     fn sync_project_state_scenes_from_event(&mut self, event: &Value) {

@@ -1,7 +1,6 @@
 use std::path::Path;
 
 use rai_engine_core::i18n::{I18nConfig, LocaleId};
-use rai_engine_core::player_ui::script_hud::show_inventory;
 use rai_engine_core::scripting::{I18nChange, ScriptWorld};
 
 use crate::engine3d::config_3d::play_controller::binding_key_fallback;
@@ -626,15 +625,11 @@ impl State {
                         self.set_shadow_tier(t);
                     }
                 }
-                ScriptCmd::ShowInventory { labels } => {
-                    if self.preview_playing
-                        && self.ui_with_active(|state| {
-                            show_inventory(&mut state.player_ui_buttons, &labels)
-                        })
-                    {
-                        self.rebuild_player_ui_overlay();
-                    }
+                ScriptCmd::ShowInventory { view } => self.show_script_inventory(&view),
+                ScriptCmd::SetItemIconFromEntity { name, entity } => {
+                    self.script_set_item_icon(name, entity);
                 }
+                ScriptCmd::SetAttachTilt { id, pitch } => self.script_set_attach_tilt(id, pitch),
                 ScriptCmd::HudSetText { target, text } => {
                     if self.preview_playing
                         && self.ui_with_active(|state| {
@@ -731,12 +726,14 @@ impl State {
                     dir_x,
                     dir_y,
                     dir_z,
+                    origin,
                 } => {
                     let from = if from_id == 0 { None } else { Some(from_id) };
                     let _ = self.fire_projectile_from_template(
                         template_id,
                         from,
                         glam::Vec3::new(dir_x, dir_y, dir_z),
+                        origin.map(glam::Vec3::from_array),
                     );
                 }
                 ScriptCmd::SetInteractable { id, enabled } => {

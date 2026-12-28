@@ -1,7 +1,6 @@
 use std::path::Path;
 
 use rai_engine_core::i18n::{I18nConfig, LocaleId};
-use rai_engine_core::player_ui::script_hud::show_inventory;
 use rai_engine_core::scripting::{I18nChange, ScriptWorld};
 
 use crate::engine2d::ecs::Transform;
@@ -663,10 +662,12 @@ impl State {
                 ScriptCmd::Teleport { .. }
                 | ScriptCmd::RestartLevel
                 | ScriptCmd::LoadScene { .. } => {}
-                ScriptCmd::ShowInventory { labels } => {
+                ScriptCmd::ShowInventory { view } => {
                     if self.preview_playing
                         && self.ui_with_active(|state| {
-                            show_inventory(&mut state.player_ui_buttons, &labels)
+                            state
+                                .script_hud
+                                .show_inventory(&mut state.player_ui_buttons, &view)
                         })
                     {
                         self.rebuild_player_ui_overlay();
@@ -751,7 +752,10 @@ impl State {
                     self.set_inventory_active(active);
                 }
                 // 3D only.
-                ScriptCmd::SetRotation { .. }
+                // Model pictures need the 3D renderer; use an image file in 2D.
+                ScriptCmd::SetItemIconFromEntity { .. }
+                | ScriptCmd::SetAttachTilt { .. }
+                | ScriptCmd::SetRotation { .. }
                 | ScriptCmd::Attach { .. }
                 | ScriptCmd::Detach { .. }
                 | ScriptCmd::SetVisible { .. }
@@ -766,6 +770,7 @@ impl State {
                     dir_x,
                     dir_y,
                     dir_z: _,
+                    origin: _,
                 } => {
                     let from = if from_id == 0 { None } else { Some(from_id) };
                     let _ = self.fire_projectile_from_template(

@@ -35,6 +35,9 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let controls = app.player_controls.clone();
     let player_max_life = app.player_max_life;
     let preview_playing = app.preview_playing;
+    let menu_sounds = app.project_state.menu_sounds.clone();
+    let biome_images = app.project_state.worldgen_biome_textures.clone();
+    let extract_dir = app.extract_dir.clone();
     let mut actions = Vec::new();
     // Also collects finished work while the accordion is closed.
     app.git.sync(app.project_dir.as_deref());
@@ -122,6 +125,11 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 state,
                                 &assets,
                                 &entity_refs,
+                                super::resources::ProjectResources {
+                                    menu_sounds: &menu_sounds,
+                                    extract_dir: extract_dir.as_deref(),
+                                    biome_images: &biome_images,
+                                },
                                 context,
                                 locale,
                                 scenes.active_scene_id,

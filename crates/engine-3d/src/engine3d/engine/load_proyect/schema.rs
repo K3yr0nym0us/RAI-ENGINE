@@ -6,6 +6,8 @@ use super::*;
 #[derive(Debug, Deserialize, Clone)]
 pub struct ProjectSaveData {
     #[serde(default)]
+    pub menuSounds: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
     pub r#type: String,
     pub gameStyle: String,
     #[serde(default)]

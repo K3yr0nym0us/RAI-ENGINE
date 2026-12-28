@@ -6,6 +6,7 @@ use rai_engine_core::player_ui::config::{
     UiHudRect, hud_layout_scale, vertices_bbox,
 };
 use rai_engine_core::player_ui::game_menu::{BACKDROP_KEY, MenuItemView, MenuRole, menu_role};
+use rai_engine_core::player_ui::script_hud::ITEM_ICON_PREFIX;
 use rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget;
 use rai_engine_core::player_ui::{
     HUD_REFERENCE_HEIGHT_PX, HudAnimationConfig, HudAnimationTransform, HudLayerKind,
@@ -85,6 +86,9 @@ pub fn build_hud_snapshot(
 ) -> HudSnapshot {
     let mut snapshot = HudSnapshot::default();
     let layers = source.hud_render_screen_layers();
+    let menu_open = layers.iter().any(|(_, is_menu_layer)| *is_menu_layer)
+        && source.hud_preview_playing()
+        && !source.hud_edit_active();
     if layers.is_empty() {
         return snapshot;
     }
@@ -113,6 +117,7 @@ pub fn build_hud_snapshot(
             &mut snapshot,
             key,
             layer_interact,
+            menu_open,
             edit_active,
             viewport_pts,
             round_scale,
@@ -138,6 +143,7 @@ fn push_egui_hud_screen_items(
     snapshot: &mut HudSnapshot,
     key: &str,
     layer_interact: bool,
+    menu_open: bool,
     edit_active: bool,
     viewport_pts: Vec2,
     round_scale: f32,
@@ -244,15 +250,18 @@ fn push_egui_hud_screen_items(
         let texture_path = btn
             .texture_path
             .as_deref()
-            .filter(|path| !path.trim().is_empty())
-            .map(str::to_owned);
+            .filter(|path| !path.trim().is_empty());
+        let icon = texture_path.and_then(|path| path.strip_prefix(ITEM_ICON_PREFIX));
+        let (texture_path, icon) = (icon.or(texture_path).map(str::to_owned), icon.is_some());
         if let Some(path) = &texture_path {
             snapshot.texture_paths.push(path.clone());
         }
         // Foco/flash de la navegaci�n por teclado del men� (sin hit-test:
         // el hover/pressed de rat�n sale de la Response de egui). El
         // panel contenedor queda sin estados ni activaci�n en play.
-        let item_interact = layer_interact && anim_interact;
+        // With a menu open the belt takes drags too.
+        let belt_drop = menu_open && btn.key.starts_with("belt_");
+        let item_interact = (layer_interact || belt_drop) && anim_interact;
         let (item_interact, passive_container) =
             button_interaction(&btn.key, item_interact, edit_active);
         // Panel, title and backdrop of the game menu only get drawn.
@@ -290,6 +299,7 @@ fn push_egui_hud_screen_items(
             keyboard_focused,
             keyboard_pressed,
             texture_path,
+            icon,
             texture_tint: scaled_alpha(Color32::WHITE, alpha),
             selected: effective_marked.contains(&PlayerUiHitTarget::Button(btn.id)),
             handle_radius: item_handle_radius,

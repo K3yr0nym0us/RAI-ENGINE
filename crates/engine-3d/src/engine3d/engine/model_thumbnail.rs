@@ -35,6 +35,8 @@ struct ThumbnailRequest {
     model_id: String,
     size: u32,
     request_id: u64,
+    /// Asked by the game for an item icon, not by the editor.
+    item_icon: bool,
     /// Próximo intento de dejar el modelo en la caché GPU (evita reintentar y
     /// reenviar progreso de carga en cada frame).
     next_retry: Instant,
@@ -46,6 +48,9 @@ pub struct ModelThumbnailQueue {
     pending: VecDeque<ThumbnailRequest>,
 }
 
+/// Request id of item icons; editor ids count up from zero.
+const ITEM_ICON_REQUEST: u64 = u64::MAX;
+
 impl State {
     /// Encola una petición del editor. Si la anterior del mismo modelo sigue en
     /// cola se queda con el request id más reciente: el editor descarta las
@@ -56,7 +61,7 @@ impl State {
             .model_thumbnail_queue
             .pending
             .iter_mut()
-            .find(|request| request.model_id == model_id)
+            .find(|request| request.model_id == model_id && !request.item_icon)
         {
             existing.size = size;
             existing.request_id = request_id;
@@ -69,6 +74,19 @@ impl State {
                 model_id,
                 size,
                 request_id,
+                item_icon: false,
+                next_retry: Instant::now(),
+            });
+    }
+
+    pub(crate) fn queue_item_icon_thumbnail(&mut self, model_id: String, size: u32) {
+        self.model_thumbnail_queue
+            .pending
+            .push_back(ThumbnailRequest {
+                model_id,
+                size: size.clamp(THUMBNAIL_MIN_SIZE, THUMBNAIL_MAX_SIZE),
+                request_id: ITEM_ICON_REQUEST,
+                item_icon: true,
                 next_retry: Instant::now(),
             });
     }
@@ -83,7 +101,14 @@ impl State {
             return;
         };
         if let Some(outcome) = renderer.poll_model_thumbnail() {
-            emit_outcome(outcome);
+            if outcome.request_id == ITEM_ICON_REQUEST {
+                if let Some(error) = &outcome.error {
+                    log::warn!("[miniatura] {}: {error}", outcome.model_id);
+                }
+                self.finish_item_icon(&outcome.model_id, outcome.size, outcome.rgba);
+            } else {
+                emit_outcome(outcome);
+            }
             return;
         }
         if renderer.thumbnail_busy() {

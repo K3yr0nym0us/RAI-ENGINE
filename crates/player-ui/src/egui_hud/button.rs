@@ -22,7 +22,10 @@ pub(super) fn draw_button_widget(
     menu_open: bool,
     outcome: &mut HudOutcome,
 ) {
-    let sense = if interact {
+    let slot = is_slot_key(&btn.script_key);
+    let sense = if interact && slot {
+        Sense::click_and_drag()
+    } else if interact {
         Sense::CLICK
     } else {
         Sense::hover()
@@ -43,7 +46,10 @@ pub(super) fn draw_button_widget(
                 _ => HudAction::UiClick(btn.script_key.clone()),
             });
         }
-        if response.hovered() {
+        if slot {
+            drag_slot(ui, btn, &response, texture, outcome);
+        }
+        if response.hovered() || (slot && response.contains_pointer()) {
             outcome.hovered_button_key = Some(btn.script_key.clone());
             response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
         }
@@ -92,7 +98,18 @@ pub(super) fn draw_button_widget(
     } else {
         0.0
     };
-    if let Some(texture_id) = texture {
+    if let Some(texture_id) = texture
+        && btn.icon
+    {
+        // The picture of an item sits inside the slot, over its background.
+        painter.rect_filled(rect, corner_radius(btn.corner_radius), fill);
+        painter.image(
+            texture_id,
+            rect.shrink(rect.width() * 0.06),
+            Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            btn.texture_tint,
+        );
+    } else if let Some(texture_id) = texture {
         // Botón con textura: imagen estirada al rect (como el quad viejo),
         // sin tinte de estado (el viejo tampoco lo aplicaba a la textura);
         // los colores de hover/pressed siguen mandando en la etiqueta.
@@ -187,6 +204,47 @@ pub(super) fn draw_button_widget(
         );
         let pos = rect.center() - galley.size() * 0.5;
         text_painter.galley(pos, galley, text_color);
+    }
+}
+
+/// `slot_N` (inventory) and `belt_N` buttons can be dragged.
+fn is_slot_key(key: &str) -> bool {
+    key.strip_prefix("slot_")
+        .or_else(|| key.strip_prefix("belt_"))
+        .is_some_and(|number| number.parse::<u16>().is_ok())
+}
+
+/// Picks the slot up, shows its picture under the pointer and reports the
+/// slot it is released on.
+fn drag_slot(
+    ui: &egui::Ui,
+    btn: &ButtonDraw,
+    response: &egui::Response,
+    texture: Option<TextureId>,
+    outcome: &mut HudOutcome,
+) {
+    response.dnd_set_drag_payload(btn.script_key.clone());
+    if let Some(from) = response.dnd_release_payload::<String>()
+        && *from != btn.script_key
+    {
+        outcome.actions.push(HudAction::SlotDrop {
+            from: from.as_ref().clone(),
+            to: btn.script_key.clone(),
+        });
+    }
+    if response.dragged()
+        && let Some(pointer) = ui.ctx().pointer_interact_pos()
+    {
+        outcome.cursor_icon = Some(egui::CursorIcon::Grabbing);
+        if let Some(texture) = texture {
+            let layer = egui::LayerId::new(egui::Order::Tooltip, Id::new("hud_slot_drag_preview"));
+            ui.ctx().layer_painter(layer).image(
+                texture,
+                Rect::from_center_size(pointer, btn.rect.size() * 0.8),
+                Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                btn.texture_tint,
+            );
+        }
     }
 }
 

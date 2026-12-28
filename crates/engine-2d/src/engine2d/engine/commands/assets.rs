@@ -105,12 +105,19 @@ impl State {
                 });
             }
             EngineCommand::Common(EngineCommandCommon::RemoveSound { path }) => {
+                self.game_menu.forget_sound(&path);
                 if self.sound_store.remove(&path).is_some() {
                     send_event(&EngineEvent::SoundRemoved { path: path.clone() });
                     log::info!("[sound] eliminado: {}", path);
                 } else {
                     log::warn!("[sound] intento de eliminar sonido inexistente: {}", path);
                 }
+            }
+            EngineCommand::Common(EngineCommandCommon::SetMenuSound { sound, path }) => {
+                self.set_menu_sound(&sound, path.as_deref());
+            }
+            EngineCommand::Common(EngineCommandCommon::PreviewMenuSound { sound }) => {
+                self.preview_menu_sound(&sound);
             }
             EngineCommand::Common(EngineCommandCommon::GetSoundsList) => {
                 let sounds: Vec<crate::engine2d::ipc::SoundInfo> = self

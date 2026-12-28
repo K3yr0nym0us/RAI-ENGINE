@@ -140,6 +140,8 @@ let engine = #{
     has_particle_emitter: |id| { __engine_has_particle_emitter(id) },
     fire_projectile: |template_id, from_id, dir_x, dir_y, dir_z| { __engine_fire_projectile(template_id, from_id, dir_x, dir_y, dir_z); },
     set_rotation: |id, yaw, pitch, roll| { __engine_set_rotation(id, yaw, pitch, roll); },
+    set_attach_tilt: |id, pitch| { __engine_set_attach_tilt(id, pitch); },
+    fire_projectile_at: |template_id, from_id, x, y, z, dir_x, dir_y, dir_z| { __engine_fire_projectile_at(template_id, from_id, x, y, z, dir_x, dir_y, dir_z); },
     attach: |id, parent, socket| { __engine_attach(id, parent, socket); },
     detach: |id| { __engine_detach(id); },
     set_visible: |id, visible| { __engine_set_visible(id, visible); },

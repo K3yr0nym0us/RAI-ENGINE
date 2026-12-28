@@ -49,6 +49,10 @@ fn authored_state(project_type: &str, files: &Path) -> ProjectState {
         })],
         entity_meta: BTreeMap::new(),
         sounds: vec![asset("hit.wav")],
+        menu_sounds: BTreeMap::from([(
+            "select".to_string(),
+            files.join("hit.wav").to_string_lossy().into_owned(),
+        )]),
         fonts: vec![asset("ui.ttf")],
         hud_images: vec![asset("icon.png")],
         models: Vec::new(),

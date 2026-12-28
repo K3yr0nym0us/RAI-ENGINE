@@ -1,27 +1,29 @@
 # Rhai scripting
 
-Sandboxed: no files, network or modules. Only the engine.* API, tr functions and plain Rhai. Entity ids are saved with the project; script numbers may be integers or decimals.
+Sandboxed: no files, network or modules; only engine.*, tr functions and plain Rhai. Entity ids are saved; numbers may be int or decimal.
 
 ## Callbacks (all optional)
 - Entity: on_start(entity), update(entity, dt), on_stop(entity). entity has id, x, y, z, scale_x, scale_y, animations.
-- Entity events: on_trigger_enter(trigger, actor); on_interact(target, actor) (3D, needs set_interactable); on_projectile_hit(projectile, target) (3D: runs on the hit entity and on the fired template; projectile = id, template_id, shooter_id (-1 none), x, y, z, bounced; target = entity map or ()).
+- Entity events: on_trigger_enter(trigger, actor); on_interact(target, actor) (3D, needs set_interactable); on_projectile_hit(projectile, target) (3D: hit entity and template; projectile = id, template_id, shooter_id (-1 none), x, y, z, bounced; target = entity or ()).
 - Control scripts (one per key or button): loose body, or on_press(entity, control_key) once per press and on_keep(entity, control_key) every held frame.
 - Scene script: on_scene_start(), on_scene_tick(dt). No projectiles or player control there.
-- Menu screen script: on_ui_start(), on_ui_click(key), on_ui_close(). Button: on_click(). Life bar: on_life_change(key, value, max).
-- Call engine only inside callbacks (helper fns do not see it). Reloading a script with the same name runs on_start again.
+- Menu screen script: on_ui_start(), on_ui_click(key), on_ui_close(). Button: on_click(). Inventory: on_ui_drop(from_key,to_key) mouse drag, on_ui_key(key,hovered_key) 1..9. Life bar: on_life_change(key, value, max).
+- engine exists only inside callbacks, not helper fns. Reloading a same-named script reruns on_start.
 
 ## Entities
 - engine.find_entity(name) id or -1; engine.player_id(); engine.get_position(id) map {x,y,z} or (); engine.log(message)
 - engine.move_to(id,x,y), engine.translate(id,dx,dy): no physics
 - engine.move_entity(id,speed,dir_x,dir_y), engine.move_entity_facing(id,speed,amount_x,dir_y): with collisions
-- engine.set_scale(id,sx,sy); engine.set_physics(id,enabled,body_type) "dynamic" or "static"
+- engine.set_scale(id,sx,sy); engine.set_physics(id,enabled,"dynamic"|"static")
 - 3D: engine.teleport(id,x,y,z); engine.despawn_entity(id); engine.set_interactable(id,enabled)
-- 3D, until Stop or scene change, never saved: engine.set_visible(id,visible); engine.set_rotation(id,yaw,pitch,roll) radians, yaw 0 faces -Z, positive turns left, ignored for the player; engine.attach(id,parent,socket) socket or bone name, "" = origin; engine.detach(id)
+- 3D, play only, never saved: engine.set_visible(id,visible); engine.set_rotation(id,yaw,pitch,roll) radians, yaw 0 faces -Z, positive turns left, ignored for the player; engine.attach(id,parent,socket) socket or bone name, "" = origin; engine.detach(id); engine.set_attach_tilt(id,radians) view tilt over the socket turn
 
 ## State, life, HUD
 - engine.set_var(name,value), engine.get_var(name): shared, kept across scenes, cleared on Stop
-- engine.give_item(name) or (name,count); engine.take_item(name) or (name,count) false if not enough; engine.item_count(name). Shown in inventory and belt slots
-- engine.life(), engine.set_life(v), engine.damage_life(n), engine.heal_life(n), engine.set_max_life(v). Reaching 0 does nothing by itself
+- engine.give_item(name) or (name,count); engine.take_item(name) or (name,count) false if not enough; engine.item_count(name)
+- Slots: belt_N and slot_N are one N, new items take the lowest free. engine.select_slot(n) (0 none), engine.selected_slot(), engine.selected_item(), engine.slot_item(n), engine.move_item(from,to) (swaps). Selected belt slot looks like belt_1 in the HUD editor
+- engine.set_item_icon(name,image_path_or_entity_id): slot picture; entity (3D) = its model
+- engine.life(), engine.set_life(v), engine.damage_life(n), engine.heal_life(n), engine.set_max_life(v). 0 does nothing by itself
 - engine.hud_set_text(target,text), engine.hud_set_visible(target,visible): target = button key or element id
 - engine.activate_ui(kind,name) kind "hud", "inventory", "belt", "life"; "" = none. engine.set_belt_active(b), engine.set_inventory_active(b)
 - 3D HUD choice: engine.set_active_player_ui(screen_id), engine.set_active_player_ui_by_name(name), engine.get_active_player_ui(), engine.clear_active_player_ui()
@@ -38,7 +40,7 @@ engine.ui_show_menu(id), engine.ui_hide_menu(), engine.ui_toggle_menu(id), engin
 - engine.fp_set_walk_speed(v), engine.fp_set_sprint_multiplier(m), engine.fp_set_jump_speed(v), engine.fp_set_crouch_speed(v)
 - engine.fp_is_crouching(), engine.fp_is_moving(), engine.fp_is_moving_back(), engine.fp_is_on_floor(), engine.fp_is_rising(), engine.fp_air_time(), engine.fp_ground_time(), engine.fp_last_air_time()
 - engine.fp_look_yaw(), engine.fp_look_pitch() radians; set_rotation(id, yaw, pitch, 0) with them aims a model's -Z where the player looks
-- engine.fp_press_key(key): legacy; prefer fp_move / fp_sprint / fp_crouch. A control script calling none of fp_move, fp_sprint, fp_crouch, fp_jump keeps the old rule: its own key (WASD, SHIFT, SPACE, CTRL, C) acts
+- engine.fp_press_key(key): legacy. A control script calling none of fp_move, fp_sprint, fp_crouch, fp_jump lets its own key (WASD, SHIFT, SPACE, CTRL, C) act
 
 ## Animation
 - engine.play_animation(id,name): loops, no restart if already playing; engine.play_animation_restart(id,name), engine.play_animation_loop(id,name,loop), engine.play_animation_ex(id,name,loop,restart), engine.play_animation_blend(id,name,loop,restart,seconds)
@@ -47,6 +49,7 @@ engine.ui_show_menu(id), engine.ui_hide_menu(), engine.ui_toggle_menu(id), engin
 
 ## Projectiles and particles
 - engine.fire_projectile(template_id,from_id,dir_x,dir_y,dir_z): starts at the template; from_id is only excluded from hits (0 none). 3D zero direction = muzzle or -Z; 2D ignores dir_z
+- 3D: engine.fire_projectile_at(template_id,from_id,x,y,z,dir_x,dir_y,dir_z) from x,y,z. Mesh follows the flight; template nose = -Z
 - 3D: engine.set_projectile(id, #{ speed: 0..500, lifetime: 0.05..60 }) for later shots
 - 3D: engine.add_particle_emitter(id,material,x,y,z) material fire, smoke, fog, rain, snow, sand, water; engine.remove_particle_emitter(id), engine.has_particle_emitter(id)
 
@@ -67,7 +70,7 @@ engine.set_language(tag), engine.get_language(), engine.set_locale(tag), engine.
 
 ## Examples
 ```rhai
-// Entity script: a door that needs a key
+// A door that needs a key
 fn on_interact(target, actor) {
     if engine.take_item("Key") { engine.despawn_entity(target.id); }
     else { engine.hud_set_text("hint", "Locked"); }

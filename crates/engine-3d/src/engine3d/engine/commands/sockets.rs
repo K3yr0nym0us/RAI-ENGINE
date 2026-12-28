@@ -147,6 +147,7 @@ impl State {
                     template_id,
                     from_id,
                     glam::Vec3::new(dir_x, dir_y, dir_z),
+                    None,
                 );
             }
             other => return Some(other),

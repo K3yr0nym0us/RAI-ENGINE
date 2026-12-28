@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 
 use rai_engine_core::player_ui::PlayerLife;
-use rai_engine_core::player_ui::script_hud::show_inventory;
 use rai_engine_core::scripting::GameState;
 
 use super::load_proyect::{self, ProjectSaveData, SavedScene};
@@ -117,7 +116,8 @@ impl State {
         self.player_life = life;
         self.sync_player_life_readback();
         let labels = self.script_engine.restore_game_state(game);
-        show_inventory(&mut self.player_ui_buttons, &labels);
+        self.script_hud
+            .show_inventory(&mut self.player_ui_buttons, &labels);
         self.rebuild_player_ui_overlay();
     }
 

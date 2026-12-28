@@ -87,6 +87,16 @@ pub(crate) enum LeftAction {
     },
     DuplicateUiScreen(String),
     ImportAsset(AssetKind),
+    /// Plays a project sound.
+    PreviewSound(String),
+    PreviewMenuSound(&'static str),
+    /// Replaces a game menu tone with a project sound, or restores it.
+    SetMenuSound {
+        sound: &'static str,
+        path: Option<String>,
+    },
+    /// Texture new figures are created with; `None` leaves them plain.
+    SetFigureTexture(Option<String>),
     /// Resources → modelos: abre la biblioteca de modelos en su ventana nativa.
     OpenModelLibrary,
     /// Sidebar → «Crear entidad»: abre su ventana nativa de tarjetas.
@@ -351,6 +361,28 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
         }
         LeftAction::ActivateUi { slot, id } => app.activate_ui(slot, id.as_deref()),
         LeftAction::ImportAsset(kind) => import_asset(app, kind),
+        LeftAction::PreviewSound(path) => {
+            app.send_engine(json!({ "cmd": "play_audio", "path": path, "loop_": false }));
+        }
+        LeftAction::PreviewMenuSound(sound) => {
+            app.send_engine(json!({ "cmd": "preview_menu_sound", "sound": sound }));
+        }
+        LeftAction::SetMenuSound { sound, path } => {
+            let command = json!({ "cmd": "set_menu_sound", "sound": sound, "path": path });
+            app.apply_engine_command(&command);
+            app.send_engine(command);
+        }
+        LeftAction::SetFigureTexture(texture) => {
+            let tool = &mut app.left_sidebar.box_shape_tool;
+            let picked = texture.is_some();
+            tool.texture_path = texture.unwrap_or_default();
+            // The engine sizes the repeat of a library material from 1×1.
+            tool.repeat_u = 1.0;
+            tool.repeat_v = 1.0;
+            if picked {
+                apply_action(app, LeftAction::OpenShapesTool);
+            }
+        }
         LeftAction::OpenCreateEntity => {
             app.left_sidebar.create_entity_open = true;
         }

@@ -462,6 +462,8 @@ impl State {
             );
             if let Some(&rotation) = self.script_rotations.get(&child_id) {
                 world_t.rotation = rotation;
+            } else if let Some(&tilt) = self.script_tilts.get(&child_id) {
+                world_t.rotation = (tilt * world_t.rotation).normalize();
             }
             if let Some(t) = self.world.get_mut::<Transform>(child_id) {
                 *t = world_t;

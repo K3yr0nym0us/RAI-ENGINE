@@ -14,7 +14,7 @@ pub use settings::{
     KeyAction, MenuSetting, MenuTab, PlayerSettings, ValueText, bind_key, bound_key, displayed_key,
     remap_key, step_choice,
 };
-pub use sound::{MenuSound, SOUND_SAMPLE_RATE, tone};
+pub use sound::{MENU_CLIP_MAX_SECONDS, MenuClip, MenuSound, SOUND_SAMPLE_RATE, tone};
 pub use template::default_game_menu;
 
 pub const TAB_PREFIX: &str = "menu_tab_";

@@ -9,7 +9,7 @@ use crate::i18n_runtime::I18nRuntime;
 use crate::player_ui::PlayerUiButton;
 
 use super::{
-    KeyAction, MenuItemView, MenuPlatform, MenuRole, MenuSetting, MenuSound, MenuTab,
+    KeyAction, MenuClip, MenuItemView, MenuPlatform, MenuRole, MenuSetting, MenuSound, MenuTab,
     PlayerSettings, ValueText, bind_key, bound_key, center_slots, compact_rows, game_text,
     menu_role, remap_key, role_available, step_choice, tone,
 };
@@ -33,6 +33,8 @@ pub struct GameMenu {
     tab_changed: Option<Instant>,
     /// Tab shown while editing the screen: the one of the last picked element.
     edit_tab: MenuTab,
+    /// Project sounds that replace built-in tones.
+    pub sounds: Vec<(MenuSound, MenuClip)>,
 }
 
 impl GameMenu {
@@ -58,6 +60,30 @@ impl GameMenu {
             .join(SETTINGS_FILE);
         self.settings = PlayerSettings::load(&path);
         self.store = Some(path);
+    }
+
+    /// Replaces a built-in tone; `None` restores it.
+    pub fn set_sound(&mut self, sound: MenuSound, clip: Option<MenuClip>) {
+        self.sounds.retain(|(key, _)| *key != sound);
+        self.sounds.extend(clip.map(|clip| (sound, clip)));
+    }
+
+    /// Restores the built-in tone of every event using `path`.
+    pub fn forget_sound(&mut self, path: &str) {
+        self.sounds.retain(|(_, clip)| clip.path != path);
+    }
+
+    /// Interleaved samples, channels and rate of an event at `volume`.
+    #[must_use]
+    pub fn sound_samples(&self, sound: MenuSound, volume: f32) -> (Vec<f32>, u16, u32) {
+        match self.sounds.iter().find(|(key, _)| *key == sound) {
+            Some((_, clip)) => (
+                clip.samples.iter().map(|sample| sample * volume).collect(),
+                clip.channels,
+                clip.sample_rate,
+            ),
+            None => (tone(sound, volume), 1, super::SOUND_SAMPLE_RATE),
+        }
     }
 
     pub fn save(&self) {
@@ -119,7 +145,7 @@ pub trait GameMenuHost {
     fn menu_replaying(&self) -> bool {
         false
     }
-    fn play_menu_tone(&mut self, samples: Vec<f32>, sample_rate: u32);
+    fn play_menu_tone(&mut self, samples: Vec<f32>, channels: u16, sample_rate: u32);
     fn redraw_menu(&mut self);
     fn resume_game(&mut self);
     fn restart_level(&mut self);
@@ -130,7 +156,8 @@ pub trait GameMenuHost {
             .parse::<f32>()
             .map_or(1.0, |percent| (percent / 100.0).clamp(0.0, 1.0));
         if volume > 0.0 {
-            self.play_menu_tone(tone(sound, volume), super::SOUND_SAMPLE_RATE);
+            let (samples, channels, rate) = self.menu_state().sound_samples(sound, volume);
+            self.play_menu_tone(samples, channels, rate);
         }
     }
     fn menu_languages(&self) -> Vec<LocaleId> {

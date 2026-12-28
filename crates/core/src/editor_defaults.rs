@@ -35,6 +35,27 @@ pub mod player_ui {
     pub const DEFAULT_INVENTORY_MENU_SCREEN_ID: &str = "menu-inventory";
     pub const DEFAULT_INVENTORY_MENU_SCREEN_NAME: &str = "Inventory";
     pub const DEFAULT_INVENTORY_OPEN_KEY: &str = "TAB";
+    /// Script of the inventory menu of a new project.
+    pub const DEFAULT_INVENTORY_MENU_SCRIPT: &str = r#"// INVENTORY
+// Slot numbers are shared: belt_3 and slot_3 are the same place.
+
+// The number of a "slot_N" or "belt_N" button, 0 for anything else.
+fn slot_of(key) {
+    if !key.starts_with("slot_") && !key.starts_with("belt_") { return 0; }
+    parse_int(key.split("_")[1])
+}
+
+// A slot dragged onto another one with the mouse: move it there (when both
+// are taken they swap). An empty slot or anything else does nothing.
+fn on_ui_drop(from_key, to_key) {
+    engine.move_item(slot_of(from_key), slot_of(to_key));
+}
+
+// With the pointer over a slot, 1 to 9 send its item to that belt slot.
+fn on_ui_key(key, hovered_key) {
+    engine.move_item(slot_of(hovered_key), parse_int(key));
+}
+"#;
 
     /// Pantalla de inventario (por defecto o creada desde el acordeón
     /// «Inventory»): nombre `Inventory`/`Inventory 2`/… por prefijo.

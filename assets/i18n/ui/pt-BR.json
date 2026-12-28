@@ -11108,6 +11108,256 @@
       "template": {
         "text": "Erosão"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Game menu sounds"
+      },
+      "source": "Game menu sounds",
+      "template": {
+        "text": "Sons do menu do jogo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project sounds"
+      },
+      "source": "Project sounds",
+      "template": {
+        "text": "Sons do projeto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Built-in sound"
+      },
+      "source": "Built-in sound",
+      "template": {
+        "text": "Som integrado"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Menu hover"
+      },
+      "source": "Menu hover",
+      "template": {
+        "text": "Menu: passar o cursor"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Menu select"
+      },
+      "source": "Menu select",
+      "template": {
+        "text": "Menu: selecionar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Menu open"
+      },
+      "source": "Menu open",
+      "template": {
+        "text": "Menu: abrir"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Menu back"
+      },
+      "source": "Menu back",
+      "template": {
+        "text": "Menu: voltar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Play sound"
+      },
+      "source": "Play sound",
+      "template": {
+        "text": "Reproduzir som"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Used by the game menu"
+      },
+      "source": "Used by the game menu",
+      "template": {
+        "text": "Em uso pelo menu do jogo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Textures"
+      },
+      "source": "Textures",
+      "template": {
+        "text": "Texturas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project textures"
+      },
+      "source": "Project textures",
+      "template": {
+        "text": "Texturas do projeto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Engine library"
+      },
+      "source": "Engine library",
+      "template": {
+        "text": "Biblioteca do motor"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ground of a generated biome"
+      },
+      "source": "Ground of a generated biome",
+      "template": {
+        "text": "Solo de um bioma gerado"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Missing from this installation"
+      },
+      "source": "Missing from this installation",
+      "template": {
+        "text": "Ausente nesta instalação"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Included with the engine"
+      },
+      "source": "Included with the engine",
+      "template": {
+        "text": "Incluída no motor"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copied into the project"
+      },
+      "source": "Copied into the project",
+      "template": {
+        "text": "Copiada no projeto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy texture path"
+      },
+      "source": "Copy texture path",
+      "template": {
+        "text": "Copiar caminho da textura"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Use for new figures"
+      },
+      "source": "Use for new figures",
+      "template": {
+        "text": "Usar em figuras novas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stop using it for new figures"
+      },
+      "source": "Stop using it for new figures",
+      "template": {
+        "text": "Deixar de usar em figuras novas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Wood"
+      },
+      "source": "Wood",
+      "template": {
+        "text": "Madeira"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stone"
+      },
+      "source": "Stone",
+      "template": {
+        "text": "Pedra"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Masonry"
+      },
+      "source": "Masonry",
+      "template": {
+        "text": "Alvenaria"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Metal"
+      },
+      "source": "Metal",
+      "template": {
+        "text": "Metal"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ground"
+      },
+      "source": "Ground",
+      "template": {
+        "text": "Solo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Organic"
+      },
+      "source": "Organic",
+      "template": {
+        "text": "Orgânico"
+      }
     }
   ]
 }

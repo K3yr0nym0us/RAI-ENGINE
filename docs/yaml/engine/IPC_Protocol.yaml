@@ -205,6 +205,7 @@ command_categories:
   resources:
     2d:
       - load_sprite / load_sound / load_font / load_background
+      - set_menu_sound / preview_menu_sound # 2d+3d; hover|select|open|back, saved as manifest menuSounds
     3d:
       - load_model_asset
       - remove_model_asset

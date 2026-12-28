@@ -274,7 +274,9 @@ impl EditorApp {
                 name:
                     rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_NAME
                         .to_string(),
-                script_rhai: String::new(),
+                script_rhai:
+                    rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCRIPT
+                        .to_string(),
                 open_key: rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_OPEN_KEY
                     .to_string(),
                 scene_id: None,

@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use super::templates::SLOT_BORDER_SELECTED;
 use super::{PlayerUiButton, PlayerUiImage, PlayerUiTextBox};
 use crate::i18n::TextValue;
 
@@ -160,28 +161,81 @@ fn park<T>(
     changed
 }
 
-/// Writes `labels[n - 1]` into every `slot_n` and `belt_n` button.
-pub fn show_inventory(buttons: &mut Screens<PlayerUiButton>, labels: &[String]) -> bool {
-    let mut changed = false;
-    for button in buttons.values_mut().flatten() {
-        let number = button
-            .key
-            .strip_prefix("slot_")
-            .or_else(|| button.key.strip_prefix("belt_"))
-            .and_then(|suffix| suffix.parse::<usize>().ok());
-        let Some(label) = number
-            .and_then(|number| number.checked_sub(1))
-            .and_then(|index| labels.get(index))
-        else {
-            continue;
-        };
-        let value = TextValue::literal(label.as_str());
-        if button.text != value {
-            button.text = value;
-            changed = true;
+/// Marks a button `texture_path` as the picture of an item: the slot keeps its
+/// background and the picture is drawn inside it.
+pub const ITEM_ICON_PREFIX: &str = "item-icon:";
+
+/// What one inventory slot shows.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SlotView {
+    pub label: String,
+    /// Image file of the item.
+    pub icon: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InventoryView {
+    pub slots: Vec<SlotView>,
+    /// Belt slot in use (0 = none); `None` leaves the belt borders alone.
+    pub selected: Option<usize>,
+}
+
+fn slot_number(key: &str, prefix: &str) -> Option<usize> {
+    key.strip_prefix(prefix)?.parse().ok()
+}
+
+type Border = ([f32; 4], f32);
+
+impl ScriptHud {
+    /// Writes slot `n` into every `slot_n` and `belt_n` button and highlights
+    /// the belt slot in use. Returns whether anything changed.
+    pub fn show_inventory(
+        &self,
+        buttons: &mut Screens<PlayerUiButton>,
+        view: &InventoryView,
+    ) -> bool {
+        let mut changed = false;
+        for (screen, list) in buttons.iter_mut() {
+            let authored = self.backup.as_ref().and_then(|b| b.buttons.get(screen));
+            let original = |key: &str| authored.and_then(|list| list.iter().find(|b| b.key == key));
+            // The belt as designed in the HUD editor gives both looks: its
+            // first slot is the one in use, its second one any other.
+            let border = |key: &str| original(key).map(|b| (b.border_color, b.border_weight));
+            let normal: Option<Border> = border("belt_2");
+            let highlight: Border = border("belt_1")
+                .filter(|first| Some(*first) != normal)
+                .unwrap_or((SLOT_BORDER_SELECTED, 3.0));
+            for button in list.iter_mut() {
+                let belt = slot_number(&button.key, "belt_");
+                let Some(number) = belt.or_else(|| slot_number(&button.key, "slot_")) else {
+                    continue;
+                };
+                if let Some(slot) = number.checked_sub(1).and_then(|i| view.slots.get(i)) {
+                    let text = TextValue::literal(slot.label.as_str());
+                    let texture = match &slot.icon {
+                        Some(path) => Some(format!("{ITEM_ICON_PREFIX}{path}")),
+                        None => original(&button.key).and_then(|b| b.texture_path.clone()),
+                    };
+                    changed |= button.text != text || button.texture_path != texture;
+                    button.text = text;
+                    button.texture_path = texture;
+                }
+                if let (Some(number), Some(selected)) = (belt, view.selected) {
+                    let look = if number == selected {
+                        Some(highlight)
+                    } else {
+                        normal
+                    };
+                    if let Some((color, weight)) = look {
+                        changed |= button.border_color != color || button.border_weight != weight;
+                        button.border_color = color;
+                        button.border_weight = weight;
+                    }
+                }
+            }
         }
+        changed
     }
-    changed
 }
 
 #[cfg(test)]
@@ -209,7 +263,14 @@ mod tests {
 
         let mut hud = ScriptHud::default();
         hud.begin_play(&buttons, &texts, &images);
-        assert!(show_inventory(&mut buttons, &["Key".to_string()]));
+        let view = InventoryView {
+            slots: vec![SlotView {
+                label: "Key".to_string(),
+                icon: None,
+            }],
+            selected: None,
+        };
+        assert!(hud.show_inventory(&mut buttons, &view));
         let shown = buttons
             .values()
             .flatten()
@@ -228,5 +289,39 @@ mod tests {
 
         hud.end_play(&mut buttons, &mut texts, &mut images);
         assert_eq!((labels_of(&buttons), texts["p"].len()), original);
+    }
+
+    #[test]
+    fn the_selected_belt_slot_takes_the_look_of_the_first_one() {
+        let (belt, _) = belt_hud_elements(1);
+        let mut buttons = Screens::from([("p".to_string(), belt)]);
+        let looks = |screens: &Screens<PlayerUiButton>| -> Vec<Border> {
+            screens["p"]
+                .iter()
+                .map(|b| (b.border_color, b.border_weight))
+                .collect()
+        };
+        let authored = looks(&buttons);
+        let mut hud = ScriptHud::default();
+        hud.begin_play(&buttons, &Screens::new(), &Screens::new());
+        let mut view = InventoryView {
+            slots: vec![SlotView {
+                label: String::new(),
+                icon: Some("a.png".to_string()),
+            }],
+            selected: Some(3),
+        };
+        assert!(hud.show_inventory(&mut buttons, &view));
+        assert_eq!(looks(&buttons)[2], authored[0]);
+        assert_eq!(looks(&buttons)[0], authored[1]);
+        assert_eq!(
+            buttons["p"][0].texture_path.as_deref(),
+            Some("item-icon:a.png")
+        );
+        view.selected = Some(0);
+        view.slots[0].icon = None;
+        assert!(hud.show_inventory(&mut buttons, &view));
+        assert!(looks(&buttons).iter().all(|look| *look == authored[1]));
+        assert_eq!(buttons["p"][0].texture_path, None);
     }
 }

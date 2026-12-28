@@ -211,6 +211,7 @@ macro_rules! register_projectile_fn {
                             dir_x: dir_x as f32,
                             dir_y: dir_y as f32,
                             dir_z: dir_z as f32,
+                            origin: None,
                         });
                     },
                 );

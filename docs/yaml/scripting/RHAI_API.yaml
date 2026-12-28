@@ -171,11 +171,36 @@ common_api:
       - function: engine.get_var(name)
         description: El valor guardado, o ().
       - function: engine.give_item(name) / give_item(name, count)
-        description: Añade objetos. Se muestran en las casillas slot_N (Inventory) y belt_N (cinturón).
+        description: |
+          Añade objetos. Cada objeto distinto ocupa la casilla libre más baja (los iguales se
+          apilan). belt_N y slot_N son la misma casilla N.
       - function: engine.take_item(name) / take_item(name, count)
         description: Quita objetos y devuelve true; si no hay suficientes devuelve false y no quita nada.
       - function: engine.item_count(name)
         description: Cuántos tiene el jugador.
+
+      - function: engine.select_slot(n)
+        description: |
+          Selecciona la casilla n del cinturón (0 = manos vacías). La casilla seleccionada toma
+          el borde de belt_1 tal como está en el editor de HUD y las demás el de belt_2 (si son
+          iguales se usa el borde dorado de la plantilla).
+      - function: engine.selected_slot() / engine.selected_item() / engine.slot_item(n)
+        description: Casilla seleccionada (0 ninguna) y nombre del objeto de una casilla ("" si está vacía).
+      - function: engine.move_item(from, to)
+        description: |
+          Mueve el contenido de la casilla from a la casilla to; si ambas están ocupadas se
+          intercambian. La selección es de la casilla, así que lo que va en la mano cambia con ella.
+      - function: engine.set_item_icon(name, image) / set_item_icon(name, entity_id)
+        description: |
+          Imagen de las casillas del objeto: la ruta de un archivo de imagen (2D y 3D) o una
+          entidad (solo 3D), de cuyo modelo se genera una miniatura. Con imagen, la casilla solo
+          escribe la cantidad.
+    note: |
+      En el menú de inventario, arrastrar con el ratón una casilla (slot_N o belt_N) sobre otra
+      llama a on_ui_drop(from_key, to_key) del script del menú, y pulsar 1..9 con el puntero
+      sobre un botón llama a on_ui_key(key, hovered_key). El script por defecto del inventario
+      usa ambas con engine.move_item y se puede editar. Solo ratón: no hay arrastre con mando ni
+      táctil.
 
   hud:
     description: |
@@ -555,6 +580,17 @@ engine_3d_only:
         Giro de la mirada en radianes (misma convención que set_rotation). Con
         fp_look_pitch(), set_rotation(id, fp_look_yaw(), fp_look_pitch(), 0) apunta el -Z
         del modelo hacia donde mira el jugador.
+    - function: engine.set_attach_tilt(id, radians)
+      description: |
+        Inclina hacia arriba (positivo) o abajo una entidad enganchada a un socket, con el eje
+        derecho de la vista, sobre el giro que ya da el socket. Con fp_look_pitch() un arma
+        sigue la mirada sin dejar de usar el socket. Si la lleva el jugador, también compensa
+        el giro entre su cuerpo y la cámara. set_rotation tiene prioridad.
+    - function: engine.fire_projectile_at(template_id, from_id, x, y, z, dir_x, dir_y, dir_z)
+      description: |
+        Como fire_projectile, pero el disparo nace en (x, y, z); la plantilla no se mueve.
+        Con align_to_velocity el modelo vuela con la orientación con la que está colocada la
+        plantilla, entendiendo que su punta mira a -Z.
     - function: engine.attach(id, parent, socket)
       description: |
         Lleva `id` en el socket `socket` de `parent` (los del editor) o, si no existe
@@ -573,7 +609,7 @@ engine_3d_only:
         Cambia la plantilla `id` para los siguientes disparos: #{ speed: m/s (0..500),
         lifetime: segundos (0.05..60) }. Las claves que falten se conservan.
     - note: |
-        set_rotation, attach, detach, set_visible y set_projectile duran hasta detener Play
+        set_rotation, set_attach_tilt, attach, detach, set_visible y set_projectile duran hasta detener Play
         o cambiar de escena: nunca se guardan en el proyecto. Ids inexistentes o valores no
         finitos se ignoran y se registran en el log. Solo 3D (en 2D no existen).
     - function: engine.set_interactable(id, enabled)
@@ -596,7 +632,9 @@ engine_3d_only:
   ui_menu_scripts:
     description: |
       Cada pantalla UI Menu puede tener un script Rhai propio. Callbacks:
-      `on_ui_start()` al abrirse, `on_ui_click(key)` al pulsar un botón y
+      `on_ui_start()` al abrirse, `on_ui_click(key)` al pulsar un botón,
+      `on_ui_drop(from_key, to_key)` al arrastrar una casilla sobre otra, `on_ui_key(key, hovered_key)`
+      al pulsar 1..9 sobre un botón y
       `on_ui_close()` al cerrarse. Las funciones auxiliares de Rhai no capturan
       el mapa `engine`; llama a la API dentro de los callbacks.
     example: |

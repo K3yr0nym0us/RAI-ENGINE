@@ -1,6 +1,6 @@
 //! Proyectiles 3D: config de plantilla + instancias cinemáticas (editor/play).
 
-use glam::{Quat, Vec3};
+use glam::{EulerRot, Quat, Vec3};
 use rai_engine_core::scripting::ProjectileImpact;
 use serde::{Deserialize, Serialize};
 
@@ -115,7 +115,7 @@ pub struct ActiveProjectile {
     pub affected_by_gravity: bool,
     pub gravity_scale: f32,
     pub align_to_velocity: bool,
-    /// Offset visual de la plantilla respecto a alinear -Z local a la velocidad.
+    /// Authored rotation of the template, as seen flying towards -Z.
     pub visual_offset: Quat,
     pub bounces_left: u32,
     pub bounce_speed_loss: f32,
@@ -129,7 +129,10 @@ fn projectile_rotation_for_velocity(visual_offset: Quat, velocity: Vec3) -> Quat
     if vel.length_squared() <= 1e-8 {
         return visual_offset;
     }
-    Quat::from_rotation_arc(Vec3::NEG_Z, vel) * visual_offset
+    // Yaw then pitch, so the mesh never rolls (also when firing backwards).
+    let yaw = (-vel.x).atan2(-vel.z);
+    let pitch = vel.y.clamp(-1.0, 1.0).asin();
+    Quat::from_euler(EulerRot::YXZ, yaw, pitch, 0.0) * visual_offset
 }
 
 impl State {
@@ -247,6 +250,7 @@ impl State {
         template_id: EntityId,
         from_id: Option<EntityId>,
         dir: Vec3,
+        start: Option<Vec3>,
     ) -> Option<EntityId> {
         let meta = self.resolve_entity_save_meta(template_id)?;
         if meta.entity_category.as_deref() != Some("projectile") {
@@ -270,7 +274,10 @@ impl State {
             .unwrap_or(DEFAULT_MUZZLE_SOCKET);
         let muzzle = self.resolve_muzzle_world(template_id, muzzle_name);
 
-        let (origin, muzzle_rot) = if let Some(m) = muzzle {
+        let start = start.filter(|point| point.is_finite());
+        let (origin, muzzle_rot) = if let Some(point) = start {
+            (point, muzzle.map(|m| m.rotation))
+        } else if let Some(m) = muzzle {
             (m.position, Some(m.rotation))
         } else {
             (template_t.position, None)
@@ -297,14 +304,13 @@ impl State {
             dir / len
         };
 
-        let rotation = [
-            template_t.rotation.x,
-            template_t.rotation.y,
-            template_t.rotation.z,
-            template_t.rotation.w,
-        ];
-        let visual_offset =
-            Quat::from_rotation_arc(Vec3::NEG_Z, dir).inverse() * template_t.rotation;
+        let visual_offset = template_t.rotation;
+        let rotation = if config.align_to_velocity {
+            projectile_rotation_for_velocity(visual_offset, dir)
+        } else {
+            visual_offset
+        }
+        .to_array();
         let scale = template_t.scale.to_array();
 
         let spawned = self.spawn_cached_model_from_save(
@@ -610,6 +616,22 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mesh_nose_follows_the_flight_without_rolling() {
+        // A template authored with its nose on its own +X, lying towards -Z.
+        let template = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        for dir in [
+            Vec3::NEG_Z,
+            Vec3::Z,
+            Vec3::X,
+            Vec3::new(-1.0, 0.7, 0.4).normalize(),
+        ] {
+            let rotation = projectile_rotation_for_velocity(template, dir * 30.0);
+            assert!((rotation * Vec3::X).distance(dir) < 1e-4, "{dir}");
+            assert!((rotation * Vec3::Y).y > 0.0, "upside down at {dir}");
+        }
+    }
 
     #[test]
     fn player_can_never_be_npc() {
