@@ -9349,6 +9349,28 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Add",
+        "context": "git"
+      },
+      "source": "Add",
+      "template": {
+        "text": "Adicionar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove",
+        "context": "git"
+      },
+      "source": "Remove",
+      "template": {
+        "text": "Remover"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Pull"
       },
       "source": "Pull",
@@ -10759,31 +10781,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Added"
-      },
-      "source": "Added",
-      "template": {
-        "text": "Adicionado"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Modified"
       },
       "source": "Modified",
       "template": {
         "text": "Modificado"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Deleted"
-      },
-      "source": "Deleted",
-      "template": {
-        "text": "Excluído"
       }
     },
     {

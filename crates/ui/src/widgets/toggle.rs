@@ -64,6 +64,20 @@ pub fn check_value(
     label: impl Into<egui::WidgetText>,
     hint: &str,
 ) -> egui::Response {
+    check_value_hints(ui, value, label, hint, hint)
+}
+
+/// Como [`check_value`], pero permite tooltips distintos para la caja
+/// (`box_hint`, p. ej. la acción de marcar/desmarcar) y para el texto
+/// (`label_hint`, p. ej. el valor completo). El tooltip del texto se limita
+/// en ancho para que rutas largas se envuelvan.
+pub fn check_value_hints(
+    ui: &mut egui::Ui,
+    value: &mut bool,
+    label: impl Into<egui::WidgetText>,
+    box_hint: &str,
+    label_hint: &str,
+) -> egui::Response {
     let enabled = ui.is_enabled();
     let sense = if enabled {
         Sense::click()
@@ -136,8 +150,14 @@ pub fn check_value(
         crate::theme::TEXT_MUTED,
     );
 
-    if !hint.is_empty() {
-        response = response.on_hover_text(hint);
+    let hover_pos = ui.ctx().pointer_hover_pos();
+    let box_hovered = hover && hover_pos.is_some_and(|pos| box_rect.contains(pos));
+    let hint = if box_hovered { box_hint } else { label_hint };
+    if !hint.is_empty() && hover {
+        response = response.on_hover_ui(|ui| {
+            ui.set_max_width(320.0);
+            ui.label(hint);
+        });
     }
     response
 }

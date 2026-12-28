@@ -9349,6 +9349,28 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Add",
+        "context": "git"
+      },
+      "source": "Add",
+      "template": {
+        "text": "添加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove",
+        "context": "git"
+      },
+      "source": "Remove",
+      "template": {
+        "text": "移除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Pull"
       },
       "source": "Pull",
@@ -10759,31 +10781,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Added"
-      },
-      "source": "Added",
-      "template": {
-        "text": "新增"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Modified"
       },
       "source": "Modified",
       "template": {
         "text": "已修改"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Deleted"
-      },
-      "source": "Deleted",
-      "template": {
-        "text": "已删除"
       }
     },
     {

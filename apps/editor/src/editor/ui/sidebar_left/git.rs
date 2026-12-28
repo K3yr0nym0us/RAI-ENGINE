@@ -5,6 +5,7 @@ use egui_phosphor::regular as icons;
 use crate::editor::cli::Locale;
 use crate::editor::git::{Change, ChangeKind, Done, GitPanel, REFRESH};
 use crate::editor::i18n::{t_ctx, tr};
+use crate::editor::theme;
 use crate::editor::ui::components::{self as ui_kit, ModalButtonStyle};
 
 use super::super::git_text::problem_text;
@@ -103,7 +104,7 @@ pub(super) fn git_body(ui: &mut egui::Ui, panel: &mut GitPanel, saving: bool, lo
         if ui_kit::modal_button(
             ui,
             icons::UPLOAD_SIMPLE,
-            t_ctx(locale, "Push", "git"),
+            "PUSH",
             ModalButtonStyle::Secondary,
             width,
             idle,
@@ -157,22 +158,72 @@ fn file_list(ui: &mut egui::Ui, panel: &mut GitPanel, changes: &[Change], locale
         .auto_shrink([false, true])
         .show(ui, |ui| {
             for change in changes {
-                let (letter, kind) = match change.kind {
-                    ChangeKind::Added => ("A", "Added"),
-                    ChangeKind::Modified => ("M", "Modified"),
-                    ChangeKind::Deleted => ("D", "Deleted"),
-                    ChangeKind::Conflicted => ("!", "Conflict"),
-                };
-                let hint = format!("{} · {}", tr(locale, kind), change.path);
+                let row = row_display(change.kind);
                 let mut ticked = panel.is_selected(&change.path);
                 // The status goes first: long paths are cut at the sidebar edge.
                 let room = ((ui.available_width() - ROW_EXTRA) / CHAR_WIDTH).max(8.0);
-                let text = format!("{letter}  {}", tail(&change.path, room as usize));
-                if ui_kit::check_value(ui, &mut ticked, text, &hint).changed() {
+                let path_tail = tail(&change.path, room as usize);
+                let mut label = egui::RichText::new(format!("{}  {path_tail}", row.marker));
+                if let Some(color) = row.path_color {
+                    label = label.color(color);
+                }
+                if row.strikethrough {
+                    label = label.strikethrough();
+                }
+                let box_hint = t_ctx(locale, selection_action_hint(ticked), "git");
+                let path_hint = file_tooltip(change.kind, &change.path, locale);
+                if ui_kit::check_value_hints(ui, &mut ticked, label, box_hint, &path_hint).changed()
+                {
                     panel.select(&change.path, ticked);
                 }
             }
         });
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RowDisplay {
+    marker: &'static str,
+    path_color: Option<egui::Color32>,
+    strikethrough: bool,
+}
+
+fn row_display(kind: ChangeKind) -> RowDisplay {
+    match kind {
+        ChangeKind::Added => RowDisplay {
+            marker: "+",
+            path_color: Some(theme::BADGE_GREEN_TEXT),
+            strikethrough: false,
+        },
+        ChangeKind::Modified => RowDisplay {
+            marker: "M",
+            path_color: None,
+            strikethrough: false,
+        },
+        ChangeKind::Deleted => RowDisplay {
+            marker: "-",
+            path_color: Some(theme::DANGER),
+            strikethrough: true,
+        },
+        ChangeKind::Conflicted => RowDisplay {
+            marker: "!",
+            path_color: None,
+            strikethrough: false,
+        },
+    }
+}
+
+/// Tooltip for the file text: only the full path for added/deleted, and the
+/// kind plus path for other statuses (renames keep any useful old -> new info).
+fn file_tooltip(kind: ChangeKind, path: &str, locale: Locale) -> String {
+    match kind {
+        ChangeKind::Added | ChangeKind::Deleted => path.to_string(),
+        ChangeKind::Modified => format!("{} · {path}", tr(locale, "Modified")),
+        ChangeKind::Conflicted => format!("{} · {path}", tr(locale, "Conflict")),
+    }
+}
+
+fn selection_action_hint(selected: bool) -> &'static str {
+    if selected { "Remove" } else { "Add" }
 }
 
 /// End of `path`, the part that identifies the file, within `max` characters.
@@ -187,11 +238,75 @@ fn tail(path: &str, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::tail;
+    use super::{file_tooltip, row_display, selection_action_hint, tail};
+    use crate::editor::cli::Locale;
+    use crate::editor::git::ChangeKind;
+    use crate::editor::theme;
 
     #[test]
     fn long_paths_keep_their_end() {
         assert_eq!(tail("a/b.txt", 20), "a/b.txt");
         assert_eq!(tail("assets/models/ñandú.glb", 10), "…ñandú.glb");
+    }
+
+    #[test]
+    fn added_rows_show_plus_and_green_path() {
+        let row = row_display(ChangeKind::Added);
+        assert_eq!(row.marker, "+");
+        assert_eq!(row.path_color, Some(theme::BADGE_GREEN_TEXT));
+        assert!(!row.strikethrough);
+    }
+
+    #[test]
+    fn deleted_rows_show_minus_red_and_struck_path() {
+        let row = row_display(ChangeKind::Deleted);
+        assert_eq!(row.marker, "-");
+        assert_eq!(row.path_color, Some(theme::DANGER));
+        assert!(row.strikethrough);
+    }
+
+    #[test]
+    fn other_status_rows_keep_their_marker_and_default_style() {
+        let modified = row_display(ChangeKind::Modified);
+        assert_eq!(modified.marker, "M");
+        assert_eq!(modified.path_color, None);
+        assert!(!modified.strikethrough);
+
+        let conflict = row_display(ChangeKind::Conflicted);
+        assert_eq!(conflict.marker, "!");
+        assert_eq!(conflict.path_color, None);
+        assert!(!conflict.strikethrough);
+    }
+
+    #[test]
+    fn added_and_deleted_tooltips_are_only_the_full_path() {
+        let path = "assets/models/player.glb";
+        assert_eq!(
+            file_tooltip(ChangeKind::Added, path, Locale::default()),
+            path
+        );
+        assert_eq!(
+            file_tooltip(ChangeKind::Deleted, path, Locale::default()),
+            path
+        );
+    }
+
+    #[test]
+    fn other_status_tooltips_keep_kind_and_path() {
+        let path = "scenes/main.scene.json";
+        assert_eq!(
+            file_tooltip(ChangeKind::Modified, path, Locale::default()),
+            "Modified · scenes/main.scene.json"
+        );
+        assert_eq!(
+            file_tooltip(ChangeKind::Conflicted, path, Locale::default()),
+            "Conflict · scenes/main.scene.json"
+        );
+    }
+
+    #[test]
+    fn checkbox_action_hint_matches_click_result() {
+        assert_eq!(selection_action_hint(false), "Add");
+        assert_eq!(selection_action_hint(true), "Remove");
     }
 }
