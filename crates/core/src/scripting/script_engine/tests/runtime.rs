@@ -216,8 +216,10 @@ fn scene_footstep_settings_are_readable_from_rhai() {
     }
 }"#;
     let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
-    let mut settings = crate::footsteps::FootstepSettings::default();
-    settings.stride = 0.5;
+    let settings = crate::footsteps::FootstepSettings {
+        stride: 0.5,
+        ..crate::footsteps::FootstepSettings::default()
+    };
     se.set_footstep_settings(settings);
     se.load_scene_script(1, source).expect("load scene");
     let cmds = se.on_scene_play_start();

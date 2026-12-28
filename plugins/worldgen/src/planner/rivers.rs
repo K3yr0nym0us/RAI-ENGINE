@@ -331,7 +331,6 @@ pub(super) fn plan_rivers(
                 .collect(),
             width,
             depth,
-            ..RiverPath::default()
         });
     }
     rivers

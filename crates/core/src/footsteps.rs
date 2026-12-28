@@ -390,7 +390,7 @@ mod tests {
         assert!(settings.pitch_variation.abs() < 1e-6);
         assert!(!settings.set("volume.nope", 1.0));
         assert!(!settings.set("unknown", 1.0));
-        assert!(settings.set("max_distance", f32::NAN) == false);
+        assert!(!settings.set("max_distance", f32::NAN));
     }
 
     #[test]
