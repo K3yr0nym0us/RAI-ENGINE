@@ -200,13 +200,21 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     // escena no tiene script, se usa el mismo plantillo con comentarios que
     // tenía la modal Monaco (getDefaultSceneScript).
     if app.left_sidebar.scene_script_source.is_none() {
+        // `scene_scripts` holds what was saved since the project was loaded.
         let stored = app
-            .project_state
-            .scenes
-            .iter()
-            .find(|scene| scene.get("id").and_then(serde_json::Value::as_u64) == Some(scene_id))
-            .and_then(|scene| scene.get("sceneScriptRhai"))
-            .and_then(serde_json::Value::as_str)
+            .scene_scripts
+            .get(&scene_id)
+            .map(String::as_str)
+            .or_else(|| {
+                app.project_state
+                    .scenes
+                    .iter()
+                    .find(|scene| {
+                        scene.get("id").and_then(serde_json::Value::as_u64) == Some(scene_id)
+                    })
+                    .and_then(|scene| scene.get("sceneScriptRhai"))
+                    .and_then(serde_json::Value::as_str)
+            })
             .unwrap_or_default();
         let source = if stored.trim().is_empty() {
             default_script(locale, is_3d).to_string()

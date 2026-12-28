@@ -46,6 +46,8 @@ fn pending_form(app: &EditorApp) -> Option<FormDialog> {
         Some(FormDialog::FontDetails)
     } else if app.right_sidebar.particles.modal.is_some() {
         Some(FormDialog::ParticleEmitter)
+    } else if app.left_sidebar.quick_build_open && app.left_sidebar.blueprint_script.is_some() {
+        Some(FormDialog::BlueprintScript)
     } else if app.control_bindings.open && app.control_bindings.editor.is_some() {
         Some(FormDialog::ControlScript)
     } else if app.entity_properties.open
@@ -86,6 +88,9 @@ pub(crate) fn title(app: &EditorApp, kind: NativeModal) -> String {
         }
         NativeModal::Form(FormDialog::ParticleEmitter) => {
             tr(locale, "Particle emitter editor").to_string()
+        }
+        NativeModal::Form(FormDialog::BlueprintScript) => {
+            tr(locale, "Blueprint scripts").to_string()
         }
         NativeModal::Form(FormDialog::ControlScript) => {
             crate::editor::ui::control_bindings_modal::script_editor_title(app)
@@ -128,6 +133,9 @@ pub(crate) fn show_in_window(
         NativeModal::Form(FormDialog::ParticleEmitter) => {
             crate::editor::ui::particles_config_modal::show_in_window(ui, app)
         }
+        NativeModal::Form(FormDialog::BlueprintScript) => {
+            crate::editor::ui::blueprint_scripts_modal::show_in_window(ui, app)
+        }
         NativeModal::Form(FormDialog::ControlScript) => {
             crate::editor::ui::control_bindings_modal::show_script_editor(ui, app)
         }
@@ -165,6 +173,9 @@ fn cancel_form(app: &mut EditorApp, form: FormDialog) {
             app.left_sidebar.font_preview = None;
         }
         FormDialog::ParticleEmitter => app.right_sidebar.particles.modal = None,
+        FormDialog::BlueprintScript => {
+            script_editors::request_close(app, ScriptKind::Blueprint);
+        }
         FormDialog::ControlScript => {
             script_editors::request_close(app, ScriptKind::Control);
         }
@@ -182,6 +193,7 @@ pub(crate) fn width(kind: NativeModal) -> f64 {
     match kind {
         NativeModal::Form(FormDialog::FontDetails) => 592.0,
         NativeModal::Form(FormDialog::ParticleEmitter) => 462.0,
+        NativeModal::Form(FormDialog::BlueprintScript) => 748.0,
         NativeModal::Form(FormDialog::ControlScript) => 748.0,
         NativeModal::Form(FormDialog::EntityEditor) => 464.0,
         NativeModal::Form(FormDialog::HudPicker) => 352.0,

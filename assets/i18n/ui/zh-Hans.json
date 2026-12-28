@@ -11027,6 +11027,26 @@
       "template": {
         "text": "保存并推送"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blueprint scripts"
+      },
+      "source": "Blueprint scripts",
+      "template": {
+        "text": "蓝图脚本"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New script"
+      },
+      "source": "New script",
+      "template": {
+        "text": "新建脚本"
+      }
     }
   ]
 }

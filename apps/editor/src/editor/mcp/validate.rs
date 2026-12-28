@@ -54,6 +54,43 @@ pub(crate) fn validate_engine_command(is_3d: bool, command: &Value) -> Result<()
     }
 }
 
+/// Refuses, for agents, the commands that would leave content in the engine
+/// that no editor window lists and a save would not keep.
+pub(crate) fn reject_hidden_authoring(command: &Value) -> Result<(), String> {
+    let cmd = command
+        .get("cmd")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let has_scripts = |value: &Value| {
+        value
+            .get("scripts")
+            .and_then(Value::as_array)
+            .is_some_and(|list| !list.is_empty())
+    };
+    let instead = match cmd {
+        "sync_player_ui_screens" | "sync_ui_menus" | "sync_ui_overlays" => {
+            "editor_action create_screen, update_screen or delete_screen"
+        }
+        "duplicate_player_ui_screen" => "editor_action duplicate_screen",
+        "sync_interaction_tooltips" => {
+            "editor_action create_tooltip, update_tooltip or delete_tooltip"
+        }
+        "set_animation" if has_scripts(command) => "load_script on the entity",
+        "apply_entity_restore"
+            if command
+                .get("animations")
+                .and_then(Value::as_array)
+                .is_some_and(|list| list.iter().any(has_scripts)) =>
+        {
+            "load_script on the entity"
+        }
+        _ => return Ok(()),
+    };
+    Err(format!(
+        "{cmd} would store content the editor cannot show or save; use {instead}"
+    ))
+}
+
 fn is_unknown_variant(message: &str) -> bool {
     let lower = message.to_ascii_lowercase();
     lower.contains("unknown variant")
@@ -61,8 +98,27 @@ fn is_unknown_variant(message: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_engine_command;
+    use super::{reject_hidden_authoring, validate_engine_command};
     use serde_json::json;
+
+    #[test]
+    fn agents_cannot_store_content_the_editor_would_not_keep() {
+        for command in [
+            json!({"cmd":"sync_ui_menus","screens":[]}),
+            json!({"cmd":"sync_interaction_tooltips","tooltips":[]}),
+            json!({"cmd":"set_animation","id":1,"scripts":[{"name":"a","source":"1"}]}),
+            json!({"cmd":"apply_entity_restore","id":1,"animations":[{"scripts":[{}]}]}),
+        ] {
+            assert!(reject_hidden_authoring(&command).is_err(), "{command}");
+        }
+        for command in [
+            json!({"cmd":"set_animation","id":1,"scripts":[]}),
+            json!({"cmd":"load_script","id":1,"path":"a","source":"1"}),
+            json!({"cmd":"eval_rhai_snippet","source":"1"}),
+        ] {
+            assert!(reject_hidden_authoring(&command).is_ok(), "{command}");
+        }
+    }
 
     #[test]
     fn accepts_common_3d_command() {

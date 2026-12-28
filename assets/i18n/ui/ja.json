@@ -11027,6 +11027,26 @@
       "template": {
         "text": "保存してプッシュ"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blueprint scripts"
+      },
+      "source": "Blueprint scripts",
+      "template": {
+        "text": "ブループリントのスクリプト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New script"
+      },
+      "source": "New script",
+      "template": {
+        "text": "新しいスクリプト"
+      }
     }
   ]
 }

@@ -96,6 +96,7 @@ pub(crate) enum ConfirmSource {
     HudElement,
     Blueprint,
     CloseScript,
+    BlueprintScript,
     ScatterModel,
 }
 
@@ -111,6 +112,7 @@ pub(crate) enum FormDialog {
     ScatterModel,
     ProjectName,
     GitRemote,
+    BlueprintScript,
 }
 
 impl NativeModal {

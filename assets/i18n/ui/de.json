@@ -11027,6 +11027,26 @@
       "template": {
         "text": "Speichern und pushen"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blueprint scripts"
+      },
+      "source": "Blueprint scripts",
+      "template": {
+        "text": "Blueprint-Skripte"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New script"
+      },
+      "source": "New script",
+      "template": {
+        "text": "Neues Skript"
+      }
     }
   ]
 }

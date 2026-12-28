@@ -18,9 +18,11 @@ pub(crate) enum ScriptKind {
     Tooltip,
     Control,
     Entity,
+    Blueprint,
 }
 
-const KINDS: [ScriptKind; 5] = [
+const KINDS: [ScriptKind; 6] = [
+    ScriptKind::Blueprint,
     ScriptKind::Control,
     ScriptKind::Entity,
     ScriptKind::Tooltip,
@@ -78,6 +80,13 @@ fn snapshot(app: &EditorApp, kind: ScriptKind) -> Option<(String, String)> {
             )),
             _ => None,
         },
+        ScriptKind::Blueprint => {
+            let draft = sidebar.blueprint_script.as_ref()?;
+            Some((
+                format!("{}/{}", draft.blueprint_id, draft.stored_name),
+                format!("{}\0{}", draft.name, draft.source),
+            ))
+        }
     }
 }
 
@@ -166,6 +175,11 @@ pub(crate) fn answer_close(app: &mut EditorApp, save_it: Option<bool>) {
     }
 }
 
+/// Closes the editor dropping whatever it holds.
+pub(crate) fn discard(app: &mut EditorApp, kind: ScriptKind) {
+    close(app, kind);
+}
+
 fn close(app: &mut EditorApp, kind: ScriptKind) {
     match kind {
         ScriptKind::Scene => {
@@ -182,6 +196,7 @@ fn close(app: &mut EditorApp, kind: ScriptKind) {
         ScriptKind::Tooltip => app.left_sidebar.tooltip_script_editor = None,
         ScriptKind::Control => app.control_bindings.editor = None,
         ScriptKind::Entity => app.entity_properties.nested = None,
+        ScriptKind::Blueprint => app.left_sidebar.blueprint_script = None,
     }
     forget_closed(app);
 }
@@ -195,6 +210,7 @@ pub(crate) fn save(app: &mut EditorApp, kind: ScriptKind) -> bool {
         ScriptKind::Tooltip => save_tooltip(app),
         ScriptKind::Control => save_control(app),
         ScriptKind::Entity => save_entity(app),
+        ScriptKind::Blueprint => crate::editor::ui::blueprint_scripts_modal::save(app),
     };
     let Some(source) = source else {
         return false;

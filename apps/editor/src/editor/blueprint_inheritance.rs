@@ -576,6 +576,30 @@ fn propagation(app: &mut EditorApp, blueprint_id: &str, fields: &[Field]) -> Vec
     commands
 }
 
+/// Replaces the scripts of a blueprint and hands them to its source and to the
+/// instances that do not override them.
+pub(crate) fn set_blueprint_scripts(app: &mut EditorApp, blueprint_id: &str, scripts: Vec<Value>) {
+    let Some(blueprint) = find_blueprint_mut(app, blueprint_id) else {
+        return;
+    };
+    blueprint["scripts"] = json!(scripts);
+    let source = source_entity_id(blueprint)
+        .filter(|id| linked_blueprint(app, *id).as_deref() == Some(blueprint_id));
+    let mut commands = propagation(app, blueprint_id, &[Field::Scripts]);
+    if let Some(id) = source {
+        set_meta_field(app, id, "scripts", json!(scripts));
+        commands.push(json!({ "cmd": "unload_script", "id": id }));
+        for script in &scripts {
+            commands.push(json!({
+                "cmd": "load_script", "id": id,
+                "path": script["name"], "source": script["source"]
+            }));
+        }
+    }
+    // Sent apart from the UI queue, where they would count as overrides.
+    app.blueprint_sync_commands.extend(commands);
+}
+
 fn set_meta_field(app: &mut EditorApp, id: u64, key: &str, value: Value) {
     if let Some(meta) = app.project_state.entity_meta.get_mut(&id.to_string()) {
         if !meta.is_object() {

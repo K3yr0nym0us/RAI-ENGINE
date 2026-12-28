@@ -96,6 +96,7 @@ fn blueprint_card(
     blueprint: &BlueprintItem,
     thumbnails: &mut ModelThumbnailCache,
     on_delete: &mut dyn FnMut(),
+    on_scripts: &mut dyn FnMut(),
 ) -> bool {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(80.0, 80.0), egui::Sense::click());
     let fill = if response.hovered() {
@@ -168,10 +169,24 @@ fn blueprint_card(
         egui::FontId::proportional(10.0),
         egui::Color32::WHITE,
     );
+    // Script button on the opposite corner.
+    let scripts_rect =
+        egui::Rect::from_center_size(rect.left_top() + egui::vec2(11.0, 11.0), delete_rect.size());
+    painter.circle_filled(scripts_rect.center(), 10.0, theme::ACCENT);
+    painter.text(
+        scripts_rect.center(),
+        egui::Align2::CENTER_CENTER,
+        icons::CODE,
+        egui::FontId::proportional(10.0),
+        theme::TEXT,
+    );
     let clicked = response.clicked();
     let pointer = response.interact_pointer_pos();
     if clicked && pointer.is_some_and(|pos| delete_rect.contains(pos)) {
         on_delete();
+        false
+    } else if clicked && pointer.is_some_and(|pos| scripts_rect.contains(pos)) {
+        on_scripts();
         false
     } else {
         clicked
@@ -377,6 +392,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     }
     let mut selected: Option<BlueprintItem> = None;
     let mut delete_clicked: Option<BlueprintItem> = None;
+    let mut scripts_clicked: Option<String> = None;
     tab = tab.min(6);
 
     egui::CentralPanel::default()
@@ -443,15 +459,23 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         for blueprint in filtered {
-                            if blueprint_card(ui, blueprint, &mut app.model_thumbnails, &mut || {
-                                delete_clicked = Some(blueprint.clone());
-                            }) {
+                            if blueprint_card(
+                                ui,
+                                blueprint,
+                                &mut app.model_thumbnails,
+                                &mut || delete_clicked = Some(blueprint.clone()),
+                                &mut || scripts_clicked = Some(blueprint.id.clone()),
+                            ) {
                                 selected = Some(blueprint.clone());
                             }
                         }
                     });
                 });
         });
+
+    if let Some(id) = scripts_clicked {
+        crate::editor::ui::blueprint_scripts_modal::open(app, &id);
+    }
 
     // La papelera pide confirmación en una ventana nativa (`ui::dialogs`).
     if let Some(blueprint) = delete_clicked {

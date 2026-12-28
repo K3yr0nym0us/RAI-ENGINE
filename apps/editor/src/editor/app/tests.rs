@@ -830,7 +830,7 @@ fn scripts_loaded_by_command_replace_the_saved_copy() {
     );
 
     app.apply_engine_command(&json!({ "cmd": "unload_script", "id": 7 }));
-    assert!(app.project_state.entity_meta["7"].get("scripts").is_none());
+    assert_eq!(app.project_state.entity_meta["7"]["scripts"], json!([]));
 }
 
 /// A saved project lists exactly what it has: nothing deleted is re-created.

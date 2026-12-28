@@ -102,7 +102,19 @@ pub fn characters(app: &EditorApp) -> Vec<CharacterOption> {
                     .and_then(Value::as_u64)
                     == Some(entity_id)
             });
-        if kind != "character" && !is_player {
+        // Scripted controls must stay editable whatever the entity is.
+        let scripted = meta
+            .get("controlBindings")
+            .or_else(|| meta.get("controls"))
+            .is_some_and(|store| {
+                ["keyboard_mouse", "gamepad"].iter().any(|mode| {
+                    store
+                        .get(mode)
+                        .and_then(Value::as_object)
+                        .is_some_and(|map| !map.is_empty())
+                })
+            });
+        if kind != "character" && !is_player && !scripted {
             continue;
         }
         let label = meta

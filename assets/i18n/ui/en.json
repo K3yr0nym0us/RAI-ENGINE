@@ -11277,6 +11277,26 @@
       "template": {
         "text": "Save and push"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blueprint scripts"
+      },
+      "source": "Blueprint scripts",
+      "template": {
+        "text": "Blueprint scripts"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New script"
+      },
+      "source": "New script",
+      "template": {
+        "text": "New script"
+      }
     }
   ]
 }

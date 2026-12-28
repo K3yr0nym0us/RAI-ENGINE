@@ -7,7 +7,7 @@ use super::EditorWindow;
 use crate::editor::mcp::UiResult;
 use crate::editor::mcp::events;
 use crate::editor::mcp::state;
-use crate::editor::mcp::validate::validate_engine_command;
+use crate::editor::mcp::validate::{reject_hidden_authoring, validate_engine_command};
 
 impl EditorWindow {
     pub(super) fn execute_mcp_call(
@@ -79,12 +79,12 @@ impl EditorWindow {
                 );
             }
             validate_engine_command(is_3d, command)?;
+            reject_hidden_authoring(command)?;
         }
 
         let baseline_seq = events::current_seq();
-        crate::editor::blueprint_inheritance::process_commands(&mut self.app, &mut commands);
+        self.app.accept_agent_commands(&mut commands);
         for command in &commands {
-            self.app.apply_engine_command(command);
             self.handle_engine_command(command);
         }
 

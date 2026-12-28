@@ -93,6 +93,10 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
         "update_blueprint" => update_blueprint(app, args),
         "delete_blueprint" => delete_blueprint(app, args),
         "list_tooltips" => Ok(json!({ "tooltips": app.project_state.interaction_tooltips })),
+        // Tooltips are listed under their entity: one without it would be in no window.
+        "create_tooltip" if args.get("entity_id").is_none() => {
+            Err("args.entity_id is required".into())
+        }
         "create_tooltip" => upsert_tooltip(app, args, None),
         "update_tooltip" => {
             let id = required_str(args, "id")?.to_string();
@@ -307,13 +311,23 @@ fn update_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Va
         if !valid {
             return Err("args.scripts must be an array of {name, source}".into());
         }
-        patch.insert("scripts".into(), scripts.clone());
+        // Applied below: the source and the instances take them too.
     }
     let blueprint = app.project_state.blueprints[index]
         .as_object_mut()
         .ok_or_else(|| "corrupt blueprint entry".to_string())?;
     blueprint.extend(patch);
-    Ok(json!({ "ok": true, "id": blueprint.get("id") }))
+    let id = blueprint.get("id").cloned().unwrap_or(Value::Null);
+    if let Some(scripts) = args.get("scripts").and_then(Value::as_array)
+        && let Some(blueprint_id) = crate::editor::blueprint_inheritance::value_id(Some(&id))
+    {
+        crate::editor::blueprint_inheritance::set_blueprint_scripts(
+            app,
+            &blueprint_id,
+            scripts.clone(),
+        );
+    }
+    Ok(json!({ "ok": true, "id": id }))
 }
 
 fn delete_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value, String> {
@@ -489,8 +503,18 @@ mod tests {
     #[test]
     fn tooltip_crud_reaches_project_state() {
         let mut app = app();
-        let first = run(&mut app, "create_tooltip", &json!({"name":"Door"})).unwrap();
-        let second = run(&mut app, "create_tooltip", &json!({"name":"Key"})).unwrap();
+        let first = run(
+            &mut app,
+            "create_tooltip",
+            &json!({"name":"Door","entity_id":4}),
+        )
+        .unwrap();
+        let second = run(
+            &mut app,
+            "create_tooltip",
+            &json!({"name":"Key","entity_id":4}),
+        )
+        .unwrap();
         assert_ne!(first["id"], second["id"]);
         run(
             &mut app,

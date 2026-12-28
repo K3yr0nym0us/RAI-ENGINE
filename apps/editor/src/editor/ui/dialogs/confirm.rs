@@ -86,6 +86,13 @@ pub(super) fn pending(app: &EditorApp) -> Option<ConfirmSource> {
         Some(ConfirmSource::ScatterModel)
     } else if hud_open && matches!(app.hud_editor.nested, Some(HudNested::ConfirmDelete(..))) {
         Some(ConfirmSource::HudElement)
+    } else if sidebar.quick_build_open
+        && sidebar
+            .blueprint_script
+            .as_ref()
+            .is_some_and(|draft| draft.confirm_delete)
+    {
+        Some(ConfirmSource::BlueprintScript)
     } else if sidebar.quick_build_open && sidebar.quick_build_delete.is_some() {
         Some(ConfirmSource::Blueprint)
     } else {
@@ -317,6 +324,20 @@ pub(super) fn content(app: &EditorApp, source: ConfirmSource) -> Option<Content>
             content(
                 format!("{}: {label}", t("Confirm deletion")),
                 vec![Line::Body(t("Delete this element?"))],
+                vec![
+                    accept(icons::TRASH, "Delete", ModalButtonStyle::Danger),
+                    cancel(),
+                ],
+            )
+        }
+        ConfirmSource::BlueprintScript => {
+            let draft = app.left_sidebar.blueprint_script.as_ref()?;
+            content(
+                t("Confirm deletion"),
+                vec![
+                    Line::Body(t("Delete script confirm")),
+                    Line::Subject(draft.stored_name.clone()),
+                ],
                 vec![
                     accept(icons::TRASH, "Delete", ModalButtonStyle::Danger),
                     cancel(),
@@ -570,6 +591,14 @@ pub(super) fn apply(app: &mut EditorApp, source: ConfirmSource, choice: Choice) 
                 && accepted
             {
                 crate::editor::ui::hud_editor_modal::delete_element(app, kind, id);
+            }
+        }
+        ConfirmSource::BlueprintScript => {
+            if let Some(draft) = app.left_sidebar.blueprint_script.as_mut() {
+                draft.confirm_delete = false;
+            }
+            if accepted {
+                crate::editor::ui::blueprint_scripts_modal::delete(app);
             }
         }
         ConfirmSource::Blueprint => {

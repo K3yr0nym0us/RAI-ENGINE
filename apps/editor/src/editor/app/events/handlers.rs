@@ -235,6 +235,7 @@ impl EditorApp {
                 let mut meta = self
                     .removed_entity_meta
                     .remove(&target_id)
+                    .or_else(|| self.project_state.entity_meta_for(target_id).cloned())
                     .unwrap_or_else(|| json!({}));
                 let source = event
                     .get("retarget_source_model_id")

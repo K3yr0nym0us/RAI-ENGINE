@@ -300,37 +300,6 @@ impl EditorApp {
             self.project_state.i18n.default_language = language;
         }
     }
-
-    /// The editor's scripts of an entity win over the engine's when saving, so
-    /// a script loaded or removed by command has to reach them too.
-    fn mirror_script_command(&mut self, command: &Value) {
-        let text = |key: &str| command.get(key).and_then(Value::as_str);
-        let Some(meta) = command
-            .get("id")
-            .and_then(Value::as_u64)
-            .and_then(|id| self.project_state.entity_meta.get_mut(&id.to_string()))
-            .and_then(Value::as_object_mut)
-        else {
-            return;
-        };
-        match (text("cmd"), text("path"), text("source")) {
-            (Some("load_script"), Some(name), Some(source)) => {
-                let scripts = meta.entry("scripts").or_insert_with(|| json!([]));
-                let Some(scripts) = scripts.as_array_mut() else {
-                    return;
-                };
-                let script = json!({ "name": name, "source": source });
-                match scripts.iter_mut().find(|item| item["name"] == name) {
-                    Some(existing) => *existing = script,
-                    None => scripts.push(script),
-                }
-            }
-            (Some("unload_script"), ..) => {
-                meta.remove("scripts");
-            }
-            _ => {}
-        }
-    }
 }
 
 /// Pide al motor el estado real de reproducción de una entidad (su respuesta

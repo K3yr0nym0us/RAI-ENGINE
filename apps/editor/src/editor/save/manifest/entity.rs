@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+use crate::editor::app::SCRIPTS_CLEARED;
 use crate::editor::project_state::ProjectState;
 
 /// Normaliza las claves de retarget de una entidad 3D para que el manifiesto
@@ -75,6 +76,8 @@ pub(super) fn map_engine_entity(raw: &Value, state: &ProjectState, is_3d: bool) 
         .filter(|list| !list.is_empty())
     {
         obj.insert("scripts".into(), Value::Array(scripts.clone()));
+    } else if meta.get(SCRIPTS_CLEARED).and_then(Value::as_bool) == Some(true) {
+        obj.remove("scripts");
     }
     // Los bindings los edita el editor nativo en `entity_meta`; cópielos al
     // entity del manifest para que se persistan sin depender del snapshot.

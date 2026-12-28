@@ -131,6 +131,9 @@ pub struct SidebarLeftState {
     pub(crate) create_entity_tab: usize,
     /// Borrado de blueprint pendiente de confirmar en la ventana nativa.
     pub(crate) quick_build_delete: Option<QuickBuildDeleteDraft>,
+    /// Script de blueprint abierto en su ventana nativa.
+    pub(crate) blueprint_script:
+        Option<crate::editor::ui::blueprint_scripts_modal::BlueprintScriptDraft>,
     /// Script de escena abierto en su ventana nativa (id de escena).
     pub(crate) scene_script_open: Option<u64>,
     /// Código del editor; `None` hasta que llega el `project_state` con el script.

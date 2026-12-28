@@ -11027,6 +11027,26 @@
       "template": {
         "text": "Salvar e enviar"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blueprint scripts"
+      },
+      "source": "Blueprint scripts",
+      "template": {
+        "text": "Scripts do blueprint"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New script"
+      },
+      "source": "New script",
+      "template": {
+        "text": "Novo script"
+      }
     }
   ]
 }

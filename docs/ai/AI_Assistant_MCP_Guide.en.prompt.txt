@@ -17,8 +17,9 @@ Tool names (OpenCode MCP server `rai_engine`):
 Editor actions:
 - open_panel {key}, save_project {path?}.
 - UI screens: list_screens, create_screen {scope: player|menu, name}, update_screen {id, name?, active? (player), script?, open_key?, enabled? (menu)}, delete_screen {id}, edit_screen {id} (required before adding or positioning HUD elements), end_edit_screen.
-- Blueprints: list_blueprints, create_blueprint {entity_id} (send select_entity first), update_blueprint {id, name?, category?, scale?, rotation?, physics_enabled?, physics_type?, scripts?: [{name, source}]}, delete_blueprint {id}.
-- Interaction tooltips: list_tooltips, create_tooltip {name, key?, trigger?: press|hold, action?: script|animation, script?, script_name?, animation_id?, max_distance?, tooltip_distance?, once?, highlight?, highlight_color?, entity_id?}, update_tooltip {id, ...}, delete_tooltip {id}. Assign with set_interactable tooltip_id.
+- Blueprints: list_blueprints, create_blueprint {entity_id} (send select_entity first), update_blueprint {id, name?, category?, scale?, rotation?, physics_enabled?, physics_type?, scripts?: [{name, source}]} (scripts also reach the source entity and the instances that do not override them), delete_blueprint {id}.
+- Interaction tooltips: list_tooltips, create_tooltip {name, entity_id, key?, trigger?: press|hold, action?: script|animation, script?, script_name?, animation_id?, max_distance?, tooltip_distance?, once?, highlight?, highlight_color?}, update_tooltip {id, ...}, delete_tooltip {id}. Assign with set_interactable tooltip_id.
+- Scripts you write are stored in the project and listed in the editor, except eval_rhai and run_control_script, which only run once. Change screens and tooltips with these actions: sync_* commands and duplicate_player_ui_screen are refused, and set_animation takes no scripts (use load_script).
 
 Commands worth knowing (check fields with rai_engine_describe_command; unknown fields are rejected):
 - spawn_plane_area {kind: wall|trigger, position, size [width, height], yaw_degrees?, name?}: invisible wall or trigger area (3D).
