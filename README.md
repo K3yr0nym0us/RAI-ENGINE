@@ -4,7 +4,7 @@
   <p>
     <a href="https://rust-lang.org"><img src="https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white" alt="Rust"></a>
     <a href="https://vulkan.org"><img src="https://img.shields.io/badge/Vulkan-A41E22?logo=vulkan&logoColor=white" alt="Vulkan"></a>
-    <a href="docs/ai/AI_Assistant_Plugin.yaml"><img src="https://img.shields.io/badge/AI%20Assistant-412991" alt="AI Assistant"></a>
+    <a href="docs/ai/howto-project.md"><img src="https://img.shields.io/badge/AI%20Assistant-412991" alt="AI Assistant"></a>
     <a href="https://opencode.ai"><img src="https://img.shields.io/badge/OpenCode-000000" alt="OpenCode"></a>
     <a href="https://velopack.io"><img src="https://img.shields.io/badge/Velopack-2E7D32?logo=github&logoColor=white" alt="Velopack"></a>
     <a href="#licencia"><img src="https://img.shields.io/badge/License-MIT%20%2B%20Commons%20Clause-green" alt="License MIT + Commons Clause"></a>

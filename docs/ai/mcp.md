@@ -1,0 +1,43 @@
+# Driving the editor through MCP
+
+Tools carry the `rai_engine_` prefix. Arguments are in each tool's schema; this page covers what the schemas do not.
+
+## Spend little context
+- `state`: ask for `sections`. `project` (scene contents, scripts, tooltips, blueprints) and `events` are large and left out by default.
+- `list_entities`: pass `name` to get only matching entities.
+- `engine_catalog`: pass `filter` (for example "water"), or read commands.md.
+- `describe_command`: only for commands you have not described yet. `required` appears only when true.
+- `logs` and `engine_events`: pass `after_seq` (the last `latestSeq`) and `min_level` / `event`.
+- `export_save_snapshot` answers with the whole project: do not use it to inspect.
+- `screenshot`: only to judge looks or layout. If you cannot read images, rely on list_entities and logs.
+
+## Sending commands
+- `engine_command {"commands":[{...},{...}]}` runs a batch in order. All are validated first; one invalid command rejects the batch.
+- Without `wait_for`, engine errors raised during dispatch come back as `engineErrors`.
+- With `wait_for` (plus optional `match`, `timeout_ms`): `entity_selected` (select_entity), `preview_playing_changed` (set_preview_playing), `object_sculpted`, `editor_scenes_updated` (scene create/switch/delete), `editor_save_finished` (save_project). A timeout sets `timedOut`: check logs before retrying.
+- Spawn commands return no id: give the entity a unique name, then `list_entities {"name":...}`. Ids are saved with the project.
+
+## What is saved
+- Saved and listed in the editor: scripts from load_script, set_control_bindings, load_scene_visual_script, and from editor actions (screen, blueprint, tooltip).
+- Never saved: eval_rhai, run_control_script, and anything a running game changes.
+- Refused for agents: the sync_* authoring commands (screens, menus, overlays, tooltips), duplicate_player_ui_screen, and scripts inside set_animation or apply_entity_restore. Use editor actions or load_script.
+- Do not edit while playing: Stop restores the scene as it was.
+
+## Editor actions
+`editor_action {"action":..., "args":{...}}`:
+- `open_panel`: show a sidebar section to the user.
+- `save_project`: path only for a first save (new or empty absolute folder). Wait for `editor_save_finished`.
+- `list_screens`, `create_screen`, `update_screen`, `delete_screen`, `duplicate_screen`, `set_screen_scope`: HUD (player), menu, belt and life bar screens.
+- `edit_screen`, `end_edit_screen`: open a screen before adding or moving HUD elements, close it after.
+- `list_blueprints`, `create_blueprint`, `update_blueprint`, `delete_blueprint`: create needs the entity selected first.
+- `list_tooltips`, `create_tooltip`, `update_tooltip`, `delete_tooltip`: create needs entity_id; then set_interactable with tooltip_id.
+- `simulate_input`: game input while playing.
+
+## Testing in play (3D)
+1. `set_preview_playing` true, wait `preview_playing_changed`.
+2. `simulate_input` types: key_down, key_up, key_tap, look (yaw_degrees, pitch_degrees), click_menu (key = button key of the open menu), release_all. key_down holds until key_up or release_all. Interact with key_tap of the interaction key (E).
+3. Check logs (and a screenshot), then release_all and `set_preview_playing` false.
+
+## Limits
+- `list_entities`, `screenshot`, `simulate_input` and most 3D commands do not exist in 2D projects (see `state` editor.projectType).
+- "engine is not ready yet": the editor is still loading; check `state` editor.engineReady.

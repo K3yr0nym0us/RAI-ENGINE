@@ -91,7 +91,7 @@ impl EditorWindow {
         Ok(UiResult {
             value: json!({
                 "accepted": commands.len(),
-                "commands": commands,
+                "commands": commands.iter().map(command_summary).collect::<Vec<_>>(),
             }),
             baseline_seq,
         })
@@ -237,4 +237,13 @@ impl EditorWindow {
             }
         }
     }
+}
+
+/// Name and target of a dispatched command; the rest may be whole scripts.
+fn command_summary(command: &Value) -> Value {
+    let mut summary = command.clone();
+    if let Some(fields) = summary.as_object_mut() {
+        fields.retain(|key, _| key == "cmd" || key == "id");
+    }
+    summary
 }

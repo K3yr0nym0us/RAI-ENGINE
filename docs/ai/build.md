@@ -1,0 +1,44 @@
+# Building through MCP
+
+Field details: describe_command. Command names: commands.md. Plan small steps and verify each one.
+
+## Figures and ground (3D)
+- `spawn_editor_box`: shape cube, cylinder, sphere, ramp, stairs, cone, pyramid, triangular_prism, hexagonal_prism, capsule, hemisphere, torus, tube, arch; scale is size in metres. Name each one.
+- Textures: `list_textures`, then its texture_path (library:<id>) as texture_path in spawn_editor_box, or inside the complete shape payload of set_box_shape. Omit texture_repeat to tile at real size.
+- Invisible wall or trigger area: `spawn_plane_area` kind wall or trigger.
+- Terrain: `terraform_ground`. Deform a figure: `sculpt_object` (not imported models or characters).
+
+## Models and other assets
+`list_asset_files` on a folder the user gave, then load_model_asset, then spawn_cached_model. Characters: load_character.
+
+## Scripts (read rhai.md first)
+- Entity: `load_script` {id, path: script name, source}. Same name replaces it.
+- Controls: `set_control_bindings` on the player. Scene: `load_scene_visual_script`.
+- Trigger logic: script on a trigger area with on_trigger_enter.
+- Interaction: editor action create_tooltip (entity_id, action script or animation), then `set_interactable` {id, enabled, tooltip_id}.
+- Menu screen script and open key: update_screen. Button and life bar scripts: set_player_ui_button_script, set_player_ui_life_bar_script.
+- Test a snippet with eval_rhai (not saved).
+
+## HUD and menus
+create_screen, edit_screen, add_player_ui_*, set_player_ui_hud_element_props (center and size in NDC: screen -1..1, +y up), end_edit_screen. `list_player_ui_elements` returns ids and geometry. New projects already have an Inventory menu (TAB) and one belt.
+
+## Gameplay
+- Projectiles: the template is an entity created by the user (or load_projectile in 2D); set_projectile_config, set_entity_hardness, fire_projectile. No damage, ammo or rate of fire: script those.
+- NPC: `set_npc_ai` behaviour idle, patrol or chase.
+- Life is one global value: set_player_max_life; scripts change it.
+- Levels: several editor scenes plus engine.load_scene.
+
+## Camera (3D)
+`set_play_character_view` camera_view: first_person, over_shoulder, third_person, top_down, isometric, side_scroller, front, high_angle, fixed_tracking. The same command takes camera_filters (pixelated, VHS, blur, color borders, black and white). `set_camera_fov` in radians.
+
+## World size and graphics (3D)
+- `set_world_size`: width and depth 30..2000 m, height 48..640 m. set_world_bounds moves each face (15..1000 m from the centre).
+- LOD: `set_model_lod` {enabled, lod1_distance_m, lod2_distance_m}; levels cross-fade and far trees and plants become billboards.
+- Texture quality is one global tier: set_graphics_texture_tier.
+- Water: add_mass_water for seas and large lakes (never simulated), add_water_source for simulated basins.
+
+## Generated worlds (3D)
+The user's World Generator window (Plugins window, World Generator card) is the supported way: it picks sizes, biomes and environment models. Agents can only drive `world_gen_set_config` + `world_gen_start` once that plugin is loaded (that window was opened, or the project already has a generated world); otherwise the error says the plugin is not loaded. Never send world_gen_set_library_path. Feature counts and models are capped by map size. Generation runs in the background: watch world_gen events.
+
+## 2D
+Scenario, character and background come from user images (load_scenario, load_character, load_background_asset); colliders and trigger areas with create_collider_from_points and create_execution_area_from_points.

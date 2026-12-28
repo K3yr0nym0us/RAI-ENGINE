@@ -121,7 +121,7 @@ fn handle_initialize(params: &Value) -> Value {
             "name": "rai-engine",
             "version": env!("CARGO_PKG_VERSION")
         },
-        "instructions": "RAI-ENGINE MCP server. Use state to inspect the running editor/engine, engine_command to send raw validated 2D/3D IPC commands, engine_events to read recent events, logs to read recent engine/editor logs, describe_command for command fields/examples, list_entities/screenshot for 3D observation, list_asset_files to browse assets, list_textures for built-in figure textures, eval_rhai to run Rhai in the live engine, editor_action for editor UI actions, and engine_catalog to list supported engine commands."
+        "instructions": "Controls the running RAI-ENGINE editor. Inspect with state (ask only for the sections you need) and list_entities; check fields with describe_command; batch commands; scripts that must persist go through load_script or editor_action, never eval_rhai."
     })
 }
 
@@ -177,7 +177,8 @@ where
         }
         "engine_catalog" => {
             let category = args.get("category").and_then(Value::as_str);
-            Ok(tool_ok(catalog::engine_catalog(category), false))
+            let filter = args.get("filter").and_then(Value::as_str);
+            Ok(tool_ok(catalog::engine_catalog(category, filter), false))
         }
         "list_textures" => {
             let category = args.get("category").and_then(Value::as_str);
@@ -277,6 +278,13 @@ fn apply_wait(
         if name == "screenshot" {
             return screenshot_result(value, event, timed_out);
         }
+        let mut event = event;
+        if name == "list_entities"
+            && let Some(filter) = args.get("name").and_then(Value::as_str)
+            && let Some(found) = event.as_mut()
+        {
+            keep_entities_named(found, filter);
+        }
         if name == "list_entities" {
             let event_error = event
                 .as_ref()
@@ -325,6 +333,19 @@ fn apply_wait(
     }
 
     Ok(tool_ok(value, is_error))
+}
+
+/// Case-insensitive name filter of an `entity_list` event.
+fn keep_entities_named(event: &mut Value, filter: &str) {
+    let filter = filter.to_lowercase();
+    if let Some(entities) = event.get_mut("entities").and_then(Value::as_array_mut) {
+        entities.retain(|entity| {
+            entity
+                .get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|name| name.to_lowercase().contains(&filter))
+        });
+    }
 }
 
 fn screenshot_result(
@@ -397,7 +418,7 @@ fn screenshot_result(
     let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
     let width = event.get("width").and_then(Value::as_u64);
     let height = event.get("height").and_then(Value::as_u64);
-    let text = serde_json::to_string_pretty(&json!({
+    let text = serde_json::to_string(&json!({
         "ok": true,
         "path": path,
         "width": width,
@@ -418,7 +439,7 @@ fn screenshot_result(
 }
 
 fn tool_ok(value: Value, is_error: bool) -> Value {
-    let text = serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string());
+    let text = value.to_string();
     json!({
         "content": [{"type":"text","text": text}],
         "isError": is_error
@@ -506,6 +527,13 @@ mod tests {
         let arr = resp.as_array().unwrap();
         assert_eq!(arr.len(), 1);
         assert_eq!(arr[0]["id"], 1);
+    }
+
+    #[test]
+    fn entity_name_filter_ignores_case() {
+        let mut event = json!({"entities":[{"name":"Red Door"},{"name":"Floor"}]});
+        keep_entities_named(&mut event, "door");
+        assert_eq!(event["entities"], json!([{"name":"Red Door"}]));
     }
 
     #[test]

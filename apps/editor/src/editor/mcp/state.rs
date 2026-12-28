@@ -5,8 +5,11 @@ use crate::editor::app::{EditorApp, EditorStatus};
 use super::events;
 
 pub(crate) fn snapshot(app: &EditorApp, engine_ready: bool, sections: Option<&[String]>) -> Value {
-    let all = sections.is_none();
-    let wants = |name: &str| all || sections.is_some_and(|s| s.iter().any(|v| v == name));
+    // `project` and `events` grow without bound, so they are only sent on request.
+    let wants = |name: &str| match sections {
+        Some(sections) => sections.iter().any(|v| v == name),
+        None => !matches!(name, "project" | "events"),
+    };
     let mut out = serde_json::Map::new();
 
     if wants("editor") {
@@ -31,7 +34,8 @@ pub(crate) fn snapshot(app: &EditorApp, engine_ready: bool, sections: Option<&[S
         out.insert("project".into(), project_section(app));
     }
     if wants("events") {
-        out.insert("events".into(), events::snapshot(0, 100, None));
+        let limit = events::default_limit();
+        out.insert("events".into(), events::snapshot(0, limit, None));
     }
 
     Value::Object(out)
@@ -160,7 +164,6 @@ fn scenes_section(app: &EditorApp) -> Value {
         "switchBlockedNotice": app.scenes.switch_blocked_notice,
         "demoEntities": app.scenes.demo_entities,
         "scenes": scenes,
-        "projectScenes": app.project_state.scenes,
     })
 }
 
@@ -266,6 +269,13 @@ mod tests {
         assert!(value.get("editor").is_some());
         assert!(value.get("selection").is_some());
         assert!(value.get("world").is_none());
+    }
+
+    #[test]
+    fn unbounded_sections_are_opt_in() {
+        let value = snapshot(&EditorApp::new(Cli::default()), false, None);
+        assert!(value.get("scenes").is_some());
+        assert!(value.get("project").is_none() && value.get("events").is_none());
     }
 
     #[test]

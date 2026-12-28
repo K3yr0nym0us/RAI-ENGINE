@@ -717,8 +717,12 @@ fn describe_nested(cmd: &str, path: &str, field: &Field, depth: u8) -> Value {
     let mut out = Map::new();
     out.insert("name".into(), json!(field.name));
     out.insert("type".into(), json!(field.ty));
-    out.insert("required".into(), json!(field.required));
-    out.insert("note".into(), json!(field.doc));
+    if field.required {
+        out.insert("required".into(), json!(true));
+    }
+    if !field.doc.is_empty() {
+        out.insert("note".into(), json!(field.doc));
+    }
     if !field.aliases.is_empty() {
         out.insert("aliases".into(), json!(field.aliases));
     }

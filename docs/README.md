@@ -149,8 +149,10 @@ El alcance actual es el editor y el preview de juego; guardar el proyecto no equ
 
 | Documento | Contenido |
 |-----------|-----------|
-| [AI_Assistant_Plugin.yaml](./ai/AI_Assistant_Plugin.yaml) | Asistente RAI-AGENT (OpenCode free, sandbox docs/ai, herramientas v2) |
-| [AI_Assistant_Editor_Guide.en.prompt.txt](./ai/AI_Assistant_Editor_Guide.en.prompt.txt) | Contexto FAQ en inglés para el modelo (única guía; el asistente responde en el idioma en que escribe el usuario) |
+| [mcp.md](./ai/mcp.md) | RAI-AGENT: uso del MCP del motor (se lee bajo demanda, en inglés) |
+| [commands.md](./ai/commands.md) · [rhai.md](./ai/rhai.md) | Catálogos de comandos y de `engine.*`, verificados por tests |
+| [build.md](./ai/build.md) | Recetas de construcción por MCP |
+| [howto-assets](./ai/howto-assets.md) · [entities](./ai/howto-entities.md) · [ui](./ai/howto-ui.md) · [project](./ai/howto-project.md) | Pasos de uso del editor para el usuario |
 
 ---
 

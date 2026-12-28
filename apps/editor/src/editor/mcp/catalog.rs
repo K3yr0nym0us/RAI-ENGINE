@@ -4,7 +4,7 @@ pub(crate) fn tools() -> Vec<Value> {
     vec![
         json!({
             "name": "state",
-            "description": "Inspect editor/engine state (selection, world, scenes, assets, UI, project, recent events).",
+            "description": "Editor/engine state. Default sections: editor, selection, world, scenes, assets, ui. Ask for project (scene contents, scripts, blueprints, tooltips) or events only when needed.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -21,7 +21,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "engine_command",
-            "description": "Send raw engine IPC command(s) to the running in-process 2D/3D engine. Commands are validated against the active engine before dispatch. Use describe_command for field/schema details. Use wait_for/match/timeout_ms to wait for a resulting engine event (for example save_snapshot_ready, entity_selected, rhai_snippet_result, editor_scenes_updated).",
+            "description": "Send IPC command(s) to the running engine, validated first; batch with commands. Fields: describe_command. wait_for/match/timeout_ms wait for an engine event.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -37,11 +37,11 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "engine_events",
-            "description": "Read recent engine/editor events emitted by the running engine and editor MCP bridge.",
+            "description": "Recent engine/editor events.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 30},
                     "after_seq": {"type": "integer", "minimum": 0},
                     "event": {"type": "string"}
                 },
@@ -50,11 +50,11 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "logs",
-            "description": "Read recent engine/editor log lines (includes Rhai runtime warnings). Bounded ring buffer.",
+            "description": "Recent engine/editor log lines, including Rhai warnings.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 100},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 40},
                     "min_level": {"type": "string", "enum": ["error", "warn", "info", "debug", "trace"]},
                     "after_seq": {"type": "integer", "minimum": 0}
                 },
@@ -63,19 +63,19 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "list_textures",
-            "description": "List the built-in CC0 textures for figures (name, category, real-world tile size, downloaded or not). Apply one by passing its `texture_path` value (library:<id>) to spawn_editor_box, or to set_box_shape inside the figure's full shape payload. Omit texture_repeat (or send [1,1]) to tile it at its real size.",
+            "description": "Built-in figure textures. Use texture_path (library:<id>) in spawn_editor_box or set_box_shape.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "category": {"type": "string"},
-                    "name": {"type": "string", "description": "Case-insensitive match on id or name."}
+                    "name": {"type": "string"}
                 },
                 "additionalProperties": false
             }
         }),
         json!({
             "name": "describe_command",
-            "description": "Describe an engine IPC command for the active engine: fields, types, required/optional and an example. Use before engine_command.",
+            "description": "Fields, ranges and example of an engine command. required appears only when true.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -87,19 +87,19 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "list_entities",
-            "description": "List scene entities from the running 3D engine. Sends list_entities and waits for entity_list. Returns a clear error on 2D.",
+            "description": "Entities of the 3D scene with ids and transforms; name filters by substring.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000},
-                    "include_ui": {"type": "boolean", "default": true}
+                    "name": {"type": "string"}
                 },
                 "additionalProperties": false
             }
         }),
         json!({
             "name": "screenshot",
-            "description": "Capture the editor viewport as a PNG image (3D only), by default with the game HUD and menus as the player sees them. The editor chooses the temp path; returns MCP image content.",
+            "description": "PNG of the 3D viewport with the game HUD (include_ui false leaves it out). Costly: use for visual checks only.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -111,7 +111,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "list_asset_files",
-            "description": "Read-only listing of asset files under a directory. Allowed extensions: model/texture/image/sound/font. Bounded depth and count.",
+            "description": "Model, image, sound and font files under a user directory.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -123,7 +123,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "eval_rhai",
-            "description": "Run a Rhai snippet in the live engine via eval_rhai_snippet and wait for the rhai_snippet_result event.",
+            "description": "Run a Rhai snippet once to test or inspect. Never saved: persistent scripts use load_script or editor_action.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -136,7 +136,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "editor_action",
-            "description": "Run an editor action. open_panel (args.key: scenes/resources/entities/ui/herramientas/controles/camera/mundo). save_project (args.path: absolute project folder, new or empty; optional once the project is saved, required before; waits for editor_save_finished when requested). UI screens: list_screens, create_screen {scope: player|menu|belt|life, name}, update_screen {id, name?, active? (activates this HUD, inventory, belt or life bar in the current scene and deactivates the previous one), script?, open_key? (menu)}, delete_screen {id}, duplicate_screen {id} (independent copy local to the current scene, without open key; undo removes it), set_screen_scope {id, global} (share a screen with every scene, or keep it in the current one), edit_screen {id} (needed before adding or positioning HUD elements), end_edit_screen. Blueprints: list_blueprints, create_blueprint {entity_id} (send select_entity first), update_blueprint {id, name?, category?, scale?, rotation?, physics_enabled?, physics_type?, scripts?: [{name, source}]} (scripts also reach the source entity and instances that do not override them), delete_blueprint {id}. Interaction tooltips: list_tooltips, create_tooltip {name, entity_id, key?, trigger?: press|hold, action?: script|animation, script?, script_name?, animation_id?, max_distance?, tooltip_distance?, once?, highlight?, highlight_color?: [r,g,b]}, update_tooltip {id, ...same}, delete_tooltip {id}; assign one with set_interactable tooltip_id. Game input (3D, only while playing): simulate_input {type: key_down|key_up|key_tap|look|click_menu|release_all, key? (A-Z, 0-9, SPACE, TAB, ESC, ENTER, UP, DOWN, LEFT, RIGHT, CTRL, SHIFT, ALT, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE; for click_menu the button key), yaw_degrees?, pitch_degrees?}. key_down holds until key_up or release_all; interact with key_tap of the interaction key.",
+            "description": "Editor actions and their args. open_panel {key: scenes|resources|entities|ui|herramientas|controles|camera|mundo}; save_project {path? (first save: new or empty absolute folder)}; list_screens; create_screen {scope: player|menu|belt|life, name}; update_screen {id, name?, active?, script?, open_key? (menu)}; delete_screen|duplicate_screen|edit_screen {id}; set_screen_scope {id, global}; end_edit_screen; list_blueprints; create_blueprint {entity_id (selected first)}; update_blueprint {id, name?, category?, scale?, rotation?, physics_enabled?, physics_type?, scripts?: [{name, source}]}; delete_blueprint {id}; list_tooltips; create_tooltip {name, entity_id, key?, trigger?: press|hold, action?: script|animation, script?, script_name?, animation_id?, max_distance?, tooltip_distance?, once?, highlight?, highlight_color?: [r,g,b]}; update_tooltip {id, ...}; delete_tooltip {id}; simulate_input (3D, playing) {type: key_down|key_up|key_tap|look|click_menu|release_all, key? (A-Z, 0-9, SPACE, TAB, ESC, ENTER, UP, DOWN, LEFT, RIGHT, CTRL, SHIFT, ALT, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE, or menu button key), yaw_degrees?, pitch_degrees?}.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -152,11 +152,12 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "engine_catalog",
-            "description": "List supported engine IPC command names by category and usage notes.",
+            "description": "Engine command names by category; filter narrows by substring.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "category": {"type": "string", "enum": ["all", "common", "2d", "3d"], "default": "all"}
+                    "category": {"type": "string", "enum": ["all", "common", "2d", "3d"], "default": "all"},
+                    "filter": {"type": "string"}
                 },
                 "additionalProperties": false
             }
@@ -164,43 +165,27 @@ pub(crate) fn tools() -> Vec<Value> {
     ]
 }
 
-pub(crate) fn engine_catalog(category: Option<&str>) -> Value {
-    let common = common_commands();
-    let only2d = only2d_commands();
-    let only3d = only3d_commands();
+pub(crate) fn engine_catalog(category: Option<&str>, filter: Option<&str>) -> Value {
+    let filter = filter.unwrap_or_default().to_lowercase();
     let category = category.unwrap_or("all");
-    let mut out = json!({
-        "notes": [
-            "Commands are validated against the active engine (2D or 3D) before dispatch.",
-            "Missing/invalid fields are returned as MCP tool errors with the serde validation message.",
-            "Use engine_command.command for one command or engine_command.commands for a batch.",
-            "Use wait_for/match/timeout_ms to wait for a resulting engine event after dispatch.",
-            "Use describe_command for per-command fields/types/example.",
-            "Examples: {\"cmd\":\"export_save_snapshot\"} or {\"cmd\":\"set_transform\",\"id\":1,\"position\":[0,0,0]}."
-        ],
-        "examples": [
-            {"cmd":"export_save_snapshot"},
-            {"cmd":"set_transform","id":1,"position":[0.0,0.0,0.0]}
-        ]
-    });
-    let obj = out.as_object_mut().expect("catalog object");
-    match category {
-        "common" => {
-            obj.insert("common".into(), json!(common));
+    let groups = [
+        ("common", "common", common_commands()),
+        ("2d", "only2d", only2d_commands()),
+        ("3d", "only3d", only3d_commands()),
+    ];
+    let mut out = serde_json::Map::new();
+    for (name, key, commands) in groups {
+        if category != name && matches!(category, "common" | "2d" | "3d") {
+            continue;
         }
-        "2d" => {
-            obj.insert("only2d".into(), json!(only2d));
-        }
-        "3d" => {
-            obj.insert("only3d".into(), json!(only3d));
-        }
-        _ => {
-            obj.insert("common".into(), json!(common));
-            obj.insert("only2d".into(), json!(only2d));
-            obj.insert("only3d".into(), json!(only3d));
-        }
+        let found: Vec<&str> = commands
+            .iter()
+            .copied()
+            .filter(|command| command.contains(&filter))
+            .collect();
+        out.insert(key.into(), json!(found));
     }
-    out
+    Value::Object(out)
 }
 
 fn common_commands() -> &'static [&'static str] {
@@ -457,11 +442,14 @@ mod tests {
 
     #[test]
     fn catalog_has_categories() {
-        let all = engine_catalog(Some("all"));
+        let all = engine_catalog(Some("all"), None);
         assert!(all["common"].as_array().unwrap().len() > 50);
         assert!(all["only2d"].as_array().unwrap().len() > 10);
         assert!(all["only3d"].as_array().unwrap().len() > 10);
-        let only2d = engine_catalog(Some("2d"));
+        let water = engine_catalog(Some("3d"), Some("WATER"));
+        let names = water["only3d"].as_array().unwrap();
+        assert!(names.contains(&"query_water".into()) && !names.contains(&"spawn_sun".into()));
+        let only2d = engine_catalog(Some("2d"), None);
         assert!(only2d.get("common").is_none());
         assert!(only2d["only2d"].is_array());
     }

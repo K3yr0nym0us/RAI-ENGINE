@@ -8,7 +8,7 @@
 //!
 //! - [`OpenCodeBackend`]: real chat against the OpenCode server managed by
 //!   `crate::editor::plugin_runtime`, following the protocol documented in
-//!   `docs/ai/AI_Assistant_Plugin.yaml` (session create, prompt, message
+//!   `docs/ai/mcp.md` (session create, prompt, message
 //!   polling, interrupt).
 //! - [`StubBackend`]: offline fallback used only when that server is not
 //!   running; it streams canned text and exposes the local command catalog.

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value, json};
 
 const MAX_EVENTS: usize = 500;
-const DEFAULT_LIMIT: usize = 100;
+const DEFAULT_LIMIT: usize = 30;
 
 #[derive(Debug, Clone)]
 struct Entry {

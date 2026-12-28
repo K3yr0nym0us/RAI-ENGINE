@@ -20,12 +20,14 @@ pub(crate) fn list_textures(category: Option<&str>, name: Option<&str>) -> Value
                 "tile_meters": m.tile_meters,
                 "texture_path": format!("{REFERENCE_PREFIX}{}", m.id),
                 "downloaded": m.sources().is_some(),
-                "source": format!("ambientCG {}", m.asset),
-                "license": texture_library::license(),
             })
         })
         .collect();
-    json!({ "textures": textures })
+    json!({
+        "source": "ambientCG",
+        "license": texture_library::license(),
+        "textures": textures,
+    })
 }
 
 #[cfg(test)]

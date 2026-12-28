@@ -531,7 +531,7 @@ mod tests {
 
     #[test]
     fn every_catalog_command_has_a_schema() {
-        let catalog = crate::editor::mcp::catalog::engine_catalog(None);
+        let catalog = crate::editor::mcp::catalog::engine_catalog(None, None);
         let mut missing = Vec::new();
         for (key, engines) in [
             ("common", &[true, false][..]),

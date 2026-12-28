@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 const MAX_LOGS: usize = 1000;
 const MAX_LINE_CHARS: usize = 2000;
-const DEFAULT_LIMIT: usize = 100;
+const DEFAULT_LIMIT: usize = 40;
 
 #[derive(Debug, Clone)]
 struct Entry {

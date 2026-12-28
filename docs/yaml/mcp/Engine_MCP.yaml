@@ -81,11 +81,19 @@ tools:
     notes: waits implicitly for `rhai_snippet_result`.
   - name: editor_action
     purpose: Perform editor UI/project actions.
-    actions: [open_panel, save_project]
+    actions: [open_panel, save_project, UI screens, blueprints, tooltips, simulate_input]
     input: '`{"action":"...", "args":{...}}` plus optional `wait_for`, `match`, `timeout_ms`.'
   - name: engine_catalog
     purpose: Return active engine command names by category for discovery and validation.
     notes: names only (not full JSON schemas).
+
+context_cost:
+  - Tool results are compact JSON.
+  - state omits project and events unless requested; list_entities takes a name filter; engine_catalog takes filter.
+  - engine_command answers with cmd/id per command, never the sent payloads.
+  - describe_command omits empty notes and lists required only when true.
+  - Default windows: engine_events 30, logs 40.
+  - docs/ai is read on demand from the index in the agent prompt; apps/editor/src/editor/mcp/docs_tests.rs keeps its catalogs and size budgets.
 
 security_and_limits:
   - Loopback-only bind (127.0.0.1); no remote listen.
