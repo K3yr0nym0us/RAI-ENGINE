@@ -10579,31 +10579,31 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Projects folder"
+        "key": "Projects directory"
       },
-      "source": "Projects folder",
+      "source": "Projects directory",
       "template": {
-        "text": "Projektordner"
+        "text": "Projektverzeichnis"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "Change folder"
+        "key": "Change directory"
       },
-      "source": "Change folder",
+      "source": "Change directory",
       "template": {
-        "text": "Ordner ändern"
+        "text": "Verzeichnis ändern"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "No projects in this folder yet."
+        "key": "No projects in this directory yet."
       },
-      "source": "No projects in this folder yet.",
+      "source": "No projects in this directory yet.",
       "template": {
-        "text": "Noch keine Projekte in diesem Ordner."
+        "text": "Noch keine Projekte in diesem Verzeichnis."
       }
     },
     {
@@ -10619,11 +10619,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Could not change the projects folder:"
+        "key": "Could not change the projects directory:"
       },
-      "source": "Could not change the projects folder:",
+      "source": "Could not change the projects directory:",
       "template": {
-        "text": "Der Projektordner konnte nicht geändert werden:"
+        "text": "Das Projektverzeichnis konnte nicht geändert werden:"
       }
     },
     {

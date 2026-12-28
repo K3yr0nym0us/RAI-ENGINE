@@ -205,13 +205,13 @@ impl LauncherApplication {
             .name("launcher-folder-dialog".to_owned())
             .spawn(move || {
                 let path = rfd::FileDialog::new()
-                    .set_title(i18n::projects_folder(locale))
+                    .set_title(i18n::projects_directory(locale))
                     .set_directory(&current)
                     .pick_folder();
                 let _ = proxy.send_event(UserEvent::DirectoryPicked(path));
             });
         if let Err(error) = spawn {
-            eprintln!("[launcher] no se pudo abrir el diálogo de carpetas: {error}");
+            eprintln!("[launcher] no se pudo abrir el diálogo de directorios: {error}");
         }
     }
 }

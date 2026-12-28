@@ -50,16 +50,16 @@ pub fn three_d_description(locale: Locale) -> &'static str {
     )
 }
 
-pub fn projects_folder(locale: Locale) -> &'static str {
-    tr(locale, "Projects folder")
+pub fn projects_directory(locale: Locale) -> &'static str {
+    tr(locale, "Projects directory")
 }
 
-pub fn change_folder(locale: Locale) -> &'static str {
-    tr(locale, "Change folder")
+pub fn change_directory(locale: Locale) -> &'static str {
+    tr(locale, "Change directory")
 }
 
-pub fn no_projects(locale: Locale) -> &'static str {
-    tr(locale, "No projects in this folder yet.")
+pub fn no_projects_in_directory(locale: Locale) -> &'static str {
+    tr(locale, "No projects in this directory yet.")
 }
 
 pub fn open_action(locale: Locale) -> &'static str {
@@ -73,7 +73,7 @@ pub fn close(locale: Locale) -> &'static str {
 pub fn folder_not_changed(locale: Locale, detail: &str) -> String {
     format!(
         "{} {detail}",
-        tr(locale, "Could not change the projects folder:")
+        tr(locale, "Could not change the projects directory:")
     )
 }
 

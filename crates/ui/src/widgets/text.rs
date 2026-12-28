@@ -82,3 +82,8 @@ pub fn range_end_labels(ui: &mut egui::Ui, left: &str, right: &str) {
         });
     });
 }
+
+/// Single-line body text truncated with an ellipsis when it does not fit.
+pub fn body_text_truncated(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    ui.add(egui::Label::new(RichText::new(text).size(13.0).color(crate::theme::TEXT)).truncate())
+}

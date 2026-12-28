@@ -10829,31 +10829,31 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Projects folder"
+        "key": "Projects directory"
       },
-      "source": "Projects folder",
+      "source": "Projects directory",
       "template": {
-        "text": "Carpeta de proyectos"
+        "text": "Directorio de proyectos"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "Change folder"
+        "key": "Change directory"
       },
-      "source": "Change folder",
+      "source": "Change directory",
       "template": {
-        "text": "Cambiar carpeta"
+        "text": "Cambiar directorio"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "No projects in this folder yet."
+        "key": "No projects in this directory yet."
       },
-      "source": "No projects in this folder yet.",
+      "source": "No projects in this directory yet.",
       "template": {
-        "text": "Todavía no hay proyectos en esta carpeta."
+        "text": "Todavía no hay proyectos en este directorio."
       }
     },
     {
@@ -10869,11 +10869,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Could not change the projects folder:"
+        "key": "Could not change the projects directory:"
       },
-      "source": "Could not change the projects folder:",
+      "source": "Could not change the projects directory:",
       "template": {
-        "text": "No se pudo cambiar la carpeta de proyectos:"
+        "text": "No se pudo cambiar el directorio de proyectos:"
       }
     },
     {

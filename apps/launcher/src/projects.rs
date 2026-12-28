@@ -18,12 +18,13 @@ use winit::window::{Window, WindowId};
 use crate::gpu::LauncherGpu;
 use crate::i18n::{self, Locale};
 
-const WIDTH: f64 = 560.0;
-const HEIGHT: f64 = 440.0;
+const WIDTH: f64 = 720.0;
+const HEIGHT: f64 = 480.0;
 const MIN_WIDTH: f64 = 420.0;
-const MIN_HEIGHT: f64 = 300.0;
+const MIN_HEIGHT: f64 = 320.0;
 const FOOTER_HEIGHT: f32 = 48.0;
-const OPEN_WIDTH: f32 = 100.0;
+const ACTION_WIDTH: f32 = 100.0;
+const CHANGE_DIR_WIDTH: f32 = 170.0;
 
 pub enum ProjectsAction {
     Open(PathBuf),
@@ -38,6 +39,7 @@ pub struct ProjectsWindow {
     locale: Locale,
     directory: PathBuf,
     projects: Vec<ProjectEntry>,
+    selected: Option<PathBuf>,
     pub error: Option<String>,
     /// Kept last: the native window must outlive `gpu`.
     window: Arc<Window>,
@@ -78,6 +80,7 @@ impl ProjectsWindow {
             locale,
             directory: PathBuf::new(),
             projects: Vec::new(),
+            selected: None,
             error: None,
             window,
         };
@@ -97,6 +100,14 @@ impl ProjectsWindow {
     pub fn reload(&mut self) {
         self.directory = preferences::projects_directory();
         self.projects = list_projects(&self.directory);
+        if let Some(selected) = &self.selected
+            && !self
+                .projects
+                .iter()
+                .any(|project| &project.path == selected)
+        {
+            self.selected = None;
+        }
         self.window.request_redraw();
     }
 
@@ -118,6 +129,12 @@ impl ProjectsWindow {
                     && event.logical_key == Key::Named(NamedKey::Escape) =>
             {
                 Some(ProjectsAction::Close)
+            }
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && event.logical_key == Key::Named(NamedKey::Enter) =>
+            {
+                self.selected.clone().map(ProjectsAction::Open)
             }
             // Projects may have been added or removed meanwhile.
             WindowEvent::Focused(true) => {
@@ -144,12 +161,13 @@ impl ProjectsWindow {
             locale,
             directory,
             projects,
+            selected,
             error,
             window,
         } = self;
         let mut action = None;
         let rendered = gpu.render(window.as_ref(), egui_ctx, egui_state, |ui| {
-            action = show(ui, *locale, directory, projects, error.as_deref());
+            action = show(ui, *locale, directory, projects, selected, error.as_deref());
         });
         match rendered {
             Ok(repaint) if repaint.is_zero() => window.request_redraw(),
@@ -168,69 +186,105 @@ fn show(
     locale: Locale,
     directory: &std::path::Path,
     projects: &[ProjectEntry],
+    selected: &mut Option<PathBuf>,
     error: Option<&str>,
 ) -> Option<ProjectsAction> {
     let mut action = None;
     widgets::modal_panel(ui, |ui| {
         ui.set_min_size(ui.available_size());
-        widgets::caption(ui, i18n::projects_folder(locale));
-        ui.add_space(4.0);
-        widgets::body_text(ui, &directory.display().to_string());
-        ui.add_space(6.0);
-        if widgets::modal_button(
-            ui,
-            icons::FOLDER_OPEN,
-            i18n::change_folder(locale),
-            ModalButtonStyle::Secondary,
-            ui.available_width(),
-            true,
-        ) {
-            action = Some(ProjectsAction::ChangeDirectory);
-        }
+
+        ui.horizontal(|ui| {
+            let button_width = CHANGE_DIR_WIDTH;
+            let spacing = ui.spacing().item_spacing.x;
+            let left_width = (ui.available_width() - button_width - spacing).max(0.0);
+            ui.allocate_ui_with_layout(
+                egui::vec2(left_width, ui.spacing().interact_size.y.max(30.0)),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    widgets::caption(ui, i18n::projects_directory(locale));
+                    let full = directory.display().to_string();
+                    let response = widgets::body_text_truncated(ui, &full);
+                    response.on_hover_text(full);
+                },
+            );
+            if widgets::modal_button(
+                ui,
+                icons::FOLDER_OPEN,
+                i18n::change_directory(locale),
+                ModalButtonStyle::Secondary,
+                button_width,
+                true,
+            ) {
+                action = Some(ProjectsAction::ChangeDirectory);
+            }
+        });
+
         if let Some(error) = error {
             ui.add_space(6.0);
             widgets::danger_text(ui, error);
         }
+
         ui.add_space(8.0);
         ui.separator();
         ui.add_space(8.0);
+
         let list_height = (ui.available_height() - FOOTER_HEIGHT).max(0.0);
         egui::ScrollArea::vertical()
             .max_height(list_height)
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if projects.is_empty() {
-                    widgets::note(ui, i18n::no_projects(locale));
-                }
-                for project in projects {
-                    ui.horizontal(|ui| {
-                        widgets::body_text(ui, &project.name);
-                        widgets::hint(ui, &project.project_type);
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if widgets::modal_button(
+                    widgets::note(ui, i18n::no_projects_in_directory(locale));
+                } else {
+                    ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                        for project in projects {
+                            let is_selected = selected.as_ref() == Some(&project.path);
+                            let hover = format!("{}\n{}", project.name, project.path.display());
+                            let response = widgets::project_tile(
                                 ui,
-                                icons::ARROW_RIGHT,
-                                i18n::open_action(locale),
-                                ModalButtonStyle::Primary,
-                                OPEN_WIDTH,
-                                true,
-                            ) {
+                                icons::FOLDER,
+                                &project.name,
+                                &project.project_type,
+                                &hover,
+                                is_selected,
+                            );
+                            if response.double_clicked() {
+                                *selected = Some(project.path.clone());
                                 action = Some(ProjectsAction::Open(project.path.clone()));
+                            } else if response.clicked() {
+                                *selected = Some(project.path.clone());
                             }
-                        });
+                        }
                     });
                 }
             });
+
+        ui.add_space(8.0);
         ui.separator();
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let open_enabled = selected.is_some();
+                if widgets::modal_button(
+                    ui,
+                    icons::ARROW_RIGHT,
+                    i18n::open_action(locale),
+                    ModalButtonStyle::Primary,
+                    ACTION_WIDTH,
+                    open_enabled,
+                ) && let Some(path) = selected.clone()
+                {
+                    action = Some(ProjectsAction::Open(path));
+                }
                 if widgets::modal_button(
                     ui,
                     icons::X,
                     i18n::close(locale),
                     ModalButtonStyle::Secondary,
-                    OPEN_WIDTH,
+                    ACTION_WIDTH,
                     true,
                 ) {
                     action = Some(ProjectsAction::Close);
