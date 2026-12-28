@@ -502,7 +502,6 @@ pub fn build_minimal_project_from_store(
     scenes: &[SavedScene],
 ) -> ProjectSaveData {
     ProjectSaveData {
-        menuSounds: Default::default(),
         r#type: "3D".to_string(),
         gameStyle: game_style.to_string(),
         activeSceneId: None,

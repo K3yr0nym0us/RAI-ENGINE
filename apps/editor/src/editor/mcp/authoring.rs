@@ -7,6 +7,7 @@ use crate::editor::app::EditorApp;
 use crate::editor::entity_properties::ConvertBlueprintDraft;
 use crate::editor::ui::convert_blueprint_modal::{blueprint_category, convert_to_blueprint};
 use crate::editor::ui::sidebar_left::{TooltipDraft, sync_command};
+use crate::editor::user_textures;
 use rai_engine_core::player_ui::scope::{UI_KINDS, UiSlot};
 
 pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Value, String> {
@@ -14,9 +15,23 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
         .as_object()
         .ok_or_else(|| "editor_action args must be an object".to_string())?;
     let allowed: &[&str] = match action {
-        "list_screens" | "end_edit_screen" | "list_blueprints" | "list_tooltips" => &[],
+        "list_screens"
+        | "end_edit_screen"
+        | "list_blueprints"
+        | "list_tooltips"
+        | "list_project_textures" => &[],
+        "import_texture" => &["path", "category"],
+        "remove_texture" => &["path"],
         "create_screen" => &["scope", "name"],
-        "update_screen" => &["id", "name", "active", "script", "open_key"],
+        "update_screen" => &[
+            "id",
+            "name",
+            "active",
+            "script",
+            "open_key",
+            "open_sound",
+            "back_sound",
+        ],
         "delete_screen" | "duplicate_screen" | "edit_screen" | "delete_blueprint"
         | "delete_tooltip" => &["id"],
         "set_screen_scope" => &["id", "global"],
@@ -43,6 +58,26 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
     }
     match action {
         "list_screens" => Ok(list_screens(app)),
+        "list_project_textures" => Ok(Value::Array(
+            user_textures::list(&app.project_state)
+                .iter()
+                .map(|t| json!({ "name": t.name, "path": t.path, "category": t.category }))
+                .collect(),
+        )),
+        "import_texture" => {
+            let source = std::path::Path::new(required_str(args, "path")?);
+            let category = required_str(args, "category")?;
+            let path = user_textures::add(app, source, category)?;
+            Ok(json!({ "ok": true, "path": path }))
+        }
+        "remove_texture" => {
+            let path = required_str(args, "path")?;
+            if !user_textures::usage(app, path).is_empty() {
+                return Err("the texture is in use".into());
+            }
+            user_textures::remove(app, path);
+            Ok(json!({ "ok": true }))
+        }
         "create_screen" => create_screen(app, args),
         "update_screen" => update_screen(app, args),
         "delete_screen" => {
@@ -169,6 +204,7 @@ fn list_screens(app: &EditorApp) -> Value {
                 json!({
                     "id": s.id, "name": s.name, "active": active,
                     "script": s.script_rhai, "open_key": s.open_key,
+                    "open_sound": s.open_sound, "back_sound": s.back_sound,
                     "scene_id": s.scene_id,
                 })
             })
@@ -209,12 +245,15 @@ fn update_screen(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value
     let name = optional_str(args, "name")?.map(str::trim);
     let script = optional_str(args, "script")?;
     let open_key = optional_str(args, "open_key")?;
+    let open_sound = optional_str(args, "open_sound")?;
+    let back_sound = optional_str(args, "back_sound")?;
     let active = optional_bool(args, "active")?;
     if name == Some("") {
         return Err("args.name must not be empty".into());
     }
-    if kind != "menu" && (script.is_some() || open_key.is_some()) {
-        return Err("script and open_key only apply to menu screens".into());
+    let menu_only = [script, open_key, open_sound, back_sound];
+    if kind != "menu" && menu_only.iter().any(Option::is_some) {
+        return Err("script, open_key and the sounds only apply to menu screens".into());
     }
     for screen in app.ui_screens.list_mut(kind) {
         if screen.id != id {
@@ -228,6 +267,12 @@ fn update_screen(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value
         }
         if let Some(open_key) = open_key {
             screen.open_key = open_key.trim().to_uppercase();
+        }
+        if let Some(sound) = open_sound {
+            screen.open_sound = sound.to_string();
+        }
+        if let Some(sound) = back_sound {
+            screen.back_sound = sound.to_string();
         }
     }
     app.sync_ui_kind(kind);

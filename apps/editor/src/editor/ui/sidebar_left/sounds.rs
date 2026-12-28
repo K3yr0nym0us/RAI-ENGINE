@@ -1,13 +1,10 @@
-//! Game menu sounds: the tones built into the engine and what replaces them.
-
-use std::collections::BTreeMap;
+//! The tones built into the engine, listed with the project sounds.
 
 use rai_engine_core::player_ui::game_menu::MenuSound;
 
 use super::*;
-use crate::editor::assets::AssetEntry;
 
-fn event_name(sound: MenuSound, locale: Locale) -> &'static str {
+pub(crate) fn built_in_name(sound: MenuSound, locale: Locale) -> &'static str {
     crate::editor::i18n::tr(
         locale,
         match sound {
@@ -19,51 +16,31 @@ fn event_name(sound: MenuSound, locale: Locale) -> &'static str {
     )
 }
 
-/// One row per menu event: preview and the sound it plays.
-pub(super) fn menu_sounds(
-    ui: &mut egui::Ui,
-    assigned: &BTreeMap<String, String>,
-    project_sounds: &[&AssetEntry],
-    locale: Locale,
-    actions: &mut Vec<LeftAction>,
-) {
-    widgets::caption(ui, crate::editor::i18n::tr(locale, "Game menu sounds"));
-    ui.add_space(4.0);
-
-    let built_in = crate::editor::i18n::tr(locale, "Built-in sound");
-    let mut options = vec![(String::new(), built_in.to_string())];
-    options.extend(
-        project_sounds
-            .iter()
-            .map(|sound| (sound.path.clone(), sound.name.clone())),
-    );
-
+/// One row per built-in tone: it can be heard but not removed.
+pub(super) fn built_in_rows(ui: &mut egui::Ui, locale: Locale, actions: &mut Vec<LeftAction>) {
     for sound in MenuSound::ALL {
-        let current = assigned.get(sound.key());
-        widgets::list_row(ui, event_name(sound, locale), 26.0, |ui| {
-            if widgets::icon_action(
-                ui,
-                icons::PLAY,
-                18.0,
-                crate::editor::theme::INFO,
-                crate::editor::i18n::tr(locale, "Play sound"),
-            ) {
-                actions.push(LeftAction::PreviewMenuSound(sound.key()));
-            }
-        });
-        let mut selected = Some(current.cloned().unwrap_or_default());
-        if widgets::combo_string_truncated(
-            ui,
-            &format!("menu_sound_{}", sound.key()),
-            ui.available_width(),
-            &options,
-            &mut selected,
-        ) {
-            actions.push(LeftAction::SetMenuSound {
-                sound: sound.key(),
-                path: selected.filter(|path| !path.is_empty()),
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(8, 6))
+            .corner_radius(4)
+            .stroke(egui::Stroke::new(1.0, crate::editor::theme::BORDER))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    widgets::body_text(ui, built_in_name(sound, locale));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if widgets::icon_action(
+                            ui,
+                            icons::PLAY,
+                            18.0,
+                            crate::editor::theme::INFO,
+                            crate::editor::i18n::tr(locale, "Play sound"),
+                        ) {
+                            actions.push(LeftAction::PreviewMenuSound(sound.key()));
+                        }
+                        widgets::tiny(ui, crate::editor::i18n::tr(locale, "Built-in"));
+                    });
+                });
             });
-        }
-        ui.add_space(8.0);
+        ui.add_space(4.0);
     }
 }

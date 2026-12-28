@@ -272,14 +272,7 @@ pub enum EngineCommandCommon {
         path: String,
     },
     GetSoundsList,
-    /// Replaces a game menu sound (`hover`, `select`, `open`, `back`) with a
-    /// project sound; no `path` restores the built-in tone.
-    SetMenuSound {
-        sound: String,
-        #[serde(default)]
-        path: Option<String>,
-    },
-    /// Plays a game menu sound as the game would, at full volume.
+    /// Plays a built-in menu sound (`hover`, `select`, `open`, `back`).
     PreviewMenuSound {
         sound: String,
     },
@@ -442,6 +435,10 @@ pub enum EngineCommandCommon {
         /// Estilo de botón: texto al activar; misma semántica que el hover.
         #[serde(default, deserialize_with = "deserialize_optional_state_color")]
         pressed_text_color: Option<Option<[f32; 4]>>,
+        #[serde(default)]
+        hover_sound: Option<String>,
+        #[serde(default)]
+        select_sound: Option<String>,
         /// Textos y botones: ruta de fuente registrada.
         #[serde(default)]
         font_path: Option<String>,
@@ -794,6 +791,8 @@ mod tests {
                 pressed_background_color: None,
                 hover_text_color: None,
                 pressed_text_color: None,
+                hover_sound: None,
+                select_sound: None,
                 ..
             }
         ));

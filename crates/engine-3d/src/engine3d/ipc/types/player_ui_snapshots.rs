@@ -101,6 +101,10 @@ pub struct SavePlayerUiButtonSnapshot {
     /// Texto al activar (`None` = sin estado); serializado siempre.
     #[serde(alias = "pressedTextColor")]
     pub pressed_text_color: Option<[f32; 4]>,
+    #[serde(default)]
+    pub hover_sound: String,
+    #[serde(default)]
+    pub select_sound: String,
     /// Tamaño de fuente (px a 1080p); siempre presente en el snapshot.
     #[serde(alias = "fontSize")]
     pub font_size: f32,

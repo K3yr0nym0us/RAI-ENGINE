@@ -11392,26 +11392,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Game menu sounds"
-      },
-      "source": "Game menu sounds",
-      "template": {
-        "text": "Sonidos del menú del juego"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Project sounds"
-      },
-      "source": "Project sounds",
-      "template": {
-        "text": "Sonidos del proyecto"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Built-in sound"
       },
       "source": "Built-in sound",
@@ -11467,16 +11447,6 @@
       "source": "Play sound",
       "template": {
         "text": "Reproducir sonido"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Used by the game menu"
-      },
-      "source": "Used by the game menu",
-      "template": {
-        "text": "En uso por el menú del juego"
       }
     },
     {
@@ -11622,16 +11592,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Project"
-      },
-      "source": "Project",
-      "template": {
-        "text": "Proyecto"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Use as background"
       },
       "source": "Use as background",
@@ -11662,51 +11622,61 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Import"
+        "key": "Built-in"
       },
-      "source": "Import",
+      "source": "Built-in",
       "template": {
-        "text": "Importar"
+        "text": "Integrado"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "an image"
+        "key": "No sound"
       },
-      "source": "an image",
+      "source": "No sound",
       "template": {
-        "text": "una imagen"
+        "text": "Sin sonido"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "Use an image"
+        "key": "Hover sound"
       },
-      "source": "Use an image",
+      "source": "Hover sound",
       "template": {
-        "text": "Usar imagen"
+        "text": "Sonido al pasar por encima"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "from disk"
+        "key": "Select sound"
       },
-      "source": "from disk",
+      "source": "Select sound",
       "template": {
-        "text": "del disco"
+        "text": "Sonido al seleccionar"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "No textures in this category"
+        "key": "Open sound"
       },
-      "source": "No textures in this category",
+      "source": "Open sound",
       "template": {
-        "text": "No hay texturas en esta categoría"
+        "text": "Sonido al abrir"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Back sound"
+      },
+      "source": "Back sound",
+      "template": {
+        "text": "Sonido al volver"
       }
     }
   ]

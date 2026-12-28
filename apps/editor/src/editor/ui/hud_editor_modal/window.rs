@@ -149,6 +149,10 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     }
                 });
                 ui.add_space(12.0);
+                if app.hud_editor.scope == "menu" {
+                    super::sound_rows::screen_sounds(ui, app);
+                    ui.add_space(8.0);
+                }
 
                 // Zona única de alta: pulsar un tipo crea el elemento
                 // (mismo comando de siempre) y esta modal PERMANECE abierta

@@ -7,6 +7,8 @@ fn screen(id: &str, name: &str, scene_id: Option<u32>) -> PlayerUiScreenInfo {
         name: name.to_string(),
         script_rhai: String::new(),
         open_key: String::new(),
+        open_sound: String::new(),
+        back_sound: String::new(),
         scene_id,
     }
 }

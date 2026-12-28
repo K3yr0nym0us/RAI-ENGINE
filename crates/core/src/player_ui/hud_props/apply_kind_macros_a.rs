@@ -165,6 +165,12 @@ macro_rules! __rai_player_ui_hud_props_apply_kinds_a {
                         ]
                     });
                 }
+                if let Some(sound) = style.hover_sound.as_ref() {
+                    b.hover_sound = sound.clone();
+                }
+                if let Some(sound) = style.select_sound.as_ref() {
+                    b.select_sound = sound.clone();
+                }
                 if let Some(color) = style.border_color {
                     b.border_color = [
                         color[0].clamp(0.0, 1.0),

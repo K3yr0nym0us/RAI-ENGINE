@@ -11142,26 +11142,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Game menu sounds"
-      },
-      "source": "Game menu sounds",
-      "template": {
-        "text": "游戏菜单音效"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Project sounds"
-      },
-      "source": "Project sounds",
-      "template": {
-        "text": "项目声音"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Built-in sound"
       },
       "source": "Built-in sound",
@@ -11217,16 +11197,6 @@
       "source": "Play sound",
       "template": {
         "text": "播放声音"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Used by the game menu"
-      },
-      "source": "Used by the game menu",
-      "template": {
-        "text": "游戏菜单正在使用"
       }
     },
     {
@@ -11372,16 +11342,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Project"
-      },
-      "source": "Project",
-      "template": {
-        "text": "项目"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Use as background"
       },
       "source": "Use as background",
@@ -11412,51 +11372,61 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Import"
+        "key": "Built-in"
       },
-      "source": "Import",
+      "source": "Built-in",
       "template": {
-        "text": "导入"
+        "text": "内置"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "an image"
+        "key": "No sound"
       },
-      "source": "an image",
+      "source": "No sound",
       "template": {
-        "text": "图片"
+        "text": "无声音"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "Use an image"
+        "key": "Hover sound"
       },
-      "source": "Use an image",
+      "source": "Hover sound",
       "template": {
-        "text": "使用图片"
+        "text": "悬停音效"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "from disk"
+        "key": "Select sound"
       },
-      "source": "from disk",
+      "source": "Select sound",
       "template": {
-        "text": "本地文件"
+        "text": "选择音效"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "No textures in this category"
+        "key": "Open sound"
       },
-      "source": "No textures in this category",
+      "source": "Open sound",
       "template": {
-        "text": "此类别没有纹理"
+        "text": "打开音效"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Back sound"
+      },
+      "source": "Back sound",
+      "template": {
+        "text": "返回音效"
       }
     }
   ]

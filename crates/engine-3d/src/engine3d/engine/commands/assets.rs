@@ -208,9 +208,6 @@ impl State {
                     log::warn!("[sound] intento de eliminar sonido inexistente: {}", path);
                 }
             }
-            EngineCommand::Common(EngineCommandCommon::SetMenuSound { sound, path }) => {
-                self.set_menu_sound(&sound, path.as_deref());
-            }
             EngineCommand::Common(EngineCommandCommon::PreviewMenuSound { sound }) => {
                 self.preview_menu_sound(&sound);
             }

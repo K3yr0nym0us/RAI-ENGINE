@@ -125,6 +125,10 @@ pub struct SaveUiScreenSnapshot {
     pub script_rhai: String,
     #[serde(default, alias = "openKey")]
     pub open_key: String,
+    #[serde(default)]
+    pub open_sound: String,
+    #[serde(default)]
+    pub back_sound: String,
     /// Owning scene; `None` = shown in every scene.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scene_id: Option<u32>,
@@ -224,6 +228,10 @@ pub struct SavePlayerUiButtonSnapshot {
     /// Texto al activar (`None` = sin estado); serializado siempre.
     #[serde(alias = "pressedTextColor")]
     pub pressed_text_color: Option<[f32; 4]>,
+    #[serde(default)]
+    pub hover_sound: String,
+    #[serde(default)]
+    pub select_sound: String,
     /// Tamaño de fuente (px a 1080p); siempre presente en el snapshot.
     #[serde(alias = "fontSize")]
     pub font_size: f32,

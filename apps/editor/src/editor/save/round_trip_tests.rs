@@ -49,10 +49,11 @@ fn authored_state(project_type: &str, files: &Path) -> ProjectState {
         })],
         entity_meta: BTreeMap::new(),
         sounds: vec![asset("hit.wav")],
-        menu_sounds: BTreeMap::from([(
-            "select".to_string(),
-            files.join("hit.wav").to_string_lossy().into_owned(),
-        )]),
+        textures: vec![{
+            let mut texture = asset("wall.png");
+            texture["category"] = json!("stone");
+            texture
+        }],
         fonts: vec![asset("ui.ttf")],
         hud_images: vec![asset("icon.png")],
         models: Vec::new(),
@@ -268,6 +269,7 @@ fn round_trip(project_type: &str) {
         "lifeUiScreens",
         "uiSelections",
         "playerUiLifeBars",
+        "textures",
     ] {
         assert!(saved.contains_key(key), "{key}");
     }

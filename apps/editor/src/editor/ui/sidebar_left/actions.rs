@@ -90,11 +90,6 @@ pub(crate) enum LeftAction {
     /// Plays a project sound.
     PreviewSound(String),
     PreviewMenuSound(&'static str),
-    /// Replaces a game menu tone with a project sound, or restores it.
-    SetMenuSound {
-        sound: &'static str,
-        path: Option<String>,
-    },
     /// Texture new figures are created with; `None` leaves them plain.
     SetFigureTexture(Option<String>),
     /// Resources → modelos: abre la biblioteca de modelos en su ventana nativa.
@@ -369,11 +364,6 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
         LeftAction::PreviewMenuSound(sound) => {
             app.send_engine(json!({ "cmd": "preview_menu_sound", "sound": sound }));
         }
-        LeftAction::SetMenuSound { sound, path } => {
-            let command = json!({ "cmd": "set_menu_sound", "sound": sound, "path": path });
-            app.apply_engine_command(&command);
-            app.send_engine(command);
-        }
         LeftAction::SetFigureTexture(texture) => {
             let tool = &mut app.left_sidebar.box_shape_tool;
             let picked = texture.is_some();
@@ -413,7 +403,11 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
         }
         LeftAction::OpenRemoveAsset { kind, path, name } => {
             // La modal nativa confirma antes de enviar el comando de borrado.
-            app.left_sidebar.pending_remove_asset = Some(RemoveAssetDraft { kind, path, name });
+            app.left_sidebar.pending_remove_asset = Some(RemoveAssetDraft {
+                kind: Some(kind),
+                path,
+                name,
+            });
         }
         LeftAction::OpenFontDetails(asset) => {
             // La caché se conserva para que `ensure_font_preview` pueda dar de

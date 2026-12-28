@@ -53,6 +53,8 @@ pub struct HudElementStyleProps {
     pub hover_text_color: Option<Option<[f32; 4]>>,
     /// Solo botones: texto al activar (`Some(None)` limpia el estado).
     pub pressed_text_color: Option<Option<[f32; 4]>>,
+    pub hover_sound: Option<String>,
+    pub select_sound: Option<String>,
     /// Textos y botones: ruta de fuente registrada (`""` vuelve a la fuente por defecto).
     pub font_path: Option<String>,
     /// Botones, elementos comunes con texto y cajas de texto: tamaño de
@@ -120,6 +122,8 @@ impl HudElementStyleProps {
             && self.pressed_background_color.is_none()
             && self.hover_text_color.is_none()
             && self.pressed_text_color.is_none()
+            && self.hover_sound.is_none()
+            && self.select_sound.is_none()
             && self.font_path.is_none()
             && self.font_size.is_none()
             && self.padding_x.is_none()
@@ -159,6 +163,8 @@ impl HudElementStyleProps {
             || self.pressed_background_color.is_some()
             || self.hover_text_color.is_some()
             || self.pressed_text_color.is_some()
+            || self.hover_sound.is_some()
+            || self.select_sound.is_some()
     }
 
     /// `true` si trae campos visuales compartidos por botón y barra de vida

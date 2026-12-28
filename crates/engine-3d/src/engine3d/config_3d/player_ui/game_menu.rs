@@ -104,6 +104,18 @@ impl GameMenuHost for State {
         self.play_audio_internal(std::sync::Arc::new(audio), false);
     }
 
+    fn load_menu_clip(&self, name: &str) -> Option<MenuClip> {
+        let (path, _) = self
+            .sound_store
+            .iter()
+            .find(|(_, stored)| *stored == name)?;
+        let clip = decode_menu_clip(name, path);
+        if clip.is_none() {
+            log::warn!("[menu] no se pudo decodificar {path}");
+        }
+        clip
+    }
+
     fn redraw_menu(&mut self) {
         self.rebuild_player_ui_overlay();
     }
@@ -246,14 +258,15 @@ impl State {
     }
 }
 
-/// Decodes a project sound that replaces a menu tone.
-fn decode_menu_clip(path: &str) -> Option<MenuClip> {
+/// Decodes a project sound a menu or a script plays.
+fn decode_menu_clip(name: &str, path: &str) -> Option<MenuClip> {
     let file = std::fs::File::open(path).ok()?;
     let decoder = rodio::Decoder::new(std::io::BufReader::new(file)).ok()?;
     let channels = decoder.channels().get();
     let sample_rate = decoder.sample_rate().get();
     let limit = sample_rate as usize * usize::from(channels) * MENU_CLIP_MAX_SECONDS;
     Some(MenuClip {
+        name: name.to_string(),
         path: path.to_string(),
         samples: decoder.take(limit).collect(),
         channels,
@@ -262,25 +275,9 @@ fn decode_menu_clip(path: &str) -> Option<MenuClip> {
 }
 
 impl State {
-    /// Assigns a project sound to a menu event; no path restores the tone.
-    pub(crate) fn set_menu_sound(&mut self, key: &str, path: Option<&str>) {
-        let Some(sound) = MenuSound::from_key(key) else {
-            log::warn!("[menu] sonido desconocido: {key}");
-            return;
-        };
-        let clip = path.filter(|path| !path.is_empty()).and_then(|path| {
-            let clip = decode_menu_clip(path);
-            if clip.is_none() {
-                log::warn!("[menu] no se pudo decodificar {path}; queda el sonido integrado");
-            }
-            clip
-        });
-        self.game_menu.set_sound(sound, clip);
-    }
-
     pub(crate) fn preview_menu_sound(&mut self, key: &str) {
         if let Some(sound) = MenuSound::from_key(key) {
-            let (samples, channels, rate) = self.game_menu.sound_samples(sound, 1.0);
+            let (samples, channels, rate) = GameMenu::tone_samples(sound, 1.0);
             self.play_menu_tone(samples, channels, rate);
         }
     }

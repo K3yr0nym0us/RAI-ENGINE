@@ -900,7 +900,7 @@ pub(super) fn shape_tab(
     ui.add_space(10.0);
     section_label(ui, &t(locale, "Texture library"));
     ui.add_space(4.0);
-    if texture_picker(ui, locale, &mut shape) {
+    if texture_picker(ui, locale, &mut shape, &state.user_textures) {
         // The steppers must show the new tiling.
         state.shape_drafts[3] = Default::default();
         state.shape_drafts[4] = Default::default();

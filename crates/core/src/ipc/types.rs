@@ -115,6 +115,10 @@ pub struct PlayerUiScreenInfo {
     /// Tecla que abre/cierra el menú en play (vacío = solo por script).
     #[serde(default, alias = "openKey")]
     pub open_key: String,
+    #[serde(default)]
+    pub open_sound: String,
+    #[serde(default)]
+    pub back_sound: String,
     /// Owning scene; `None` = shown in every scene.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scene_id: Option<u32>,

@@ -194,7 +194,6 @@ pub(in crate::engine2d::engine) fn build_minimal_project_from_store(
         .collect();
     scenes.sort_by_key(|s| s.id);
     ProjectSaveData {
-        menuSounds: Default::default(),
         r#type: "2D".to_string(),
         gameStyle: store.game_style.clone(),
         activeSceneId: Some(store.active_scene_id),

@@ -12,6 +12,8 @@ pub struct UiScreenEntry {
     pub script_rhai: String,
     /// Tecla que abre/cierra el menú en play (p. ej. "ESC").
     pub open_key: String,
+    pub open_sound: String,
+    pub back_sound: String,
     /// Owning scene; `None` = shown in every scene.
     pub scene_id: Option<u32>,
 }
@@ -23,6 +25,8 @@ impl UiScreenEntry {
             name: self.name.clone(),
             script_rhai: self.script_rhai.clone(),
             open_key: self.open_key.clone(),
+            open_sound: self.open_sound.clone(),
+            back_sound: self.back_sound.clone(),
             scene_id: self.scene_id,
         }
     }
@@ -35,6 +39,8 @@ impl From<PlayerUiScreenInfo> for UiScreenEntry {
             name: info.name,
             script_rhai: info.script_rhai,
             open_key: info.open_key,
+            open_sound: info.open_sound,
+            back_sound: info.back_sound,
             scene_id: info.scene_id,
         }
     }
@@ -177,6 +183,16 @@ fn parse_screens(value: Option<&Value>) -> Vec<UiScreenEntry> {
                             .get("scene_id")
                             .and_then(Value::as_u64)
                             .and_then(|id| u32::try_from(id).ok()),
+                        open_sound: screen
+                            .get("open_sound")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                        back_sound: screen
+                            .get("back_sound")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
                         open_key: screen
                             .get("open_key")
                             .or_else(|| screen.get("openKey"))

@@ -290,17 +290,6 @@ impl EditorApp {
     pub fn apply_engine_command(&mut self, command: &Value) {
         self.world.apply_command(command);
         self.mirror_script_command(command);
-        if command.get("cmd").and_then(Value::as_str) == Some("set_menu_sound")
-            && let Some(sound) = command.get("sound").and_then(Value::as_str)
-        {
-            match command.get("path").and_then(Value::as_str) {
-                Some(path) if !path.is_empty() => self
-                    .project_state
-                    .menu_sounds
-                    .insert(sound.to_string(), path.to_string()),
-                _ => self.project_state.menu_sounds.remove(sound),
-            };
-        }
         // `set_language` is the game language; the editor's own one is a preference.
         if command.get("cmd").and_then(Value::as_str) == Some("set_language")
             && let Some(language) = command

@@ -31,6 +31,7 @@ Tools carry the `rai_engine_` prefix. Arguments are in each tool's schema; this 
 - `edit_screen`, `end_edit_screen`: open a screen before adding or moving HUD elements, close it after.
 - `list_blueprints`, `create_blueprint`, `update_blueprint`, `delete_blueprint`: create needs the entity selected first.
 - `list_tooltips`, `create_tooltip`, `update_tooltip`, `delete_tooltip`: create needs entity_id; then set_interactable with tooltip_id.
+- `list_project_textures`, `import_texture`, `remove_texture`: images loaded into a texture category; use their path as texture_path.
 - `simulate_input`: game input while playing.
 
 ## Testing in play (3D)

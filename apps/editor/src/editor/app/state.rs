@@ -252,6 +252,8 @@ impl EditorApp {
                 name: name.to_string(),
                 script_rhai: String::new(),
                 open_key: String::new(),
+                open_sound: String::new(),
+                back_sound: String::new(),
                 scene_id: None,
             });
         }
@@ -265,6 +267,8 @@ impl EditorApp {
                     .to_string(),
                 script_rhai: crate::editor::ui_screens::DEMO_SETTINGS_MENU_SCRIPT.to_string(),
                 open_key: "ESC".to_string(),
+                open_sound: String::new(),
+                back_sound: String::new(),
                 scene_id: None,
             });
         }
@@ -280,6 +284,8 @@ impl EditorApp {
                         .to_string(),
                 open_key: rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_OPEN_KEY
                     .to_string(),
+                open_sound: String::new(),
+                back_sound: String::new(),
                 scene_id: None,
             });
         }

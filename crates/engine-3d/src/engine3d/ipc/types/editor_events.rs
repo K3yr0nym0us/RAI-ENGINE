@@ -71,6 +71,10 @@ pub struct PlayerUiButtonListItem {
     pub hover_text_color: Option<[f32; 4]>,
     /// Texto al activar.
     pub pressed_text_color: Option<[f32; 4]>,
+    #[serde(default)]
+    pub hover_sound: String,
+    #[serde(default)]
+    pub select_sound: String,
     /// Tamaño de fuente (px a 1080p); siempre presente.
     pub font_size: f32,
     /// Padding horizontal (px de referencia) por lado.

@@ -477,6 +477,10 @@ engine_3d_only:
       description: |
         Abre una pantalla UI Menu durante play (solo 3D). La pantalla debe existir
         en el catálogo sincronizado desde el editor. Su script recibe `on_ui_start`.
+    - function: engine.play_sound(name)
+      description: |
+        Reproduce un sonido del proyecto por su nombre, o un tono integrado
+        (`hover`, `select`, `open`, `back`).
     - function: engine.ui_hide_menu()
       description: Cierra el menú abierto y ejecuta `on_ui_close`.
     - function: engine.ui_toggle_menu(screen_id)

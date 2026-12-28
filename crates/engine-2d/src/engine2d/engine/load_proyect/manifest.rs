@@ -29,8 +29,6 @@ pub(in crate::engine2d::engine) const ENTITY_MARKERS: &[&str] = &[
 #[derive(Debug, Deserialize)]
 pub(in crate::engine2d::engine) struct ProjectSaveData {
     #[serde(default)]
-    pub(in crate::engine2d::engine) menuSounds: std::collections::BTreeMap<String, String>,
-    #[serde(default)]
     pub(in crate::engine2d::engine) r#type: String,
     pub(in crate::engine2d::engine) gameStyle: String,
     #[serde(default)]

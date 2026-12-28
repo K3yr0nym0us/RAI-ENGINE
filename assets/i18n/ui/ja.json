@@ -11142,26 +11142,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Game menu sounds"
-      },
-      "source": "Game menu sounds",
-      "template": {
-        "text": "ゲームメニューの効果音"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Project sounds"
-      },
-      "source": "Project sounds",
-      "template": {
-        "text": "プロジェクトのサウンド"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Built-in sound"
       },
       "source": "Built-in sound",
@@ -11217,16 +11197,6 @@
       "source": "Play sound",
       "template": {
         "text": "サウンドを再生"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Used by the game menu"
-      },
-      "source": "Used by the game menu",
-      "template": {
-        "text": "ゲームメニューで使用中"
       }
     },
     {
@@ -11372,16 +11342,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Project"
-      },
-      "source": "Project",
-      "template": {
-        "text": "プロジェクト"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Use as background"
       },
       "source": "Use as background",
@@ -11412,51 +11372,61 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Import"
+        "key": "Built-in"
       },
-      "source": "Import",
+      "source": "Built-in",
       "template": {
-        "text": "インポート"
+        "text": "内蔵"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "an image"
+        "key": "No sound"
       },
-      "source": "an image",
+      "source": "No sound",
       "template": {
-        "text": "画像"
+        "text": "音なし"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "Use an image"
+        "key": "Hover sound"
       },
-      "source": "Use an image",
+      "source": "Hover sound",
       "template": {
-        "text": "画像を使う"
+        "text": "ホバー音"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "from disk"
+        "key": "Select sound"
       },
-      "source": "from disk",
+      "source": "Select sound",
       "template": {
-        "text": "ファイルから"
+        "text": "決定音"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "No textures in this category"
+        "key": "Open sound"
       },
-      "source": "No textures in this category",
+      "source": "Open sound",
       "template": {
-        "text": "このカテゴリにテクスチャはありません"
+        "text": "開くときの音"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Back sound"
+      },
+      "source": "Back sound",
+      "template": {
+        "text": "戻るときの音"
       }
     }
   ]

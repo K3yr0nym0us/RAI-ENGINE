@@ -343,6 +343,8 @@ pub(crate) struct EntityPropertiesState {
     pub is_shape: bool,
     /// Procedural shape config for `[Box]` entities (editable in Shape view).
     pub box_shape: Option<rai_engine_3d::engine3d::ipc::BoxShapeSnapshot>,
+    /// Textures of the user's library, offered next to the engine's.
+    pub user_textures: Vec<crate::editor::user_textures::UserTexture>,
     /// Categoría 3D de la entidad (`environment`, `weapon`, `object`, …): la
     /// modal de propiedades filtra el selector de modelos con ella.
     pub entity_category: Option<String>,
@@ -435,6 +437,7 @@ impl Default for EntityPropertiesState {
             shape_drafts: Default::default(),
             is_shape: Default::default(),
             box_shape: Default::default(),
+            user_textures: Vec::new(),
             entity_category: Default::default(),
             current_model_path: Default::default(),
             reopen_after_model_picker: Default::default(),

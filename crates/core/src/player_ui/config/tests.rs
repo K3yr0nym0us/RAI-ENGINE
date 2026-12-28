@@ -19,6 +19,8 @@ fn button_with_states() -> PlayerUiButton {
         pressed_background_color: Some([0.5, 0.6, 0.7, 0.8]),
         hover_text_color: Some([0.9, 0.8, 0.7, 0.6]),
         pressed_text_color: None,
+        hover_sound: String::new(),
+        select_sound: String::new(),
         font_path: String::new(),
         font_name: String::new(),
         font_size: DEFAULT_BUTTON_FONT_SIZE,

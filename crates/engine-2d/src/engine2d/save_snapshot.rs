@@ -193,6 +193,8 @@ impl State {
                     pressed_background_color: b.pressed_background_color,
                     hover_text_color: b.hover_text_color,
                     pressed_text_color: b.pressed_text_color,
+                    hover_sound: b.hover_sound.clone(),
+                    select_sound: b.select_sound.clone(),
                     font_size: b.font_size,
                     padding_x: b.padding_x,
                     padding_y: b.padding_y,

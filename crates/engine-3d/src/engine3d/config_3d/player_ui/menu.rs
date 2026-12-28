@@ -39,8 +39,13 @@ impl State {
         self.player_ui_menu_screen_names.clear();
         self.player_ui_menu_screen_scripts.clear();
         self.player_ui_menu_screen_open_keys.clear();
+        self.game_menu.screen_sounds.clear();
         self.player_ui_menu_screen_enabled.clear();
         for screen in screens {
+            self.game_menu.screen_sounds.insert(
+                format!("menu:{}", screen.id),
+                (screen.open_sound.clone(), screen.back_sound.clone()),
+            );
             self.player_ui_menu_screen_names
                 .insert(screen.id.clone(), screen.name.clone());
             self.player_ui_menu_screen_scripts
@@ -94,6 +99,8 @@ impl State {
                 name: screen.name.clone(),
                 script_rhai: screen.script_rhai.clone(),
                 open_key: screen.open_key.clone(),
+                open_sound: screen.open_sound.clone(),
+                back_sound: screen.back_sound.clone(),
                 scene_id: screen.scene_id,
             })
             .collect()
@@ -181,9 +188,7 @@ impl State {
         }
         self.focus_first_ui_menu_button();
         self.rebuild_player_ui_overlay();
-        if self.game_menu_open() {
-            self.play_menu_sound(MenuSound::Open);
-        }
+        self.play_screen_sound(MenuSound::Open);
         send_event(&EngineEvent::UiMenuChanged {
             open: true,
             screen_id: Some(screen_id.to_string()),
@@ -263,9 +268,7 @@ impl State {
                 return true;
             }
             if key == "ESC" || self.active_ui_menu_open_key_matches(key) {
-                if self.game_menu_open() {
-                    self.play_menu_sound(MenuSound::Back);
-                }
+                self.play_screen_sound(MenuSound::Back);
                 self.close_ui_menu();
             } else if !self.game_menu_key(key) {
                 match key {
@@ -314,6 +317,9 @@ impl State {
         );
         if self.game_menu_click(key, direction) && closes {
             return;
+        }
+        if rai_engine_core::player_ui::game_menu::menu_role(key).is_none() {
+            self.play_element_sound(key, MenuSound::Select);
         }
         let commands = self.script_engine.run_ui_click(key);
         self.apply_script_commands(commands);
@@ -374,9 +380,7 @@ impl State {
             .unwrap_or(0) as i32;
         let next = (current + delta).rem_euclid(keys.len() as i32) as usize;
         self.player_ui_menu_focused_key = Some(keys[next].clone());
-        if self.game_menu_open() {
-            self.play_menu_sound(MenuSound::Hover);
-        }
+        self.play_focused_sound(MenuSound::Hover);
         self.rebuild_player_ui_overlay();
     }
 
@@ -526,6 +530,8 @@ impl State {
                     pressed_background_color: None,
                     hover_text_color: None,
                     pressed_text_color: None,
+                    hover_sound: String::new(),
+                    select_sound: String::new(),
                     font_path: String::new(),
                     font_name: String::new(),
                     font_size: super::config::DEFAULT_BUTTON_FONT_SIZE,

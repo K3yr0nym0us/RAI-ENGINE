@@ -136,11 +136,11 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "editor_action",
-            "description": "Editor actions and their args. open_panel {key: scenes|resources|entities|ui|herramientas|controles|camera|mundo}; save_project {path? (first save: new or empty absolute folder)}; list_screens; create_screen {scope: player|menu|belt|life, name}; update_screen {id, name?, active?, script?, open_key? (menu)}; delete_screen|duplicate_screen|edit_screen {id}; set_screen_scope {id, global}; end_edit_screen; list_blueprints; create_blueprint {entity_id (selected first)}; update_blueprint {id, name?, category?, scale?, rotation?, physics_enabled?, physics_type?, scripts?: [{name, source}]}; delete_blueprint {id}; list_tooltips; create_tooltip {name, entity_id, key?, trigger?: press|hold, action?: script|animation, script?, script_name?, animation_id?, max_distance?, tooltip_distance?, once?, highlight?, highlight_color?: [r,g,b]}; update_tooltip {id, ...}; delete_tooltip {id}; simulate_input (3D, playing) {type: key_down|key_up|key_tap|look|click_menu|release_all, key? (A-Z, 0-9, SPACE, TAB, ESC, ENTER, UP, DOWN, LEFT, RIGHT, CTRL, SHIFT, ALT, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE, or menu button key), yaw_degrees?, pitch_degrees?}.",
+            "description": "Editor actions and their args. open_panel {key: scenes|resources|entities|ui|herramientas|controles|camera|mundo}; save_project {path? (first save: new or empty absolute folder)}; list_screens; create_screen {scope: player|menu|belt|life, name}; update_screen {id, name?, active?, script?, open_key?, open_sound?, back_sound? (menu; sound: project sound name, @builtin, @none or empty for the default)}; delete_screen|duplicate_screen|edit_screen {id}; set_screen_scope {id, global}; end_edit_screen; list_blueprints; create_blueprint {entity_id (selected first)}; update_blueprint {id, name?, category?, scale?, rotation?, physics_enabled?, physics_type?, scripts?: [{name, source}]}; delete_blueprint {id}; list_project_textures; import_texture {path, category}; remove_texture {path}; list_tooltips; create_tooltip {name, entity_id, key?, trigger?: press|hold, action?: script|animation, script?, script_name?, animation_id?, max_distance?, tooltip_distance?, once?, highlight?, highlight_color?: [r,g,b]}; update_tooltip {id, ...}; delete_tooltip {id}; simulate_input (3D, playing) {type: key_down|key_up|key_tap|look|click_menu|release_all, key? (A-Z, 0-9, SPACE, TAB, ESC, ENTER, UP, DOWN, LEFT, RIGHT, CTRL, SHIFT, ALT, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE, or menu button key), yaw_degrees?, pitch_degrees?}.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["open_panel", "save_project", "list_screens", "create_screen", "update_screen", "delete_screen", "duplicate_screen", "set_screen_scope", "edit_screen", "end_edit_screen", "list_blueprints", "create_blueprint", "update_blueprint", "delete_blueprint", "list_tooltips", "create_tooltip", "update_tooltip", "delete_tooltip", "simulate_input"]},
+                    "action": {"type": "string", "enum": ["open_panel", "save_project", "list_screens", "create_screen", "update_screen", "delete_screen", "duplicate_screen", "set_screen_scope", "edit_screen", "end_edit_screen", "list_blueprints", "create_blueprint", "update_blueprint", "delete_blueprint", "list_project_textures", "import_texture", "remove_texture", "list_tooltips", "create_tooltip", "update_tooltip", "delete_tooltip", "simulate_input"]},
                     "args": {"type": "object"},
                     "wait_for": {"type": "string"},
                     "match": {"type": "object"},
@@ -229,7 +229,6 @@ fn common_commands() -> &'static [&'static str] {
         "load_sound",
         "remove_sound",
         "get_sounds_list",
-        "set_menu_sound",
         "preview_menu_sound",
         "load_font",
         "remove_font",

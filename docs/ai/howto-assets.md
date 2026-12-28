@@ -6,7 +6,7 @@ Left sidebar = accordions; viewport = scene. Spanish UI names: scenes=Escenas, m
 "Resources" accordion → "Models" → "Import models" → pick a category tab → "Import in this category" → choose a .glb/.gltf/.fbx file. If it holds several variants, group parts by variant name (category can be changed there) and press "Import variants". The card shows a loader while textures bake; do not delete it until the loader ends.
 
 ## Textures on figures
-Select the figure → properties window → "Shape" tab → "Texture library" → click a thumbnail; adjust size under "Tiling". CC0 materials shipped with the engine ("Preparing textures n/total" the first time). "Texture image (optional)" loads an own image. The project keeps copies of the ones used.
+Select the figure → properties window → "Shape" tab → "Texture library" → click a thumbnail; adjust size under "Tiling". CC0 materials shipped with the engine ("Preparing textures n/total" the first time). "Texture image (optional)" loads an own image. To keep own images listed by category: "Resources" → "Textures" → "Manage textures" → category tab → "Import in this category". The project keeps copies of the ones used.
 
 ## Texture quality
 Right sidebar → "Texture quality" → Low / Medium / High / Ultra. Applies to everything; locked while applying or while models bake.

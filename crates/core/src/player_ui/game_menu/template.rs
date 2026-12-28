@@ -78,6 +78,8 @@ fn button(
         pressed_background_color: look.pressed,
         hover_text_color: None,
         pressed_text_color: None,
+        hover_sound: String::new(),
+        select_sound: String::new(),
         font_path: String::new(),
         font_name: String::new(),
         font_size: look.font,

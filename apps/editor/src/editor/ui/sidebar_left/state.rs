@@ -204,7 +204,8 @@ pub(crate) struct DeleteSceneDraft {
 /// Recurso que el usuario quiere borrar; la modal nativa confirma antes de
 /// enviar el comando `remove_*` al motor.
 pub(crate) struct RemoveAssetDraft {
-    pub kind: AssetKind,
+    /// `None` for a texture of the user's, which only the editor knows.
+    pub kind: Option<AssetKind>,
     pub path: String,
     pub name: String,
 }

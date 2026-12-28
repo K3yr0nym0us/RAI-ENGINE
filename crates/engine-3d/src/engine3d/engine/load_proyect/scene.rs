@@ -77,10 +77,7 @@ pub fn free_scene_model_gpu(state: &mut State, model_id: &str) {
 }
 
 pub fn load_project_asset_stores(state: &mut State, project: &ProjectSaveData) {
-    for sound in rai_engine_core::player_ui::game_menu::MenuSound::ALL {
-        let key = sound.key();
-        state.set_menu_sound(key, project.menuSounds.get(key).map(String::as_str));
-    }
+    state.game_menu.clear_clips();
     for sound in &project.sounds {
         state.handle_command(EngineCommand::Common(EngineCommandCommon::LoadSound {
             path: sound.path.clone(),
@@ -1076,6 +1073,8 @@ pub fn apply_loaded_proyect_3d_with_scene(
                 name: s.name.clone(),
                 script_rhai: s.script_rhai.clone(),
                 open_key: s.open_key.clone(),
+                open_sound: s.open_sound.clone(),
+                back_sound: s.back_sound.clone(),
                 scene_id: s.scene_id,
             })
             .collect();

@@ -85,6 +85,16 @@ const RANGES: &[(&str, &str, &str)] = &[
     ),
     ("*", "hover_text_color", "RGBA, each 0..1; null clears it"),
     ("*", "pressed_text_color", "RGBA, each 0..1; null clears it"),
+    (
+        "*",
+        "hover_sound",
+        "menu button: project sound name, @builtin, @none or empty",
+    ),
+    (
+        "*",
+        "select_sound",
+        "menu button: project sound name, @builtin, @none or empty",
+    ),
     ("*", "shape.width", "metres, unbounded"),
     ("*", "shape.height", "metres, unbounded"),
     ("*", "shape.depth", "metres, unbounded"),

@@ -1,3 +1,4 @@
+use rai_engine_core::player_ui::game_menu::GameMenuHost;
 use std::path::Path;
 
 use rai_engine_core::i18n::{I18nConfig, LocaleId};
@@ -679,6 +680,9 @@ impl State {
                 }
                 ScriptCmd::UiToggleMenu { screen_id } => {
                     self.toggle_ui_menu(&screen_id);
+                }
+                ScriptCmd::PlaySound { name } => {
+                    self.play_script_sound(&name);
                 }
                 ScriptCmd::UiSetText { key, text } => {
                     self.ui_menu_set_text(&key, &text);

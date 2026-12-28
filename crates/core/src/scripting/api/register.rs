@@ -688,6 +688,10 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
             c.push(ScriptCmd::UiShowMenu { screen_id });
         });
         let c = ctx.clone();
+        engine.register_fn("__engine_play_sound", move |name: String| {
+            c.push(ScriptCmd::PlaySound { name });
+        });
+        let c = ctx.clone();
         engine.register_fn("__engine_ui_hide_menu", move || {
             c.push(ScriptCmd::UiHideMenu);
         });

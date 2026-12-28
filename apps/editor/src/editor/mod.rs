@@ -39,6 +39,7 @@ mod ui;
 mod ui_scope;
 mod ui_screens;
 mod user_event;
+pub(crate) mod user_textures;
 pub(crate) mod visual_script;
 mod vulkan_debug;
 mod world;

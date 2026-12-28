@@ -74,7 +74,12 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         });
 
     if confirm {
-        app.send_engine(json!({ "cmd": remove_command(kind), "path": path }));
+        match kind {
+            Some(kind) => {
+                app.send_engine(json!({ "cmd": remove_command(kind), "path": path }));
+            }
+            None => crate::editor::user_textures::remove(app, &path),
+        }
         app.push_log(format!("[Recursos] Eliminando «{name}»…"), false);
     }
     if confirm {

@@ -67,6 +67,8 @@ pub fn default_2d_project_ui_screens_info() -> Vec<PlayerUiScreenInfo> {
         name: DEFAULT_2D_PLAYER_UI_SCREEN_NAME.to_string(),
         script_rhai: String::new(),
         open_key: String::new(),
+        open_sound: String::new(),
+        back_sound: String::new(),
         scene_id: None,
     }]
 }
@@ -83,6 +85,8 @@ pub fn default_2d_project_menu_screens_info() -> Vec<SaveUiScreenSnapshot> {
         name: DEFAULT_3D_MENU_SCREEN_NAME.to_string(),
         script_rhai: String::new(),
         open_key: "ESC".to_string(),
+        open_sound: String::new(),
+        back_sound: String::new(),
         scene_id: None,
     };
     vec![
@@ -92,6 +96,8 @@ pub fn default_2d_project_menu_screens_info() -> Vec<SaveUiScreenSnapshot> {
             name: DEFAULT_INVENTORY_MENU_SCREEN_NAME.to_string(),
             script_rhai: DEFAULT_INVENTORY_MENU_SCRIPT.to_string(),
             open_key: DEFAULT_INVENTORY_OPEN_KEY.to_string(),
+            open_sound: String::new(),
+            back_sound: String::new(),
             scene_id: None,
         },
     ]

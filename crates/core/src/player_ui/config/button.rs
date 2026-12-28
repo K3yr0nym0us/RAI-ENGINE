@@ -36,6 +36,8 @@ pub struct PlayerUiButton {
     pub hover_text_color: Option<[f32; 4]>,
     /// Color del texto al activar el botón; `None` cae a hover o al texto base.
     pub pressed_text_color: Option<[f32; 4]>,
+    pub hover_sound: String,
+    pub select_sound: String,
     pub font_path: String,
     pub font_name: String,
     /// Tamaño de la fuente del texto en píxeles lógicos a la altura de

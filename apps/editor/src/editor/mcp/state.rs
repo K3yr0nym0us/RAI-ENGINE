@@ -213,6 +213,7 @@ fn ui_section(app: &EditorApp) -> Value {
                 json!({
                     "id": s.id, "name": s.name, "sceneId": s.scene_id,
                     "scriptRhai": s.script_rhai, "openKey": s.open_key,
+                    "openSound": s.open_sound, "backSound": s.back_sound,
                 })
             })
             .collect()

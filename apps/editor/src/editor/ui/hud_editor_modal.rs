@@ -10,6 +10,7 @@ mod creation;
 mod labels;
 mod mini_editor;
 mod property_rows;
+mod sound_rows;
 #[cfg(test)]
 mod tests;
 mod window;

@@ -41,6 +41,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         let scroll = egui::ScrollArea::vertical()
             .id_salt("entity_properties_scroll")
             .show(ui, |ui| {
+                app.entity_properties.user_textures =
+                    crate::editor::user_textures::list(&app.project_state);
                 let state = &mut app.entity_properties;
                 if state.multi_ids.len() > 1 {
                     multi_selection(ui, state, locale, &mut commands);

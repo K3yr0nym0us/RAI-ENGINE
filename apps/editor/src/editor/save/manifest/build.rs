@@ -126,8 +126,8 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
     }
     root.insert("sounds".into(), Value::Array(merged_sounds));
     root.insert("fonts".into(), Value::Array(merged_fonts));
-    if !state.menu_sounds.is_empty() {
-        root.insert("menuSounds".into(), json!(state.menu_sounds));
+    if !state.textures.is_empty() {
+        root.insert("textures".into(), Value::Array(state.textures.clone()));
     }
     if !merged_hud_images.is_empty() {
         root.insert("hudImages".into(), Value::Array(merged_hud_images));

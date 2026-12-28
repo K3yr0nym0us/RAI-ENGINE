@@ -29,7 +29,7 @@ Sandboxed: no files, network or modules; only engine.*, tr functions and plain R
 - 3D HUD choice: engine.set_active_player_ui(screen_id), engine.set_active_player_ui_by_name(name), engine.get_active_player_ui(), engine.clear_active_player_ui()
 
 ## Menus (screen must exist)
-engine.ui_show_menu(id), engine.ui_hide_menu(), engine.ui_toggle_menu(id), engine.ui_is_open(), engine.ui_set_text(key,text), engine.ui_set_visible(key,v), engine.ui_set_color(key,r,g,b,a), engine.ui_add_button(key,text,x,y,w,h) NDC, engine.ui_remove_element(key)
+engine.ui_show_menu(id), engine.ui_hide_menu(), engine.ui_toggle_menu(id), engine.ui_is_open(), engine.ui_set_text(key,text), engine.ui_set_visible(key,v), engine.ui_set_color(key,r,g,b,a), engine.ui_add_button(key,text,x,y,w,h) NDC, engine.ui_remove_element(key), engine.play_sound(name)
 
 ## Input and aiming
 - engine.key_pressed(name): true on the press frame. "A".."Z", "0".."9", "SPACE", "MOUSE_LEFT", gamepad "GAMEPAD_A", "GAMEPAD_RB", "GAMEPAD_D-UP". Silent while a menu is open

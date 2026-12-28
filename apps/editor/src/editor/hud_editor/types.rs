@@ -68,6 +68,8 @@ pub struct HudElement {
     pub hover_text_color: Option<[f32; 4]>,
     /// Solo botones: texto al activar.
     pub pressed_text_color: Option<[f32; 4]>,
+    pub hover_sound: String,
+    pub select_sound: String,
     /// Solo botones: color del borde RGBA.
     pub border_color: Option<[f32; 4]>,
     /// Solo botones: grosor del borde en p�xeles (`0..=8` en la UI; 0 = sin borde).

@@ -204,6 +204,8 @@ pub(crate) fn duplicate_screen(app: &mut EditorApp, id: &str) -> Option<String> 
         id: new_id.clone(),
         name: name.clone(),
         open_key: String::new(),
+        open_sound: String::new(),
+        back_sound: String::new(),
         scene_id: app.ui_scene(),
         ..source
     };

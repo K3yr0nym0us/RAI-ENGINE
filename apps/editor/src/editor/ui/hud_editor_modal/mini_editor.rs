@@ -624,6 +624,10 @@ pub(super) fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element:
                 }
             }
             mini_state_color_rows(ui, app, element, locale);
+            if app.hud_editor.scope == "menu" {
+                ui.add_space(MINI_SECTION_GAP);
+                super::sound_rows::element_sounds(ui, app, element);
+            }
         }
 
         if element.kind == HudElementKind::Object {

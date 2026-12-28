@@ -1,19 +1,10 @@
-use std::collections::BTreeMap;
-
 use super::*;
-
-/// Project data the resource lists show besides the engine's libraries.
-#[derive(Clone, Copy)]
-pub(super) struct ProjectResources<'a> {
-    pub menu_sounds: &'a BTreeMap<String, String>,
-}
 
 pub(super) fn resources_body(
     ui: &mut egui::Ui,
     state: &mut SidebarLeftState,
     assets: &AssetLists,
     entity_refs: &[crate::editor::assets::EntityAssetRef],
-    project: ProjectResources<'_>,
     context: ProjectContext,
     locale: Locale,
     active_scene_id: u64,
@@ -28,7 +19,6 @@ pub(super) fn resources_body(
             crate::editor::i18n::tr(locale, "Models"),
             assets,
             entity_refs,
-            project,
             locale,
             active_scene_id,
             actions,
@@ -42,7 +32,6 @@ pub(super) fn resources_body(
             crate::editor::i18n::tr(locale, "Sprites"),
             assets,
             entity_refs,
-            project,
             locale,
             active_scene_id,
             actions,
@@ -57,7 +46,6 @@ pub(super) fn resources_body(
         crate::editor::i18n::tr(locale, "Sounds"),
         assets,
         entity_refs,
-        project,
         locale,
         active_scene_id,
         actions,
@@ -70,7 +58,6 @@ pub(super) fn resources_body(
         crate::editor::i18n::tr(locale, "Fonts"),
         assets,
         entity_refs,
-        project,
         locale,
         active_scene_id,
         actions,
@@ -83,7 +70,6 @@ pub(super) fn resources_body(
         crate::editor::i18n::tr(locale, "Images"),
         assets,
         entity_refs,
-        project,
         locale,
         active_scene_id,
         actions,
@@ -118,7 +104,6 @@ pub(super) fn resources_body(
             crate::editor::i18n::tr(locale, "Backgrounds"),
             assets,
             entity_refs,
-            project,
             locale,
             active_scene_id,
             actions,
@@ -134,7 +119,6 @@ pub(super) fn asset_section(
     title: &str,
     assets: &AssetLists,
     entity_refs: &[crate::editor::assets::EntityAssetRef],
-    project: ProjectResources<'_>,
     locale: Locale,
     active_scene_id: u64,
     actions: &mut Vec<LeftAction>,
@@ -178,16 +162,13 @@ pub(super) fn asset_section(
             .collect();
         if kind == AssetKind::Sound {
             ui.add_space(8.0);
-            super::sounds::menu_sounds(ui, project.menu_sounds, &list, locale, actions);
-            widgets::caption(ui, crate::editor::i18n::tr(locale, "Project sounds"));
-            ui.add_space(4.0);
+            super::sounds::built_in_rows(ui, locale, actions);
         }
         asset_rows(
             ui,
             list,
             kind,
             entity_refs,
-            project.menu_sounds,
             locale,
             active_scene_id,
             actions,
@@ -202,12 +183,11 @@ fn asset_rows(
     list: Vec<&crate::editor::assets::AssetEntry>,
     kind: AssetKind,
     entity_refs: &[crate::editor::assets::EntityAssetRef],
-    menu_sounds: &BTreeMap<String, String>,
     locale: Locale,
     active_scene_id: u64,
     actions: &mut Vec<LeftAction>,
 ) {
-    if list.is_empty() {
+    if list.is_empty() && kind != AssetKind::Sound {
         widgets::tiny(ui, crate::editor::i18n::tr(locale, "No assets loaded"));
         return;
     }
@@ -281,21 +261,7 @@ fn asset_rows(
                             // deshabilitada con el tooltip que la nombra.
                             let usage =
                                 crate::editor::assets::entities_using_asset(entity_refs, asset);
-                            let in_menu = kind == AssetKind::Sound
-                                && menu_sounds.values().any(|path| *path == asset.path);
-                            if in_menu {
-                                ui.add_enabled_ui(false, |ui| {
-                                    widgets::icon_action_response(
-                                        ui,
-                                        icons::TRASH,
-                                        18.0,
-                                        crate::editor::theme::DANGER,
-                                    )
-                                    .on_disabled_hover_text(
-                                        crate::editor::i18n::tr(locale, "Used by the game menu"),
-                                    );
-                                });
-                            } else if usage.is_empty() {
+                            if usage.is_empty() {
                                 if widgets::icon_action(
                                     ui,
                                     icons::TRASH,

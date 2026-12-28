@@ -417,7 +417,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         // Same confirmation flow as the old Resources list: the native
         // RemoveAsset modal sends `remove_model_asset` after confirming.
         app.left_sidebar.pending_remove_asset = Some(RemoveAssetDraft {
-            kind: AssetKind::Model,
+            kind: Some(AssetKind::Model),
             path,
             name,
         });

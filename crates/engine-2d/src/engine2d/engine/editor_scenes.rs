@@ -194,6 +194,8 @@ fn send_project_loaded_2d_for_store(
                     name: s.name.clone(),
                     script_rhai: s.script_rhai.clone(),
                     open_key: s.open_key.clone(),
+                    open_sound: s.open_sound.clone(),
+                    back_sound: s.back_sound.clone(),
                     scene_id: s.scene_id,
                 })
                 .collect()

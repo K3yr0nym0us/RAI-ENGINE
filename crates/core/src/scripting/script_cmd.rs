@@ -187,6 +187,10 @@ pub enum ScriptCmd {
         screen_id: String,
     },
     UiHideMenu,
+    /// Project sound by name, or a built-in menu tone by its key.
+    PlaySound {
+        name: String,
+    },
     UiToggleMenu {
         screen_id: String,
     },

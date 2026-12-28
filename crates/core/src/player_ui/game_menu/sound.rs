@@ -13,10 +13,36 @@ pub enum MenuSound {
     Back,
 }
 
-/// Audio that replaces a built-in tone, decoded from a project sound.
+/// Choice of an element or screen that plays the built-in tone anywhere.
+pub const SOUND_BUILT_IN: &str = "@builtin";
+/// Choice that keeps an element or screen silent.
+pub const SOUND_NONE: &str = "@none";
+
+/// What a stored choice plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoundChoice<'a> {
+    Silent,
+    BuiltIn,
+    Project(&'a str),
+}
+
+/// An empty choice is the built-in tone on game menu screens and silence on
+/// the rest; any other value that is not a marker names a project sound.
+#[must_use]
+pub fn sound_choice(value: &str, game_menu: bool) -> SoundChoice<'_> {
+    match value {
+        "" if game_menu => SoundChoice::BuiltIn,
+        "" | SOUND_NONE => SoundChoice::Silent,
+        SOUND_BUILT_IN => SoundChoice::BuiltIn,
+        name => SoundChoice::Project(name),
+    }
+}
+
+/// Audio decoded from a project sound.
 #[derive(Clone, Debug)]
 pub struct MenuClip {
-    /// Project sound it comes from.
+    /// Name and file of the project sound it comes from.
+    pub name: String,
     pub path: String,
     /// Interleaved PCM.
     pub samples: Vec<f32>,
@@ -76,6 +102,15 @@ pub fn tone(sound: MenuSound, volume: f32) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_choice_depends_on_the_screen() {
+        assert_eq!(sound_choice("", true), SoundChoice::BuiltIn);
+        assert_eq!(sound_choice("", false), SoundChoice::Silent);
+        assert_eq!(sound_choice(SOUND_BUILT_IN, false), SoundChoice::BuiltIn);
+        assert_eq!(sound_choice(SOUND_NONE, true), SoundChoice::Silent);
+        assert_eq!(sound_choice("click", false), SoundChoice::Project("click"));
+    }
 
     #[test]
     fn keys_round_trip() {

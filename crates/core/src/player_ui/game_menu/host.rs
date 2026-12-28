@@ -10,8 +10,8 @@ use crate::player_ui::PlayerUiButton;
 
 use super::{
     KeyAction, MenuClip, MenuItemView, MenuPlatform, MenuRole, MenuSetting, MenuSound, MenuTab,
-    PlayerSettings, ValueText, bind_key, bound_key, center_slots, compact_rows, game_text,
-    menu_role, remap_key, role_available, step_choice, tone,
+    PlayerSettings, SoundChoice, ValueText, bind_key, bound_key, center_slots, compact_rows,
+    game_text, menu_role, remap_key, role_available, sound_choice, step_choice, tone,
 };
 const BUILT_IN_LANGUAGES: [&str; 6] = ["en", "es", "de", "pt-BR", "zh-Hans", "ja"];
 const SETTINGS_FILE: &str = "player_settings.json";
@@ -33,8 +33,10 @@ pub struct GameMenu {
     tab_changed: Option<Instant>,
     /// Tab shown while editing the screen: the one of the last picked element.
     edit_tab: MenuTab,
-    /// Project sounds that replace built-in tones.
-    pub sounds: Vec<(MenuSound, MenuClip)>,
+    /// `(open, back)` choice of every menu screen, by screen key.
+    pub screen_sounds: std::collections::HashMap<String, (String, String)>,
+    /// Project sounds already decoded.
+    clips: Vec<MenuClip>,
 }
 
 impl GameMenu {
@@ -62,28 +64,20 @@ impl GameMenu {
         self.store = Some(path);
     }
 
-    /// Replaces a built-in tone; `None` restores it.
-    pub fn set_sound(&mut self, sound: MenuSound, clip: Option<MenuClip>) {
-        self.sounds.retain(|(key, _)| *key != sound);
-        self.sounds.extend(clip.map(|clip| (sound, clip)));
+    /// Drops the decoded sounds of a previously loaded project.
+    pub fn clear_clips(&mut self) {
+        self.clips.clear();
     }
 
-    /// Restores the built-in tone of every event using `path`.
+    /// Drops the decoded copy of a removed project sound.
     pub fn forget_sound(&mut self, path: &str) {
-        self.sounds.retain(|(_, clip)| clip.path != path);
+        self.clips.retain(|clip| clip.path != path);
     }
 
-    /// Interleaved samples, channels and rate of an event at `volume`.
+    /// Interleaved samples, channels and rate of a built-in tone.
     #[must_use]
-    pub fn sound_samples(&self, sound: MenuSound, volume: f32) -> (Vec<f32>, u16, u32) {
-        match self.sounds.iter().find(|(key, _)| *key == sound) {
-            Some((_, clip)) => (
-                clip.samples.iter().map(|sample| sample * volume).collect(),
-                clip.channels,
-                clip.sample_rate,
-            ),
-            None => (tone(sound, volume), 1, super::SOUND_SAMPLE_RATE),
-        }
+    pub fn tone_samples(sound: MenuSound, volume: f32) -> (Vec<f32>, u16, u32) {
+        (tone(sound, volume), 1, super::SOUND_SAMPLE_RATE)
     }
 
     pub fn save(&self) {
@@ -146,20 +140,104 @@ pub trait GameMenuHost {
         false
     }
     fn play_menu_tone(&mut self, samples: Vec<f32>, channels: u16, sample_rate: u32);
+    /// Decodes the project sound with this name.
+    fn load_menu_clip(&self, name: &str) -> Option<MenuClip>;
     fn redraw_menu(&mut self);
     fn resume_game(&mut self);
     fn restart_level(&mut self);
 
-    fn play_menu_sound(&mut self, sound: MenuSound) {
+    /// Plays the project sound `name`; `false` when there is none.
+    fn play_project_sound(&mut self, name: &str, volume: f32) -> bool {
+        if !self.menu_state().clips.iter().any(|clip| clip.name == name) {
+            let Some(clip) = self.load_menu_clip(name) else {
+                return false;
+            };
+            self.menu_state_mut().clips.push(clip);
+        }
+        let Some(clip) = self
+            .menu_state()
+            .clips
+            .iter()
+            .find(|clip| clip.name == name)
+        else {
+            return false;
+        };
+        let samples = clip.samples.iter().map(|sample| sample * volume).collect();
+        let (channels, rate) = (clip.channels, clip.sample_rate);
+        self.play_menu_tone(samples, channels, rate);
+        true
+    }
+
+    /// Plays what `choice` says for the moment `sound` stands for. A project
+    /// sound that no longer exists falls back to the built-in tone.
+    fn play_sound_choice(&mut self, choice: &str, sound: MenuSound, game_menu: bool) {
         let volume = self
             .setting_value(MenuSetting::UiVolume)
             .parse::<f32>()
             .map_or(1.0, |percent| (percent / 100.0).clamp(0.0, 1.0));
-        if volume > 0.0 {
-            let (samples, channels, rate) = self.menu_state().sound_samples(sound, volume);
-            self.play_menu_tone(samples, channels, rate);
+        if volume <= 0.0 {
+            return;
+        }
+        match sound_choice(choice, game_menu) {
+            SoundChoice::Silent => return,
+            SoundChoice::Project(name) if self.play_project_sound(name, volume) => return,
+            SoundChoice::Project(_) | SoundChoice::BuiltIn => {}
+        }
+        let (samples, channels, rate) = GameMenu::tone_samples(sound, volume);
+        self.play_menu_tone(samples, channels, rate);
+    }
+
+    /// Hover or select sound of an element of the open menu.
+    fn play_element_sound(&mut self, key: &str, sound: MenuSound) {
+        let Some(screen) = self.menu_screen_key() else {
+            return;
+        };
+        let choice = self
+            .menu_buttons(&screen)
+            .iter()
+            .find(|button| button.key == key)
+            .map(|button| match sound {
+                MenuSound::Hover => button.hover_sound.clone(),
+                _ => button.select_sound.clone(),
+            })
+            .unwrap_or_default();
+        // Leaving the game has never made a sound of its own.
+        let game_menu = self.game_menu_open() && menu_role(key) != Some(MenuRole::Quit);
+        self.play_sound_choice(&choice, sound, game_menu);
+    }
+
+    /// Open or back sound of the open menu.
+    fn play_screen_sound(&mut self, sound: MenuSound) {
+        let Some(screen) = self.menu_screen_key() else {
+            return;
+        };
+        let choice = self
+            .menu_state()
+            .screen_sounds
+            .get(&screen)
+            .map(|(open, back)| match sound {
+                MenuSound::Open => open.clone(),
+                _ => back.clone(),
+            })
+            .unwrap_or_default();
+        let game_menu = self.game_menu_open();
+        self.play_sound_choice(&choice, sound, game_menu);
+    }
+
+    /// `engine.play_sound`: a project sound, or a built-in tone by its key.
+    fn play_script_sound(&mut self, name: &str) {
+        if self.play_project_sound(name, 1.0) {
+            return;
+        }
+        match MenuSound::from_key(name) {
+            Some(sound) => {
+                let (samples, channels, rate) = GameMenu::tone_samples(sound, 1.0);
+                self.play_menu_tone(samples, channels, rate);
+            }
+            None => log::warn!("[audio] sonido desconocido: {name}"),
         }
     }
+
     fn menu_languages(&self) -> Vec<LocaleId> {
         let mut languages: Vec<LocaleId> = BUILT_IN_LANGUAGES
             .iter()
@@ -304,23 +382,24 @@ pub trait GameMenuHost {
         match role {
             MenuRole::Tab(tab) => {
                 self.select_menu_tab(tab);
-                self.play_menu_sound(MenuSound::Select);
+                self.play_element_sound(key, MenuSound::Select);
             }
             MenuRole::Option(setting) => {
-                self.play_menu_sound(MenuSound::Select);
+                self.play_element_sound(key, MenuSound::Select);
                 self.step_setting(setting, direction);
                 self.redraw_menu();
             }
             MenuRole::Resume => {
-                self.play_menu_sound(MenuSound::Back);
+                self.play_element_sound(key, MenuSound::Back);
                 self.resume_game();
             }
             MenuRole::Restart => {
-                self.play_menu_sound(MenuSound::Select);
+                self.play_element_sound(key, MenuSound::Select);
                 self.resume_game();
                 self.restart_level();
             }
             MenuRole::Quit => {
+                self.play_element_sound(key, MenuSound::Select);
                 self.resume_game();
                 self.menu_state_mut().quit_requested = true;
             }
@@ -339,7 +418,7 @@ pub trait GameMenuHost {
             if key != "ESC" {
                 bind_key(&mut self.menu_state_mut().settings, action, key);
                 self.menu_state().save();
-                self.play_menu_sound(MenuSound::Select);
+                self.play_focused_sound(MenuSound::Select);
             }
             self.redraw_menu();
             return true;
@@ -348,12 +427,12 @@ pub trait GameMenuHost {
         let direction = match key {
             "TAB" | "PAGE_NEXT" => {
                 self.step_menu_tab(1);
-                self.play_menu_sound(MenuSound::Hover);
+                self.play_tab_sound();
                 return true;
             }
             "PAGE_PREVIOUS" => {
                 self.step_menu_tab(-1);
-                self.play_menu_sound(MenuSound::Hover);
+                self.play_tab_sound();
                 return true;
             }
             "LEFT" => -1,
@@ -363,14 +442,14 @@ pub trait GameMenuHost {
         match focused {
             Some(MenuRole::Option(setting)) if setting.key_action().is_none() => {
                 self.step_setting(setting, direction);
-                self.play_menu_sound(MenuSound::Select);
+                self.play_focused_sound(MenuSound::Select);
                 self.redraw_menu();
             }
             Some(MenuRole::Tab(_)) => {
                 self.step_menu_tab(direction);
                 let tab = self.current_menu_tab().id();
                 self.set_menu_focused_key(format!("menu_tab_{tab}"));
-                self.play_menu_sound(MenuSound::Hover);
+                self.play_focused_sound(MenuSound::Hover);
             }
             Some(MenuRole::Resume | MenuRole::Restart | MenuRole::Quit) => {
                 self.move_menu_focus(direction);
@@ -382,9 +461,19 @@ pub trait GameMenuHost {
 
     /// The pointer moved onto another button.
     fn on_ui_menu_hover(&mut self) {
-        if self.game_menu_open() {
-            self.play_menu_sound(MenuSound::Hover);
+        self.play_focused_sound(MenuSound::Hover);
+    }
+
+    fn play_focused_sound(&mut self, sound: MenuSound) {
+        if let Some(key) = self.menu_focused_key().map(str::to_string) {
+            self.play_element_sound(&key, sound);
         }
+    }
+
+    /// Hover sound of the tab just switched to from the keyboard.
+    fn play_tab_sound(&mut self) {
+        let tab = self.current_menu_tab().id();
+        self.play_element_sound(&format!("menu_tab_{tab}"), MenuSound::Hover);
     }
 
     /// Whether a keyed element of the open menu can take the focus.
