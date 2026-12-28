@@ -13,6 +13,7 @@ pub mod catalog;
 pub mod texture_upscale;
 pub mod ui_modal;
 pub mod worldgen;
+pub mod worldgen_limits;
 pub mod worldgen_water;
 
 pub use catalog::{CATALOG, PluginCatalogEntry};

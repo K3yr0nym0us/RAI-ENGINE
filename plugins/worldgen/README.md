@@ -82,6 +82,15 @@ Con `version: 2` cambian además las montañas y los ríos:
   cuesta abajo y su lecho nunca sube (`field/valley.rs`). El macizo se apaga
   cerca del cauce y las depresiones que caerían sobre él se descartan.
 
+- **Limpieza**: el cauce forma parte del mapa de alturas, el terreno suelto de
+  cuevas y rocas se trata como aire (`field/islands.rs`) y el scatter solo
+  apoya modelos donde hay suelo.
+- **Proporciones**: ancho de río y radio de lago crecen con el mapa, y un lago
+  que recibe un río mide al menos 3,5 veces su semiancho de radio.
+- **Límites por tamaño** (`rai_plugin_api::worldgen_limits`): cupos de cada
+  rasgo, alturas e instancias por modelo. Cada modelo pedido aparece al menos
+  una vez.
+
 El detalle sin geometría (guijarros, grietas, variación de color) es del
 shader (`shaders/raster/forward.frag`), vale también para mundos antiguos y no
 existe con las texturas en `Low`.

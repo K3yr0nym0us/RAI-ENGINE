@@ -4,7 +4,7 @@ use crate::editor::app::EditorApp;
 use crate::editor::assets::AssetEntry;
 use crate::editor::ui::components::NumberDraft;
 
-use super::biomes::{BIOME_IDS, resolve_worldgen_env_model_path};
+use super::biomes::{BIOME_IDS, model_instance_cap, resolve_worldgen_env_model_path};
 use super::catalog::worldgen_env_model;
 use super::panel::{PanelState, ScatterRules};
 
@@ -40,12 +40,12 @@ pub struct Generation {
 
 #[derive(Debug, Clone)]
 pub(super) struct PendingWorldgenScatter {
-    source_path: String,
-    model_name: String,
-    category: String,
-    biome_id: String,
-    blueprint_id: String,
-    rules: ScatterRules,
+    pub(super) source_path: String,
+    pub(super) model_name: String,
+    pub(super) category: String,
+    pub(super) biome_id: String,
+    pub(super) blueprint_id: String,
+    pub(super) rules: ScatterRules,
 }
 
 fn normalized_model_path(path: &str) -> String {
@@ -77,7 +77,7 @@ fn model_failed_for_source(models: &[AssetEntry], source_path: &str) -> bool {
         })
 }
 
-fn scatter_commands(scatter: &PendingWorldgenScatter) -> [Value; 2] {
+pub(super) fn scatter_commands(scatter: &PendingWorldgenScatter) -> [Value; 2] {
     let rules = &scatter.rules;
     [
         json!({
@@ -373,9 +373,10 @@ impl WorldGenState {
                     blueprint_id,
                     rules: entry.rules.clone(),
                 };
+                let cap = model_instance_cap(self.panel.size, scatter.rules.min_distance);
                 self.requested_instances = self
                     .requested_instances
-                    .saturating_add(scatter.rules.quota());
+                    .saturating_add(scatter.rules.quota().min(cap));
                 if model_ready_for_source(models, &model_path) {
                     commands.extend(scatter_commands(&scatter));
                     pending_count += 1;

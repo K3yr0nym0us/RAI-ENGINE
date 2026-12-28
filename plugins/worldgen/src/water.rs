@@ -1,7 +1,8 @@
 //! Where the water of the generated lakes and rivers rests.
 //!
-//! Lakes are flat at their planned level and rivers descend in flat steps of
-//! [`RIVER_STEP`] (there is no flow simulation). Nothing spills: a lake with a
+//! Lakes are flat at their planned level. Rivers descend in flat steps of
+//! [`RIVER_STEP`], or as a continuous slope since terrain version 2 (there is no
+//! flow simulation). Nothing spills: a lake with a
 //! low rim ends at the rim height, and a river stretch is lowered until no
 //! column stands next to open ground below its surface.
 
@@ -12,7 +13,7 @@ use glam::Vec2;
 use rai_plugin_api::{WORLDGEN_WATER_MAX_COLUMNS, WgWaterColumn};
 
 use crate::config::WorldGenConfig;
-use crate::field::DensityField;
+use crate::field::{DensityField, blend_bed};
 use crate::planner::FeatureKind;
 
 /// Column side (m) of worlds up to [`FINE_WORLD`].
@@ -60,6 +61,10 @@ impl WaterColumns {
     }
 }
 
+/// Per column: distance to the axis, bed height and flow of each stretch that
+/// reaches it.
+type Reached = HashMap<(i32, i32), Vec<(f32, f32, Vec2)>>;
+
 #[derive(Clone, Copy)]
 struct Cell {
     floor: f32,
@@ -82,9 +87,9 @@ struct Grid<'a> {
     /// Columns of the world, `(x, z)`.
     size: (i32, i32),
     truncated: bool,
-    /// Versión 2: una columna seca del propio cauce no es una orilla, es un
-    /// escalón del río; si contara, un tramo en pendiente se vaciaría entero.
-    channel_steps: bool,
+    /// Versión 2: una columna seca del propio cauce no es una orilla sino la
+    /// lámina, ya más baja, aguas abajo.
+    sloped: bool,
 }
 
 impl Grid<'_> {
@@ -202,7 +207,17 @@ impl Grid<'_> {
         let Some(cell) = self.cell(column) else {
             return;
         };
-        if !cell.lake {
+        // En pendiente, el río que remonta un lago parte de su nivel sin salto.
+        if self.sloped && cell.lake && level > cell.level {
+            self.cells.insert(
+                column,
+                Cell {
+                    level,
+                    flow,
+                    ..cell
+                },
+            );
+        } else if !cell.lake {
             // Where two stretches overlap, the lower one holds.
             let level = if cell.level == f32::MIN {
                 level
@@ -243,7 +258,7 @@ impl Grid<'_> {
                 if let Some(other) = self.cell(next)
                     && !other.wet()
                     && other.floor < level
-                    && !(self.channel_steps && other.level > f32::MIN)
+                    && !(self.sloped && other.level > f32::MIN)
                 {
                     level = other.floor;
                 }
@@ -273,7 +288,7 @@ pub fn generate_water(field: &DensityField, config: &WorldGenConfig) -> WaterCol
         cells: HashMap::new(),
         size: ((width / cell).ceil() as i32, (length / cell).ceil() as i32),
         truncated: false,
-        channel_steps: config.terrain.version >= 2,
+        sloped: config.terrain.version >= 2,
     };
     let inside = |p: Vec2| p.x >= 0.0 && p.y >= 0.0 && p.x < width && p.y < length;
     let span = |min: f32, max: f32| (min / cell).floor() as i32..=(max / cell).floor() as i32;
@@ -286,6 +301,9 @@ pub fn generate_water(field: &DensityField, config: &WorldGenConfig) -> WaterCol
         let reach = site.footprint_reach() + LAKE_PAD;
         grid.fill_lake(site.pos, reach, lake.water_level);
     }
+    // Desde la versión 2 la superficie es continua y cada columna la toma del
+    // tramo más cercano, el mismo que da forma a su cauce.
+    let mut reached = Reached::new();
     for river in &plan.rivers {
         let band = river.width * RIVER_BAND;
         for pair in river.points.windows(2) {
@@ -299,14 +317,29 @@ pub fn generate_water(field: &DensityField, config: &WorldGenConfig) -> WaterCol
                 for z in span(a.y.min(b.y) - band, a.y.max(b.y) + band) {
                     let p = grid.center((x, z));
                     let t = ((p - a).dot(along) / length_sq).clamp(0.0, 1.0);
-                    if !inside(p) || p.distance(a + along * t) > band {
+                    let away = p.distance(a + along * t);
+                    if !inside(p) || away > band {
                         continue;
                     }
-                    let level = ah + (bh - ah) * t - RIVER_FREEBOARD;
-                    let level = (level / RIVER_STEP).floor() * RIVER_STEP;
-                    grid.pour((x, z), level, along.normalize());
+                    let bed = ah + (bh - ah) * t;
+                    if grid.sloped {
+                        let found = reached.entry((x, z)).or_default();
+                        found.push((away, bed, along.normalize()));
+                    } else {
+                        let level = ((bed - RIVER_FREEBOARD) / RIVER_STEP).floor() * RIVER_STEP;
+                        grid.pour((x, z), level, along.normalize());
+                    }
                 }
             }
+        }
+    }
+    let mut reached: Vec<_> = reached.into_iter().collect();
+    reached.sort_unstable_by_key(|(column, _)| *column);
+    for (column, found) in reached {
+        let beds: Vec<_> = found.iter().map(|f| (f.0, f.1)).collect();
+        let nearest = found.iter().min_by(|a, b| a.0.total_cmp(&b.0));
+        if let (Some(bed), Some(nearest)) = (blend_bed(&beds), nearest) {
+            grid.pour(column, bed - RIVER_FREEBOARD, nearest.2);
         }
     }
     grid.settle();

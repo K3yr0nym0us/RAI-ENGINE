@@ -3895,6 +3895,7 @@
     {
       "id": {
         "namespace": "ui",
+        "Requested {n}; this map size allows up to {max}": "Pedidos {n}; este tamaño de mapa admite hasta {max}",
         "key": "Max instances"
       },
       "source": "Max instances",

@@ -7,14 +7,17 @@
 //! que los chunks comparten puntos exactos y las regeneraciones son fiables.
 
 mod erosion;
+mod islands;
 mod relief;
 pub(crate) mod spatial;
 mod valley;
+pub(crate) use valley::blend_bed;
 
 use glam::{Vec2, Vec3};
 
 use crate::config::{WorldGenConfig, plains_height};
 use crate::field::erosion::Erosion;
+use crate::field::islands::Islands;
 use crate::field::relief::Relief;
 use crate::field::spatial::{CarveIndex, SiteIndex};
 use crate::field::valley::Valley;
@@ -564,6 +567,8 @@ fn hill_rise(
 pub struct DensityField {
     terrain: Terrain,
     carve: CarveIndex,
+    /// Trozos sueltos que se tratan como aire (versión 2).
+    islands: Islands,
     /// Plan del que deriva el terreno (para splat/scatter/persistencia).
     plan: FeaturePlan,
     world_max_y: f32,
@@ -610,14 +615,25 @@ impl DensityField {
         let cave_noise = Noise::new(domain_seed(config.seed, SALT_CAVE_NOISE))
             .frequency(0.045)
             .fractal(FractalType::FBm, 3, 0.5, 0.0);
-        let carve = CarveIndex::from_plan(&plan, &terrain, cave_noise);
+        let carve = CarveIndex::from_plan(&plan, &terrain, cave_noise, config.terrain.version >= 2);
         let world_max_y = config.bounds.height;
-        Self {
+        let mut field = Self {
             terrain,
             carve,
+            islands: Islands::default(),
             plan,
             world_max_y,
+        };
+        if config.terrain.version >= 2 {
+            field.islands = Islands::find(
+                config.resolution.voxel_size,
+                (config.bounds.width, config.bounds.length),
+                field.carve.solid_boxes(),
+                |x, z| field.terrain.height_at(x, z),
+                |x, y, z, surface| field.density_with_surface(x, y, z, surface) > 0.0,
+            );
         }
+        field
     }
 
     /// Plan de features del mundo (sitios, cuevas, ríos, lagos, cascadas).
@@ -657,6 +673,9 @@ impl DensityField {
         // Carving reductivo (máximo de influencias) y aditivo (roca).
         d -= self.carve.carve_at(x, y, z, surface);
         d += self.carve.add_at(x, y, z);
+        if d > 0.0 && self.islands.contains(x, y, z) {
+            return -d;
+        }
         d
     }
 

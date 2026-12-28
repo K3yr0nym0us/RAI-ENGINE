@@ -277,3 +277,91 @@ fn distribution_reports_how_many_objects_fit() {
     assert_eq!(toast.kind, WorldGenToastKind::Info);
     assert!(toast.message.contains(&format!("3 of {requested}")));
 }
+
+/// Runs the real generator with what the panel sends, as the engine frames it
+/// (the visible world in the middle of three times its side), and returns how
+/// many instances each entry of an enabled biome got.
+fn distribute(panel: &PanelState) -> Vec<(String, usize)> {
+    let mut config: rai_worldgen::config::WorldGenConfig =
+        serde_json::from_str(&panel.config_json()).unwrap();
+    let side = panel.size as f32;
+    config.bounds.width = side * 3.0;
+    config.bounds.length = side * 3.0;
+    config.bounds.visible_width = side;
+    config.bounds.visible_length = side;
+    config.bounds.visible_offset_x = side;
+    config.bounds.visible_offset_z = side;
+    let field = rai_worldgen::field::DensityField::new(&config);
+    let water = rai_worldgen::water::generate_water(&field, &config);
+    let mut placed = Vec::new();
+    for (index, biome) in BIOME_IDS.iter().enumerate() {
+        if !panel.biomes[index] {
+            continue;
+        }
+        for entry in &panel.biome_scatter_entries[index] {
+            let id = format!("worldgen:biome:{biome}:{}", entry.model_id);
+            let pending = PendingWorldgenScatter {
+                source_path: String::new(),
+                model_name: String::new(),
+                category: String::new(),
+                biome_id: (*biome).to_string(),
+                blueprint_id: id.clone(),
+                rules: entry.rules.clone(),
+            };
+            let command = super::state::scatter_commands(&pending);
+            let rules = serde_json::from_str(command[1]["rules_json"].as_str().unwrap()).unwrap();
+            let hash = rai_worldgen::scatter::blueprint_hash(&id);
+            let spots = rai_worldgen::scatter::scatter(&field, &config, &rules, hash, Some(&water));
+            placed.push((id, spots.len()));
+        }
+    }
+    placed
+}
+
+#[test]
+fn every_bundled_model_is_a_default_entry() {
+    for model in WORLDGEN_ENV_MODELS {
+        assert!(
+            (0..5).any(|biome| default_worldgen_env_models_for_biome(biome).contains(&model.id)),
+            "{} is in no default list",
+            model.id
+        );
+    }
+}
+
+#[test]
+fn every_default_model_of_an_enabled_biome_is_placed() {
+    // The largest size enables all five biomes.
+    for (size, seeds) in [(64, 1..4), (128, 1..3), (256, 1..4), (576, 1..2)] {
+        for seed in seeds {
+            let mut panel = PanelState {
+                seed,
+                ..PanelState::default()
+            };
+            panel.biomes = [true; 5];
+            panel.biome_scatter_entries = default_biome_scatter_entries(&[true; 5]);
+            let panel = panel.clamp_to_size(size);
+            let placed = distribute(&panel);
+            let missing: Vec<_> = placed.iter().filter(|(_, count)| *count == 0).collect();
+            assert!(
+                !placed.is_empty() && missing.is_empty(),
+                "size {size}, seed {seed}: {missing:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_smaller_world_keeps_what_was_asked_for() {
+    let panel = PanelState {
+        mountains: 9,
+        ..PanelState::default()
+    };
+    let small = panel.clamp_to_size(64);
+    assert_eq!(small.mountains, 9);
+    let sent: Value = serde_json::from_str(&small.config_json()).unwrap();
+    assert_eq!(sent["mountains"]["maxCount"], json!(1));
+    let large = small.clamp_to_size(1024);
+    let sent: Value = serde_json::from_str(&large.config_json()).unwrap();
+    assert_eq!(sent["mountains"]["maxCount"], json!(9));
+}

@@ -15,6 +15,8 @@ use glam::Vec2;
 
 use serde::{Deserialize, Serialize};
 
+use rai_plugin_api::worldgen_limits::model_instance_cap;
+
 use crate::biomes::{Biome, BiomeMap};
 use crate::config::WorldGenConfig;
 use crate::field::DensityField;
@@ -102,6 +104,8 @@ pub const SALT_SCATTER: u32 = 10_000;
 const ATTEMPTS_PER_INSTANCE: u32 = 24;
 const CENTER_ATTEMPTS: usize = 200;
 const MAX_CENTER_ATTEMPTS: usize = 20_000;
+/// How far under the planned surface the ground must be solid.
+const SUPPORT_DEPTH: f32 = 0.5;
 /// Cap of the exhaustive fill pass.
 const MAX_FILL_CELLS: f32 = 70_000.0;
 
@@ -117,7 +121,12 @@ pub fn scatter(
     blueprint_hash: u64,
     water: Option<&WaterColumns>,
 ) -> Vec<Placement> {
-    let quota = ((rules.max_instances as f32) * rules.density.clamp(0.0, 1.0)).round() as u32;
+    let mut quota = ((rules.max_instances as f32) * rules.density.clamp(0.0, 1.0)).round() as u32;
+    let sized = config.terrain.version >= 2;
+    if sized {
+        let visible = Area::visible(config).size.min_element();
+        quota = quota.min(model_instance_cap(visible, rules.min_distance));
+    }
     if quota == 0 {
         return Vec::new();
     }
@@ -196,6 +205,18 @@ pub fn scatter(
     // Scarce biomes: visit every cell once so the room that exists is used.
     if placed.len() < quota {
         fill_cells(&area, quota, &mut placed, &mut terrain, &mut rng);
+    }
+    // Cada modelo pedido aparece al menos una vez: sin sitio con la pendiente
+    // o la altitud de sus reglas, vale cualquiera de su bioma.
+    if sized && placed.out.is_empty() {
+        let relaxed = ScatterRules {
+            max_slope_deg: 90.0,
+            altitude_min: f32::MIN,
+            altitude_max: f32::MAX,
+            ..rules.clone()
+        };
+        terrain.rules = &relaxed;
+        fill_cells(&area, 1, &mut placed, &mut terrain, &mut rng);
     }
     placed.out
 }
@@ -313,7 +334,22 @@ impl Terrain<'_> {
         let eps = 2.0;
         let gx = (field.height_at(x + eps, z) - field.height_at(x - eps, z)) / (2.0 * eps);
         let gz = (field.height_at(x, z + eps) - field.height_at(x, z - eps)) / (2.0 * eps);
-        (gx.hypot(gz).atan().to_degrees() <= rules.max_slope_deg).then_some(y)
+        if gx.hypot(gz).atan().to_degrees() > rules.max_slope_deg {
+            return None;
+        }
+        // La altura planificada no sabe de cuevas: bajo el modelo y a su
+        // alrededor tiene que haber suelo de verdad.
+        if config.terrain.version >= 2 {
+            let ring = [(0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)];
+            let held = ring.iter().all(|&(dx, dz)| {
+                let (x, z) = (x + dx, z + dz);
+                field.density_at(x, field.height_at(x, z) - SUPPORT_DEPTH, z) > 0.0
+            });
+            if !held {
+                return None;
+            }
+        }
+        Some(y)
     }
 }
 

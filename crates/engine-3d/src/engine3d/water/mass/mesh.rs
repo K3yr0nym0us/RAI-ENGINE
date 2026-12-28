@@ -9,6 +9,14 @@ use super::{MassBody, MassColumn, TILE};
 /// Levels closer than this are one sloped surface (river), farther apart they
 /// are a fall.
 const SLOPE: f32 = 0.6;
+/// The same limit per metre of mesh cell, so that the coarse cells of a distant
+/// river do not break its slope into flat plates.
+const SLOPE_PER_METRE: f32 = 0.2;
+
+/// Largest level difference that is still one surface between cells of `size`.
+fn slope_limit(size: f32) -> f32 {
+    SLOPE.max(SLOPE_PER_METRE * size)
+}
 /// Depth under which the tint fades into the foam of the shore.
 const SHALLOW: f32 = 0.3;
 
@@ -43,10 +51,11 @@ fn sample(body: &MassBody, (i, j): (i32, i32), stride: i32) -> Option<MassColumn
 }
 
 fn corner(body: &MassBody, (i, j): (i32, i32), stride: i32, level: f32) -> Corner {
+    let limit = slope_limit(body.cell * stride as f32);
     let (mut heights, mut depth, mut wet) = (0.0, 0.0, 0u32);
     for (dx, dz) in [(-1, -1), (-1, 0), (0, -1), (0, 0)] {
         if let Some(c) = sample(body, (i + dx, j + dz), stride)
-            && (c.level - level).abs() <= SLOPE
+            && (c.level - level).abs() <= limit
         {
             heights += c.level;
             depth += c.level - c.floor;
@@ -106,6 +115,7 @@ pub(super) fn build(body: &MassBody, key: (i32, i32), stride: i32) -> TileMesh {
     let side = TILE / stride;
     let first = (key.0 * side, key.1 * side);
     let size = body.cell * stride as f32;
+    let limit = slope_limit(size);
     let at = |i: i32, j: i32| {
         (
             body.origin[0] + i as f32 * size,
@@ -150,7 +160,7 @@ pub(super) fn build(body: &MassBody, key: (i32, i32), stride: i32) -> TileMesh {
                 let Some(below) = sample(body, (i + dx, j + dz), stride) else {
                     continue;
                 };
-                if below.level >= water.level - SLOPE {
+                if below.level >= water.level - limit {
                     continue;
                 }
                 let top = |k: usize| [points[k].0, height(corners[k]), points[k].1];

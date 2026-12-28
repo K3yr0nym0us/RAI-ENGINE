@@ -9,6 +9,7 @@ use glam::Vec2;
 
 use crate::config::WorldGenConfig;
 use crate::field::LandGrade;
+use crate::scale::{fed_lake_radius, river_size};
 use crate::seed::{Rng, SALT_RIVERS, domain_seed};
 
 use super::{FeatureKind, LakeInfo, RiverPath, Site};
@@ -20,6 +21,10 @@ const COLUMN_M: f32 = 4.0;
 const OVERSHOOT_M: f32 = 6.0;
 /// Ríos como mucho: el paso es uno y el resto nace en las paredes laterales.
 const MAX_RIVERS: u32 = 3;
+
+/// Distancia, en radios de la huella, que guardan los demás ríos a un lago ya
+/// alimentado: más cerca lo vaciarían por su cauce.
+const FED_CLEARANCE: f32 = 1.9;
 
 /// Ejes del mundo visible respecto a la rampa: `u` sube (0 en la pared baja),
 /// `v` la cruza.
@@ -70,6 +75,12 @@ pub(super) fn pass_lane(config: &WorldGenConfig, frame: &Frame) -> Option<f32> {
     }
     let mut rng = Rng::new(domain_seed(config.seed, SALT_RIVERS));
     Some(frame.wide * (0.5 + rng.range_f32(-0.08, 0.08)))
+}
+
+fn keeps_clear(lake: &Site, points: &[(Vec2, f32)]) -> bool {
+    points
+        .iter()
+        .all(|(p, _)| lake.norm_dist(p.x, p.y) >= FED_CLEARANCE)
 }
 
 /// Coste de que el río pise un punto.
@@ -187,8 +198,8 @@ impl Course<'_> {
 pub(super) fn plan_rivers(
     config: &WorldGenConfig,
     height_at: &dyn Fn(f32, f32) -> f32,
-    lakes: &[LakeInfo],
-    sites: &[Site],
+    lakes: &mut [LakeInfo],
+    sites: &mut [Site],
     grade: LandGrade,
 ) -> Vec<RiverPath> {
     let frame = Frame::new(grade);
@@ -196,12 +207,8 @@ pub(super) fn plan_rivers(
         return Vec::new();
     };
     let mut rng = Rng::new(domain_seed(config.seed, SALT_RIVERS).wrapping_add(1));
-    let course = Course {
-        frame,
-        sites,
-        height_at,
-        columns: (frame.wide / COLUMN_M).ceil() as usize + 1,
-    };
+    let columns = (frame.wide / COLUMN_M).ceil() as usize + 1;
+    let (width, depth) = river_size(config);
     let mut used: Vec<Vec2> = Vec::new();
     let mut rivers = Vec::new();
     for index in 0..config.rivers.max_count.min(MAX_RIVERS) {
@@ -221,6 +228,19 @@ pub(super) fn plan_rivers(
         let lake = lakes
             .iter()
             .filter(|lake| !used.contains(&lake.pos))
+            // Ni uno junto al que ya pasa otro río.
+            .filter(|lake| {
+                sites
+                    .iter()
+                    .filter(|site| site.kind == FeatureKind::Lake && site.pos == lake.pos)
+                    .all(|site| {
+                        let mut fed = *site;
+                        fed.radius = fed_lake_radius(config, site.radius, width);
+                        rivers
+                            .iter()
+                            .all(|river: &RiverPath| keeps_clear(&fed, &river.points))
+                    })
+            })
             .filter_map(|lake| {
                 let (u, v) = frame.local(lake.pos);
                 let reachable = u > 0.0
@@ -258,6 +278,23 @@ pub(super) fn plan_rivers(
             let line = from.1 + (end_v - from.1) * lean;
             line + swing * (u / length * std::f32::consts::TAU + phase).sin()
         };
+        // El lago que lo recibe crece con el ancho del río.
+        if let Some((_, pos)) = goal {
+            for site in sites.iter_mut().filter(|site| site.pos == pos) {
+                if site.kind == FeatureKind::Lake {
+                    site.radius = fed_lake_radius(config, site.radius, width);
+                }
+            }
+            for lake in lakes.iter_mut().filter(|lake| lake.pos == pos) {
+                lake.radius = fed_lake_radius(config, lake.radius, width);
+            }
+        }
+        let course = Course {
+            frame,
+            sites,
+            height_at,
+            columns,
+        };
         // La columna de las paredes laterales queda fuera de la rejilla.
         let start = (from.0, from.1.clamp(0.0, frame.wide));
         let Some(mut points) = course.trace(start, end_u, goal, wave) else {
@@ -265,6 +302,16 @@ pub(super) fn plan_rivers(
         };
         if start.1 != from.1 {
             points[0] = frame.world(from.0, from.1);
+        }
+        let drains = sites.iter().any(|site| {
+            site.kind == FeatureKind::Lake
+                && used.contains(&site.pos)
+                && points
+                    .iter()
+                    .any(|p| site.norm_dist(p.x, p.y) < FED_CLEARANCE)
+        });
+        if drains {
+            continue;
         }
         if let Some((_, pos)) = goal {
             used.push(pos);
@@ -282,8 +329,8 @@ pub(super) fn plan_rivers(
                 .into_iter()
                 .map(|p| (p, height_at(p.x, p.y)))
                 .collect(),
-            width: config.rivers.width,
-            depth: config.rivers.depth,
+            width,
+            depth,
             ..RiverPath::default()
         });
     }

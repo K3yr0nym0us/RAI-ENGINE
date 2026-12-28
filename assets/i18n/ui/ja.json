@@ -3895,6 +3895,7 @@
     {
       "id": {
         "namespace": "ui",
+        "Requested {n}; this map size allows up to {max}": "指定は {n} 個です。このマップサイズの上限は {max} 個です",
         "key": "Max instances"
       },
       "source": "Max instances",

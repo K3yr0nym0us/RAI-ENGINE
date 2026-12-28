@@ -31,6 +31,8 @@ const FADE_M: f32 = 12.0;
 /// desvanece desde `RIM_FADE`.
 const RIM_FADE: f32 = 1.35;
 const RIM_END: f32 = 1.8;
+/// Altura sobre la orilla del lago hasta la que el río se funde con él.
+const MOUTH_M: f32 = 0.3;
 /// Lado de una celda del índice.
 const BUCKET_M: f32 = 16.0;
 
@@ -41,6 +43,25 @@ struct Segment {
     bed_a: f32,
     bed_b: f32,
     width: f32,
+    depth: f32,
+}
+
+/// Semiancho del cajón del cauce, en anchos de río.
+const CHANNEL_BANK: f32 = 1.3;
+
+/// Tramos hasta esta distancia más lejos que el mejor también cuentan.
+const BLEND_M: f32 = 4.0;
+
+/// Lecho en un punto a partir de `(distancia al eje, lecho)` de los tramos: una
+/// mezcla continua, sin el salto que da quedarse con el más cercano en el
+/// interior de las curvas. `None` sin tramos.
+pub(crate) fn blend_bed(near: &[(f32, f32)]) -> Option<f32> {
+    let least = near.iter().fold(f32::MAX, |least, n| least.min(n.0));
+    let (sum, total) = near.iter().fold((0.0, 0.0), |(sum, total), &(away, bed)| {
+        let weight = (1.0 - (away - least) / BLEND_M).max(0.0).powi(2);
+        (sum + bed * weight, total + weight)
+    });
+    (total > 0.0).then(|| sum / total)
 }
 
 #[derive(Debug, Default)]
@@ -66,7 +87,10 @@ pub(crate) fn settle_beds(
             .iter()
             .find(|lake| lake.pos.distance(end) < lake.radius * 1.3)
             .map(|lake| lake.water_level);
-        let floor = lake.map_or(TERRAIN_FLOOR, |level| level + SINK_M);
+        // El cajón del cauce no puede llegar al fondo del volumen.
+        let floor = lake
+            .map_or(TERRAIN_FLOOR, |level| level + SINK_M)
+            .max(TERRAIN_FLOOR + river.depth);
         let mut bed = f32::MAX;
         for i in 0..river.points.len() {
             let p = river.points[i].0;
@@ -122,6 +146,7 @@ impl Valley {
                     bed_a: pair[0].1,
                     bed_b: pair[1].1,
                     width: river.width,
+                    depth: river.depth,
                 };
                 let reach = Vec2::splat(segment.width + REACH_M);
                 let low = ((segment.a.min(segment.b) - reach) / BUCKET_M).floor();
@@ -142,14 +167,15 @@ impl Valley {
     pub(crate) fn carve(&self, x: f32, z: f32, height: f32) -> f32 {
         let p = Vec2::new(x, z);
         let mut ground = height;
-        let mut wet = false;
+        // Nivel del lago en cuyo vaso cae el punto.
+        let mut basin = f32::MIN;
         for (site, level) in &self.lakes {
             if p.distance(site.pos) > site.footprint_reach() * RIM_END {
                 continue;
             }
             let t = site.norm_dist(x, z);
             if t < 1.0 {
-                wet = true;
+                basin = basin.max(*level);
             } else if t < RIM_END {
                 // En ladera la orilla baja quedaría bajo el agua planificada.
                 let rim = level + SINK_M - height;
@@ -162,29 +188,39 @@ impl Valley {
             return ground;
         };
         let mut lowest = ground;
-        // Distancia a la orilla y lecho del tramo más cercano.
-        let mut near = (f32::MAX, 0.0);
+        // Distancia al eje, lecho y tramo más cercano.
+        let mut near: Option<(f32, Segment)> = None;
+        let mut beds = Vec::new();
         for &i in indices {
             let s = &self.segments[i as usize];
             let ab = s.b - s.a;
             let t = ((p - s.a).dot(ab) / ab.length_squared().max(f32::EPSILON)).clamp(0.0, 1.0);
-            let out = (p.distance(s.a + ab * t) - s.width).max(0.0);
+            let away = p.distance(s.a + ab * t);
+            let out = (away - s.width).max(0.0);
             if out >= REACH_M {
                 continue;
             }
             let bed = s.bed_a + (s.bed_b - s.bed_a) * t;
-            if out < near.0 || (out == near.0 && bed < near.1) {
-                near = (out, bed);
+            if near.is_none_or(|n| away < n.0) {
+                near = Some((away, *s));
             }
+            beds.push((away, bed));
             let keep = 1.0 - smoothstep(REACH_M - FADE_M, REACH_M, out);
             lowest = lowest.min(ground - (ground - bed - out * BANK_SLOPE).max(0.0) * keep);
         }
-        let (out, bed) = near;
-        if out < REACH_M && !wet {
-            // La orilla queda `SINK_M` sobre el lecho, como espera el agua.
-            let levee =
-                bed + (out * BANK_SLOPE).min(SINK_M) - (out - LEVEE_M).max(0.0) * BANK_SLOPE;
-            lowest = lowest.max(levee);
+        if let (Some((away, segment)), Some(bed)) = (near, blend_bed(&beds)) {
+            let out = (away - segment.width).max(0.0);
+            // En el vaso manda el lago, salvo que el río pase por encima.
+            if bed > basin + SINK_M + MOUTH_M || basin == f32::MIN {
+                // La orilla queda `SINK_M` sobre el lecho, como espera el agua.
+                let levee =
+                    bed + (out * BANK_SLOPE).min(SINK_M) - (out - LEVEE_M).max(0.0) * BANK_SLOPE;
+                lowest = lowest.max(levee);
+            }
+            // El cajón va en el mapa de alturas: una excavación en volumen
+            // dejaría losas y ranuras en las orillas.
+            let u = away / (segment.width * CHANNEL_BANK);
+            lowest -= segment.depth * (1.0 - u * u).max(0.0);
         }
         lowest.max(TERRAIN_FLOOR)
     }

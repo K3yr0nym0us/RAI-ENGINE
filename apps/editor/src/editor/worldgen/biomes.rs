@@ -1,3 +1,4 @@
+use rai_plugin_api::worldgen_limits::{self, WorldFeature};
 use serde_json::{Value, json};
 
 /// Diámetro del disco en metros (la UI usa diámetro, el motor radio).
@@ -42,44 +43,15 @@ pub fn max_biome_slots(radius: f64) -> usize {
     }
 }
 
-fn max_sites_in_disk(radius: f64, spacing: f64) -> u32 {
-    const SITE_EDGE: f64 = 24.0;
-    let usable = (radius - SITE_EDGE).max(0.0);
-    let space = spacing.max(8.0);
-    if usable < space * 0.35 {
-        return u32::from(usable > 8.0);
-    }
-    let area = std::f64::consts::PI * usable * usable;
-    let cell = std::f64::consts::PI * (space * 0.5).powi(2);
-    ((area / cell) * 0.45).floor().max(0.0) as u32
+/// Most landforms of a kind for a world of `size` metres, as the plugin
+/// enforces them.
+pub fn feature_cap(feature: WorldFeature, size: u32) -> u32 {
+    worldgen_limits::feature_cap(feature, size as f32)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FeatureCaps {
-    pub mountains: u32,
-    pub hills: u32,
-    pub valleys: u32,
-    pub plains: u32,
-    pub cliffs: u32,
-    pub lakes: u32,
-    pub rivers: u32,
-    pub caves: u32,
-    pub waterfalls: u32,
-}
-
-pub fn feature_caps(radius: f64) -> FeatureCaps {
-    let cap = |fraction: f64| max_sites_in_disk(radius, radius * fraction).max(1);
-    FeatureCaps {
-        mountains: cap(0.62),
-        hills: cap(0.28),
-        valleys: cap(0.36),
-        plains: cap(0.32),
-        cliffs: cap(0.30),
-        lakes: cap(0.38),
-        rivers: cap(0.55),
-        caves: ((radius / 22.0).floor() as u32).clamp(1, 16),
-        waterfalls: cap(0.70),
-    }
+/// Most instances of one model for a world of `size` metres.
+pub fn model_instance_cap(size: u32, min_distance: f32) -> u32 {
+    worldgen_limits::model_instance_cap(size as f32, min_distance)
 }
 
 pub(super) fn feature_sizes(radius: f64) -> serde_json::Map<String, Value> {

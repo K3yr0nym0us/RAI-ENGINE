@@ -8,6 +8,10 @@
 //! dominio y una cuadrícula de chunks por capas Y. Créditos y referencias de
 //! diseño en `THIRD_PARTY_NOTICES.md` en la raíz del repositorio.
 
+use rai_plugin_api::worldgen_limits::{
+    WorldFeature, cliff_drop_cap, feature_cap, lake_depth_cap, valley_depth_cap,
+};
+
 use crate::config::{BiomesConfig, FeatureConfig, WorldBounds, WorldGenConfig, plains_height};
 
 /// Radio mínimo del disco generado (metros). Coincide con un mundo jugable.
@@ -168,6 +172,40 @@ pub fn mountain_relief(config: &WorldGenConfig) -> f32 {
     want.min(cap)
 }
 
+/// Radio visible al que los anchos pedidos se aplican tal cual (mundo de 256 m).
+const REFERENCE_RADIUS: f32 = 128.0;
+/// Radio de un lago que recibe un río, en semianchos de ese río.
+pub const LAKE_PER_RIVER_WIDTH: f32 = 3.5;
+
+/// Cuánto crecen o menguan cauces y lagos con el mundo (versión 2).
+fn water_scale(radius: f32) -> f32 {
+    (radius / REFERENCE_RADIUS).sqrt()
+}
+
+/// Semiancho y profundidad de los ríos de la versión 2: lo pedido, escalado al
+/// mundo y sin pasar del 6,5 % de su radio.
+#[must_use]
+pub fn river_size(config: &WorldGenConfig) -> (f32, f32) {
+    let radius = world_radius(&config.bounds);
+    let width = (config.rivers.width * water_scale(radius)).clamp(2.0, (radius * 0.065).max(2.0));
+    let ratio = width / config.rivers.width.max(f32::EPSILON);
+    (width, (config.rivers.depth * ratio).clamp(1.0, 3.0))
+}
+
+/// Radio de un lago de la versión 2 a partir del sorteado con la configuración.
+#[must_use]
+pub fn lake_radius(config: &WorldGenConfig, drawn: f32) -> f32 {
+    let radius = world_radius(&config.bounds);
+    (drawn * water_scale(radius)).clamp(radius * 0.07, radius * 0.22)
+}
+
+/// Radio mínimo del lago en el que desemboca un río de semiancho `width`.
+#[must_use]
+pub fn fed_lake_radius(config: &WorldGenConfig, drawn: f32, width: f32) -> f32 {
+    let radius = world_radius(&config.bounds);
+    drawn.max((width * LAKE_PER_RIVER_WIDTH).min(radius * 0.3))
+}
+
 /// Ajusta cotas, tamaños y biomas al rectángulo de generación. Idempotente.
 pub fn fit_config_to_world(config: &mut WorldGenConfig) {
     // Rectángulo explícito: no se fuerza cuadrado (caras N/S/E/O independientes).
@@ -306,6 +344,34 @@ pub fn fit_config_to_world(config: &mut WorldGenConfig) {
     config.waterfalls.max_count = config.waterfalls.max_count.min(fall_cap);
 
     config.biomes = clamp_biomes(config.biomes, radius);
+    if config.terrain.version >= 2 {
+        limit_to_size(config, radius * 2.0);
+    }
+}
+
+/// Cupos y alturas por tamaño de mapa (versión 2), los mismos que enseña el
+/// editor: ni un script ni una configuración antigua pueden pasarlos.
+fn limit_to_size(config: &mut WorldGenConfig, side: f32) {
+    let cap = |feature| feature_cap(feature, side);
+    for (base, feature) in [
+        (&mut config.mountains.base, WorldFeature::Mountains),
+        (&mut config.hills.base, WorldFeature::Hills),
+        (&mut config.valleys.base, WorldFeature::Valleys),
+        (&mut config.plains.base, WorldFeature::Plains),
+        (&mut config.cliffs.base, WorldFeature::Cliffs),
+        (&mut config.lakes.base, WorldFeature::Lakes),
+    ] {
+        base.max_count = base.max_count.min(cap(feature));
+    }
+    config.rivers.max_count = config.rivers.max_count.min(cap(WorldFeature::Rivers));
+    config.caves.max_count = config.caves.max_count.min(cap(WorldFeature::Caves));
+    config.waterfalls.max_count = config
+        .waterfalls
+        .max_count
+        .min(cap(WorldFeature::Waterfalls));
+    config.cliffs.drop_height = config.cliffs.drop_height.min(cliff_drop_cap(side));
+    config.valleys.max_depth = config.valleys.max_depth.min(valley_depth_cap(side));
+    config.lakes.max_depth = config.lakes.max_depth.min(lake_depth_cap(side));
 }
 
 fn fit_feature(

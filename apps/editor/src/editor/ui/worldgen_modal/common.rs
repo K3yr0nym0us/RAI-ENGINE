@@ -269,23 +269,19 @@ pub(super) fn fieldset(
 /// su input respecto a los de la misma fila.
 pub(super) const FIELD_LABEL_HEIGHT: f32 = 30.0;
 
-/// Campo numérico entero con icono Phosphor delante del label.
-pub(super) fn uint_field_with_icon(
+/// Slider of a count with its icon and name. `value` is what was asked for;
+/// the knob and the figure show what the map size allows.
+pub(super) fn count_slider(
     ui: &mut egui::Ui,
+    locale: crate::editor::cli::Locale,
     icon: &str,
     label: &str,
     value: &mut u32,
-    min: u32,
-    max: u32,
+    cap: u32,
 ) {
     ui.vertical(|ui| {
         ui.add_space(6.0);
         let width = ui.available_width();
-        let text = if icon.is_empty() {
-            label.to_owned()
-        } else {
-            format!("{icon}  {label}")
-        };
         // Not `add_sized`: its justified layout letter-spaces wrapped text.
         ui.allocate_ui_with_layout(
             egui::vec2(width, FIELD_LABEL_HEIGHT),
@@ -293,19 +289,50 @@ pub(super) fn uint_field_with_icon(
             |ui| {
                 ui.set_min_size(egui::vec2(width, FIELD_LABEL_HEIGHT));
                 ui.add(
-                    egui::Label::new(RichText::new(text).size(12.0).color(theme::TEXT_MUTED))
-                        .wrap(),
+                    egui::Label::new(
+                        RichText::new(format!("{icon}  {label}"))
+                            .size(12.0)
+                            .color(theme::TEXT_MUTED),
+                    )
+                    .wrap(),
                 );
             },
         );
-        ui.add_sized(
-            egui::vec2(width, 24.0),
-            egui::DragValue::new(value)
-                .range(min..=max)
-                .speed(1.0)
-                .custom_formatter(|value, _| format!("{:.0}", value)),
-        );
+        limited_slider(ui, locale, value, cap);
     });
+}
+
+/// Slider from zero to `cap` with its figure underneath. A larger request is
+/// kept, shown in brackets, until the slider is moved.
+pub(super) fn limited_slider(
+    ui: &mut egui::Ui,
+    locale: crate::editor::cli::Locale,
+    value: &mut u32,
+    cap: u32,
+) -> bool {
+    let shown = (*value).min(cap);
+    let mut next = shown as f32;
+    let changed =
+        widgets::range_slider_no_tooltip(ui, &mut next, 0.0, cap as f32, 1.0, theme::CONTROL_BLUE)
+            && next.round() as u32 != shown;
+    if changed {
+        *value = next.round() as u32;
+    }
+    let requested = *value;
+    let figure = if requested > cap {
+        format!("{cap} / {cap} ({requested})")
+    } else {
+        format!("{requested} / {cap}")
+    };
+    let response = ui.label(RichText::new(figure).size(11.0).color(theme::TEXT_MUTED));
+    if requested > cap {
+        response.on_hover_text(
+            t(locale, "Requested {n}; this map size allows up to {max}")
+                .replace("{n}", &requested.to_string())
+                .replace("{max}", &cap.to_string()),
+        );
+    }
+    changed
 }
 
 pub(super) fn slider(

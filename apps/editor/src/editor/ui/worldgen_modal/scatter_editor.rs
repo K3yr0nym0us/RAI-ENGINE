@@ -9,6 +9,7 @@ use crate::editor::worldgen;
 
 use super::super::number_draft::NumberDraft;
 use super::super::widgets::{self, ModalButtonStyle};
+use super::common::limited_slider;
 use super::textures::sync_biome_scatter_to_project;
 
 /// Width of the footer button.
@@ -63,6 +64,7 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
         return;
     };
     let biome = editor.biome;
+    let size = panel.size;
     let Some(entry) = panel.biome_scatter_entries[biome].get_mut(editor.index) else {
         *scatter_editor = None;
         return;
@@ -91,30 +93,14 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
         ui.add_space(10.0);
 
         let rules = &mut entry.rules;
-        let [
-            instances,
-            distance,
-            density,
-            slope,
-            low,
-            high,
-            small,
-            big,
-            cluster,
-        ] = &mut editor.drafts;
+        let [_, distance, density, slope, low, high, small, big, cluster] = &mut editor.drafts;
         ui.columns(2, |columns| {
             let ui = &mut columns[0];
-            if let Some(value) = field(
-                ui,
-                tr(locale, "Max instances"),
-                instances,
-                rules.max_instances as f32,
-                (0.0, 1_000_000.0, 1.0),
-                "scatter_instances",
-            ) {
-                rules.max_instances = value.round() as u32;
-                changed = true;
-            }
+            widgets::caption(ui, tr(locale, "Max instances"));
+            ui.add_space(4.0);
+            let cap = worldgen::model_instance_cap(size, rules.min_distance);
+            changed |= limited_slider(ui, locale, &mut rules.max_instances, cap);
+            ui.add_space(8.0);
             if let Some(value) = field(
                 ui,
                 tr(locale, "Density %"),

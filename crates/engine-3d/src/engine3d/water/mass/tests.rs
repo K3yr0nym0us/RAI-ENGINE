@@ -85,6 +85,25 @@ fn generated_rivers_slope_and_flow() {
 }
 
 #[test]
+fn distant_river_cells_keep_one_sloped_surface() {
+    let mut mass = MassWaters::default();
+    mass.set_world(WORLD);
+    // 0.11 m per column: 0.88 m between cells of eight columns.
+    let columns: Vec<_> = (0..24)
+        .flat_map(|x| (0..8).map(move |z| (x, z)))
+        .map(|(x, z)| {
+            let mut column = column(x, 8.0 - x as f32 * 0.11);
+            column.z = z;
+            column
+        })
+        .collect();
+    mass.set_generated(&columns, 1.0, [0.0; 3], [0.1, 0.3, 0.4]);
+    let surface = mesh::build(&mass.bodies[0], (0, 0), 8);
+    // No vertical sides of falls.
+    assert!(surface.vertices.iter().all(|v| v.normal[1] > 0.5));
+}
+
+#[test]
 fn digging_the_bank_extends_generated_water() {
     let mut mass = MassWaters::default();
     mass.set_world(WORLD);

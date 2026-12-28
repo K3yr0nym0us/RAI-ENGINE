@@ -3370,6 +3370,7 @@ dependencies = [
  "rai-engine-vulkan",
  "rai-plugin-api",
  "rai-plugin-host",
+ "rai-worldgen",
  "rfd",
  "serde",
  "serde_json",

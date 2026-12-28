@@ -1,5 +1,6 @@
 use egui::RichText;
 use egui_phosphor::regular as icons;
+use rai_plugin_api::worldgen_limits::WorldFeature;
 
 use crate::editor::app::EditorApp;
 use crate::editor::theme;
@@ -7,7 +8,7 @@ use crate::editor::worldgen;
 
 use super::super::widgets;
 use super::common::{
-    FIELDSET_PAIR_MIN_HEIGHT, SIDE_PANEL_MIN_HEIGHT, fieldset, slider, t, uint_field_with_icon,
+    FIELDSET_PAIR_MIN_HEIGHT, SIDE_PANEL_MIN_HEIGHT, count_slider, fieldset, slider, t,
 };
 use super::textures::{
     BIOME_PREVIEW_SIZE, BiomeTextureAction, biome_texture_name, biome_texture_preview,
@@ -51,7 +52,6 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
     let mut texture_actions: Vec<BiomeTextureAction> = Vec::new();
     {
         let panel = &mut app.worldgen.panel;
-        let caps = worldgen::feature_caps(worldgen::size_to_radius(panel.size));
 
         fieldset(
             ui,
@@ -137,60 +137,62 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 false,
                                 FIELDSET_PAIR_MIN_HEIGHT,
                                 |ui| {
+                                    let size = panel.size;
+                                    let cap = |feature| worldgen::feature_cap(feature, size);
                                     let fields: [(&str, &str, &mut u32, u32); 9] = [
                                         (
                                             icons::MOUNTAINS,
                                             &t(locale, "Mountains"),
                                             &mut panel.mountains,
-                                            caps.mountains,
+                                            cap(WorldFeature::Mountains),
                                         ),
                                         (
                                             icons::TREE_EVERGREEN,
                                             &t(locale, "Hills"),
                                             &mut panel.hills,
-                                            caps.hills,
+                                            cap(WorldFeature::Hills),
                                         ),
                                         (
                                             icons::CHART_LINE_DOWN,
                                             &t(locale, "Valleys"),
                                             &mut panel.valleys,
-                                            caps.valleys,
+                                            cap(WorldFeature::Valleys),
                                         ),
                                         (
                                             icons::SUN_HORIZON,
                                             &t(locale, "Plains"),
                                             &mut panel.plains,
-                                            caps.plains,
+                                            cap(WorldFeature::Plains),
                                         ),
                                         (
                                             icons::BARRICADE,
                                             &t(locale, "Cliffs"),
                                             &mut panel.cliffs,
-                                            caps.cliffs,
+                                            cap(WorldFeature::Cliffs),
                                         ),
                                         (
                                             icons::DROP_SIMPLE,
                                             &t(locale, "Lakes"),
                                             &mut panel.lakes,
-                                            caps.lakes,
+                                            cap(WorldFeature::Lakes),
                                         ),
                                         (
                                             icons::WAVES,
                                             &t(locale, "Rivers"),
                                             &mut panel.rivers,
-                                            caps.rivers,
+                                            cap(WorldFeature::Rivers),
                                         ),
                                         (
                                             icons::FALLOUT_SHELTER,
                                             &t(locale, "Caves"),
                                             &mut panel.caves,
-                                            caps.caves,
+                                            cap(WorldFeature::Caves),
                                         ),
                                         (
                                             icons::CLOUD_RAIN,
                                             &t(locale, "Waterfalls"),
                                             &mut panel.waterfalls,
-                                            caps.waterfalls,
+                                            cap(WorldFeature::Waterfalls),
                                         ),
                                     ];
                                     let mut iter = fields.into_iter();
@@ -209,8 +211,8 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                                         egui::vec2(col, 0.0),
                                                         egui::Layout::top_down(egui::Align::Min),
                                                         |ui| {
-                                                            uint_field_with_icon(
-                                                                ui, icon, label, value, 0, max,
+                                                            count_slider(
+                                                                ui, locale, icon, label, value, max,
                                                             )
                                                         },
                                                     );

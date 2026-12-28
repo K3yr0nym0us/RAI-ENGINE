@@ -15,7 +15,7 @@ use glam::{Vec2, Vec3};
 
 use crate::config::WorldGenConfig;
 use crate::field::HeightField;
-use crate::scale::{fit_config_to_world, generation_density};
+use crate::scale::{fit_config_to_world, generation_density, lake_radius, river_size};
 use crate::seed::{Rng, SALT_CAVES, SALT_PLANNER, SALT_RIVERS, domain_seed};
 
 /// Cuánto más ancha es la base de una montaña desde la versión 2.
@@ -182,6 +182,27 @@ pub struct RiverPath {
     pub waterfalls: Vec<Vec2>,
 }
 
+/// Si algún río desemboca en el lago `site`.
+fn ends_in(rivers: &[RiverPath], site: &Site) -> bool {
+    rivers.iter().any(|river| {
+        river
+            .points
+            .last()
+            .is_some_and(|(p, _)| site.norm_dist(p.x, p.y) < 1.0)
+    })
+}
+
+impl RiverPath {
+    /// Distancia en planta al eje del cauce.
+    pub(crate) fn distance(&self, p: Vec2) -> f32 {
+        self.points.windows(2).fold(f32::MAX, |least, pair| {
+            let (a, ab) = (pair[0].0, pair[1].0 - pair[0].0);
+            let t = ((p - a).dot(ab) / ab.length_squared().max(f32::EPSILON)).clamp(0.0, 1.0);
+            least.min(p.distance(a + ab * t))
+        })
+    }
+}
+
 /// Lago con su nivel de agua (datos para las mallas de agua de F6).
 #[derive(Debug, Clone, Copy)]
 pub struct LakeInfo {
@@ -244,7 +265,8 @@ impl FeaturePlan {
         let mountains = if massifs {
             // La cordillera deja libre el paso del río.
             let frame = rivers_v2::Frame::new(grade);
-            let pass = rivers_v2::pass_lane(config, &frame).map(|lane| (lane, config.rivers.width));
+            let pass =
+                rivers_v2::pass_lane(config, &frame).map(|lane| (lane, river_size(config).0));
             placement::place_range(&config.mountains.base, &mut rng, &frame, pass, mountain)
         } else {
             placement::place_spread_sites(
@@ -379,6 +401,12 @@ impl FeaturePlan {
                 }
             },
         );
+        let mut lake_sites = lake_sites;
+        if massifs {
+            for site in &mut lake_sites {
+                site.radius = lake_radius(config, site.radius);
+            }
+        }
         for site in &lake_sites {
             let shore = terrain_height(site.pos.x, site.pos.y);
             // El vaso no puede bajar del piso, así que el agua tampoco: si no,
@@ -395,11 +423,65 @@ impl FeaturePlan {
 
         // Ríos: nacen en montañas o en el borde del disco y bajan.
         if massifs {
-            plan.rivers =
-                rivers_v2::plan_rivers(config, &terrain_height, &plan.lakes, &plan.sites, grade);
+            plan.rivers = rivers_v2::plan_rivers(
+                config,
+                &terrain_height,
+                &mut plan.lakes,
+                &mut plan.sites,
+                grade,
+            );
+            // Los lagos sin río que tocarían a uno agrandado se descartan.
+            let fed: Vec<Site> = plan
+                .sites
+                .iter()
+                .filter(|site| site.kind == FeatureKind::Lake && ends_in(&plan.rivers, site))
+                .copied()
+                .collect();
+            let rivers = &plan.rivers;
+            let merged: Vec<Vec2> = plan
+                .sites
+                .iter()
+                .filter(|site| site.kind == FeatureKind::Lake && !ends_in(rivers, site))
+                .filter(|site| {
+                    fed.iter()
+                        .any(|lake| lake.pos.distance(site.pos) < (lake.radius + site.radius) * 1.3)
+                })
+                .map(|site| site.pos)
+                .collect();
+            plan.sites
+                .retain(|site| site.kind != FeatureKind::Lake || !merged.contains(&site.pos));
+            plan.lakes.retain(|lake| !merged.contains(&lake.pos));
             // Una hondonada bajo un cauce obligaría a excavar todo lo que sube
             // después: se descarta.
             let rivers = &plan.rivers;
+            // Un lago que un río cruza sin desembocar en él se vaciaría por
+            // el cauce.
+            let crossed: Vec<Vec2> = plan
+                .sites
+                .iter()
+                .filter(|site| site.kind == FeatureKind::Lake)
+                .filter(|site| {
+                    !ends_in(rivers, site)
+                        && rivers.iter().any(|river| {
+                            river.distance(site.pos) < site.footprint_reach() + river.width * 1.5
+                        })
+                })
+                .map(|site| site.pos)
+                .collect();
+            plan.sites
+                .retain(|site| site.kind != FeatureKind::Lake || !crossed.contains(&site.pos));
+            plan.lakes.retain(|lake| !crossed.contains(&lake.pos));
+            // Tampoco queda una boca de cueva sobre un cauce.
+            plan.caves.retain(|system| {
+                system.segments.iter().filter(|s| s.entrance).all(|s| {
+                    rivers.iter().all(|river| {
+                        let clear = s.radius + river.width * 1.5;
+                        [s.a, s.b]
+                            .iter()
+                            .all(|p| river.distance(Vec2::new(p.x, p.z)) > clear)
+                    })
+                })
+            });
             plan.sites.retain(|site| {
                 site.kind != FeatureKind::Valley
                     || rivers

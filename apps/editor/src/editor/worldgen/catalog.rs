@@ -110,8 +110,8 @@ pub fn worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'static s
     }
 }
 
-/// Entries a new panel starts with. A short, light list: the other models of the
-/// biome stay one click away.
+/// Entries a new panel starts with: every bundled model is in at least one of
+/// these lists, so a new world shows all of them.
 pub fn default_worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'static str] {
     match biome_index {
         0 => &[
@@ -120,6 +120,10 @@ pub fn default_worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'
             "dandelion_01",
             "tree_small_02",
             "rock_moss_set_01",
+            "shrub_sorrel_01",
+            "shrub_02",
+            "jacaranda_tree",
+            "grass_vegitation_mix",
         ],
         1 => &[
             "fir_tree_01",
@@ -128,6 +132,8 @@ pub fn default_worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'
             "shrub_03",
             "tree_stump_01",
             "dead_tree_trunk",
+            "tree_stump_02",
+            "pine_roots",
         ],
         2 => &["pine_sapling_small", "fir_tree_01", "boulder_01"],
         3 => &[
@@ -145,23 +151,25 @@ pub fn default_worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'
 pub fn model_scatter_rules(model_id: &str, biome_index: usize) -> ScatterRules {
     // (instances, min distance m, scale % range, max slope deg, cluster size)
     let (count, min_distance, (scale_min, scale_max), max_slope_deg, cluster) = match model_id {
-        "grass_medium_01" | "grass_medium_02" => (170, 1.2, (80, 130), 35.0, 12),
-        "dandelion_01" => (60, 0.8, (80, 120), 25.0, 8),
+        "grass_medium_01" | "grass_medium_02" => (110, 1.2, (80, 130), 35.0, 12),
+        "dandelion_01" => (40, 0.8, (80, 120), 25.0, 8),
         "fern_02" => (180, 1.5, (70, 120), 35.0, 8),
-        "shrub_sorrel_01" => (80, 1.0, (80, 120), 30.0, 8),
+        "shrub_sorrel_01" => (40, 1.0, (80, 120), 30.0, 8),
         "cheiridopsis_succulent" => (60, 1.5, (80, 130), 30.0, 6),
-        "shrub_02" | "shrub_03" => (80, 2.5, (80, 120), 35.0, 5),
+        "shrub_02" => (30, 2.5, (80, 120), 35.0, 5),
+        "shrub_03" => (80, 2.5, (80, 120), 35.0, 5),
         "fir_tree_01" | "pine_tree_01" => (70, 5.0, (60, 100), 30.0, 5),
         "pine_sapling_small" => (100, 2.0, (80, 140), 30.0, 6),
-        "tree_small_02" => (30, 6.0, (80, 120), 25.0, 0),
+        "tree_small_02" => (20, 6.0, (80, 120), 25.0, 0),
         "jacaranda_tree" => (8, 12.0, (70, 100), 20.0, 0),
         "tree_stump_01" | "tree_stump_02" => (10, 6.0, (80, 120), 25.0, 0),
         "dead_tree_trunk" | "dead_tree_trunk_02" => (8, 8.0, (80, 120), 20.0, 0),
         "dead_quiver_trunk" => (8, 10.0, (80, 120), 25.0, 0),
         "dry_branches_medium_01" => (25, 3.0, (80, 130), 30.0, 0),
         "pine_roots" => (10, 6.0, (80, 110), 20.0, 0),
-        "rock_moss_set_01" => (20, 4.0, (60, 150), 40.0, 4),
+        "rock_moss_set_01" => (16, 4.0, (60, 150), 40.0, 4),
         "boulder_01" => (20, 6.0, (50, 150), 40.0, 3),
+        "grass_vegitation_mix" => (30, 3.0, (80, 120), 30.0, 6),
         _ => return biome_scatter_rules(biome_index),
     };
     ScatterRules {

@@ -1,7 +1,8 @@
+use rai_plugin_api::worldgen_limits::WorldFeature;
 use serde_json::{Value, json};
 
 use super::biomes::{
-    BIOME_IDS, SIZE_DEFAULT, SIZE_MAX, SIZE_MIN, clamp_biomes, feature_caps, feature_sizes,
+    BIOME_IDS, SIZE_DEFAULT, SIZE_MAX, SIZE_MIN, clamp_biomes, feature_cap, feature_sizes,
     height_for_radius, normalize_biome_shares, size_to_radius,
 };
 use super::catalog::{
@@ -82,18 +83,10 @@ impl Default for PanelState {
 }
 
 impl PanelState {
+    /// The counts stay as asked for: the world gets [`feature_cap`] of them at
+    /// most, and a larger size brings them back.
     pub fn clamp_to_size(mut self, size: u32) -> Self {
         self.size = size.clamp(SIZE_MIN, SIZE_MAX);
-        let caps = feature_caps(size_to_radius(self.size));
-        self.mountains = self.mountains.min(caps.mountains);
-        self.hills = self.hills.min(caps.hills);
-        self.valleys = self.valleys.min(caps.valleys);
-        self.plains = self.plains.min(caps.plains);
-        self.cliffs = self.cliffs.min(caps.cliffs);
-        self.lakes = self.lakes.min(caps.lakes);
-        self.rivers = self.rivers.min(caps.rivers);
-        self.caves = self.caves.min(caps.caves);
-        self.waterfalls = self.waterfalls.min(caps.waterfalls);
         self.biomes = clamp_biomes(&self.biomes, size_to_radius(self.size));
         self.biome_shares = normalize_biome_shares(&self.biome_shares, &self.biomes);
         self.biome_scatter_entries =
@@ -105,7 +98,8 @@ impl PanelState {
     pub fn config_json(&self) -> String {
         let radius = size_to_radius(self.size);
         let sizes = feature_sizes(radius);
-        let feature = |count: u32, key: &str| {
+        let feature = |count: u32, key: &str, kind: WorldFeature| {
+            let count = count.min(feature_cap(kind, self.size));
             let mut object = json!({ "enabled": count > 0, "maxCount": count })
                 .as_object()
                 .unwrap()
@@ -127,24 +121,29 @@ impl PanelState {
         }
         biome_object.insert("shares".into(), Value::Object(shares));
 
+        let caves = self.caves.min(feature_cap(WorldFeature::Caves, self.size));
+        let waterfalls = self
+            .waterfalls
+            .min(feature_cap(WorldFeature::Waterfalls, self.size));
+
         json!({
             "seed": self.seed,
             "bounds": { "width": self.size, "length": self.size, "height": height_for_radius(radius) },
             "resolution": { "voxelSize": self.voxel_size, "lodEnabled": true },
-            "mountains": feature(self.mountains, "mountains"),
-            "hills": feature(self.hills, "hills"),
-            "valleys": feature(self.valleys, "valleys"),
-            "plains": feature(self.plains, "plains"),
-            "cliffs": feature(self.cliffs, "cliffs"),
-            "lakes": feature(self.lakes, "lakes"),
-            "rivers": feature(self.rivers, "rivers"),
+            "mountains": feature(self.mountains, "mountains", WorldFeature::Mountains),
+            "hills": feature(self.hills, "hills", WorldFeature::Hills),
+            "valleys": feature(self.valleys, "valleys", WorldFeature::Valleys),
+            "plains": feature(self.plains, "plains", WorldFeature::Plains),
+            "cliffs": feature(self.cliffs, "cliffs", WorldFeature::Cliffs),
+            "lakes": feature(self.lakes, "lakes", WorldFeature::Lakes),
+            "rivers": feature(self.rivers, "rivers", WorldFeature::Rivers),
             "caves": {
-                "enabled": self.caves > 0, "maxCount": self.caves,
+                "enabled": caves > 0, "maxCount": caves,
                 "depthMin": 10, "depthMax": 50, "radius": 3,
                 "roomChance": 0.2, "segments": 18,
             },
             "waterfalls": {
-                "enabled": self.waterfalls > 0, "maxCount": self.waterfalls, "minDrop": 6,
+                "enabled": waterfalls > 0, "maxCount": waterfalls, "minDrop": 6,
             },
             "biomes": Value::Object(biome_object),
             "water": { "fill": self.fill_water },

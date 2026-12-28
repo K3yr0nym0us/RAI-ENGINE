@@ -118,6 +118,7 @@ impl CarveIndex {
         plan: &FeaturePlan,
         terrain: &Terrain,
         cave_noise: crate::noise::Noise,
+        channels_in_terrain: bool,
     ) -> Self {
         let height_at = |x: f32, z: f32| terrain.height_at(x, z);
         let mut shapes: Vec<CarveShape> = Vec::new();
@@ -125,12 +126,27 @@ impl CarveIndex {
         for system in &plan.caves {
             push_cave_system(&mut shapes, system);
         }
-        for river in &plan.rivers {
-            push_river(&mut shapes, river);
+        // Desde la versión 2 el cauce ya está en el mapa de alturas.
+        if !channels_in_terrain {
+            for river in &plan.rivers {
+                push_river(&mut shapes, river);
+            }
         }
         // Formaciones rocosas aditivas en los acantilados (overhangs).
         for site in plan.sites.iter().filter(|s| s.kind == FeatureKind::Cliff) {
             push_rock_formation(&mut shapes, site, &height_at);
+        }
+        if channels_in_terrain {
+            // Ninguna roca se planta en un río.
+            shapes.retain(|shape| match shape {
+                CarveShape::Rock { center, radius, .. } => {
+                    let at = Vec2::new(center.x, center.z);
+                    plan.rivers
+                        .iter()
+                        .all(|river| river.distance(at) > radius + river.width * 1.5)
+                }
+                _ => true,
+            });
         }
 
         let mut index = Self {
@@ -142,6 +158,23 @@ impl CarveIndex {
             insert_shape(&mut index.buckets, shape, i as u32);
         }
         index
+    }
+
+    /// Cajas de las formas que pueden dejar terreno suelto.
+    pub(crate) fn solid_boxes(&self) -> impl Iterator<Item = (Vec3, Vec3)> {
+        self.shapes.iter().filter_map(|shape| match shape {
+            CarveShape::Tunnel { a, b, radius, .. } => Some((
+                a.min(*b) - Vec3::splat(*radius),
+                a.max(*b) + Vec3::splat(*radius),
+            )),
+            CarveShape::Room { center, radius } | CarveShape::Rock { center, radius, .. } => {
+                Some((
+                    *center - Vec3::splat(*radius),
+                    *center + Vec3::splat(*radius),
+                ))
+            }
+            CarveShape::River { .. } => None,
+        })
     }
 
     /// Carve reductivo en el punto: **máximo** de las influencias (túneles,
