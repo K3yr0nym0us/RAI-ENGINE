@@ -162,6 +162,14 @@ float value_noise(vec2 p) {
     return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
 }
 
+// Two octaves turned against the world axes over a warped domain: plain value
+// noise cut by a threshold shows its square lattice from above.
+float patch_noise(vec2 p) {
+    p += 0.8 * (vec2(value_noise(p * 1.3 + vec2(5.2, 1.3)), value_noise(p * 1.3 + vec2(1.7, 9.2))) - 0.5);
+    return value_noise(mat2(0.8, 0.6, -0.6, 0.8) * p) * 0.6
+        + value_noise(mat2(0.6, -0.8, 0.8, 0.6) * p * 2.7 + 17.0) * 0.4;
+}
+
 // Las fotos (sobre todo Stone) ya vienen oscuras. `pow(sRGB, 2.2)` las deja
 // negras y la nieve, con el IBL del cielo, revienta en cian. El terreno NO
 // decodifica sRGB (los modelos sí, en el bloque de materiales más abajo):
@@ -200,8 +208,7 @@ vec3 projection_weights(vec3 n, bool lite) {
 // height enters both axes so that walls vary too.
 float macro_shade(vec3 p) {
     vec2 q = (p.xz + p.y * 0.7) * 0.055;
-    float v = value_noise(q) * 0.65 + value_noise(q * 3.1 + 41.0) * 0.35;
-    return mix(0.86, 1.12, v);
+    return mix(0.86, 1.12, patch_noise(q));
 }
 
 // `v_material_maps` codifica en cada componente el array y la capa del mapa
@@ -320,8 +327,7 @@ TerrainSurface terrain_materials(vec3 n) {
     float slope = clamp(1.0 - n.y, 0.0, 1.0);
     float dirt_k = smoothstep(0.12, 0.38, slope);
     vec2 clay_p = v_world.xz * 0.04;
-    float clay_n = value_noise(clay_p) * 0.65 + value_noise(clay_p * 2.7 + 17.0) * 0.35;
-    float clay_k = (1.0 - dirt_k) * smoothstep(0.60, 0.78, clay_n);
+    float clay_k = (1.0 - dirt_k) * smoothstep(0.60, 0.76, patch_noise(clay_p));
     float covered = w.r + w.g + w.b + w.a + forest_w;
     float mud_w = max(1.0 - covered, 0.0);
     float sum = max(covered + mud_w, 0.001);

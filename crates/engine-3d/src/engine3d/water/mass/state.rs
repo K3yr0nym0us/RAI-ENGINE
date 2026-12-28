@@ -369,14 +369,15 @@ impl crate::engine3d::engine::State {
                     },
                 );
                 self.world.insert(entity, NonSelectable);
-                // Same material as the liquid cube surface.
+                // Much more opaque than the liquid cube: the depth ramp already
+                // carries the alpha, and a second cut left only the grey bed.
                 self.world.insert(
                     entity,
                     SurfacePbr {
                         roughness: 0.15,
                         metallic: 0.0,
                         ior: 1.33,
-                        opacity: 0.48,
+                        opacity: 0.9,
                     },
                 );
                 self.water.mass.surfaces.insert(entity);
