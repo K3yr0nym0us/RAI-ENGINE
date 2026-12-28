@@ -25,10 +25,14 @@ fn world(seed: u32, size: f32) -> (WorldGenConfig, DensityField) {
 }
 
 #[test]
-fn water_is_contained_and_above_the_terrain() {
+fn lake_water_is_contained_and_above_the_terrain() {
     let mut total = 0;
     for seed in [1, 7, 42, 1234] {
-        let (config, field) = world(seed, 256.0);
+        let (mut config, _) = world(seed, 256.0);
+        // Los ríos bajan en pendiente continua: se comprueban en rivers.rs.
+        config.rivers.enabled = false;
+        config.caves.enabled = false;
+        let field = DensityField::new(&config);
         let water = generate_water(&field, &config);
         assert!(!water.truncated);
         let cs = water.cell_size;
@@ -62,7 +66,7 @@ fn water_is_contained_and_above_the_terrain() {
             }
         }
     }
-    assert!(total > 500, "lakes and rivers hold water: {total} columns");
+    assert!(total > 500, "lakes hold water: {total} columns");
 }
 
 #[test]
@@ -78,6 +82,7 @@ fn no_lakes_nor_rivers_no_water() {
     let (mut config, _) = world(42, 128.0);
     config.lakes.base.enabled = false;
     config.rivers.enabled = false;
+    config.caves.enabled = false;
     let field = DensityField::new(&config);
     assert!(generate_water(&field, &config).columns.is_empty());
 }

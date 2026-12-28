@@ -299,8 +299,8 @@ fn a_full_world_keeps_the_minimum_distance() {
         ..base_rules()
     };
     let out = scatter(&field, &config, &rules, blueprint_hash("bp"), None);
-    // A maximal packing of 256 m at 20 m spacing.
-    assert!(out.len() > 90 && out.len() < 250, "{}", out.len());
+    // Capped by the size of the map, below a maximal packing at 20 m spacing.
+    assert!((20..250).contains(&out.len()), "{}", out.len());
     for (i, a) in out.iter().enumerate() {
         for b in &out[i + 1..] {
             let a = Vec2::new(a.position[0], a.position[2]);

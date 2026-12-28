@@ -24,7 +24,6 @@ fn config(seed: u32, side: u32) -> WorldGenConfig {
     ))
     .expect("configuración");
     config.seed = seed;
-    config.terrain.version = 2;
     config.terrain.relief = 1.0;
     config.terrain.erosion = 1.0;
     config

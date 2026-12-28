@@ -1,35 +1,8 @@
-//! F4: cuevas y sistemas subterráneos — bocas en superficie, túneles excavados,
-//! gates de profundidad y salas.
+//! F4: cuevas en el plan del mundo: bocas, roca añadida y malla interior.
 
 use rai_worldgen::config::*;
 use rai_worldgen::field::DensityField;
 use rai_worldgen::planner::FeaturePlan;
-
-fn near_entrance_corridor(system: &rai_worldgen::planner::CaveSystem, x: f32, z: f32) -> bool {
-    system.segments.iter().any(|segment| {
-        if !segment.entrance {
-            return false;
-        }
-        let abx = segment.b.x - segment.a.x;
-        let abz = segment.b.z - segment.a.z;
-        let len2 = abx * abx + abz * abz;
-        let t = if len2 <= f32::EPSILON {
-            0.0
-        } else {
-            ((x - segment.a.x) * abx + (z - segment.a.z) * abz) / len2
-        }
-        .clamp(0.0, 1.0);
-        let dx = x - (segment.a.x + abx * t);
-        let dz = z - (segment.a.z + abz * t);
-        (dx * dx + dz * dz).sqrt() < segment.radius + 2.5
-    })
-}
-
-fn near_any_entrance(caves: &[rai_worldgen::planner::CaveSystem], x: f32, z: f32) -> bool {
-    caves
-        .iter()
-        .any(|system| near_entrance_corridor(system, x, z))
-}
 
 fn cave_config() -> WorldGenConfig {
     let mut config = WorldGenConfig {
@@ -48,287 +21,15 @@ fn cave_config() -> WorldGenConfig {
     config.rivers.enabled = false;
     config.caves.enabled = true;
     config.caves.max_count = 6;
-    config.caves.depth_min = 14.0;
-    config.caves.depth_max = 40.0;
     config.caves.radius = 3.0;
-    config.caves.room_chance = 0.35;
-    config.caves.segments = 18;
     config
-}
-
-#[test]
-fn tunnel_interior_is_air_at_depth() {
-    let config = cave_config();
-    let field = DensityField::new(&config);
-    let base = field.base_heightfield();
-    let plan = FeaturePlan::generate(&config, base);
-    assert!(
-        !plan.caves.is_empty(),
-        "el mundo de prueba debe generar cuevas"
-    );
-
-    for system in &plan.caves {
-        // Punto medio de un tramo profundo (no de entrada).
-        let segment = system.segments.last().expect("túnel con tramos");
-        let mid = segment.a.lerp(segment.b, 0.5);
-        let surface = field.height_at(mid.x, mid.z);
-        let depth = surface - mid.y;
-        if segment.entrance {
-            continue;
-        }
-        assert!(
-            depth > segment.radius + 0.4,
-            "el tramo final debe quedar bajo tierra ({depth} m, radio {})",
-            segment.radius
-        );
-        if system.segments.len() >= 10 {
-            assert!(
-                depth > config.caves.depth_min * 0.4,
-                "tramo insuficientemente profundo ({depth} m)"
-            );
-        }
-        let d = field.density_at(mid.x, mid.y, mid.z);
-        assert!(
-            d < 0.0,
-            "el interior del túnel debe ser aire (densidad {d} a {depth:.1} m de profundidad)"
-        );
-    }
-}
-
-#[test]
-fn entrance_opens_through_the_surface() {
-    let config = cave_config();
-    let field = DensityField::new(&config);
-    let base = field.base_heightfield();
-    let plan = FeaturePlan::generate(&config, base);
-
-    for system in &plan.caves {
-        // La boca: primer segmento, punto cercano a la superficie con plan.
-        let first = &system.segments[0];
-        let mouth = first.a.lerp(first.b, 0.25);
-        let surface = field.height_at(mouth.x, mouth.z);
-        // Justo bajo la superficie (0.5 m): el embudo debe haber perforado.
-        let d = field.density_at(mouth.x, surface - 0.5, mouth.z);
-        assert!(
-            d < 0.0,
-            "la boca de la cueva debe abrir la superficie (densidad {d})"
-        );
-    }
-}
-
-#[test]
-fn deep_tunnels_do_not_perforate_surface() {
-    let config = cave_config();
-    let field = DensityField::new(&config);
-    let base = field.base_heightfield();
-    let plan = FeaturePlan::generate(&config, base);
-
-    for system in &plan.caves {
-        // Tramos no-entrada: la superficie directamente encima debe seguir sólida
-        // (el gate de profundidad impide perforaciones espurias).
-        for segment in system.segments.iter().skip(8).filter(|s| !s.entrance) {
-            let mid = segment.a.lerp(segment.b, 0.5);
-            if near_any_entrance(&plan.caves, mid.x, mid.z) {
-                continue;
-            }
-            let surface = field.height_at(mid.x, mid.z);
-            let depth = surface - mid.y;
-            if depth < config.caves.depth_min * 0.6 {
-                continue;
-            }
-            // A 0.5 m bajo la superficie: sin carving (gate = smoothstep(2.5, 6.5, 0.5) = 0).
-            let d = field.density_at(mid.x, surface - 0.5, mid.z);
-            assert!(
-                d > 0.0,
-                "la superficie sobre un túnel profundo debe seguir sólida (densidad {d})"
-            );
-        }
-    }
-}
-
-#[test]
-fn rooms_are_carved() {
-    let config = cave_config();
-    let field = DensityField::new(&config);
-    let base = field.base_heightfield();
-    let plan = FeaturePlan::generate(&config, base);
-
-    let rooms: Vec<_> = plan.caves.iter().flat_map(|c| &c.rooms).collect();
-    assert!(!rooms.is_empty(), "con room_chance=0.35 debe haber salas");
-    for room in rooms {
-        let surface = field.height_at(room.center.x, room.center.z);
-        let depth = surface - room.center.y;
-        if depth < 10.0 {
-            continue; // gate de sala (smoothstep 5..10): solo salas profundas.
-        }
-        let d = field.density_at(room.center.x, room.center.y, room.center.z);
-        assert!(
-            d < 0.0,
-            "el interior de la sala debe ser aire (densidad {d})"
-        );
-    }
-}
-
-#[test]
-fn caves_respect_max_count_and_depth() {
-    let config = cave_config();
-    let field = DensityField::new(&config);
-    let base = field.base_heightfield();
-    let plan = FeaturePlan::generate(&config, base);
-    assert!(plan.caves.len() <= config.caves.max_count as usize);
-    let mut entrances = 0;
-    for system in &plan.caves {
-        let first = &system.segments[0];
-        // Nace pegado a la superficie CON PLAN (sitios pueden rebajar el terreno).
-        let plan_surface = field.height_at(first.a.x, first.a.z);
-        assert!(
-            (first.a.y - (plan_surface - 0.3)).abs() < 1.0,
-            "el túnel debe nacer en la superficie con plan ({} vs {})",
-            first.a.y,
-            plan_surface
-        );
-        entrances += 1;
-        let end = system.segments.last().expect("túnel con tramos").b;
-        assert!(
-            end.y < first.a.y - 6.0,
-            "el túnel debe descender ({end:?} desde {:?})",
-            first.a
-        );
-    }
-    assert!(entrances > 0);
-}
-
-#[test]
-fn caves_descend_into_the_mass() {
-    let config = cave_config();
-    let field = DensityField::new(&config);
-    let plan = FeaturePlan::generate(&config, field.base_heightfield());
-    assert!(
-        !plan.caves.is_empty(),
-        "el mundo de prueba debe generar cuevas"
-    );
-    let high: Vec<_> = plan
-        .sites
-        .iter()
-        .filter(|site| {
-            matches!(
-                site.kind,
-                rai_worldgen::planner::FeatureKind::Mountain
-                    | rai_worldgen::planner::FeatureKind::Hill
-                    | rai_worldgen::planner::FeatureKind::Cliff
-            )
-        })
-        .collect();
-    for system in &plan.caves {
-        for segment in &system.segments {
-            assert!(
-                segment.b.y <= segment.a.y + 0.2,
-                "la cueva no puede subir ({:?} -> {:?})",
-                segment.a,
-                segment.b
-            );
-        }
-        for segment in system.segments.iter().filter(|s| !s.entrance) {
-            let mid = segment.a.lerp(segment.b, 0.5);
-            if near_any_entrance(&plan.caves, mid.x, mid.z) {
-                continue;
-            }
-            let surface = field.height_at(mid.x, mid.z);
-            let cover = surface - mid.y;
-            if cover < config.caves.radius + 0.6 {
-                continue;
-            }
-            let d = field.density_at(mid.x, surface - 0.4, mid.z);
-            assert!(
-                d > 0.0,
-                "la cueva no debe asomar por la ladera (densidad {d})"
-            );
-        }
-        let mouth = glam::Vec2::new(system.segments[0].a.x, system.segments[0].a.z);
-        let end = system.segments.last().unwrap().b;
-        let end_xz = glam::Vec2::new(end.x, end.z);
-        let drift = (end_xz - mouth).length();
-        assert!(
-            drift < 80.0,
-            "la cueva debe bajar con poca deriva XZ ({drift} m, host {:?})",
-            high.iter()
-                .find(|site| (mouth - site.pos).length() <= site.radius * 1.2)
-                .map(|site| site.radius)
-        );
-    }
-}
-
-#[test]
-fn caves_stay_open_along_the_path() {
-    let config = cave_config();
-    let field = DensityField::new(&config);
-    let plan = FeaturePlan::generate(&config, field.base_heightfield());
-    assert!(
-        !plan.caves.is_empty(),
-        "el mundo de prueba debe generar cuevas"
-    );
-    for system in &plan.caves {
-        for (index, segment) in system.segments.iter().enumerate() {
-            if segment.entrance {
-                continue;
-            }
-            let mid = segment.a.lerp(segment.b, 0.5);
-            let d = field.density_at(mid.x, mid.y, mid.z);
-            assert!(
-                d < 0.0,
-                "el tramo {index} debe quedar hueco (densidad {d}, y={})",
-                mid.y
-            );
-        }
-    }
-}
-
-#[test]
-fn caves_descend_steeply_and_end_in_a_cavern() {
-    let config = cave_config();
-    let field = DensityField::new(&config);
-    let plan = FeaturePlan::generate(&config, field.base_heightfield());
-    assert!(
-        !plan.caves.is_empty(),
-        "el mundo de prueba debe generar cuevas"
-    );
-    for system in &plan.caves {
-        let first_r = system.segments[0].radius;
-        let last_r = system.segments.last().expect("túnel con tramos").radius;
-        assert!(
-            last_r + 0.05 >= first_r,
-            "el túnel debe ensancharse hacia dentro ({first_r} → {last_r})"
-        );
-        let mouth = system.segments[0].a;
-        let end = system.segments.last().unwrap().b;
-        let horiz = ((end.x - mouth.x).hypot(end.z - mouth.z)).max(0.01);
-        let drop = (mouth.y - end.y).max(0.0);
-        assert!(
-            drop >= horiz * 0.4,
-            "la cueva debe bajar más de lo que recorre en XZ ({drop} m vs {horiz} m)"
-        );
-        let cavern = system
-            .rooms
-            .iter()
-            .max_by(|a, b| a.radius.total_cmp(&b.radius));
-        let cavern = cavern.expect("cada cueva termina en una sala");
-        assert!(
-            (6.0..13.0).contains(&cavern.radius),
-            "la sala terminal debe ser compacta ({})",
-            cavern.radius
-        );
-        assert!(
-            (cavern.center.y - cavern.radius) <= end.y + 1.0,
-            "la sala gigante debe quedar al fondo del túnel"
-        );
-    }
 }
 
 #[test]
 fn caves_start_on_high_ground() {
     let config = cave_config();
     let field = DensityField::new(&config);
-    let plan = FeaturePlan::generate(&config, field.base_heightfield());
+    let plan = field.plan();
     assert!(
         !plan.caves.is_empty(),
         "el mundo de prueba debe generar cuevas"
@@ -469,7 +170,7 @@ fn caves_do_not_overlap_rivers() {
     config.rivers.enabled = true;
     config.rivers.max_count = 4;
     let field = DensityField::new(&config);
-    let plan = FeaturePlan::generate(&config, field.base_heightfield());
+    let plan = field.plan();
     if plan.rivers.is_empty() || plan.caves.is_empty() {
         return;
     }
@@ -496,17 +197,13 @@ fn cave_interior_mesh_marks_rock_uv() {
 
     let config = cave_config();
     let field = DensityField::new(&config);
-    let plan = FeaturePlan::generate(&config, field.base_heightfield());
+    let plan = field.plan();
     let voxel = config.resolution.voxel_size;
     let cell = CHUNK_SIZE as f32 * voxel;
     let mut meshed = 0usize;
     let mut marked = 0usize;
     'caves: for system in &plan.caves {
-        for segment in system.segments.iter().filter(|segment| !segment.entrance) {
-            let point = segment.a.lerp(segment.b, 0.5);
-            if near_any_entrance(&plan.caves, point.x, point.z) {
-                continue;
-            }
+        for &point in system.walk.path.iter().rev() {
             let key = ChunkKey {
                 x: (point.x / cell).floor() as i32,
                 y: (point.y / cell).floor() as i32,

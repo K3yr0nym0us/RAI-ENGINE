@@ -59,8 +59,7 @@ pub struct TerraformSegment {
     pub size: f32,
     pub delta_height: f32,
     /// Brush rotation about +Y in radians (positive = counter-clockwise
-    /// seen from above). `0` for segments recorded before rotation existed.
-    #[serde(default)]
+    /// seen from above).
     pub rotation: f32,
 }
 
@@ -754,21 +753,11 @@ mod tests {
                 );
             }
         }
-        // Centre keeps full falloff at any angle; a segment recorded in
-        // old saves (no rotation field) deserializes as unrotated.
+        // Centre keeps full falloff at any angle.
         assert_eq!(
             terraform_falloff_rotated(TerraformShape::Square, 3.0, -2.0, S, rotation, 3.0, -2.0),
             1.0
         );
-        let segment: TerraformSegment = serde_json::from_value(serde_json::json!({
-            "shape": "square",
-            "center_x": 0.0,
-            "center_z": 0.0,
-            "size": S,
-            "delta_height": 1.0
-        }))
-        .unwrap();
-        assert_eq!(segment.rotation, 0.0);
         // Rotated square footprint grows towards its diagonal.
         let extents = terraform_footprint_half_extents(
             TerraformShape::Square,

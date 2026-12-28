@@ -166,12 +166,6 @@ impl PluginUiModalState {
                 return;
             }
         };
-        // Legacy body-only response: a top-level array.
-        if parsed.is_array() {
-            self.body_json = raw.to_string();
-            self.error = None;
-            return;
-        }
         let Some(object) = parsed.as_object() else {
             self.error = Some("plugin returned an invalid modal response".to_string());
             return;
@@ -254,17 +248,6 @@ mod tests {
         assert_eq!(state.content_width, MAX_CONTENT_WIDTH);
         assert_eq!(state.error.as_deref(), Some("boom"));
         state.apply_response(r#"{"body":[]}"#);
-        assert!(state.error.is_none());
-    }
-
-    #[test]
-    fn apply_response_accepts_legacy_array_body() {
-        let mut state = PluginUiModalState {
-            error: Some("old".to_string()),
-            ..Default::default()
-        };
-        state.apply_response(r#"[{"type":"text","text":"Hi"}]"#);
-        assert_eq!(state.body_json, r#"[{"type":"text","text":"Hi"}]"#);
         assert!(state.error.is_none());
     }
 

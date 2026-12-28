@@ -26,7 +26,7 @@ const CONFIG: &str = r#"{
         "radius": 3, "roomChance": 0.2, "segments": 18 },
     "biomes": { "grassland": true, "forest": true, "snow": true,
         "shares": { "grassland": 40, "forest": 40, "snow": 20 } },
-    "terrain": { "version": 2, "relief": 1.0, "erosion": 1.0 }
+    "terrain": { "relief": 1.0, "erosion": 1.0 }
 }"#;
 
 #[test]

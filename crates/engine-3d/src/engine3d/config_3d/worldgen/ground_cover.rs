@@ -73,7 +73,7 @@ pub struct GroundCover {
     visible: [Vec<InstanceData>; KINDS],
 }
 
-/// `terrain.cover` de la configuración (`0` en mundos de la versión 1).
+/// `terrain.cover` de la configuración.
 pub(super) fn cover_density(config_json: &str) -> f32 {
     let Ok(config) = serde_json::from_str::<serde_json::Value>(config_json) else {
         return 0.0;
@@ -81,9 +81,6 @@ pub(super) fn cover_density(config_json: &str) -> f32 {
     let Some(terrain) = config.get("terrain") else {
         return 0.0;
     };
-    if terrain.get("version").and_then(|v| v.as_u64()).unwrap_or(1) < 2 {
-        return 0.0;
-    }
     let cover = terrain.get("cover").and_then(|v| v.as_f64()).unwrap_or(0.0);
     (cover as f32).clamp(0.0, 2.0)
 }

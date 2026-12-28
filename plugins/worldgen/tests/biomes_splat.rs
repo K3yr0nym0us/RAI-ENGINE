@@ -82,7 +82,9 @@ fn disabled_biomes_never_appear() {
 
 #[test]
 fn splat_weights_sum_to_255_everywhere() {
-    let config = config_for_biomes();
+    let mut config = config_for_biomes();
+    // Sin relieve: sus hondonadas dejan tierra, que no es ninguno de estos pesos.
+    config.terrain.relief = 0.0;
     let field = DensityField::new(&config);
     let biomes = BiomeMap::new(&config);
     let ctx = SplatContext::new(

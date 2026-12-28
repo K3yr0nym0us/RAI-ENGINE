@@ -25,9 +25,7 @@ use crate::field::valley::Valley;
 use crate::noise::{FractalType, Noise};
 use crate::planner::FeaturePlan;
 use crate::scale::{land_grade_amplitude, world_radius};
-use crate::seed::{
-    SALT_CAVE_NOISE, SALT_CLIFF, SALT_DETAIL, SALT_MOUNTAIN, SALT_TERRAIN, domain_seed, mix_u32,
-};
+use crate::seed::{SALT_CAVE_NOISE, SALT_CLIFF, SALT_DETAIL, SALT_TERRAIN, domain_seed, mix_u32};
 
 /// Factor de amortiguación de features cerca de los límites del mundo.
 const EDGE_FALLBACK_FRACTION: f32 = 0.12;
@@ -202,16 +200,11 @@ pub struct HeightField {
     base_height: f32,
     height_noise: Noise,
     detail_noise: Noise,
-    mountain_noise: Noise,
     cliff_noise: Noise,
     hills_amplitude: f32,
     /// Relieve de larga escala: unas zonas del disco más altas que otras.
     macro_amplitude: f32,
     detail_amplitude: f32,
-    mountain_sharpness: f32,
-    /// Montañas anchas de cima redondeada y pies que siguen el terreno
-    /// (`terrain.version >= 2`).
-    massifs: bool,
     land_grade: LandGrade,
     world_max: Vec3,
 }
@@ -222,7 +215,6 @@ impl HeightField {
     pub fn new(config: &WorldGenConfig) -> Self {
         let terrain_seed = domain_seed(config.seed, SALT_TERRAIN);
         let detail_seed = domain_seed(config.seed, SALT_DETAIL);
-        let mountain_seed = domain_seed(config.seed, SALT_MOUNTAIN);
         let cliff_seed = domain_seed(config.seed, SALT_CLIFF);
 
         let radius = world_radius(&config.bounds).max(32.0);
@@ -236,15 +228,10 @@ impl HeightField {
                 0.0,
             ),
             detail_noise: Noise::new(detail_seed).frequency(0.035),
-            mountain_noise: Noise::new(mountain_seed)
-                .frequency((1.8 / radius).clamp(0.002, 0.012))
-                .fractal(FractalType::Ridged, 2, 0.45, 0.0),
             cliff_noise: Noise::new(cliff_seed).frequency(0.02),
             hills_amplitude: if config.hills.base.enabled { 4.0 } else { 1.4 },
             macro_amplitude: (radius * 0.018).clamp(2.5, 6.0),
             detail_amplitude: 0.12,
-            mountain_sharpness: config.mountains.sharpness.max(0.001),
-            massifs: config.terrain.version >= 2,
             land_grade: LandGrade::from_config(config),
             world_max: Vec3::new(
                 config.bounds.width,
@@ -332,13 +319,6 @@ impl HeightField {
         self.base_height
     }
 
-    /// Ruido de crestas para montañas planificadas (`~[0, 1]`).
-    #[inline]
-    pub(crate) fn mountain_pattern(&self, x: f32, z: f32) -> f32 {
-        let ridge = self.mountain_noise.get2(x, z).clamp(0.0, 1.0);
-        ridge.powf(self.mountain_sharpness)
-    }
-
     /// Variación local para colinas planificadas (muestreo de dominio desplazado).
     #[inline]
     pub(crate) fn hill_pattern(&self, x: f32, z: f32) -> f32 {
@@ -369,7 +349,7 @@ pub(crate) struct Terrain {
     relief: Option<Relief>,
     erosion: Option<Erosion>,
     valley: Option<Valley>,
-    /// Tramos de río ante los que el macizo se apaga (versión 2).
+    /// Tramos de río ante los que el macizo se apaga.
     passes: Vec<(Vec2, Vec2, f32)>,
 }
 
@@ -392,33 +372,16 @@ impl Terrain {
         let detail = self.base.detail_value(x, z) * self.base.detail_amplitude();
         let mut h = self.base.raw_base(x, z);
         let fallback = self.base.edge_fallback(x, z);
-        let mut high_relief = f32::NEG_INFINITY;
 
         for site in self.sites.query(x, z) {
-            let raised = matches!(
-                site.kind,
-                crate::planner::FeatureKind::Mountain | crate::planner::FeatureKind::Hill
-            );
-            // Desde la versión 2 se apoyan al final, sobre el suelo ya hecho.
-            if raised && self.base.massifs {
-                continue;
-            }
             let t = site.norm_dist(x, z);
             if t >= 1.0 {
                 continue;
             }
             let w = 1.0 - smoothstep(0.45, 1.0, t);
             match site.kind {
-                crate::planner::FeatureKind::Mountain => {
-                    let pad = self.base.raw_base(site.pos.x, site.pos.y);
-                    high_relief =
-                        high_relief.max(pad + mountain_rise(&self.base, site, x, z, t, fallback));
-                }
-                crate::planner::FeatureKind::Hill => {
-                    let pad = self.base.raw_base(site.pos.x, site.pos.y);
-                    high_relief =
-                        high_relief.max(pad + hill_rise(&self.base, site, x, z, t, fallback));
-                }
+                // Se apoyan al final, sobre el suelo ya hecho.
+                crate::planner::FeatureKind::Mountain | crate::planner::FeatureKind::Hill => {}
                 crate::planner::FeatureKind::Valley => {
                     let bowl = (1.0 - t).max(0.0);
                     h -= site.value * bowl * bowl;
@@ -439,10 +402,7 @@ impl Terrain {
             }
         }
 
-        h = h.max(high_relief);
-        if self.base.massifs {
-            h = self.raise_on_ground(x, z, h, fallback);
-        }
+        h = self.raise_on_ground(x, z, h, fallback);
         for site in self.sites.query(x, z) {
             if site.kind != crate::planner::FeatureKind::Lake {
                 continue;
@@ -520,20 +480,6 @@ impl Terrain {
     }
 }
 
-/// Relieve de una montaña: un solo cono puntiagudo sobre la cota de su centro.
-fn mountain_rise(
-    base: &HeightField,
-    site: &crate::planner::Site,
-    x: f32,
-    z: f32,
-    t: f32,
-    fallback: f32,
-) -> f32 {
-    let envelope = (1.0 - t).max(0.0).powf(1.85);
-    let grain = 0.94 + 0.06 * base.mountain_pattern(x, z);
-    fallback * envelope * grain * site.value
-}
-
 /// Macizo: cima ancha y redondeada, laderas llenas y pie tendido.
 fn massif_rise(
     base: &HeightField,
@@ -568,9 +514,9 @@ fn hill_rise(
 pub struct DensityField {
     terrain: Terrain,
     carve: CarveIndex,
-    /// Cuevas transitables (versión 2).
+    /// Cuevas transitables.
     caves: caves::CaveVolumes,
-    /// Trozos sueltos que se tratan como aire (versión 2).
+    /// Trozos sueltos que se tratan como aire.
     islands: Islands,
     /// Plan del que deriva el terreno (para splat/scatter/persistencia).
     plan: FeaturePlan,
@@ -590,13 +536,11 @@ impl DensityField {
         let base = HeightField::new(config);
         let plan = FeaturePlan::generate(config, &base);
         let mut terrain = Terrain::new(base, plan.sites.clone());
-        if config.terrain.version >= 2 {
-            terrain.passes = plan
-                .rivers
-                .iter()
-                .flat_map(|r| r.points.windows(2).map(|s| (s[0].0, s[1].0, r.width)))
-                .collect();
-        }
+        terrain.passes = plan
+            .rivers
+            .iter()
+            .flat_map(|r| r.points.windows(2).map(|s| (s[0].0, s[1].0, r.width)))
+            .collect();
         let relief = Relief::build(config, &plan);
         // La erosión parte del terreno sin relieve, que se suma encima.
         terrain.erosion = relief.as_ref().and_then(|relief| {
@@ -609,20 +553,13 @@ impl DensityField {
         terrain.relief = relief;
         // El lecho sale del terreno ya terminado y después se abre su valle.
         let mut plan = plan;
-        if config.terrain.version >= 2 {
-            valley::settle_beds(&mut plan.rivers, &plan.lakes, |x, z| {
-                terrain.height_at(x, z)
-            });
-            terrain.valley = Some(Valley::new(&plan.rivers, &plan.lakes, &plan.sites));
-        }
-        if config.terrain.version >= 2 {
-            let grade = terrain.base.land_grade();
-            plan.dig_walkable_caves(config, &|x, z| terrain.height_at(x, z), grade);
-        }
-        let cave_noise = Noise::new(domain_seed(config.seed, SALT_CAVE_NOISE))
-            .frequency(0.045)
-            .fractal(FractalType::FBm, 3, 0.5, 0.0);
-        let carve = CarveIndex::from_plan(&plan, &terrain, cave_noise, config.terrain.version >= 2);
+        valley::settle_beds(&mut plan.rivers, &plan.lakes, |x, z| {
+            terrain.height_at(x, z)
+        });
+        terrain.valley = Some(Valley::new(&plan.rivers, &plan.lakes, &plan.sites));
+        let grade = terrain.base.land_grade();
+        plan.dig_walkable_caves(config, &|x, z| terrain.height_at(x, z), grade);
+        let carve = CarveIndex::from_plan(&plan, &terrain);
         let world_max_y = config.bounds.height;
         let wall_noise = Noise::new(domain_seed(config.seed, SALT_CAVE_NOISE))
             .frequency(0.09)
@@ -636,15 +573,13 @@ impl DensityField {
             plan,
             world_max_y,
         };
-        if config.terrain.version >= 2 {
-            field.islands = Islands::find(
-                config.resolution.voxel_size,
-                (config.bounds.width, config.bounds.length),
-                field.carve.solid_boxes().chain(field.caves.boxes()),
-                |x, z| field.terrain.height_at(x, z),
-                |x, y, z, surface| field.density_with_surface(x, y, z, surface) > 0.0,
-            );
-        }
+        field.islands = Islands::find(
+            config.resolution.voxel_size,
+            (config.bounds.width, config.bounds.length),
+            field.carve.solid_boxes().chain(field.caves.boxes()),
+            |x, z| field.terrain.height_at(x, z),
+            |x, y, z, surface| field.density_with_surface(x, y, z, surface) > 0.0,
+        );
         field
     }
 
@@ -654,7 +589,7 @@ impl DensityField {
         &self.plan
     }
 
-    /// `true` en los mundos con relieve por bioma (`terrain.version >= 2`).
+    /// `true` en los mundos con relieve o erosión por bioma.
     pub(crate) fn has_relief(&self) -> bool {
         self.terrain.relief.is_some()
     }
@@ -682,8 +617,7 @@ impl DensityField {
             return -1.0;
         }
         let mut d = surface - y;
-        // Carving reductivo (máximo de influencias) y aditivo (roca).
-        d -= self.carve.carve_at(x, y, z, surface);
+        // Roca aditiva de los acantilados.
         d += self.carve.add_at(x, y, z);
         // La cueva manda sobre la roca añadida: nada tapa el paso.
         d = d.min(self.caves.at(x, y, z));

@@ -22,7 +22,6 @@ fn config(seed: u32) -> WorldGenConfig {
     config.bounds.visible_offset_x = 256.0;
     config.bounds.visible_offset_z = 256.0;
     config.mountains.base.max_count = 4;
-    config.terrain.version = 2;
     config.terrain.relief = 1.0;
     config.terrain.erosion = 1.0;
     config

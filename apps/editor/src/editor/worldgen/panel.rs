@@ -148,7 +148,6 @@ impl PanelState {
             "biomes": Value::Object(biome_object),
             "water": { "fill": self.fill_water },
             "terrain": {
-                "version": 2,
                 "relief": self.relief,
                 "cover": self.cover,
                 "erosion": self.erosion,

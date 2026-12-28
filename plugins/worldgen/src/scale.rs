@@ -109,12 +109,8 @@ pub fn max_biome_slots(radius: f32) -> u32 {
 pub fn snow_line_meters(config: &WorldGenConfig) -> f32 {
     let plains = plains_height();
     let relief = if config.mountains.base.enabled {
-        // Las cimas de la versión 2 son más bajas: la nieve baja con ellas.
-        if config.terrain.version >= 2 {
-            mountain_relief(config) * crate::planner::MASSIF_HEIGHT
-        } else {
-            mountain_relief(config)
-        }
+        // Las cimas de los macizos son bajas: la nieve baja con ellas.
+        mountain_relief(config) * crate::planner::MASSIF_HEIGHT
     } else {
         (config.bounds.height - plains) * 0.55
     };
@@ -177,12 +173,12 @@ const REFERENCE_RADIUS: f32 = 128.0;
 /// Radio de un lago que recibe un río, en semianchos de ese río.
 pub const LAKE_PER_RIVER_WIDTH: f32 = 3.5;
 
-/// Cuánto crecen o menguan cauces y lagos con el mundo (versión 2).
+/// Cuánto crecen o menguan cauces y lagos con el mundo.
 fn water_scale(radius: f32) -> f32 {
     (radius / REFERENCE_RADIUS).sqrt()
 }
 
-/// Semiancho y profundidad de los ríos de la versión 2: lo pedido, escalado al
+/// Semiancho y profundidad de los ríos: lo pedido, escalado al
 /// mundo y sin pasar del 6,5 % de su radio.
 #[must_use]
 pub fn river_size(config: &WorldGenConfig) -> (f32, f32) {
@@ -192,7 +188,7 @@ pub fn river_size(config: &WorldGenConfig) -> (f32, f32) {
     (width, (config.rivers.depth * ratio).clamp(1.0, 3.0))
 }
 
-/// Radio de un lago de la versión 2 a partir del sorteado con la configuración.
+/// Radio de un lago a partir del sorteado con la configuración.
 #[must_use]
 pub fn lake_radius(config: &WorldGenConfig, drawn: f32) -> f32 {
     let radius = world_radius(&config.bounds);
@@ -344,13 +340,11 @@ pub fn fit_config_to_world(config: &mut WorldGenConfig) {
     config.waterfalls.max_count = config.waterfalls.max_count.min(fall_cap);
 
     config.biomes = clamp_biomes(config.biomes, radius);
-    if config.terrain.version >= 2 {
-        limit_to_size(config, radius * 2.0);
-    }
+    limit_to_size(config, radius * 2.0);
 }
 
-/// Cupos y alturas por tamaño de mapa (versión 2), los mismos que enseña el
-/// editor: ni un script ni una configuración antigua pueden pasarlos.
+/// Cupos y alturas por tamaño de mapa, los mismos que enseña el
+/// editor: un script no puede pasarlos.
 fn limit_to_size(config: &mut WorldGenConfig, side: f32) {
     let cap = |feature| feature_cap(feature, side);
     for (base, feature) in [

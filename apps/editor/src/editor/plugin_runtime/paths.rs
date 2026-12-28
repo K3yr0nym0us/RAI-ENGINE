@@ -147,15 +147,6 @@ pub(super) fn opencode_config(mcp_exe: &Path, discovery: &Path) -> String {
 pub(super) fn prepare_workspace() -> Result<(), String> {
     let workspace = workspace_dir();
     fs::create_dir_all(&workspace).map_err(|error| error.to_string())?;
-    // Legacy per-language agents (before the single English guide) must not
-    // linger in an existing workspace.
-    for legacy in ["rai-assistant-es.md", "rai-assistant-en.md"] {
-        let _ = fs::remove_file(workspace.join(".opencode/agents").join(legacy));
-    }
-    // Remove stale legacy UI-plugin bridge so old tools disappear.
-    let _ = fs::remove_dir_all(workspace.join(".opencode/plugins/rai-ui"));
-    let _ = fs::remove_file(workspace.join("ui-actions.log"));
-
     let mcp_exe = resolved_mcp_exe().unwrap_or_else(bundled_mcp_exe);
     let discovery = rai_engine_mcp::discovery::discovery_path();
     let config = opencode_config(&mcp_exe, &discovery);

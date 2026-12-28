@@ -1,4 +1,4 @@
-//! Caves of terrain version 2: a floor that can be walked, and a chamber with
+//! Caves: a floor that can be walked, and a chamber with
 //! spikes and contained pools.
 
 use glam::{Vec2, Vec3};
@@ -14,7 +14,6 @@ fn config(seed: u32, side: f32) -> WorldGenConfig {
         seed,
         ..WorldGenConfig::default()
     };
-    config.terrain.version = 2;
     config.bounds.width = side * 3.0;
     config.bounds.length = side * 3.0;
     config.bounds.visible_width = side;
@@ -35,7 +34,7 @@ fn worlds(seeds: u32, check: impl Fn(&WorldGenConfig, &DensityField, &CaveWalk))
             let config = config(seed, side);
             let field = DensityField::new(&config);
             let visible = side..side * 2.0;
-            for walk in field.plan().caves.iter().filter_map(|c| c.walk.as_ref()) {
+            for walk in field.plan().caves.iter().map(|c| &c.walk) {
                 let mouth = walk.path[0];
                 if visible.contains(&mouth.x) && visible.contains(&mouth.z) {
                     found += 1;
@@ -161,8 +160,8 @@ fn pools_hold_their_water() {
 fn caves_are_deterministic_and_seamless() {
     let config = config(5, 256.0);
     let (a, b) = (DensityField::new(&config), DensityField::new(&config));
-    let walk = a.plan().caves.iter().find_map(|c| c.walk.as_ref()).unwrap();
-    let other = b.plan().caves.iter().find_map(|c| c.walk.as_ref()).unwrap();
+    let walk = a.plan().caves.iter().map(|c| &c.walk).next().unwrap();
+    let other = b.plan().caves.iter().map(|c| &c.walk).next().unwrap();
     assert_eq!(format!("{walk:?}"), format!("{other:?}"));
     let center = *walk.path.last().unwrap();
     let key = ChunkKey {
@@ -188,12 +187,4 @@ fn caves_are_deterministic_and_seamless() {
             assert_eq!(here.data[row + dim - 1 - pad], there.data[row + pad]);
         }
     }
-}
-
-#[test]
-fn version_one_caves_are_untouched() {
-    let mut config = config(3, 256.0);
-    config.terrain.version = 1;
-    let field = DensityField::new(&config);
-    assert!(field.plan().caves.iter().all(|c| c.walk.is_none()));
 }

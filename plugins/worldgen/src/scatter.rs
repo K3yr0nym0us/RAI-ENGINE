@@ -122,11 +122,8 @@ pub fn scatter(
     water: Option<&WaterColumns>,
 ) -> Vec<Placement> {
     let mut quota = ((rules.max_instances as f32) * rules.density.clamp(0.0, 1.0)).round() as u32;
-    let sized = config.terrain.version >= 2;
-    if sized {
-        let visible = Area::visible(config).size.min_element();
-        quota = quota.min(model_instance_cap(visible, rules.min_distance));
-    }
+    let visible = Area::visible(config).size.min_element();
+    quota = quota.min(model_instance_cap(visible, rules.min_distance));
     if quota == 0 {
         return Vec::new();
     }
@@ -208,7 +205,7 @@ pub fn scatter(
     }
     // Cada modelo pedido aparece al menos una vez: sin sitio con la pendiente
     // o la altitud de sus reglas, vale cualquiera de su bioma.
-    if sized && placed.out.is_empty() {
+    if placed.out.is_empty() {
         let relaxed = ScatterRules {
             max_slope_deg: 90.0,
             altitude_min: f32::MIN,
@@ -339,15 +336,13 @@ impl Terrain<'_> {
         }
         // La altura planificada no sabe de cuevas: bajo el modelo y a su
         // alrededor tiene que haber suelo de verdad.
-        if config.terrain.version >= 2 {
-            let ring = [(0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)];
-            let held = ring.iter().all(|&(dx, dz)| {
-                let (x, z) = (x + dx, z + dz);
-                field.density_at(x, field.height_at(x, z) - SUPPORT_DEPTH, z) > 0.0
-            });
-            if !held {
-                return None;
-            }
+        let ring = [(0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)];
+        let held = ring.iter().all(|&(dx, dz)| {
+            let (x, z) = (x + dx, z + dz);
+            field.density_at(x, field.height_at(x, z) - SUPPORT_DEPTH, z) > 0.0
+        });
+        if !held {
+            return None;
         }
         Some(y)
     }

@@ -6,15 +6,14 @@
 //! (para ríos descendentes y niveles de agua), por lo que es reproducible y
 //! serializable para persistencia (F8).
 
+mod cave_mouth;
 mod caves;
-mod caves_v2;
 mod placement;
 mod rivers;
-mod rivers_v2;
 
 use glam::{Vec2, Vec3};
 
-pub use caves_v2::{
+pub use caves::{
     CAVE_GRADE, CAVE_HEIGHT_RATIO, CavePool, CaveSpike, CaveWalk, POOL_DEPTH, POOL_FREEBOARD,
     SPIKE_BASE, SPIKE_TIP,
 };
@@ -22,9 +21,9 @@ pub use caves_v2::{
 use crate::config::WorldGenConfig;
 use crate::field::HeightField;
 use crate::scale::{fit_config_to_world, generation_density, lake_radius, river_size};
-use crate::seed::{Rng, SALT_CAVES, SALT_PLANNER, SALT_RIVERS, domain_seed};
+use crate::seed::{Rng, SALT_PLANNER, domain_seed};
 
-/// Cuánto más ancha es la base de una montaña desde la versión 2.
+/// Cuánto más ancha es la base de una montaña.
 const MASSIF_SPREAD: f32 = 1.55;
 /// Y cuánto de su altura conserva: ancha y alta a la vez sería una pared.
 pub(crate) const MASSIF_HEIGHT: f32 = 0.72;
@@ -165,7 +164,7 @@ pub struct CaveRoom {
 }
 
 /// Sistema de cuevas: un túnel con entrada en superficie + rooms.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct CaveSystem {
     /// Túneles del sistema.
     pub segments: Vec<TunnelSegment>,
@@ -173,8 +172,8 @@ pub struct CaveSystem {
     pub rooms: Vec<CaveRoom>,
     /// Profundidad objetivo bajo la superficie (metros).
     pub target_depth: f32,
-    /// Walkable layout, from terrain version 2.
-    pub walk: Option<CaveWalk>,
+    /// Walkable layout.
+    pub walk: CaveWalk,
 }
 
 /// Río: polilínea descendente con cauce y cascadas detectadas.
@@ -186,8 +185,6 @@ pub struct RiverPath {
     pub width: f32,
     /// Profundidad del cauce (metros).
     pub depth: f32,
-    /// Posiciones de cascada detectadas (salto > umbral).
-    pub waterfalls: Vec<Vec2>,
 }
 
 /// Si algún río desemboca en el lago `site`.
@@ -236,8 +233,6 @@ pub struct FeaturePlan {
     pub rivers: Vec<RiverPath>,
     /// Lagos con nivel de agua.
     pub lakes: Vec<LakeInfo>,
-    /// Cascadas detectadas (de ríos).
-    pub waterfalls: Vec<Vec2>,
 }
 
 /// Margen mínimo (m) entre el borde de un lago y el pie de una montaña.
@@ -256,37 +251,19 @@ impl FeaturePlan {
         let density = generation_density(&config.bounds);
         let mut plan = Self::default();
 
-        // Versión 2: una sola cordillera de macizos anchos en la zona alta.
-        let massifs = config.terrain.version >= 2;
-        let (spread, height) = if massifs {
-            (MASSIF_SPREAD, MASSIF_HEIGHT)
-        } else {
-            (1.0, 1.0)
-        };
+        // Una sola cordillera de macizos anchos en la zona alta.
         let mountain = |rng: &mut Rng, r: f32, pos: Vec2| Site {
             kind: FeatureKind::Mountain,
             pos,
-            radius: r * spread,
-            value: config.mountains.max_height * rng.range_f32(0.78, 1.0) * height,
+            radius: r * MASSIF_SPREAD,
+            value: config.mountains.max_height * rng.range_f32(0.78, 1.0) * MASSIF_HEIGHT,
             ridge: rng.range_f32(0.88, 1.0),
         };
-        let mountains = if massifs {
-            // La cordillera deja libre el paso del río.
-            let frame = rivers_v2::Frame::new(grade);
-            let pass =
-                rivers_v2::pass_lane(config, &frame).map(|lane| (lane, river_size(config).0));
-            placement::place_range(&config.mountains.base, &mut rng, &frame, pass, mountain)
-        } else {
-            placement::place_spread_sites(
-                &config.mountains.base,
-                density,
-                &mut rng,
-                mountain,
-                |rng, index, sectors| {
-                    placement::rng_pos_along_half(rng, extent, grade, true, index, sectors)
-                },
-            )
-        };
+        // La cordillera deja libre el paso del río.
+        let frame = rivers::Frame::new(grade);
+        let pass = rivers::pass_lane(config, &frame).map(|lane| (lane, river_size(config).0));
+        let mountains =
+            placement::place_range(&config.mountains.base, &mut rng, &frame, pass, mountain);
         plan.sites.extend(mountains);
 
         let hills = placement::place_sites(
@@ -410,10 +387,8 @@ impl FeaturePlan {
             },
         );
         let mut lake_sites = lake_sites;
-        if massifs {
-            for site in &mut lake_sites {
-                site.radius = lake_radius(config, site.radius);
-            }
+        for site in &mut lake_sites {
+            site.radius = lake_radius(config, site.radius);
         }
         for site in &lake_sites {
             let shore = terrain_height(site.pos.x, site.pos.y);
@@ -430,126 +405,66 @@ impl FeaturePlan {
         plan.sites.extend(lake_sites);
 
         // Ríos: nacen en montañas o en el borde del disco y bajan.
-        if massifs {
-            plan.rivers = rivers_v2::plan_rivers(
-                config,
-                &terrain_height,
-                &mut plan.lakes,
-                &mut plan.sites,
-                grade,
-            );
-            // Los lagos sin río que tocarían a uno agrandado se descartan.
-            let fed: Vec<Site> = plan
-                .sites
-                .iter()
-                .filter(|site| site.kind == FeatureKind::Lake && ends_in(&plan.rivers, site))
-                .copied()
-                .collect();
-            let rivers = &plan.rivers;
-            let merged: Vec<Vec2> = plan
-                .sites
-                .iter()
-                .filter(|site| site.kind == FeatureKind::Lake && !ends_in(rivers, site))
-                .filter(|site| {
-                    fed.iter()
-                        .any(|lake| lake.pos.distance(site.pos) < (lake.radius + site.radius) * 1.3)
-                })
-                .map(|site| site.pos)
-                .collect();
-            plan.sites
-                .retain(|site| site.kind != FeatureKind::Lake || !merged.contains(&site.pos));
-            plan.lakes.retain(|lake| !merged.contains(&lake.pos));
-            // Una hondonada bajo un cauce obligaría a excavar todo lo que sube
-            // después: se descarta.
-            let rivers = &plan.rivers;
-            // Un lago que un río cruza sin desembocar en él se vaciaría por
-            // el cauce.
-            let crossed: Vec<Vec2> = plan
-                .sites
-                .iter()
-                .filter(|site| site.kind == FeatureKind::Lake)
-                .filter(|site| {
-                    !ends_in(rivers, site)
-                        && rivers.iter().any(|river| {
-                            river.distance(site.pos) < site.footprint_reach() + river.width * 1.5
-                        })
-                })
-                .map(|site| site.pos)
-                .collect();
-            plan.sites
-                .retain(|site| site.kind != FeatureKind::Lake || !crossed.contains(&site.pos));
-            plan.lakes.retain(|lake| !crossed.contains(&lake.pos));
-            // Tampoco queda una boca de cueva sobre un cauce.
-            plan.caves.retain(|system| {
-                system.segments.iter().filter(|s| s.entrance).all(|s| {
-                    rivers.iter().all(|river| {
-                        let clear = s.radius + river.width * 1.5;
-                        [s.a, s.b]
-                            .iter()
-                            .all(|p| river.distance(Vec2::new(p.x, p.z)) > clear)
+        plan.rivers = rivers::plan_rivers(
+            config,
+            &terrain_height,
+            &mut plan.lakes,
+            &mut plan.sites,
+            grade,
+        );
+        // Los lagos sin río que tocarían a uno agrandado se descartan.
+        let fed: Vec<Site> = plan
+            .sites
+            .iter()
+            .filter(|site| site.kind == FeatureKind::Lake && ends_in(&plan.rivers, site))
+            .copied()
+            .collect();
+        let rivers = &plan.rivers;
+        let merged: Vec<Vec2> = plan
+            .sites
+            .iter()
+            .filter(|site| site.kind == FeatureKind::Lake && !ends_in(rivers, site))
+            .filter(|site| {
+                fed.iter()
+                    .any(|lake| lake.pos.distance(site.pos) < (lake.radius + site.radius) * 1.3)
+            })
+            .map(|site| site.pos)
+            .collect();
+        plan.sites
+            .retain(|site| site.kind != FeatureKind::Lake || !merged.contains(&site.pos));
+        plan.lakes.retain(|lake| !merged.contains(&lake.pos));
+        // Una hondonada bajo un cauce obligaría a excavar todo lo que sube
+        // después: se descarta.
+        let rivers = &plan.rivers;
+        // Un lago que un río cruza sin desembocar en él se vaciaría por
+        // el cauce.
+        let crossed: Vec<Vec2> = plan
+            .sites
+            .iter()
+            .filter(|site| site.kind == FeatureKind::Lake)
+            .filter(|site| {
+                !ends_in(rivers, site)
+                    && rivers.iter().any(|river| {
+                        river.distance(site.pos) < site.footprint_reach() + river.width * 1.5
                     })
-                })
-            });
-            plan.sites.retain(|site| {
-                site.kind != FeatureKind::Valley
-                    || rivers
-                        .iter()
-                        .flat_map(|river| &river.points)
-                        .all(|(p, _)| p.distance(site.pos) > site.radius + 8.0)
-            });
-        } else if config.rivers.enabled {
-            let mut river_rng = Rng::new(domain_seed(config.seed, SALT_RIVERS));
-            let max_rivers = placement::budget_sites(config.rivers.max_count, density);
-            let attempts = max_rivers.saturating_mul(16).max(16);
-            for _ in 0..attempts {
-                if plan.rivers.len() as u32 >= max_rivers {
-                    break;
-                }
-                let river = rivers::walk_river(
-                    config,
-                    &terrain_height,
-                    &mut river_rng,
-                    &plan.lakes,
-                    &plan.sites,
-                    grade,
-                );
-                if river.points.len() >= 8 {
-                    plan.waterfalls.extend(river.waterfalls.iter().copied());
-                    plan.rivers.push(river);
-                }
-            }
-        }
-
-        // Cuevas: túneles-gusano con entrada en superficie (F4).
-        // Desde la versión 2 las cuevas esperan al terreno terminado.
-        if config.caves.enabled && config.terrain.version < 2 {
-            let mut cave_rng = Rng::new(domain_seed(config.seed, SALT_CAVES));
-            let max_caves = placement::budget_sites(config.caves.max_count, density);
-            let attempts = max_caves.saturating_mul(8).max(8);
-            for _ in 0..attempts {
-                if plan.caves.len() as u32 >= max_caves {
-                    break;
-                }
-                let Some(system) = caves::walk_cave(
-                    config,
-                    &terrain_height,
-                    &mut cave_rng,
-                    &plan.lakes,
-                    &plan.sites,
-                    &plan.caves,
-                    &plan.rivers,
-                    grade,
-                ) else {
-                    continue;
-                };
-                plan.caves.push(system);
-            }
-        }
+            })
+            .map(|site| site.pos)
+            .collect();
+        plan.sites
+            .retain(|site| site.kind != FeatureKind::Lake || !crossed.contains(&site.pos));
+        plan.lakes.retain(|lake| !crossed.contains(&lake.pos));
+        plan.sites.retain(|site| {
+            site.kind != FeatureKind::Valley
+                || rivers
+                    .iter()
+                    .flat_map(|river| &river.points)
+                    .all(|(p, _)| p.distance(site.pos) > site.radius + 8.0)
+        });
 
         plan
     }
 
-    /// Cuevas transitables de la versión 2, sobre el terreno ya terminado.
+    /// Cuevas transitables, sobre el terreno ya terminado.
     pub(crate) fn dig_walkable_caves(
         &mut self,
         config: &WorldGenConfig,
@@ -557,7 +472,7 @@ impl FeaturePlan {
         grade: crate::field::LandGrade,
     ) {
         if config.caves.enabled {
-            caves_v2::generate(config, height_at, self, grade);
+            caves::generate(config, height_at, self, grade);
         }
     }
 

@@ -6,49 +6,10 @@ use crate::scale::SITE_EDGE_MARGIN;
 use crate::seed::Rng;
 
 use super::Site;
-use super::rivers_v2::Frame;
+use super::rivers::Frame;
 
 /// Multiplicador de intentos por sitio aceptado (dart-throwing con rechazo).
 const ATTEMPTS_PER_SITE: u32 = 12;
-
-/// Coloca sitios repartidos (las montañas no se apilan).
-pub(super) fn place_spread_sites<F, P>(
-    config: &FeatureConfig,
-    density: f32,
-    rng: &mut Rng,
-    make: F,
-    sample_pos: P,
-) -> Vec<Site>
-where
-    F: Fn(&mut Rng, f32, Vec2) -> Site,
-    P: Fn(&mut Rng, u32, u32) -> Vec2,
-{
-    let mut placed: Vec<Site> = Vec::new();
-    if !config.enabled || config.max_count == 0 {
-        return placed;
-    }
-    let max_count = budget_sites(config.max_count, density);
-    let sectors = max_count.max(1);
-    for index in 0..sectors {
-        if placed.len() as u32 >= max_count {
-            break;
-        }
-        for _ in 0..ATTEMPTS_PER_SITE {
-            let radius = rng.range_f32(config.min_size, config.max_size);
-            let pos = sample_pos(rng, index, sectors);
-            let candidate = make(rng, radius, pos);
-            let min_same = config.min_separation.max((radius + radius) * 0.85);
-            let ok_same = placed.iter().all(|s| {
-                dist(s.pos, candidate.pos) >= min_same.max((s.radius + candidate.radius) * 0.85)
-            });
-            if ok_same {
-                placed.push(candidate);
-                break;
-            }
-        }
-    }
-    placed
-}
 
 /// Separaci\u00f3n entre vecinas de una cordillera, en radios: sus faldas se unen.
 const RANGE_SPACING: f32 = 0.8;
@@ -167,11 +128,6 @@ pub(super) fn dist(a: Vec2, b: Vec2) -> f32 {
     (a - b).length()
 }
 
-#[inline]
-pub(super) fn lerp(a: f32, b: f32, t: f32) -> f32 {
-    a + (b - a) * t
-}
-
 /// Margen interior del rectángulo jugable (m).
 pub(super) fn site_margin(extent: Vec2) -> f32 {
     SITE_EDGE_MARGIN.min(extent.x * 0.25).min(extent.y * 0.25)
@@ -239,10 +195,6 @@ pub(super) fn rng_pos_along_half(
     } else {
         Vec2::new(perp_pos, along_pos)
     }
-}
-
-pub(super) fn world_radius_from_extent(extent: Vec2) -> f32 {
-    extent.x.min(extent.y) * 0.5
 }
 
 /// Dentro del rectángulo jugable (con margen de borde).

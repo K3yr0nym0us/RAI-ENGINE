@@ -101,13 +101,10 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     }
 }
 
-/// Legacy body-only responses are a top-level array; object responses use
-/// `"body"`.
 fn root_body_nodes(root: &Value) -> &[Value] {
     root.get("body")
         .and_then(Value::as_array)
         .map(Vec::as_slice)
-        .or_else(|| root.as_array().map(Vec::as_slice))
         .unwrap_or(&[])
 }
 
@@ -883,11 +880,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn body_and_footer_nodes_support_legacy_array_and_object() {
-        let legacy = json!([{"type":"text","text":"Hi"}]);
-        assert_eq!(root_body_nodes(&legacy).len(), 1);
-        assert!(root_footer_nodes(&legacy).is_empty());
-
+    fn body_and_footer_nodes_come_from_their_keys() {
         let view = json!({
             "body": [{"type":"text","text":"Body"}],
             "footer": [{"id":"ok","label":"OK","style":"primary"}]

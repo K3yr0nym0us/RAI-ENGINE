@@ -31,7 +31,7 @@
 //!
 //! ## View response
 //!
-//! A UTF-8 JSON object (an array is accepted as a legacy body-only response):
+//! A UTF-8 JSON object:
 //!
 //! ```json
 //! {

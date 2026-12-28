@@ -1,4 +1,4 @@
-//! Volume of the walkable caves (terrain version 2), as a signed distance:
+//! Volume of the walkable caves, as a signed distance:
 //! negative in the air of a cave, positive in rock. The floor is exact and
 //! only walls and ceilings are rough.
 
@@ -25,7 +25,7 @@ pub(crate) struct CaveVolumes {
 
 impl CaveVolumes {
     pub(crate) fn new(caves: &[CaveSystem], noise: Noise) -> Self {
-        let walks: Vec<CaveWalk> = caves.iter().filter_map(|c| c.walk.clone()).collect();
+        let walks: Vec<CaveWalk> = caves.iter().map(|c| c.walk.clone()).collect();
         let mut buckets: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
         for (index, walk) in walks.iter().enumerate() {
             for (min, max) in boxes_of(walk) {

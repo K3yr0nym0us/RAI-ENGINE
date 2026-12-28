@@ -1,4 +1,4 @@
-//! Forma de las montañas: anchas y de cima redondeada desde la versión 2.
+//! Forma de las montañas: anchas y de cima redondeada.
 
 use std::f32::consts::PI;
 
@@ -8,7 +8,7 @@ use rai_worldgen::field::DensityField;
 use rai_worldgen::planner::{FeatureKind, Site};
 
 /// Mundo de 512 m con montañas y sin nada que las recorte.
-fn config(seed: u32, version: u32) -> WorldGenConfig {
+fn config(seed: u32) -> WorldGenConfig {
     let mut config = WorldGenConfig {
         seed,
         ..WorldGenConfig::default()
@@ -23,11 +23,8 @@ fn config(seed: u32, version: u32) -> WorldGenConfig {
     config.lakes.base.enabled = false;
     config.rivers.enabled = false;
     config.caves.enabled = false;
-    config.terrain.version = version;
-    if version >= 2 {
-        config.terrain.relief = 1.0;
-        config.terrain.erosion = 1.0;
-    }
+    config.terrain.relief = 1.0;
+    config.terrain.erosion = 1.0;
     config
 }
 
@@ -64,11 +61,11 @@ fn summit_widths(field: &DensityField, site: &Site) -> Option<(f32, f32)> {
 }
 
 /// Medias de `summit_widths` sobre varias semillas.
-fn mean_widths(version: u32) -> (f32, f32) {
+fn mean_widths() -> (f32, f32) {
     let widths: Vec<(f32, f32)> = (1..9)
         .flat_map(|seed| {
             // Una sola: en una cordillera las faldas vecinas falsean la medida.
-            let mut config = config(seed, version);
+            let mut config = config(seed);
             config.mountains.base.max_count = 1;
             let field = DensityField::new(&config);
             field
@@ -90,18 +87,15 @@ fn mean_widths(version: u32) -> (f32, f32) {
 
 #[test]
 fn summits_are_wide_and_bases_massive() {
-    // El cono de la versión 1 ronda 0,06 y 0,26.
-    let (summit, middle) = mean_widths(2);
+    // Un cono puntiagudo rondaría 0,06 y 0,26.
+    let (summit, middle) = mean_widths();
     assert!(summit > 0.18, "cima estrecha: {summit}");
     assert!(middle > 0.55, "montaña delgada: {middle}");
-    let (old_summit, old_middle) = mean_widths(1);
-    assert!(summit > old_summit * 2.0, "{summit} frente a {old_summit}");
-    assert!(middle > old_middle * 1.5, "{middle} frente a {old_middle}");
 }
 
 #[test]
 fn massifs_are_deterministic_and_seamless() {
-    let config = config(2, 2);
+    let config = config(2);
     let field = DensityField::new(&config);
     let again = DensityField::new(&config);
     let site = field
@@ -138,7 +132,7 @@ fn massifs_are_deterministic_and_seamless() {
 
 /// Mundo como lo pide el engine: 256 m visibles en el centro de 768 m.
 fn framed(seed: u32) -> WorldGenConfig {
-    let mut config = config(seed, 2);
+    let mut config = config(seed);
     config.bounds.width = 768.0;
     config.bounds.length = 768.0;
     config.bounds.visible_width = 256.0;

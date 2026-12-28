@@ -51,8 +51,6 @@ defecto); `fit_config_to_world` escala features al área generada.
 - **Lagos / valles / montañas**: huella elíptica con costa irregular. Las
   montañas combinan mesetas y picos con masa + crestas (la referencia
   de diseño no incluye lagos ni ríos).
-- **Ríos** (sin `terrain.version: 2`): nacen en ladera de montaña o en el borde alto del mundo y
-  bajan (lago o salida del mapa). No se plantan en un punto interior.
 - Semilla, colinas/llanuras/acantilados, cuevas, cascadas, scatter.
 
 Límites de tamaño y biomas: `editor/worldgen.rs` (ventana nativa) y `scale.rs` /
@@ -60,23 +58,20 @@ Límites de tamaño y biomas: `editor/worldgen.rs` (ventana nativa) y `scale.rs`
 
 ## Forma del terreno (`terrain`)
 
-Un mundo guardado se regenera desde su `config_json`, así que todo lo que
-cambia la forma va detrás de `terrain.version`. Sin el bloque (mundos
-anteriores) la salida es idéntica a la de antes; `tests/mesher_golden.rs` lo
-vigila. Para que un mundo antiguo gane estas formas hay que generarlo de nuevo.
+Un mundo guardado se regenera desde su `config_json`.
 
-| Clave (`version: 2`) | Efecto |
+| Clave | Efecto |
 |---|---|
 | `erosion` (0–2) | Ruido deformado por ruido y erosión hídrica y térmica sobre una rejilla de 2 m (`field/erosion.rs`) |
 | `relief` (0–2) | Relieve de 1–10 m por bioma (`field/relief.rs`) y tierra oscura en las hondonadas |
 | `cover` (0–2) | Hierba, piedrecitas, ramas y raíces cerca de la cámara; las genera el engine (`config_3d/worldgen/ground_cover.rs`) |
 
-Con `version: 2` cambian además las montañas y los ríos:
+Montañas, ríos y cuevas:
 
 - **Cordillera**: cimas redondeadas y anchas, que se apoyan sobre el suelo local.
   Son exactamente `maxCount`, juntas en la zona alta del mundo visible y, si hay
   ríos, repartidas a los dos lados de un paso.
-- **Ríos** (`planner/rivers_v2.rs`): el principal entra por la pared alta y cruza
+- **Ríos** (`planner/rivers.rs`): el principal entra por la pared alta y cruza
   el paso; los demás, hasta tres en total, nacen en las paredes laterales por
   debajo de la cordillera. Acaban en un lago o en una pared, avanzan siempre
   cuesta abajo y su lecho nunca sube (`field/valley.rs`). El macizo se apaga
@@ -91,14 +86,12 @@ Con `version: 2` cambian además las montañas y los ríos:
   rasgo, alturas e instancias por modelo. Cada modelo pedido aparece al menos
   una vez.
 
-- **Cuevas transitables** (`planner/caves_v2.rs`, `field/caves.rs`): rampa de
+- **Cuevas transitables** (`planner/caves.rs`, `field/caves.rs`): rampa de
   suelo plano al 30 % (16,7°) hasta una cámara con estalactitas, estalagmitas y
-  pozas con agua. Se trazan sobre el terreno terminado; `caves.depthMin`,
-  `depthMax` y `segments` solo afectan a la versión 1.
+  pozas con agua. Se trazan sobre el terreno terminado.
 
 El detalle sin geometría (guijarros, grietas, variación de color) es del
-shader (`shaders/raster/forward.frag`), vale también para mundos antiguos y no
-existe con las texturas en `Low`.
+shader (`shaders/raster/forward.frag`) y no existe con las texturas en `Low`.
 
 ## Biomas y splat
 

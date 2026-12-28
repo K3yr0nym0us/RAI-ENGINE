@@ -7,7 +7,7 @@ use rai_worldgen::field::DensityField;
 use rai_worldgen::splat::SplatContext;
 
 /// Mundo de un solo bioma, sin agua ni cuevas que alteren la altura.
-fn config(biome: usize, version: u32) -> WorldGenConfig {
+fn config(biome: usize) -> WorldGenConfig {
     let mut shares = BiomeShares::default();
     match biome {
         0 => shares.grassland = 100,
@@ -26,7 +26,6 @@ fn config(biome: usize, version: u32) -> WorldGenConfig {
             shares: Some(shares),
         },
         terrain: TerrainConfig {
-            version,
             relief: 1.0,
             erosion: 0.0,
         },
@@ -48,28 +47,12 @@ fn heights(field: &DensityField, side: usize) -> Vec<f32> {
 }
 
 #[test]
-fn version_one_worlds_keep_their_shape() {
-    let mut saved = config(0, 1);
-    saved.terrain = TerrainConfig::default();
-    let json = serde_json::to_value(&saved).unwrap();
-    let mut without = json.as_object().unwrap().clone();
-    without.remove("terrain");
-    let reopened: WorldGenConfig = serde_json::from_value(without.into()).unwrap();
-    assert_eq!(reopened.terrain.relief_strength(), 0.0);
-    assert_eq!(
-        heights(&DensityField::new(&reopened), 48),
-        heights(&DensityField::new(&config(0, 1)), 48)
-    );
-}
-
-#[test]
 fn every_biome_gets_relief_that_stays_walkable() {
     for biome in 0..4 {
-        // Las dos en versión 2: así solo cambia el relieve.
-        let mut bare = config(biome, 2);
+        let mut bare = config(biome);
         bare.terrain.relief = 0.0;
         let flat = heights(&DensityField::new(&bare), 96);
-        let shaped = heights(&DensityField::new(&config(biome, 2)), 96);
+        let shaped = heights(&DensityField::new(&config(biome)), 96);
         let added: Vec<f32> = shaped.iter().zip(&flat).map(|(a, b)| a - b).collect();
         let low = added.iter().copied().fold(f32::MAX, f32::min);
         let high = added.iter().copied().fold(f32::MIN, f32::max);
@@ -89,16 +72,16 @@ fn every_biome_gets_relief_that_stays_walkable() {
 
 #[test]
 fn relief_is_deterministic_by_seed() {
-    let first = heights(&DensityField::new(&config(2, 2)), 48);
-    assert_eq!(first, heights(&DensityField::new(&config(2, 2)), 48));
-    let mut other = config(2, 2);
+    let first = heights(&DensityField::new(&config(2)), 48);
+    assert_eq!(first, heights(&DensityField::new(&config(2)), 48));
+    let mut other = config(2);
     other.seed += 1;
     assert_ne!(first, heights(&DensityField::new(&other), 48));
 }
 
 #[test]
 fn chunks_with_relief_share_their_border_densities() {
-    let config = config(1, 2);
+    let config = config(1);
     let field = DensityField::new(&config);
     let left = sample_chunk_grid(&field, &config, ChunkKey { x: 2, y: 0, z: 2 });
     let right = sample_chunk_grid(&field, &config, ChunkKey { x: 3, y: 0, z: 2 });
@@ -111,8 +94,9 @@ fn chunks_with_relief_share_their_border_densities() {
 
 #[test]
 fn hollows_hold_soil_only_in_worlds_with_relief() {
-    let soaked = |version| {
-        let config = config(0, version);
+    let soaked = |relief| {
+        let mut config = config(0);
+        config.terrain.relief = relief;
         let field = DensityField::new(&config);
         let biomes = BiomeMap::new(&config);
         let ctx = SplatContext::new(
@@ -128,13 +112,13 @@ fn hollows_hold_soil_only_in_worlds_with_relief() {
             })
             .count()
     };
-    assert_eq!(soaked(1), 0);
-    let relief = soaked(2);
+    assert_eq!(soaked(0.0), 0);
+    let relief = soaked(1.0);
     assert!((40..2048).contains(&relief), "{relief} puntos con tierra");
 }
 
 fn eroded(seed: u32) -> (WorldGenConfig, DensityField) {
-    let mut config = config(0, 2);
+    let mut config = config(0);
     config.seed = seed;
     config.terrain.relief = 0.0;
     config.terrain.erosion = 1.0;
@@ -144,7 +128,9 @@ fn eroded(seed: u32) -> (WorldGenConfig, DensityField) {
 
 #[test]
 fn erosion_reshapes_the_land_deterministically() {
-    let flat = heights(&DensityField::new(&config(0, 1)), 128);
+    let mut bare = config(0);
+    bare.terrain.relief = 0.0;
+    let flat = heights(&DensityField::new(&bare), 128);
     let (_, field) = eroded(77);
     let shaped = heights(&field, 128);
     assert_eq!(shaped, heights(&eroded(77).1, 128));

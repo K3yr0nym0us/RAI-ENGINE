@@ -133,6 +133,10 @@ fn sites_respect_min_separation() {
             FeatureKind::Cliff => config.cliffs.base.min_separation,
             FeatureKind::Lake => config.lakes.base.min_separation,
         };
+        // Las montañas forman una cordillera de faldas solapadas.
+        if kind == FeatureKind::Mountain {
+            continue;
+        }
         for (i, a) in sites.iter().enumerate() {
             for b in sites.iter().skip(i + 1) {
                 let d = (a.pos - b.pos).length();
@@ -330,8 +334,7 @@ fn rivers_descend_and_have_minimum_length() {
 fn rivers_carve_open_channels() {
     let config = config_with_all_features();
     let field = DensityField::new(&config);
-    let base = rai_worldgen::field::HeightField::new(&config);
-    let plan = FeaturePlan::generate(&config, &base);
+    let plan = field.plan();
     assert!(
         !plan.rivers.is_empty(),
         "el mundo de prueba debe generar ríos"
@@ -347,71 +350,6 @@ fn rivers_carve_open_channels() {
             "el cauce del río debe estar excavado (densidad {d} en ({px}, {pz}))"
         );
     }
-}
-
-#[test]
-fn river_banks_are_gentle() {
-    let config = config_with_all_features();
-    let field = DensityField::new(&config);
-    let base = rai_worldgen::field::HeightField::new(&config);
-    let plan = FeaturePlan::generate(&config, &base);
-    assert!(
-        !plan.rivers.is_empty(),
-        "el mundo de prueba debe generar ríos"
-    );
-
-    for river in &plan.rivers {
-        let i = river.points.len() / 2;
-        let (p0, _) = river.points[i];
-        let p1 = river.points[i.saturating_add(1).min(river.points.len() - 1)].0;
-        let tangent = (p1 - p0).normalize_or_zero();
-        if tangent.length_squared() < 1e-6 {
-            continue;
-        }
-        let perp = Vec2::new(-tangent.y, tangent.x);
-        let y = field.height_at(p0.x, p0.y) - river.depth * 0.7;
-        let d_center = field.density_at(p0.x, y, p0.y);
-        assert!(
-            d_center < 0.0,
-            "el centro del cauce debe seguir abierto (densidad {d_center})"
-        );
-        let h_center = field.height_at(p0.x, p0.y);
-        let mut gentle = false;
-        for sign in [1.0_f32, -1.0] {
-            let outer = p0 + perp * sign * river.width * 2.6;
-            let h_outer = field.height_at(outer.x, outer.y);
-            if h_outer + 0.5 < y {
-                continue;
-            }
-            let d_outer = field.density_at(outer.x, y, outer.y);
-            if d_outer > 0.15 || (h_center - h_outer).abs() <= river.depth + 2.5 {
-                gentle = true;
-            }
-        }
-        assert!(
-            gentle,
-            "fuera de la orilla suave el terreno no debe caer a plomo"
-        );
-    }
-}
-
-#[test]
-fn waterfalls_respect_max_count() {
-    let config = config_with_all_features();
-    let base = rai_worldgen::field::HeightField::new(&config);
-    let plan = FeaturePlan::generate(&config, &base);
-    // Las cascadas detectadas pueden superar el máximo del config (son datos
-    // derivados); el F6 recorta al máximo al exponerlas. Verificamos aquí solo
-    // que cada cascada tiene un salto mayor que el umbral.
-    for river in &plan.rivers {
-        let _ = &river.waterfalls;
-    }
-    // Recorte duro documentado: cascadas expuestas <= max_count.
-    let exposed = plan
-        .waterfalls
-        .len()
-        .min(config.waterfalls.max_count as usize);
-    assert!(exposed <= config.waterfalls.max_count as usize);
 }
 
 #[test]
@@ -658,7 +596,7 @@ fn mountains_rise_from_local_high_ground() {
 }
 
 #[test]
-fn mountains_are_pointed_and_hills_are_flat_and_shorter() {
+fn hills_are_flat_and_shorter_than_mountains() {
     let mut config = config_with_all_features();
     config.rivers.enabled = false;
     config.caves.enabled = false;
@@ -690,14 +628,6 @@ fn mountains_are_pointed_and_hills_are_flat_and_shorter() {
         "colina {hill_max} debe ser menor que la montaña {mountain_min}"
     );
 
-    for site in &mountains {
-        let peak = field.height_at(site.pos.x, site.pos.y);
-        let mid = field.height_at(site.pos.x + site.radius * 0.45, site.pos.y);
-        assert!(
-            peak > mid + site.value * 0.18,
-            "montaña puntiaguda: cumbre {peak} vs media ladera {mid}"
-        );
-    }
     for site in &hills {
         let peak = field.height_at(site.pos.x, site.pos.y);
         let inner = field.height_at(site.pos.x + site.radius * 0.22, site.pos.y);

@@ -92,16 +92,9 @@ fn snow_and_walls_stay_bare() {
 }
 
 #[test]
-fn cover_is_only_read_from_versioned_configs() {
-    assert_eq!(
-        cover_density(r#"{"terrain":{"version":2,"cover":1.0}}"#),
-        1.0
-    );
-    assert_eq!(
-        cover_density(r#"{"terrain":{"version":1,"cover":1.0}}"#),
-        0.0
-    );
-    assert_eq!(cover_density(r#"{"terrain":{"version":2}}"#), 0.0);
+fn cover_is_read_from_the_terrain_block() {
+    assert_eq!(cover_density(r#"{"terrain":{"cover":1.0}}"#), 1.0);
+    assert_eq!(cover_density(r#"{"terrain":{}}"#), 0.0);
     assert_eq!(cover_density(r#"{"seed":1}"#), 0.0);
 }
 

@@ -21,7 +21,6 @@ fn config(seed: u64, side: f32) -> WorldGenConfig {
         seed: seed.try_into().expect("seed"),
         ..WorldGenConfig::default()
     };
-    config.terrain.version = 2;
     config.bounds.width = side * 3.0;
     config.bounds.length = side * 3.0;
     config.bounds.visible_width = side;
@@ -135,7 +134,7 @@ fn every_cave_can_be_walked_in_and_out() {
                 .plan()
                 .caves
                 .iter()
-                .filter_map(|c| c.walk.as_ref())
+                .map(|c| &c.walk)
                 .filter(|w| visible.contains(&w.path[0].x) && visible.contains(&w.path[0].z))
                 .take(2);
             for walk in caves {

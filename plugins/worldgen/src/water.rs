@@ -1,8 +1,7 @@
 //! Where the water of the generated lakes and rivers rests.
 //!
-//! Lakes are flat at their planned level. Rivers descend in flat steps of
-//! [`RIVER_STEP`], or as a continuous slope since terrain version 2 (there is no
-//! flow simulation). Nothing spills: a lake with a
+//! Lakes are flat at their planned level. Rivers descend as a
+//! continuous slope (there is no flow simulation). Nothing spills: a lake with a
 //! low rim ends at the rim height, and a river stretch is lowered until no
 //! column stands next to open ground below its surface.
 
@@ -21,8 +20,6 @@ const CELL: f32 = 1.0;
 /// Column side of larger worlds, to keep the column count bounded.
 const COARSE_CELL: f32 = 2.0;
 const FINE_WORLD: f32 = 1024.0;
-/// Height of one river step (m).
-pub const RIVER_STEP: f32 = 0.25;
 /// River surface below the bank line of its channel (m).
 const RIVER_FREEBOARD: f32 = 0.6;
 /// Half band of a river in multiples of its half width.
@@ -87,9 +84,6 @@ struct Grid<'a> {
     /// Columns of the world, `(x, z)`.
     size: (i32, i32),
     truncated: bool,
-    /// Versión 2: una columna seca del propio cauce no es una orilla sino la
-    /// lámina, ya más baja, aguas abajo.
-    sloped: bool,
 }
 
 impl Grid<'_> {
@@ -208,7 +202,7 @@ impl Grid<'_> {
             return;
         };
         // En pendiente, el río que remonta un lago parte de su nivel sin salto.
-        if self.sloped && cell.lake && level > cell.level {
+        if cell.lake && level > cell.level {
             self.cells.insert(
                 column,
                 Cell {
@@ -258,7 +252,7 @@ impl Grid<'_> {
                 if let Some(other) = self.cell(next)
                     && !other.wet()
                     && other.floor < level
-                    && !(self.sloped && other.level > f32::MIN)
+                    && other.level <= f32::MIN
                 {
                     level = other.floor;
                 }
@@ -276,7 +270,7 @@ impl Grid<'_> {
 /// for around the pool level instead of from the surface.
 fn pour_pools(grid: &mut Grid<'_>) {
     let field = grid.field;
-    for walk in field.plan().caves.iter().filter_map(|c| c.walk.as_ref()) {
+    for walk in field.plan().caves.iter().map(|c| &c.walk) {
         for pool in &walk.pools {
             let level = pool.center.y - POOL_FREEBOARD;
             let middle = Vec2::new(pool.center.x, pool.center.z);
@@ -335,7 +329,6 @@ pub fn generate_water(field: &DensityField, config: &WorldGenConfig) -> WaterCol
         cells: HashMap::new(),
         size: ((width / cell).ceil() as i32, (length / cell).ceil() as i32),
         truncated: false,
-        sloped: config.terrain.version >= 2,
     };
     let inside = |p: Vec2| p.x >= 0.0 && p.y >= 0.0 && p.x < width && p.y < length;
     let span = |min: f32, max: f32| (min / cell).floor() as i32..=(max / cell).floor() as i32;
@@ -369,13 +362,8 @@ pub fn generate_water(field: &DensityField, config: &WorldGenConfig) -> WaterCol
                         continue;
                     }
                     let bed = ah + (bh - ah) * t;
-                    if grid.sloped {
-                        let found = reached.entry((x, z)).or_default();
-                        found.push((away, bed, along.normalize()));
-                    } else {
-                        let level = ((bed - RIVER_FREEBOARD) / RIVER_STEP).floor() * RIVER_STEP;
-                        grid.pour((x, z), level, along.normalize());
-                    }
+                    let found = reached.entry((x, z)).or_default();
+                    found.push((away, bed, along.normalize()));
                 }
             }
         }

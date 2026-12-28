@@ -1,8 +1,7 @@
 //! Relieve de 1–10 m por bioma (lomas, hondonadas, dunas, ventisqueros,
 //! escalones), sumado a la altura del terreno.
 //!
-//! Solo existe en mundos con `terrain.version >= 2`: los guardados antes
-//! conservan su forma. Los pesos de bioma y la atenuación junto al agua se
+//! Los pesos de bioma y la atenuación junto al agua se
 //! calculan una vez en una rejilla gruesa, así que por altura solo cuesta unas
 //! pocas muestras de ruido.
 
