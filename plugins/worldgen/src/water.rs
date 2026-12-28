@@ -14,7 +14,7 @@ use rai_plugin_api::{WORLDGEN_WATER_MAX_COLUMNS, WgWaterColumn};
 
 use crate::config::WorldGenConfig;
 use crate::field::{DensityField, blend_bed};
-use crate::planner::FeatureKind;
+use crate::planner::{FeatureKind, POOL_DEPTH, POOL_FREEBOARD};
 
 /// Column side (m) of worlds up to [`FINE_WORLD`].
 const CELL: f32 = 1.0;
@@ -272,6 +272,53 @@ impl Grid<'_> {
     }
 }
 
+/// Water of the cave pools. Their floor is under the terrain, so it is looked
+/// for around the pool level instead of from the surface.
+fn pour_pools(grid: &mut Grid<'_>) {
+    let field = grid.field;
+    for walk in field.plan().caves.iter().filter_map(|c| c.walk.as_ref()) {
+        for pool in &walk.pools {
+            let level = pool.center.y - POOL_FREEBOARD;
+            let middle = Vec2::new(pool.center.x, pool.center.z);
+            let span = |v: f32| {
+                let cell = grid.cell;
+                ((v - pool.radius) / cell).floor() as i32
+                    ..=((v + pool.radius) / cell).floor() as i32
+            };
+            for x in span(middle.x) {
+                for z in span(middle.y) {
+                    let p = grid.center((x, z));
+                    if p.distance(middle) >= pool.radius {
+                        continue;
+                    }
+                    let solid = |y: f32| field.density_at(p.x, y, p.y) > 0.0;
+                    let (mut low, mut high) = (level - POOL_DEPTH - 0.5, level + 0.05);
+                    if !solid(low) || solid(high) {
+                        continue;
+                    }
+                    for _ in 0..6 {
+                        let mid = (low + high) * 0.5;
+                        if solid(mid) {
+                            low = mid;
+                        } else {
+                            high = mid;
+                        }
+                    }
+                    grid.cells.insert(
+                        (x, z),
+                        Cell {
+                            floor: low,
+                            level,
+                            lake: true,
+                            flow: Vec2::ZERO,
+                        },
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// Columns of the lakes and rivers of `field`, in plugin coordinates. A pure
 /// function of `(seed, config)`, like the terrain.
 #[must_use]
@@ -343,6 +390,7 @@ pub fn generate_water(field: &DensityField, config: &WorldGenConfig) -> WaterCol
         }
     }
     grid.settle();
+    pour_pools(&mut grid);
 
     let mut columns: Vec<_> = grid
         .cells

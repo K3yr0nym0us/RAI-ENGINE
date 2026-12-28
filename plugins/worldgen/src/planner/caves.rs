@@ -152,7 +152,7 @@ pub(super) fn walk_cave(
 }
 
 /// Boca en ladera de montaña, colina o acantilado; si no hay, el punto más alto.
-fn pick_cave_mouth(
+pub(super) fn pick_cave_mouth(
     rng: &mut Rng,
     extent: Vec2,
     height_at: &dyn Fn(f32, f32) -> f32,
@@ -212,7 +212,7 @@ fn pick_cave_mouth(
         .map(|p| (p, nearest_high_mass(p, sites)))
 }
 
-fn nearest_high_mass(pos: Vec2, sites: &[Site]) -> Option<Site> {
+pub(super) fn nearest_high_mass(pos: Vec2, sites: &[Site]) -> Option<Site> {
     sites
         .iter()
         .filter(|site| {
@@ -226,7 +226,7 @@ fn nearest_high_mass(pos: Vec2, sites: &[Site]) -> Option<Site> {
         .filter(|site| dist(site.pos, pos) <= site.radius * 1.3)
 }
 
-fn cave_inward_dir(
+pub(super) fn cave_inward_dir(
     pos: Vec2,
     host: Option<Site>,
     height_at: &dyn Fn(f32, f32) -> f32,

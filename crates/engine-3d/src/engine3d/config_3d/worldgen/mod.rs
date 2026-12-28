@@ -64,6 +64,8 @@ use terrain_prep::{prepare_terrain_layer, terrain_prep_pending, terrain_prep_sho
 #[cfg(test)]
 pub(super) use types::{GenerationArea, PendingChunk};
 #[cfg(test)]
+mod cave_walk_tests;
+#[cfg(test)]
 mod pacing_tests;
 #[cfg(test)]
 pub mod terrain_material_tests;

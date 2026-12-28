@@ -91,6 +91,11 @@ Con `version: 2` cambian además las montañas y los ríos:
   rasgo, alturas e instancias por modelo. Cada modelo pedido aparece al menos
   una vez.
 
+- **Cuevas transitables** (`planner/caves_v2.rs`, `field/caves.rs`): rampa de
+  suelo plano al 30 % (16,7°) hasta una cámara con estalactitas, estalagmitas y
+  pozas con agua. Se trazan sobre el terreno terminado; `caves.depthMin`,
+  `depthMax` y `segments` solo afectan a la versión 1.
+
 El detalle sin geometría (guijarros, grietas, variación de color) es del
 shader (`shaders/raster/forward.frag`), vale también para mundos antiguos y no
 existe con las texturas en `Low`.

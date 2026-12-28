@@ -6,6 +6,7 @@
 //! densidad es una **función pura del espacio de mundo** dado el plan, por lo
 //! que los chunks comparten puntos exactos y las regeneraciones son fiables.
 
+mod caves;
 mod erosion;
 mod islands;
 mod relief;
@@ -567,6 +568,8 @@ fn hill_rise(
 pub struct DensityField {
     terrain: Terrain,
     carve: CarveIndex,
+    /// Cuevas transitables (versión 2).
+    caves: caves::CaveVolumes,
     /// Trozos sueltos que se tratan como aire (versión 2).
     islands: Islands,
     /// Plan del que deriva el terreno (para splat/scatter/persistencia).
@@ -612,14 +615,23 @@ impl DensityField {
             });
             terrain.valley = Some(Valley::new(&plan.rivers, &plan.lakes, &plan.sites));
         }
+        if config.terrain.version >= 2 {
+            let grade = terrain.base.land_grade();
+            plan.dig_walkable_caves(config, &|x, z| terrain.height_at(x, z), grade);
+        }
         let cave_noise = Noise::new(domain_seed(config.seed, SALT_CAVE_NOISE))
             .frequency(0.045)
             .fractal(FractalType::FBm, 3, 0.5, 0.0);
         let carve = CarveIndex::from_plan(&plan, &terrain, cave_noise, config.terrain.version >= 2);
         let world_max_y = config.bounds.height;
+        let wall_noise = Noise::new(domain_seed(config.seed, SALT_CAVE_NOISE))
+            .frequency(0.09)
+            .fractal(FractalType::FBm, 2, 0.5, 0.0);
+        let caves = caves::CaveVolumes::new(&plan.caves, wall_noise);
         let mut field = Self {
             terrain,
             carve,
+            caves,
             islands: Islands::default(),
             plan,
             world_max_y,
@@ -628,7 +640,7 @@ impl DensityField {
             field.islands = Islands::find(
                 config.resolution.voxel_size,
                 (config.bounds.width, config.bounds.length),
-                field.carve.solid_boxes(),
+                field.carve.solid_boxes().chain(field.caves.boxes()),
                 |x, z| field.terrain.height_at(x, z),
                 |x, y, z, surface| field.density_with_surface(x, y, z, surface) > 0.0,
             );
@@ -673,6 +685,8 @@ impl DensityField {
         // Carving reductivo (máximo de influencias) y aditivo (roca).
         d -= self.carve.carve_at(x, y, z, surface);
         d += self.carve.add_at(x, y, z);
+        // La cueva manda sobre la roca añadida: nada tapa el paso.
+        d = d.min(self.caves.at(x, y, z));
         if d > 0.0 && self.islands.contains(x, y, z) {
             return -d;
         }

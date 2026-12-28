@@ -7,11 +7,17 @@
 //! serializable para persistencia (F8).
 
 mod caves;
+mod caves_v2;
 mod placement;
 mod rivers;
 mod rivers_v2;
 
 use glam::{Vec2, Vec3};
+
+pub use caves_v2::{
+    CAVE_GRADE, CAVE_HEIGHT_RATIO, CavePool, CaveSpike, CaveWalk, POOL_DEPTH, POOL_FREEBOARD,
+    SPIKE_BASE, SPIKE_TIP,
+};
 
 use crate::config::WorldGenConfig;
 use crate::field::HeightField;
@@ -167,6 +173,8 @@ pub struct CaveSystem {
     pub rooms: Vec<CaveRoom>,
     /// Profundidad objetivo bajo la superficie (metros).
     pub target_depth: f32,
+    /// Walkable layout, from terrain version 2.
+    pub walk: Option<CaveWalk>,
 }
 
 /// Río: polilínea descendente con cauce y cascadas detectadas.
@@ -513,7 +521,8 @@ impl FeaturePlan {
         }
 
         // Cuevas: túneles-gusano con entrada en superficie (F4).
-        if config.caves.enabled {
+        // Desde la versión 2 las cuevas esperan al terreno terminado.
+        if config.caves.enabled && config.terrain.version < 2 {
             let mut cave_rng = Rng::new(domain_seed(config.seed, SALT_CAVES));
             let max_caves = placement::budget_sites(config.caves.max_count, density);
             let attempts = max_caves.saturating_mul(8).max(8);
@@ -538,6 +547,18 @@ impl FeaturePlan {
         }
 
         plan
+    }
+
+    /// Cuevas transitables de la versión 2, sobre el terreno ya terminado.
+    pub(crate) fn dig_walkable_caves(
+        &mut self,
+        config: &WorldGenConfig,
+        height_at: &dyn Fn(f32, f32) -> f32,
+        grade: crate::field::LandGrade,
+    ) {
+        if config.caves.enabled {
+            caves_v2::generate(config, height_at, self, grade);
+        }
     }
 
     /// Cota Y más baja de túneles y salas (centro menos radio). `+∞` si no hay cuevas.

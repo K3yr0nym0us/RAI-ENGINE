@@ -73,3 +73,6 @@ windows.workspace = true
 android-activity = { version = "0.6", features = ["native-activity"] }
 ndk-context = "0.1"
 android_logger = "0.14"
+
+[dev-dependencies]
+rai-worldgen = { path = "../../plugins/worldgen" }

@@ -101,7 +101,9 @@ fn water_stays_clean_at_every_size() {
                 .iter()
                 .map(|c| ((c.x, c.z), c.level))
                 .collect();
-            let visible = |v: i32| (side as i32..2 * side as i32).contains(&v);
+            // Large worlds use 2 m columns.
+            let cell = water.cell_size;
+            let visible = |v: i32| (side as f32..2.0 * side as f32).contains(&(v as f32 * cell));
             for (&(x, z), &level) in &wet {
                 if !visible(x) || !visible(z) {
                     continue;
@@ -109,11 +111,11 @@ fn water_stays_clean_at_every_size() {
                 for next in [(x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)] {
                     if let Some(&other) = wet.get(&next) {
                         assert!(
-                            (level - other).abs() <= 0.35,
+                            (level - other).abs() <= 0.35 * cell,
                             "lado {side}, semilla {seed}: escalón de {level} a {other}"
                         );
                     } else {
-                        let (nx, nz) = (next.0 as f32 + 0.5, next.1 as f32 + 0.5);
+                        let (nx, nz) = ((next.0 as f32 + 0.5) * cell, (next.1 as f32 + 0.5) * cell);
                         assert!(
                             field.density_at(nx, level - 0.3, nz) > 0.0,
                             "lado {side}, semilla {seed}: borde en el aire en {nx} {nz}"

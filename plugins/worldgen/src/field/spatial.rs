@@ -305,6 +305,10 @@ impl CarveIndex {
 
 /// Inserta un túnel/rooms de un sistema de cuevas.
 fn push_cave_system(shapes: &mut Vec<CarveShape>, system: &CaveSystem) {
+    // Las transitables tienen su propio volumen (`field/caves.rs`).
+    if system.walk.is_some() {
+        return;
+    }
     for segment in &system.segments {
         shapes.push(CarveShape::Tunnel {
             a: segment.a,

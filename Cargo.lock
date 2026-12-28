@@ -3443,6 +3443,7 @@ dependencies = [
  "rai-engine-vulkan",
  "rai-plugin-api",
  "rai-plugin-host",
+ "rai-worldgen",
  "rapier3d",
  "rayon",
  "rodio",
