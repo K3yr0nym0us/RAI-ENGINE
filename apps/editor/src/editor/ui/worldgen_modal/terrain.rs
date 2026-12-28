@@ -22,6 +22,8 @@ const BIOME_NAME_SIZE: f32 = 14.0;
 const SWITCH_WIDTH: f32 = 32.0;
 /// Share slider plus its percentage.
 const MIN_SHARE_ROW_WIDTH: f32 = 96.0;
+/// Extra horizontal gap between the two terrain toggle groups.
+const SWITCH_GROUP_GAP: f32 = 16.0;
 
 /// Narrowest width at which the panel holds its content with the current
 /// translations: the five biome columns (preview, switch and name) in a row.
@@ -402,21 +404,27 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                 ui.add_space(8.0);
                 ui.separator();
                 ui.add_space(8.0);
-                widgets::top_row(ui, |ui| {
-                    widgets::switch_value(ui, &mut panel.replace_world, "");
-                    ui.label(
-                        RichText::new(t(locale, "Replace current world"))
-                            .size(12.0)
-                            .color(theme::TEXT),
-                    );
-                });
-                widgets::top_row(ui, |ui| {
-                    widgets::switch_value(ui, &mut panel.fill_water, "");
-                    ui.label(
-                        RichText::new(t(locale, "Fill lakes and rivers with water"))
-                            .size(12.0)
-                            .color(theme::TEXT),
-                    );
+                ui.horizontal_wrapped(|ui| {
+                    let item_gap = ui.spacing().item_spacing.x;
+                    ui.spacing_mut().item_spacing.x = SWITCH_GROUP_GAP;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = item_gap;
+                        widgets::switch_value(ui, &mut panel.replace_world, "");
+                        ui.label(
+                            RichText::new(t(locale, "Replace current world"))
+                                .size(12.0)
+                                .color(theme::TEXT),
+                        );
+                    });
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = item_gap;
+                        widgets::switch_value(ui, &mut panel.fill_water, "");
+                        ui.label(
+                            RichText::new(t(locale, "Fill lakes and rivers with water"))
+                                .size(12.0)
+                                .color(theme::TEXT),
+                        );
+                    });
                 });
             },
         );
