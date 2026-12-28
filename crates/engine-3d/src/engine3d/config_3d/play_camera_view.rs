@@ -56,9 +56,9 @@ const OVER_SHOULDER_DISTANCE: f32 = 1.8;
 const OVER_SHOULDER_RIGHT: f32 = 0.55;
 const OVER_SHOULDER_LIFT: f32 = 0.15;
 const HIGH_ANGLE_DISTANCE: f32 = 10.0;
-const HIGH_ANGLE_PITCH: f32 = -55.0_f32.to_radians();
+const HIGH_ANGLE_PITCH: f32 = 55.0_f32.to_radians();
 const ISOMETRIC_DISTANCE: f32 = 10.0;
-const ISOMETRIC_PITCH: f32 = -35.0_f32.to_radians();
+const ISOMETRIC_PITCH: f32 = 35.0_f32.to_radians();
 const ISOMETRIC_YAW_OFFSET: f32 = 45.0_f32.to_radians();
 const SIDE_SCROLLER_DISTANCE: f32 = 8.0;
 const FRONT_DISTANCE: f32 = 6.0;
@@ -455,6 +455,19 @@ mod tests {
             if view.is_fixed_angle() {
                 assert_screen_basis(&name, pose);
             }
+        }
+    }
+
+    #[test]
+    fn elevated_views_look_down_from_above_the_character() {
+        let head = Vec3::new(2.0, 1.7, -1.0);
+        for view in [
+            PlayCameraView::TopDown,
+            PlayCameraView::Isometric,
+            PlayCameraView::HighAngle,
+        ] {
+            let pose = pose_no_los(view, head, head, None, 0.35, 0.0);
+            assert!(pose.eye.y > head.y + 1.0, "{view:?}: eye {}", pose.eye);
         }
     }
 
