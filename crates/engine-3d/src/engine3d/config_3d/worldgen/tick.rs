@@ -393,8 +393,11 @@ impl crate::engine3d::engine::State {
             });
         }
         self.worldgen_set_status(WorldgenStatus::Complete);
+        // "Replace current world": the demo props belong to the world being
+        // replaced. What the user placed stays; the removal can be undone.
         if replace_ground {
             self.remove_default_ground();
+            self.clear_scene_content();
         }
         self.water_resettle();
         if let Some((columns, cell)) = self.worldgen.water.take() {

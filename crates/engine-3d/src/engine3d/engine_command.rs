@@ -169,7 +169,7 @@ pub enum EngineCommand3dOnly {
         config_json: String,
     },
     /// Plugin worldgen: planifica y encola la generación de todos los chunks activos.
-    /// `replace_world` quita el suelo checker al terminar, no al empezar.
+    /// `replace_world` quita el suelo checker y el contenido demo al terminar, no al empezar.
     WorldGenStart {
         #[serde(default)]
         replace_world: bool,
