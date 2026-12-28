@@ -162,6 +162,13 @@ mod tests {
             assert!(project_dir.join(file).is_file(), "{file}");
         }
         assert!(!project_dir.join("assets/ui.json").exists());
+        // The session mirrors the save: the engine rebuilds its baselines there.
+        let session = ProjectState::from_manifest_dir(&dir).unwrap();
+        assert_eq!(
+            session.i18n.catalog_paths,
+            vec![PathBuf::from("i18n/ui.json")]
+        );
+        assert!(dir.join("sounds/hit.wav").is_file());
         let catalog_bytes = fs::read(project_dir.join("i18n/ui.json")).unwrap();
 
         let opened = crate::editor::save_open::open_project(&project_dir).unwrap();

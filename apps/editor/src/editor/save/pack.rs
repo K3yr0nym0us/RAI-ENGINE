@@ -68,11 +68,33 @@ pub fn pack_and_write_project(
         let written = write_project(&staging, project_dir, extract_dir)?;
         report.files = written.files;
         report.bytes = written.bytes;
+        if let Some(session) = extract_dir {
+            update_session(&staging, session)?;
+        }
         Ok(report)
     })();
     let _ = fs::remove_dir_all(&staging);
     result
 }
+/// The engine rebuilds its scene baselines from the session directory, so it
+/// has to hold what was just saved: the manifest and any asset it now names.
+fn update_session(staging: &Path, session: &Path) -> Result<(), String> {
+    let entries = fs::read_dir(staging).map_err(|error| error.to_string())?;
+    for entry in entries {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let source = entry.path();
+        let target = session.join(entry.file_name());
+        if source.is_dir() {
+            fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+            update_session(&source, &target)?;
+        } else if entry.file_name() == "manifest.json" || !target.is_file() {
+            fs::copy(&source, &target)
+                .map_err(|error| format!("no se pudo actualizar {}: {error}", target.display()))?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn validate_pack_manifest(manifest: &Value) -> Result<I18nConfig, String> {
     let config = manifest
         .get("i18n")
