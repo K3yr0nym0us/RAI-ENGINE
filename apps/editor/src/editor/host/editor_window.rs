@@ -214,6 +214,28 @@ impl EditorWindow {
         Ok(())
     }
 
+    /// The plugin is otherwise loaded only from its window, so a saved world
+    /// would reopen without terrain or water. Its objects are saved entities:
+    /// no new distribution must run when the terrain is ready.
+    fn load_saved_worldgen(&mut self) {
+        if !crate::editor::cli::has_saved_worldgen(&self.app.cli) {
+            return;
+        }
+        let Some(path) = crate::editor::plugin_runtime::worldgen_library_path() else {
+            self.app.push_log(
+                "[Editor] El proyecto tiene un mundo generado y el plugin Generador de mundos no está instalado: no se muestran terreno ni agua".to_string(),
+                true,
+            );
+            return;
+        };
+        self.app.worldgen.finish_handled = true;
+        self.app.worldgen.library_path = Some(path.clone());
+        self.app.send_engine(serde_json::json!({
+            "cmd": "world_gen_set_library_path",
+            "path": path,
+        }));
+    }
+
     /// Al abrir un proyecto el motor arranca con el mundo vac├¡o (`setup_empty_3d`)
     /// y espera un `set_scene` para montar la escena con el directorio extra├¡do.
     pub(super) fn mount_saved_scene(&self) {
@@ -233,6 +255,7 @@ impl EditorWindow {
             "cmd": "set_language",
             "language": self.app.project_state.i18n.default_language.to_string(),
         }));
+        self.load_saved_worldgen();
         self.mount_saved_scene();
         self.window.request_redraw();
     }

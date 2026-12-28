@@ -1,8 +1,9 @@
 //! Parseo de los argumentos con los que el launcher lanza el editor.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::editor::context::{ProjectContext, ProjectType};
+use rai_engine_core::project_folder;
 
 pub use rai_engine_ui::i18n::Locale;
 
@@ -185,10 +186,36 @@ pub fn saved_scene_command(cli: &Cli) -> Option<serde_json::Value> {
     }))
 }
 
+/// Whether the project being opened holds a generated world, whose terrain is
+/// rebuilt by the worldgen plugin instead of being stored.
+pub fn has_saved_worldgen(cli: &Cli) -> bool {
+    cli.project_dir
+        .as_deref()
+        .and_then(|dir| project_folder::project_root(Path::new(dir)))
+        .and_then(|root| std::fs::read(root.join("project.rai.json")).ok())
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .is_some_and(|manifest| manifest.pointer("/project/worldGen3d").is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::editor::context::GameStyle;
+
+    #[test]
+    fn detects_a_saved_generated_world() {
+        let root = std::env::temp_dir().join(format!("rai-cli-worldgen-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let manifest = root.join("project.rai.json");
+        let cli = Cli::parse_from(["rai_engine_editor", "--project", root.to_str().unwrap()]);
+
+        std::fs::write(&manifest, r#"{"project":{}}"#).unwrap();
+        assert!(!has_saved_worldgen(&cli));
+        std::fs::write(&manifest, r#"{"project":{"worldGen3d":{}}}"#).unwrap();
+        assert!(has_saved_worldgen(&cli));
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn parses_full_command_line() {
