@@ -1,3 +1,4 @@
+use super::scatter_queue::ScatterRequest;
 use std::collections::VecDeque;
 
 use crate::engine3d::assets::model_radius::read_raiasset_radius;
@@ -18,6 +19,8 @@ impl crate::engine3d::engine::State {
         self.worldgen_cancel_worker();
         self.worldgen.replace_ground = false;
         self.worldgen.scatter_jobs.clear();
+        self.worldgen.scatter_requests.clear();
+        self.worldgen.scatter_stats = Default::default();
         self.worldgen.pending.clear();
         self.worldgen.scan = None;
         self.worldgen.total_chunks = 0;
@@ -103,13 +106,31 @@ impl crate::engine3d::engine::State {
             });
             return;
         };
-        // Los recursos del blueprint se comparten: 1 caché → N instancias.
-        if let Err(error) = self.ensure_static_model_cached(&model_path) {
+        self.worldgen.scatter_stats.request();
+        self.worldgen.scatter_requests.push_back(ScatterRequest {
+            blueprint_id,
+            model_path,
+            rules_json: rules_json.to_string(),
+            loading: false,
+        });
+    }
+
+    /// Runs the plugin scatter of a request whose model is in the GPU cache and
+    /// queues its instances.
+    pub(super) fn worldgen_run_scatter(&mut self, request: ScatterRequest) {
+        let ScatterRequest {
+            blueprint_id,
+            model_path,
+            rules_json,
+            ..
+        } = request;
+        let rules_json = rules_json.as_str();
+        let Some(meta) = self.blueprint_registry.get(&blueprint_id).cloned() else {
             send_event(&EngineEvent::WorldGenError {
-                message: format!("world_gen_scatter: {error}"),
+                message: format!("world_gen_scatter: blueprint «{blueprint_id}» no registrado"),
             });
             return;
-        }
+        };
         if self
             .cached_static_model_parts(&model_path)
             .is_none_or(|parts| parts.is_empty())
@@ -284,7 +305,7 @@ impl crate::engine3d::engine::State {
                 }
             }
         }
-        for (id, rules) in &mut self.worldgen.scatter_rules {
+        for (id, rules) in self.worldgen.rules_mut() {
             if matches(id)
                 && let Ok(mut value) = serde_json::from_str::<serde_json::Value>(rules)
                 && let Some(object) = value.as_object_mut()

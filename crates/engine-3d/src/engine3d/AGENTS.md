@@ -11,6 +11,7 @@ Package `rai-engine-3d`. No coupling to `engine2d/`.
 - `assets/`: 3D asset handling.
 
 ## Rules
+- All drawn content obeys the LOD system (`model_lod_enabled`, `lod_thresholds`, hysteresis and cross-fade of `config_3d/model_lod.rs` / `lod_transition.rs`); new drawables never skip it.
 - 3D coordinates, camera, physics and spatial conventions are resolved in Rust.
 - GPU changes: read `crates/vulkan/AGENTS.md` first. `blas_cache` (max age 120 RT frames + geometry identity), skinned/static mesh slots and thumbnail sets are released on scene reset/unbind.
 - `RAI_VK_SYNC_FRAMES=1` is diagnostic only.

@@ -60,6 +60,19 @@ impl LodTransitions {
         self.entries.clear();
     }
 
+    /// Takes over the level of an entity tracked elsewhere until this frame, so
+    /// that it does not jump when it changes owner.
+    pub(crate) fn seed(&mut self, id: EntityId, level: u8) {
+        self.entries.insert(
+            id,
+            Entry {
+                level,
+                fade: None,
+                seen: self.frame,
+            },
+        );
+    }
+
     /// Level to draw this frame. `thresholds` are the ascending start distances
     /// of levels `1..=thresholds.len()`; `limit` is the last level the mesh has.
     pub fn update(
@@ -75,7 +88,7 @@ impl LodTransitions {
             // Something that was not on screen appears at its level, unfaded.
             Some(entry) if fresh(entry.seen) => entry,
             _ => {
-                let level = thresholds.iter().filter(|&&t| distance >= t).count();
+                let level = fresh_level(distance, thresholds);
                 self.entries.insert(
                     id,
                     Entry {
@@ -91,29 +104,41 @@ impl LodTransitions {
             }
         };
         entry.seen = frame;
-        let progress = |started: Instant| {
-            now.saturating_duration_since(started).as_secs_f32() / LOD_FADE_SECONDS
-        };
-        if entry
-            .fade
-            .is_some_and(|(_, started)| progress(started) >= 1.0)
-        {
-            entry.fade = None;
+        step_level(&mut entry.level, &mut entry.fade, distance, thresholds, now)
+    }
+}
+
+/// Level of something that was not on screen: its own, unfaded.
+pub(crate) fn fresh_level(distance: f32, thresholds: &[f32]) -> usize {
+    thresholds.iter().filter(|&&t| distance >= t).count()
+}
+
+/// Advances the level and cross-fade of something that stayed on screen.
+pub(crate) fn step_level(
+    level: &mut u8,
+    fade: &mut Option<(u8, Instant)>,
+    distance: f32,
+    thresholds: &[f32],
+    now: Instant,
+) -> LodChoice {
+    let progress = |started: Instant| {
+        now.saturating_duration_since(started).as_secs_f32() / LOD_FADE_SECONDS
+    };
+    if fade.is_some_and(|(_, started)| progress(started) >= 1.0) {
+        *fade = None;
+    }
+    // A running fade finishes before the next change.
+    if fade.is_none() {
+        let next = hysteresis_level(usize::from(*level), distance, thresholds) as u8;
+        if next != *level {
+            *fade = Some((*level, now));
+            *level = next;
         }
-        // A running fade finishes before the next change.
-        if entry.fade.is_none() {
-            let level = hysteresis_level(usize::from(entry.level), distance, thresholds) as u8;
-            if level != entry.level {
-                entry.fade = Some((entry.level, now));
-                entry.level = level;
-            }
-        }
-        LodChoice {
-            level: usize::from(entry.level),
-            fading: entry
-                .fade
-                .map(|(from, started)| (usize::from(from), progress(started).clamp(0.001, 0.999))),
-        }
+    }
+    LodChoice {
+        level: usize::from(*level),
+        fading: fade
+            .map(|(from, started)| (usize::from(from), progress(started).clamp(0.001, 0.999))),
     }
 }
 

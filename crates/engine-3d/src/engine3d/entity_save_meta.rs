@@ -1,8 +1,11 @@
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use crate::engine3d::ecs::{EntityId, MeshComponent, NameComponent, NonSelectable, Transform};
+use crate::engine3d::ecs::{
+    EntityId, EntitySet, MeshComponent, NameComponent, NonSelectable, Transform,
+};
 use crate::engine3d::engine::State;
 
 const ENTITY_MARKERS: &[&str] = &[
@@ -153,16 +156,114 @@ pub struct ScriptSourceRecord {
     pub source: String,
 }
 
+/// Save metadata by entity. Reads go through `Deref`; the only ways to write
+/// are the methods below, which record the entity for the render cache.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct MetaMap {
+    map: crate::engine3d::ecs::EntityMap<EntitySaveMeta>,
+    #[serde(skip)]
+    changed: EntitySet,
+    /// Probe ids, sorted; rebuilt after any write.
+    #[serde(skip)]
+    probes: OnceLock<Vec<EntityId>>,
+    /// Characters, animals and creatures; rebuilt after any write.
+    #[serde(skip)]
+    walkers: OnceLock<Vec<EntityId>>,
+}
+
+impl std::ops::Deref for MetaMap {
+    type Target = crate::engine3d::ecs::EntityMap<EntitySaveMeta>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.map
+    }
+}
+
+impl PartialEq for MetaMap {
+    fn eq(&self, other: &Self) -> bool {
+        self.map == other.map
+    }
+}
+
+impl MetaMap {
+    fn touch(&mut self, id: EntityId) {
+        self.changed.insert(id);
+        self.probes.take();
+        self.walkers.take();
+    }
+
+    pub fn get_mut(&mut self, id: &EntityId) -> Option<&mut EntitySaveMeta> {
+        self.touch(*id);
+        self.map.get_mut(id)
+    }
+
+    pub fn insert(&mut self, id: EntityId, meta: EntitySaveMeta) -> Option<EntitySaveMeta> {
+        self.touch(id);
+        self.map.insert(id, meta)
+    }
+
+    pub fn remove(&mut self, id: &EntityId) -> Option<EntitySaveMeta> {
+        self.touch(*id);
+        self.map.remove(id)
+    }
+
+    pub fn clear(&mut self) {
+        self.changed.extend(self.map.keys().copied());
+        self.probes.take();
+        self.walkers.take();
+        self.map.clear();
+    }
+
+    /// Moves the ids written since the last call into `into`.
+    pub(crate) fn take_changes(&mut self, into: &mut EntitySet) {
+        if !self.changed.is_empty() {
+            into.extend(std::mem::take(&mut self.changed));
+        }
+    }
+
+    /// Entities whose category walks by default.
+    pub(crate) fn walker_ids(&self) -> &[EntityId] {
+        self.walkers.get_or_init(|| {
+            self.map
+                .iter()
+                .filter(|(_, meta)| {
+                    matches!(
+                        meta.entity_category.as_deref(),
+                        Some("character" | "animal" | "creature")
+                    )
+                })
+                .map(|(id, _)| *id)
+                .collect()
+        })
+    }
+
+    /// Reflection probe entities in id order, without walking the registry
+    /// while it does not change.
+    pub(crate) fn probe_ids(&self) -> &[EntityId] {
+        self.probes.get_or_init(|| {
+            let mut ids: Vec<EntityId> = self
+                .map
+                .iter()
+                .filter(|(_, meta)| crate::engine3d::probe_registry::is_probe_meta(meta))
+                .map(|(id, _)| *id)
+                .collect();
+            ids.sort_unstable();
+            ids
+        })
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct EntitySaveRegistry {
-    pub meta: crate::engine3d::ecs::EntityMap<EntitySaveMeta>,
+    pub meta: MetaMap,
     pub script_sources: HashMap<EntityId, Vec<ScriptSourceRecord>>,
 }
 
 impl EntitySaveRegistry {
     pub fn new() -> Self {
         Self {
-            meta: crate::engine3d::ecs::EntityMap::default(),
+            meta: MetaMap::default(),
             script_sources: HashMap::new(),
         }
     }

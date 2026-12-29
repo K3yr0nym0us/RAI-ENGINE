@@ -341,6 +341,10 @@ impl MassWaters {
         self.surfaces.contains(&entity)
     }
 
+    pub fn surface_entities(&self) -> impl Iterator<Item = EntityId> {
+        self.surfaces.iter().copied()
+    }
+
     pub fn is_surface_mesh(&self, mesh_idx: usize) -> bool {
         self.bodies
             .iter()

@@ -71,6 +71,7 @@ impl State {
         self.billboards.clear();
         self.billboard_reuploads.clear();
         self.lod_transitions.clear();
+        self.static_scene = Default::default();
         self.runtime_lods.clear();
         self.tex_layers.clear();
         self.tex_layer_albedo.clear();

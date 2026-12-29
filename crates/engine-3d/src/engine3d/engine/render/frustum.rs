@@ -42,6 +42,19 @@ impl FrustumPlanes {
         }
         true
     }
+
+    /// Whether the box lies entirely inside, so that every box within it
+    /// passes [`Self::intersects_aabb`].
+    #[inline]
+    pub fn contains_aabb(&self, center: GlamVec3, half: GlamVec3) -> bool {
+        for plane in self.planes {
+            let d = plane[0] * center.x + plane[1] * center.y + plane[2] * center.z + plane[3];
+            if d < half.x * plane[0].abs() + half.y * plane[1].abs() + half.z * plane[2].abs() {
+                return false;
+            }
+        }
+        true
+    }
 }
 
 pub fn is_aabb_visible_3d(view_proj: &glam::Mat4, center: GlamVec3, half: GlamVec3) -> bool {

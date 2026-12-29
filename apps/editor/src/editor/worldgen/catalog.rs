@@ -99,13 +99,13 @@ pub fn worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'static s
             "dead_tree_trunk",
             "boulder_01",
         ],
-        // Desert.
+        // Desert: no grass nor small stones. Being out of this list also
+        // drops them from saved projects.
         3 => &[
             "cheiridopsis_succulent",
             "dead_quiver_trunk",
             "dry_branches_medium_01",
             "boulder_01",
-            "sand_rocks_small_01",
         ],
         _ => &[],
     }
@@ -139,6 +139,7 @@ pub fn default_worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'
         ],
         2 => &["pine_sapling_small", "fir_tree_01", "boulder_01"],
         3 => &[
+            "cheiridopsis_succulent",
             "dead_quiver_trunk",
             "dry_branches_medium_01",
             "boulder_01",

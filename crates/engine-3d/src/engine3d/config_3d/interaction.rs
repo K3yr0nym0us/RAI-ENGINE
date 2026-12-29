@@ -174,10 +174,7 @@ impl State {
             .unwrap_or(f32::INFINITY);
 
         let mut best: Option<(f32, u32)> = None;
-        for &id in self.world.entities() {
-            let Some(cfg) = self.world.get::<Interactable>(id) else {
-                continue;
-            };
+        for (id, cfg) in self.world.query::<Interactable>() {
             if !cfg.enabled
                 || (cfg.once && self.interaction_consumed.contains(&id))
                 || self.world.get::<crate::engine3d::ecs::Hidden>(id).is_some()

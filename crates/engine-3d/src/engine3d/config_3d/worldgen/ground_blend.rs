@@ -5,16 +5,20 @@
 //! and travel per instance to `forward.frag`, which paints the lower part of the
 //! model with the same terrain material.
 
+use std::collections::VecDeque;
+
 use rai_engine_core::ground_blend::{BIOME_IDS, model_ground_blend};
 use rapier3d::prelude::ColliderHandle;
 
-use crate::engine3d::ecs::{EntityId, GroundBlend, Transform};
+use crate::engine3d::ecs::{EntityId, EntitySet, GroundBlend, Transform};
 use crate::engine3d::engine::State;
 
 /// Tallest blend of a model at scale 1, in metres.
 pub const MAX_BLEND_HEIGHT: f32 = 2.0;
 /// Entities whose ground is looked up in one frame.
 const CONTACTS_PER_FRAME: usize = 64;
+/// Queued entities examined in one frame, looked up or not.
+const CHECKS_PER_FRAME: usize = 4096;
 /// Half the distance between the samples that give the ground slope.
 const SLOPE_STEP: f32 = 0.5;
 const MAX_SLOPE: f32 = 2.0;
@@ -31,6 +35,11 @@ struct GroundContact {
 pub struct GroundContacts {
     revision: u64,
     by_entity: crate::engine3d::ecs::EntityMap<GroundContact>,
+    /// Entities to check, so a resting scene is not scanned every frame.
+    queue: VecDeque<EntityId>,
+    queued: EntitySet,
+    /// Terrain revision of the last full sweep.
+    swept: Option<u64>,
 }
 
 impl GroundContacts {
@@ -41,7 +50,22 @@ impl GroundContacts {
 
     pub fn clear(&mut self) {
         self.by_entity.clear();
+        self.queue.clear();
+        self.queued.clear();
         self.terrain_changed();
+    }
+
+    /// Checks the ground of an entity that changed.
+    pub(crate) fn queue(&mut self, id: EntityId) {
+        if self.queued.insert(id) {
+            self.queue.push_back(id);
+        }
+    }
+
+    fn dequeue(&mut self) -> Option<EntityId> {
+        let id = self.queue.pop_front()?;
+        self.queued.remove(&id);
+        Some(id)
     }
 
     /// Instance attributes `(blend_ground, blend_splat)` for a blend of
@@ -223,7 +247,7 @@ impl State {
                 job.ground_blend = height;
             }
         }
-        for (id, rules) in &mut self.worldgen.scatter_rules {
+        for (id, rules) in self.worldgen.rules_mut() {
             if matches_blueprint(id, blueprint_id)
                 && let Ok(mut value) = serde_json::from_str::<serde_json::Value>(rules)
                 && let Some(object) = value.as_object_mut()
@@ -245,28 +269,45 @@ impl State {
         if cell <= 0.0 || self.worldgen.columns.is_empty() {
             return;
         }
-        let contacts = &self.worldgen.ground_contacts;
-        let stale: Vec<(EntityId, glam::Vec3)> = self
-            .world
-            .query::<GroundBlend>()
-            .filter_map(|(id, _)| {
-                let position = self.world.get::<Transform>(id)?.position;
-                let fresh = contacts.by_entity.get(&id).is_some_and(|c| {
-                    c.revision == contacts.revision
-                        && c.position == position.to_array().map(f32::to_bits)
-                });
-                (!fresh).then_some((id, position))
-            })
-            .take(CONTACTS_PER_FRAME)
-            .collect();
-        for (id, position) in stale {
+        let contacts = &mut self.worldgen.ground_contacts;
+        // A new terrain revision is swept once the previous one has drained.
+        if contacts.swept != Some(contacts.revision) && contacts.queue.is_empty() {
+            contacts.swept = Some(contacts.revision);
+            for (id, _) in self.world.query::<GroundBlend>() {
+                contacts.queue(id);
+            }
+        }
+        let mut looked_up = 0;
+        let mut checked = 0;
+        while looked_up < CONTACTS_PER_FRAME && checked < CHECKS_PER_FRAME {
+            let Some(id) = self.worldgen.ground_contacts.dequeue() else {
+                break;
+            };
+            checked += 1;
+            if self.world.get::<GroundBlend>(id).is_none() {
+                continue;
+            }
+            let Some(position) = self.world.get::<Transform>(id).map(|t| t.position) else {
+                continue;
+            };
+            let contacts = &self.worldgen.ground_contacts;
+            let previous = contacts.by_entity.get(&id);
+            let bits = position.to_array().map(f32::to_bits);
+            if previous.is_some_and(|c| c.revision == contacts.revision && c.position == bits) {
+                continue;
+            }
+            looked_up += 1;
+            let previous = previous.and_then(|c| c.data);
             let data = self.ground_contact_at(position, cell);
             let contact = GroundContact {
-                position: position.to_array().map(f32::to_bits),
+                position: bits,
                 revision: self.worldgen.ground_contacts.revision,
                 data,
             };
             self.worldgen.ground_contacts.by_entity.insert(id, contact);
+            if data != previous {
+                self.world.mark_changed(id);
+            }
         }
     }
 
@@ -386,6 +427,10 @@ mod tests {
     #[test]
     fn cached_ground_carries_the_requested_height() {
         let mut contacts = GroundContacts::default();
+        contacts.queue(7);
+        contacts.queue(7);
+        assert_eq!(contacts.dequeue(), Some(7));
+        assert_eq!(contacts.dequeue(), None, "queued once");
         contacts.by_entity.insert(
             7,
             GroundContact {

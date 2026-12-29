@@ -121,8 +121,8 @@ pub struct FootstepSettings {
     /// Random pitch spread as a fraction of the base pitch (0 = fixed).
     pub pitch_variation: f32,
     /// Full stride in metres between two steps of the same foot. Two foot
-    /// contacts happen per stride, so a sound plays every `stride / 2`
-    /// (default 1.5 m = a contact every 0.75 m).
+    /// contacts happen per stride, so a sound plays at most every `stride / 2`
+    /// (default 1.5 m = 0.75 m); fast movers are also limited in time.
     pub stride: f32,
     /// Distance in metres where the listener stops hearing the step.
     pub max_distance: f32,
@@ -135,7 +135,7 @@ pub struct FootstepSettings {
 impl Default for FootstepSettings {
     fn default() -> Self {
         Self {
-            master_volume: 0.8,
+            master_volume: 0.25,
             pitch_variation: 0.08,
             stride: 1.5,
             max_distance: 25.0,
@@ -254,6 +254,8 @@ pub struct FootstepEntityState {
     pub intensity: f32,
     pub last_position: Option<[f32; 3]>,
     pub travel: f32,
+    /// Seconds left before this entity may sound another step.
+    pub cooldown: f32,
     pub left_foot: bool,
 }
 
@@ -264,6 +266,7 @@ impl Default for FootstepEntityState {
             intensity: 1.0,
             last_position: None,
             travel: 0.0,
+            cooldown: 0.0,
             left_foot: true,
         }
     }

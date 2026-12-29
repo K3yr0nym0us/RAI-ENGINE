@@ -4,7 +4,6 @@ use std::collections::HashSet;
 
 use super::*;
 use crate::engine3d::config_3d::lod_transition::fade_casts_shadow;
-use crate::engine3d::config_3d::mesh_impostor::IMPOSTOR_ALPHA_CUTOFF;
 use crate::engine3d::config_3d::model_lod::BILLBOARD_LEVEL;
 
 /// One drawn level of an entity: `(id, mesh_idx, tex_idx, model, lod, fade)`.
@@ -45,7 +44,7 @@ pub(in crate::engine3d::engine) fn tex_layer_f32(state: &super::State, tex_idx: 
 }
 
 /// Terrain under the lower part of a model with the ground blend option.
-fn apply_ground_blend(
+pub(super) fn apply_ground_blend(
     state: &super::State,
     inst: &mut crate::engine3d::mesh::InstanceData,
     entity_id: crate::engine3d::ecs::EntityId,
@@ -68,7 +67,7 @@ fn apply_ground_blend(
     }
 }
 
-fn apply_material_maps(
+pub(super) fn apply_material_maps(
     state: &super::State,
     inst: &mut crate::engine3d::mesh::InstanceData,
     part: &crate::engine3d::ecs::StaticModelPart,
@@ -81,7 +80,7 @@ fn apply_material_maps(
 
 /// Normal and metallic-roughness maps of a figure or merged surface. Without a
 /// surface preset the maps alone give roughness and metalness.
-fn apply_figure_maps(
+pub(super) fn apply_figure_maps(
     state: &super::State,
     inst: &mut crate::engine3d::mesh::InstanceData,
     tex_idx: usize,
@@ -137,6 +136,7 @@ pub struct SceneInstanceBatch {
 }
 
 /// Resultado de clasificar un conjunto de lotes una sola vez.
+#[derive(Default)]
 pub struct PartitionedBatches {
     /// Opacos que proyectan sombra: `instances` = `[forward | extra_casters]`.
     pub opaque: Vec<SceneInstanceBatch>,
@@ -347,7 +347,7 @@ pub fn partition_scene_batches<S: std::hash::BuildHasher>(
     }
 }
 
-/// Instancias estáticas para escena o captura de probe.
+/// Static instances of a list of drawn entries, in entry order.
 pub fn build_scene_instance_batches(
     state: &State,
     entities: &[SceneEntry],
@@ -355,133 +355,32 @@ pub fn build_scene_instance_batches(
 ) -> Vec<SceneInstanceBatch> {
     #[cfg(feature = "profiling")]
     puffin::profile_scope!("build_scene_instance_batches");
-    let parts_storage = state
-        .world
-        .storage::<crate::engine3d::ecs::StaticModelParts>();
-    let names_storage = state.world.storage::<crate::engine3d::ecs::NameComponent>();
-    let pbr_storage = state.world.storage::<crate::engine3d::ecs::SurfacePbr>();
-    let blends_storage = state.world.storage::<crate::engine3d::ecs::GroundBlend>();
-    let transforms_storage = state.world.storage::<crate::engine3d::ecs::Transform>();
+    let source = InstanceSource::new(state);
     let mut batches: Vec<SceneInstanceBatch> = Vec::new();
-    for (entity_id, mesh_idx, tex_idx, model_matrix, level, fade) in entities {
-        if state.quick_build_ghost_id == Some(*entity_id)
-            || state.plane_tool_ghost_id == Some(*entity_id)
-        {
+    for entry in entities {
+        let Some(built) = source.primary(entry, probe_fields) else {
             continue;
-        }
-        if state.preview_playing
-            && !state.debug_mode
-            && (state.collider_entities.contains(entity_id)
-                || state.execution_area_entities.contains(entity_id))
-        {
-            continue;
-        }
-        let is_selected = state.selected_entity == Some(*entity_id)
-            || state.selected_entities.contains(entity_id);
-        let is_hovered = state.hovered_entity == Some(*entity_id);
-        let flag = state.editor_selection_flag(*entity_id, is_selected, is_hovered);
-        let layer = state.texture_layer_for(*tex_idx);
-        let albedo = state.albedo_array_for(*tex_idx);
-        let mut inst = crate::engine3d::mesh::InstanceData::new(*model_matrix, flag, layer);
-        let is_terrain = names_storage
-            .and_then(|storage| storage.get(*entity_id))
-            .is_some_and(|name| name.name == "TerrainChunk");
-        let billboard = *level == BILLBOARD_LEVEL as i32;
-        if billboard {
-            crate::engine3d::mesh::apply_alpha_params(&mut inst, 1, IMPOSTOR_ALPHA_CUTOFF);
-            if let Some(normal_tex) = state.billboard_normal_tex(*tex_idx) {
-                inst.material_maps[3] = tex_layer_f32(state, normal_tex);
-            }
-        } else if let Some(parts) = parts_storage.and_then(|storage| storage.get(*entity_id))
-            && let Some(part0) = parts.parts.first()
-        {
-            inst.base_color_factor = part0.base_color_factor;
-            inst.emissive_factor = [
-                part0.emissive_factor[0],
-                part0.emissive_factor[1],
-                part0.emissive_factor[2],
-                part0.normal_scale,
-            ];
-            apply_material_maps(state, &mut inst, part0);
-            crate::engine3d::mesh::apply_alpha_params(
-                &mut inst,
-                part0.alpha_mode,
-                part0.alpha_cutoff,
-            );
-        }
-        if let Some(pbr) = pbr_storage.and_then(|storage| storage.get(*entity_id)) {
-            // `tex_layer_pad.w` es IOR en modelos y la capa Grass en terreno. El IOR
-            // del terreno es 0 y coincidiría con el checker (capa 0).
-            if is_terrain {
-                inst.flag_pad[3] = pbr.roughness;
-                inst.tex_layer_pad[1] = pbr.metallic;
-                inst.flag_pad[1] =
-                    crate::engine3d::config_3d::pbr_presets::instance_visual_alpha(pbr);
-            } else {
-                apply_surface_pbr_to_instance(&mut inst, pbr);
-            }
-        }
-        apply_figure_maps(state, &mut inst, *tex_idx);
-        apply_ground_blend(
-            state,
-            &mut inst,
-            *entity_id,
-            blends_storage,
-            transforms_storage,
-        );
-        inst.alpha_params[3] = *fade;
-        // Ranura de sonda de la entidad: la más cercana cuyo volumen la contiene (`-1` = ninguna →
-        // el shader cae al cielo procedural). Se resuelve por entidad y entra en la clave de lote,
-        // así dos entidades con la misma malla pero distinta sonda no comparten instancing.
-        let probe_layer = crate::engine3d::probe_registry::select_probe_slot(
-            probe_fields,
-            model_matrix.transform_point3(GlamVec3::ZERO),
-        )
-        .map(|slot| slot as i32)
-        .unwrap_or(-1);
-        inst.tex_layer_pad[2] = probe_layer as f32;
-        let is_plane_wall = state
-            .save_registry
-            .meta
-            .get(entity_id)
-            .is_some_and(crate::engine3d::config_3d::plane_tools::is_plane_wall_meta);
-        if is_plane_wall {
-            inst.flag_pad[1] = crate::engine3d::config_3d::plane_tools::PLANE_WALL_VISUAL_ALPHA;
-            inst.flag_pad[2] = crate::engine3d::config_3d::plane_tools::PLANE_WALL_RENDER_KIND;
-        }
-        if (state.water.entity().is_some() || !state.water.mass.is_empty())
-            && state.water.is_surface(*entity_id)
-        {
-            inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_WATER;
-        }
-        if is_terrain && let Some(base) = state.worldgen.material_base {
-            inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_TERRAIN;
-            inst.tex_layer_pad[3] = base as f32;
-            if let Some(&(tile, forest_tile)) = state.worldgen.entity_splat_tile.get(entity_id) {
-                inst.tex_layer_pad[1] = tile as f32;
-                inst.tex_layer_pad[2] = forest_tile as f32;
-            }
-        }
+        };
+        let (entity_id, level) = (entry.0, entry.4);
         let can_extend = batches.last().is_some_and(|b| {
-            b.mesh_idx == *mesh_idx
-                && b.texture_layer == layer
-                && b.probe_layer == probe_layer
-                && i32::from(b.lod) == *level
-                && b.albedo == albedo
+            b.mesh_idx == built.mesh_idx
+                && b.texture_layer == built.layer
+                && b.probe_layer == built.probe_layer
+                && i32::from(b.lod) == level
+                && b.albedo == built.albedo
         });
-        if can_extend {
-            let last = batches.last_mut().unwrap();
-            last.instances.push(inst);
-            last.entity_ids.push(*entity_id);
+        if can_extend && let Some(last) = batches.last_mut() {
+            last.instances.push(built.inst);
+            last.entity_ids.push(entity_id);
         } else {
             batches.push(SceneInstanceBatch {
-                mesh_idx: *mesh_idx,
-                texture_layer: layer,
-                probe_layer,
-                lod: *level as u8,
-                albedo,
-                instances: vec![inst],
-                entity_ids: vec![*entity_id],
+                mesh_idx: built.mesh_idx,
+                texture_layer: built.layer,
+                probe_layer: built.probe_layer,
+                lod: level as u8,
+                albedo: built.albedo,
+                instances: vec![built.inst],
+                entity_ids: vec![entity_id],
                 forward_count: 0,
             });
         }
@@ -503,91 +402,39 @@ pub fn append_static_model_part_batches(
 ) {
     #[cfg(feature = "profiling")]
     puffin::profile_scope!("append_static_model_part_batches");
-    let parts_storage = state
-        .world
-        .storage::<crate::engine3d::ecs::StaticModelParts>();
-    let blends_storage = state.world.storage::<crate::engine3d::ecs::GroundBlend>();
-    let transforms_storage = state.world.storage::<crate::engine3d::ecs::Transform>();
+    let source = InstanceSource::new(state);
     // Agrupa por malla/capa/sonda: el scatter de worldgen crea miles de
     // entidades con el mismo modelo y no debe multiplicar los draw calls.
     let mut grouped: std::collections::HashMap<
         (usize, u32, i32, i32, crate::engine3d::texture::AlbedoArray),
         SceneInstanceBatch,
     > = std::collections::HashMap::new();
-    for (entity_id, _, _, model_matrix, level, fade) in entities {
-        if *level == BILLBOARD_LEVEL as i32 {
-            continue;
-        }
-        let Some(model_parts) = parts_storage.and_then(|storage| storage.get(*entity_id)) else {
-            continue;
-        };
-        if model_parts.parts.len() <= 1 || state.model_animation_bindings.contains_key(entity_id) {
-            continue;
-        }
-        let is_selected = state.selected_entity == Some(*entity_id)
-            || state.selected_entities.contains(entity_id);
-        let is_hovered = state.hovered_entity == Some(*entity_id);
-        let flag = state.editor_selection_flag(*entity_id, is_selected, is_hovered);
-        let probe_layer = crate::engine3d::probe_registry::select_probe_slot(
-            probe_fields,
-            model_matrix.transform_point3(GlamVec3::ZERO),
-        )
-        .map(|slot| slot as i32)
-        .unwrap_or(-1);
-
-        for part in model_parts.parts.iter().skip(1) {
-            let layer = state.texture_layer_for(part.tex_idx);
-            let albedo = state.albedo_array_for(part.tex_idx);
-            let mut inst = crate::engine3d::mesh::InstanceData::new(*model_matrix, flag, layer);
-            if part.roughness >= 0.0 {
-                inst.flag_pad[3] = part.roughness;
-                inst.tex_layer_pad[1] = part.metallic;
-                inst.tex_layer_pad[3] = part.ior;
-            }
-            inst.base_color_factor = part.base_color_factor;
-            inst.emissive_factor = [
-                part.emissive_factor[0],
-                part.emissive_factor[1],
-                part.emissive_factor[2],
-                part.normal_scale,
-            ];
-            apply_material_maps(state, &mut inst, part);
-            crate::engine3d::mesh::apply_alpha_params(
-                &mut inst,
-                part.alpha_mode,
-                part.alpha_cutoff,
+    for entry in entities {
+        let (entity_id, level) = (entry.0, entry.4);
+        source.parts(entry, probe_fields, |built| {
+            let key = (
+                built.mesh_idx,
+                built.layer,
+                built.probe_layer,
+                level,
+                built.albedo,
             );
-            apply_figure_maps(state, &mut inst, part.tex_idx);
-            apply_ground_blend(
-                state,
-                &mut inst,
-                *entity_id,
-                blends_storage,
-                transforms_storage,
-            );
-            inst.alpha_params[3] = *fade;
-            inst.tex_layer_pad[2] = probe_layer as f32;
-            let mesh_idx = state
-                .lod_mesh_idx_for(part.mesh_idx, *level as usize)
-                .unwrap_or(part.mesh_idx);
-            let key = (mesh_idx, layer, probe_layer, *level, albedo);
             let batch = grouped.entry(key).or_insert_with(|| SceneInstanceBatch {
-                mesh_idx,
-                texture_layer: layer,
-                probe_layer,
-                lod: *level as u8,
-                albedo,
+                mesh_idx: built.mesh_idx,
+                texture_layer: built.layer,
+                probe_layer: built.probe_layer,
+                lod: level as u8,
+                albedo: built.albedo,
                 instances: Vec::new(),
                 entity_ids: Vec::new(),
                 forward_count: 0,
             });
-            batch.instances.push(inst);
-            batch.entity_ids.push(*entity_id);
-        }
+            batch.instances.push(built.inst);
+            batch.entity_ids.push(entity_id);
+        });
     }
     batches.extend(grouped.into_values());
 }
-
 pub fn entity_skips_shadow_cast(
     state: &super::State,
     entity_id: crate::engine3d::ecs::EntityId,

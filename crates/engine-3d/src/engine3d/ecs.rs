@@ -441,6 +441,10 @@ pub struct World {
     reserved_ids: HashSet<EntityId>,
     next_id: Option<EntityId>,
     storages: FastHashMap<TypeId, Box<dyn AnyStorage>>,
+    /// Entities whose components may have changed since the last
+    /// [`World::take_changes`]. Every mutable access goes through `World`, so
+    /// whatever caches per-entity data cannot miss one.
+    changed: EntitySet,
 }
 
 impl Default for World {
@@ -451,6 +455,7 @@ impl Default for World {
             reserved_ids: HashSet::new(),
             next_id: None,
             storages: FastHashMap::default(),
+            changed: EntitySet::default(),
         };
         // Registrar almacenamientos estÃ¡ndar
         w.register::<Transform>();
@@ -537,6 +542,22 @@ impl World {
         for storage in self.storages.values_mut() {
             storage.remove_entity(entity);
         }
+        self.changed.insert(entity);
+    }
+
+    /// Records a change of data derived from the entity but kept outside its
+    /// components.
+    pub(crate) fn mark_changed(&mut self, entity: EntityId) {
+        self.changed.insert(entity);
+    }
+
+    /// Moves the ids changed since the last call into `into`.
+    pub(crate) fn take_changes(&mut self, into: &mut EntitySet) {
+        // Taking the set also drops the capacity left by a bulk load, so later
+        // calls do not walk its empty buckets.
+        if !self.changed.is_empty() {
+            into.extend(std::mem::take(&mut self.changed));
+        }
     }
 
     pub fn entities(&self) -> &[EntityId] {
@@ -550,6 +571,7 @@ impl World {
             return None;
         }
         self.alive.retain(|&e| e != entity);
+        self.changed.insert(entity);
         let components = self
             .storages
             .iter_mut()
@@ -567,6 +589,7 @@ impl World {
             return;
         }
         self.alive.push(id);
+        self.changed.insert(id);
         for (kind, component) in components {
             if let Some(storage) = self.storages.get_mut(&kind) {
                 storage.put_entity(id, component);
@@ -588,6 +611,7 @@ impl World {
     // â”€â”€ Componentes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     pub fn remove<T: 'static + Send>(&mut self, entity: EntityId) {
+        self.changed.insert(entity);
         if let Some(storage) = self.storages.get_mut(&TypeId::of::<T>()) {
             storage.remove_entity(entity);
         }
@@ -595,6 +619,7 @@ impl World {
 
     pub fn insert<T: 'static + Send>(&mut self, entity: EntityId, component: T) {
         self.register::<T>();
+        self.changed.insert(entity);
         let storage = self
             .storages
             .get_mut(&TypeId::of::<T>())
@@ -619,6 +644,7 @@ impl World {
     }
 
     pub fn get_mut<T: 'static + Send>(&mut self, entity: EntityId) -> Option<&mut T> {
+        self.changed.insert(entity);
         self.storages
             .get_mut(&TypeId::of::<T>())?
             .as_any_mut()
@@ -628,6 +654,7 @@ impl World {
 
     #[allow(dead_code)]
     pub fn remove_component<T: 'static + Send>(&mut self, entity: EntityId) {
+        self.changed.insert(entity);
         if let Some(s) = self.storages.get_mut(&TypeId::of::<T>()) {
             s.remove_entity(entity);
         }
@@ -731,6 +758,33 @@ mod tests {
         world.set_next_id(Some(42));
         assert_eq!(world.spawn(Some("Box")), 42);
         assert_ne!(world.spawn(None), 42);
+    }
+
+    #[test]
+    fn every_mutable_access_is_reported_once() {
+        let mut world = World::new();
+        let id = world.spawn(Some("Tree"));
+        let other = world.spawn(None);
+        let mut changes = EntitySet::default();
+        world.take_changes(&mut changes);
+        assert!(changes.contains(&id) && changes.contains(&other));
+
+        let mut drained = |world: &mut World| {
+            changes.clear();
+            world.take_changes(&mut changes);
+            changes.iter().copied().collect::<Vec<_>>()
+        };
+        assert!(drained(&mut world).is_empty());
+        assert!(world.get::<Transform>(id).is_some());
+        assert!(drained(&mut world).is_empty(), "reads do not count");
+        world.get_mut::<Transform>(id).unwrap().position.x = 1.0;
+        assert_eq!(drained(&mut world), [id]);
+        world.insert(id, Hidden);
+        assert_eq!(drained(&mut world), [id]);
+        world.remove::<Hidden>(id);
+        assert_eq!(drained(&mut world), [id]);
+        world.despawn(id);
+        assert_eq!(drained(&mut world), [id]);
     }
 
     #[test]

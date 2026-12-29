@@ -26,7 +26,8 @@ impl crate::engine3d::engine::State {
     pub fn worldgen_tick(&mut self) {
         self.worldgen_poll_terrain_prep();
         self.worldgen_poll_surface_prep();
-        self.worldgen_tick_scatter();
+        self.worldgen_tick_scatter_requests();
+        self.worldgen_tick_scatter_timed();
         self.worldgen_tick_placements();
         self.worldgen_tick_ground_blend();
         if self.worldgen.status != WorldgenStatus::Generating {
@@ -574,6 +575,8 @@ impl crate::engine3d::engine::State {
         self.worldgen_despawn_scene();
         self.worldgen_release_world();
         self.worldgen.scatter_jobs.clear();
+        self.worldgen.scatter_requests.clear();
+        self.worldgen.scatter_stats = Default::default();
         self.worldgen.water = None;
         self.worldgen.pending.clear();
         self.worldgen.scan = None;

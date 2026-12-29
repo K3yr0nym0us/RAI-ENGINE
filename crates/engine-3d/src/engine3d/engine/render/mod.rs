@@ -65,12 +65,15 @@ mod frame;
 mod frame_batches;
 mod frame_gizmos;
 pub mod frustum;
+mod instances;
 mod lifecycle;
 pub mod rt;
 pub mod skinned;
+pub(crate) mod static_scene;
 
 pub(super) use self::batches::*;
 pub(super) use self::frustum::*;
+pub(super) use self::instances::*;
 pub(super) use self::rt::*;
 pub(super) use self::skinned::*;
 

@@ -64,14 +64,7 @@ pub(crate) fn is_probe_meta(meta: &EntitySaveMeta) -> bool {
 
 /// Entidades que son reflection probes.
 pub fn reflection_probe_entities(registry: &EntitySaveRegistry) -> Vec<EntityId> {
-    let mut ids: Vec<EntityId> = registry
-        .meta
-        .iter()
-        .filter(|(_, meta)| is_probe_meta(meta))
-        .map(|(id, _)| *id)
-        .collect();
-    ids.sort_unstable();
-    ids
+    registry.meta.probe_ids().to_vec()
 }
 
 /// Devuelve true si la entidad está registrada como probe.

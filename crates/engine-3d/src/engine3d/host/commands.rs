@@ -63,10 +63,10 @@ impl App {
             }
         }
 
+        // Only collects finished loads: uploading here would spend a frame
+        // budget per command of a batch. The frame update uploads.
         if let Some(state) = self.state.as_mut() {
-            state.poll_and_advance_model_preloads(
-                crate::engine3d::config_3d::static_model_cache::MODEL_GPU_PARTS_PER_FRAME,
-            );
+            state.poll_and_advance_model_preloads(0);
         }
 
         if let Some(playing) = preview_toggle

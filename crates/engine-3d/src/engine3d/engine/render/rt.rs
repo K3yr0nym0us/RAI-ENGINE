@@ -183,11 +183,55 @@ pub fn build_rt_scene(state: &State, records: &[RtInstanceRecord]) -> RtSceneBlo
 }
 
 /// Materiales HW RT en el mismo orden que `build_rt_scene`, sin deformar triángulos ni BVH.
-pub fn pack_rt_materials(state: &State, records: &[RtInstanceRecord]) -> Vec<RtMaterialGpu> {
-    let mut materials: Vec<RtMaterialGpu> =
-        records.iter().map(|rec| rt_material(state, rec)).collect();
+/// `prefix` son los de los primeros registros, ya empaquetados.
+pub fn pack_rt_materials(
+    state: &State,
+    prefix: &[RtMaterialGpu],
+    records: &[RtInstanceRecord],
+) -> Vec<RtMaterialGpu> {
+    let mut materials = prefix.to_vec();
+    materials.extend(records.iter().map(|rec| rt_material(state, rec)));
     materials.extend(state.rt_skinned_materials.iter().copied());
     materials
+}
+
+/// Trazable data of the static batches, redone only when they are reassembled.
+#[derive(Default)]
+pub(crate) struct RtStaticCache {
+    stamp: Option<(Option<(u64, u64)>, bool)>,
+    pub records: Vec<RtInstanceRecord>,
+    /// Filled for hardware ray tracing.
+    pub materials: Vec<RtMaterialGpu>,
+    /// Filled for the software BVH.
+    pub hash: u64,
+}
+
+impl RtStaticCache {
+    pub fn refresh(
+        &mut self,
+        state: &State,
+        assembly: Option<(u64, u64)>,
+        batches: &PartitionedBatches,
+        hw_rt: bool,
+    ) {
+        let stamp = Some((assembly, hw_rt));
+        if self.stamp == stamp {
+            return;
+        }
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("scene/rt_static");
+        self.stamp = stamp;
+        self.records = collect_rt_instances(state, &batches.opaque, &batches.opaque_no_shadow);
+        self.materials.clear();
+        self.hash = 0;
+        if hw_rt {
+            let records = &self.records;
+            self.materials
+                .extend(records.iter().map(|rec| rt_material(state, rec)));
+        } else {
+            self.hash = rt_scene_hash(state, &self.records);
+        }
+    }
 }
 
 /// Mat4 (column-major) → transform 3×4 row-major que espera el TLAS.

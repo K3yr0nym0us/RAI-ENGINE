@@ -14,10 +14,11 @@ use crate::engine3d::mesh::{InstanceData, Mesh, Vertex};
 use crate::engine3d::texture::{AlbedoArray, TextureArray};
 use crate::engine3d::vulkan::MeshBatch;
 
-use super::ground_cover_meshes::cover_meshes;
+use super::ground_cover_lod::{CellLod, LOD_MESHES, cell_distance};
+use super::ground_cover_meshes::{TUFT_TEXTURE_SIDE, cover_meshes, tuft_texture};
 
 /// Lado de una celda (metros).
-const CELL_M: f32 = 8.0;
+pub(super) const CELL_M: f32 = 8.0;
 /// Radio con cobertura alrededor del punto observado.
 const RADIUS_M: f32 = 28.0;
 /// Cuánto se adelanta ese punto respecto a la cámara.
@@ -38,6 +39,22 @@ pub(super) const TUFT: usize = 0;
 pub(super) const PEBBLE: usize = 1;
 pub(super) const TWIG: usize = 2;
 pub(super) const ROOT: usize = 3;
+/// Formas de piedrecita. La primera usa el hueco `PEBBLE`; las demás van tras
+/// los tipos, una malla instanciada por forma.
+pub(super) const PEBBLE_SHAPES: usize = 8;
+/// Las primeras formas son cantos rodados; el resto, fragmentos angulosos.
+pub(super) const ROUNDED_SHAPES: usize = 4;
+/// Parte de su probabilidad que conservan las piedrecitas (un 15 % menos).
+const PEBBLE_KEEP: f32 = 0.85;
+/// Formas de mata. La primera usa el hueco `TUFT`; las demás van al final.
+pub(super) const TUFT_SHAPES: usize = 5;
+/// Primer hueco de las formas de mata añadidas.
+pub(super) const TUFT_EXTRA: usize = KINDS + PEBBLE_SHAPES - 1;
+pub(super) const MESHES: usize = TUFT_EXTRA + TUFT_SHAPES - 1;
+/// Reparto acumulado de las formas de mata: común, tupida, corta, alta y seca.
+const TUFT_SHARES: [f32; TUFT_SHAPES] = [0.35, 0.47, 0.70, 0.85, 1.0];
+/// Peso del bioma desierto desde el que no hay matas ni piedrecitas.
+const DESERT_BARE_WEIGHT: f32 = 0.25;
 
 /// Pesos de material de un punto: pradera, roca, arena, nieve y bosque.
 type Weights = [u8; 5];
@@ -49,12 +66,15 @@ pub(super) struct SurfacePatch<'a> {
     pub indices: &'a [u32],
     pub offset: Vec3,
     pub weights: Option<&'a [Weights]>,
+    /// El bioma dominante de la columna es el desierto.
+    pub desert_column: bool,
 }
 
 #[derive(Default)]
 struct Cell {
-    instances: [Vec<InstanceData>; KINDS],
+    instances: [Vec<InstanceData>; MESHES],
     height: f32,
+    lod: CellLod,
     /// La malla cambió: se sigue dibujando hasta rehacerla.
     stale: bool,
 }
@@ -63,14 +83,16 @@ struct Cell {
 pub struct GroundCover {
     /// `0` = desactivada; `1` = normal.
     density: f32,
-    meshes: Option<[Mesh; KINDS]>,
+    meshes: Option<[Mesh; LOD_MESHES]>,
     /// Capa blanca del array: el color lo pone cada instancia.
     layer: Option<u32>,
+    /// Capa con los colores de las briznas.
+    tuft_layer: Option<u32>,
     weights: HashMap<(i32, i32), Box<[Weights]>>,
     cells: HashMap<(i32, i32), Cell>,
     /// Celdas dibujadas y las instancias ya juntas por tipo.
     shown: Vec<(i32, i32)>,
-    visible: [Vec<InstanceData>; KINDS],
+    visible: [Vec<InstanceData>; LOD_MESHES],
 }
 
 /// `terrain.cover` de la configuración.
@@ -100,6 +122,10 @@ impl GroundCover {
 
     fn hide(&mut self) {
         self.shown.clear();
+        // Al volver a pantalla cada celda toma su nivel, sin fundido.
+        self.cells
+            .values_mut()
+            .for_each(|cell| cell.lod = CellLod::default());
         self.visible.iter_mut().for_each(Vec::clear);
     }
 
@@ -188,7 +214,7 @@ fn wanted_cells(center: Vec2) -> Vec<(i32, i32)> {
 }
 
 /// Número en `[0, 1)` propio de un punto de una celda.
-fn hash01(cell: (i32, i32), point: usize, salt: u32) -> f32 {
+pub(super) fn hash01(cell: (i32, i32), point: usize, salt: u32) -> f32 {
     let mut n = (cell.0 as u32).wrapping_mul(0x8da6_b343)
         ^ (cell.1 as u32).wrapping_mul(0xd816_3841)
         ^ (point as u32).wrapping_mul(0xcb1a_b31f)
@@ -270,19 +296,37 @@ fn surface_hits(
     hits
 }
 
+/// Si el punto es del bioma desierto. La arena solo sale de ese bioma, y roca y
+/// lodo la tapan igual que a pradera y bosque: su parte entre los tres es el
+/// peso del bioma. Donde no queda ninguno decide el bioma de la columna.
+fn is_desert(weights: Weights, desert_column: bool) -> bool {
+    let [grass, _, sand, _, forest] = weights.map(f32::from);
+    let flat = grass + sand + forest;
+    if flat <= 0.0 {
+        desert_column
+    } else {
+        sand > flat * DESERT_BARE_WEIGHT
+    }
+}
+
 /// Qué crece en un punto, según su material. `roll` en `[0, 1)`.
-fn pick_kind(weights: Weights, density: f32, clump: f32, roll: f32) -> Option<usize> {
+fn pick_kind(
+    weights: Weights,
+    desert_column: bool,
+    density: f32,
+    clump: f32,
+    roll: f32,
+) -> Option<usize> {
     let [grass, rock, sand, snow, forest] = weights.map(|w| f32::from(w) / 255.0);
     let soil = (1.0 - grass - rock - sand - snow - forest).max(0.0);
-    // El desierto (arena) no tiene matas de hierba ni piedrecitas.
-    let green = grass + forest;
-    let sandy = sand >= 0.5 || sand > green;
-    let tuft = if sandy {
+    // El desierto no tiene matas de hierba ni piedrecitas.
+    let desert = is_desert(weights, desert_column);
+    let tuft = if desert {
         0.0
     } else {
         (grass * 0.75 + forest * 0.3) * clump
     };
-    let pebble = if sandy {
+    let pebble = if desert {
         0.0
     } else {
         grass * 0.02 + rock * 0.14 + soil * 0.1 + forest * 0.03
@@ -295,9 +339,12 @@ fn pick_kind(weights: Weights, density: f32, clump: f32, roll: f32) -> Option<us
     ];
     let mut reached = 0.0;
     for (kind, chance) in chances {
+        let start = reached;
         reached += chance * density;
         if roll < reached {
-            return Some(kind);
+            // Se recorta dentro del tramo para no desplazar ramas ni raíces.
+            let thinned = kind == PEBBLE && roll >= start + (reached - start) * PEBBLE_KEEP;
+            return (!thinned).then_some(kind);
         }
     }
     None
@@ -309,25 +356,49 @@ fn place(cell: (i32, i32), point: usize, kind: usize, at: Vec3, hit: Hit, forest
     let yaw = Quat::from_rotation_y(hash01(cell, point, 4) * std::f32::consts::TAU);
     let lean = Quat::from_rotation_arc(Vec3::Y, hit.normal);
     let (rotation, scale, lift) = match kind {
-        TUFT => (yaw, 0.12 + 0.16 * size + 0.04 * forest, -0.02),
-        PEBBLE => {
-            let radius = 0.03 + 0.09 * size * size;
-            (lean * yaw, radius, -radius * 0.2)
+        TUFT => {
+            let width = 0.12 + 0.16 * size + 0.04 * forest;
+            let height = width * (0.85 + 0.3 * hash01(cell, point, 7));
+            let tilt = Quat::from_rotation_x((hash01(cell, point, 10) - 0.5) * 0.3)
+                * Quat::from_rotation_z((hash01(cell, point, 11) - 0.5) * 0.3);
+            (tilt * yaw, Vec3::new(width, height, width), -0.02)
         }
-        TWIG => (lean * yaw, 0.2 + 0.3 * size, 0.012),
-        _ => (lean * yaw, 0.45 + 0.5 * size, -0.015),
+        PEBBLE => {
+            let radius = 0.015 + 0.105 * size * size;
+            let stretch = Vec3::new(
+                0.75 + 0.5 * hash01(cell, point, 6),
+                0.7 + 0.5 * hash01(cell, point, 7),
+                0.75 + 0.5 * hash01(cell, point, 8),
+            );
+            let tilt = Quat::from_rotation_x((hash01(cell, point, 10) - 0.5) * 0.3)
+                * Quat::from_rotation_z((hash01(cell, point, 11) - 0.5) * 0.3);
+            (lean * tilt * yaw, stretch * radius, -radius * 0.25)
+        }
+        TWIG => (lean * yaw, Vec3::splat(0.2 + 0.3 * size), 0.012),
+        _ => (lean * yaw, Vec3::splat(0.45 + 0.5 * size), -0.015),
     };
-    Mat4::from_scale_rotation_translation(Vec3::splat(scale), rotation, at + Vec3::Y * lift)
+    Mat4::from_scale_rotation_translation(scale, rotation, at + Vec3::Y * lift)
 }
 
-fn tint(kind: usize, forest: f32, shade: f32) -> [f32; 4] {
+fn tint(kind: usize, forest: f32, shade: f32, hue: f32) -> [f32; 4] {
+    // Gris, pizarra, pardo, ocre y claro.
+    const STONES: [Vec3; 5] = [
+        Vec3::new(0.34, 0.33, 0.31),
+        Vec3::new(0.23, 0.23, 0.25),
+        Vec3::new(0.29, 0.21, 0.14),
+        Vec3::new(0.42, 0.31, 0.16),
+        Vec3::new(0.46, 0.43, 0.37),
+    ];
     let color = match kind {
+        // El color lo pone la textura; aquí solo varía cada mata.
         TUFT => {
-            let fresh =
-                Vec3::new(0.21, 0.36, 0.09).lerp(Vec3::new(0.12, 0.23, 0.07), forest.min(1.0));
-            fresh.lerp(Vec3::new(0.38, 0.34, 0.12), (shade - 0.6).max(0.0) * 1.8)
+            let shaded = Vec3::ONE.lerp(Vec3::new(0.6, 0.68, 0.8), forest.min(1.0));
+            let dried = Vec3::ONE.lerp(Vec3::new(1.4, 1.1, 0.7), (hue - 0.7).max(0.0) * 3.0);
+            shaded * dried * (0.8 + 0.4 * shade)
         }
-        PEBBLE => Vec3::new(0.34, 0.32, 0.28) * (0.65 + 0.7 * shade),
+        PEBBLE => {
+            STONES[(hue * STONES.len() as f32) as usize % STONES.len()] * (0.75 + 0.5 * shade)
+        }
         TWIG => Vec3::new(0.2, 0.13, 0.07) * (0.7 + 0.6 * shade),
         _ => Vec3::new(0.17, 0.11, 0.06) * (0.8 + 0.4 * shade),
     };
@@ -340,7 +411,7 @@ fn build_cell(
     patches: &[SurfacePatch<'_>],
     density: f32,
     layer: u32,
-) -> ([Vec<InstanceData>; KINDS], f32) {
+) -> ([Vec<InstanceData>; MESHES], f32) {
     let step = CELL_M / POINTS_PER_SIDE as f32;
     let points: Vec<Vec2> = (0..POINTS_PER_SIDE * POINTS_PER_SIDE)
         .map(|i| {
@@ -349,7 +420,7 @@ fn build_cell(
             Vec2::new(cell.0 as f32, cell.1 as f32) * CELL_M + (grid + jitter) * step
         })
         .collect();
-    let mut instances: [Vec<InstanceData>; KINDS] = Default::default();
+    let mut instances: [Vec<InstanceData>; MESHES] = Default::default();
     let (mut total, mut count) = (0.0, 0u32);
     for (i, hit) in surface_hits(cell, &points, patches).into_iter().enumerate() {
         // Sin paredes ni interior de cueva (`uv.x >= 1.5`).
@@ -371,15 +442,30 @@ fn build_cell(
             (points[i].y / 2.5).floor() as i32,
         );
         let clump = 0.15 + 1.3 * hash01(clump_key, 0, 9);
-        let Some(kind) = pick_kind(weights, density, clump, hash01(cell, i, 2)) else {
+        let desert_column = patches[hit.patch].desert_column;
+        let roll = hash01(cell, i, 2);
+        let Some(kind) = pick_kind(weights, desert_column, density, clump, roll) else {
             continue;
         };
         let forest = f32::from(weights[4]) / 255.0;
         let at = Vec3::new(points[i].x, hit.height, points[i].y);
         let mut instance = InstanceData::new(place(cell, i, kind, at, hit, forest), 0.0, layer);
-        instance.flag_pad[3] = if kind == PEBBLE { 0.75 } else { 0.95 };
-        instance.base_color_factor = tint(kind, forest, hash01(cell, i, 5));
-        instances[kind].push(instance);
+        let shape = ((hash01(cell, i, 12) * PEBBLE_SHAPES as f32) as usize).min(PEBBLE_SHAPES - 1);
+        // Los cantos rodados brillan algo más que los fragmentos.
+        instance.flag_pad[3] = match kind {
+            PEBBLE if shape < ROUNDED_SHAPES => 0.65 + 0.15 * hash01(cell, i, 15),
+            PEBBLE => 0.82 + 0.13 * hash01(cell, i, 15),
+            _ => 0.95,
+        };
+        instance.base_color_factor = tint(kind, forest, hash01(cell, i, 5), hash01(cell, i, 14));
+        let pick = hash01(cell, i, 16);
+        let tuft = TUFT_SHARES.iter().position(|&share| pick < share);
+        let mesh = match (kind, tuft) {
+            (PEBBLE, _) if shape > 0 => KINDS + shape - 1,
+            (TUFT, Some(tuft)) if tuft > 0 => TUFT_EXTRA + tuft - 1,
+            _ => kind,
+        };
+        instances[mesh].push(instance);
     }
     (instances, total / count.max(1) as f32)
 }
@@ -412,8 +498,16 @@ impl crate::engine3d::engine::State {
                 return;
             };
             let patches = self.ground_cover_patches(key);
-            let (instances, height) = build_cell(key, &patches, cover.density, layer);
+            let (mut instances, height) = build_cell(key, &patches, cover.density, layer);
+            if let Some(tuft_layer) = cover.tuft_layer {
+                let (first, extra) = instances.split_at_mut(TUFT_EXTRA);
+                for instance in first[TUFT].iter_mut().chain(extra.iter_mut().flatten()) {
+                    instance.tex_layer_pad[0] = tuft_layer as f32;
+                }
+            }
+            let previous = self.worldgen.ground_cover.cells.get(&key);
             let cell = Cell {
+                lod: previous.map(|cell| cell.lod).unwrap_or_default(),
                 instances,
                 height,
                 stale: false,
@@ -423,6 +517,9 @@ impl crate::engine3d::engine::State {
             built += 1;
         }
 
+        let (thresholds, levels) = self.lod_thresholds();
+        let thresholds = &thresholds[..levels.min(2)];
+        let now = std::time::Instant::now();
         let cover = &mut self.worldgen.ground_cover;
         cover.cells.retain(|key, _| wanted.contains(key));
         let ground = wanted
@@ -437,7 +534,14 @@ impl crate::engine3d::engine::State {
             .into_iter()
             .filter(|key| cover.cells.contains_key(key))
             .collect();
-        if built == 0 && shown == cover.shown {
+        let mut changed = built > 0 || shown != cover.shown;
+        for key in &shown {
+            if let Some(cell) = cover.cells.get_mut(key) {
+                let distance = cell_distance(*key, cell.height, eye);
+                changed |= cell.lod.update(distance, thresholds, now);
+            }
+        }
+        if !changed {
             return;
         }
         cover.visible.iter_mut().for_each(Vec::clear);
@@ -446,11 +550,8 @@ impl crate::engine3d::engine::State {
             let Some(cell) = cover.cells.get(key) else {
                 continue;
             };
-            for (all, instances) in cover.visible.iter_mut().zip(&cell.instances) {
-                let take = instances.len().min(left);
-                all.extend_from_slice(&instances[..take]);
-                left -= take;
-            }
+            cell.lod
+                .append(&cell.instances, &mut cover.visible, &mut left);
         }
         cover.shown = shown;
     }
@@ -466,6 +567,22 @@ impl crate::engine3d::engine::State {
                 }
                 _ => {
                     log::warn!("[worldgen] sin capa de textura para la cobertura del suelo");
+                    self.worldgen.ground_cover.density = 0.0;
+                    return false;
+                }
+            }
+        }
+        if self.worldgen.ground_cover.tuft_layer.is_none() {
+            let side = TUFT_TEXTURE_SIDE;
+            match self
+                .texture_array
+                .pack(&self.vulkan, &tuft_texture(), side, side)
+            {
+                Ok(layer) if layer != TextureArray::fallback_layer() => {
+                    self.worldgen.ground_cover.tuft_layer = Some(layer);
+                }
+                _ => {
+                    log::warn!("[worldgen] sin capa de textura para las matas");
                     self.worldgen.ground_cover.density = 0.0;
                     return false;
                 }
@@ -502,7 +619,12 @@ impl crate::engine3d::engine::State {
                     return None;
                 }
                 let mesh = self.meshes.get(chunk.mesh_idx?)?;
+                let biome = self.worldgen.biome_columns.get(&(key.0, key.2));
+                let desert_column = biome.is_some_and(|&biome| {
+                    rai_plugin_api::worldgen::BIOME_NAMES.get(usize::from(biome)) == Some(&"desert")
+                });
                 Some(SurfacePatch {
+                    desert_column,
                     positions: &mesh.rt_positions,
                     uvs: &mesh.rt_uvs,
                     indices: &mesh.rt_indices,

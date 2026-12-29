@@ -257,7 +257,7 @@ impl State {
                     job.physics_type = body_type.clone();
                 }
             }
-            for (id, rules) in &mut self.worldgen.scatter_rules {
+            for (id, rules) in self.worldgen.rules_mut() {
                 if matches(id)
                     && let Ok(mut value) = serde_json::from_str::<serde_json::Value>(rules)
                     && let Some(object) = value.as_object_mut()

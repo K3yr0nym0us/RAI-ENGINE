@@ -31,6 +31,9 @@ const MIN_WALK_SPEED: f32 = 0.2;
 const RUN_SPEED_RATIO: f32 = 1.15;
 /// Foot contacts per stride (one for each foot).
 const CONTACTS_PER_STRIDE: f32 = 2.0;
+/// Minimum seconds between two step sounds of one entity (human cadence).
+const MIN_WALK_STEP_PERIOD: f32 = 0.5;
+const MIN_RUN_STEP_PERIOD: f32 = 0.35;
 
 /// Explicit per-entity footstep configuration (`set_footstep_entity`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -60,6 +63,11 @@ impl FootstepEntityConfigs {
     #[must_use]
     pub fn get(&self, id: u32) -> Option<FootstepEntityConfig> {
         self.play.get(&id).or_else(|| self.edit.get(&id)).copied()
+    }
+
+    /// Entities with a configuration, possibly repeated.
+    pub fn ids(&self) -> impl Iterator<Item = u32> {
+        self.edit.keys().chain(self.play.keys()).copied()
     }
 
     pub fn clear_play(&mut self) {
@@ -205,6 +213,22 @@ fn advance_footsteps(
         contact_at += interval;
     }
     state.travel = total % interval;
+}
+
+/// Keeps at most one of the distance contacts, and none while the entity is
+/// still inside the period of its previous step. Feet alternate per step heard.
+fn limit_cadence(state: &mut FootstepEntityState, period: f32, contacts: &mut Vec<(f32, bool)>) {
+    let Some(&(_, first_left)) = contacts.first() else {
+        return;
+    };
+    if state.cooldown > 0.0 {
+        contacts.clear();
+        state.left_foot = first_left;
+    } else {
+        contacts.truncate(1);
+        state.left_foot = !first_left;
+        state.cooldown = period;
+    }
 }
 
 fn column_at(foot: Vec3, cell: f32, scene_offset: Vec3) -> Option<(i32, i32)> {
@@ -377,6 +401,16 @@ impl State {
         )
     }
 
+    /// Every entity [`is_walker`] may accept, without walking the whole scene.
+    fn footstep_candidates(&self) -> HashSet<u32> {
+        let mut ids: HashSet<u32> = self.save_registry.meta.walker_ids().iter().copied().collect();
+        ids.extend(self.play_character_entity);
+        ids.extend(self.character_entities.iter().copied());
+        ids.extend(self.entity_is_npc.keys().copied());
+        ids.extend(self.footsteps.configs.ids());
+        ids
+    }
+
     /// Detects footsteps of every walking entity once per play frame and plays
     /// the sound of the biome under each foot.
     pub fn update_footsteps(&mut self) {
@@ -391,9 +425,10 @@ impl State {
             .set_footstep_settings(self.footsteps.settings.clone());
         let stride = self.footsteps.settings.stride.clamp(0.2, 3.0);
         let settings = self.footsteps.settings.clone();
-        let ids = self.world.entities().to_vec();
-        let alive: HashSet<u32> = ids.iter().copied().collect();
-        self.footsteps.entities.retain(|id, _| alive.contains(id));
+        self.footsteps
+            .entities
+            .retain(|&id, _| self.world.get::<Transform>(id).is_some());
+        let ids = self.footstep_candidates();
         let projectiles: HashSet<u32> = self
             .active_projectiles
             .iter()
@@ -436,6 +471,7 @@ impl State {
             };
             let (previous, delta, horizontal, speed) = {
                 let state = self.footsteps.entities.entry(id).or_default();
+                state.cooldown = (state.cooldown - dt).max(0.0);
                 let Some(previous) = state.last_position.replace(position.to_array()) else {
                     continue;
                 };
@@ -466,6 +502,12 @@ impl State {
                     continue;
                 }
                 advance_footsteps(state, horizontal, stride, &mut contacts);
+                let period = if speed > PLAY_CHARACTER_KEYBOARD_SPEED * RUN_SPEED_RATIO {
+                    MIN_RUN_STEP_PERIOD
+                } else {
+                    MIN_WALK_STEP_PERIOD
+                };
+                limit_cadence(state, period, &mut contacts);
                 (previous, delta, horizontal, speed)
             };
             if contacts.is_empty() {

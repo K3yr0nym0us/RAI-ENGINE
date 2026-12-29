@@ -401,14 +401,27 @@ impl State {
         self.poll_tier_bakes();
         self.poll_model_preloads();
         self.poll_raiasset_reloads();
-        if self.scene_stream_active() {
-            // The world is on screen: upload by time, not by step count.
-            let started = Instant::now();
-            while !self.model_preload_gpu_queue.is_empty() && started.elapsed() < FRAME_BUDGET {
-                self.advance_gpu_model_preloads(1);
-            }
+        // Meshes and textures upload by time: a step blocks until the GPU has
+        // the data, so a fixed count froze the window with heavy models.
+        // With the scene streaming the world is on screen: tighter budget, no
+        // step cap. Otherwise twice the time, so loading does not drag.
+        let (max_steps, budget) = if self.scene_stream_active() && gpu_parts_budget > 0 {
+            (usize::MAX, FRAME_BUDGET)
         } else {
-            self.advance_gpu_model_preloads(gpu_parts_budget);
+            (gpu_parts_budget, FRAME_BUDGET * 2)
+        };
+        let started = Instant::now();
+        let mut steps = 0;
+        while steps < max_steps
+            && !self.model_preload_gpu_queue.is_empty()
+            && (steps == 0 || started.elapsed() < budget)
+        {
+            #[cfg(feature = "profiling")]
+            puffin::profile_scope!("models/gpu_upload_step");
+            let step = Instant::now();
+            self.advance_gpu_model_preloads(1);
+            self.worldgen.scatter_stats.upload_step(step.elapsed());
+            steps += 1;
         }
         // El swap del jugador se reparte también por frame: nada de esperar la
         // malla en el hilo del motor mientras la ventana debe seguir pintando.

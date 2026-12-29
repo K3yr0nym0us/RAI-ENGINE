@@ -290,12 +290,27 @@ fn every_catalog_model_ships_with_the_plugin() {
         .join("../../plugins/worldgen/assets/models");
     for model in WORLDGEN_ENV_MODELS {
         assert!(root.join(model.relative_path).is_file(), "{}", model.id);
-        assert!(
-            (0..4).any(|biome| worldgen_env_models_for_biome(biome).contains(&model.id)),
-            "{} is in no biome",
-            model.id
-        );
     }
+}
+
+#[test]
+fn saved_desert_lists_keep_the_succulent_and_lose_small_stones() {
+    let mut entries: [Vec<BiomeScatterEntry>; 4] = std::array::from_fn(|_| Vec::new());
+    for model in [
+        "cheiridopsis_succulent",
+        "sand_rocks_small_01",
+        "boulder_01",
+    ] {
+        entries[3].push(BiomeScatterEntry {
+            id: model.to_string(),
+            model_id: model.to_string(),
+            rules: biome_scatter_rules(3),
+            customized: true,
+        });
+    }
+    let normalized = normalize_biome_scatter_entries(&entries, &[true; 4]);
+    let kept: Vec<&str> = normalized[3].iter().map(|e| e.model_id.as_str()).collect();
+    assert_eq!(kept, ["cheiridopsis_succulent", "boulder_01"]);
 }
 
 #[test]
@@ -506,7 +521,12 @@ fn distribute(panel: &PanelState) -> Vec<(String, usize)> {
 
 #[test]
 fn every_bundled_model_is_a_default_entry() {
+    // Bundled but offered in no biome: small stones of the desert.
+    const RETIRED: &str = "sand_rocks_small_01";
     for model in WORLDGEN_ENV_MODELS {
+        if model.id == RETIRED {
+            continue;
+        }
         assert!(
             (0..4).any(|biome| worldgen_env_models_for_biome(biome).contains(&model.id)),
             "{} is in no biome",

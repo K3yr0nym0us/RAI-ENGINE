@@ -862,9 +862,15 @@ impl PhysicsWorld {
             {
                 let t = body.translation();
                 let r = body.rotation();
-                if let Some(transform) = ecs.get_mut::<Transform>(entity) {
-                    transform.position = glam::Vec3::new(t.x, t.y, t.z);
-                    transform.rotation = glam::Quat::from_xyzw(r.x, r.y, r.z, r.w);
+                let position = glam::Vec3::new(t.x, t.y, t.z);
+                let rotation = glam::Quat::from_xyzw(r.x, r.y, r.z, r.w);
+                // A resting body must not count as a change of its entity.
+                let moved = ecs.get::<Transform>(entity).is_some_and(|transform| {
+                    transform.position != position || transform.rotation != rotation
+                });
+                if moved && let Some(transform) = ecs.get_mut::<Transform>(entity) {
+                    transform.position = position;
+                    transform.rotation = rotation;
                 }
             }
         }

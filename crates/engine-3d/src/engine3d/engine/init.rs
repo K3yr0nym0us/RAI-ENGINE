@@ -494,6 +494,7 @@ impl State {
             billboard_reuploads: Vec::new(),
             lod_transitions: Default::default(),
             scene_batch_scratch: Default::default(),
+            static_scene: Default::default(),
             runtime_lods: HashMap::new(),
             glb_texture_catalog_cache: HashMap::new(),
             sun_entity: None,

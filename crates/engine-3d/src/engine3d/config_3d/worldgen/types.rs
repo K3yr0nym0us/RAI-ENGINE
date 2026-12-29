@@ -4,6 +4,7 @@
 //! módulo solo la consume: mallas → GPU, entidades ECS y eventos de progreso,
 //! con presupuesto por frame (mismo patrón que la precarga de modelos).
 
+use super::scatter_queue::{ScatterRequest, ScatterStats};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
@@ -372,6 +373,9 @@ pub struct WorldgenState {
     pub placements: Vec<WorldgenPlacement>,
     /// Instancias de scatter pendientes de spawn (presupuesto por frame).
     pub scatter_jobs: VecDeque<PendingScatterJob>,
+    /// Scatter commands waiting for their model to be in the GPU cache.
+    pub scatter_requests: VecDeque<ScatterRequest>,
+    pub scatter_stats: ScatterStats,
     /// Reglas de scatter aplicadas por blueprint (persistencia F8).
     pub scatter_rules: Vec<(String, String)>,
     /// Traslación de la geometría de la DLL: esquina mínima del área generada.
@@ -404,6 +408,20 @@ pub struct WorldgenState {
     pub terrain_edits: Vec<Vec<TerraformSegment>>,
     /// Stroke currently being sculpted (mouse held), if any.
     pub terraform_stroke: Option<crate::engine3d::config_3d::terraform::TerraformStrokeInProgress>,
+}
+
+impl WorldgenState {
+    /// Scatter rules that still follow blueprint edits: applied and queued.
+    pub(super) fn rules_mut(&mut self) -> impl Iterator<Item = (&str, &mut String)> {
+        self.scatter_rules
+            .iter_mut()
+            .map(|(id, rules)| (id.as_str(), rules))
+            .chain(
+                self.scatter_requests
+                    .iter_mut()
+                    .map(|request| (request.blueprint_id.as_str(), &mut request.rules_json)),
+            )
+    }
 }
 
 impl Default for WorldgenState {
@@ -443,6 +461,8 @@ impl Default for WorldgenState {
             leave_water: false,
             placements: Vec::new(),
             scatter_jobs: VecDeque::new(),
+            scatter_requests: VecDeque::new(),
+            scatter_stats: ScatterStats::default(),
             scatter_rules: Vec::new(),
             scene_offset: glam::Vec3::ZERO,
             generation: None,

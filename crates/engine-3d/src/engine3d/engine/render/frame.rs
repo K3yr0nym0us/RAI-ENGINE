@@ -186,7 +186,7 @@ impl State {
         let caster_margin = self.shadow_caster_margin_m();
         let light_dir = self.directional_light_dir;
 
-        let partitioned = self.collect_scene_partitioned(
+        let (static_scene, partitioned) = self.collect_scene_partitioned(
             &frustum_vp,
             eye,
             light_dir,
@@ -249,7 +249,7 @@ impl State {
             super::frame_batches::build_static_mesh_batches(
                 &self.meshes,
                 &self.runtime_lods,
-                &partitioned,
+                [&static_scene.batches, &partitioned],
                 &ghost_instances,
             );
         // Sin sombra propia: solo entran en los lotes del pase visible.
@@ -778,22 +778,34 @@ impl State {
         };
 
         phase!(phase, "render/rt_scene");
-        let rt_records = if raytracing {
-            collect_rt_instances(self, &partitioned.opaque, &partitioned.opaque_no_shadow)
-        } else {
-            Vec::new()
-        };
         // Con RT por hardware el TLAS ya tiene las instancias: no hace falta deformar
-        // todos los tri├íngulos ni reconstruir el BVH software cada vez que algo se mueve.
+        // todos los triángulos ni reconstruir el BVH software cada vez que algo se mueve.
         let hw_rt = raytracing && self.vulkan.hw_rt();
+        let mut rt_static = std::mem::take(&mut self.static_scene.rt);
+        let mut rt_records = Vec::new();
+        // Los primeros `rt_static_count` registros son los estáticos retenidos.
+        let mut rt_static_count = 0;
+        if raytracing {
+            rt_static.refresh(self, static_scene.stamp, &static_scene.batches, hw_rt);
+            rt_records.extend_from_slice(&rt_static.records);
+            rt_static_count = rt_records.len();
+            rt_records.extend(collect_rt_instances(
+                self,
+                &partitioned.opaque,
+                &partitioned.opaque_no_shadow,
+            ));
+        }
         let packed_materials: Vec<RtMaterialGpu> = if hw_rt {
             self.rt_scene_cache = None;
-            pack_rt_materials(self, &rt_records)
+            pack_rt_materials(self, &rt_static.materials, &rt_records[rt_static_count..])
         } else {
             Vec::new()
         };
         let rt_blob: Option<Arc<RtSceneBlob>> = if raytracing && !hw_rt {
-            let hash = rt_scene_hash(self, &rt_records);
+            let mut hasher = DefaultHasher::new();
+            rt_static.hash.hash(&mut hasher);
+            rt_scene_hash(self, &rt_records[rt_static_count..]).hash(&mut hasher);
+            let hash = hasher.finish();
             let cached = self
                 .rt_scene_cache
                 .as_ref()
@@ -812,6 +824,8 @@ impl State {
         } else {
             None
         };
+
+        self.static_scene.rt = rt_static;
 
         let mut rt: Vec<RtBatch> = Vec::with_capacity(rt_records.len());
         for (index, rec) in rt_records.iter().enumerate() {
@@ -993,6 +1007,7 @@ impl State {
             shadow_skinned_batches,
             skinned_transparent_batches,
         ));
+        self.static_scene.assembly = static_scene;
 
         // HUD egui del juego (todos los tipos del Player UI): pase sobre la
         // escena en el mismo command buffer, antes de `finish_present` en

@@ -1,0 +1,204 @@
+use std::time::Duration;
+
+use glam::Mat4;
+
+use super::*;
+
+const THRESHOLDS: [f32; 3] = [40.0, 100.0, 150.0];
+const EYE: Vec3 = Vec3::new(0.0, 2.0, 0.0);
+
+/// A camera at [`EYE`] looking down -Z with a 90° square frustum.
+fn view(eye: Vec3) -> View {
+    let projection = Mat4::perspective_rh(90f32.to_radians(), 1.0, 0.1, 1000.0);
+    let camera = Mat4::look_at_rh(eye, eye + Vec3::NEG_Z, Vec3::Y);
+    View {
+        frustum: FrustumPlanes::from_view_proj(&(projection * camera)),
+        eye,
+        grow: Vec3::ZERO,
+        thresholds: THRESHOLDS,
+        levels: 3,
+    }
+}
+
+fn draw(class: DrawClass, mesh_idx: usize, position: Vec3) -> Draw {
+    Draw {
+        key: DrawKey {
+            class,
+            mesh_idx,
+            layer: 0,
+            probe: -1,
+            albedo: AlbedoArray::Standard,
+        },
+        inst: InstanceData::new(Mat4::from_translation(position), 0.0, 0),
+    }
+}
+
+fn item(id: EntityId, position: Vec3) -> Item {
+    Item {
+        id,
+        center: position,
+        half: Vec3::splat(0.5),
+        origin: position,
+        mesh_idx: 0,
+        tex_idx: 0,
+        surface: [0; 4],
+        near: vec![draw(DrawClass::Caster, 0, position)],
+        billboard: None,
+    }
+}
+
+fn run(grid: &mut Grid, view: &View, now: Instant) -> (Assembly, u64, Vec<Fading>) {
+    let mut fading = Vec::new();
+    let signature = grid.update(view, now, &mut fading);
+    let mut out = Assembly::default();
+    grid.assemble(|mesh, level| mesh * 10 + usize::from(level), &mut out);
+    (out, signature, fading)
+}
+
+/// `(id, level, forward)` of every opaque instance.
+fn drawn(assembly: &Assembly) -> Vec<(EntityId, u8, bool)> {
+    let mut all: Vec<_> = assembly
+        .batches
+        .opaque
+        .iter()
+        .flat_map(|batch| {
+            batch
+                .entity_ids
+                .iter()
+                .enumerate()
+                .map(|(i, &id)| (id, batch.lod, i < batch.forward_count))
+        })
+        .collect();
+    all.sort_unstable();
+    all
+}
+
+#[test]
+fn entities_are_culled_and_levelled_like_one_by_one() {
+    let mut grid = Grid::default();
+    let positions = [
+        Vec3::new(0.0, 0.0, -10.0),
+        Vec3::new(1.0, 0.0, -70.0),
+        Vec3::new(-3.0, 0.0, -130.0),
+        // Behind the camera.
+        Vec3::new(0.0, 0.0, 60.0),
+    ];
+    for (id, &position) in (1..).zip(&positions) {
+        grid.upsert(item(id, position));
+    }
+    let (assembly, _, fading) = run(&mut grid, &view(EYE), Instant::now());
+    assert!(fading.is_empty());
+    assert_eq!(drawn(&assembly), [(1, 0, true), (2, 1, true), (3, 2, true)]);
+}
+
+#[test]
+fn a_cell_across_a_frustum_plane_is_culled_per_entity() {
+    let mut grid = Grid::default();
+    // Same cell, at 90° field of view only the first one is inside.
+    grid.upsert(item(1, Vec3::new(2.0, 0.0, -10.0)));
+    grid.upsert(item(2, Vec3::new(20.0, 0.0, -10.0)));
+    let (assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
+    assert_eq!(drawn(&assembly), [(1, 0, true)]);
+
+    // With the light growth it casts a shadow without being drawn forward.
+    let mut lit = view(EYE);
+    lit.grow = Vec3::new(15.0, 0.0, 0.0);
+    let (assembly, _, _) = run(&mut grid, &lit, Instant::now());
+    assert_eq!(drawn(&assembly), [(1, 0, true), (2, 0, false)]);
+    let batch = &assembly.batches.opaque[0];
+    assert_eq!(batch.entity_ids, [1, 2], "casters go after the prefix");
+}
+
+#[test]
+fn a_cell_across_a_lod_band_levels_each_entity() {
+    let mut grid = Grid::default();
+    grid.upsert(item(1, Vec3::new(0.0, 0.0, -26.0)));
+    grid.upsert(item(2, Vec3::new(0.0, 0.0, -46.0)));
+    let (assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
+    assert_eq!(drawn(&assembly), [(1, 0, true), (2, 1, true)]);
+    let meshes: Vec<_> = assembly.batches.opaque.iter().map(|b| b.mesh_idx).collect();
+    assert!(meshes.contains(&0) && meshes.contains(&1), "{meshes:?}");
+}
+
+#[test]
+fn moving_the_camera_fades_and_then_settles() {
+    let mut grid = Grid::default();
+    grid.upsert(item(1, Vec3::new(0.0, 0.0, -30.0)));
+    let start = Instant::now();
+    let (_, still, _) = run(&mut grid, &view(EYE), start);
+    let (_, again, _) = run(&mut grid, &view(EYE), start);
+    assert_eq!(still, again, "nothing to reassemble");
+
+    let back = view(EYE + Vec3::Z * 20.0);
+    let (assembly, _, fading) = run(&mut grid, &back, start);
+    assert!(drawn(&assembly).is_empty(), "the per-frame path draws it");
+    assert_eq!(fading.len(), 1);
+    assert_eq!((fading[0].level, fading[0].from, fading[0].forward), (1, 0, true));
+
+    let later = start + Duration::from_secs(1);
+    let (assembly, _, fading) = run(&mut grid, &back, later);
+    assert!(fading.is_empty());
+    assert_eq!(drawn(&assembly), [(1, 1, true)]);
+    assert_eq!(grid.level_of(1), Some(1));
+}
+
+#[test]
+fn something_coming_back_on_screen_does_not_fade() {
+    let mut grid = Grid::default();
+    grid.upsert(item(1, Vec3::new(0.0, 0.0, -30.0)));
+    let now = Instant::now();
+    run(&mut grid, &view(EYE), now);
+    let (assembly, _, _) = run(&mut grid, &view(EYE + Vec3::Z * -200.0), now);
+    assert!(drawn(&assembly).is_empty());
+    assert_eq!(grid.level_of(1), None);
+    let (assembly, _, fading) = run(&mut grid, &view(EYE + Vec3::Z * 50.0), now);
+    assert!(fading.is_empty());
+    assert_eq!(drawn(&assembly), [(1, 1, true)]);
+}
+
+#[test]
+fn the_billboard_replaces_every_part_far_away() {
+    let mut grid = Grid::default();
+    let position = Vec3::new(0.0, 0.0, -300.0);
+    let mut tree = item(1, position);
+    tree.near.push(draw(DrawClass::Caster, 7, position));
+    tree.billboard = Some(draw(DrawClass::NoShadow, 0, position));
+    grid.upsert(tree);
+    let (assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
+    assert!(assembly.batches.opaque.is_empty());
+    let [billboard] = assembly.batches.opaque_no_shadow.as_slice() else {
+        panic!("one billboard batch");
+    };
+    assert_eq!((billboard.lod, billboard.mesh_idx), (3, 3));
+    assert_eq!(billboard.forward_count, 1);
+}
+
+#[test]
+fn only_real_changes_move_the_revision() {
+    let mut grid = Grid::default();
+    let position = Vec3::new(0.0, 0.0, -10.0);
+    grid.upsert(item(1, position));
+    grid.upsert(item(2, position + Vec3::X));
+    grid.upsert(item(3, position - Vec3::X));
+    let revision = grid.revision();
+    grid.upsert(item(2, position + Vec3::X));
+    grid.remove(99);
+    assert_eq!(grid.revision(), revision);
+
+    // Moving to another cell and removing keep every other entity intact.
+    grid.upsert(item(1, Vec3::new(0.0, 0.0, -35.0)));
+    grid.remove(3);
+    assert!(grid.revision() > revision);
+    let (assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
+    assert_eq!(drawn(&assembly), [(1, 0, true), (2, 0, true)]);
+    for batch in &assembly.batches.opaque {
+        for (instance, &id) in batch.instances.iter().zip(&batch.entity_ids) {
+            let z = if id == 1 { -35.0 } else { -10.0 };
+            assert_eq!(instance.model[3][2], z, "entity {id}");
+        }
+    }
+
+    grid.clear();
+    let (assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
+    assert!(drawn(&assembly).is_empty());
+}

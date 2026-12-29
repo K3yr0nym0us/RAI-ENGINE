@@ -207,6 +207,21 @@ impl State {
             .worldgen
             .scatter_rules
             .iter()
+            .map(|rule| (&rule.0, &rule.1))
+            // Saved while inserting: the queued requests keep their rules too.
+            .chain(
+                self.worldgen
+                    .scatter_requests
+                    .iter()
+                    .filter(|request| {
+                        !self
+                            .worldgen
+                            .scatter_rules
+                            .iter()
+                            .any(|(id, _)| *id == request.blueprint_id)
+                    })
+                    .map(|request| (&request.blueprint_id, &request.rules_json)),
+            )
             .filter_map(|(id, json)| {
                 let mut value: serde_json::Value = serde_json::from_str(json).ok()?;
                 if value.get("blueprintId").is_none() {

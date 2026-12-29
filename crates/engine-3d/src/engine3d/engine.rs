@@ -667,6 +667,8 @@ pub struct State {
     pub lod_transitions: crate::engine3d::config_3d::lod_transition::LodTransitions,
     /// Reused buffers of the per-frame scene batching pass.
     pub(crate) scene_batch_scratch: crate::engine3d::engine::render::batches::SceneBatchScratch,
+    /// Instances of the static entities, kept between frames.
+    pub(crate) static_scene: crate::engine3d::engine::render::static_scene::StaticSceneCache,
     /// Lazy index LODs of every other mesh (terrain, primitives, merged...).
     pub runtime_lods: HashMap<usize, crate::engine3d::config_3d::runtime_lod::RuntimeLod>,
     pub glb_texture_catalog_cache:
