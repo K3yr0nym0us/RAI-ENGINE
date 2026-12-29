@@ -336,6 +336,7 @@ impl crate::engine3d::engine::State {
         model_path: &str,
         placement: PendingPlacement,
     ) {
+        self.worldgen.restore_pending = true;
         self.worldgen.placements.push(WorldgenPlacement {
             blueprint_id: placement.blueprint_id,
             position: placement.position,

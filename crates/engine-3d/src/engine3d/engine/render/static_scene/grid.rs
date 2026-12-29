@@ -5,6 +5,8 @@
 //! Instances are kept grouped by batch key inside every cell, so a whole cell
 //! is copied slice by slice.
 
+mod assembly;
+
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::time::Instant;
@@ -14,11 +16,12 @@ use glam::Vec3;
 use crate::engine3d::config_3d::lod_transition::{fresh_level, hysteresis_level, step_level};
 use crate::engine3d::config_3d::model_lod::{BILLBOARD_LEVEL, lod_distance};
 use crate::engine3d::ecs::{EntityHasher, EntityId, EntityMap};
-use crate::engine3d::engine::render::batches::{PartitionedBatches, SceneInstanceBatch};
 use crate::engine3d::engine::render::frustum::FrustumPlanes;
-use crate::engine3d::engine::render::shadow_cull::{CasterRange, CasterVolume, push_range};
+use crate::engine3d::engine::render::shadow_cull::{CasterRange, CasterVolume};
 use crate::engine3d::mesh::InstanceData;
 use crate::engine3d::texture::AlbedoArray;
+pub(crate) use assembly::Assembly;
+use assembly::Run;
 
 /// Side of a grid cell on the ground plane.
 pub(crate) const CELL_SIZE_M: f32 = 24.0;
@@ -216,6 +219,8 @@ struct Cell {
     groups: Vec<Group>,
     bounds: Bounds,
     bounds_stale: bool,
+    /// Grid revision of the last change of its instances.
+    version: u64,
     cover: Cover,
     lod: CellLod,
 }
@@ -228,6 +233,7 @@ impl Cell {
             groups: Vec::new(),
             bounds: Bounds::EMPTY,
             bounds_stale: false,
+            version: 0,
             cover: Cover::Hidden,
             lod: CellLod::Unseen,
         }
@@ -388,90 +394,6 @@ impl Cell {
     }
 }
 
-/// Where the instances of a caster batch are.
-pub(crate) struct CasterList {
-    /// Full detail mesh, to draw coarser variants in far cascades.
-    pub mesh_idx: usize,
-    pub ranges: Vec<CasterRange>,
-}
-
-/// Batches assembled from the grid, kept between frames to reuse them.
-#[derive(Default)]
-pub(crate) struct Assembly {
-    pub batches: PartitionedBatches,
-    /// Shadow culling data of each batch of atches.opaque.
-    pub casters: Vec<CasterList>,
-    index: HashMap<(DrawKey, u8), usize>,
-    /// `(grid revision, view signature)` they were built from.
-    pub stamp: Option<(u64, u64)>,
-}
-
-impl Assembly {
-    fn reset(&mut self) {
-        let batches = &mut self.batches;
-        for batch in batches
-            .opaque
-            .iter_mut()
-            .chain(&mut batches.opaque_no_shadow)
-            .chain(&mut batches.transparent)
-        {
-            batch.instances.clear();
-            batch.entity_ids.clear();
-            batch.forward_count = 0;
-        }
-        for list in &mut self.casters {
-            list.ranges.clear();
-        }
-    }
-
-    /// Appends instances of one cell; `area` covers all of them.
-    fn push(
-        &mut self,
-        key: DrawKey,
-        level: u8,
-        variant: &impl Fn(usize, u8) -> usize,
-        ids: &[EntityId],
-        instances: &[InstanceData],
-        area: CasterRange,
-    ) {
-        let list = match key.class {
-            DrawClass::Caster => &mut self.batches.opaque,
-            DrawClass::NoShadow => &mut self.batches.opaque_no_shadow,
-            DrawClass::Blend => &mut self.batches.transparent,
-        };
-        let index = *self.index.entry((key, level)).or_insert_with(|| {
-            list.push(SceneInstanceBatch {
-                mesh_idx: variant(key.mesh_idx, level),
-                texture_layer: key.layer,
-                probe_layer: key.probe,
-                lod: level,
-                albedo: key.albedo,
-                instances: Vec::new(),
-                entity_ids: Vec::new(),
-                forward_count: 0,
-            });
-            if key.class == DrawClass::Caster {
-                self.casters.push(CasterList {
-                    mesh_idx: key.mesh_idx,
-                    ranges: Vec::new(),
-                });
-            }
-            list.len() - 1
-        });
-        let batch = &mut list[index];
-        if key.class == DrawClass::Caster {
-            let range = CasterRange {
-                start: batch.instances.len() as u32,
-                count: instances.len() as u32,
-                ..area
-            };
-            push_range(&mut self.casters[index].ranges, range);
-        }
-        batch.instances.extend_from_slice(instances);
-        batch.entity_ids.extend_from_slice(ids);
-    }
-}
-
 #[derive(Default)]
 pub(crate) struct Grid {
     cells: Vec<Cell>,
@@ -560,6 +482,7 @@ impl Grid {
         });
         self.by_id.insert(item.id, (cell_index, slot_index));
         self.revision += 1;
+        cell.version = self.revision;
     }
 
     pub fn remove(&mut self, id: EntityId) {
@@ -594,6 +517,7 @@ impl Grid {
         }
         cell.bounds_stale = true;
         self.revision += 1;
+        cell.version = self.revision;
         let drawn = slot.drawn && cell.lod == CellLod::Mixed;
         Some((slot.level, slot.fade, drawn))
     }
@@ -656,22 +580,22 @@ impl Grid {
     /// Copies what the last [`Self::update`] chose. Casters that are off screen
     /// go after the forward prefix of their batch.
     pub fn assemble(&self, variant: impl Fn(usize, u8) -> usize, out: &mut Assembly) {
-        out.reset();
-        self.copy(FORWARD, &variant, out);
-        let batches = &mut out.batches;
-        for batch in batches
-            .opaque
-            .iter_mut()
-            .chain(&mut batches.opaque_no_shadow)
-            .chain(&mut batches.transparent)
         {
-            batch.forward_count = batch.instances.len();
+            #[cfg(feature = "profiling")]
+            puffin::profile_scope!("scene/cache_plan");
+            out.begin();
+            self.plan(FORWARD, &variant, out);
+            out.close_forward();
+            self.plan(CASTER, &variant, out);
         }
-        self.copy(CASTER, &variant, out);
+        out.copy(|cell, group| {
+            let group = &self.cells[cell as usize].groups[group as usize];
+            (group.ids.as_slice(), group.instances.as_slice())
+        });
     }
 
-    fn copy(&self, wanted: u8, variant: &impl Fn(usize, u8) -> usize, out: &mut Assembly) {
-        for cell in &self.cells {
+    fn plan(&self, wanted: u8, variant: &impl Fn(usize, u8) -> usize, out: &mut Assembly) {
+        for (cell_index, cell) in self.cells.iter().enumerate() {
             let skipped = match cell.cover {
                 Cover::Hidden => true,
                 Cover::Full => wanted == CASTER,
@@ -687,7 +611,11 @@ impl Grid {
             };
             let center = (cell.bounds.min + cell.bounds.max) * 0.5;
             let half = (cell.bounds.max - cell.bounds.min) * 0.5;
-            for group in &cell.groups {
+            for (group_index, group) in cell.groups.iter().enumerate() {
+                let class = group.key.class;
+                if wanted == CASTER && class != DrawClass::Caster {
+                    continue;
+                }
                 // Only vegetation is small enough, often enough, to be dropped.
                 let radius = if cell.billboard {
                     group.radius
@@ -701,22 +629,30 @@ impl Grid {
                     half,
                     radius,
                 };
-                if wanted == CASTER && group.key.class != DrawClass::Caster {
-                    continue;
-                }
+                let run = |first: usize, count: usize| Run {
+                    cell: cell_index as u32,
+                    group: group_index as u32,
+                    first: first as u32,
+                    count: count as u32,
+                    version: cell.version,
+                    at: 0,
+                };
+                // Batch of the level last seen: looked up once, not per entity.
+                let mut found: Option<(u8, usize)> = None;
+                let mut emit = |level: u8, first: usize, count: usize| {
+                    let batch = match found {
+                        Some((of, batch)) if of == level => batch,
+                        _ => out.batch_of(group.key, level, variant),
+                    };
+                    found = Some((level, batch));
+                    out.add(class, batch, run(first, count), area);
+                };
                 if let Some(level) = uniform {
                     if group.far != (usize::from(level) == BILLBOARD_LEVEL) {
                         continue;
                     }
                     if cell.cover != Cover::Partial {
-                        out.push(
-                            group.key,
-                            level,
-                            variant,
-                            &group.ids,
-                            &group.instances,
-                            area,
-                        );
+                        emit(level, 0, group.members.len());
                         continue;
                     }
                 }
@@ -733,20 +669,11 @@ impl Grid {
                     if group.far != (usize::from(level) == BILLBOARD_LEVEL) {
                         continue;
                     }
-                    let one = i..i + 1;
-                    out.push(
-                        group.key,
-                        level,
-                        variant,
-                        &group.ids[one.clone()],
-                        &group.instances[one],
-                        area,
-                    );
+                    emit(level, i, 1);
                 }
             }
         }
     }
 }
-
 #[cfg(test)]
 mod tests;

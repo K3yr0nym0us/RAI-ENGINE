@@ -156,19 +156,25 @@ impl State {
         }
         self.worldgen_resolve_restored_placements();
         // A deleted entity must not come back from its placement on reopen.
-        let world = &self.world;
-        self.worldgen
-            .placements
-            .retain(|p| p.entity_id == 0 || world.get::<Transform>(p.entity_id).is_some());
+        if self.world.take_watched_removal() {
+            #[cfg(feature = "profiling")]
+            puffin::profile_scope!("worldgen/prune_placements");
+            let world = &self.world;
+            self.worldgen
+                .placements
+                .retain(|p| p.entity_id == 0 || world.get::<Transform>(p.entity_id).is_some());
+        }
         self.worldgen_snap_placements();
     }
 
     /// The manifest stores every scattered model both as an entity and as a
     /// placement: adopt the entity, and spawn only what has none.
     fn worldgen_resolve_restored_placements(&mut self) {
-        if self.worldgen.placements.iter().all(|p| p.restore.is_none()) {
+        if !std::mem::take(&mut self.worldgen.restore_pending) {
             return;
         }
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("worldgen/restore_placements");
         let mut placements = std::mem::take(&mut self.worldgen.placements);
         let claimed: HashSet<EntityId> = placements.iter().map(|p| p.entity_id).collect();
         let restored: Vec<(EntityId, Pose)> = self
@@ -246,14 +252,21 @@ impl State {
         if let Some(entity_id) = entity_id {
             placement.entity_id = entity_id;
             placement.snap = true;
+            self.world.watch_removal(entity_id);
+            self.worldgen.snap_pending = true;
         }
     }
 
     /// Snaps a few pending instances per frame, and each of them only once.
     fn worldgen_snap_placements(&mut self) {
-        if self.worldgen.status == WorldgenStatus::Generating || self.worldgen.spawned.is_empty() {
+        if !self.worldgen.snap_pending
+            || self.worldgen.status == WorldgenStatus::Generating
+            || self.worldgen.spawned.is_empty()
+        {
             return;
         }
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("worldgen/snap_placements");
         let pending: Vec<usize> = self
             .worldgen
             .placements
@@ -263,6 +276,8 @@ impl State {
             .map(|(index, _)| index)
             .take(SNAPS_PER_FRAME)
             .collect();
+        // A short batch is the last one.
+        self.worldgen.snap_pending = pending.len() == SNAPS_PER_FRAME;
         if pending.is_empty() {
             return;
         }

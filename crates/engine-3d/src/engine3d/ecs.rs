@@ -448,6 +448,10 @@ pub struct World {
     /// The same ids for the script lookups, which read at their own pace.
     /// None until their first read, which has to take everything.
     script_changes: Option<EntitySet>,
+    /// Ids whose removal somebody is waiting for.
+    watched: EntitySet,
+    /// One of them lost its transform since the last read.
+    watched_removed: bool,
 }
 
 impl Default for World {
@@ -460,6 +464,8 @@ impl Default for World {
             storages: FastHashMap::default(),
             changed: EntitySet::default(),
             script_changes: None,
+            watched: EntitySet::default(),
+            watched_removed: false,
         };
         // Registrar almacenamientos estÃ¡ndar
         w.register::<Transform>();
@@ -543,10 +549,26 @@ impl World {
         if self.alive_ids.remove(&entity) {
             self.alive.retain(|&e| e != entity);
         }
+        self.note_removal(entity);
         for storage in self.storages.values_mut() {
             storage.remove_entity(entity);
         }
         self.mark_changed(entity);
+    }
+
+    /// Reports the removal of `entity` in [`World::take_watched_removal`], so
+    /// whatever refers to it does not have to look for it every frame.
+    pub(crate) fn watch_removal(&mut self, entity: EntityId) {
+        self.watched.insert(entity);
+    }
+
+    /// Whether a watched entity was removed since the last call.
+    pub(crate) fn take_watched_removal(&mut self) -> bool {
+        std::mem::take(&mut self.watched_removed)
+    }
+
+    fn note_removal(&mut self, entity: EntityId) {
+        self.watched_removed |= self.watched.contains(&entity);
     }
 
     /// Records a change of data derived from the entity but kept outside its
@@ -589,6 +611,7 @@ impl World {
             return None;
         }
         self.alive.retain(|&e| e != entity);
+        self.note_removal(entity);
         self.mark_changed(entity);
         let components = self
             .storages
@@ -629,6 +652,9 @@ impl World {
     // â”€â”€ Componentes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     pub fn remove<T: 'static + Send>(&mut self, entity: EntityId) {
+        if TypeId::of::<T>() == TypeId::of::<Transform>() {
+            self.note_removal(entity);
+        }
         self.mark_changed(entity);
         if let Some(storage) = self.storages.get_mut(&TypeId::of::<T>()) {
             storage.remove_entity(entity);
@@ -672,6 +698,9 @@ impl World {
 
     #[allow(dead_code)]
     pub fn remove_component<T: 'static + Send>(&mut self, entity: EntityId) {
+        if TypeId::of::<T>() == TypeId::of::<Transform>() {
+            self.note_removal(entity);
+        }
         self.mark_changed(entity);
         if let Some(s) = self.storages.get_mut(&TypeId::of::<T>()) {
             s.remove_entity(entity);
@@ -789,6 +818,22 @@ mod tests {
         assert!(world.take_script_changes().unwrap().contains(&id));
         world.restart_script_changes();
         assert!(world.take_script_changes().is_none());
+    }
+
+    #[test]
+    fn only_the_removal_of_a_watched_entity_is_reported() {
+        let mut world = World::new();
+        let watched = world.spawn(Some("Tree"));
+        let other = world.spawn(Some("Rock"));
+        world.watch_removal(watched);
+        world.despawn(other);
+        assert!(!world.take_watched_removal());
+        let suspended = world.suspend(watched).unwrap();
+        assert!(world.take_watched_removal());
+        assert!(!world.take_watched_removal());
+        world.resume(suspended);
+        world.remove::<Transform>(watched);
+        assert!(world.take_watched_removal());
     }
 
     #[test]

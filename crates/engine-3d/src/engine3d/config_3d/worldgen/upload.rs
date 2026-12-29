@@ -85,6 +85,8 @@ impl crate::engine3d::engine::State {
                 continue;
             };
             self.set_entity_ground_blend(entity_id, ground_blend);
+            self.world.watch_removal(entity_id);
+            self.worldgen.snap_pending = true;
             self.worldgen.placements.push(WorldgenPlacement {
                 blueprint_id,
                 position: pose.position,

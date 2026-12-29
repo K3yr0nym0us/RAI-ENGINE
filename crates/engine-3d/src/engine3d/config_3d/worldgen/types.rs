@@ -367,6 +367,10 @@ pub struct WorldgenState {
     pub leave_water: bool,
     /// Colocaciones de blueprints registradas por el scatter (persistencia F8).
     pub placements: Vec<WorldgenPlacement>,
+    /// Some placement may still have to be linked to its entity.
+    pub restore_pending: bool,
+    /// Some placement may still have to be snapped to the terrain.
+    pub snap_pending: bool,
     /// Instancias de scatter pendientes de spawn (presupuesto por frame).
     pub scatter_jobs: VecDeque<PendingScatterJob>,
     /// Scatter commands waiting for their model to be in the GPU cache.
@@ -456,6 +460,8 @@ impl Default for WorldgenState {
             water_done: false,
             leave_water: false,
             placements: Vec::new(),
+            restore_pending: false,
+            snap_pending: false,
             scatter_jobs: VecDeque::new(),
             scatter_requests: VecDeque::new(),
             scatter_stats: ScatterStats::default(),

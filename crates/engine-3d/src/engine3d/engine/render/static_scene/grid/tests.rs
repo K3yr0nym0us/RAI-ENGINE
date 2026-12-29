@@ -229,3 +229,73 @@ fn caster_ranges_cover_every_instance_of_their_batch() {
         assert_eq!(next as usize, batch.instances.len());
     }
 }
+
+fn assert_same(kept: &Assembly, fresh: &Assembly) {
+    let filled = |assembly: &Assembly| {
+        let batches = &assembly.batches;
+        let mut all: Vec<_> = [&batches.opaque, &batches.opaque_no_shadow]
+            .into_iter()
+            .flatten()
+            .filter(|batch| !batch.instances.is_empty())
+            .map(|batch| {
+                (
+                    batch.mesh_idx,
+                    batch.lod,
+                    batch.forward_count,
+                    batch.entity_ids.clone(),
+                    bytemuck::cast_slice::<InstanceData, u8>(&batch.instances).to_vec(),
+                )
+            })
+            .collect();
+        all.sort_unstable();
+        all
+    };
+    assert_eq!(filled(kept), filled(fresh));
+}
+
+#[test]
+fn a_kept_assembly_matches_a_new_one() {
+    let mut grid = Grid::default();
+    // Enough to be copied in parallel.
+    for id in 1..=6000u32 {
+        let x = (id % 60) as f32 - 30.0;
+        let z = -((id / 60) as f32) * 1.5;
+        grid.upsert(item(id, Vec3::new(x, 0.0, z)));
+    }
+    let mut kept = Assembly::default();
+    let mut fading = Vec::new();
+    let start = Instant::now();
+    for step in 0..8u32 {
+        if step == 3 {
+            grid.remove(7);
+            grid.upsert(item(9000, Vec3::new(0.0, 0.0, -5.0)));
+        }
+        let eye = EYE + Vec3::new(step as f32 * 4.0, 0.0, step as f32 * -6.0);
+        // A second apart, so that no cross-fade is left.
+        grid.update(
+            &view(eye),
+            start + Duration::from_secs(u64::from(step)),
+            &mut fading,
+        );
+        grid.assemble(|mesh, level| mesh * 10 + usize::from(level), &mut kept);
+        let mut fresh = Assembly::default();
+        grid.assemble(|mesh, level| mesh * 10 + usize::from(level), &mut fresh);
+        assert_same(&kept, &fresh);
+    }
+}
+
+#[test]
+fn only_what_changed_is_copied_again() {
+    let mut grid = Grid::default();
+    grid.upsert(item(1, Vec3::new(0.0, 0.0, -10.0)));
+    let (mut assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
+    let variant = |mesh: usize, _: u8| mesh;
+    assembly.batches.opaque[0].entity_ids[0] = 99;
+    grid.assemble(variant, &mut assembly);
+    assert_eq!(assembly.batches.opaque[0].entity_ids, [99], "left alone");
+
+    grid.upsert(item(2, Vec3::new(1.0, 0.0, -10.0)));
+    grid.update(&view(EYE), Instant::now(), &mut Vec::new());
+    grid.assemble(variant, &mut assembly);
+    assert_eq!(assembly.batches.opaque[0].entity_ids, [1, 2]);
+}

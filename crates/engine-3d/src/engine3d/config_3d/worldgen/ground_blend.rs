@@ -269,6 +269,8 @@ impl State {
         if cell <= 0.0 || self.worldgen.columns.is_empty() {
             return;
         }
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("worldgen/ground_blend");
         let contacts = &mut self.worldgen.ground_contacts;
         // A new terrain revision is swept once the previous one has drained.
         if contacts.swept != Some(contacts.revision) && contacts.queue.is_empty() {
