@@ -179,14 +179,12 @@ impl crate::engine3d::engine::State {
             self.worldgen
                 .ground_cover
                 .store_column((cx, cz), pixels, forest, *dim);
-            self.worldgen
-                .footstep_columns
-                .entry((cx, cz))
-                .or_insert_with(|| super::types::FootstepColumn {
-                    splat: pixels.clone(),
-                    forest: forest.unwrap_or_default().to_vec(),
-                    dim: *dim,
-                });
+            if let Some(biome) = chunk.biome {
+                self.worldgen
+                    .biome_columns
+                    .entry((cx, cz))
+                    .or_insert(biome);
+            }
         }
         let tex_idx = stamped
             .map(|(tex_idx, _, _)| tex_idx)

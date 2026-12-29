@@ -213,36 +213,6 @@ impl ScriptEngine {
         self.api_ctx.drain_cmds()
     }
 
-    /// `fn on_footstep(event)` of the scene script: a detected footstep with
-    /// entity, foot, position, material, speed and intensity.
-    pub fn run_scene_footstep_event(
-        &mut self,
-        event: &crate::footsteps::FootstepEvent,
-    ) -> Vec<ScriptCmd> {
-        if self.scene_ast.is_none() {
-            return vec![];
-        }
-        let user_source = self.scene_user_source.clone().unwrap_or_default();
-        if !Self::source_defines_fn(&user_source, "on_footstep") {
-            return vec![];
-        }
-        let profile = self.profile;
-        let cache_key = "scene::on_footstep::invoke";
-        match self.invoke_script_ast(cache_key, &user_source, "on_footstep!(event);", |src| {
-            wrap_scene_source(profile, src)
-        }) {
-            Ok(ast) => {
-                let mut scope = Scope::new();
-                scope.push("event", event.rhai_map());
-                if let Err(e) = self.engine.run_ast_with_scope(&mut scope, &ast) {
-                    log::warn!("[scripting] on_footstep: {e}");
-                }
-            }
-            Err(e) => log::warn!("[scripting] compile on_footstep: {e}"),
-        }
-        self.api_ctx.drain_cmds()
-    }
-
     fn run_scene_method(
         &mut self,
         user_source: &str,

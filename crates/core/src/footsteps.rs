@@ -1,165 +1,110 @@
-//! Terrain footsteps: surface materials, adjustable mixing and the event the
-//! scene script receives. Shared by the 3D engine, the editor and Rhai.
+//! Terrain footsteps: the sound assigned to each biome and the adjustable
+//! mixing of the steps. Shared by the 3D engine, the editor and Rhai.
 
 use serde::{Deserialize, Serialize};
 
-/// Surface a foot lands on: the eight terrain layers of the world generator
-/// plus shallow water and the default floor when there is no terrain.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum FootstepMaterial {
-    Grass,
-    Forest,
-    Dirt,
-    Mud,
-    Clay,
-    Sand,
-    Rock,
-    Snow,
-    Water,
-    Default,
+use crate::ground_blend::BIOME_IDS;
+
+/// Number of biomes the world generator can place a footstep sound on.
+pub const BIOME_FOOTSTEP_COUNT: usize = BIOME_IDS.len();
+
+/// Built-in sound each biome uses until the project assigns another one, in
+/// [`BIOME_IDS`] order (grassland, forest, snow, desert).
+pub const DEFAULT_BIOME_FOOTSTEPS: [&str; BIOME_FOOTSTEP_COUNT] = [
+    "footstep_grass_1",
+    "footstep_forest_1",
+    "footstep_snow_1",
+    "footstep_sand_1",
+];
+
+/// Default footstep sound of every biome, in [`BIOME_IDS`] order.
+#[must_use]
+pub fn default_biome_footsteps() -> [String; BIOME_FOOTSTEP_COUNT] {
+    DEFAULT_BIOME_FOOTSTEPS.map(str::to_string)
 }
 
-impl FootstepMaterial {
-    pub const ALL: [Self; 10] = [
-        Self::Grass,
-        Self::Forest,
-        Self::Dirt,
-        Self::Mud,
-        Self::Clay,
-        Self::Sand,
-        Self::Rock,
-        Self::Snow,
-        Self::Water,
-        Self::Default,
-    ];
+/// Built-in footstep variant families, in their sound-id order.
+const BUILTIN_FOOTSTEP_FAMILIES: [&[&str]; 10] = [
+    &[
+        "footstep_grass_1",
+        "footstep_grass_2",
+        "footstep_grass_3",
+        "footstep_grass_4",
+        "footstep_grass_5",
+    ],
+    &["footstep_forest_1", "footstep_forest_2"],
+    &["footstep_dirt_1", "footstep_dirt_2", "footstep_dirt_3"],
+    &[
+        "footstep_mud_1",
+        "footstep_mud_2",
+        "footstep_mud_3",
+        "footstep_mud_4",
+    ],
+    &["footstep_clay_1", "footstep_clay_2", "footstep_clay_3"],
+    &[
+        "footstep_sand_1",
+        "footstep_sand_2",
+        "footstep_sand_3",
+        "footstep_sand_4",
+    ],
+    &[
+        "footstep_rock_1",
+        "footstep_rock_2",
+        "footstep_rock_3",
+        "footstep_rock_4",
+    ],
+    &[
+        "footstep_snow_1",
+        "footstep_snow_2",
+        "footstep_snow_3",
+        "footstep_snow_4",
+        "footstep_snow_5",
+    ],
+    &["footstep_water_1", "footstep_water_2", "footstep_water_3"],
+    &[
+        "footstep_default_1",
+        "footstep_default_2",
+        "footstep_default_3",
+        "footstep_default_4",
+        "footstep_default_5",
+    ],
+];
 
-    /// Stable id used in scripts, the project file and events.
-    #[must_use]
-    pub const fn id(self) -> &'static str {
-        match self {
-            Self::Grass => "grass",
-            Self::Forest => "forest",
-            Self::Dirt => "dirt",
-            Self::Mud => "mud",
-            Self::Clay => "clay",
-            Self::Sand => "sand",
-            Self::Rock => "rock",
-            Self::Snow => "snow",
-            Self::Water => "water",
-            Self::Default => "default",
-        }
-    }
+/// Built-in variants sharing the numbered family of `sound` (`footstep_grass_1`
+/// expands to grass 1..5). `None` for project sounds or unnumbered sounds.
+#[must_use]
+pub fn builtin_footstep_variants(sound: &str) -> Option<&'static [&'static str]> {
+    BUILTIN_FOOTSTEP_FAMILIES
+        .iter()
+        .copied()
+        .find(|family| family.contains(&sound))
+}
 
-    #[must_use]
-    pub fn from_id(id: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|material| material.id() == id)
-    }
-
-    /// English label, translated by the editor.
-    #[must_use]
-    pub const fn name_key(self) -> &'static str {
-        match self {
-            Self::Grass => "Grass",
-            Self::Forest => "Forest floor",
-            Self::Dirt => "Dirt",
-            Self::Mud => "Mud",
-            Self::Clay => "Clay",
-            Self::Sand => "Sand",
-            Self::Rock => "Rock",
-            Self::Snow => "Snow",
-            Self::Water => "Shallow water",
-            Self::Default => "Default floor",
-        }
-    }
-
-    /// Material of a terrain shader layer, in `TERRAIN_LAYERS` order.
-    #[must_use]
-    pub const fn from_terrain_layer(index: usize) -> Option<Self> {
-        match index {
-            0 => Some(Self::Grass),
-            1 => Some(Self::Dirt),
-            2 => Some(Self::Clay),
-            3 => Some(Self::Sand),
-            4 => Some(Self::Rock),
-            5 => Some(Self::Snow),
-            6 => Some(Self::Mud),
-            7 => Some(Self::Forest),
-            _ => None,
-        }
-    }
-
-    #[must_use]
-    pub const fn index(self) -> usize {
-        match self {
-            Self::Grass => 0,
-            Self::Forest => 1,
-            Self::Dirt => 2,
-            Self::Mud => 3,
-            Self::Clay => 4,
-            Self::Sand => 5,
-            Self::Rock => 6,
-            Self::Snow => 7,
-            Self::Water => 8,
-            Self::Default => 9,
-        }
+/// Sound to play for the biome sound `assigned` given a unit random value in
+/// `0..1`: a built-in family chooses one of its variants, while a single
+/// project or user-assigned sound plays as assigned.
+#[must_use]
+pub fn select_footstep_sound<'a>(assigned: &'a str, unit: f32) -> &'a str {
+    let Some(variants) = builtin_footstep_variants(assigned) else {
+        return assigned;
+    };
+    let unit = if unit.is_finite() {
+        unit.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let last = variants.len().saturating_sub(1);
+    let index = ((unit * variants.len() as f32) as usize).min(last);
+    match variants.get(index) {
+        Some(&variant) => variant,
+        None => assigned,
     }
 }
 
-/// Which foot made the step.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FootstepFoot {
-    Left,
-    Right,
-}
-
-impl FootstepFoot {
-    #[must_use]
-    pub const fn id(self) -> &'static str {
-        match self {
-            Self::Left => "left",
-            Self::Right => "right",
-        }
-    }
-}
-
-/// One detected step, delivered to the scene script as `on_footstep(event)`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FootstepEvent {
-    pub entity: u32,
-    pub foot: FootstepFoot,
-    /// World position of the foot on the ground.
-    pub position: [f32; 3],
-    pub material: FootstepMaterial,
-    /// Horizontal speed in metres per second.
-    pub speed: f32,
-    /// Volume passed to `engine.play_footstep`: entity intensity times the
-    /// run or crouch modulation of the step.
-    pub intensity: f32,
-}
-
-impl FootstepEvent {
-    /// Rhai map exposed to scripts.
-    #[must_use]
-    pub fn rhai_map(&self) -> rhai::Map {
-        let mut map = rhai::Map::new();
-        map.insert("entity".into(), rhai::Dynamic::from(self.entity as i64));
-        map.insert("foot".into(), rhai::Dynamic::from(self.foot.id()));
-        map.insert(
-            "position".into(),
-            rhai::Dynamic::from(self.position.map(f64::from).to_vec()),
-        );
-        map.insert("x".into(), rhai::Dynamic::from(f64::from(self.position[0])));
-        map.insert("y".into(), rhai::Dynamic::from(f64::from(self.position[1])));
-        map.insert("z".into(), rhai::Dynamic::from(f64::from(self.position[2])));
-        map.insert("material".into(), rhai::Dynamic::from(self.material.id()));
-        map.insert("speed".into(), rhai::Dynamic::from(f64::from(self.speed)));
-        map.insert(
-            "intensity".into(),
-            rhai::Dynamic::from(f64::from(self.intensity)),
-        );
-        map
-    }
+/// Position of a biome id in the editor/project arrays (`BIOME_IDS` order).
+#[must_use]
+pub fn biome_index(id: &str) -> Option<usize> {
+    BIOME_IDS.iter().position(|candidate| *candidate == id)
 }
 
 /// Adjustable mix and detection of footsteps. Shared by the editor controls,
@@ -169,8 +114,6 @@ impl FootstepEvent {
 pub struct FootstepSettings {
     /// Master gain of every footstep.
     pub master_volume: f32,
-    /// Gain per material, indexed by [`FootstepMaterial::index`].
-    pub volumes: [f32; FootstepMaterial::ALL.len()],
     /// Random pitch spread as a fraction of the base pitch (0 = fixed).
     pub pitch_variation: f32,
     /// Distance in metres between two steps of the same foot.
@@ -187,7 +130,6 @@ impl Default for FootstepSettings {
     fn default() -> Self {
         Self {
             master_volume: 0.8,
-            volumes: [1.0; FootstepMaterial::ALL.len()],
             pitch_variation: 0.08,
             stride: 0.75,
             max_distance: 25.0,
@@ -205,31 +147,11 @@ impl FootstepSettings {
     pub const RUN_INTENSITY: &'static str = "run_intensity";
     pub const CROUCH_INTENSITY: &'static str = "crouch_intensity";
 
-    #[must_use]
-    pub fn volume(&self, material: FootstepMaterial) -> f32 {
-        self.volumes.get(material.index()).copied().unwrap_or(1.0)
-    }
-
-    /// Sets a material volume by material id.
-    pub fn set_material_volume(&mut self, material: &str, value: f32) -> bool {
-        let Some(material) = FootstepMaterial::from_id(material) else {
-            return false;
-        };
-        if let Some(slot) = self.volumes.get_mut(material.index()) {
-            *slot = clamp_volume(value);
-            return true;
-        }
-        false
-    }
-
-    /// Sets a global value by its script key (`master_volume`, `stride`,
-    /// `volume.<material>`, ...). Returns `false` for an unknown key.
+    /// Sets a global value by its script key (`master_volume`, `stride`, ...).
+    /// Returns `false` for an unknown key.
     pub fn set(&mut self, key: &str, value: f32) -> bool {
         if !value.is_finite() {
             return false;
-        }
-        if let Some(material) = key.strip_prefix("volume.") {
-            return self.set_material_volume(material, value);
         }
         match key {
             Self::MASTER_VOLUME => self.master_volume = clamp_volume(value),
@@ -248,17 +170,6 @@ impl FootstepSettings {
     pub fn sanitize(&mut self) {
         let defaults = Self::default();
         let copy = self.clone();
-        for material in FootstepMaterial::ALL {
-            let value = copy.volume(material);
-            self.set_material_volume(
-                material.id(),
-                if value.is_finite() {
-                    value
-                } else {
-                    defaults.volume(material)
-                },
-            );
-        }
         self.master_volume = clamp_volume(copy.master_volume);
         self.pitch_variation = if copy.pitch_variation.is_finite() {
             copy.pitch_variation.clamp(0.0, 0.5)
@@ -286,13 +197,6 @@ impl FootstepSettings {
     /// Rhai map returned by `engine.footstep_settings()`.
     #[must_use]
     pub fn rhai_map(&self) -> rhai::Map {
-        let mut volumes = rhai::Map::new();
-        for material in FootstepMaterial::ALL {
-            volumes.insert(
-                material.id().into(),
-                rhai::Dynamic::from(f64::from(self.volume(material))),
-            );
-        }
         let mut map = rhai::Map::new();
         map.insert(
             Self::MASTER_VOLUME.into(),
@@ -318,7 +222,6 @@ impl FootstepSettings {
             Self::CROUCH_INTENSITY.into(),
             rhai::Dynamic::from(f64::from(self.crouch_intensity)),
         );
-        map.insert("volumes".into(), rhai::Dynamic::from(volumes));
         map
     }
 }
@@ -365,30 +268,69 @@ mod tests {
     use super::*;
 
     #[test]
-    fn materials_round_trip_ids_and_cover_every_index() {
-        let mut seen = std::collections::HashSet::new();
-        for material in FootstepMaterial::ALL {
-            assert_eq!(FootstepMaterial::from_id(material.id()), Some(material));
-            assert!(seen.insert(material.index()), "{material:?}");
-            assert!(material.index() < FootstepMaterial::ALL.len());
+    fn defaults_cover_every_biome_with_builtin_sounds() {
+        let defaults = default_biome_footsteps();
+        assert_eq!(defaults.len(), BIOME_IDS.len());
+        for (sound, biome) in defaults.iter().zip(BIOME_IDS) {
+            assert!(!sound.is_empty(), "{biome}");
+            assert!(
+                crate::built_in_sounds::BuiltInSound::from_id(sound).is_some(),
+                "{biome}: {sound}"
+            );
+        }
+    }
+
+    #[test]
+    fn builtin_footstep_families_expand_defaults_and_numbered_variants() {
+        for family in BUILTIN_FOOTSTEP_FAMILIES {
+            for sound in family {
+                assert!(
+                    crate::built_in_sounds::BuiltInSound::from_id(sound).is_some(),
+                    "{sound}"
+                );
+                assert_eq!(
+                    builtin_footstep_variants(sound),
+                    Some(family),
+                    "{sound}"
+                );
+            }
         }
         assert_eq!(
-            FootstepMaterial::from_terrain_layer(7),
-            Some(FootstepMaterial::Forest)
+            builtin_footstep_variants("footstep_dirt_2").map(|family| family.len()),
+            Some(3)
         );
-        assert_eq!(FootstepMaterial::from_terrain_layer(8), None);
+        assert!(builtin_footstep_variants("footstep_grass").is_none());
+        assert!(builtin_footstep_variants("snd_sand").is_none());
+    }
+
+    #[test]
+    fn selecting_footstep_sound_randomizes_built_in_families_only() {
+        for sound in default_biome_footsteps() {
+            let variants = builtin_footstep_variants(&sound).expect("default family");
+            assert!(variants.len() > 1, "{sound}");
+            let mut seen = std::collections::HashSet::new();
+            for step in 0..32 {
+                let unit = step as f32 / 32.0;
+                let picked = select_footstep_sound(&sound, unit);
+                assert!(variants.contains(&picked), "{sound}: {picked}");
+                seen.insert(picked);
+            }
+            assert_eq!(seen.len(), variants.len(), "{sound}");
+            assert_eq!(select_footstep_sound(&sound, f32::NAN), variants[0]);
+        }
+        for unit in [0.0, 0.25, 0.5, 1.0, f32::NAN] {
+            assert_eq!(select_footstep_sound("snd_sand", unit), "snd_sand");
+        }
     }
 
     #[test]
     fn settings_sanitize_and_set_by_key() {
         let mut settings = FootstepSettings::default();
-        assert!(settings.set("volume.grass", 0.25));
-        assert!((settings.volume(FootstepMaterial::Grass) - 0.25).abs() < 1e-6);
         assert!(settings.set("stride", 99.0));
         assert!((settings.stride - 3.0).abs() < 1e-6);
         assert!(settings.set("pitch_variation", -1.0));
         assert!(settings.pitch_variation.abs() < 1e-6);
-        assert!(!settings.set("volume.nope", 1.0));
+        assert!(!settings.set("volume.grass", 1.0));
         assert!(!settings.set("unknown", 1.0));
         assert!(!settings.set("max_distance", f32::NAN));
     }
@@ -406,19 +348,11 @@ mod tests {
     }
 
     #[test]
-    fn event_exposes_every_field_to_rhai() {
-        let event = FootstepEvent {
-            entity: 7,
-            foot: FootstepFoot::Left,
-            position: [1.0, 2.0, 3.0],
-            material: FootstepMaterial::Mud,
-            speed: 3.5,
-            intensity: 0.8,
-        };
-        let map = event.rhai_map();
-        assert!(map.contains_key("entity"));
-        assert_eq!(map["material"].clone().cast::<String>(), "mud");
-        assert_eq!(map["foot"].clone().cast::<String>(), "left");
-        assert_eq!(map.len(), 9);
+    fn settings_map_has_only_generic_values() {
+        let map = FootstepSettings::default().rhai_map();
+        assert!(map.contains_key("master_volume"));
+        assert!(map.contains_key("stride"));
+        assert!(!map.contains_key("volumes"));
+        assert_eq!(map.len(), 6);
     }
 }

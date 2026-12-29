@@ -2,15 +2,27 @@
 
 use egui::{Align2, Color32, FontId, Sense, Stroke, StrokeKind};
 
-/// Switch de Bootstrap interactivo. Devuelve `true` si cambió.
+/// Switch de Bootstrap interactivo (32×18). Devuelve `true` si cambió.
 pub fn switch_value(ui: &mut egui::Ui, value: &mut bool, hint: &str) -> bool {
+    switch_value_sized(ui, value, 32.0, 18.0, hint)
+}
+
+/// Switch de Bootstrap con tamaño explícito (`width`×`height`). Devuelve
+/// `true` si cambió.
+pub fn switch_value_sized(
+    ui: &mut egui::Ui,
+    value: &mut bool,
+    width: f32,
+    height: f32,
+    hint: &str,
+) -> bool {
     let enabled = ui.is_enabled();
     let sense = if enabled {
         Sense::click()
     } else {
         Sense::hover()
     };
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(32.0, 18.0), sense);
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), sense);
     let response = if enabled {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
@@ -32,18 +44,19 @@ pub fn switch_value(ui: &mut egui::Ui, value: &mut bool, hint: &str) -> bool {
     };
     painter.rect_filled(
         rect,
-        egui::CornerRadius::same(9),
+        egui::CornerRadius::same((height * 0.5) as u8),
         fill.linear_multiply(alpha),
     );
 
+    let knob = (height * 0.5 - 2.0).max(1.0);
     let cx = if *value {
-        rect.right() - 9.0
+        rect.right() - height * 0.5
     } else {
-        rect.left() + 9.0
+        rect.left() + height * 0.5
     };
     painter.circle_filled(
         egui::pos2(cx, rect.center().y),
-        7.0,
+        knob,
         Color32::WHITE.linear_multiply(alpha),
     );
 

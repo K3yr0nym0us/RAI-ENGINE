@@ -705,12 +705,11 @@ impl State {
                     self.play_script_sound_at(&name, position, volume, pitch);
                 }
                 ScriptCmd::PlayFootstep {
-                    material,
                     sound,
                     position,
                     volume,
                 } => {
-                    self.play_footstep_sound(&material, &sound, position, volume);
+                    self.play_footstep_sound(&sound, position, volume);
                 }
                 ScriptCmd::SetFootstepSetting { key, value } => {
                     if !self.set_footstep_setting(&key, value) {

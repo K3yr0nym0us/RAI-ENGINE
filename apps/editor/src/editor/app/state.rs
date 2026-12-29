@@ -322,8 +322,8 @@ impl EditorApp {
                 Some((id, source.to_string()))
             })
             .collect();
-        // A new 3D project starts with the editable footstep script saved in
-        // its first scene, like any other authored scene script.
+        // A new 3D project starts with the editable scene script saved in its
+        // first scene, like any other authored scene script.
         if new_project && cli.context.is_3d() && scene_scripts.is_empty() {
             scene_scripts.insert(
                 1,

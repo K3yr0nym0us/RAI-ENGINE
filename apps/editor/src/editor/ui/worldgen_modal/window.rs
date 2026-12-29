@@ -34,7 +34,12 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) -> WorldGen
     if !app.worldgen.biome_textures_synced {
         app.worldgen.panel.biome_texture_overrides =
             app.project_state.worldgen_biome_textures.clone();
-        let entries: [Vec<worldgen::BiomeScatterEntry>; 5] =
+        app.worldgen.panel.biome_footstep_sounds = app
+            .project_state
+            .worldgen_biome_footsteps
+            .clone()
+            .unwrap_or_else(rai_engine_core::footsteps::default_biome_footsteps);
+        let entries: [Vec<worldgen::BiomeScatterEntry>; 4] =
             if let Some(saved) = &app.project_state.worldgen_biome_scatter {
                 std::array::from_fn(|i| {
                     saved[i]
@@ -56,16 +61,24 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) -> WorldGen
                                 cluster_size: entry.cluster_size,
                                 blend_ground: entry.blend_ground,
                                 blend_height: entry.blend_height,
+                                collision: entry.collision,
                             },
                         })
                         .collect()
                 })
             } else {
-                worldgen::default_biome_scatter_entries(&app.worldgen.panel.biomes)
+                worldgen::default_biome_scatter_entries()
             };
-        app.worldgen.panel.biome_scatter_entries =
+        let mut entries =
             worldgen::normalize_biome_scatter_entries(&entries, &app.worldgen.panel.biomes);
+        // Saved projects with an empty list for a biome get its defaults.
+        worldgen::seed_empty_biome_scatter_entries(&mut entries);
+        app.worldgen.panel.biome_scatter_entries = entries;
         app.worldgen.biome_textures_synced = true;
+        if app.cli.context.is_3d() {
+            let sounds = app.worldgen.panel.biome_footstep_sounds.clone();
+            app.send_engine(json!({ "cmd": "set_biome_footsteps", "sounds": sounds }));
+        }
     }
     if app.worldgen.library_path.is_none() {
         app.worldgen.library_path = crate::editor::plugin_runtime::worldgen_library_path();

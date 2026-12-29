@@ -1,6 +1,8 @@
-Textures from ambientCG (https://ambientcg.com), released under CC0-1.0
-(https://creativecommons.org/publicdomain/zero/1.0/). Recompressed for RAI-ENGINE.
+Textures from ambientCG (https://ambientcg.com) and Poly Haven (https://polyhaven.com),
+released under CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+Recompressed for RAI-ENGINE.
 
+ambientCG:
 oak_wood: https://ambientcg.com/view?id=Wood049
 wood_planks: https://ambientcg.com/view?id=Planks012
 rock: https://ambientcg.com/view?id=Rock051
@@ -14,13 +16,15 @@ metal: https://ambientcg.com/view?id=Metal009
 rusty_metal: https://ambientcg.com/view?id=Rust009
 dirt: https://ambientcg.com/view?id=Ground106
 clay: https://ambientcg.com/view?id=Ground100
-mud: https://ambientcg.com/view?id=Ground050 (colour darkened)
-forest_floor: https://ambientcg.com/view?id=Ground023
 sand: https://ambientcg.com/view?id=Ground080
 grass: https://ambientcg.com/view?id=Grass004
 gravel: https://ambientcg.com/view?id=Gravel041
 asphalt: https://ambientcg.com/view?id=Asphalt031
-snow: https://ambientcg.com/view?id=Snow010A
 bark: https://ambientcg.com/view?id=Bark012
 fabric: https://ambientcg.com/view?id=Fabric062
 leather: https://ambientcg.com/view?id=Leather030
+
+Poly Haven:
+mud: https://polyhaven.com/a/brown_mud_03
+forest_floor: https://polyhaven.com/a/forest_leaves_03
+snow: https://polyhaven.com/a/snow_02

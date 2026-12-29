@@ -13,7 +13,7 @@ fn config(biome: usize) -> WorldGenConfig {
         0 => shares.grassland = 100,
         1 => shares.forest = 100,
         2 => shares.desert = 100,
-        _ => shares.volcanic = 100,
+        _ => shares.snow = 100,
     }
     let mut config = WorldGenConfig {
         seed: 77,
@@ -21,8 +21,7 @@ fn config(biome: usize) -> WorldGenConfig {
             grassland: biome == 0,
             forest: biome == 1,
             desert: biome == 2,
-            snow: false,
-            volcanic: biome == 3,
+            snow: biome == 3,
             shares: Some(shares),
         },
         terrain: TerrainConfig {
@@ -34,8 +33,7 @@ fn config(biome: usize) -> WorldGenConfig {
     config.lakes.base.enabled = false;
     config.rivers.enabled = false;
     config.caves.enabled = false;
-    // El volcánico rodea montañas: sin ellas no hay bioma que comprobar.
-    config.mountains.base.enabled = biome == 3;
+    config.mountains.base.enabled = false;
     config
 }
 

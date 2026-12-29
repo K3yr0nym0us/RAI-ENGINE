@@ -41,9 +41,8 @@ defecto); `fit_config_to_world` escala features al área generada.
   activos suman 100 % y cada uno tiene un mínimo del 10 % (salvo un solo
   bioma al 100 %).
 - **Nieve**: no es una zona en planta. Su porcentaje cubre las **cumbres**.
-- **Volcánico**: alrededor de las montañas, no manchas sueltas. El desierto
-  usa regiones anisotrópicas (no un disco). Las montañas mezclan mesetas y
-  picos. El suelo base tiene relieve amplio y poco ruido fino.
+  El desierto usa regiones anisotrópicas (no un disco). Las montañas mezclan
+  mesetas y picos. El suelo base tiene relieve amplio y poco ruido fino.
 - **Inclinación**: la rampa cardinal escala con el tamaño del mundo. Los
   mundos pequeños usan el mínimo suave; los grandes se acercan al máximo
   (más desnivel absoluto). El cálculo está en
@@ -69,9 +68,10 @@ Un mundo guardado se regenera desde su `config_json`.
 Montañas, ríos y cuevas:
 
 - **Montañas** (`planner/mountains.rs`): cimas redondeadas y anchas, que se
-  apoyan sobre el suelo local. Son exactamente `maxCount`, en la mitad alta del
-  mundo visible, dispersas, en fila, a un costado o con una aislada según la
-  semilla; ninguna cae en la falda de otra (se estrechan si hace falta) y una es
+  apoyan sobre el suelo local. Son exactamente `maxCount`, en el cuarto más alto
+  de la rampa del mundo visible, dispersas, en fila, a un costado o con una
+  aislada según la semilla; ninguna cae en la falda de otra (se estrechan si
+  hace falta) y una es
   claramente la más alta.
 - **Ríos** (`planner/rivers.rs`): hasta tres, uno por pared (la alta o las
   laterales, sorteadas), rodeando las cimas. La semilla y el tamaño deciden
@@ -102,6 +102,9 @@ reparte por cuantiles entre biomas de suelo. Trozo aislado &lt; 4 % del mundo
 se funde con el vecino; cada bioma conserva su región mayor.
 
 Splat por columna XZ (64×64, lod 0): R=hierba, G=roca, B=arena, A=nieve.
+`wg_chunk_textures` devuelve además el índice del bioma dominante de la
+columna (orden canónico de `Biome`, publicado en `rai_plugin_api::worldgen::BIOME_NAMES`)
+para los sonidos de pasos por bioma del engine.
 El engine **no** sube un splat por capa 1024² del `TextureArray` (256 capas
 compartidas con modelos): las columnas van a un **atlas** (16×16 tiles de
 64 px por página). Si el array GPU se llena, el chunk nuevo usa fallback;
@@ -121,7 +124,7 @@ puede usarla.
 
 ## Modelos de entorno
 
-`assets/models/polyhaven/` contiene 22 modelos de Poly Haven (CC0, ver su
+`assets/models/polyhaven/` contiene 23 modelos de Poly Haven (CC0, ver su
 `LICENSE.md`), a escala real y con la base en el origen. `grass_vegitation_mix_gltf/`
 (CC BY 4.0, ver `ATTRIBUTION.txt` y `THIRD_PARTY_NOTICES.md`) se ofrece en la
 pradera sin preseleccionar. El catálogo, el reparto por bioma, las entradas por
@@ -181,7 +184,7 @@ catálogo para una biblioteca local.
 Generar el mundo es **CPU** (densidad, mesh, splat) en el hilo `rai-worldgen`.
 El tick del engine solo sube GPU. Eso es normal.
 
-## Sistema de plugins (`plugin_ffi`, ABI v2)
+## Sistema de plugins (`plugin_ffi`, ABI v3)
 
 La biblioteca `rai_worldgen.dll` (Windows) o `librai_worldgen.so` Linux
 (`cdylib`) se instala desde Plugins (GitHub Releases) o desde el build local.

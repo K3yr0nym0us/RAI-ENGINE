@@ -118,6 +118,11 @@ pub enum EngineEvent {
     SunVisibility {
         hidden: bool,
     },
+    /// Registry of blueprints known to the engine (`list_blueprints` and every
+    /// change to it).
+    EngineBlueprints {
+        blueprints: Vec<EngineBlueprintEntry>,
+    },
     /// Geometry of the entity a blueprint was made from.
     BlueprintGeometry {
         blueprint_id: String,

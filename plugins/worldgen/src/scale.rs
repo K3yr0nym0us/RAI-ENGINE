@@ -1,7 +1,7 @@
 //! Límites del mundo circular: radio, cupos de features y biomas.
 //!
 //! El terreno se recorta a un disco. Las cuotas por defecto (15 montañas de
-//! 180 m, 5 biomas a partes iguales) no caben en un radio pequeño y dejan el
+//! 180 m, 4 biomas a partes iguales) no caben en un radio pequeño y dejan el
 //! mapa como un desierto con nieve suelta. Aquí se escala todo al radio real.
 //!
 //! El modelo de biomas usa temperatura, humedad y lapse rate, con salts por
@@ -88,17 +88,15 @@ pub fn max_sites_in_disk(radius: f32, spacing: f32) -> u32 {
 
 /// Biomas que un radio puede hospedar sin fragmentar el clima.
 ///
-/// Prioridad: pradera, bosque, nieve, desierto, volcánico.
+/// Prioridad: pradera, bosque, nieve, desierto.
 #[must_use]
 pub fn max_biome_slots(radius: f32) -> u32 {
     if radius < 80.0 {
         2
     } else if radius < 160.0 {
         3
-    } else if radius < 280.0 {
-        4
     } else {
-        5
+        4
     }
 }
 
@@ -357,10 +355,9 @@ fn clamp_biomes(requested: BiomesConfig, radius: f32) -> BiomesConfig {
         (requested.forest, 1),
         (requested.snow, 2),
         (requested.desert, 3),
-        (requested.volcanic, 4),
     ];
     let mut kept = 0usize;
-    let mut flags = [false; 5];
+    let mut flags = [false; 4];
     for (on, index) in order {
         if on && kept < slots {
             flags[index] = true;
@@ -375,7 +372,6 @@ fn clamp_biomes(requested: BiomesConfig, radius: f32) -> BiomesConfig {
         forest: flags[1],
         snow: flags[2],
         desert: flags[3],
-        volcanic: flags[4],
         shares: requested.shares,
     }
 }
@@ -406,7 +402,6 @@ mod tests {
         assert!((radius - DEFAULT_WORLDGEN_RADIUS).abs() < 0.5);
         assert!(config.mountains.base.max_count <= 8);
         assert!(config.lakes.base.max_count <= 6);
-        assert!(!config.biomes.volcanic);
         assert!(config.biomes.grassland);
         assert!(config.biomes.forest);
         assert!(config.biomes.snow);
@@ -417,7 +412,7 @@ mod tests {
         assert_eq!(max_biome_slots(50.0), 2);
         assert_eq!(max_biome_slots(128.0), 3);
         assert_eq!(max_biome_slots(200.0), 4);
-        assert_eq!(max_biome_slots(400.0), 5);
+        assert_eq!(max_biome_slots(400.0), 4);
     }
 
     #[test]
@@ -427,12 +422,11 @@ mod tests {
         config.bounds.length = 1000.0;
         fit_config_to_world(&mut config);
         assert!((world_radius(&config.bounds) - 500.0).abs() < 0.5);
-        assert_eq!(max_biome_slots(500.0), 5);
+        assert_eq!(max_biome_slots(500.0), 4);
         assert!(config.biomes.grassland);
         assert!(config.biomes.forest);
         assert!(config.biomes.snow);
         assert!(config.biomes.desert);
-        assert!(config.biomes.volcanic);
     }
 
     #[test]

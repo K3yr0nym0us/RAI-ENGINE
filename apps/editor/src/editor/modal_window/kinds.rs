@@ -116,6 +116,7 @@ pub(crate) enum FormDialog {
     ProjectName,
     GitRemote,
     BlueprintScript,
+    BlueprintProperties,
 }
 
 impl NativeModal {

@@ -89,8 +89,15 @@ fn authored_state(project_type: &str, files: &Path) -> ProjectState {
                 cluster_size: 3,
                 blend_ground: true,
                 blend_height: 0.3,
+                collision: true,
             }]
         })),
+        worldgen_biome_footsteps: Some([
+            "snd_custom".into(),
+            "footstep_forest_2".into(),
+            String::new(),
+            "footstep_sand_1".into(),
+        ]),
         footsteps: Default::default(),
     }
 }

@@ -13,8 +13,8 @@ use super::common::{SIDE_PANEL_MIN_HEIGHT, fieldset};
 use super::scatter_editor::model_label;
 use super::textures::{biome_texture_name, sync_biome_scatter_to_project};
 
-/// Room the blend check, pencil and trash take from the model name.
-const ROW_ACTIONS_WIDTH: f32 = 72.0;
+/// Room the collision switch, blend check, pencil and trash take from the model name.
+const ROW_ACTIONS_WIDTH: f32 = 104.0;
 
 /// Adds an entry with the first model the biome does not use yet and returns
 /// its index.
@@ -68,7 +68,7 @@ fn biome_body(ui: &mut egui::Ui, app: &mut EditorApp, biome: usize) {
 
     let mut edit = None;
     let mut remove = None;
-    let mut blended = None;
+    let mut commands = Vec::new();
     for (index, entry) in app.worldgen.panel.biome_scatter_entries[biome]
         .iter_mut()
         .enumerate()
@@ -100,13 +100,24 @@ fn biome_body(ui: &mut egui::Ui, app: &mut EditorApp, biome: usize) {
                 tr(locale, "Blend with ground"),
             )
             .changed()
+                && let Some(command) =
+                    worldgen::ground_blend_command(biome, &entry.model_id, &entry.rules)
             {
-                blended = worldgen::ground_blend_command(biome, &entry.model_id, &entry.rules);
+                commands.push(command);
+            }
+            if widgets::switch_value(
+                ui,
+                &mut entry.rules.collision,
+                tr(locale, "With collision"),
+            ) && let Some(command) =
+                worldgen::collision_command(biome, &entry.model_id, entry.rules.collision)
+            {
+                commands.push(command);
             }
         });
     }
-    if let Some(command) = blended {
-        app.worldgen.commands.push(command);
+    if !commands.is_empty() {
+        app.worldgen.commands.extend(commands);
         sync_biome_scatter_to_project(app);
     }
     if let Some(index) = edit {
@@ -125,7 +136,7 @@ pub(super) fn distribute_blueprints(ui: &mut egui::Ui, app: &mut EditorApp) {
         false,
         SIDE_PANEL_MIN_HEIGHT,
         |ui| {
-            let active: Vec<usize> = (0..5)
+            let active: Vec<usize> = (0..4)
                 .filter(|index| app.worldgen.panel.biomes[*index])
                 .collect();
             if active.is_empty() {

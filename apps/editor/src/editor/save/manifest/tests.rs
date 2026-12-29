@@ -51,6 +51,7 @@ fn state() -> ProjectState {
         interaction_tooltips: Vec::new(),
         worldgen_biome_textures: std::array::from_fn(|_| None),
         worldgen_biome_scatter: None,
+        worldgen_biome_footsteps: None,
         footsteps: Default::default(),
     }
 }

@@ -288,8 +288,8 @@ pub unsafe extern "C" fn wg_chunk_textures(
             world.config.bounds.height,
             world.config.resolution.voxel_size,
         );
-        let (splat, albedo, dim) = chunk_splat(&world.field, &ctx, cx, cz, lod);
-        *out = buffers::textures_into_raw(splat, albedo, dim);
+        let (splat, albedo, dim, biome) = chunk_splat(&world.field, &ctx, cx, cz, lod);
+        *out = buffers::textures_into_raw(splat, albedo, dim, biome);
         Ok(())
     }));
 

@@ -412,7 +412,6 @@ pub struct BiomesConfig {
     pub desert: bool,
     pub grassland: bool,
     pub snow: bool,
-    pub volcanic: bool,
     /// Porcentaje del mundo por bioma. Sin él, el reparto sale del clima
     /// (temperatura + humedad, nieve por altitud).
     pub shares: Option<BiomeShares>,
@@ -425,7 +424,6 @@ impl Default for BiomesConfig {
             desert: true,
             grassland: true,
             snow: true,
-            volcanic: true,
             shares: None,
         }
     }
@@ -440,7 +438,6 @@ pub struct BiomeShares {
     pub forest: u8,
     pub desert: u8,
     pub snow: u8,
-    pub volcanic: u8,
 }
 
 /// Relieve por bioma y erosión sobre las formas base.
@@ -566,13 +563,7 @@ impl WorldGenConfig {
             });
         }
         if let Some(shares) = self.biomes.shares {
-            let values = [
-                shares.grassland,
-                shares.forest,
-                shares.desert,
-                shares.snow,
-                shares.volcanic,
-            ];
+            let values = [shares.grassland, shares.forest, shares.desert, shares.snow];
             if values.iter().any(|value| *value > 100) {
                 return Err(ConfigError::InvalidField {
                     field: "biomes.shares".to_string(),

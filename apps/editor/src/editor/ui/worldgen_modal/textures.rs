@@ -9,8 +9,8 @@ use crate::editor::worldgen;
 use super::super::widgets;
 
 /// Terrain layer shown for each biome, in biome order (grassland, forest,
-/// snow, desert, volcanic).
-const BIOME_LAYERS: [&str; 5] = ["Grass", "Forest", "Snow", "Sand", "Stone"];
+/// snow, desert).
+const BIOME_LAYERS: [&str; 4] = ["Grass", "Forest", "Snow", "Sand"];
 /// Photos the plugin used to ship; a saved override may still point at one.
 const RETIRED_TERRAIN_FILES: [&str; 8] = [
     "Grass.jpg",
@@ -22,8 +22,9 @@ const RETIRED_TERRAIN_FILES: [&str; 8] = [
     "Mud.jpg",
     "Forest_BaseColor.jpg",
 ];
-pub(super) const BIOME_PREVIEW_SIZE: f32 = 52.0;
-const BIOME_PREVIEW_THUMBNAIL_PX: u32 = 64;
+/// Height of each biome's texture preview; it spans the column width.
+pub(super) const BIOME_PREVIEW_HEIGHT: f32 = 96.0;
+const BIOME_PREVIEW_THUMBNAIL_PX: u32 = 256;
 const BIOME_PREVIEW_LARGE_PX: u32 = 1024;
 
 #[derive(Clone)]
@@ -215,6 +216,7 @@ pub(super) fn sync_biome_scatter_to_project(app: &mut EditorApp) {
                             cluster_size: entry.rules.cluster_size,
                             blend_ground: entry.rules.blend_ground,
                             blend_height: entry.rules.blend_height,
+                            collision: entry.rules.collision,
                         },
                     )
                     .collect::<Vec<_>>()
@@ -268,7 +270,7 @@ pub(super) fn biome_texture_preview(
     locale: crate::editor::cli::Locale,
 ) -> Option<BiomeTextureAction> {
     let source = biome_texture_source(panel, biome_index);
-    let size = egui::vec2(BIOME_PREVIEW_SIZE, BIOME_PREVIEW_SIZE);
+    let size = egui::vec2(ui.available_width(), BIOME_PREVIEW_HEIGHT);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
 
     if let Some(source) = &source {
@@ -409,7 +411,6 @@ pub(super) fn biome_texture_name(index: usize, locale: crate::editor::cli::Local
         1 => crate::editor::i18n::tr(locale, "Forest").to_owned(),
         2 => crate::editor::i18n::tr(locale, "Snow").to_owned(),
         3 => crate::editor::i18n::tr(locale, "Desert").to_owned(),
-        4 => crate::editor::i18n::tr(locale, "Volcanic").to_owned(),
         _ => format!("Biome {}", index + 1),
     }
 }

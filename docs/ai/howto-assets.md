@@ -12,13 +12,13 @@ Select the figure → properties window → "Shape" tab → "Texture library" �
 Right sidebar → "Texture quality" → Low / Medium / High / Ultra. Applies to everything; locked while applying or while models bake.
 
 ## Sounds and footsteps
-"Resources" > "Sounds" lists the engine built-ins (copy icon copies their id, play icon previews them, they cannot be deleted) and the project sounds. The "Footsteps" block sets master and per-material volume, pitch variation, step stride, max hearing distance and run/crouch intensity; changes apply live and are saved in the project. In 3D, the scene script (Scenes > "Scene script") starts with an editable on_footstep(event) script that chooses the sound of the surface under each foot; adjust it or the settings with the Rhai footstep API.
+"Resources" > "Sounds" lists the engine built-ins (copy icon copies their id, play icon previews them, they cannot be deleted) and the project sounds. The "Footsteps" block sets master volume, pitch variation, step stride, max hearing distance and run/crouch intensity; changes apply live and are saved in the project. In 3D, footsteps play automatically in generated worlds: each biome in World Generator > "Biomes" has its own footstep sound button (built-in or project sound, default grass/forest/snow/sand). Non-generated scenes stay silent.
 
 ## Plugins
 "Plugins" button at the bottom of the left sidebar → "Install" on a card (World Generator; AI Texture Upscale, ~42 MB).
 
 ## World generator
-Plugins window → open the World Generator card → set size, biomes, features and environment models → generate. Counts are limited by map size; rivers, lakes and mountains scale with it.
+Plugins window → open the World Generator card → set size, biomes, features, footstep sounds and environment models → generate. Counts are limited by map size; rivers, lakes and mountains scale with it. Each scattered model has a "With collision" switch (also in its edit window) that gives its instances a static collider like the entity properties "With collision" checkbox.
 
 ## AI texture upscale
 With the plugin enabled, open "Texture Upscale" → pick an imported model → "Enhance texture" (next tier by default, up to 4096). It runs in the background; in "Texture finished" press "Accept" or "Reject". Only textures embedded in .glb, Windows x64 only.

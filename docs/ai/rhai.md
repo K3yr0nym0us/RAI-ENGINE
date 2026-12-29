@@ -6,7 +6,7 @@ Sandboxed: engine.*,tr and plain Rhai. IDs stable;names shown only. Numbers: int
 - Entity: on_start(entity),update(entity,dt),on_stop(entity). entity: id,x,y,z,scale_x,scale_y,animations.
 - Events: on_trigger_enter(trigger,actor);on_interact(target,actor) (3D,set_interactable);on_projectile_hit(projectile,target) (3D: id,template_id,shooter_id(-1 none),x,y,z,bounced;target=entity or ()).
 - Control (one per key/button): loose body,or on_press(entity,control_key),on_keep(entity,control_key) held.
-- Scene: on_scene_start(),on_scene_tick(dt),on_footstep(event) (3D). No projectiles/player control.
+- Scene: on_scene_start(),on_scene_tick(dt). No projectiles/player control.
 - Menu: on_ui_start(),on_ui_click(id),on_ui_close(). Button: on_click(). Inventory: on_ui_drop(from_id,to_id),on_ui_key(key,hovered_id) 1..9. Life bar: on_life_change(id,value,max).
 - engine only in callbacks. Reloading a script (same id) reruns on_start.
 
@@ -31,12 +31,12 @@ ById. engine.ui_slot(id) slot number. engine.ui_show_menu(id),engine.ui_hide_men
 - engine.play_sound(id) at UI volume;engine.play_sound_at(id,x,y,z,volume,pitch): sound id at a 3D point (2D ignores position).
 
 ## Footsteps (3D)
-- Scene on_footstep(event): event=#{entity,foot("left"|"right"),position:[x,y,z],x,y,z,material,speed,intensity}. Materials: grass,forest,dirt,mud,clay,sand,rock,snow,water,default. Intensity includes entity multiplier and run/crouch.
-- engine.play_footstep(material,sound,x,y,z,volume): built-in/project sound id at the foot;applies settings' master/material volume,random pitch spread,max distance.
-- engine.footstep_settings(): #{master_volume,pitch_variation,stride,max_distance,run_intensity,crouch_intensity,volumes:#{material:gain}}.
-- engine.set_footstep_setting(key,value): keys: above except volumes,plus "volume.<material>".
+- Steps are automatic: the engine plays the sound assigned to the generated biome column under each foot (World Generator > Biomes > Footsteps). No biome = no sound. Sound ids: built-in/project, empty=silent.
+- engine.play_footstep(sound,x,y,z,volume): built-in/project sound id at a point;applies master volume,random pitch spread,max distance.
+- engine.footstep_settings(): #{master_volume,pitch_variation,stride,max_distance,run_intensity,crouch_intensity}.
+- engine.set_footstep_setting(key,value): keys: above (master_volume 0..2,pitch_variation 0..0.5,stride 0.2..3,max_distance 2..200,run_intensity 0.5..2,crouch_intensity 0..1.5).
 - engine.set_footstep_entity(id,enabled,intensity): per entity. Default walkers: player,characters,NPCs,character/animal/creature models (true opts in);never attached/hidden/non-selectable or projectiles. Set in play: until stop/restart/scene load. While editing: survives play,unsaved,reset on project load/scene switch.
-Default footstep script: Scenes > Scene script;mix: Resources > Sounds > Footsteps;both saved.
+Mix: Resources > Sounds > Footsteps;biome sounds: World Generator panel;both saved.
 
 ## Input and aiming
 - engine.key_pressed(name): "A".."Z","0".."9","SPACE","MOUSE_LEFT",gamepad "GAMEPAD_A".. Silent while a menu is open

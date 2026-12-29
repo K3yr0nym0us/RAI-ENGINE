@@ -36,6 +36,44 @@ impl State {
                 self.worldgen_scatter(&rules_json);
                 None
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetBlueprintCollision {
+                blueprint_id,
+                collision,
+            }) => {
+                self.set_blueprint_collision(&blueprint_id, collision);
+                self.send_blueprints_list();
+                None
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::ListBlueprints) => {
+                self.send_blueprints_list();
+                None
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::UpdateBlueprint {
+                blueprint_id,
+                name,
+                category,
+                colision,
+                physics_enabled,
+                physics_type,
+                scale,
+                rotation,
+                scripts,
+                ground_blend,
+            }) => {
+                self.update_blueprint(crate::engine3d::config_3d::worldgen::BlueprintPatch {
+                    blueprint_id,
+                    name,
+                    category,
+                    colision,
+                    physics_enabled,
+                    physics_type,
+                    scale,
+                    rotation,
+                    scripts,
+                    ground_blend,
+                });
+                None
+            }
             EngineCommand::Only3d(EngineCommand3dOnly::TerraformGround {
                 shape,
                 center_x,

@@ -6,10 +6,14 @@
 use std::ffi::c_void;
 
 /// Version of the worldgen ABI.
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 
 /// Voxels per chunk axis.
 pub const CHUNK_SIZE: u32 = 32;
+
+/// Canonical biome names of the world generator, indexed by the byte the
+/// plugin returns in [`WgChunkTextures::biome`].
+pub const BIOME_NAMES: [&str; 4] = ["grassland", "forest", "desert", "snow"];
 
 /// Chunk mesh buffers returned by the plugin.
 ///
@@ -59,6 +63,8 @@ pub struct WgChunkTextures {
     pub len: usize,
     /// Texture dimension in texels.
     pub dim: u32,
+    /// Dominant biome of the column, as an index into [`BIOME_NAMES`].
+    pub biome: u8,
 }
 
 impl WgChunkTextures {
@@ -70,6 +76,7 @@ impl WgChunkTextures {
             albedo: std::ptr::null_mut(),
             len: 0,
             dim: 0,
+            biome: 0,
         }
     }
 }

@@ -77,6 +77,7 @@ pub fn textures_into_raw(
     splat: Vec<u8>,
     albedo: Vec<u8>,
     dim: u32,
+    biome: u8,
 ) -> crate::plugin_ffi::abi::WgChunkTextures {
     debug_assert_eq!(splat.len(), albedo.len());
     let len = splat.len();
@@ -87,6 +88,7 @@ pub fn textures_into_raw(
         albedo,
         len,
         dim,
+        biome,
     }
 }
 

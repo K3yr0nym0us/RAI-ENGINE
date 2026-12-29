@@ -197,3 +197,27 @@ pub fn resolve_set_transform_rotation(
     }
     rotation.map(|r| glam::Quat::from_xyzw(r[0], r[1], r[2], r[3]))
 }
+
+#[cfg(test)]
+mod collision_shape_tests {
+    use super::*;
+
+    #[test]
+    fn static_collision_uses_the_scaled_footprint_bounds_and_center() {
+        // Trunk footprint, not the full canopy: "With collision" on environment models.
+        let bounds = ([-0.25, 0.0, -0.25], [0.25, 4.0, 0.25]);
+        let transform = Transform {
+            position: glam::Vec3::new(10.0, 0.0, -2.0),
+            rotation: glam::Quat::IDENTITY,
+            scale: glam::Vec3::new(2.0, 1.0, 2.0),
+        };
+        let half = physics_half_extents_for_model(transform.scale.abs().to_array(), Some(bounds));
+        assert!((half[0] - 0.5).abs() < 1e-5, "{half:?}");
+        assert!((half[1] - 2.0).abs() < 1e-5, "{half:?}");
+        assert!((half[2] - 0.5).abs() < 1e-5, "{half:?}");
+        let center = physics_body_world_center(&transform, Some(bounds), "tree.glb", half);
+        assert!((center[0] - 10.0).abs() < 1e-5, "{center:?}");
+        assert!((center[1] - 2.0).abs() < 1e-5, "{center:?}");
+        assert!((center[2] + 2.0).abs() < 1e-5, "{center:?}");
+    }
+}

@@ -24,7 +24,7 @@ pub(crate) fn list_textures(category: Option<&str>, name: Option<&str>) -> Value
         })
         .collect();
     json!({
-        "source": "ambientCG",
+        "source": "ambientCG, Poly Haven",
         "license": texture_library::license(),
         "textures": textures,
     })

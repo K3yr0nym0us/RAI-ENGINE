@@ -111,7 +111,8 @@ fn sites_respect_min_separation() {
             FeatureKind::Plain => config.plains.base.min_separation,
             FeatureKind::Lake => config.lakes.base.min_separation,
         };
-        // Las montañas forman una cordillera de faldas solapadas.
+        // Las montañas se solapan como una cordillera natural; su tendencia
+        // suave se comprueba en tests/layout.rs.
         if kind == FeatureKind::Mountain {
             continue;
         }
@@ -472,9 +473,10 @@ fn mountains_spread_around_a_kilometre_disk() {
     let grade = base.land_grade();
     for site in &mountains {
         assert!(
-            grade.is_high_half(site.pos),
-            "la montaña {:?} debe nacer en la mitad alta",
-            site.pos
+            grade.along(site.pos) >= 0.75 - 1.0e-4,
+            "la montaña {:?} debe nacer en el cuarto más alto ({})",
+            site.pos,
+            grade.along(site.pos)
         );
     }
     for (i, a) in mountains.iter().enumerate() {
@@ -494,7 +496,7 @@ fn mountains_spread_around_a_kilometre_disk() {
     let max_span = span.fold(0.0f32, f32::max);
     assert!(
         max_span > 180.0,
-        "las montañas de 1 km deben repartirse en la mitad alta ({max_span} m)"
+        "las montañas de 1 km deben repartirse en el cuarto más alto ({max_span} m)"
     );
 }
 
@@ -532,9 +534,10 @@ fn mountains_and_caves_sit_on_the_high_half() {
     assert!(!mountains.is_empty(), "debe haber montañas");
     for site in &mountains {
         assert!(
-            grade.is_high_half(site.pos),
-            "montaña en la mitad baja {:?}",
-            site.pos
+            grade.along(site.pos) >= 0.75 - 1.0e-4,
+            "montaña fuera del cuarto más alto {:?} ({})",
+            site.pos,
+            grade.along(site.pos)
         );
     }
     assert!(!plan.caves.is_empty(), "debe haber cuevas");

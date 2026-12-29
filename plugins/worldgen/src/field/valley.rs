@@ -87,10 +87,10 @@ pub(crate) fn settle_beds(
             .iter()
             .find(|lake| lake.pos.distance(end) < lake.radius * 1.3)
             .map(|lake| lake.water_level);
-        // El cajón del cauce no puede llegar al fondo del volumen.
-        let floor = lake
-            .map_or(TERRAIN_FLOOR, |level| level + SINK_M)
-            .max(TERRAIN_FLOOR + river.depth);
+        // El cajón del cauce no puede llegar al fondo del volumen; si acaba en
+        // un lago, la desembocadura manda y no puede quedar por encima de su
+        // nivel (el terraplén taparía y secaría el vaso).
+        let floor = lake.map_or(TERRAIN_FLOOR + river.depth, |level| level + SINK_M);
         let mut bed = f32::MAX;
         for i in 0..river.points.len() {
             let p = river.points[i].0;
@@ -107,6 +107,11 @@ pub(crate) fn settle_beds(
                 .fold(f32::MAX, f32::min);
             bed = (bed - FALL_M).min((ground - SINK_M).max(floor));
             river.points[i].1 = bed;
+        }
+        // La última punta ya está dentro del lago: su lecho baja al nivel del
+        // agua aunque el terreno de la orilla sea más alto.
+        if lake.is_some() && let Some(last) = river.points.last_mut() {
+            last.1 = floor;
         }
         // Sin saltos que derramen el agua: un tramo empinado se reparte aguas
         // arriba, hundiendo el valle.

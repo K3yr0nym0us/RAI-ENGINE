@@ -37,10 +37,12 @@ pub struct ProjectState {
     pub interaction_tooltips: Vec<Value>,
     /// Overrides de textura por bioma del WorldGen (rutas locales, por indice de bioma).
     /// `None` = usar textura por defecto del plugin.
-    pub worldgen_biome_textures: [Option<String>; 5],
+    pub worldgen_biome_textures: [Option<String>; 4],
     /// Configuración de scatter por bioma (modelos del plugin + reglas).
     /// `None` = no configurado en manifest (usar defaults).
-    pub worldgen_biome_scatter: Option<[Vec<WorldgenScatterEntryConfig>; 5]>,
+    pub worldgen_biome_scatter: Option<[Vec<WorldgenScatterEntryConfig>; 4]>,
+    /// Per-biome footstep sounds in `BIOME_IDS` order; `None` = defaults.
+    pub worldgen_biome_footsteps: Option<[String; 4]>,
     /// Adjustable terrain footstep mix and detection.
     pub footsteps: rai_engine_core::footsteps::FootstepSettings,
 }
@@ -61,6 +63,7 @@ pub struct WorldgenScatterEntryConfig {
     pub cluster_size: u32,
     pub blend_ground: bool,
     pub blend_height: f32,
+    pub collision: bool,
 }
 
 impl ProjectState {
@@ -108,6 +111,7 @@ impl ProjectState {
             interaction_tooltips: array_field(value, "interactionTooltips"),
             worldgen_biome_textures: worldgen_biome_textures_field(value),
             worldgen_biome_scatter: worldgen_biome_scatter_field(value),
+            worldgen_biome_footsteps: worldgen_biome_footsteps_field(value),
             footsteps: value
                 .get("footstepSettings")
                 .cloned()
@@ -286,8 +290,8 @@ fn entity_meta_field(value: &Value) -> BTreeMap<String, Value> {
         .unwrap_or_default()
 }
 
-fn worldgen_biome_textures_field(value: &Value) -> [Option<String>; 5] {
-    let mut out: [Option<String>; 5] = std::array::from_fn(|_| None);
+fn worldgen_biome_textures_field(value: &Value) -> [Option<String>; 4] {
+    let mut out: [Option<String>; 4] = std::array::from_fn(|_| None);
     let Some(arr) = value.get("worldGenBiomeTextures").and_then(Value::as_array) else {
         return out;
     };
@@ -302,7 +306,18 @@ fn worldgen_biome_textures_field(value: &Value) -> [Option<String>; 5] {
     out
 }
 
-fn worldgen_biome_scatter_field(value: &Value) -> Option<[Vec<WorldgenScatterEntryConfig>; 5]> {
+fn worldgen_biome_footsteps_field(value: &Value) -> Option<[String; 4]> {
+    let arr = value.get("worldGenBiomeFootsteps")?.as_array()?;
+    let mut out = rai_engine_core::footsteps::default_biome_footsteps();
+    for (slot, value) in out.iter_mut().zip(arr) {
+        if let Some(sound) = value.as_str() {
+            *slot = sound.trim().to_string();
+        }
+    }
+    Some(out)
+}
+
+fn worldgen_biome_scatter_field(value: &Value) -> Option<[Vec<WorldgenScatterEntryConfig>; 4]> {
     if let Some(arr) = value.get("worldGenBiomeScatter").and_then(Value::as_array) {
         return Some(std::array::from_fn(|i| {
             arr.get(i)
@@ -321,7 +336,7 @@ fn worldgen_biome_scatter_field(value: &Value) -> Option<[Vec<WorldgenScatterEnt
     let arr = value
         .get("worldGenBiomeScatterModels")
         .and_then(Value::as_array)?;
-    let mut out: [Vec<WorldgenScatterEntryConfig>; 5] = std::array::from_fn(|_| Vec::new());
+    let mut out: [Vec<WorldgenScatterEntryConfig>; 4] = std::array::from_fn(|_| Vec::new());
     for (i, slot) in out.iter_mut().enumerate() {
         let Some(model_id) = arr
             .get(i)
@@ -347,6 +362,7 @@ fn worldgen_biome_scatter_field(value: &Value) -> Option<[Vec<WorldgenScatterEnt
             cluster_size: rules.cluster_size,
             blend_ground: rules.blend_ground,
             blend_height: rules.blend_height,
+            collision: rules.collision,
         });
     }
     Some(out)
@@ -393,10 +409,11 @@ fn parse_worldgen_scatter_entry(value: &Value) -> Option<WorldgenScatterEntryCon
         cluster_size: u32_field("clusterSize", defaults.cluster_size).max(1),
         blend_ground: bool_field("blendGround", blend_ground),
         blend_height: f32_field("blendHeight", blend_height).clamp(0.0, 2.0),
+        collision: bool_field("collision", defaults.collision),
     })
 }
 
-pub fn worldgen_biome_scatter_to_json(entries: &[Vec<WorldgenScatterEntryConfig>; 5]) -> Value {
+pub fn worldgen_biome_scatter_to_json(entries: &[Vec<WorldgenScatterEntryConfig>; 4]) -> Value {
     Value::Array(
         entries
             .iter()
@@ -420,6 +437,7 @@ pub fn worldgen_biome_scatter_to_json(entries: &[Vec<WorldgenScatterEntryConfig>
                                 "clusterSize": entry.cluster_size,
                                 "blendGround": entry.blend_ground,
                                 "blendHeight": entry.blend_height,
+                                "collision": entry.collision,
                             })
                         })
                         .collect(),
@@ -594,6 +612,26 @@ mod tests {
         );
         assert!(ProjectState::from_manifest_dir(&dir).is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn worldgen_scatter_collision_round_trips_and_defaults_off() {
+        let source = json!({
+            "worldGenBiomeScatter": [[
+                { "modelId": "fir_tree_01", "collision": true },
+                { "modelId": "fern_02" }
+            ], [], [], []]
+        });
+        let state = ProjectState::from_value(&source);
+        let entries = state.worldgen_biome_scatter.as_ref().expect("scatter");
+        assert!(entries[0][0].collision);
+        assert!(!entries[0][1].collision);
+
+        let saved = worldgen_biome_scatter_to_json(entries);
+        assert_eq!(saved[0][0]["collision"], json!(true));
+        assert_eq!(saved[0][1]["collision"], json!(false));
+        let reopened = ProjectState::from_value(&json!({ "worldGenBiomeScatter": saved }));
+        assert_eq!(reopened.worldgen_biome_scatter, state.worldgen_biome_scatter);
     }
 
     #[test]

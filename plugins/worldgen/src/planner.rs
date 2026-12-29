@@ -8,6 +8,7 @@
 
 mod cave_mouth;
 mod caves;
+mod hills;
 mod mountains;
 mod placement;
 mod rivers;
@@ -26,6 +27,8 @@ use crate::seed::{Rng, SALT_PLANNER, domain_seed};
 
 /// Cuánto más ancha es la base de una montaña.
 const MASSIF_SPREAD: f32 = 1.55;
+/// Alcance de la huella XZ de un sitio respecto a su radio (elipse y costa).
+pub(crate) const FOOTPRINT_REACH: f32 = 1.55;
 /// Y cuánto de su altura conserva: ancha y alta a la vez sería una pared.
 pub(crate) const MASSIF_HEIGHT: f32 = 0.72;
 
@@ -63,7 +66,7 @@ impl Site {
     #[inline]
     #[must_use]
     pub fn footprint_reach(&self) -> f32 {
-        self.radius * 1.55
+        self.radius * FOOTPRINT_REACH
     }
 
     /// Distancia normalizada al borde (`1` = orilla). Elipse + armónicos: no
@@ -250,29 +253,10 @@ impl FeaturePlan {
 
         let frame = rivers::Frame::new(grade);
         plan.sites
-            .extend(mountains::place_mountains(config, &frame));
+            .extend(mountains::place_mountains(config, &frame, base));
 
-        let hills = placement::place_sites(
-            &config.hills.base,
-            density,
-            &mut rng,
-            &plan.sites,
-            // La cima plana de una colina queda fuera de la falda de las
-            // montañas, que llega más allá de su radio.
-            |site, hill, d| {
-                site.kind != FeatureKind::Mountain
-                    || d >= site.footprint_reach() + hill.radius * crate::field::HILL_TOP
-            },
-            |rng, r| Site {
-                kind: FeatureKind::Hill,
-                pos: placement::rng_pos(rng, extent),
-                radius: r,
-                value: config.hills.max_height * rng.range_f32(0.5, 1.0),
-                ridge: 0.5,
-            },
-        );
-        plan.sites.extend(hills);
-
+        // Las llanuras van antes que las colinas: estas prefieren apoyarse en
+        // los sitios de llanura ya colocados.
         let plains = placement::place_sites(
             &config.plains.base,
             density,
@@ -317,12 +301,11 @@ impl FeaturePlan {
             density,
             &mut rng,
             &plan.sites,
-            // Los lagos evitan montañas y colinas (cuencas en terreno bajo/medio).
-            // Con la montaña cuenta el borde del vaso, no solo su centro: si no,
-            // la cuenca se come la ladera.
+            // Los lagos evitan montañas (las colinas se colocan después y ya
+            // evitan los lagos). Con la montaña cuenta el borde del vaso, no
+            // solo su centro: si no, la cuenca se come la ladera.
             |site, candidate, d| match site.kind {
                 FeatureKind::Mountain => d >= site.radius + candidate.radius + LAKE_MOUNTAIN_GAP,
-                FeatureKind::Hill => d >= site.radius,
                 _ => true,
             },
             |rng, r| {
@@ -409,6 +392,29 @@ impl FeaturePlan {
         plan.sites
             .retain(|site| site.kind != FeatureKind::Lake || !crossed.contains(&site.pos));
         plan.lakes.retain(|lake| !crossed.contains(&lake.pos));
+
+        // Colinas al final: ya conocen llanuras, lagos y ríos finales, así que
+        // pueden preferir desierto/llanura y evitar agua y montañas. Se
+        // reordenan con los sitios terrestres y los lagos quedan al final del
+        // orden canónico (sin re-sort entre ellos).
+        let hills = hills::place_hills(config, density, &mut rng, &plan, &terrain_height);
+        if !hills.is_empty() {
+            let mut lakes: Vec<Site> = plan
+                .sites
+                .iter()
+                .copied()
+                .filter(|site| site.kind == FeatureKind::Lake)
+                .collect();
+            plan.sites.retain(|site| site.kind != FeatureKind::Lake);
+            plan.sites.extend(hills);
+            plan.sites.sort_by(|a, b| {
+                a.pos
+                    .x
+                    .total_cmp(&b.pos.x)
+                    .then(a.pos.y.total_cmp(&b.pos.y))
+            });
+            plan.sites.append(&mut lakes);
+        }
 
         plan
     }

@@ -28,7 +28,7 @@ use crate::water::WaterColumns;
 #[serde(rename_all = "camelCase", default)]
 pub struct ScatterRules {
     /// Biomas compatibles por nombre canónico (`grassland`, `forest`, `desert`,
-    /// `snow`, `volcanic`). Vacío = todos.
+    /// `snow`). Vacío = todos.
     pub biomes: Vec<String>,
     /// Altitud mínima permitida (metros).
     pub altitude_min: f32,
@@ -436,6 +436,5 @@ pub fn biome_name(biome: Biome) -> &'static str {
         Biome::Forest => "forest",
         Biome::Desert => "desert",
         Biome::Snow => "snow",
-        Biome::Volcanic => "volcanic",
     }
 }

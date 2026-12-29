@@ -120,6 +120,21 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
             for blueprint in blueprints.iter_mut().filter_map(Value::as_object_mut) {
                 blueprint.remove("merged_mesh");
             }
+            for generated in &app.worldgen.engine_blueprints {
+                let id = generated.get("id").and_then(Value::as_str).unwrap_or("");
+                if id.is_empty()
+                    || blueprints
+                        .iter()
+                        .any(|blueprint| blueprint.get("id").and_then(Value::as_str) == Some(id))
+                {
+                    continue;
+                }
+                let mut entry = generated.clone();
+                if let Some(object) = entry.as_object_mut() {
+                    object.remove("merged_mesh");
+                }
+                blueprints.push(entry);
+            }
             Ok(json!({ "blueprints": blueprints }))
         }
         "create_blueprint" => create_blueprint(app, args),
@@ -321,8 +336,9 @@ fn create_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Va
     Ok(json!({ "ok": true, "id": id }))
 }
 
-fn update_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value, String> {
-    let index = blueprint_index(app, args)?;
+fn blueprint_patch(
+    args: &Map<String, Value>,
+) -> Result<(Map<String, Value>, Option<Vec<Value>>), String> {
     let mut patch = Map::new();
     if let Some(name) = optional_str(args, "name")? {
         patch.insert("name".into(), json!(name));
@@ -367,6 +383,60 @@ fn update_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Va
         }
         scripts_with_ids = Some(prepared);
     }
+    Ok((patch, scripts_with_ids))
+}
+
+fn update_engine_blueprint(
+    app: &mut EditorApp,
+    id: &str,
+    args: &Map<String, Value>,
+) -> Result<Value, String> {
+    let (patch, scripts_with_ids) = blueprint_patch(args)?;
+    let mut command = Map::new();
+    command.insert("cmd".into(), json!("update_blueprint"));
+    command.insert("blueprint_id".into(), json!(id));
+    let mut local = Map::new();
+    if let Some(name) = patch.get("name") {
+        command.insert("name".into(), name.clone());
+        local.insert("name".into(), name.clone());
+    }
+    if let Some(category) = patch
+        .get("entity_category")
+        .or_else(|| patch.get("category"))
+    {
+        command.insert("category".into(), category.clone());
+        local.insert("category".into(), category.clone());
+    }
+    for key in ["scale", "rotation", "physics_enabled", "physics_type"] {
+        if let Some(value) = patch.get(key) {
+            command.insert(key.into(), value.clone());
+            local.insert(key.into(), value.clone());
+        }
+    }
+    if let Some(scripts) = &scripts_with_ids {
+        let scripts = json!(scripts);
+        command.insert("scripts".into(), scripts.clone());
+        local.insert("scripts".into(), scripts);
+    }
+    app.send_engine(Value::Object(command));
+    app.worldgen.update_engine_blueprint_local(id, &Value::Object(local));
+    Ok(json!({ "ok": true, "id": id }))
+}
+
+fn update_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value, String> {
+    let id = required_str(args, "id")?.to_string();
+    let index = app
+        .project_state
+        .blueprints
+        .iter()
+        .position(|b| b.get("id").and_then(Value::as_str) == Some(id.as_str()));
+    let Some(index) = index else {
+        if app.worldgen.find_engine_blueprint(&id).is_some() {
+            return update_engine_blueprint(app, &id, args);
+        }
+        return Err(format!("unknown blueprint id: {id}"));
+    };
+    let (patch, scripts_with_ids) = blueprint_patch(args)?;
     let blueprint = app.project_state.blueprints[index]
         .as_object_mut()
         .ok_or_else(|| "corrupt blueprint entry".to_string())?;
@@ -606,6 +676,54 @@ mod tests {
                 .get("blueprintId")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn generated_blueprints_are_listed_and_updated_through_mcp() {
+        let mut app = app();
+        app.worldgen.apply_engine_blueprints(&json!({
+            "blueprints": [{
+                "id": "worldgen:biome:forest:fir_tree_01:0",
+                "name": "Fir Tree",
+                "category": "environment",
+                "colision": false,
+                "physics_enabled": false,
+                "physics_type": "static",
+                "scale": [1.0, 1.0, 1.0],
+                "rotation": [0.0, 0.0, 0.0, 1.0],
+                "worldgen": true
+            }]
+        }));
+        let listed = run(&mut app, "list_blueprints", &json!({})).unwrap();
+        assert!(listed["blueprints"].as_array().unwrap().iter().any(|bp| {
+            bp["id"] == "worldgen:biome:forest:fir_tree_01:0" && bp["generated"] == true
+        }));
+        run(
+            &mut app,
+            "update_blueprint",
+            &json!({
+                "id": "worldgen:biome:forest:fir_tree_01:0",
+                "name": "Pine",
+                "scale": [2.0, 2.0, 2.0],
+                "physics_enabled": true
+            }),
+        )
+        .unwrap();
+        let commands = app.pending_engine.borrow();
+        let command = commands.last().expect("command");
+        assert_eq!(command["cmd"], json!("update_blueprint"));
+        assert_eq!(command["blueprint_id"], json!("worldgen:biome:forest:fir_tree_01:0"));
+        assert_eq!(command["name"], json!("Pine"));
+        assert_eq!(command["scale"], json!([2.0, 2.0, 2.0]));
+        assert_eq!(command["physics_enabled"], json!(true));
+        drop(commands);
+        let entry = app
+            .worldgen
+            .find_engine_blueprint("worldgen:biome:forest:fir_tree_01:0")
+            .expect("entry");
+        assert_eq!(entry["name"], json!("Pine"));
+        assert_eq!(entry["physics_enabled"], json!(true));
+        assert_eq!(entry["colision"], json!(true));
     }
 
     #[test]

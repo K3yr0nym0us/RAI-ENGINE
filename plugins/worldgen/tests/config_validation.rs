@@ -103,7 +103,7 @@ fn config_roundtrips_camel_case_json() {
         "caves": {
             "enabled": true, "maxCount": 20, "radius": 3.0
         },
-        "biomes": { "forest": true, "desert": false, "grassland": true, "snow": false, "volcanic": false }
+        "biomes": { "forest": true, "desert": false, "grassland": true, "snow": false }
     });
     let config: WorldGenConfig = serde_json::from_value(json).expect("JSON camelCase debe parsear");
     assert_eq!(config.seed, 42);

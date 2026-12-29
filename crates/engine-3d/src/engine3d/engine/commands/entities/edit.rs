@@ -459,11 +459,16 @@ impl State {
                 blueprint_id,
                 height,
             }) => {
+                let mut blueprint_edited = false;
                 if let Some(blueprint_id) = blueprint_id {
                     self.set_blueprint_ground_blend(&blueprint_id, height);
+                    blueprint_edited = true;
                 }
                 if let Some(id) = id {
                     self.set_entity_ground_blend(id, height);
+                }
+                if blueprint_edited {
+                    self.send_blueprints_list();
                 }
                 if let Some(selected) = self.selected_entity {
                     self.send_entity_selected_event(selected);

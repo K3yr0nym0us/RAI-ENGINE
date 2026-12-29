@@ -1007,6 +1007,7 @@ mod tests {
                     clip_id: "Wave".to_string(),
                     source_model_id: "model_source".to_string(),
                 }],
+                ground_blend: None,
             },
         );
         let mut meta = BlueprintPlacementMeta {
@@ -1026,6 +1027,7 @@ mod tests {
             default_animation: None,
             root_motion_animations: None,
             retarget_clips: Vec::new(),
+            ground_blend: None,
         };
         enrich_blueprint_placement_meta(
             &registry,

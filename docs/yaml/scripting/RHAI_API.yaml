@@ -483,27 +483,26 @@ engine_3d_only:
         `(x, y, z)` del mundo 3D, con ganancia lineal `volume` y multiplicador
         de velocidad/tono `pitch`. En 2D ignora la posición. Ejemplo:
         `engine.play_sound_at("weapon_pistol_shot", x, y, z, 0.9, 1.0);`
-    - function: engine.play_footstep(material, sound, x, y, z, volume)
+    - function: engine.play_footstep(sound, x, y, z, volume)
       description: |
-        (3D, llamada desde `on_footstep` o cualquier script). Reproduce un sonido
-        integrado o del proyecto por su id en la posición `(x, y, z)` del pie.
-        El motor aplica el volumen maestro y el del material, una variación de
-        tono aleatoria dentro de `pitch_variation` y la distancia máxima de
-        audición de los ajustes de pasos. `volume` suele ser `event.intensity`.
-        Materiales: grass, forest, dirt, mud, clay, sand, rock, snow, water,
-        default. Ejemplo: `engine.play_footstep("mud", "footstep_mud_1", x, y, z, 1.0);`
+        (3D) Reproduce un sonido integrado o del proyecto por su id en la
+        posición `(x, y, z)`. El motor aplica el volumen maestro, una variación
+        de tono aleatoria dentro de `pitch_variation` y la distancia máxima de
+        audición de los ajustes de pasos. Los pasos normales son automáticos:
+        el motor usa el sonido asignado al bioma bajo cada pie en el mundo
+        generado (World Generator > Biomas > Footsteps).
+        Ejemplo: `engine.play_footstep("footstep_mud_1", x, y, z, 1.0);`
     - function: engine.footstep_settings()
       description: |
         (3D) Devuelve un mapa con los ajustes de pasos vigentes:
-        master_volume, pitch_variation, stride, max_distance, run_intensity,
-        crouch_intensity y volumes (mapa material → ganancia).
+        master_volume, pitch_variation, stride, max_distance, run_intensity y
+        crouch_intensity.
     - function: engine.set_footstep_setting(key, value)
       description: |
         (3D) Cambia un ajuste de pasos durante la sesión. Claves: master_volume
         (0..2), pitch_variation (0..0.5), stride (0.2..3 m), max_distance
-        (2..200 m), run_intensity (0.5..2), crouch_intensity (0..1.5) y
-        "volume.<material>" (0..2). Ejemplo:
-        `engine.set_footstep_setting("volume.grass", 0.6);`
+        (2..200 m), run_intensity (0.5..2) y crouch_intensity (0..1.5).
+        Ejemplo: `engine.set_footstep_setting("master_volume", 0.6);`
     - function: engine.set_footstep_entity(id, enabled, intensity)
       description: |
         (3D) Activa/desactiva los pasos de una entidad y fija su multiplicador

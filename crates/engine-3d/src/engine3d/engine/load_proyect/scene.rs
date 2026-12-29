@@ -86,6 +86,11 @@ pub fn load_project_asset_stores(state: &mut State, project: &ProjectSaveData) {
     );
     state.footsteps.settings = project.footstepSettings.clone();
     state.footsteps.settings.sanitize();
+    state.footsteps.biome_sounds = project
+        .world_gen_biome_footsteps
+        .clone()
+        .unwrap_or_else(rai_engine_core::footsteps::default_biome_footsteps)
+        .map(|sound| sound.trim().to_string());
     state
         .script_engine
         .set_footstep_settings(state.footsteps.settings.clone());
@@ -425,6 +430,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
     // Cargar un proyecto reemplaza el mundo: no disparar el crecimiento
     // automático del plugin antes de restaurar su sección `worldGen3d`.
     state.worldgen.generated = false;
+    state.worldgen.biome_columns.clear();
     state.worldgen.blend_settings =
         crate::engine3d::config_3d::worldgen::ground_blend::BlendSettings::from_project(
             project.worldGen3d.as_ref(),

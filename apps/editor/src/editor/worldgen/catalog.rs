@@ -45,6 +45,7 @@ pub const WORLDGEN_ENV_MODELS: &[WorldgenEnvModel] = &[
     polyhaven!("boulder_01", "Boulder"),
     polyhaven!("cheiridopsis_succulent", "Succulent"),
     polyhaven!("dead_quiver_trunk", "Dead Quiver Trunk"),
+    polyhaven!("sand_rocks_small_01", "Sand Rocks"),
     WorldgenEnvModel {
         id: "grass_vegitation_mix",
         name: "Grass Vegetation Mix",
@@ -104,9 +105,8 @@ pub fn worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'static s
             "dead_quiver_trunk",
             "dry_branches_medium_01",
             "boulder_01",
+            "sand_rocks_small_01",
         ],
-        // Volcanic.
-        4 => &["boulder_01", "dead_tree_trunk_02", "dead_quiver_trunk"],
         _ => &[],
     }
 }
@@ -133,6 +133,7 @@ pub fn default_worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'
             "shrub_03",
             "tree_stump_01",
             "dead_tree_trunk",
+            "dead_tree_trunk_02",
             "tree_stump_02",
             "pine_roots",
         ],
@@ -142,8 +143,8 @@ pub fn default_worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'
             "dead_quiver_trunk",
             "dry_branches_medium_01",
             "boulder_01",
+            "sand_rocks_small_01",
         ],
-        4 => &["boulder_01", "dead_tree_trunk_02"],
         _ => &[],
     }
 }
@@ -170,6 +171,7 @@ pub fn model_scatter_rules(model_id: &str, biome_index: usize) -> ScatterRules {
         "pine_roots" => (10, 6.0, (80, 110), 20.0, 0),
         "rock_moss_set_01" => (16, 4.0, (60, 150), 40.0, 4),
         "boulder_01" => (20, 6.0, (50, 150), 40.0, 3),
+        "sand_rocks_small_01" => (18, 4.0, (60, 140), 40.0, 4),
         "grass_vegitation_mix" => (30, 3.0, (80, 120), 30.0, 6),
         _ => return biome_scatter_rules(biome_index),
     };
@@ -188,5 +190,6 @@ pub fn model_scatter_rules(model_id: &str, biome_index: usize) -> ScatterRules {
         random_rotation: true,
         cluster_enabled: cluster > 0,
         cluster_size: cluster.max(2),
+        collision: false,
     }
 }

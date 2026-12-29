@@ -23,6 +23,9 @@ pub struct ProjectSaveData {
     pub blueprints: Vec<SavedBlueprint>,
     #[serde(default)]
     pub footstepSettings: rai_engine_core::footsteps::FootstepSettings,
+    /// Sound id per biome, in `BIOME_IDS` order (empty = silent).
+    #[serde(default, rename = "worldGenBiomeFootsteps")]
+    pub world_gen_biome_footsteps: Option<[String; 4]>,
     #[serde(default, rename = "worldGen3d")]
     pub worldGen3d: Option<serde_json::Value>,
     /// Model lists of the world generator, as the editor saves them.

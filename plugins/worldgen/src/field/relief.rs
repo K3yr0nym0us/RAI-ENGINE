@@ -1,5 +1,5 @@
-//! Relieve de 1–10 m por bioma (lomas, hondonadas, dunas, ventisqueros,
-//! escalones), sumado a la altura del terreno.
+//! Relieve de 1–10 m por bioma (lomas, hondonadas, dunas, ventisqueros),
+//! sumado a la altura del terreno.
 //!
 //! Los pesos de bioma y la atenuación junto al agua se
 //! calculan una vez en una rejilla gruesa, así que por altura solo cuesta unas
@@ -19,13 +19,10 @@ use crate::seed::{SALT_RELIEF, domain_seed};
 const CELL_M: f32 = 4.0;
 /// Celdas máximas por eje: en mundos grandes la celda crece.
 const MAX_CELLS: f32 = 768.0;
-/// Altura de un escalón volcánico (metros).
-const STEP_M: f32 = 0.5;
-
 /// Datos de una celda de la rejilla.
 #[derive(Debug, Clone, Copy, Default)]
 struct Cell {
-    weights: [f32; 5],
+    weights: [f32; 4],
     /// `0` junto al agua (sin relieve), `1` en terreno libre.
     keep: f32,
 }
@@ -177,11 +174,6 @@ impl Relief {
                         1.1 * ridge * ridge - 0.55 + 0.04 * fine
                     }
                     Biome::Snow => 0.45 * self.hollow.get2(x * 0.6, z * 1.3) + 0.05 * fine,
-                    Biome::Volcanic => {
-                        let level = (mound + 1.0) * 0.8 / STEP_M;
-                        let step = level.floor() + smoothstep(0.35, 1.0, level.fract());
-                        step * STEP_M - 0.8 + 0.25 * (0.5 - fine.abs())
-                    }
                 };
         }
         total * self.strength * cell.keep * (1.0 + 0.45 * patch)

@@ -154,6 +154,9 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
             crate::editor::project_state::worldgen_biome_scatter_to_json(scatter),
         );
     }
+    if let Some(footsteps) = &state.worldgen_biome_footsteps {
+        root.insert("worldGenBiomeFootsteps".into(), json!(footsteps));
+    }
     root.insert("footstepSettings".into(), json!(state.footsteps));
     root.insert("i18n".into(), json!(state.i18n));
     root.insert(

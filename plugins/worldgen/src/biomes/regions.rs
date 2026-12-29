@@ -17,7 +17,7 @@ const BALANCE_ITERS: usize = 6;
 /// Pesos por bioma (índice canónico) en cada celda de la rejilla.
 #[derive(Debug, Clone)]
 pub(super) struct RegionGrid {
-    weights: Vec<[f32; 5]>,
+    weights: Vec<[f32; 4]>,
 }
 
 struct Component {
@@ -27,14 +27,23 @@ struct Component {
 
 impl RegionGrid {
     /// `values`: campo de regiones por celda (fila a fila en z); `inside`:
-    /// celda dentro del disco; `bands`: biomas de suelo con su porcentaje.
-    pub(super) fn build(values: &[f32], inside: &[bool], bands: &[(Biome, f32)]) -> Option<Self> {
+    /// celda dentro del disco; `bands`: biomas de suelo con su porcentaje;
+    /// `desert_blocked`: celdas donde el desierto está prohibido (agua y su
+    /// margen), para recolocar su porcentaje en el resto del disco.
+    pub(super) fn build(
+        values: &[f32],
+        inside: &[bool],
+        bands: &[(Biome, f32)],
+        desert_blocked: &[bool],
+    ) -> Option<Self> {
+        if bands.is_empty() {
+            return None;
+        }
         let mut sorted: Vec<f32> = values
             .iter()
             .zip(inside)
             .filter_map(|(value, inside)| inside.then_some(*value))
             .collect();
-        let last_band = bands.last()?.0;
         let last = sorted.len().checked_sub(1)?;
         sorted.sort_by(f32::total_cmp);
 
@@ -47,9 +56,19 @@ impl RegionGrid {
             })
             .collect();
         let min_cells = (MIN_FRAGMENT * sorted.len() as f32) as usize;
+        let desert = Biome::Desert.index();
+        let fallback = bands
+            .iter()
+            .find(|band| band.0 != Biome::Desert)
+            .map_or(Biome::Grassland, |band| band.0)
+            .index();
+        let allowed = |band: Biome, cell: usize| {
+            band != Biome::Desert || !desert_blocked.get(cell).copied().unwrap_or(false)
+        };
 
         // Fundir fragmentos desvía las áreas: se corrigen los cuantiles con lo
-        // obtenido y se repite.
+        // obtenido y se repite. Las celdas bloqueadas nunca reciben desierto,
+        // así que su cuota sube el umbral y se reparte por el resto del disco.
         let mut ranks = targets.clone();
         let mut labels = Vec::new();
         for _ in 0..BALANCE_ITERS {
@@ -66,16 +85,26 @@ impl RegionGrid {
                 .collect();
             labels = values
                 .iter()
-                .map(|value| {
+                .enumerate()
+                .map(|(cell, value)| {
                     bands
                         .iter()
                         .zip(&uppers)
-                        .find(|(_, upper)| *value < **upper)
-                        .map_or(last_band, |((biome, _), _)| *biome)
-                        .index()
+                        .find(|(band, upper)| *value < **upper && allowed(band.0, cell))
+                        .map_or_else(
+                            || {
+                                bands
+                                    .iter()
+                                    .rev()
+                                    .find(|band| allowed(band.0, cell))
+                                    .map_or(fallback, |band| band.0.index())
+                            },
+                            |(band, _)| band.0.index(),
+                        )
                 })
                 .collect();
             merge_fragments(&mut labels, inside, min_cells);
+            forbid_blocked_desert(&mut labels, desert_blocked, desert, fallback);
 
             let mut achieved = 0.0;
             let mut floor = 0.0f32;
@@ -98,15 +127,32 @@ impl RegionGrid {
         for (label, weight) in labels.iter_mut().zip(&weights) {
             *label = argmax(weight);
         }
+        forbid_blocked_desert(&mut labels, desert_blocked, desert, fallback);
         merge_fragments(&mut labels, inside, min_cells);
+        forbid_blocked_desert(&mut labels, desert_blocked, desert, fallback);
         fill_outside(&mut labels, inside);
         weights = blurred(&labels);
+        for (weight, blocked) in weights.iter_mut().zip(desert_blocked) {
+            if *blocked && weight[desert] > 0.0 {
+                let moved = weight[desert];
+                weight[desert] = 0.0;
+                let grass = weight[Biome::Grassland.index()];
+                let forest = weight[Biome::Forest.index()];
+                let ground = grass + forest;
+                if ground > 0.0 {
+                    weight[Biome::Grassland.index()] += moved * grass / ground;
+                    weight[Biome::Forest.index()] += moved * forest / ground;
+                } else {
+                    weight[fallback] += moved;
+                }
+            }
+        }
         Some(Self { weights })
     }
 
     /// Pesos interpolados en coordenadas de celda continuas (centro de la
     /// celda `i` en `i`).
-    pub(super) fn sample(&self, gx: f32, gz: f32) -> [f32; 5] {
+    pub(super) fn sample(&self, gx: f32, gz: f32) -> [f32; 4] {
         let max = (GRID - 1) as f32;
         let (gx, gz) = (gx.clamp(0.0, max), gz.clamp(0.0, max));
         let (x0, z0) = (gx.floor() as usize, gz.floor() as usize);
@@ -114,13 +160,22 @@ impl RegionGrid {
         let (fx, fz) = (gx - x0 as f32, gz - z0 as f32);
         let at = |x: usize, z: usize| self.weights[z * GRID + x];
         let (a, b, c, d) = (at(x0, z0), at(x1, z0), at(x0, z1), at(x1, z1));
-        let mut out = [0.0f32; 5];
+        let mut out = [0.0f32; 4];
         for (i, slot) in out.iter_mut().enumerate() {
             let top = a[i] + (b[i] - a[i]) * fx;
             let bottom = c[i] + (d[i] - c[i]) * fx;
             *slot = top + (bottom - top) * fz;
         }
         out
+    }
+}
+
+/// Mantiene el desierto fuera de las celdas bloqueadas tras fundir fragmentos.
+fn forbid_blocked_desert(labels: &mut [usize], blocked: &[bool], desert: usize, fallback: usize) {
+    for (label, blocked) in labels.iter_mut().zip(blocked) {
+        if *blocked && *label == desert {
+            *label = fallback;
+        }
     }
 }
 
@@ -168,7 +223,7 @@ fn components(labels: &[usize], inside: &[bool]) -> Vec<Component> {
 /// la región mayor de cada bioma se conserva para que ninguno desaparezca.
 fn merge_fragments(labels: &mut [usize], inside: &[bool], min_cells: usize) {
     let all = components(labels, inside);
-    let mut largest = [0usize; 5];
+    let mut largest = [0usize; 4];
     for component in &all {
         largest[component.label] = largest[component.label].max(component.cells.len());
     }
@@ -178,7 +233,7 @@ fn merge_fragments(labels: &mut [usize], inside: &[bool], min_cells: usize) {
         .collect();
     small.sort_by_key(|c| c.cells.len());
     for component in small {
-        let mut counts = [0usize; 5];
+        let mut counts = [0usize; 4];
         for &i in &component.cells {
             for j in neighbours(i) {
                 if inside[j] && labels[j] != component.label {
@@ -217,7 +272,7 @@ fn fill_outside(labels: &mut [usize], inside: &[bool]) {
     }
 }
 
-fn argmax(weights: &[f32; 5]) -> usize {
+fn argmax(weights: &[f32; 4]) -> usize {
     weights
         .iter()
         .enumerate()
@@ -226,11 +281,11 @@ fn argmax(weights: &[f32; 5]) -> usize {
 }
 
 /// Pesos one-hot de `labels` difuminados [`BLUR_PASSES`] veces.
-fn blurred(labels: &[usize]) -> Vec<[f32; 5]> {
-    let mut weights: Vec<[f32; 5]> = labels
+fn blurred(labels: &[usize]) -> Vec<[f32; 4]> {
+    let mut weights: Vec<[f32; 4]> = labels
         .iter()
         .map(|label| {
-            let mut one_hot = [0.0; 5];
+            let mut one_hot = [0.0; 4];
             one_hot[*label] = 1.0;
             one_hot
         })
@@ -242,14 +297,14 @@ fn blurred(labels: &[usize]) -> Vec<[f32; 5]> {
 }
 
 /// Difuminado de caja separable con bordes replicados.
-fn blur(weights: &mut [[f32; 5]]) {
+fn blur(weights: &mut [[f32; 4]]) {
     let norm = 1.0 / (2 * BLUR_RADIUS + 1) as f32;
     let max = GRID as isize - 1;
     for horizontal in [true, false] {
         let source = weights.to_vec();
         for z in 0..GRID {
             for x in 0..GRID {
-                let mut acc = [0.0f32; 5];
+                let mut acc = [0.0f32; 4];
                 for k in -BLUR_RADIUS..=BLUR_RADIUS {
                     let (sx, sz) = if horizontal {
                         ((x as isize + k).clamp(0, max) as usize, z)

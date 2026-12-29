@@ -59,6 +59,31 @@ pub enum EngineCommand3dOnly {
     RegisterBlueprint {
         blueprint: Box<BlueprintPlacementMeta>,
     },
+    /// Lists the engine blueprint registry (answer: `engine_blueprints`).
+    ListBlueprints,
+    /// Edits a blueprint in the engine registry and applies the change to its
+    /// queued jobs and already-spawned instances.
+    UpdateBlueprint {
+        blueprint_id: String,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        category: Option<String>,
+        #[serde(default)]
+        colision: Option<bool>,
+        #[serde(default)]
+        physics_enabled: Option<bool>,
+        #[serde(default)]
+        physics_type: Option<String>,
+        #[serde(default)]
+        scale: Option<[f32; 3]>,
+        #[serde(default)]
+        rotation: Option<[f32; 4]>,
+        #[serde(default)]
+        scripts: Option<Vec<crate::engine3d::ipc::SaveScriptSnapshot>>,
+        #[serde(default)]
+        ground_blend: Option<f32>,
+    },
     LoadModelAsset {
         path: String,
         name: String,
@@ -185,6 +210,10 @@ pub enum EngineCommand3dOnly {
         enabled: bool,
         intensity: f32,
     },
+    /// Footsteps: sound id per biome, in `BIOME_IDS` order (empty = silent).
+    SetBiomeFootsteps {
+        sounds: [String; 4],
+    },
     /// Plugin worldgen: cancela la cola de chunks pendientes.
     WorldGenStop,
     /// Plugin worldgen: elimina los chunks en escena y libera el handle de la DLL.
@@ -195,6 +224,12 @@ pub enum EngineCommand3dOnly {
     /// `ScatterRules` con `blueprintId`).
     WorldGenScatter {
         rules_json: String,
+    },
+    /// Scatter: enables or disables the static collider of a blueprint's
+    /// instances ("With collision").
+    SetBlueprintCollision {
+        blueprint_id: String,
+        collision: bool,
     },
     SetDirectionalLight {
         #[serde(default)]
@@ -928,6 +963,59 @@ mod tests {
                 assert_eq!(path, "C:\\tmp\\shot.png");
             }
             other => panic!("expected Only3d CaptureViewport, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn deserialize_list_blueprints_command() {
+        let cmd: EngineCommand =
+            serde_json::from_str(r#"{"cmd":"list_blueprints"}"#).expect("list_blueprints IPC");
+        assert!(matches!(
+            cmd,
+            EngineCommand::Only3d(EngineCommand3dOnly::ListBlueprints)
+        ));
+    }
+
+    #[test]
+    fn deserialize_update_blueprint_command() {
+        let json = r#"{
+            "cmd":"update_blueprint",
+            "blueprint_id":"worldgen:biome:forest:fir_tree_01:0",
+            "name":"Pine",
+            "category":"environment",
+            "colision":true,
+            "physics_enabled":true,
+            "physics_type":"static",
+            "scale":[1.0,2.0,1.0],
+            "rotation":[0.0,0.0,0.0,1.0],
+            "ground_blend":0.4
+        }"#;
+        let cmd: EngineCommand = serde_json::from_str(json).expect("update_blueprint IPC");
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::UpdateBlueprint {
+                blueprint_id,
+                name,
+                category,
+                colision,
+                physics_enabled,
+                physics_type,
+                scale,
+                rotation,
+                scripts,
+                ground_blend,
+            }) => {
+                assert_eq!(blueprint_id, "worldgen:biome:forest:fir_tree_01:0");
+                assert_eq!(name.as_deref(), Some("Pine"));
+                assert_eq!(category.as_deref(), Some("environment"));
+                assert_eq!(colision, Some(true));
+                assert_eq!(physics_enabled, Some(true));
+                assert_eq!(physics_type.as_deref(), Some("static"));
+                assert_eq!(scale, Some([1.0, 2.0, 1.0]));
+                assert_eq!(rotation, Some([0.0, 0.0, 0.0, 1.0]));
+                assert!(scripts.is_none());
+                assert_eq!(ground_blend, Some(0.4));
+            }
+            other => panic!("expected Only3d UpdateBlueprint, got {other:?}"),
         }
     }
 }

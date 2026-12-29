@@ -136,31 +136,20 @@ fn scene_on_scene_start_callback_sees_engine() {
 }
 
 #[test]
-fn scene_on_footstep_receives_event_and_plays_footstep() {
-    let source = r#"fn on_footstep(event) {
-    if event.material == "mud" {
-        engine.play_footstep(event.material, "footstep_mud_1", event.x, event.y, event.z, event.intensity);
-        engine.set_footstep_setting("volume.mud", 0.5);
-        engine.set_footstep_entity(event.entity, true, 0.8);
-    }
+fn scene_script_can_play_a_footstep_sound() {
+    let source = r#"fn on_scene_start() {
+    engine.play_footstep("footstep_mud_1", 1.5, 0.0, -2.0, 1.2);
+    engine.set_footstep_setting("stride", 0.5);
+    engine.set_footstep_entity(5, true, 0.8);
 }"#;
     let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
     se.load_scene_script(1, source).expect("load scene");
-    let event = crate::footsteps::FootstepEvent {
-        entity: 5,
-        foot: crate::footsteps::FootstepFoot::Right,
-        position: [1.5, 0.0, -2.0],
-        material: crate::footsteps::FootstepMaterial::Mud,
-        speed: 4.0,
-        intensity: 1.2,
-    };
-    let cmds = se.run_scene_footstep_event(&event);
+    let cmds = se.on_scene_play_start();
     assert!(
         cmds.iter().any(|c| matches!(
             c,
-            ScriptCmd::PlayFootstep { material, sound, position, volume }
-            if material == "mud"
-                && sound == "footstep_mud_1"
+            ScriptCmd::PlayFootstep { sound, position, volume }
+            if sound == "footstep_mud_1"
                 && *position == [1.5, 0.0, -2.0]
                 && (*volume - 1.2).abs() < 1e-5
         )),
@@ -169,7 +158,7 @@ fn scene_on_footstep_receives_event_and_plays_footstep() {
     assert!(cmds.iter().any(|c| matches!(
         c,
         ScriptCmd::SetFootstepSetting { key, value }
-        if key == "volume.mud" && (*value - 0.5).abs() < 1e-5
+        if key == "stride" && (*value - 0.5).abs() < 1e-5
     )));
     assert!(cmds.iter().any(|c| matches!(
         c,
@@ -179,39 +168,10 @@ fn scene_on_footstep_receives_event_and_plays_footstep() {
 }
 
 #[test]
-fn scene_footstep_script_chooses_a_variation_by_material_and_foot() {
-    let source = r#"fn on_footstep(event) {
-    let sounds = #{ "grass": ["footstep_grass_1", "footstep_grass_2"], "water": ["footstep_water_1"] };
-    let list = sounds[event.material];
-    let side = if event.foot == "right" { 1 } else { 0 };
-    let index = (event.entity + side) % list.len();
-    engine.play_footstep(event.material, list[index], event.x, event.y, event.z, event.intensity);
-}"#;
-    let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
-    se.load_scene_script(1, source).expect("load scene");
-    let event = crate::footsteps::FootstepEvent {
-        entity: 1,
-        foot: crate::footsteps::FootstepFoot::Left,
-        position: [0.0, 0.0, 0.0],
-        material: crate::footsteps::FootstepMaterial::Grass,
-        speed: 4.0,
-        intensity: 1.0,
-    };
-    let cmds = se.run_scene_footstep_event(&event);
-    assert!(
-        cmds.iter().any(|c| matches!(
-            c,
-            ScriptCmd::PlayFootstep { sound, .. } if sound == "footstep_grass_2"
-        )),
-        "got {cmds:?}"
-    );
-}
-
-#[test]
 fn scene_footstep_settings_are_readable_from_rhai() {
     let source = r#"fn on_scene_start() {
     let cfg = engine.footstep_settings();
-    if cfg.stride == 0.5 && cfg.volumes.mud == 1.0 {
+    if cfg.stride == 0.5 && cfg.master_volume > 0.5 {
         engine.log("ok");
     }
 }"#;

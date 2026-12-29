@@ -88,17 +88,27 @@ const RANGES: &[(&str, &str, &str)] = &[
     (
         "set_footstep_setting",
         "key",
-        "master_volume | pitch_variation | stride | max_distance | run_intensity | crouch_intensity | volume.<material> (grass, forest, dirt, mud, clay, sand, rock, snow, water, default)",
+        "master_volume | pitch_variation | stride | max_distance | run_intensity | crouch_intensity",
     ),
     (
         "set_footstep_setting",
         "value",
-        "range depends on key: master_volume/volume.* 0..2, pitch_variation 0..0.5, stride 0.2..3 m, max_distance 2..200 m, run_intensity 0.5..2, crouch_intensity 0..1.5",
+        "range depends on key: master_volume 0..2, pitch_variation 0..0.5, stride 0.2..3 m, max_distance 2..200 m, run_intensity 0.5..2, crouch_intensity 0..1.5",
     ),
     (
         "set_footstep_entity",
         "intensity",
         "0..2 intensity multiplier",
+    ),
+    (
+        "set_biome_footsteps",
+        "sounds",
+        "four built-in/project sound ids in BIOME_IDS order (grassland, forest, snow, desert); empty = silent",
+    ),
+    (
+        "set_blueprint_collision",
+        "collision",
+        "true enables a static collider (With collision) on the blueprint's instances; false removes it",
     ),
     (
         "*",

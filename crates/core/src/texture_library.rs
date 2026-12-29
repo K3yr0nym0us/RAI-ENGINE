@@ -29,15 +29,16 @@ pub struct Material {
     /// English name; the UI translates it.
     pub name: String,
     pub category: String,
-    /// ambientCG asset id (CC0-1.0).
+    /// Source asset id (CC0-1.0).
     pub asset: String,
     /// Real-world side covered by one repetition of the image.
     pub tile_meters: f32,
-    /// ambientCG ZIP holding the original files.
+    /// Source page or ZIP archive holding the original files.
     pub url: String,
     /// RGB factors the packer applied to the shipped colour and thumbnail.
     pub color_gain: Option<[f32; 3]>,
-    /// Remaining keys: the pinned original images.
+    /// Remaining keys: the pinned original images (`download: "direct"` marks
+    /// files fetched from their own URLs instead of a ZIP archive).
     #[serde(flatten)]
     extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -210,6 +211,9 @@ mod tests {
                 assert!(material.extra.contains_key(key), "{}: {key}", material.id);
             }
             for (key, file) in &material.extra {
+                if key == "download" {
+                    continue;
+                }
                 let url = file
                     .get("url")
                     .map_or(Some(material.url.as_str()), |u| u.as_str());

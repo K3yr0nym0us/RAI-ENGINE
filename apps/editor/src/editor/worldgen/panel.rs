@@ -21,11 +21,13 @@ pub struct PanelState {
     pub lakes: u32,
     pub rivers: u32,
     pub caves: u32,
-    pub biomes: [bool; 5],
-    pub biome_shares: [u32; 5],
-    pub biome_texture_overrides: [Option<String>; 5],
+    pub biomes: [bool; 4],
+    pub biome_shares: [u32; 4],
+    pub biome_texture_overrides: [Option<String>; 4],
     /// Entradas de scatter por bioma (modelo del plugin + reglas configurables).
-    pub biome_scatter_entries: [Vec<BiomeScatterEntry>; 5],
+    pub biome_scatter_entries: [Vec<BiomeScatterEntry>; 4],
+    /// Sound id assigned to each biome's footsteps (`BIOME_IDS` order).
+    pub biome_footstep_sounds: [String; 4],
     pub replace_world: bool,
     /// Lakes and rivers come filled with mass water.
     pub fill_water: bool,
@@ -51,8 +53,8 @@ fn random_seed() -> u32 {
 
 impl Default for PanelState {
     fn default() -> Self {
-        let biomes = clamp_biomes(&[true; 5], size_to_radius(SIZE_DEFAULT));
-        let shares = normalize_biome_shares(&[0; 5], &biomes);
+        let biomes = clamp_biomes(&[true; 4], size_to_radius(SIZE_DEFAULT));
+        let shares = normalize_biome_shares(&[0; 4], &biomes);
         Self {
             seed: random_seed(),
             size: SIZE_DEFAULT,
@@ -66,7 +68,8 @@ impl Default for PanelState {
             biomes,
             biome_shares: shares,
             biome_texture_overrides: std::array::from_fn(|_| None),
-            biome_scatter_entries: default_biome_scatter_entries(&biomes),
+            biome_scatter_entries: default_biome_scatter_entries(),
+            biome_footstep_sounds: rai_engine_core::footsteps::default_biome_footsteps(),
             replace_world: true,
             fill_water: true,
             relief: 1.0,
@@ -160,6 +163,8 @@ pub struct ScatterRules {
     pub blend_ground: bool,
     /// Height of that blend in metres, at scale 100 %.
     pub blend_height: f32,
+    /// Scattered instances get a static collider ("With collision").
+    pub collision: bool,
 }
 
 pub use rai_engine_core::ground_blend::DEFAULT_BLEND_HEIGHT;
@@ -180,6 +185,7 @@ impl Default for ScatterRules {
             cluster_size: 12,
             blend_ground: false,
             blend_height: DEFAULT_BLEND_HEIGHT,
+            collision: false,
         }
     }
 }
@@ -259,27 +265,41 @@ pub struct BiomeScatterEntry {
     pub rules: ScatterRules,
 }
 
-pub fn default_biome_scatter_entries(biomes: &[bool; 5]) -> [Vec<BiomeScatterEntry>; 5] {
-    std::array::from_fn(|i| {
-        if !biomes[i] {
-            return Vec::new();
+/// Default entries of one biome, whether or not it is enabled: enabling the
+/// biome later already has its models.
+pub fn default_biome_scatter_entries_for_biome(biome: usize) -> Vec<BiomeScatterEntry> {
+    default_worldgen_env_models_for_biome(biome)
+        .iter()
+        .enumerate()
+        .map(|(n, model_id)| BiomeScatterEntry {
+            id: format!("wg-biome-{biome}-{n}"),
+            model_id: (*model_id).to_string(),
+            rules: model_scatter_rules(model_id, biome),
+        })
+        .collect()
+}
+
+/// Default entries of every biome, including the ones disabled at the
+/// current world size (they are only scattered while the biome is enabled).
+pub fn default_biome_scatter_entries() -> [Vec<BiomeScatterEntry>; 4] {
+    std::array::from_fn(default_biome_scatter_entries_for_biome)
+}
+
+/// Replaces empty biome lists (e.g. a project saved while the biome was
+/// disabled and the list stayed empty) with their default entries. Lists that
+/// already have entries are kept.
+pub fn seed_empty_biome_scatter_entries(entries: &mut [Vec<BiomeScatterEntry>; 4]) {
+    for (biome, list) in entries.iter_mut().enumerate() {
+        if list.is_empty() {
+            *list = default_biome_scatter_entries_for_biome(biome);
         }
-        default_worldgen_env_models_for_biome(i)
-            .iter()
-            .enumerate()
-            .map(|(n, model_id)| BiomeScatterEntry {
-                id: format!("wg-biome-{i}-{n}"),
-                model_id: (*model_id).to_string(),
-                rules: model_scatter_rules(model_id, i),
-            })
-            .collect()
-    })
+    }
 }
 
 pub fn normalize_biome_scatter_entries(
-    current: &[Vec<BiomeScatterEntry>; 5],
-    _biomes: &[bool; 5],
-) -> [Vec<BiomeScatterEntry>; 5] {
+    current: &[Vec<BiomeScatterEntry>; 4],
+    _biomes: &[bool; 4],
+) -> [Vec<BiomeScatterEntry>; 4] {
     std::array::from_fn(|i| {
         let allowed = worldgen_env_models_for_biome(i);
         current[i]

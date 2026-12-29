@@ -170,6 +170,9 @@ impl EditorApp {
         if name.starts_with("world_gen_") {
             self.worldgen.apply_event(name, event);
         }
+        if name == "engine_blueprints" {
+            self.worldgen.apply_engine_blueprints(event);
+        }
         if name.starts_with("world_gen_")
             || name.starts_with("model_asset_")
             || name == "models_list"
@@ -188,6 +191,9 @@ impl EditorApp {
                 self.preview_playing = false;
                 self.snap_hint_visible = false;
                 self.sync_ui_catalogs();
+                if self.cli.context.is_3d() {
+                    self.send_engine(json!({ "cmd": "list_blueprints" }));
+                }
             }
             // Once ready, engine errors are rejected requests (already logged);
             // demoting the editor would block saving until it is restarted.
@@ -760,6 +766,9 @@ impl EditorApp {
                 self.pending_properties = None;
                 self.reset_retarget_transients();
                 self.sync_active_scene_script_from_event(event);
+                if self.cli.context.is_3d() {
+                    self.send_engine(json!({ "cmd": "list_blueprints" }));
+                }
             }
             "editor_scene_switched" | "project_loaded_2d" => {
                 self.left_sidebar.life_max_unlocked = false;
@@ -771,6 +780,9 @@ impl EditorApp {
                 self.entity_properties.animation_send = None;
                 self.reset_retarget_transients();
                 self.sync_active_scene_script_from_event(event);
+                if self.cli.context.is_3d() {
+                    self.send_engine(json!({ "cmd": "list_blueprints" }));
+                }
             }
             "project_load_2d_complete" | "project_load_3d_complete" => {
                 // Cambio de escena/carga: fuera de la edición HUD del motor.

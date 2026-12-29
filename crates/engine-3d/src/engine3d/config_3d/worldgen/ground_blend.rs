@@ -62,7 +62,7 @@ pub fn clamp_blend_height(height: f32) -> f32 {
     }
 }
 
-fn matches_blueprint(id: &str, wanted: &str) -> bool {
+pub(super) fn matches_blueprint(id: &str, wanted: &str) -> bool {
     id == wanted || (wanted.ends_with(':') && id.starts_with(wanted))
 }
 
@@ -230,6 +230,11 @@ impl State {
             {
                 object.insert("groundBlend".to_string(), height.into());
                 *rules = value.to_string();
+            }
+        }
+        for (id, meta) in &mut self.blueprint_registry {
+            if matches_blueprint(id, blueprint_id) {
+                meta.ground_blend = Some(height);
             }
         }
     }

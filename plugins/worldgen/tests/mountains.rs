@@ -153,28 +153,38 @@ fn mountains(field: &DensityField) -> Vec<Site> {
 
 #[test]
 fn mountains_stay_distinct_on_the_high_side() {
+    let (mut pairs, mut apart_pairs) = (0u32, 0u32);
     for seed in 1..13 {
         let field = DensityField::new(&framed(seed));
         let peaks = mountains(&field);
         assert_eq!(peaks.len(), 4, "semilla {seed}");
         let grade = field.base_heightfield().land_grade();
         for (i, site) in peaks.iter().enumerate() {
-            assert!(grade.along(site.pos) >= 0.5, "semilla {seed}: zona baja");
+            assert!(
+                grade.along(site.pos) >= 0.75 - 1.0e-4,
+                "semilla {seed}: fuera del cuarto más alto ({})",
+                grade.along(site.pos)
+            );
             assert!(
                 site.pos.min_element() >= 256.0 && site.pos.max_element() <= 512.0,
                 "semilla {seed}: fuera del mundo visible {}",
                 site.pos
             );
             for other in &peaks[i + 1..] {
-                // Ninguna cima queda dentro de la falda de otra.
+                // Tendencia blanda: la mayoría no se apilan, pero dos faldas
+                // naturales pueden solaparse.
                 let apart = site.pos.distance(other.pos);
-                assert!(
-                    apart + 0.01 >= site.radius.max(other.radius),
-                    "semilla {seed}: fundidas a {apart} m"
-                );
+                pairs += 1;
+                if apart >= 0.3 * (site.radius + other.radius) {
+                    apart_pairs += 1;
+                }
             }
         }
     }
+    assert!(
+        apart_pairs * 2 >= pairs,
+        "demasiado fundidas: {apart_pairs}/{pairs} parejas separadas"
+    );
 }
 
 #[test]

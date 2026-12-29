@@ -4,7 +4,6 @@
 //! Menu tones are synthesized; the rest are embedded CC0 WAV or OGG files
 //! from `assets/audio/` (sources and license in its `LICENSE.txt`).
 
-use crate::footsteps::FootstepMaterial;
 use crate::player_ui::game_menu::MenuSound;
 
 const PISTOL_SHOT: &[u8] = include_bytes!("../../../assets/audio/weapon_pistol_shot.wav");
@@ -297,63 +296,6 @@ impl BuiltInSound {
         }
     }
 
-    /// Terrain material whose footsteps use this sound.
-    #[must_use]
-    pub const fn footstep_material(self) -> Option<FootstepMaterial> {
-        match self {
-            Self::MenuHover
-            | Self::MenuSelect
-            | Self::MenuOpen
-            | Self::MenuBack
-            | Self::WeaponPistolShot
-            | Self::WeaponRifleShot
-            | Self::WeaponSniperShot
-            | Self::WeaponEquip
-            | Self::WeaponHolster
-            | Self::WeaponPickup
-            | Self::WeaponReload
-            | Self::WeaponEmpty => None,
-            Self::FootstepGrass1 => Some(FootstepMaterial::Grass),
-            Self::FootstepGrass2 => Some(FootstepMaterial::Grass),
-            Self::FootstepGrass3 => Some(FootstepMaterial::Grass),
-            Self::FootstepGrass4 => Some(FootstepMaterial::Grass),
-            Self::FootstepGrass5 => Some(FootstepMaterial::Grass),
-            Self::FootstepForest1 => Some(FootstepMaterial::Forest),
-            Self::FootstepForest2 => Some(FootstepMaterial::Forest),
-            Self::FootstepDirt1 => Some(FootstepMaterial::Dirt),
-            Self::FootstepDirt2 => Some(FootstepMaterial::Dirt),
-            Self::FootstepDirt3 => Some(FootstepMaterial::Dirt),
-            Self::FootstepMud1 => Some(FootstepMaterial::Mud),
-            Self::FootstepMud2 => Some(FootstepMaterial::Mud),
-            Self::FootstepMud3 => Some(FootstepMaterial::Mud),
-            Self::FootstepMud4 => Some(FootstepMaterial::Mud),
-            Self::FootstepClay1 => Some(FootstepMaterial::Clay),
-            Self::FootstepClay2 => Some(FootstepMaterial::Clay),
-            Self::FootstepClay3 => Some(FootstepMaterial::Clay),
-            Self::FootstepSand1 => Some(FootstepMaterial::Sand),
-            Self::FootstepSand2 => Some(FootstepMaterial::Sand),
-            Self::FootstepSand3 => Some(FootstepMaterial::Sand),
-            Self::FootstepSand4 => Some(FootstepMaterial::Sand),
-            Self::FootstepRock1 => Some(FootstepMaterial::Rock),
-            Self::FootstepRock2 => Some(FootstepMaterial::Rock),
-            Self::FootstepRock3 => Some(FootstepMaterial::Rock),
-            Self::FootstepRock4 => Some(FootstepMaterial::Rock),
-            Self::FootstepSnow1 => Some(FootstepMaterial::Snow),
-            Self::FootstepSnow2 => Some(FootstepMaterial::Snow),
-            Self::FootstepSnow3 => Some(FootstepMaterial::Snow),
-            Self::FootstepSnow4 => Some(FootstepMaterial::Snow),
-            Self::FootstepSnow5 => Some(FootstepMaterial::Snow),
-            Self::FootstepWater1 => Some(FootstepMaterial::Water),
-            Self::FootstepWater2 => Some(FootstepMaterial::Water),
-            Self::FootstepWater3 => Some(FootstepMaterial::Water),
-            Self::FootstepDefault1 => Some(FootstepMaterial::Default),
-            Self::FootstepDefault2 => Some(FootstepMaterial::Default),
-            Self::FootstepDefault3 => Some(FootstepMaterial::Default),
-            Self::FootstepDefault4 => Some(FootstepMaterial::Default),
-            Self::FootstepDefault5 => Some(FootstepMaterial::Default),
-        }
-    }
-
     /// Audio of the sound.
     #[must_use]
     pub const fn audio(self) -> BuiltInAudio {
@@ -463,17 +405,6 @@ mod tests {
                 }
                 BuiltInAudio::MenuTone(_) => {}
             }
-        }
-    }
-
-    #[test]
-    fn every_material_has_several_footstep_sounds() {
-        for material in FootstepMaterial::ALL {
-            let count = BuiltInSound::ALL
-                .iter()
-                .filter(|sound| sound.footstep_material() == Some(material))
-                .count();
-            assert!(count >= 2, "{material:?}: {count}");
         }
     }
 }

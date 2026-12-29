@@ -520,6 +520,7 @@ pub fn build_minimal_project_from_store(
         hud_images: Vec::new(),
         resources: None,
         footstepSettings: Default::default(),
+        world_gen_biome_footsteps: None,
         worldGen3d: None,
         worldGenBiomeScatter: None,
     }

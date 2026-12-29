@@ -578,7 +578,7 @@ impl crate::engine3d::engine::State {
         self.worldgen.scan = None;
         self.worldgen.column_epoch = self.worldgen.column_epoch.wrapping_add(1);
         self.worldgen.columns.clear();
-        self.worldgen.footstep_columns.clear();
+        self.worldgen.biome_columns.clear();
         self.worldgen.ground_contacts.clear();
         self.worldgen.ground_cover.clear();
         self.worldgen.entity_splat_tile.clear();
@@ -591,5 +591,6 @@ impl crate::engine3d::engine::State {
         // any stroke in progress no longer apply.
         self.worldgen.terrain_edits.clear();
         self.worldgen.terraform_stroke = None;
+        self.clear_worldgen_blueprints();
     }
 }

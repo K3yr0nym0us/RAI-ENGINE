@@ -577,6 +577,21 @@ fn propagation(app: &mut EditorApp, blueprint_id: &str, fields: &[Field]) -> Vec
 /// Replaces the scripts of a blueprint and hands them to its source and to the
 /// instances that do not override them.
 pub(crate) fn set_blueprint_scripts(app: &mut EditorApp, blueprint_id: &str, scripts: Vec<Value>) {
+    if find_blueprint(app, blueprint_id).is_none() {
+        if app.worldgen.find_engine_blueprint(blueprint_id).is_none() {
+            return;
+        }
+        let patch = json!({ "scripts": scripts });
+        let mut command = json!({ "cmd": "update_blueprint", "blueprint_id": blueprint_id });
+        if let (Some(target), Some(fields)) =
+            (command.as_object_mut(), patch.as_object())
+        {
+            target.extend(fields.clone());
+        }
+        app.send_engine(command);
+        app.worldgen.update_engine_blueprint_local(blueprint_id, &patch);
+        return;
+    }
     let Some(blueprint) = find_blueprint_mut(app, blueprint_id) else {
         return;
     };

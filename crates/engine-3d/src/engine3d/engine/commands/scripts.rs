@@ -78,6 +78,9 @@ impl State {
             }) => {
                 self.set_footstep_entity(id, enabled, intensity);
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetBiomeFootsteps { sounds }) => {
+                self.set_biome_footsteps(sounds);
+            }
             other => return Some(other),
         }
         None

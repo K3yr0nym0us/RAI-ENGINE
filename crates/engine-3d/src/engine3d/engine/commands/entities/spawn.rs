@@ -174,6 +174,7 @@ impl State {
                         blueprint.category
                     );
                     self.blueprint_registry.insert(id, *blueprint);
+                    self.send_blueprints_list();
                 } else {
                     log::warn!("[blueprint] register_blueprint sin blueprint_id");
                 }
@@ -359,6 +360,7 @@ impl State {
                                             default_animation: None,
                                             root_motion_animations: None,
                                             retarget_clips: Vec::new(),
+                                            ground_blend: None,
                                         }
                                     });
                                 let scale = preview_scale

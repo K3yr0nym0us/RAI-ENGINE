@@ -134,6 +134,9 @@ pub struct SidebarLeftState {
     /// Script de blueprint abierto en su ventana nativa.
     pub(crate) blueprint_script:
         Option<crate::editor::ui::blueprint_scripts_modal::BlueprintScriptDraft>,
+    /// Propiedades de un blueprint de worldgen abiertas en su ventana nativa.
+    pub(crate) blueprint_properties:
+        Option<crate::editor::ui::blueprint_properties_modal::BlueprintPropertiesDraft>,
     /// Project items editor form: display name draft and edited item id.
     pub(crate) item_form_open: bool,
     pub(crate) item_name_draft: String,

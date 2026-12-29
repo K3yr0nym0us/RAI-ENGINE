@@ -76,6 +76,7 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
     let mut changed = false;
     let mut done = false;
     let mut ground_blend = None;
+    let mut collision_command = None;
 
     widgets::modal_panel(ui, |ui| {
         let ids = worldgen::worldgen_env_models_for_biome(biome);
@@ -97,6 +98,7 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
         }
         ui.add_space(10.0);
 
+        let model_id = entry.model_id.clone();
         let rules = &mut entry.rules;
         let [
             _,
@@ -233,6 +235,15 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
             ground_blend = worldgen::ground_blend_command(biome, &entry.model_id, rules);
         }
         ui.horizontal(|ui| {
+            let toggled = widgets::switch_value(ui, &mut rules.collision, "");
+            if toggled {
+                changed = true;
+                collision_command =
+                    worldgen::collision_command(biome, &model_id, rules.collision);
+            }
+            widgets::body_text(ui, tr(locale, "With collision"));
+        });
+        ui.horizontal(|ui| {
             changed |= widgets::switch_value(ui, &mut rules.random_rotation, "");
             widgets::body_text(ui, tr(locale, "Random rotation"));
         });
@@ -273,6 +284,7 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
     });
 
     app.worldgen.commands.extend(ground_blend);
+    app.worldgen.commands.extend(collision_command);
     if done {
         app.worldgen.scatter_editor = None;
     }

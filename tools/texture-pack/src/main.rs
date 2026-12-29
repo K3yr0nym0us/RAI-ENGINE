@@ -1,4 +1,4 @@
-//! Maintainer tool: compresses the original ambientCG images into the texture
+//! Maintainer tool: compresses the original CC0 images into the texture
 //! library committed to the repository (`assets/texture-library`).
 //!
 //! Usage: `rai-texture-pack <originals dir> <library dir> [<id>=<r>,<g>,<b>]...`,

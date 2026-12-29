@@ -3,6 +3,69 @@ use crate::editor::assets::AssetEntry;
 use serde_json::{Value, json};
 
 #[test]
+fn engine_blueprints_event_replaces_generated_blueprint_list() {
+    let mut state = WorldGenState::default();
+    state.apply_engine_blueprints(&json!({
+        "blueprints": [{
+            "id": "worldgen:biome:forest:fir_tree_01:0",
+            "name": "Fir Tree",
+            "model": "C:/models/fir_tree_01.glb",
+            "category": "environment",
+            "colision": true,
+            "physics_enabled": true,
+            "physics_type": "static",
+            "scale": [1.0, 2.0, 1.0],
+            "rotation": [0.0, 0.0, 0.0, 1.0],
+            "scripts": [{ "id": "s1", "name": "tree.rhai", "source": "print(1);" }],
+            "ground_blend": 0.25,
+            "worldgen": true
+        }]
+    }));
+    let entry = state
+        .find_engine_blueprint("worldgen:biome:forest:fir_tree_01:0")
+        .expect("blueprint");
+    assert_eq!(entry["name"], json!("Fir Tree"));
+    assert_eq!(entry["category"], json!("environment"));
+    assert_eq!(entry["entity_category"], json!("environment"));
+    assert_eq!(entry["physics_enabled"], json!(true));
+    assert_eq!(entry["colision"], json!(true));
+    assert_eq!(entry["ground_blend"], json!(0.25));
+    assert_eq!(entry["generated"], json!(true));
+    assert_eq!(entry["scripts"][0]["id"], json!("s1"));
+
+    state.apply_engine_blueprints(&json!({ "blueprints": [] }));
+    assert!(state.engine_blueprints.is_empty());
+}
+
+#[test]
+fn engine_blueprint_local_patch_mirrors_physics_and_category() {
+    let mut state = WorldGenState::default();
+    state.apply_engine_blueprints(&json!({
+        "blueprints": [{
+            "id": "worldgen:biome:forest:fir_tree_01:0",
+            "name": "Fir Tree",
+            "category": "environment",
+            "colision": false,
+            "physics_enabled": false,
+            "physics_type": "static",
+            "worldgen": true
+        }]
+    }));
+    state.update_engine_blueprint_local(
+        "worldgen:biome:forest:fir_tree_01:0",
+        &json!({ "name": "Pine", "category": "object", "physics_enabled": true }),
+    );
+    let entry = state
+        .find_engine_blueprint("worldgen:biome:forest:fir_tree_01:0")
+        .expect("blueprint");
+    assert_eq!(entry["name"], json!("Pine"));
+    assert_eq!(entry["category"], json!("object"));
+    assert_eq!(entry["entity_category"], json!("object"));
+    assert_eq!(entry["physics_enabled"], json!(true));
+    assert_eq!(entry["colision"], json!(true));
+}
+
+#[test]
 fn default_panel_keeps_three_biomes_with_shares_summing_100() {
     let panel = PanelState::default();
     assert!(panel.replace_world);
@@ -22,7 +85,7 @@ fn default_panel_keeps_three_biomes_with_shares_summing_100() {
 fn biome_slots_grow_with_radius() {
     assert_eq!(max_biome_slots(64.0), 2);
     assert_eq!(max_biome_slots(128.0), 3);
-    assert_eq!(max_biome_slots(1000.0), 5);
+    assert_eq!(max_biome_slots(1000.0), 4);
 }
 
 #[test]
@@ -93,7 +156,7 @@ impl PluginDir {
             library_path: Some(self.library()),
             ..WorldGenState::default()
         };
-        state.panel.biomes = [true, false, false, false, false];
+        state.panel.biomes = [true, false, false, false];
         state.panel.biome_scatter_entries = std::array::from_fn(|_| Vec::new());
         state.panel.biome_scatter_entries[0] = vec![BiomeScatterEntry {
             id: "wg-biome-0-0".to_string(),
@@ -112,7 +175,7 @@ impl Drop for PluginDir {
 
 #[test]
 fn default_entries_are_allowed_in_their_biome_and_stay_light() {
-    let entries = default_biome_scatter_entries(&[true; 5]);
+    let entries = default_biome_scatter_entries();
     for (biome, list) in entries.iter().enumerate() {
         assert!(!list.is_empty());
         let allowed = worldgen_env_models_for_biome(biome);
@@ -123,13 +186,55 @@ fn default_entries_are_allowed_in_their_biome_and_stay_light() {
 }
 
 #[test]
+fn default_panel_keeps_scatter_entries_of_disabled_biomes() {
+    let panel = PanelState::default();
+    assert!(!panel.biomes[3], "default size leaves desert disabled");
+    for (biome, list) in panel.biome_scatter_entries.iter().enumerate() {
+        let expected: Vec<&str> = default_worldgen_env_models_for_biome(biome).to_vec();
+        let actual: Vec<&str> = list.iter().map(|e| e.model_id.as_str()).collect();
+        assert_eq!(actual, expected, "biome {biome}");
+    }
+    assert!(
+        panel.biome_scatter_entries[3]
+            .iter()
+            .any(|entry| entry.model_id == "sand_rocks_small_01")
+    );
+}
+
+#[test]
+fn empty_saved_biome_lists_get_defaults_and_existing_entries_are_kept() {
+    let mut entries: [Vec<BiomeScatterEntry>; 4] = std::array::from_fn(|_| Vec::new());
+    entries[0].push(BiomeScatterEntry {
+        id: "custom".to_string(),
+        model_id: MODEL.to_string(),
+        rules: biome_scatter_rules(0),
+    });
+    let mut normalized = normalize_biome_scatter_entries(&entries, &[true, true, true, false]);
+    seed_empty_biome_scatter_entries(&mut normalized);
+    assert_eq!(normalized[0].len(), 1);
+    assert_eq!(normalized[0][0].id, "custom");
+    assert_eq!(normalized[0][0].model_id, MODEL);
+    for biome in 1..4 {
+        let actual: Vec<&str> = normalized[biome]
+            .iter()
+            .map(|e| e.model_id.as_str())
+            .collect();
+        assert_eq!(
+            actual,
+            default_worldgen_env_models_for_biome(biome),
+            "biome {biome}"
+        );
+    }
+}
+
+#[test]
 fn every_catalog_model_ships_with_the_plugin() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../plugins/worldgen/assets/models");
     for model in WORLDGEN_ENV_MODELS {
         assert!(root.join(model.relative_path).is_file(), "{}", model.id);
         assert!(
-            (0..5).any(|biome| worldgen_env_models_for_biome(biome).contains(&model.id)),
+            (0..4).any(|biome| worldgen_env_models_for_biome(biome).contains(&model.id)),
             "{} is in no biome",
             model.id
         );
@@ -138,7 +243,7 @@ fn every_catalog_model_ships_with_the_plugin() {
 
 #[test]
 fn removed_models_of_saved_projects_are_dropped() {
-    let mut entries: [Vec<BiomeScatterEntry>; 5] = std::array::from_fn(|_| Vec::new());
+    let mut entries: [Vec<BiomeScatterEntry>; 4] = std::array::from_fn(|_| Vec::new());
     for model in ["boxwood", MODEL] {
         entries[0].push(BiomeScatterEntry {
             id: model.to_string(),
@@ -146,7 +251,7 @@ fn removed_models_of_saved_projects_are_dropped() {
             rules: biome_scatter_rules(0),
         });
     }
-    let normalized = normalize_biome_scatter_entries(&entries, &[true; 5]);
+    let normalized = normalize_biome_scatter_entries(&entries, &[true; 4]);
     assert_eq!(normalized[0].len(), 1);
     assert_eq!(normalized[0][0].model_id, MODEL);
 }
@@ -170,6 +275,7 @@ fn scatter_distribution_uses_configured_entry_rules() {
             random_rotation: false,
             cluster_enabled: true,
             cluster_size: 4,
+            collision: true,
             ..ScatterRules::default()
         },
     }];
@@ -178,9 +284,11 @@ fn scatter_distribution_uses_configured_entry_rules() {
     assert!(state.toast.is_none());
     assert_eq!(state.commands.len(), 2);
     assert_eq!(state.commands[0]["cmd"], json!("register_blueprint"));
+    assert_eq!(state.commands[0]["blueprint"]["colision"], json!(true));
     assert_eq!(state.commands[1]["cmd"], json!("world_gen_scatter"));
     let rules: Value =
         serde_json::from_str(state.commands[1]["rules_json"].as_str().unwrap()).unwrap();
+    assert_eq!(rules["collision"], json!(true));
     assert_eq!(
         rules["blueprintId"],
         json!("worldgen:biome:grassland:grass_vegitation_mix:wg-biome-0-custom")
@@ -202,12 +310,29 @@ fn scatter_distribution_uses_configured_entry_rules() {
 }
 
 #[test]
+fn collision_command_covers_a_scatter_model_blueprint() {
+    let command = collision_command(1, "fir_tree_01", true).expect("command");
+    assert_eq!(command["cmd"], json!("set_blueprint_collision"));
+    assert_eq!(
+        command["blueprint_id"],
+        json!("worldgen:biome:forest:fir_tree_01:")
+    );
+    assert_eq!(command["collision"], json!(true));
+    let off = collision_command(0, "fern_02", false).expect("command");
+    assert_eq!(
+        off["blueprint_id"],
+        json!("worldgen:biome:grassland:fern_02:")
+    );
+    assert_eq!(off["collision"], json!(false));
+}
+
+#[test]
 fn empty_distribution_toasts_world_ready() {
     let mut state = WorldGenState {
         library_path: Some("/plugins/world-gen/rai_worldgen.dll".to_string()),
         ..WorldGenState::default()
     };
-    state.panel.biomes = [false; 5];
+    state.panel.biomes = [false; 4];
     state.panel.biome_scatter_entries = std::array::from_fn(|_| Vec::new());
     state.start_distribution(&[]);
     assert!(!state.distributing);
@@ -324,7 +449,7 @@ fn distribute(panel: &PanelState) -> Vec<(String, usize)> {
 fn every_bundled_model_is_a_default_entry() {
     for model in WORLDGEN_ENV_MODELS {
         assert!(
-            (0..5).any(|biome| default_worldgen_env_models_for_biome(biome).contains(&model.id)),
+            (0..4).any(|biome| default_worldgen_env_models_for_biome(biome).contains(&model.id)),
             "{} is in no default list",
             model.id
         );
@@ -333,15 +458,15 @@ fn every_bundled_model_is_a_default_entry() {
 
 #[test]
 fn every_default_model_of_an_enabled_biome_is_placed() {
-    // The largest size enables all five biomes.
+    // The largest size enables all four biomes.
     for (size, seeds) in [(64, 1..4), (128, 1..3), (256, 1..4), (576, 1..2)] {
         for seed in seeds {
             let mut panel = PanelState {
                 seed,
                 ..PanelState::default()
             };
-            panel.biomes = [true; 5];
-            panel.biome_scatter_entries = default_biome_scatter_entries(&[true; 5]);
+            panel.biomes = [true; 4];
+            panel.biome_scatter_entries = default_biome_scatter_entries();
             let panel = panel.clamp_to_size(size);
             let placed = distribute(&panel);
             let missing: Vec<_> = placed.iter().filter(|(_, count)| *count == 0).collect();

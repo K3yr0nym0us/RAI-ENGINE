@@ -8,8 +8,6 @@ use super::super::widgets;
 
 pub(super) const DANGER_BG: Color32 = Color32::from_rgb(0x84, 0x1c, 0x24);
 pub(super) const DANGER_TEXT: Color32 = Color32::from_rgb(0xff, 0xd8, 0xda);
-/// `h-100`: los dos fieldsets de la fila comparten la altura del más alto.
-pub(super) const FIELDSET_PAIR_MIN_HEIGHT: f32 = 244.0;
 /// Los dos paneles de la fila (terreno / blueprints) comparten altura.
 pub(super) const SIDE_PANEL_MIN_HEIGHT: f32 = 520.0;
 
@@ -340,7 +338,7 @@ pub(super) fn slider(
     step: f32,
     suffix: &str,
 ) {
-    ui.add_space(10.0);
+    ui.add_space(8.0);
     ui.label(
         RichText::new(format!("{label}: {value:.2}{suffix}"))
             .size(12.0)

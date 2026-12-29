@@ -87,8 +87,9 @@ pub(super) fn scatter_commands(scatter: &PendingWorldgenScatter) -> [Value; 2] {
                 "model": scatter.source_path,
                 "template_name": scatter.model_name,
                 "category": scatter.category,
-                "colision": false,
+                "colision": rules.collision,
                 "physics_type": "static",
+                "ground_blend": rules.ground_blend(),
             }
         }),
         json!({
@@ -107,6 +108,7 @@ pub(super) fn scatter_commands(scatter: &PendingWorldgenScatter) -> [Value; 2] {
                 "minDistance": rules.min_distance,
                 "cluster": { "enabled": rules.cluster_enabled, "size": rules.cluster_size, "radius": 0 },
                 "groundBlend": rules.ground_blend(),
+                "collision": rules.collision,
             })
             .to_string(),
         }),
@@ -121,6 +123,18 @@ pub fn ground_blend_command(biome: usize, model_id: &str, rules: &ScatterRules) 
         "cmd": "set_ground_blend",
         "blueprint_id": format!("worldgen:biome:{biome_id}:{model_id}:"),
         "height": rules.ground_blend(),
+    }))
+}
+
+/// Enables or disables the static collider of a scatter model's placed
+/// instances, queued jobs and saved rules without scattering again. The
+/// blueprint prefix covers the entry ids of earlier sessions.
+pub fn collision_command(biome: usize, model_id: &str, collision: bool) -> Option<Value> {
+    let biome_id = BIOME_IDS.get(biome)?;
+    Some(json!({
+        "cmd": "set_blueprint_collision",
+        "blueprint_id": format!("worldgen:biome:{biome_id}:{model_id}:"),
+        "collision": collision,
     }))
 }
 
@@ -168,6 +182,56 @@ pub struct WorldGenState {
     pub(super) pending_scatters: Vec<PendingWorldgenScatter>,
     /// Rutas fuente ya solicitadas para importaci\u00f3n en esta distribuci\u00f3n.
     pub(super) pending_import_paths: Vec<String>,
+    /// Blueprints registered in the engine registry (`engine_blueprints`),
+    /// normalized to the editor blueprint shape. Worldgen scatter blueprints
+    /// are generated here and never saved to `project_state.blueprints`.
+    pub engine_blueprints: Vec<Value>,
+}
+
+fn normalize_engine_blueprint(entry: &Value) -> Option<Value> {
+    let id = entry.get("id")?.as_str()?.to_string();
+    let category = entry
+        .get("category")
+        .and_then(Value::as_str)
+        .unwrap_or("environment")
+        .to_string();
+    let name = entry
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or(id.as_str())
+        .to_string();
+    let physics_enabled = entry
+        .get("physics_enabled")
+        .or_else(|| entry.get("colision"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let colision = entry
+        .get("colision")
+        .or_else(|| entry.get("physics_enabled"))
+        .and_then(Value::as_bool)
+        .unwrap_or(physics_enabled);
+    let physics_type = entry
+        .get("physics_type")
+        .and_then(Value::as_str)
+        .unwrap_or("static")
+        .to_string();
+    Some(json!({
+        "id": id,
+        "name": name,
+        "model": entry.get("model").cloned().unwrap_or(Value::Null),
+        "category": category,
+        "entity_category": category,
+        "colision": colision,
+        "physics_enabled": physics_enabled,
+        "physics_type": physics_type,
+        "scale": entry.get("scale").cloned().unwrap_or(json!([1.0, 1.0, 1.0])),
+        "rotation": entry.get("rotation").cloned().unwrap_or(json!([0.0, 0.0, 0.0, 1.0])),
+        "scripts": entry.get("scripts").cloned().unwrap_or(json!([])),
+        "animations": entry.get("animations").cloned().unwrap_or(json!([])),
+        "ground_blend": entry.get("ground_blend").cloned().unwrap_or(json!(0.0)),
+        "generated": true,
+    }))
 }
 
 impl WorldGenState {
@@ -196,6 +260,58 @@ impl WorldGenState {
             kind,
             start_time: None,
         });
+    }
+
+    /// Replaces the engine blueprint list from an `engine_blueprints` event.
+    pub fn apply_engine_blueprints(&mut self, event: &Value) {
+        let blueprints = event
+            .get("blueprints")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        self.engine_blueprints = blueprints
+            .iter()
+            .filter_map(normalize_engine_blueprint)
+            .collect();
+    }
+
+    /// Blueprint registered in the engine, normalized for the editor.
+    pub fn find_engine_blueprint(&self, blueprint_id: &str) -> Option<&Value> {
+        self.engine_blueprints
+            .iter()
+            .find(|blueprint| blueprint.get("id").and_then(Value::as_str) == Some(blueprint_id))
+    }
+
+    /// Updates the local copy of a registered blueprint after a group edit.
+    pub fn update_engine_blueprint_local(&mut self, blueprint_id: &str, patch: &Value) {
+        let Some(entry) = self
+            .engine_blueprints
+            .iter_mut()
+            .find(|blueprint| blueprint.get("id").and_then(Value::as_str) == Some(blueprint_id))
+        else {
+            return;
+        };
+        let Some(patch) = patch.as_object() else {
+            return;
+        };
+        let Some(entry) = entry.as_object_mut() else {
+            return;
+        };
+        for (key, value) in patch {
+            entry.insert(key.clone(), value.clone());
+            if key == "category" {
+                entry.insert("entity_category".to_string(), value.clone());
+            }
+        }
+        if patch.contains_key("physics_enabled") || patch.contains_key("colision") {
+            let enabled = patch
+                .get("physics_enabled")
+                .or_else(|| patch.get("colision"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            entry.insert("physics_enabled".to_string(), json!(enabled));
+            entry.insert("colision".to_string(), json!(enabled));
+        }
     }
 
     /// Aplica los eventos `world_gen_*` del motor para actualizar la UI.

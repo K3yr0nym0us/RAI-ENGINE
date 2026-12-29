@@ -42,7 +42,7 @@ catalog:
       windows: "{userData}/plugins/world-gen/rai_worldgen.dll"
       linux: "{userData}/plugins/world-gen/librai_worldgen.so"
     notes: |
-      ABI worldgen v2. Única export pública: rai_plugin_entry_v1 (plugin-api); la tabla WorldgenApiV1 referencia las funciones internas wg_*. Biomas con porcentajes (mín. 10 % por activo); nieve en cumbres;
+      ABI worldgen v3. Única export pública: rai_plugin_entry_v1 (plugin-api); la tabla WorldgenApiV1 referencia las funciones internas wg_*. Biomas con porcentajes (mín. 10 % por activo); nieve en cumbres; WgChunkTextures incluye el índice del bioma dominante (BIOME_NAMES) para los pasos por bioma;
       atlas de splats 16×16 tiles por capa (lado del tile = lado del array / 16: 64 px a 1024,
       32 px a 512), no una capa 1024² por columna. Barrido de
       columnas con progreso phase=scan, luego mesh. Voxel size = detalle MC, no
@@ -53,6 +53,8 @@ catalog:
       pendiente hasta disponer de artefacto y SHA-256 verificados.
       Agua de lagos y ríos: tabla opcional `WorldgenWaterApiV1` (bit de capacidad,
       sin subir la ABI); un plugin sin ella genera el mundo sin agua.
+      Scatter: cada entrada de `worldGenBiomeScatter` guarda `collision` ("With collision",
+      colisión estática del modelo colocado); `groundBlend` sigue el mismo patrón.
 
 ffi_contract:
   principle: |

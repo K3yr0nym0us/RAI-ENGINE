@@ -90,7 +90,7 @@ pub(crate) enum LeftAction {
     /// Plays a project sound.
     PreviewSound(String),
     PreviewBuiltinSound(&'static str),
-    /// Changes one footstep setting by key (`master_volume`, `volume.grass`, ...).
+    /// Changes one footstep setting by key (`master_volume`, `stride`, ...).
     SetFootstepSetting {
         key: String,
         value: f32,
@@ -524,6 +524,9 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
             } else {
                 // Los blueprints ya están en el estado nativo del editor.
                 app.left_sidebar.quick_build_open = true;
+                if app.cli.context.is_3d() {
+                    app.send_engine(json!({ "cmd": "list_blueprints" }));
+                }
                 app.push_log("[Quick build] Abriendo blueprints…", false);
             }
         }

@@ -2,8 +2,9 @@
 //! editor (what it shows) and the engine (what a project without stored values
 //! loads with).
 
-/// Biomes of the world generator, in the order of `worldGenBiomeScatter`.
-pub const BIOME_IDS: [&str; 5] = ["grassland", "forest", "snow", "desert", "volcanic"];
+/// Biomes of the world generator, in the order of the per-biome project arrays
+/// (`worldGenBiomeTextures`, `worldGenBiomeScatter`, `worldGenBiomeFootsteps`).
+pub const BIOME_IDS: [&str; 4] = ["grassland", "forest", "snow", "desert"];
 
 /// Blend height offered when a model without a preset turns the blend on.
 pub const DEFAULT_BLEND_HEIGHT: f32 = 0.15;

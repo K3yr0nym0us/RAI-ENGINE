@@ -1,18 +1,19 @@
 use egui::RichText;
 use egui_phosphor::regular as icons;
+use rai_engine_core::built_in_sounds::BuiltInSound;
 use rai_plugin_api::worldgen_limits::WorldFeature;
+use serde_json::json;
 
 use crate::editor::app::EditorApp;
+use crate::editor::assets::AssetEntry;
+use crate::editor::i18n::tr;
 use crate::editor::theme;
 use crate::editor::worldgen;
 
 use super::super::widgets;
-use super::common::{
-    FIELDSET_PAIR_MIN_HEIGHT, SIDE_PANEL_MIN_HEIGHT, count_slider, fieldset, slider, t,
-};
+use super::common::{SIDE_PANEL_MIN_HEIGHT, count_slider, fieldset, slider, t};
 use super::textures::{
-    BIOME_PREVIEW_SIZE, BiomeTextureAction, biome_texture_name, biome_texture_preview,
-    set_biome_texture_override,
+    BiomeTextureAction, biome_texture_name, biome_texture_preview, set_biome_texture_override,
 };
 
 /// Width the panel was designed for.
@@ -20,17 +21,22 @@ const TERRAIN_MIN_WIDTH: f32 = 760.0;
 /// Margin and stroke of its fieldset frame, both sides.
 const FIELDSET_INSET: f32 = 18.0;
 const BIOME_NAME_SIZE: f32 = 14.0;
-const SWITCH_WIDTH: f32 = 32.0;
+const SWITCH_WIDTH: f32 = 44.0;
+const SWITCH_HEIGHT: f32 = 24.0;
 /// Share slider plus its percentage.
-const MIN_SHARE_ROW_WIDTH: f32 = 96.0;
+const MIN_SHARE_ROW_WIDTH: f32 = 120.0;
+/// Footstep sound combo plus its play button.
+const MIN_FOOTSTEP_ROW_WIDTH: f32 = 150.0;
+/// Narrowest biome column: texture preview and its controls.
+const MIN_BIOME_COLUMN_WIDTH: f32 = 160.0;
 /// Extra horizontal gap between the two terrain toggle groups.
 const SWITCH_GROUP_GAP: f32 = 16.0;
 
 /// Narrowest width at which the panel holds its content with the current
-/// translations: the five biome columns (preview, switch and name) in a row.
+/// translations: the four biome columns in a row.
 pub(super) fn terrain_min_width(ui: &egui::Ui, locale: crate::editor::cli::Locale) -> f32 {
     let gap = ui.spacing().item_spacing.x;
-    let name = (0..5)
+    let name = (0..4)
         .map(|index| {
             ui.painter()
                 .layout_no_wrap(
@@ -42,14 +48,64 @@ pub(super) fn terrain_min_width(ui: &egui::Ui, locale: crate::editor::cli::Local
                 .x
         })
         .fold(0.0, f32::max);
-    let controls = (SWITCH_WIDTH + gap + name).max(MIN_SHARE_ROW_WIDTH);
-    let column = BIOME_PREVIEW_SIZE + gap + controls;
-    (column * 5.0 + gap * 4.0 + FIELDSET_INSET).max(TERRAIN_MIN_WIDTH)
+    let controls = (SWITCH_WIDTH + gap + name)
+        .max(MIN_SHARE_ROW_WIDTH)
+        .max(MIN_FOOTSTEP_ROW_WIDTH);
+    let column = controls.max(MIN_BIOME_COLUMN_WIDTH);
+    (column * 4.0 + gap * 3.0 + FIELDSET_INSET).max(TERRAIN_MIN_WIDTH)
+}
+
+enum BiomeSoundAction {
+    Changed,
+    Preview(String),
+}
+
+fn footstep_sound_options(
+    locale: crate::editor::cli::Locale,
+    sounds: &[AssetEntry],
+) -> Vec<(String, String)> {
+    let built_in = tr(locale, "Built-in");
+    let mut options = vec![(String::new(), tr(locale, "No sound").to_string())];
+    for sound in BuiltInSound::ALL {
+        if sound.id().starts_with("footstep_") {
+            options.push((
+                sound.id().to_string(),
+                format!("{} ({built_in})", tr(locale, sound.name_key())),
+            ));
+        }
+    }
+    options.extend(
+        sounds
+            .iter()
+            .filter_map(|sound| Some((sound.id.clone()?, sound.name.clone()))),
+    );
+    options
+}
+
+fn preview_footstep_sound(app: &mut EditorApp, sound: &str) {
+    if sound.is_empty() {
+        return;
+    }
+    if BuiltInSound::from_id(sound).is_some() {
+        app.send_engine(json!({ "cmd": "preview_builtin_sound", "sound": sound }));
+        return;
+    }
+    if let Some(path) = app
+        .assets
+        .sounds
+        .iter()
+        .find(|entry| entry.id.as_deref() == Some(sound))
+        .map(|entry| entry.path.clone())
+    {
+        app.send_engine(json!({ "cmd": "play_audio", "path": path, "loop_": false }));
+    }
 }
 
 pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
+    let base_sound_options = footstep_sound_options(locale, &app.assets.sounds);
     let mut texture_actions: Vec<BiomeTextureAction> = Vec::new();
+    let mut sound_actions: Vec<BiomeSoundAction> = Vec::new();
     {
         let panel = &mut app.worldgen.panel;
 
@@ -72,7 +128,7 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 ui,
                                 &t(locale, "Size settings"),
                                 false,
-                                FIELDSET_PAIR_MIN_HEIGHT,
+                                0.0,
                                 |ui| {
                                     ui.label(
                                         RichText::new(t(locale, "Seed"))
@@ -135,7 +191,7 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 ui,
                                 &t(locale, "Terrain elements"),
                                 false,
-                                FIELDSET_PAIR_MIN_HEIGHT,
+                                0.0,
                                 |ui| {
                                     let size = panel.size;
                                     let cap = |feature| worldgen::feature_cap(feature, size);
@@ -232,18 +288,19 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                     t(locale, "Forest"),
                     t(locale, "Snow"),
                     t(locale, "Desert"),
-                    t(locale, "Volcanic"),
                 ];
                 let mut biomes = panel.biomes;
                 let mut shares = panel.biome_shares;
+                let mut enabled_biome = None;
                 widgets::top_row(ui, |ui| {
                     let gap = ui.spacing().item_spacing.x;
-                    let column = (ui.available_width() - gap * 4.0) / 5.0;
-                    for index in 0..5 {
+                    let column = (ui.available_width() - gap * 3.0) / 4.0;
+                    for index in 0..4 {
                         ui.allocate_ui_with_layout(
                             egui::vec2(column, 0.0),
                             egui::Layout::top_down(egui::Align::Min),
                             |ui| {
+                                ui.spacing_mut().item_spacing.y = 4.0;
                                 let texture_missing = matches!(
                                     panel.biome_texture_overrides.get(index),
                                     Some(Some(path)) if path.is_empty()
@@ -258,7 +315,7 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 // Solo los controles deshabilitados llevan tooltip,
                                 // explicando el motivo.
                                 let switch_hint = if texture_missing {
-                                    crate::editor::i18n::tr(
+                                    tr(
                                         locale,
                                         "Assign or restore a texture to enable this biome",
                                     )
@@ -279,98 +336,128 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                     String::new()
                                 };
 
-                                ui.horizontal(|ui| {
-                                    if let Some(action) =
-                                        biome_texture_preview(ui, panel, index, locale)
-                                    {
-                                        texture_actions.push(action);
-                                    }
-                                    let controls_width = ui.available_width();
+                                if let Some(action) =
+                                    biome_texture_preview(ui, &*panel, index, locale)
+                                {
+                                    texture_actions.push(action);
+                                }
+                                ui.add_enabled_ui(!at_cap && !texture_missing, |ui| {
+                                    widgets::top_row(ui, |ui| {
+                                        if widgets::switch_value_sized(
+                                            ui,
+                                            &mut biomes[index],
+                                            SWITCH_WIDTH,
+                                            SWITCH_HEIGHT,
+                                            &switch_hint,
+                                        ) {
+                                            shares = worldgen::toggle_biome_share(
+                                                &shares, &biomes, index,
+                                            );
+                                            if biomes[index] {
+                                                enabled_biome = Some(index);
+                                            }
+                                        }
+                                        ui.label(
+                                            RichText::new(&names[index])
+                                                .size(BIOME_NAME_SIZE)
+                                                .color(theme::TEXT),
+                                        );
+                                    });
+                                });
+
+                                let share_row = widgets::top_row(ui, |ui| {
+                                    let slider_width = (ui.available_width() - 34.0).max(20.0);
                                     ui.allocate_ui_with_layout(
-                                        egui::vec2(controls_width, BIOME_PREVIEW_SIZE),
+                                        egui::vec2(slider_width, 0.0),
                                         egui::Layout::top_down(egui::Align::Min),
                                         |ui| {
-                                            ui.spacing_mut().item_spacing.y = 2.0;
-                                            ui.add_enabled_ui(!at_cap && !texture_missing, |ui| {
-                                                // Switch + nombre del bioma a la derecha del cuadro.
-                                                widgets::top_row(ui, |ui| {
-                                                    if widgets::switch_value(
-                                                        ui,
-                                                        &mut biomes[index],
-                                                        &switch_hint,
-                                                    ) {
-                                                        let _ = worldgen::biome_share_range(
-                                                            biomes
-                                                                .iter()
-                                                                .filter(|enabled| **enabled)
-                                                                .count(),
-                                                        );
-                                                        shares = worldgen::toggle_biome_share(
-                                                            &shares, &biomes, index,
-                                                        );
-                                                    }
-                                                    ui.label(
-                                                        RichText::new(&names[index])
-                                                            .size(BIOME_NAME_SIZE)
-                                                            .color(theme::TEXT),
+                                            ui.add_enabled_ui(!share_locked, |ui| {
+                                                let mut share = shares[index] as f32;
+                                                if widgets::range_slider_no_tooltip(
+                                                    ui,
+                                                    &mut share,
+                                                    0.0,
+                                                    100.0,
+                                                    1.0,
+                                                    theme::CONTROL_BLUE,
+                                                ) && share.round() as u32 != shares[index]
+                                                {
+                                                    shares = worldgen::rebalance_biome_shares(
+                                                        &shares,
+                                                        &biomes,
+                                                        index,
+                                                        share.round() as u32,
                                                     );
-                                                });
+                                                }
                                             });
-
-                                            // Slider debajo del switch, al lado derecho del cuadro.
-                                            let share_row = widgets::top_row(ui, |ui| {
-                                                let slider_width =
-                                                    (ui.available_width() - 34.0).max(20.0);
-                                                ui.allocate_ui_with_layout(
-                                                    egui::vec2(slider_width, 0.0),
-                                                    egui::Layout::top_down(egui::Align::Min),
-                                                    |ui| {
-                                                        ui.add_enabled_ui(!share_locked, |ui| {
-                                                            let mut share = shares[index] as f32;
-                                                            if widgets::range_slider_no_tooltip(
-                                                                ui,
-                                                                &mut share,
-                                                                0.0,
-                                                                100.0,
-                                                                1.0,
-                                                                theme::CONTROL_BLUE,
-                                                            ) && share.round() as u32
-                                                                != shares[index]
-                                                            {
-                                                                shares =
-                                                                worldgen::rebalance_biome_shares(
-                                                                    &shares,
-                                                                    &biomes,
-                                                                    index,
-                                                                    share.round() as u32,
-                                                                );
-                                                            }
-                                                        });
-                                                    },
-                                                );
-                                                ui.label(
-                                                    RichText::new(format!("{}%", shares[index]))
-                                                        .size(11.0)
-                                                        .color(theme::TEXT_MUTED),
-                                                );
-                                            });
-                                            if !slider_hint.is_empty() {
-                                                let _ =
-                                                    share_row.response.on_hover_text(slider_hint);
-                                            }
                                         },
                                     );
+                                    ui.label(
+                                        RichText::new(format!("{}%", shares[index]))
+                                            .size(11.0)
+                                            .color(theme::TEXT_MUTED),
+                                    );
                                 });
+                                if !slider_hint.is_empty() {
+                                    let _ = share_row.response.on_hover_text(slider_hint);
+                                }
+
+                                let current = panel.biome_footstep_sounds[index].clone();
+                                let mut options = base_sound_options.clone();
+                                if !current.is_empty()
+                                    && !options.iter().any(|(value, _)| value == &current)
+                                {
+                                    options.push((current.clone(), current.clone()));
+                                }
+                                widgets::caption(ui, tr(locale, "Footsteps"));
+                                let mut selected = Some(current.clone());
+                                let changed = widgets::top_row(ui, |ui| {
+                                    let width = (ui.available_width()
+                                        - widgets::SMALL_ICON_BUTTON_SIZE
+                                        - ui.spacing().item_spacing.x)
+                                        .max(80.0);
+                                    let changed = widgets::combo_string_truncated(
+                                        ui,
+                                        &format!("worldgen_biome_footstep_{index}"),
+                                        width,
+                                        &options,
+                                        &mut selected,
+                                    );
+                                    if widgets::small_icon_button_click(
+                                        ui,
+                                        icons::PLAY,
+                                        tr(locale, "Play sound"),
+                                    ) {
+                                        sound_actions
+                                            .push(BiomeSoundAction::Preview(current.clone()));
+                                    }
+                                    changed
+                                })
+                                .inner;
+                                if changed
+                                    && let Some(value) = selected
+                                    && value != current
+                                {
+                                    panel.biome_footstep_sounds[index] = value;
+                                    sound_actions.push(BiomeSoundAction::Changed);
+                                }
                             },
                         );
                     }
                 });
                 panel.biomes = biomes;
                 panel.biome_shares = shares;
-                panel.biome_scatter_entries = worldgen::normalize_biome_scatter_entries(
+                let mut entries = worldgen::normalize_biome_scatter_entries(
                     &panel.biome_scatter_entries,
                     &panel.biomes,
                 );
+                // Enabling a biome whose list is empty seeds its default models.
+                if let Some(biome) = enabled_biome
+                    && entries[biome].is_empty()
+                {
+                    entries[biome] = worldgen::default_biome_scatter_entries_for_biome(biome);
+                }
+                panel.biome_scatter_entries = entries;
                 ui.label(
                     RichText::new(
                         t(
@@ -427,6 +514,19 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
             BiomeTextureAction::Upload(index, path) => {
                 set_biome_texture_override(app, index, Some(path.to_string_lossy().into_owned()));
             }
+        }
+    }
+    for action in sound_actions {
+        match action {
+            BiomeSoundAction::Changed => {
+                let sounds = app.worldgen.panel.biome_footstep_sounds.clone();
+                app.project_state.worldgen_biome_footsteps = Some(sounds.clone());
+                app.worldgen.biome_textures_synced = true;
+                if app.cli.context.is_3d() {
+                    app.send_engine(json!({ "cmd": "set_biome_footsteps", "sounds": sounds }));
+                }
+            }
+            BiomeSoundAction::Preview(sound) => preview_footstep_sound(app, &sound),
         }
     }
 }

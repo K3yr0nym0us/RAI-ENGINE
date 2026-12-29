@@ -34,7 +34,7 @@ const HOLLOW_SOIL: f32 = 0.32;
 pub struct SplatWeights {
     /// Hierba de pradera.
     pub grass: u8,
-    /// Roca (pendiente alta / montañas / volcánico).
+    /// Roca (pendiente alta / montañas).
     pub rock: u8,
     /// Arena (desierto / playas).
     pub sand: u8,
@@ -135,6 +135,11 @@ impl<'a> SplatContext<'a> {
     /// Pesos en la superficie, con la tierra de las hondonadas en los mundos
     /// con relieve.
     fn surface_weights(&self, x: f32, z: f32, y: f32) -> SplatWeights {
+        self.surface_weights_and_biome(x, z, y).0
+    }
+
+    /// Surface weights and the index of their dominant biome.
+    fn surface_weights_and_biome(&self, x: f32, z: f32, y: f32) -> (SplatWeights, u8) {
         let (slope_deg, around) = self.shape_at(x, z);
         let hollow = if self.field.has_relief() {
             smoothstep(0.03, 0.18, around - y)
@@ -153,10 +158,10 @@ impl<'a> SplatContext<'a> {
     /// Igual que [`weights_at`] con la pendiente ya calculada (un muestreo por texel).
     #[must_use]
     pub fn weights_with_slope(&self, x: f32, z: f32, y: f32, slope_deg: f32) -> SplatWeights {
-        self.weights(x, z, y, slope_deg, 0.0)
+        self.weights(x, z, y, slope_deg, 0.0).0
     }
 
-    fn weights(&self, x: f32, z: f32, y: f32, slope_deg: f32, hollow: f32) -> SplatWeights {
+    fn weights(&self, x: f32, z: f32, y: f32, slope_deg: f32, hollow: f32) -> (SplatWeights, u8) {
         // Roca: pendiente alta o altitud de alta montaña.
         let rock_alt = smoothstep(self.world_max_y * 0.60, self.world_max_y * 0.72, y);
         let mut rock = crate::field::smoothstep(24.0, 42.0, slope_deg).max(rock_alt);
@@ -165,16 +170,21 @@ impl<'a> SplatContext<'a> {
         let snow_line = self.biomes.snow_line();
         let snow_alt = smoothstep(snow_line - 3.0, snow_line + 3.0, y);
         let biome = self.biomes.biome_weights(x, z, y);
+        let mut dominant = 0usize;
+        for (index, weight) in biome.iter().enumerate() {
+            if *weight > biome[dominant] {
+                dominant = index;
+            }
+        }
         let mut snow = biome[Biome::Snow.index()];
         // Con porcentajes la nieve es solo su zona; si no, también las cimas.
         if !self.biomes.uses_shares() && self.biomes.is_enabled(Biome::Snow) {
             snow = snow.max(snow_alt);
         }
 
-        // Arena: solo desierto (y un poco de volcánico). Las orillas de lago y
-        // río mezclan lodo del vaso/cauce con el suelo de alrededor.
-        let volcanic = biome[Biome::Volcanic.index()];
-        let mut sand = biome[Biome::Desert.index()] + volcanic * 0.25;
+        // Arena: solo desierto. Las orillas de lago y río mezclan lodo del
+        // vaso/cauce con el suelo de alrededor.
+        let mut sand = biome[Biome::Desert.index()];
         let mut mud = 0.0f32;
         for site in self.sites.query(x, z) {
             if site.kind == FeatureKind::Lake {
@@ -184,10 +194,6 @@ impl<'a> SplatContext<'a> {
         }
         mud = mud.max(river_bed_mud(self.rivers, x, z));
         let bed = mud;
-        // Volcánico: roca oscura (roca + algo de arena, ya sumada arriba).
-        // La boca y el túnel visto desde fuera conservan el bioma de superficie;
-        // el interior de la cueva se marca en el mesher, no en este splat 2D.
-        rock = rock.max(volcanic * 0.75);
         // Sobre la línea de nieve la nieve cubre la roca; solo resbala en
         // paredes casi verticales. Las cimas de los mundos pequeños pasan de
         // 24°, y con el umbral de la roca quedaban sin nieve.
@@ -226,13 +232,16 @@ impl<'a> SplatContext<'a> {
             1.0
         };
         let to_u8 = |v: f32| (v * scale * 255.0).round().clamp(0.0, 255.0) as u8;
-        SplatWeights {
-            grass: to_u8(grassland),
-            rock: to_u8(rock),
-            sand: to_u8(sand),
-            snow: to_u8(snow),
-            forest: to_u8(forest),
-        }
+        (
+            SplatWeights {
+                grass: to_u8(grassland),
+                rock: to_u8(rock),
+                sand: to_u8(sand),
+                snow: to_u8(snow),
+                forest: to_u8(forest),
+            },
+            dominant as u8,
+        )
     }
 
     /// Albedo de preview (RGB) de los pesos.
@@ -261,10 +270,12 @@ impl<'a> SplatContext<'a> {
 /// Genera el splat y el albedo de un chunk (columna XZ; el splat es por columna
 /// de superficie, compartido por todos los chunks Y de la misma).
 ///
-/// Devuelve `(splat_rgba, albedo_rgba, dim)`: dos buffers de `dim² * 4` bytes,
-/// fila 0 = borde z mínimo, x más rápido (convención de `upload_rgba_layer`).
-/// `splat_rgba` = [pradera, roca, arena, nieve]. `albedo_rgba` = preview RGB y
-/// alpha = peso de bosque (0..255), que el engine usa como splat secundario.
+/// Devuelve `(splat_rgba, albedo_rgba, dim, biome)`: dos buffers de
+/// `dim² * 4` bytes, fila 0 = borde z mínimo, x más rápido (convención de
+/// `upload_rgba_layer`), y el índice del bioma dominante de la columna
+/// (`Biome::index`). `splat_rgba` = [pradera, roca, arena, nieve].
+/// `albedo_rgba` = preview RGB y alpha = peso de bosque (0..255), que el
+/// engine usa como splat secundario.
 #[must_use]
 pub fn chunk_splat(
     field: &DensityField,
@@ -272,7 +283,7 @@ pub fn chunk_splat(
     chunk_x: i32,
     chunk_z: i32,
     lod: u32,
-) -> (Vec<u8>, Vec<u8>, u32) {
+) -> (Vec<u8>, Vec<u8>, u32, u8) {
     let dim = SPLAT_DIM.checked_shr(lod.min(3)).unwrap_or(8).max(8);
     let cell = CHUNK_SIZE as f32 * ctx.voxel_size;
     let origin_x = chunk_x as f32 * cell;
@@ -280,21 +291,30 @@ pub fn chunk_splat(
     let step = cell / dim as f32;
 
     let side = dim as usize;
-    let mut texels = vec![([0u8; 4], [0u8; 4]); side * side];
+    let mut texels = vec![([0u8; 4], [0u8; 4], 0u8); side * side];
 
     fill_rows(&mut texels, side, |tz, row| {
         let z = origin_z + (tz as f32 + 0.5) * step;
         for (tx, texel) in row.iter_mut().enumerate() {
             let x = origin_x + (tx as f32 + 0.5) * step;
             let y = field.height_at(x, z);
-            let w = ctx.surface_weights(x, z, y);
+            let (w, biome) = ctx.surface_weights_and_biome(x, z, y);
             let rgb = SplatContext::albedo_from_weights(w);
-            *texel = (w.to_rgba(), [rgb[0], rgb[1], rgb[2], w.forest]);
+            *texel = (w.to_rgba(), [rgb[0], rgb[1], rgb[2], w.forest], biome);
         }
     });
+    let mut counts = [0u32; Biome::ALL.len()];
+    for texel in &texels {
+        counts[texel.2 as usize] += 1;
+    }
+    let biome = counts
+        .iter()
+        .enumerate()
+        .max_by_key(|(_, count)| **count)
+        .map_or(0, |(index, _)| index) as u8;
     let splat = texels.iter().flat_map(|texel| texel.0).collect();
     let albedo = texels.iter().flat_map(|texel| texel.1).collect();
-    (splat, albedo, dim)
+    (splat, albedo, dim, biome)
 }
 
 fn river_bed_mud(rivers: &[RiverPath], x: f32, z: f32) -> f32 {

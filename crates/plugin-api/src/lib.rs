@@ -27,9 +27,9 @@ pub use ui_modal::{
     Status as UiModalStatus, UI_MODAL_FLAG_RESIZABLE, UiModalApiV1, UiModalDescriptorV1,
 };
 pub use worldgen::{
-    ABI_VERSION as WORLDGEN_ABI_VERSION, CHUNK_SIZE as WORLDGEN_CHUNK_SIZE,
-    Status as WorldgenStatus, WgChunkTextures, WgMeshBuffers, WgPlacement, WgScatterPlacements,
-    WorldgenApiV1,
+    ABI_VERSION as WORLDGEN_ABI_VERSION, BIOME_NAMES as WORLDGEN_BIOME_NAMES,
+    CHUNK_SIZE as WORLDGEN_CHUNK_SIZE, Status as WorldgenStatus, WgChunkTextures, WgMeshBuffers,
+    WgPlacement, WgScatterPlacements, WorldgenApiV1,
 };
 pub use worldgen_water::{
     ABI_VERSION as WORLDGEN_WATER_ABI_VERSION, MAX_COLUMNS as WORLDGEN_WATER_MAX_COLUMNS, WgWater,

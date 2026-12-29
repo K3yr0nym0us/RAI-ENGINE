@@ -128,6 +128,8 @@ impl EditorApp {
         if self.worldgen.biome_textures_synced {
             self.project_state.worldgen_biome_textures =
                 self.worldgen.panel.biome_texture_overrides.clone();
+            self.project_state.worldgen_biome_footsteps =
+                Some(self.worldgen.panel.biome_footstep_sounds.clone());
             self.project_state.worldgen_biome_scatter = Some(
                 self.worldgen
                     .panel
@@ -152,6 +154,7 @@ impl EditorApp {
                                     cluster_size: entry.rules.cluster_size,
                                     blend_ground: entry.rules.blend_ground,
                                     blend_height: entry.rules.blend_height,
+                                    collision: entry.rules.collision,
                                 },
                             )
                             .collect::<Vec<_>>()

@@ -26,10 +26,13 @@ pub(crate) struct BlueprintScriptDraft {
 }
 
 fn scripts(app: &EditorApp, blueprint_id: &str) -> Vec<Value> {
-    app.project_state
+    let blueprint = app
+        .project_state
         .blueprints
         .iter()
         .find(|blueprint| value_id(blueprint.get("id")).as_deref() == Some(blueprint_id))
+        .or_else(|| app.worldgen.find_engine_blueprint(blueprint_id));
+    blueprint
         .and_then(|blueprint| blueprint.get("scripts"))
         .and_then(Value::as_array)
         .cloned()
@@ -74,7 +77,10 @@ pub(crate) fn save(app: &mut EditorApp) -> Option<String> {
     let name = draft.name.trim().to_string();
     let known = app.project_state.blueprints.iter().any(|blueprint| {
         value_id(blueprint.get("id")).as_deref() == Some(draft.blueprint_id.as_str())
-    });
+    }) || app
+        .worldgen
+        .find_engine_blueprint(&draft.blueprint_id)
+        .is_some();
     if name.is_empty() || !known {
         return None;
     }

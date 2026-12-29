@@ -181,6 +181,7 @@ struct ColumnSplatData {
     splat: Vec<u8>,
     forest: Vec<u8>,
     dim: u32,
+    biome: u8,
 }
 
 type ColumnSplat = Option<ColumnSplatData>;
@@ -228,6 +229,7 @@ pub struct PendingCpuChunk {
     pub indices: Vec<u32>,
     pub splat: Option<(Vec<u8>, u32)>,
     pub forest_splat: Option<(Vec<u8>, u32)>,
+    pub biome: Option<u8>,
 }
 
 pub fn spawn_worldgen_worker(
@@ -561,9 +563,13 @@ fn mesh_chunk_cpu(
             pixels
         }
     };
-    let (splat, forest_splat) = match splat {
-        Some(data) => (Some((data.splat, data.dim)), Some((data.forest, data.dim))),
-        None => (None, None),
+    let (splat, forest_splat, biome) = match splat {
+        Some(data) => (
+            Some((data.splat, data.dim)),
+            Some((data.forest, data.dim)),
+            Some(data.biome),
+        ),
+        None => (None, None, None),
     };
 
     Ok(PendingCpuChunk {
@@ -572,6 +578,7 @@ fn mesh_chunk_cpu(
         indices,
         splat,
         forest_splat,
+        biome,
     })
 }
 
@@ -702,6 +709,12 @@ fn copy_column_splat(
             guard.buffers.len
         ));
     }
+    let biome = guard.buffers.biome;
+    if biome as usize >= rai_plugin_api::worldgen::BIOME_NAMES.len() {
+        return Err(format!(
+            "wg_chunk_textures({cx}, {cz}): biome={biome} fuera de rango"
+        ));
+    }
     let source_ptr = if splat_nonnull {
         guard.buffers.splat
     } else {
@@ -719,7 +732,12 @@ fn copy_column_splat(
         }
     }
     drop(guard);
-    Ok(Some(ColumnSplatData { splat, forest, dim }))
+    Ok(Some(ColumnSplatData {
+        splat,
+        forest,
+        dim,
+        biome,
+    }))
 }
 
 fn last_error_text(ffi: WorldgenFfi, world: *const std::ffi::c_void) -> String {

@@ -66,7 +66,7 @@ fn worldgen_polyhaven_models_import_and_bake() {
         models += 1;
     }
     let _ = std::fs::remove_dir_all(&out);
-    assert_eq!(models, 22);
+    assert_eq!(models, 23);
     // Each texture takes one of the 256 shared array layers.
     assert!(layers <= 64, "{layers} textures");
 }

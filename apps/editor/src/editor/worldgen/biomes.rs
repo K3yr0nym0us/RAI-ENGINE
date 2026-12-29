@@ -36,10 +36,8 @@ pub fn max_biome_slots(radius: f64) -> usize {
         2
     } else if radius < 160.0 {
         3
-    } else if radius < 280.0 {
-        4
     } else {
-        5
+        4
     }
 }
 
@@ -147,19 +145,19 @@ fn distribute_with_minimum(total: i64, wanted: &[u32]) -> Vec<u32> {
         .collect()
 }
 
-fn enabled_indices(enabled: &[bool; 5]) -> Vec<usize> {
-    (0..5).filter(|index| enabled[*index]).collect()
+fn enabled_indices(enabled: &[bool; 4]) -> Vec<usize> {
+    (0..4).filter(|index| enabled[*index]).collect()
 }
 
-fn shares_from(indices: &[usize], values: Vec<u32>) -> [u32; 5] {
-    let mut shares = [0u32; 5];
+fn shares_from(indices: &[usize], values: Vec<u32>) -> [u32; 4] {
+    let mut shares = [0u32; 4];
     for (index, value) in indices.iter().zip(values) {
         shares[*index] = value;
     }
     shares
 }
 
-pub fn normalize_biome_shares(shares: &[u32; 5], enabled: &[bool; 5]) -> [u32; 5] {
+pub fn normalize_biome_shares(shares: &[u32; 4], enabled: &[bool; 4]) -> [u32; 4] {
     let indices = enabled_indices(enabled);
     shares_from(
         &indices,
@@ -185,11 +183,11 @@ pub fn biome_share_range(enabled_count: usize) -> (u32, u32) {
 }
 
 pub fn rebalance_biome_shares(
-    shares: &[u32; 5],
-    enabled: &[bool; 5],
+    shares: &[u32; 4],
+    enabled: &[bool; 4],
     changed: usize,
     value: u32,
-) -> [u32; 5] {
+) -> [u32; 4] {
     if !enabled[changed] {
         return normalize_biome_shares(shares, enabled);
     }
@@ -216,7 +214,7 @@ pub fn rebalance_biome_shares(
     shares_from(&indices, values)
 }
 
-pub fn toggle_biome_share(shares: &[u32; 5], enabled: &[bool; 5], toggled: usize) -> [u32; 5] {
+pub fn toggle_biome_share(shares: &[u32; 4], enabled: &[bool; 4], toggled: usize) -> [u32; 4] {
     if !enabled[toggled] {
         let mut copy = *shares;
         copy[toggled] = 0;
@@ -231,7 +229,7 @@ pub fn toggle_biome_share(shares: &[u32; 5], enabled: &[bool; 5], toggled: usize
     )
 }
 
-pub fn clamp_biomes(biomes: &[bool; 5], radius: f64) -> [bool; 5] {
+pub fn clamp_biomes(biomes: &[bool; 4], radius: f64) -> [bool; 4] {
     let slots = max_biome_slots(radius);
     let mut next = *biomes;
     let mut kept = 0;
@@ -244,7 +242,7 @@ pub fn clamp_biomes(biomes: &[bool; 5], radius: f64) -> [bool; 5] {
             }
         }
     }
-    if !(0..5).any(|index| next[index]) {
+    if !(0..4).any(|index| next[index]) {
         next[0] = true;
     }
     next

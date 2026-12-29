@@ -19,7 +19,7 @@ fn config(seed: u32) -> WorldGenConfig {
         r#"{
             "bounds":{"width":768,"length":768,"height":70,"visibleWidth":256,
                 "visibleLength":256,"visibleOffsetX":256,"visibleOffsetZ":256},
-            "biomes":{"grassland":true,"forest":true,"snow":true,"desert":false,"volcanic":false},
+            "biomes":{"grassland":true,"forest":true,"snow":true,"desert":false},
             "caves":{"enabled":true,"maxCount":3,"radius":3},
             "mountains":{"enabled":true,"maxCount":3,"maxHeight":28,"minSize":13,"maxSize":28},
             "rivers":{"enabled":true,"maxCount":2,"width":8,"depth":1.8,"lengthMin":26,

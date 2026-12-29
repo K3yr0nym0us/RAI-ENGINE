@@ -4,6 +4,8 @@ mod accordion;
 /// Cuerpo de la ventana nativa de envío de animación a otro personaje.
 pub(crate) mod animation_send_modal;
 pub(crate) mod assistant_chat;
+/// Properties editor of an engine-registered blueprint in its native window.
+pub(crate) mod blueprint_properties_modal;
 /// Editor de los scripts de un blueprint en su ventana nativa.
 pub(crate) mod blueprint_scripts_modal;
 mod bottom_bar;

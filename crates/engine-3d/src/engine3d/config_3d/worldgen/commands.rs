@@ -128,6 +128,7 @@ impl crate::engine3d::engine::State {
         // ser válidos hasta el próximo `world_gen_start`.
         self.worldgen.generation = None;
         self.worldgen.generated = false;
+        self.worldgen.biome_columns.clear();
         self.worldgen.config_json = Some(config_json);
         if self.worldgen.library.is_none() {
             self.worldgen_set_status(WorldgenStatus::MissingLibrary);

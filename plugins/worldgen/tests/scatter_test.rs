@@ -20,7 +20,6 @@ fn scatter_config() -> WorldGenConfig {
     config.biomes.forest = true;
     config.biomes.desert = true;
     config.biomes.snow = true;
-    config.biomes.volcanic = false;
     config
 }
 

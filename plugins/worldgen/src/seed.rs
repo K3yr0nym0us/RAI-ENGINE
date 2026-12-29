@@ -37,8 +37,6 @@ pub const SALT_DETAIL: u32 = 1_000;
 pub const SALT_BIOME: u32 = 2_000;
 /// Dominio de humedad (independiente de la temperatura).
 pub const SALT_MOISTURE: u32 = 2_100;
-/// Dominio de hotspots volcánicos.
-pub const SALT_VOLCANIC: u32 = 2_200;
 /// Dominio de las regiones del reparto de biomas por porcentajes.
 pub const SALT_BIOME_REGIONS: u32 = 2_300;
 /// Dominio de cuevas (túneles y rooms).

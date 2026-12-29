@@ -25,6 +25,8 @@ struct BlueprintItem {
     name: String,
     category: &'static str,
     is_3d: bool,
+    /// Registered in the engine registry by the world generator.
+    generated: bool,
     /// Modelo de la biblioteca que representa el blueprint, si se pudo resolver.
     model_id: Option<String>,
     raw: Value,
@@ -42,12 +44,28 @@ fn card_data(blueprint: &Value) -> Value {
         .collect()
 }
 
-/// Modelo de la biblioteca al que apunta un blueprint, por `model_id`.
+/// Modelo de la biblioteca al que apunta un blueprint, por `model_id` o por la
+/// ruta del modelo (los blueprints de worldgen guardan la ruta).
 fn blueprint_model<'a>(models: &'a [AssetEntry], blueprint: &Value) -> Option<&'a AssetEntry> {
-    let reference = blueprint.get("model_id").and_then(Value::as_str)?;
+    if let Some(reference) = blueprint.get("model_id").and_then(Value::as_str)
+        && let Some(model) = models
+            .iter()
+            .find(|model| model.model_id.as_deref() == Some(reference))
+    {
+        return Some(model);
+    }
+    let path = blueprint
+        .get("model")
+        .or_else(|| blueprint.get("path"))
+        .and_then(Value::as_str)?;
+    let normalize = |path: &str| path.trim().replace('\\', "/").to_ascii_lowercase();
+    let wanted = normalize(path);
+    if wanted.is_empty() {
+        return None;
+    }
     models
         .iter()
-        .find(|model| model.model_id.as_deref() == Some(reference))
+        .find(|model| normalize(&model.path) == wanted)
 }
 
 fn text_field(value: &Value, key: &str) -> String {
@@ -94,6 +112,7 @@ fn blueprint_card(
     thumbnails: &mut ModelThumbnailCache,
     on_delete: &mut dyn FnMut(),
     on_scripts: &mut dyn FnMut(),
+    on_edit: &mut dyn FnMut(),
 ) -> bool {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(80.0, 80.0), egui::Sense::click());
     let fill = if response.hovered() {
@@ -153,37 +172,71 @@ fn blueprint_card(
         egui::FontId::proportional(10.0),
         theme::TEXT,
     );
-    // Botón rojo de borrado en la esquina.
-    let delete_rect = egui::Rect::from_center_size(
+    // Corner actions: project blueprints have scripts (left) and delete
+    // (right); generated worldgen blueprints have properties (left) and
+    // scripts (right), and are removed with the world they belong to.
+    let right_rect = egui::Rect::from_center_size(
         rect.right_top() - egui::vec2(11.0, -11.0),
         egui::vec2(20.0, 20.0),
     );
-    painter.circle_filled(delete_rect.center(), 10.0, theme::DANGER);
+    let right_icon = if blueprint.generated {
+        icons::CODE
+    } else {
+        icons::TRASH
+    };
+    let right_color = if blueprint.generated {
+        theme::ACCENT
+    } else {
+        theme::DANGER
+    };
+    let right_glyph = if blueprint.generated {
+        theme::TEXT
+    } else {
+        egui::Color32::WHITE
+    };
+    painter.circle_filled(right_rect.center(), 10.0, right_color);
     painter.text(
-        delete_rect.center(),
+        right_rect.center(),
         egui::Align2::CENTER_CENTER,
-        icons::TRASH,
+        right_icon,
         egui::FontId::proportional(10.0),
-        egui::Color32::WHITE,
+        right_glyph,
     );
-    // Script button on the opposite corner.
-    let scripts_rect =
-        egui::Rect::from_center_size(rect.left_top() + egui::vec2(11.0, 11.0), delete_rect.size());
-    painter.circle_filled(scripts_rect.center(), 10.0, theme::ACCENT);
+    let left_rect =
+        egui::Rect::from_center_size(rect.left_top() + egui::vec2(11.0, 11.0), right_rect.size());
+    let left_icon = if blueprint.generated {
+        icons::PENCIL
+    } else {
+        icons::CODE
+    };
+    let left_color = if blueprint.generated {
+        theme::WARNING
+    } else {
+        theme::ACCENT
+    };
+    painter.circle_filled(left_rect.center(), 10.0, left_color);
     painter.text(
-        scripts_rect.center(),
+        left_rect.center(),
         egui::Align2::CENTER_CENTER,
-        icons::CODE,
+        left_icon,
         egui::FontId::proportional(10.0),
         theme::TEXT,
     );
     let clicked = response.clicked();
     let pointer = response.interact_pointer_pos();
-    if clicked && pointer.is_some_and(|pos| delete_rect.contains(pos)) {
-        on_delete();
+    if clicked && pointer.is_some_and(|pos| left_rect.contains(pos)) {
+        if blueprint.generated {
+            on_edit();
+        } else {
+            on_scripts();
+        }
         false
-    } else if clicked && pointer.is_some_and(|pos| scripts_rect.contains(pos)) {
-        on_scripts();
+    } else if clicked && pointer.is_some_and(|pos| right_rect.contains(pos)) {
+        if blueprint.generated {
+            on_scripts();
+        } else {
+            on_delete();
+        }
         false
     } else {
         clicked
@@ -335,46 +388,74 @@ fn placement_command(app: &EditorApp, blueprint: &Value) -> Value {
     command
 }
 
+fn blueprint_item(app: &EditorApp, value: &Value, generated: bool) -> BlueprintItem {
+    let id = text_field(value, "id");
+    let name = {
+        let name = text_field(value, "name");
+        if name.is_empty() {
+            id.clone()
+        } else {
+            name
+        }
+    };
+    let category = if generated {
+        "worldgen"
+    } else {
+        category_of(value)
+    };
+    let is_3d = generated
+        || value.get("box_shape").is_some()
+        || value.get("merged_mesh").is_some()
+        || value.get("model_id").is_some()
+        || ["model", "visualModelPath"]
+            .iter()
+            .filter_map(|key| value.get(*key).and_then(serde_json::Value::as_str))
+            .any(|path| {
+                let path = path.to_ascii_lowercase();
+                path.ends_with(".glb")
+                || path.ends_with(".gltf")
+                || path.ends_with(".fbx")
+                // Modelos importados (`model_*`) y variantes (`archivo#v...`)
+                // no terminan en extensión pero siguen siendo mallas 3D.
+                || path.starts_with("model_")
+                || path.contains("#v")
+            });
+    BlueprintItem {
+        model_id: blueprint_model(&app.assets.models, value).and_then(|model| model.model_id.clone()),
+        id,
+        name,
+        category,
+        is_3d,
+        generated,
+        raw: card_data(value),
+    }
+}
+
+/// Project blueprints plus the worldgen scatter blueprints registered in the
+/// engine, without duplicating an id already present in the project.
+fn blueprint_items(app: &EditorApp) -> Vec<BlueprintItem> {
+    let mut items: Vec<BlueprintItem> = app
+        .project_state
+        .blueprints
+        .iter()
+        .map(|value| blueprint_item(app, value, false))
+        .filter(|item| !item.id.is_empty())
+        .collect();
+    for value in &app.worldgen.engine_blueprints {
+        let id = text_field(value, "id");
+        if id.is_empty() || items.iter().any(|item| item.id == id) {
+            continue;
+        }
+        items.push(blueprint_item(app, value, true));
+    }
+    items
+}
+
 /// Dibuja el selector en la ventana modal externa.
 pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
     let mut tab = app.left_sidebar.quick_build_tab;
-    let blueprints: Vec<BlueprintItem> = app
-        .project_state
-        .blueprints
-        .iter()
-        .map(|value| BlueprintItem {
-            id: text_field(value, "id"),
-            name: {
-                let name = text_field(value, "name");
-                if name.is_empty() {
-                    text_field(value, "id")
-                } else {
-                    name
-                }
-            },
-            category: category_of(value),
-            is_3d: value.get("box_shape").is_some()
-                || value.get("merged_mesh").is_some()
-                || value.get("model_id").is_some()
-                || ["model", "visualModelPath"]
-                    .iter()
-                    .filter_map(|key| value.get(*key).and_then(serde_json::Value::as_str))
-                    .any(|path| {
-                        let path = path.to_ascii_lowercase();
-                        path.ends_with(".glb")
-                        || path.ends_with(".gltf")
-                        || path.ends_with(".fbx")
-                        // Modelos importados (`model_*`) y variantes (`archivo#v...`)
-                        // no terminan en extensión pero siguen siendo mallas 3D.
-                        || path.starts_with("model_")
-                        || path.contains("#v")
-                    }),
-            model_id: blueprint_model(&app.assets.models, value)
-                .and_then(|model| model.model_id.clone()),
-            raw: card_data(value),
-        })
-        .collect();
+    let blueprints = blueprint_items(app);
     // Las tarjetas comparten la caché de miniaturas con la biblioteca de modelos.
     let preview_models: Vec<AssetEntry> = blueprints
         .iter()
@@ -389,7 +470,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let mut selected: Option<BlueprintItem> = None;
     let mut delete_clicked: Option<BlueprintItem> = None;
     let mut scripts_clicked: Option<String> = None;
-    tab = tab.min(6);
+    let mut edit_clicked: Option<String> = None;
+    tab = tab.min(7);
 
     egui::CentralPanel::default()
         .frame(
@@ -406,9 +488,10 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 tr(locale, "Animals"),
                 tr(locale, "Creatures"),
                 tr(locale, "Projectiles"),
+                tr(locale, "Worldgen"),
             ];
             let tab_width =
-                ((ui.available_width() - ui.spacing().item_spacing.x * 6.0) / 7.0).max(60.0);
+                ((ui.available_width() - ui.spacing().item_spacing.x * 7.0) / 8.0).max(60.0);
             ui.horizontal(|ui| {
                 for (index, label) in tabs.iter().enumerate() {
                     if widgets::modal_tab_sized(ui, label, tab == index, tab_width) {
@@ -426,6 +509,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 "projectile",
                 "animal",
                 "creature",
+                "worldgen",
             ];
             let filtered: Vec<&BlueprintItem> = blueprints
                 .iter()
@@ -441,6 +525,16 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 return;
             }
 
+            if keys[tab] == "worldgen" {
+                widgets::note(
+                    ui,
+                    tr(
+                        locale,
+                        "Generated by the world generator. Changes apply to every instance.",
+                    ),
+                );
+                ui.add_space(6.0);
+            }
             ui.label(
                 RichText::new(tr(
                     locale,
@@ -461,6 +555,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 &mut app.model_thumbnails,
                                 &mut || delete_clicked = Some(blueprint.clone()),
                                 &mut || scripts_clicked = Some(blueprint.id.clone()),
+                                &mut || edit_clicked = Some(blueprint.id.clone()),
                             ) {
                                 selected = Some(blueprint.clone());
                             }
@@ -471,6 +566,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
 
     if let Some(id) = scripts_clicked {
         crate::editor::ui::blueprint_scripts_modal::open(app, &id);
+    }
+    if let Some(id) = edit_clicked {
+        crate::editor::ui::blueprint_properties_modal::open(app, &id);
     }
 
     // La papelera pide confirmación en una ventana nativa (`ui::dialogs`).
@@ -587,6 +685,44 @@ mod tests {
         }
         assert_eq!(category_of(&json!({ "category": "player" })), "character");
         assert_eq!(category_of(&json!({ "kind": "scenario" })), "environment");
+    }
+
+    #[test]
+    fn generated_worldgen_blueprints_are_listed_under_their_own_tab() {
+        use super::blueprint_items;
+        let mut app = EditorApp::new(Cli::default());
+        app.project_state.blueprints = vec![json!({
+            "id": "bp_tree", "name": "Tree", "category": "environment"
+        })];
+        app.worldgen.apply_engine_blueprints(&json!({
+            "blueprints": [
+                {
+                    "id": "worldgen:biome:forest:fir_tree_01:0",
+                    "name": "Fir Tree",
+                    "model": "C:/models/fir_tree_01.glb",
+                    "category": "environment",
+                    "colision": true,
+                    "physics_enabled": true,
+                    "physics_type": "static",
+                    "scale": [1.0, 1.0, 1.0],
+                    "rotation": [0.0, 0.0, 0.0, 1.0],
+                    "worldgen": true
+                }
+            ]
+        }));
+        let items = blueprint_items(&app);
+        assert_eq!(items.len(), 2);
+        let project = items.iter().find(|item| item.id == "bp_tree").expect("project");
+        assert!(!project.generated);
+        assert_eq!(project.category, "environment");
+        let generated = items
+            .iter()
+            .find(|item| item.id == "worldgen:biome:forest:fir_tree_01:0")
+            .expect("generated");
+        assert!(generated.generated);
+        assert_eq!(generated.category, "worldgen");
+        assert!(generated.is_3d);
+        assert_eq!(generated.name, "Fir Tree");
     }
 
     #[test]

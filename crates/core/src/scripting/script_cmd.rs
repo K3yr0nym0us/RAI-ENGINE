@@ -203,16 +203,15 @@ pub enum ScriptCmd {
         pitch: f32,
     },
     /// Footstep sound chosen by the script: the engine applies the footstep
-    /// mix of its material, a random pitch inside the configured spread and
-    /// the maximum hearing distance (3D).
+    /// mix, a random pitch inside the configured spread and the maximum
+    /// hearing distance (3D).
     PlayFootstep {
-        material: String,
         sound: String,
         position: [f32; 3],
         volume: f32,
     },
-    /// Changes one footstep setting by key (`master_volume`, `stride`,
-    /// `volume.<material>`, ...) for the rest of play (3D).
+    /// Changes one footstep setting by key (`master_volume`, `stride`, ...)
+    /// for the rest of play (3D).
     SetFootstepSetting {
         key: String,
         value: f32,

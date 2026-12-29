@@ -5,8 +5,10 @@
  *
  * Usage: node scripts/fetch-textures.mjs [originals cache directory]
  *
- * Only the listed entries of each ambientCG archive are downloaded (HTTP ranges
- * into the ZIP), so nothing is ever extracted from a path chosen by the archive.
+ * ambientCG materials (default): only the listed entries of each ZIP archive
+ * are downloaded (HTTP ranges into the ZIP), so nothing is ever extracted from
+ * a path chosen by the archive. Poly Haven materials (`"download": "direct"`):
+ * every file is downloaded from its own URL with HTTP ranges and resume.
  * Files are verified against pinned SHA-256 hashes, partial downloads resume,
  * and existing files are skipped. tools/texture-pack then compresses them.
  *
@@ -113,6 +115,51 @@ async function fetchEntry(url, entries, file, dest) {
   renameSync(part, dest)
 }
 
+async function fetchDirect(url, file, dest) {
+  const part = `${dest}.part`
+  let done = existsSync(part) ? statSync(part).size : 0
+  if (done > file.size) {
+    rmSync(part)
+    done = 0
+  }
+  while (done < file.size) {
+    const end = Math.min(file.size - 1, done + CHUNK_BYTES - 1)
+    const response = await fetch(url, {
+      headers: { ...HEADERS, Range: `bytes=${done}-${end}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+    if (response.status === 200) {
+      // Range ignored: the body is the whole file.
+      const data = Buffer.from(await response.arrayBuffer())
+      if (data.length !== file.size) {
+        rmSync(part, { force: true })
+        throw new Error(`${file.entry} has an unexpected size`)
+      }
+      writeFileSync(part, data)
+      break
+    }
+    if (response.status !== 206) {
+      await response.body?.cancel()
+      throw new Error(`HTTP ${response.status} for a range request`)
+    }
+    const chunk = Buffer.from(await response.arrayBuffer())
+    if (chunk.length !== end - done + 1) {
+      rmSync(part, { force: true })
+      throw new Error('short range response')
+    }
+    appendFileSync(part, chunk)
+    done += chunk.length
+  }
+
+  const data = readFileSync(part)
+  const sha = createHash('sha256').update(data).digest('hex')
+  if (data.length !== file.size || sha !== file.sha256) {
+    rmSync(part, { force: true })
+    throw new Error(`${file.entry} does not match the pinned SHA-256`)
+  }
+  renameSync(part, dest)
+}
+
 /** Returns the number of materials still missing. Never throws on network errors. */
 async function fetchOriginals(destDir) {
   const { materials } = JSON.parse(readFileSync(manifestPath, 'utf8'))
@@ -136,7 +183,7 @@ async function fetchOriginals(destDir) {
 
   const bytes = pending.flatMap((p) => p.files).reduce((sum, file) => sum + file.size, 0)
   console.log(
-    `==> downloading ${pending.length} CC0 textures from ambientCG (about ${Math.round(bytes / 2 ** 20)} MiB)`,
+    `==> downloading ${pending.length} CC0 textures from ambientCG and Poly Haven (about ${Math.round(bytes / 2 ** 20)} MiB)`,
   )
   mkdirSync(destDir, { recursive: true })
   let missing = pending.length
@@ -145,8 +192,13 @@ async function fetchOriginals(destDir) {
     try {
       const directories = new Map()
       for (const file of files) {
-        if (!directories.has(file.url)) directories.set(file.url, await readDirectory(file.url))
-        await fetchEntry(file.url, directories.get(file.url), file, file.dest)
+        if (material.download === 'direct') {
+          if (!file.url.startsWith('https://')) throw new Error(`${file.entry} has no URL`)
+          await fetchDirect(file.url, file, file.dest)
+        } else {
+          if (!directories.has(file.url)) directories.set(file.url, await readDirectory(file.url))
+          await fetchEntry(file.url, directories.get(file.url), file, file.dest)
+        }
       }
       missing -= 1
       failuresInARow = 0
@@ -166,16 +218,23 @@ async function fetchOriginals(destDir) {
 
 function writeLicense(libraryDir) {
   const { materials, source, license } = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  const lines = materials.map(
-    (m) => `${m.id}: ${source}/view?id=${m.asset}${m.colorGain ? ' (colour darkened)' : ''}`,
-  )
+  const line = (m) => {
+    const page = m.download === 'direct' ? m.url : `${source}/view?id=${m.asset}`
+    return `${m.id}: ${page}${m.colorGain ? ' (colour darkened)' : ''}`
+  }
+  const group = (direct) => materials.filter((m) => (m.download === 'direct') === direct).map(line)
   writeFileSync(
     path.join(libraryDir, 'LICENSE.txt'),
     [
-      `Textures from ambientCG (${source}), released under ${license}`,
-      '(https://creativecommons.org/publicdomain/zero/1.0/). Recompressed for RAI-ENGINE.',
+      `Textures from ambientCG (${source}) and Poly Haven (https://polyhaven.com),`,
+      `released under ${license} (https://creativecommons.org/publicdomain/zero/1.0/).`,
+      'Recompressed for RAI-ENGINE.',
       '',
-      ...lines,
+      'ambientCG:',
+      ...group(false),
+      '',
+      'Poly Haven:',
+      ...group(true),
       '',
     ].join('\n'),
   )

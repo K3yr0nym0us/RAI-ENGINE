@@ -1,7 +1,7 @@
 //! Built-in sounds listed with the project sounds, and the footstep mix.
 
 use rai_engine_core::built_in_sounds::BuiltInSound;
-use rai_engine_core::footsteps::{FootstepMaterial, FootstepSettings};
+use rai_engine_core::footsteps::FootstepSettings;
 
 use super::*;
 
@@ -48,8 +48,8 @@ pub(super) fn built_in_rows(ui: &mut egui::Ui, locale: Locale, actions: &mut Vec
     }
 }
 
-/// Footstep controls inside the Sounds accordion: master and per-material
-/// gain, pitch spread, stride, hearing distance and run/crouch intensity.
+/// Footstep controls inside the Sounds accordion: master gain, pitch spread,
+/// stride, hearing distance and run/crouch intensity.
 pub(super) fn footstep_controls(
     ui: &mut egui::Ui,
     locale: Locale,
@@ -131,29 +131,6 @@ pub(super) fn footstep_controls(
                     });
                 }
                 ui.add_space(8.0);
-            }
-            ui.separator();
-            ui.add_space(8.0);
-            widgets::caption(ui, crate::editor::i18n::tr(locale, "Material volume"));
-            ui.add_space(4.0);
-            for material in FootstepMaterial::ALL {
-                widgets::caption(ui, crate::editor::i18n::tr(locale, material.name_key()));
-                ui.add_space(4.0);
-                let mut current = settings.volume(material);
-                if widgets::range_slider(
-                    ui,
-                    &mut current,
-                    0.0,
-                    2.0,
-                    0.05,
-                    crate::editor::theme::CONTROL_BLUE,
-                ) {
-                    actions.push(LeftAction::SetFootstepSetting {
-                        key: format!("volume.{}", material.id()),
-                        value: current,
-                    });
-                }
-                ui.add_space(6.0);
             }
         });
 }

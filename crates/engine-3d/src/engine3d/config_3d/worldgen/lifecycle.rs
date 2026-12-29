@@ -6,7 +6,7 @@ use crate::engine3d::config_3d::worldgen::types::{
 };
 use crate::engine3d::engine::scene_stream::plan::{EntityFacts, is_essential};
 use crate::engine3d::engine::scene_stream::{PendingPlacement, StreamItem, StreamSpawn};
-use crate::engine3d::ipc::{EngineEvent, send_event};
+use crate::engine3d::ipc::{BlueprintPlacementMeta, EngineEvent, send_event};
 
 use super::commands::{MAX_SCATTER_PLACEMENTS, ScatterBufferGuard};
 
@@ -42,6 +42,8 @@ impl crate::engine3d::engine::State {
         self.worldgen_release_world();
         self.worldgen.generation = None;
         self.worldgen.generated = false;
+        self.worldgen.biome_columns.clear();
+        self.clear_worldgen_blueprints();
     }
 
     /// `world_gen_unload`: suelta escena, handle y DLL para poder borrar el
@@ -55,6 +57,8 @@ impl crate::engine3d::engine::State {
         self.worldgen.library_path = None;
         self.worldgen.generation = None;
         self.worldgen.generated = false;
+        self.worldgen.biome_columns.clear();
+        self.clear_worldgen_blueprints();
         self.worldgen_set_status(WorldgenStatus::MissingLibrary);
         send_event(&EngineEvent::WorldGenStatus {
             state: self.worldgen.status.as_str().to_string(),
@@ -203,6 +207,7 @@ impl crate::engine3d::engine::State {
                 .scatter_rules
                 .push((blueprint_id.clone(), rules_json.to_string()));
         }
+        self.send_blueprints_list();
         let origin = self.worldgen.scene_offset;
         let mut poses: Vec<PendingScatterPose> = placements
             .iter()
@@ -233,22 +238,68 @@ impl crate::engine3d::engine::State {
             });
             return;
         }
+        let (physics_enabled, physics_type) = scatter_physics(rules_json, &meta);
         self.worldgen.scatter_jobs.push_back(PendingScatterJob {
             blueprint_id,
             model_path,
             display,
             category: meta.category.clone(),
-            physics_enabled: meta
-                .physics_enabled
-                .unwrap_or(meta.colision.unwrap_or(false)),
-            physics_type: meta
-                .physics_type
-                .clone()
-                .unwrap_or_else(|| "dynamic".to_string()),
+            physics_enabled,
+            physics_type,
             ground_blend: super::ground_blend::rules_blend_height(rules_json),
             remaining,
             placed: 0,
         });
+    }
+
+    /// Applies the "With collision" switch to every instance of a scatter
+    /// blueprint (placed, queued, restored and future scatters).
+    pub(crate) fn set_blueprint_collision(&mut self, blueprint_id: &str, collision: bool) {
+        let matches = |id: &str| super::ground_blend::matches_blueprint(id, blueprint_id);
+        let entities: Vec<u32> = self
+            .entity_blueprint_ids
+            .iter()
+            .filter(|(_, blueprint)| matches(blueprint))
+            .map(|(&id, _)| id)
+            .collect();
+        for id in entities {
+            if collision {
+                self.set_entity_physics_from_mesh_aabb(id, "static");
+            } else {
+                self.physics.remove_entity_body(id);
+            }
+            send_event(&EngineEvent::PhysicsChanged {
+                entity_id: id,
+                enabled: collision,
+                body_type: "static".to_string(),
+            });
+        }
+        for job in &mut self.worldgen.scatter_jobs {
+            if matches(&job.blueprint_id) {
+                job.physics_enabled = collision;
+                if collision {
+                    job.physics_type = "static".to_string();
+                }
+            }
+        }
+        for (id, rules) in &mut self.worldgen.scatter_rules {
+            if matches(id)
+                && let Ok(mut value) = serde_json::from_str::<serde_json::Value>(rules)
+                && let Some(object) = value.as_object_mut()
+            {
+                object.insert("collision".to_string(), collision.into());
+                *rules = value.to_string();
+            }
+        }
+        for (id, meta) in &mut self.blueprint_registry {
+            if matches(id) {
+                meta.colision = Some(collision);
+                meta.physics_enabled = Some(collision);
+                if collision {
+                    meta.physics_type = Some("static".to_string());
+                }
+            }
+        }
     }
 
     pub(crate) fn worldgen_is_generating(&self) -> bool {
@@ -360,6 +411,18 @@ impl crate::engine3d::engine::State {
                 .template_name
                 .clone()
                 .unwrap_or_else(|| blueprint_id.to_string());
+            let saved_rules = section
+                .get("scatterRules")
+                .and_then(|rules| rules.as_array())
+                .and_then(|rules| {
+                    rules.iter().find(|rule| {
+                        rule.get("blueprintId").and_then(serde_json::Value::as_str)
+                            == Some(blueprint_id)
+                    })
+                })
+                .map(serde_json::Value::to_string)
+                .unwrap_or_default();
+            let (physics_enabled, physics_type) = scatter_physics(&saved_rules, &meta);
             let placement = PendingPlacement {
                 blueprint_id: blueprint_id.to_string(),
                 position,
@@ -367,13 +430,8 @@ impl crate::engine3d::engine::State {
                 scale,
                 name: format!("{display} (restaurado)"),
                 category: meta.category.clone(),
-                physics_enabled: meta
-                    .physics_enabled
-                    .unwrap_or(meta.colision.unwrap_or(false)),
-                physics_type: meta
-                    .physics_type
-                    .clone()
-                    .unwrap_or_else(|| "dynamic".to_string()),
+                physics_enabled,
+                physics_type,
             };
             let far = anchors.and_then(|anchors| {
                 let moves = placement.physics_enabled && placement.physics_type != "static";
@@ -450,4 +508,91 @@ pub(super) fn sort_nearest_first(poses: &mut [PendingScatterPose], camera: glam:
             .distance_squared(glam::Vec3::from_array(pose.position))
             .to_bits()
     });
+}
+
+/// `collision` override of a scatter rules JSON, when present.
+fn rules_collision(rules_json: &str) -> Option<bool> {
+    let value: serde_json::Value = serde_json::from_str(rules_json).ok()?;
+    value.get("collision").and_then(serde_json::Value::as_bool)
+}
+
+/// Physics a scatter job or placement spawns with. An explicit `collision`
+/// rule turns on the same static collider as the "With collision" property;
+/// without it the blueprint's existing physics is kept.
+pub(super) fn scatter_physics(
+    rules_json: &str,
+    meta: &BlueprintPlacementMeta,
+) -> (bool, String) {
+    let collision = rules_collision(rules_json);
+    let enabled = collision
+        .unwrap_or_else(|| meta.physics_enabled.unwrap_or(meta.colision.unwrap_or(false)));
+    let body_type = if collision == Some(true) {
+        "static".to_string()
+    } else {
+        meta.physics_type
+            .clone()
+            .unwrap_or_else(|| "dynamic".to_string())
+    };
+    (enabled, body_type)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn meta(json: serde_json::Value) -> BlueprintPlacementMeta {
+        serde_json::from_value(json).expect("meta")
+    }
+
+    #[test]
+    fn collision_rule_enables_the_static_property_collider() {
+        let blueprint = meta(serde_json::json!({
+            "model": "tree.glb",
+            "colision": false,
+            "physics_type": "static",
+        }));
+        assert_eq!(
+            scatter_physics(r#"{"collision":true}"#, &blueprint),
+            (true, "static".to_string())
+        );
+        let dynamic = meta(serde_json::json!({
+            "model": "tree.glb",
+            "physics_enabled": false,
+            "physics_type": "dynamic",
+        }));
+        assert_eq!(
+            scatter_physics(r#"{"collision":true}"#, &dynamic),
+            (true, "static".to_string())
+        );
+    }
+
+    #[test]
+    fn missing_or_off_collision_keeps_existing_behaviour() {
+        let disabled = meta(serde_json::json!({
+            "model": "tree.glb",
+            "colision": false,
+            "physics_type": "static",
+        }));
+        assert_eq!(
+            scatter_physics(r#"{"blueprintId":"tree"}"#, &disabled),
+            (false, "static".to_string())
+        );
+        assert_eq!(
+            scatter_physics(r#"{"collision":false}"#, &disabled),
+            (false, "static".to_string())
+        );
+        let enabled = meta(serde_json::json!({
+            "model": "prop.glb",
+            "physics_enabled": true,
+            "physics_type": "dynamic",
+        }));
+        assert_eq!(
+            scatter_physics(r#"{"blueprintId":"prop"}"#, &enabled),
+            (true, "dynamic".to_string())
+        );
+        assert_eq!(
+            scatter_physics("not json", &enabled),
+            (true, "dynamic".to_string())
+        );
+    }
 }

@@ -1,7 +1,6 @@
-//! Terrain footsteps: detects steps of moving entities, samples the surface
-//! under each foot (terrain blend layers and water) and runs the scene script
-//! event that chooses the sound. Mixing settings are shared with the editor
-//! and Rhai.
+//! Terrain footsteps: detects steps of moving entities, looks up the biome of
+//! the column under each foot and plays the sound assigned to that biome.
+//! Mixing settings and per-biome sounds are shared with the editor and Rhai.
 
 use std::collections::{HashMap, HashSet};
 
@@ -9,8 +8,8 @@ use glam::Vec3;
 
 use rai_engine_core::built_in_sounds::{BuiltInAudio, BuiltInSound};
 use rai_engine_core::footsteps::{
-    FootstepEntityState, FootstepEvent, FootstepFoot, FootstepMaterial, FootstepSettings,
-    clamp_volume,
+    BIOME_FOOTSTEP_COUNT, FootstepEntityState, FootstepSettings, biome_index, clamp_volume,
+    default_biome_footsteps, select_footstep_sound,
 };
 use rai_engine_core::player_ui::game_menu::{GameMenuHost, MenuClip};
 
@@ -29,10 +28,8 @@ const MAX_STEP_JUMP: f32 = 4.0;
 const MIN_WALK_SPEED: f32 = 0.2;
 /// Speed over the walk speed that counts as running.
 const RUN_SPEED_RATIO: f32 = 1.15;
-/// Water shallower than this above the floor still counts as wading.
-const MAX_WADE_DEPTH: f32 = 1.5;
-/// Feet above the water surface by less than this are not in water.
-const WATER_MARGIN: f32 = 0.02;
+/// Foot contacts per stride (one for each foot).
+const CONTACTS_PER_STRIDE: f32 = 2.0;
 
 /// Explicit per-entity footstep configuration (`set_footstep_entity`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -97,10 +94,13 @@ fn is_walker(
     )
 }
 
-/// Footstep runtime of the 3D engine: settings, per-entity state, decoded
-/// footstep clips and the pitch random generator.
+/// Footstep runtime of the 3D engine: settings, per-biome sounds, per-entity
+/// state, decoded footstep clips and the pitch random generator.
 pub struct FootstepsRuntime {
     pub settings: FootstepSettings,
+    /// Sound id per biome, in `rai_engine_core::ground_blend::BIOME_IDS`
+    /// order (grassland, forest, snow, desert); empty = silent.
+    pub biome_sounds: [String; BIOME_FOOTSTEP_COUNT],
     /// Stride tracking of the current play run.
     pub entities: HashMap<u32, FootstepEntityState>,
     pub configs: FootstepEntityConfigs,
@@ -112,6 +112,7 @@ impl Default for FootstepsRuntime {
     fn default() -> Self {
         Self {
             settings: FootstepSettings::default(),
+            biome_sounds: default_biome_footsteps(),
             entities: HashMap::new(),
             configs: FootstepEntityConfigs::default(),
             clips: HashMap::new(),
@@ -122,7 +123,7 @@ impl Default for FootstepsRuntime {
 
 impl FootstepsRuntime {
     /// Forgets tracked entities, per-run configurations and decoded clips when
-    /// play stops; settings and edit-time configurations stay.
+    /// play stops; settings, edit-time configurations and biome sounds stay.
     pub fn reset_play(&mut self) {
         self.reset_entities();
         self.clips.clear();
@@ -150,121 +151,96 @@ impl FootstepsRuntime {
         let value = x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 40;
         value as f32 / (1u32 << 24) as f32
     }
+
+    /// Next pitch for one footstep from the current settings.
+    pub fn next_pitch(&mut self) -> f32 {
+        let unit = self.next_unit();
+        self.settings.pitch_at(unit)
+    }
+
+    /// Sound to play for the assigned biome sound on the next footstep:
+    /// built-in families pick a random variant; single sounds stay assigned.
+    pub fn next_footstep_sound(&mut self, assigned: &str) -> String {
+        let unit = self.next_unit();
+        select_footstep_sound(assigned, unit).to_string()
+    }
 }
 
-/// `smoothstep(edge0, edge1, x)` used by the terrain shader.
-fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
-    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
+/// Distance between two consecutive foot contacts: one half of a stride.
+fn step_interval(stride: f32) -> f32 {
+    stride / CONTACTS_PER_STRIDE
 }
 
-fn hash12(cell: (i32, i32)) -> f32 {
-    let qx = (cell.0 as u32).wrapping_mul(1_597_334_673);
-    let qy = (cell.1 as u32).wrapping_mul(3_812_015_801);
-    let n = (qx ^ qy).wrapping_mul(1_597_334_673);
-    n as f32 / u32::MAX as f32
+/// Advances one entity's odometer by `horizontal` metres and records every
+/// foot contact crossed as `(offset from the start of the move, left foot)`.
+fn advance_footsteps(
+    state: &mut FootstepEntityState,
+    horizontal: f32,
+    stride: f32,
+    out: &mut Vec<(f32, bool)>,
+) {
+    out.clear();
+    let interval = step_interval(stride);
+    if !interval.is_finite() || interval <= 0.0 || !horizontal.is_finite() || horizontal <= 0.0 {
+        return;
+    }
+    let previous_travel = if state.travel.is_finite()
+        && state.travel >= 0.0
+        && state.travel < interval
+    {
+        state.travel
+    } else {
+        state.travel = 0.0;
+        0.0
+    };
+    let total = previous_travel + horizontal;
+    let mut contact_at = interval - previous_travel;
+    while contact_at <= horizontal {
+        let left = state.left_foot;
+        state.left_foot = !left;
+        out.push((contact_at, left));
+        contact_at += interval;
+    }
+    state.travel = total % interval;
 }
 
-fn value_noise(p: (f32, f32)) -> f32 {
-    let ix = p.0.floor();
-    let iy = p.1.floor();
-    let fx = p.0 - ix;
-    let fy = p.1 - iy;
-    let sx = fx * fx * (3.0 - 2.0 * fx);
-    let sy = fy * fy * (3.0 - 2.0 * fy);
-    let (x, y) = (ix as i32, iy as i32);
-    let a = hash12((x, y));
-    let b = hash12((x + 1, y));
-    let c = hash12((x, y + 1));
-    let d = hash12((x + 1, y + 1));
-    let top = a + (b - a) * sx;
-    let bottom = c + (d - c) * sx;
-    top + (bottom - top) * sy
-}
-
-/// `patch_noise` of `forward.frag`: clay patches in the terrain blend.
-fn patch_noise(p: (f32, f32)) -> f32 {
-    let warp_x = value_noise((p.0 * 1.3 + 5.2, p.1 * 1.3 + 1.3));
-    let warp_y = value_noise((p.0 * 1.3 + 1.7, p.1 * 1.3 + 9.2));
-    let p = (p.0 + 0.8 * (warp_x - 0.5), p.1 + 0.8 * (warp_y - 0.5));
-    let a = value_noise((0.8 * p.0 + 0.6 * p.1, -0.6 * p.0 + 0.8 * p.1));
-    let q = (0.6 * p.0 - 0.8 * p.1, 0.8 * p.0 + 0.6 * p.1);
-    let b = value_noise((q.0 * 2.7 + 17.0, q.1 * 2.7 + 17.0));
-    a * 0.6 + b * 0.4
-}
-
-/// Weights of the eight terrain layers of `TERRAIN_LAYERS` (grass, dirt, clay,
-/// sand, stone, snow, mud, forest) at a surface point, following
-/// `forward.frag::terrain_materials`. `rel_x`/`rel_z` are 0..1 inside the
-/// generated column and `world_x`/`world_z` place the clay patches.
-#[must_use]
-pub fn terrain_layer_weights_at(
-    splat: &[u8],
-    forest: &[u8],
-    dim: u32,
-    rel_x: f32,
-    rel_z: f32,
-    world_x: f32,
-    world_z: f32,
-    normal_y: f32,
-) -> Option<[f32; 8]> {
-    let side = dim as usize;
-    if side == 0 || splat.len() < side * side * 4 {
+fn column_at(foot: Vec3, cell: f32, scene_offset: Vec3) -> Option<(i32, i32)> {
+    if !cell.is_finite() || cell <= 0.0 {
         return None;
     }
-    let tx = ((rel_x.clamp(0.0, 0.999_999) * dim as f32).floor() as usize).min(side - 1);
-    let tz = ((rel_z.clamp(0.0, 0.999_999) * dim as f32).floor() as usize).min(side - 1);
-    let at = (tz * side + tx) * 4;
-    let w = [
-        f32::from(splat[at]) / 255.0,
-        f32::from(splat[at + 1]) / 255.0,
-        f32::from(splat[at + 2]) / 255.0,
-        f32::from(splat[at + 3]) / 255.0,
-    ];
-    let forest_w = forest
-        .get(at)
-        .copied()
-        .map_or(0.0, |v| f32::from(v) / 255.0);
-    let slope = (1.0 - normal_y.clamp(0.0, 1.0)).clamp(0.0, 1.0);
-    let dirt_k = smoothstep(0.12, 0.38, slope);
-    let clay_k =
-        (1.0 - dirt_k) * smoothstep(0.60, 0.76, patch_noise((world_x * 0.04, world_z * 0.04)));
-    let covered = w[0] + w[1] + w[2] + w[3] + forest_w;
-    let mud_w = (1.0 - covered).max(0.0);
-    let sum = (covered + mud_w).max(0.001);
-    let ground_w = w[0] / sum;
-    Some([
-        ground_w * (1.0 - clay_k) * (1.0 - dirt_k),
-        ground_w * dirt_k,
-        ground_w * clay_k * (1.0 - dirt_k),
-        w[2] / sum,
-        w[1] / sum,
-        w[3] / sum,
-        mud_w / sum,
-        forest_w / sum,
-    ])
+    let rel = foot - scene_offset;
+    Some((
+        (rel.x / cell).floor() as i32,
+        (rel.z / cell).floor() as i32,
+    ))
 }
 
-/// Surface slope (`normal_y`) when the first hit below the feet is a terrain
-/// chunk. `hit` is the name of the entity owning the hit collider and its
-/// normal; anything else (floor, bridge, prop or nothing) is not terrain.
-fn terrain_underfoot(hit: Option<(Option<&str>, f32)>) -> Option<f32> {
-    match hit {
-        Some((Some("TerrainChunk"), normal_y)) => Some(normal_y.clamp(0.0, 1.0)),
-        _ => None,
-    }
-}
-
-/// Dominant terrain layer of a set of weights.
+/// Biome id of the generated column under `foot` (`None` when no worldgen
+/// column exists there, e.g. editor or non-generated scenes).
 #[must_use]
-pub fn dominant_material(weights: &[f32; 8]) -> FootstepMaterial {
-    let mut best = 0usize;
-    for (index, weight) in weights.iter().enumerate() {
-        if *weight > weights[best] {
-            best = index;
-        }
-    }
-    FootstepMaterial::from_terrain_layer(best).unwrap_or(FootstepMaterial::Default)
+pub fn biome_at(
+    columns: &HashMap<(i32, i32), u8>,
+    cell: f32,
+    scene_offset: Vec3,
+    foot: Vec3,
+) -> Option<&'static str> {
+    let (col_x, col_z) = column_at(foot, cell, scene_offset)?;
+    let index = usize::from(*columns.get(&(col_x, col_z))?);
+    rai_plugin_api::worldgen::BIOME_NAMES.get(index).copied()
+}
+
+/// Sound id assigned to the biome under `foot`; empty or missing biome = none.
+#[must_use]
+pub fn sound_at<'a>(
+    columns: &HashMap<(i32, i32), u8>,
+    sounds: &'a [String; BIOME_FOOTSTEP_COUNT],
+    cell: f32,
+    scene_offset: Vec3,
+    foot: Vec3,
+) -> Option<&'a str> {
+    let biome = biome_at(columns, cell, scene_offset, foot)?;
+    let sound = sounds.get(biome_index(biome)?)?.as_str();
+    (!sound.is_empty()).then_some(sound)
 }
 
 impl State {
@@ -276,6 +252,11 @@ impl State {
                 .set_footstep_settings(self.footsteps.settings.clone());
         }
         changed
+    }
+
+    /// Replaces the per-biome footstep sounds (in `BIOME_IDS` order).
+    pub fn set_biome_footsteps(&mut self, sounds: [String; BIOME_FOOTSTEP_COUNT]) {
+        self.footsteps.biome_sounds = sounds.map(|sound| sound.trim().to_string());
     }
 
     /// Per-entity footsteps on/off and intensity multiplier.
@@ -305,20 +286,13 @@ impl State {
         Some(clip)
     }
 
-    /// Plays the footstep sound chosen by the script: its gain is the master
-    /// and material volume times `volume`, its pitch is randomized inside the
-    /// configured spread and it becomes inaudible past `max_distance`.
-    pub fn play_footstep_sound(
-        &mut self,
-        material: &str,
-        sound: &str,
-        position: [f32; 3],
-        volume: f32,
-    ) {
-        let material = FootstepMaterial::from_id(material).unwrap_or(FootstepMaterial::Default);
+    /// Plays a footstep sound at a foot: its gain is the master volume times
+    /// `volume`, its pitch is randomized inside the configured spread and it
+    /// becomes inaudible past `max_distance`.
+    pub fn play_footstep_sound(&mut self, sound: &str, position: [f32; 3], volume: f32) {
         let settings = self.footsteps.settings.clone();
         let volume = clamp_volume(volume);
-        let gain = settings.master_volume * settings.volume(material) * volume;
+        let gain = settings.master_volume * volume;
         if gain <= 0.001 {
             return;
         }
@@ -326,8 +300,7 @@ impl State {
             log::warn!("[footstep] sonido desconocido: {sound}");
             return;
         };
-        let unit = self.footsteps.next_unit();
-        let pitch = settings.pitch_at(unit);
+        let pitch = self.footsteps.next_pitch();
         let audio = std::sync::Arc::new(DecodedAudio {
             samples: clip.samples,
             channels: clip.channels,
@@ -342,74 +315,32 @@ impl State {
         );
     }
 
-    /// Surface material under a foot: water when wading, otherwise the
-    /// dominant weight of the terrain blend when a terrain chunk is what is
-    /// stood on, or the default floor (objects carry no material of their own).
-    pub fn footstep_material_at(&self, foot: Vec3, entity: u32) -> FootstepMaterial {
-        if let Some((level, floor)) = self.water.surface_at(foot.x, foot.z)
-            && level > foot.y + WATER_MARGIN
-            && floor <= foot.y + 0.25
-            && level - foot.y <= MAX_WADE_DEPTH
-        {
-            return FootstepMaterial::Water;
-        }
-        let cell = self.worldgen.chunk_cell;
-        if cell <= 0.0 {
-            return FootstepMaterial::Default;
-        }
-        let rel = foot - self.worldgen.scene_offset;
-        let col_x = (rel.x / cell).floor() as i32;
-        let col_z = (rel.z / cell).floor() as i32;
-        let Some(column) = self.worldgen.footstep_columns.get(&(col_x, col_z)) else {
-            return FootstepMaterial::Default;
-        };
-        let rel_x = rel.x / cell - col_x as f32;
-        let rel_z = rel.z / cell - col_z as f32;
-        let mut feet = foot;
-        let exclude: Vec<_> = if Some(entity) == self.play_character_entity {
-            self.play_character_movement_excluded_colliders()
-        } else {
-            // Models may have their origin at the centre instead of the feet.
-            if let (Some((min, _)), Some(transform)) = (
-                self.entity_model_local_bounds(entity),
-                self.world.get::<Transform>(entity),
-            ) {
-                feet.y += min[1] * transform.scale.y.abs();
-            }
-            self.physics
-                .collider_handle_for_entity(entity)
-                .into_iter()
-                .collect()
-        };
-        let hit = self
-            .physics
-            .raycast_first_hit(feet + Vec3::Y * 0.35, Vec3::NEG_Y, 1.1, &exclude)
-            .map(|(_, collider, normal)| {
-                let name = self
-                    .physics
-                    .entity_for_collider(collider)
-                    .and_then(|id| self.world.name(id));
-                (name, normal.y)
-            });
-        let Some(normal_y) = terrain_underfoot(hit) else {
-            return FootstepMaterial::Default;
-        };
-        terrain_layer_weights_at(
-            &column.splat,
-            &column.forest,
-            column.dim,
-            rel_x,
-            rel_z,
-            foot.x,
-            foot.z,
-            normal_y,
+    /// Biome id under `foot` in the generated world.
+    #[must_use]
+    pub fn footstep_biome_at(&self, foot: Vec3) -> Option<&'static str> {
+        biome_at(
+            &self.worldgen.biome_columns,
+            self.worldgen.chunk_cell,
+            self.worldgen.scene_offset,
+            foot,
         )
-        .map(|weights| dominant_material(&weights))
-        .unwrap_or(FootstepMaterial::Default)
     }
 
-    /// Detects footsteps of every walking entity once per play frame and runs
-    /// the scene script event for each step.
+    /// Sound id assigned to the biome under `foot`; `None` without a generated
+    /// biome or when the biome is silent.
+    #[must_use]
+    pub fn footstep_sound_at(&self, foot: Vec3) -> Option<&str> {
+        sound_at(
+            &self.worldgen.biome_columns,
+            &self.footsteps.biome_sounds,
+            self.worldgen.chunk_cell,
+            self.worldgen.scene_offset,
+            foot,
+        )
+    }
+
+    /// Detects footsteps of every walking entity once per play frame and plays
+    /// the sound of the biome under each foot.
     pub fn update_footsteps(&mut self) {
         if !self.preview_playing {
             return;
@@ -431,7 +362,8 @@ impl State {
             .map(|projectile| projectile.entity_id)
             .collect();
         let player = self.play_character_entity;
-        let mut events = Vec::new();
+        let mut steps: Vec<(String, [f32; 3], f32)> = Vec::new();
+        let mut contacts = Vec::new();
         for id in ids {
             if self.world.get::<NonSelectable>(id).is_some()
                 || self.world.get::<Hidden>(id).is_some()
@@ -464,48 +396,44 @@ impl State {
             } else {
                 transform.position
             };
-            let state = self.footsteps.entities.entry(id).or_default();
-            let Some(previous) = state.last_position.replace(position.to_array()) else {
-                continue;
-            };
-            let previous = Vec3::from_array(previous);
-            let delta = position - previous;
-            let horizontal = (delta.x * delta.x + delta.z * delta.z).sqrt();
-            if horizontal <= f32::EPSILON {
-                continue;
-            }
-            let vertical = delta.y.abs();
-            if horizontal > MAX_STEP_JUMP || horizontal / dt > MAX_WALK_SPEED {
-                state.travel = 0.0;
-                continue;
-            }
-            if Some(id) == player {
-                if !self.play_character_motion.on_floor && self.play_character_motion.air_time > 0.1
-                {
+            let (previous, delta, horizontal, speed) = {
+                let state = self.footsteps.entities.entry(id).or_default();
+                let Some(previous) = state.last_position.replace(position.to_array()) else {
+                    continue;
+                };
+                let previous = Vec3::from_array(previous);
+                let delta = position - previous;
+                let horizontal = (delta.x * delta.x + delta.z * delta.z).sqrt();
+                if horizontal <= f32::EPSILON {
+                    continue;
+                }
+                let vertical = delta.y.abs();
+                if horizontal > MAX_STEP_JUMP || horizontal / dt > MAX_WALK_SPEED {
                     state.travel = 0.0;
                     continue;
                 }
-            } else if vertical > horizontal * 1.5 + 0.1 {
-                // Jumping or falling: only horizontal travel makes a step.
+                if Some(id) == player {
+                    if !self.play_character_motion.on_floor
+                        && self.play_character_motion.air_time > 0.1
+                    {
+                        state.travel = 0.0;
+                        continue;
+                    }
+                } else if vertical > horizontal * 1.5 + 0.1 {
+                    // Jumping or falling: only horizontal travel makes a step.
+                    continue;
+                }
+                let speed = horizontal / dt;
+                if speed < MIN_WALK_SPEED {
+                    continue;
+                }
+                advance_footsteps(state, horizontal, stride, &mut contacts);
+                (previous, delta, horizontal, speed)
+            };
+            if contacts.is_empty() {
                 continue;
             }
-            let speed = horizontal / dt;
-            if speed < MIN_WALK_SPEED {
-                continue;
-            }
-            state.travel += horizontal;
-            if state.travel < stride {
-                continue;
-            }
-            state.travel %= stride;
-            let left = state.left_foot;
-            state.left_foot = !left;
             let entity_intensity = config.map_or(1.0, |config| config.intensity);
-            let side = if left { -1.0 } else { 1.0 } * FOOT_LATERAL_OFFSET;
-            let dx = delta.x / horizontal;
-            let dz = delta.z / horizontal;
-            let foot = Vec3::new(position.x - dz * side, position.y, position.z + dx * side);
-            let material = self.footstep_material_at(foot, id);
             let gait = if Some(id) == player && self.play_character_motion.crouching {
                 settings.crouch_intensity
             } else if speed > PLAY_CHARACTER_KEYBOARD_SPEED * RUN_SPEED_RATIO {
@@ -513,25 +441,26 @@ impl State {
             } else {
                 1.0
             };
-            let intensity = entity_intensity * gait;
-            events.push(FootstepEvent {
-                entity: id,
-                foot: if left {
-                    FootstepFoot::Left
-                } else {
-                    FootstepFoot::Right
-                },
-                position: foot.to_array(),
-                material,
-                speed,
-                intensity,
-            });
-        }
-        for event in events {
-            let commands = self.script_engine.run_scene_footstep_event(&event);
-            if !commands.is_empty() {
-                self.apply_script_commands(commands);
+            let dx = delta.x / horizontal;
+            let dz = delta.z / horizontal;
+            for (offset, left) in &contacts {
+                let along = (offset / horizontal).clamp(0.0, 1.0);
+                let contact = previous + delta * along;
+                let side = if *left { -1.0 } else { 1.0 } * FOOT_LATERAL_OFFSET;
+                let foot = Vec3::new(
+                    contact.x - dz * side,
+                    contact.y,
+                    contact.z + dx * side,
+                );
+                let Some(assigned) = self.footstep_sound_at(foot).map(str::to_string) else {
+                    continue;
+                };
+                let sound = self.footsteps.next_footstep_sound(&assigned);
+                steps.push((sound, foot.to_array(), entity_intensity * gait));
             }
+        }
+        for (sound, position, intensity) in steps {
+            self.play_footstep_sound(&sound, position, intensity);
         }
     }
 }
@@ -540,76 +469,44 @@ impl State {
 mod tests {
     use super::*;
 
-    fn solid_splat(pixel: [u8; 4], forest: u8) -> (Vec<u8>, Vec<u8>) {
-        let mut splat = Vec::with_capacity(16);
-        let mut trees = Vec::with_capacity(16);
-        for _ in 0..4 {
-            splat.extend_from_slice(&pixel);
-            trees.extend_from_slice(&[forest, 0, 0, 0]);
-        }
-        (splat, trees)
+    fn columns(entries: &[((i32, i32), u8)]) -> HashMap<(i32, i32), u8> {
+        entries.iter().copied().collect()
+    }
+
+    fn sounds() -> [String; BIOME_FOOTSTEP_COUNT] {
+        default_biome_footsteps()
     }
 
     #[test]
-    fn grass_sand_snow_rock_and_forest_weights_map_to_their_material() {
-        for (pixel, forest, expected) in [
-            ([255, 0, 0, 0], 0, FootstepMaterial::Grass),
-            ([0, 255, 0, 0], 0, FootstepMaterial::Rock),
-            ([0, 0, 255, 0], 0, FootstepMaterial::Sand),
-            ([0, 0, 0, 255], 0, FootstepMaterial::Snow),
-            ([0, 0, 0, 0], 255, FootstepMaterial::Forest),
-            ([0, 0, 0, 0], 0, FootstepMaterial::Mud),
-        ] {
-            let (splat, trees) = solid_splat(pixel, forest);
-            let weights = terrain_layer_weights_at(&splat, &trees, 2, 0.5, 0.5, 0.0, 0.0, 1.0)
-                .expect("weights");
-            assert_eq!(dominant_material(&weights), expected);
-        }
+    fn footstep_sound_maps_column_biome_to_its_project_sound() {
+        let cell = 32.0;
+        let offset = Vec3::new(100.0, 0.0, -50.0);
+        // Plugin canonical index: 0 grassland, 1 forest, 2 desert, 3 snow.
+        let map = columns(&[((2, 1), 2)]);
+        let foot = offset + Vec3::new(2.5 * cell, 5.0, 1.5 * cell);
+        assert_eq!(biome_at(&map, cell, offset, foot), Some("desert"));
+        let mut assigned = sounds();
+        assigned[biome_index("desert").unwrap()] = "snd_sand".to_string();
+        assert_eq!(sound_at(&map, &assigned, cell, offset, foot), Some("snd_sand"));
     }
 
     #[test]
-    fn slope_splits_grass_into_dirt_and_clay_patches_are_deterministic() {
-        let (splat, trees) = solid_splat([255, 0, 0, 0], 0);
-        // A steep wall turns grass into dirt.
-        let steep =
-            terrain_layer_weights_at(&splat, &trees, 2, 0.5, 0.5, 0.0, 0.0, 0.5).expect("weights");
-        assert_eq!(dominant_material(&steep), FootstepMaterial::Dirt);
-        // Flat ground stays grass unless a clay patch covers it.
-        let flat =
-            terrain_layer_weights_at(&splat, &trees, 2, 0.5, 0.5, 0.0, 0.0, 1.0).expect("weights");
-        assert_eq!(dominant_material(&flat), FootstepMaterial::Grass);
-        let mut found_clay = false;
-        for i in 0..2000 {
-            let x = i as f32 * 0.37;
-            let weights = terrain_layer_weights_at(&splat, &trees, 2, 0.5, 0.5, x, x * 0.5, 1.0)
-                .expect("weights");
-            if dominant_material(&weights) == FootstepMaterial::Clay {
-                found_clay = true;
-                break;
-            }
-        }
-        assert!(found_clay);
-    }
-
-    #[test]
-    fn empty_columns_have_no_weights_and_zero_pixels_are_mud() {
-        assert!(terrain_layer_weights_at(&[], &[], 2, 0.5, 0.5, 0.0, 0.0, 1.0).is_none());
-        let (splat, trees) = solid_splat([0, 0, 0, 0], 0);
-        let weights =
-            terrain_layer_weights_at(&splat, &trees, 2, 0.5, 0.5, 0.0, 0.0, 1.0).expect("weights");
-        assert_eq!(dominant_material(&weights), FootstepMaterial::Mud);
-    }
-
-    #[test]
-    fn only_a_terrain_chunk_underfoot_uses_the_terrain_blend() {
+    fn footstep_lookup_is_silent_without_biome_or_sound() {
+        let map = columns(&[((0, 0), 3)]);
+        let foot = Vec3::new(4.0, 0.0, 4.0);
+        assert_eq!(biome_at(&map, 32.0, Vec3::ZERO, foot), Some("snow"));
+        let mut assigned = sounds();
+        assigned[biome_index("snow").unwrap()].clear();
+        assert_eq!(sound_at(&map, &assigned, 32.0, Vec3::ZERO, foot), None);
+        // No generated world (editor or non-generated scene) and no column.
+        assert_eq!(biome_at(&map, 0.0, Vec3::ZERO, foot), None);
         assert_eq!(
-            terrain_underfoot(Some((Some("TerrainChunk"), 0.8))),
-            Some(0.8)
+            sound_at(&map, &assigned, 32.0, Vec3::ZERO, Vec3::new(40.0, 0.0, 4.0)),
+            None
         );
-        assert_eq!(terrain_underfoot(Some((Some("Bridge"), 1.0))), None);
-        // The world bounds floor belongs to no entity.
-        assert_eq!(terrain_underfoot(Some((None, 1.0))), None);
-        assert_eq!(terrain_underfoot(None), None);
+        // Out-of-range biome byte from a plugin is ignored.
+        let bad = columns(&[((0, 0), 9)]);
+        assert_eq!(biome_at(&bad, 32.0, Vec3::ZERO, foot), None);
     }
 
     #[test]
@@ -629,7 +526,7 @@ mod tests {
     }
 
     #[test]
-    fn only_walkers_and_opted_in_entities_step() {
+    fn every_walker_and_opted_in_entities_step() {
         let prop = |attached, configured| {
             is_walker(false, false, false, Some("object"), attached, configured)
         };
@@ -678,5 +575,74 @@ mod tests {
             seen_high |= pitch > 1.0;
         }
         assert!(seen_low && seen_high);
+    }
+
+    #[test]
+    fn one_step_per_foot_contact_and_feet_alternate() {
+        let stride = 0.8;
+        let interval = step_interval(stride);
+        assert!((interval - 0.4).abs() < 1e-6);
+        let mut state = FootstepEntityState::default();
+        let mut contacts = Vec::new();
+        // Several frames adding up to three full strides: six contacts in order.
+        let mut distances = Vec::new();
+        let frame = 0.08;
+        let mut travelled = 0.0;
+        for _ in 0..30 {
+            advance_footsteps(&mut state, frame, stride, &mut contacts);
+            for (offset, left) in contacts.drain(..) {
+                distances.push((travelled + offset, left));
+            }
+            travelled += frame;
+        }
+        assert_eq!(distances.len(), 6);
+        for (index, (distance, left)) in distances.iter().enumerate() {
+            let expected = interval * (index + 1) as f32;
+            assert!((distance - expected).abs() < 1e-4, "contact {index}");
+            assert_eq!(*left, index % 2 == 0, "foot at contact {index}");
+        }
+        // A single long frame still catches every contact and keeps its leftover.
+        let mut state = FootstepEntityState::default();
+        advance_footsteps(&mut state, stride * 3.0, stride, &mut contacts);
+        assert_eq!(contacts.len(), 6);
+        assert!(state.travel.abs() < 1e-6);
+        let mut long_frame = Vec::new();
+        advance_footsteps(&mut state, interval * 1.5, stride, &mut long_frame);
+        assert_eq!(long_frame.len(), 1);
+        assert!((long_frame[0].0 - interval).abs() < 1e-5);
+        assert!(long_frame[0].1);
+        assert!((state.travel - interval * 0.5).abs() < 1e-5);
+        // Shrinking the stride mid-run does not yield a negative contact offset.
+        let mut state = FootstepEntityState {
+            travel: 1.2,
+            ..Default::default()
+        };
+        advance_footsteps(&mut state, 0.05, 0.4, &mut contacts);
+        assert!(contacts.iter().all(|(offset, _)| *offset >= 0.0));
+    }
+
+    #[test]
+    fn automatic_footsteps_use_family_variants_and_pitch_spread() {
+        let mut runtime = FootstepsRuntime::default();
+        runtime.settings.pitch_variation = 0.1;
+        let mut seen_sounds = HashSet::new();
+        let mut seen_low_pitch = false;
+        let mut seen_high_pitch = false;
+        for _ in 0..64 {
+            let sound = runtime.next_footstep_sound("footstep_grass_1");
+            assert!(sound.starts_with("footstep_grass_"), "{sound}");
+            seen_sounds.insert(sound);
+            let pitch = runtime.next_pitch();
+            assert!((0.9_f32 - 1e-6..=1.1_f32 + 1e-6).contains(&pitch), "{pitch}");
+            seen_low_pitch |= pitch < 1.0;
+            seen_high_pitch |= pitch > 1.0;
+        }
+        assert_eq!(seen_sounds.len(), 5);
+        assert!(seen_low_pitch && seen_high_pitch);
+        assert_eq!(runtime.next_footstep_sound("snd_sand"), "snd_sand");
+        runtime.settings.pitch_variation = 0.0;
+        for _ in 0..8 {
+            assert_eq!(runtime.next_pitch(), 1.0);
+        }
     }
 }

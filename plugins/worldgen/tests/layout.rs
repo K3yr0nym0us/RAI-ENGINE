@@ -77,15 +77,187 @@ fn every_requested_mountain_and_river_is_planned() {
 }
 
 #[test]
+fn every_planned_mountain_lies_in_the_highest_quarter() {
+    for side in [128.0, 256.0, 512.0, 2000.0] {
+        for count in [1, 4, 12] {
+            for seed in SEEDS {
+                let config = config(seed, side, count, 1);
+                let grade = HeightField::new(&config).land_grade();
+                let plan = plan(&config);
+                let peaks = mountains(&plan);
+                assert!(
+                    !peaks.is_empty(),
+                    "lado {side}, semilla {seed}: sin montañas"
+                );
+                for site in peaks {
+                    let along = grade.along(site.pos);
+                    assert!(
+                        (0.75 - 1.0e-4..=0.95 + 1.0e-4).contains(&along),
+                        "lado {side}, semilla {seed}, {count} pedidas: montaña en {along} de la rampa"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn mountains_tend_to_be_spaced_out_without_forbidding_overlap() {
+    let mut pairs = 0u32;
+    let mut spaced = 0u32;
+    let mut overlaps = 0u32;
+    for side in [128.0, 256.0, 512.0, 2000.0] {
+        let seeds = if side >= 2000.0 { 1u32..=4 } else { 1u32..=8 };
+        for count in [4, 8, 12] {
+            for seed in seeds.clone() {
+                let config = config(seed, side, count, 1);
+                let peaks = mountains(&plan(&config));
+                let area = (0.95 - 0.75) * (0.95 - 0.05) * side * side;
+                let expected = (area / peaks.len().max(1) as f32).sqrt();
+                for (i, a) in peaks.iter().enumerate() {
+                    for b in &peaks[i + 1..] {
+                        let distance = a.pos.distance(b.pos);
+                        pairs += 1;
+                        if distance >= 0.4 * expected {
+                            spaced += 1;
+                        }
+                        if distance < a.radius + b.radius {
+                            overlaps += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(pairs > 50, "muestras insuficientes: {pairs}");
+    assert!(
+        spaced * 2 >= pairs,
+        "demasiado apelotonadas: {spaced}/{pairs} parejas apartadas"
+    );
+    assert!(
+        overlaps > 0,
+        "las faldas deben poder solaparse como en una cordillera natural"
+    );
+}
+
+fn strictly_monotonic(values: &[f32]) -> bool {
+    let up = values.windows(2).all(|pair| pair[1] > pair[0]);
+    let down = values.windows(2).all(|pair| pair[1] < pair[0]);
+    up || down
+}
+
+#[test]
+fn mountain_sizes_are_not_ordered_along_any_axis() {
+    let mut samples = 0u32;
+    let mut monotonic_heights = 0u32;
+    let mut monotonic_radii = 0u32;
+    for side in [256.0, 512.0] {
+        for count in [4u32, 8, 12] {
+            for seed in 1..=12u32 {
+                let config = config(seed, side, count, 1);
+                let grade = HeightField::new(&config).land_grade();
+                let peaks = mountains(&plan(&config));
+                if peaks.len() < 3 {
+                    continue;
+                }
+                let across = grade.high_dir().perp();
+                for axis in [grade.high_dir(), across] {
+                    let mut ordered = peaks.clone();
+                    ordered.sort_by(|a, b| a.pos.dot(axis).total_cmp(&b.pos.dot(axis)));
+                    let heights: Vec<f32> = ordered.iter().map(|site| site.value).collect();
+                    let radii: Vec<f32> = ordered.iter().map(|site| site.radius).collect();
+                    samples += 1;
+                    if strictly_monotonic(&heights) {
+                        monotonic_heights += 1;
+                    }
+                    if strictly_monotonic(&radii) {
+                        monotonic_radii += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(samples >= 100, "muestras insuficientes: {samples}");
+    assert!(
+        monotonic_heights * 4 < samples,
+        "alturas ordenadas por posición: {monotonic_heights}/{samples}"
+    );
+    assert!(
+        monotonic_radii * 4 < samples,
+        "radios ordenados por posición: {monotonic_radii}/{samples}"
+    );
+}
+
+fn correlation(xs: &[f32], ys: &[f32]) -> f32 {
+    let n = xs.len() as f32;
+    let mx = xs.iter().sum::<f32>() / n;
+    let my = ys.iter().sum::<f32>() / n;
+    let (mut cov, mut vx, mut vy) = (0.0f32, 0.0f32, 0.0f32);
+    for (&x, &y) in xs.iter().zip(ys) {
+        let dx = x - mx;
+        let dy = y - my;
+        cov += dx * dy;
+        vx += dx * dx;
+        vy += dy * dy;
+    }
+    if vx <= 1.0e-12 || vy <= 1.0e-12 {
+        0.0
+    } else {
+        cov / (vx * vy).sqrt()
+    }
+}
+
+#[test]
+fn mountain_layouts_are_not_straight_rows() {
+    let mut samples = 0u32;
+    let mut row_like = 0u32;
+    for side in [128.0, 256.0, 512.0] {
+        for seed in 1..=24u32 {
+            let config = config(seed, side, 4, 1);
+            let grade = HeightField::new(&config).land_grade();
+            let peaks = mountains(&plan(&config));
+            if peaks.len() < 3 {
+                continue;
+            }
+            let across = grade.high_dir().perp();
+            let us: Vec<f32> = peaks.iter().map(|site| grade.along(site.pos)).collect();
+            let vs: Vec<f32> = peaks
+                .iter()
+                .map(|site| site.pos.dot(across) / side)
+                .collect();
+            let span_u = us.iter().copied().fold(f32::MIN, f32::max)
+                - us.iter().copied().fold(f32::MAX, f32::min);
+            let span_v = vs.iter().copied().fold(f32::MIN, f32::max)
+                - vs.iter().copied().fold(f32::MAX, f32::min);
+            samples += 1;
+            if correlation(&us, &vs).abs() > 0.95 || span_u < 0.015 || span_v < 0.05 {
+                row_like += 1;
+            }
+        }
+    }
+    assert!(samples >= 30, "muestras insuficientes: {samples}");
+    assert!(
+        row_like * 3 < samples,
+        "repartos en fila: {row_like}/{samples}"
+    );
+}
+
+#[test]
 fn heights_differ_between_mountains() {
     for side in [256.0, 512.0] {
         for seed in SEEDS {
             let peaks = mountains(&plan(&config(seed, side, 4, 1)));
-            let low = peaks.iter().fold(f32::MAX, |n, s| n.min(s.value));
-            let high = peaks.iter().fold(0.0f32, |n, s| n.max(s.value));
+            let mut values: Vec<f32> = peaks.iter().map(|site| site.value).collect();
+            values.sort_by(|a, b| b.total_cmp(a));
+            let high = values[0];
+            let low = *values.last().unwrap();
             assert!(
                 high - low > 2.0,
                 "lado {side}, semilla {seed}: {low}..{high} m"
+            );
+            assert!(
+                high > values[1] + 0.05,
+                "lado {side}, semilla {seed}: sin una cima claramente más alta ({values:?})"
             );
         }
     }
