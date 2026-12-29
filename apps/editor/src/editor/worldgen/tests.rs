@@ -69,15 +69,15 @@ fn engine_blueprint_local_patch_mirrors_physics_and_category() {
 fn default_panel_keeps_three_biomes_with_shares_summing_100() {
     let panel = PanelState::default();
     assert!(panel.replace_world);
-    assert_eq!(panel.biomes.iter().filter(|enabled| **enabled).count(), 3);
+    assert_eq!(
+        GROUND_BIOMES.iter().filter(|i| panel.biomes[**i]).count(),
+        3
+    );
     assert_eq!(panel.biome_shares.iter().sum::<u32>(), 100);
     assert!(
-        panel
-            .biome_shares
+        GROUND_BIOMES
             .iter()
-            .zip(panel.biomes)
-            .filter(|(_, enabled)| *enabled)
-            .all(|(share, _)| *share >= MIN_BIOME_SHARE)
+            .all(|i| panel.biome_shares[*i] >= MIN_BIOME_SHARE)
     );
 }
 
@@ -85,7 +85,20 @@ fn default_panel_keeps_three_biomes_with_shares_summing_100() {
 fn biome_slots_grow_with_radius() {
     assert_eq!(max_biome_slots(64.0), 2);
     assert_eq!(max_biome_slots(128.0), 3);
-    assert_eq!(max_biome_slots(1000.0), 4);
+    assert_eq!(max_biome_slots(1000.0), 3);
+}
+
+#[test]
+fn snow_is_always_on_and_takes_no_slot_nor_share() {
+    let panel = PanelState::default();
+    assert_eq!(panel.biomes, [true; 4]);
+    assert_eq!(panel.biome_shares[SNOW_BIOME], 0);
+    let small = panel.clamp_to_size(SIZE_MIN);
+    assert_eq!(small.biomes, [true, true, true, false]);
+    assert_eq!(small.biome_shares.iter().sum::<u32>(), 100);
+    assert_eq!(small.biome_shares[SNOW_BIOME..], [0, 0]);
+    let off = clamp_biomes(&[false; 4], 500.0);
+    assert_eq!(off, [true, false, true, false]);
 }
 
 #[test]
@@ -97,12 +110,54 @@ fn rebalance_keeps_total_at_100() {
 }
 
 #[test]
+fn water_shrinks_the_desert_and_the_others_take_the_excess() {
+    let mut panel = PanelState {
+        size: 500,
+        rivers: 0,
+        lakes: 0,
+        biomes: [true; 4],
+        biome_shares: [20, 30, 0, 50],
+        ..PanelState::default()
+    };
+    for (rivers, lakes, most) in [(0, 0, 50), (1, 2, 37), (2, 4, 23), (3, 6, 10)] {
+        (panel.rivers, panel.lakes) = (rivers, lakes);
+        assert_eq!(panel.desert_cap(), most);
+        let (mut shares, mut biomes) = (panel.biome_shares, panel.biomes);
+        limit_desert_share(&mut shares, &mut biomes, most);
+        assert_eq!(shares[3], most);
+        assert_eq!(shares.iter().sum::<u32>(), 100);
+        assert_eq!(shares[SNOW_BIOME], 0, "snow has no share");
+        assert!(GROUND_BIOMES.iter().all(|i| shares[*i] >= MIN_BIOME_SHARE));
+    }
+}
+
+#[test]
+fn a_desert_on_its_own_brings_the_grassland_in() {
+    let (mut shares, mut biomes) = ([0, 0, 0, 100], [false, false, false, true]);
+    limit_desert_share(&mut shares, &mut biomes, 23);
+    assert_eq!(biomes, [true, false, false, true]);
+    assert_eq!(shares, [77, 0, 0, 23]);
+}
+
+#[test]
 fn config_json_has_expected_shape() {
     let config: Value = serde_json::from_str(&PanelState::default().config_json()).unwrap();
     assert_eq!(config["bounds"]["width"], json!(SIZE_DEFAULT));
     assert_eq!(config["resolution"]["lodEnabled"], json!(true));
     assert!(config["biomes"]["shares"].is_object());
     assert!(config["mountains"].is_object());
+}
+
+#[test]
+fn mountain_defaults_follow_the_wide_proportions() {
+    let panel = PanelState {
+        size: 500,
+        ..PanelState::default()
+    };
+    let config: Value = serde_json::from_str(&panel.config_json()).unwrap();
+    assert_eq!(config["mountains"]["minSize"], json!(125));
+    assert_eq!(config["mountains"]["maxSize"], json!(150));
+    assert_eq!(config["mountains"]["maxHeight"], json!(135));
 }
 
 const MODEL: &str = "grass_vegitation_mix";
@@ -187,8 +242,8 @@ fn default_entries_are_allowed_in_their_biome_and_stay_light() {
 
 #[test]
 fn default_panel_keeps_scatter_entries_of_disabled_biomes() {
-    let panel = PanelState::default();
-    assert!(!panel.biomes[3], "default size leaves desert disabled");
+    let panel = PanelState::default().clamp_to_size(SIZE_MIN);
+    assert!(!panel.biomes[3], "the smallest size leaves desert disabled");
     for (biome, list) in panel.biome_scatter_entries.iter().enumerate() {
         let expected: Vec<&str> = default_worldgen_env_models_for_biome(biome).to_vec();
         let actual: Vec<&str> = list.iter().map(|e| e.model_id.as_str()).collect();
@@ -458,7 +513,7 @@ fn every_bundled_model_is_a_default_entry() {
 
 #[test]
 fn every_default_model_of_an_enabled_biome_is_placed() {
-    // The largest size enables all four biomes.
+    // Every ground biome that fits, and the snow of the summits.
     for (size, seeds) in [(64, 1..4), (128, 1..3), (256, 1..4), (576, 1..2)] {
         for seed in seeds {
             let mut panel = PanelState {
@@ -479,16 +534,17 @@ fn every_default_model_of_an_enabled_biome_is_placed() {
 }
 
 #[test]
-fn a_smaller_world_keeps_what_was_asked_for() {
+fn requested_counts_are_cut_to_the_cap_of_the_size() {
+    let default = PanelState::default();
+    assert_eq!(default.mountains, 2);
     let panel = PanelState {
         mountains: 9,
-        ..PanelState::default()
+        ..default
     };
     let small = panel.clamp_to_size(64);
-    assert_eq!(small.mountains, 9);
+    assert_eq!(small.mountains, 1);
     let sent: Value = serde_json::from_str(&small.config_json()).unwrap();
     assert_eq!(sent["mountains"]["maxCount"], json!(1));
-    let large = small.clamp_to_size(1024);
-    let sent: Value = serde_json::from_str(&large.config_json()).unwrap();
-    assert_eq!(sent["mountains"]["maxCount"], json!(9));
+    // Growing the world again does not ask for more on its own.
+    assert_eq!(small.clamp_to_size(1024).mountains, 1);
 }

@@ -73,11 +73,12 @@ fn a_fed_lake_is_much_wider_than_its_river() {
                     .count();
                 // Diámetro del círculo con la misma superficie de agua.
                 let across = (4.0 * wet as f32 * cell * cell / std::f32::consts::PI).sqrt();
-                let ratio = across / (river.width * 2.0);
+                // Ancho visible del río: algo más que el doble de su semiancho.
+                let visible = river.width * 2.0 * 1.04;
+                let ratio = across / visible;
                 assert!(
-                    ratio >= 2.0,
-                    "lado {side}, semilla {seed}: lago de {across:.0} m para un río de {:.0} m",
-                    river.width * 2.0
+                    ratio >= 4.0,
+                    "lado {side}, semilla {seed}: lago de {across:.0} m para un río de {visible:.0} m"
                 );
                 fed += 1;
                 least = least.min(ratio);

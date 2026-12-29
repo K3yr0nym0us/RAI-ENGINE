@@ -67,12 +67,11 @@ Un mundo guardado se regenera desde su `config_json`.
 
 Montañas, ríos y cuevas:
 
-- **Montañas** (`planner/mountains.rs`): cimas redondeadas y anchas, que se
-  apoyan sobre el suelo local. Son exactamente `maxCount`, en el cuarto más alto
-  de la rampa del mundo visible, dispersas, en fila, a un costado o con una
-  aislada según la semilla; ninguna cae en la falda de otra (se estrechan si
-  hace falta) y una es
-  claramente la más alta.
+- **Montañas** (`planner/mountains.rs`, `planner/shape.rs`): cada una con su
+  forma, en la mitad alta de la rampa del mundo visible, con bases de hasta el
+  60 % de su ancho (0,5–0,6 típicas), altura de un 0,34 de la base (un 0,20
+  del lado) y cimas separadas al menos un 30 % del lado. Como mucho 3 por cada
+  500 m y 6 por mapa. Las reglas completas están en `AGENTS.md`.
 - **Ríos** (`planner/rivers.rs`): hasta tres, uno por pared (la alta o las
   laterales, sorteadas), rodeando las cimas. La semilla y el tamaño deciden
   también hacia qué lado sube la rampa. Acaban en un lago o en una pared, avanzan siempre
@@ -82,8 +81,12 @@ Montañas, ríos y cuevas:
 - **Limpieza**: el cauce forma parte del mapa de alturas, el terreno suelto de
   cuevas se trata como aire (`field/islands.rs`) y el scatter solo
   apoya modelos donde hay suelo.
-- **Proporciones**: ancho de río y radio de lago crecen con el mapa, y un lago
-  que recibe un río mide al menos 3,5 veces su semiancho de radio.
+- **Proporciones**: ancho de río y radio de lago crecen en proporción al mapa,
+  los meandros aumentan con él y un lago que recibe un río mide al menos 3,5
+  veces su semiancho de radio.
+- **Lodo y desierto**: toda la cuenca mojada y un metro alrededor son lodo
+  (`splat.rs`); el desierto tiene un tope según los ríos y lagos pedidos
+  (`rai_plugin_api::worldgen_limits::desert_share_cap`).
 - **Límites por tamaño** (`rai_plugin_api::worldgen_limits`): cupos de cada
   rasgo, alturas e instancias por modelo. Cada modelo pedido aparece al menos
   una vez.

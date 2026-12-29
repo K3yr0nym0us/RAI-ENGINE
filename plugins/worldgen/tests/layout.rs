@@ -77,7 +77,7 @@ fn every_requested_mountain_and_river_is_planned() {
 }
 
 #[test]
-fn every_planned_mountain_lies_in_the_highest_quarter() {
+fn every_planned_mountain_lies_in_the_high_half() {
     for side in [128.0, 256.0, 512.0, 2000.0] {
         for count in [1, 4, 12] {
             for seed in SEEDS {
@@ -92,7 +92,7 @@ fn every_planned_mountain_lies_in_the_highest_quarter() {
                 for site in peaks {
                     let along = grade.along(site.pos);
                     assert!(
-                        (0.75 - 1.0e-4..=0.95 + 1.0e-4).contains(&along),
+                        (0.59..=0.91).contains(&along),
                         "lado {side}, semilla {seed}, {count} pedidas: montaña en {along} de la rampa"
                     );
                 }
@@ -102,17 +102,16 @@ fn every_planned_mountain_lies_in_the_highest_quarter() {
 }
 
 #[test]
-fn mountains_tend_to_be_spaced_out_without_forbidding_overlap() {
+fn mountains_are_spaced_out_with_distinct_summits() {
     let mut pairs = 0u32;
     let mut spaced = 0u32;
-    let mut overlaps = 0u32;
     for side in [128.0, 256.0, 512.0, 2000.0] {
         let seeds = if side >= 2000.0 { 1u32..=4 } else { 1u32..=8 };
         for count in [4, 8, 12] {
             for seed in seeds.clone() {
                 let config = config(seed, side, count, 1);
                 let peaks = mountains(&plan(&config));
-                let area = (0.95 - 0.75) * (0.95 - 0.05) * side * side;
+                let area = (0.9 - 0.6) * (0.9 - 0.1) * side * side;
                 let expected = (area / peaks.len().max(1) as f32).sqrt();
                 for (i, a) in peaks.iter().enumerate() {
                     for b in &peaks[i + 1..] {
@@ -121,9 +120,11 @@ fn mountains_tend_to_be_spaced_out_without_forbidding_overlap() {
                         if distance >= 0.4 * expected {
                             spaced += 1;
                         }
-                        if distance < a.radius + b.radius {
-                            overlaps += 1;
-                        }
+                        // Las bases pueden solaparse, pero las cimas no se juntan.
+                        assert!(
+                            distance >= side * 0.29,
+                            "lado {side}, semilla {seed}: cimas a {distance} m"
+                        );
                     }
                 }
             }
@@ -133,10 +134,6 @@ fn mountains_tend_to_be_spaced_out_without_forbidding_overlap() {
     assert!(
         spaced * 2 >= pairs,
         "demasiado apelotonadas: {spaced}/{pairs} parejas apartadas"
-    );
-    assert!(
-        overlaps > 0,
-        "las faldas deben poder solaparse como en una cordillera natural"
     );
 }
 
@@ -151,8 +148,9 @@ fn mountain_sizes_are_not_ordered_along_any_axis() {
     let mut samples = 0u32;
     let mut monotonic_heights = 0u32;
     let mut monotonic_radii = 0u32;
-    for side in [256.0, 512.0] {
-        for count in [4u32, 8, 12] {
+    // Seis montañas: con menos, un orden casual es demasiado frecuente.
+    for side in [1000.0, 2000.0] {
+        for count in [6u32, 8, 12] {
             for seed in 1..=12u32 {
                 let config = config(seed, side, count, 1);
                 let grade = HeightField::new(&config).land_grade();
@@ -211,9 +209,9 @@ fn correlation(xs: &[f32], ys: &[f32]) -> f32 {
 fn mountain_layouts_are_not_straight_rows() {
     let mut samples = 0u32;
     let mut row_like = 0u32;
-    for side in [128.0, 256.0, 512.0] {
+    for side in [1000.0, 1500.0, 2000.0] {
         for seed in 1..=24u32 {
-            let config = config(seed, side, 4, 1);
+            let config = config(seed, side, 6, 1);
             let grade = HeightField::new(&config).land_grade();
             let peaks = mountains(&plan(&config));
             if peaks.len() < 3 {

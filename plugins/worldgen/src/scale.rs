@@ -8,9 +8,14 @@
 //! dominio y una cuadrícula de chunks por capas Y. Créditos y referencias de
 //! diseño en `THIRD_PARTY_NOTICES.md` en la raíz del repositorio.
 
-use rai_plugin_api::worldgen_limits::{WorldFeature, feature_cap, lake_depth_cap};
+use rai_plugin_api::worldgen_limits::{
+    WorldFeature, desert_share_cap, feature_cap, lake_depth_cap,
+};
 
-use crate::config::{BiomesConfig, FeatureConfig, WorldBounds, WorldGenConfig, plains_height};
+use crate::config::{
+    BiomeShares, BiomesConfig, FeatureConfig, RiversConfig, WorldBounds, WorldGenConfig,
+    plains_height,
+};
 
 /// Radio mínimo del disco generado (metros). Coincide con un mundo jugable.
 ///
@@ -26,7 +31,8 @@ pub const DEFAULT_WORLDGEN_RADIUS: f32 = 128.0;
 /// Altura mínima del volumen (cuevas + relieve). Espejo de `MIN_WORLD_HEIGHT_3D`.
 pub const MIN_WORLDGEN_HEIGHT: f32 = 48.0;
 /// Altura máxima del volumen. Espejo de `MAX_WORLD_HEIGHT_3D`.
-/// Cabe una montaña de ~1/4 del lado máximo (2000 m → ~500 m de pico).
+/// Cabe una montaña de ~0,20 del lado máximo (2000 m → 405 m de pico); el
+/// volumen que pide el ajuste (~535 m a 2000 m) queda por debajo de este tope.
 pub const MAX_WORLDGEN_HEIGHT: f32 = 640.0;
 /// Margen al borde del disco para no plantar sitios en el recorte.
 pub const SITE_EDGE_MARGIN: f32 = 24.0;
@@ -86,31 +92,11 @@ pub fn max_sites_in_disk(radius: f32, spacing: f32) -> u32 {
     ((area / cell) * 0.45).floor().max(0.0) as u32
 }
 
-/// Biomas que un radio puede hospedar sin fragmentar el clima.
-///
-/// Prioridad: pradera, bosque, nieve, desierto.
+/// Biomas de suelo (pradera, bosque, desierto) que un radio puede hospedar
+/// sin fragmentar el clima. La nieve y el lodo no son huecos.
 #[must_use]
 pub fn max_biome_slots(radius: f32) -> u32 {
-    if radius < 80.0 {
-        2
-    } else if radius < 160.0 {
-        3
-    } else {
-        4
-    }
-}
-
-/// Línea de nieve en metros: cimas, no una banda 2D a cualquier altura.
-#[must_use]
-pub fn snow_line_meters(config: &WorldGenConfig) -> f32 {
-    let plains = plains_height();
-    let relief = if config.mountains.base.enabled {
-        // Las cimas de los macizos son bajas: la nieve baja con ellas.
-        mountain_relief(config) * crate::planner::MASSIF_HEIGHT
-    } else {
-        (config.bounds.height - plains) * 0.55
-    };
-    plains + relief * 0.97
+    if radius < 80.0 { 2 } else { 3 }
 }
 
 /// Amplitud de la rampa actual (mínimo). Es la que deja los mundos pequeños
@@ -143,59 +129,140 @@ pub fn land_grade_amplitude(radius: f32) -> f32 {
     low + (high - low) * t
 }
 
-/// Altura de montaña objetivo: al menos un cuarto del lado visible del mapa.
-#[inline]
-#[must_use]
-pub fn mountain_target_height(radius: f32) -> f32 {
-    (radius * 0.5).clamp(16.0, MAX_WORLDGEN_HEIGHT - 64.0)
-}
+/// Ancho máximo de la base de una montaña respecto al lado visible.
+pub const MOUNTAIN_BASE_SHARE: f32 = 0.60;
+/// Altura de una montaña respecto al ancho de su base: más serían agujas.
+pub const MOUNTAIN_HEIGHT_PER_BASE: f32 = 0.3375;
 
+/// Altura que pide el tamaño del mundo. No depende de `maxHeight`: con la base
+/// fijada por el lado, un tope menor las dejaría en lomas (también en proyectos
+/// guardados con los valores antiguos).
+fn mountain_height(config: &WorldGenConfig) -> f32 {
+    let side = world_radius(&config.bounds) * 2.0;
+    side * MOUNTAIN_BASE_SHARE * MOUNTAIN_HEIGHT_PER_BASE
+}
 /// Altura de montaña **sobre el terreno local** (la rampa ya ocupó `grade` metros).
 #[must_use]
 pub fn mountain_relief(config: &WorldGenConfig) -> f32 {
-    let radius = world_radius(&config.bounds);
-    let grade = land_grade_amplitude(radius);
-    let cap = (config.bounds.height - plains_height() - grade - 12.0).max(8.0);
-    let want = config
-        .mountains
-        .max_height
-        .max(8.0)
-        .max(mountain_target_height(radius));
-    want.min(cap)
+    let grade = land_grade_amplitude(world_radius(&config.bounds));
+    let cap = (config.bounds.height - plains_height() - grade - 12.0).max(3.0);
+    mountain_height(config).min(cap)
 }
 
-/// Radio visible al que los anchos pedidos se aplican tal cual (mundo de 256 m).
+/// Ríos y lagos pedidos, que limitan el desierto.
+fn water_sources(config: &WorldGenConfig) -> (u32, u32) {
+    let rivers = if config.rivers.enabled {
+        config.rivers.max_count
+    } else {
+        0
+    };
+    let lakes = if config.lakes.base.enabled {
+        config.lakes.base.max_count
+    } else {
+        0
+    };
+    (rivers, lakes)
+}
+
+/// Biomas con el desierto recortado al tope que deja el agua pedida. Lo que
+/// sobra pasa a los demás en su proporción; si el desierto era el único, la
+/// pradera se activa con el resto.
+#[must_use]
+pub fn desert_limited(config: &WorldGenConfig) -> BiomesConfig {
+    limit_desert(
+        config.biomes,
+        world_radius(&config.bounds) * 2.0,
+        water_sources(config),
+    )
+}
+
+fn limit_desert(mut biomes: BiomesConfig, side: f32, (rivers, lakes): (u32, u32)) -> BiomesConfig {
+    let Some(shares) = biomes.shares else {
+        return biomes;
+    };
+    if !biomes.desert || shares.desert == 0 {
+        return biomes;
+    }
+    let cap = desert_share_cap(side, rivers, lakes);
+    let on = |enabled: bool, share: u8| if enabled { u32::from(share) } else { 0 };
+    let mut others = [
+        on(biomes.grassland, shares.grassland),
+        on(biomes.forest, shares.forest),
+    ];
+    let rest: u32 = others.iter().sum();
+    let desert = u32::from(shares.desert);
+    if desert * 100 <= cap * (desert + rest) {
+        return biomes;
+    }
+    let free = 100 - cap;
+    if rest == 0 {
+        biomes.grassland = true;
+        others = [free, 0];
+    } else {
+        others = others.map(|share| share * free / rest);
+        // El redondeo va al mayor para que sigan sumando 100.
+        let left = free - others.iter().sum::<u32>();
+        let mut largest = 0;
+        for (i, share) in others.iter().enumerate() {
+            if *share > others[largest] {
+                largest = i;
+            }
+        }
+        others[largest] += left;
+    }
+    biomes.shares = Some(BiomeShares {
+        grassland: others[0] as u8,
+        forest: others[1] as u8,
+        snow: 0,
+        desert: cap as u8,
+    });
+    biomes
+}
+
+/// Radio visible al que la profundidad pedida se aplica tal cual (mundo de 256 m).
 const REFERENCE_RADIUS: f32 = 128.0;
-/// Radio de un lago que recibe un río, en semianchos de ese río.
-pub const LAKE_PER_RIVER_WIDTH: f32 = 3.5;
+/// Ancho del agua que se ve en un río respecto al lado del mundo (20 m a 500 m).
+const RIVER_VISIBLE_SHARE: f32 = 0.04;
+/// Media anchura mojada por cada metro de semiancho del cauce
+/// (`water::RIVER_BAND` y el cajón de `field::valley`).
+const WET_PER_HALF_WIDTH: f32 = 1.04;
+/// Semiancho mínimo en mundos diminutos (m).
+const MIN_RIVER_HALF_WIDTH: f32 = 1.5;
+/// Radios de lago, en anchos visibles de río: el agua mide más de cuatro.
+const LAKE_RADIUS_IN_RIVERS: (f32, f32) = (2.75, 3.25);
 
-/// Cuánto crecen o menguan cauces y lagos con el mundo.
-fn water_scale(radius: f32) -> f32 {
-    (radius / REFERENCE_RADIUS).sqrt()
-}
-
-/// Semiancho y profundidad de los ríos: lo pedido, escalado al
-/// mundo y sin pasar del 6,5 % de su radio.
+/// Semiancho y profundidad de los ríos. El ancho sale del tamaño del mundo;
+/// el pedido, respecto al de serie, solo lo ajusta.
 #[must_use]
 pub fn river_size(config: &WorldGenConfig) -> (f32, f32) {
     let radius = world_radius(&config.bounds);
-    let width = (config.rivers.width * water_scale(radius)).clamp(2.0, (radius * 0.065).max(2.0));
-    let ratio = width / config.rivers.width.max(f32::EPSILON);
-    (width, (config.rivers.depth * ratio).clamp(1.0, 3.0))
+    let asked = (config.rivers.width / RiversConfig::default().width).clamp(0.5, 1.5);
+    let half =
+        (radius * RIVER_VISIBLE_SHARE / WET_PER_HALF_WIDTH * asked).max(MIN_RIVER_HALF_WIDTH);
+    // Con menos de 1,6 m el agua no llega a las paredes del cauce.
+    let depth = config.rivers.depth * (radius / REFERENCE_RADIUS).sqrt();
+    (half, depth.clamp(1.6, 4.5))
 }
 
-/// Radio de un lago a partir del sorteado con la configuración.
+/// Ancho del agua que se ve en un río del mundo (m).
+#[must_use]
+pub fn river_visible_width(config: &WorldGenConfig) -> f32 {
+    river_size(config).0 * 2.0 * WET_PER_HALF_WIDTH
+}
+
+/// Radio de un lago: proporcional al ancho de los ríos del mundo, tenga o no
+/// uno que lo alimente. El sorteado con la configuración solo decide su
+/// posición entre el menor y el mayor.
 #[must_use]
 pub fn lake_radius(config: &WorldGenConfig, drawn: f32) -> f32 {
-    let radius = world_radius(&config.bounds);
-    (drawn * water_scale(radius)).clamp(radius * 0.07, radius * 0.22)
-}
-
-/// Radio mínimo del lago en el que desemboca un río de semiancho `width`.
-#[must_use]
-pub fn fed_lake_radius(config: &WorldGenConfig, drawn: f32, width: f32) -> f32 {
-    let radius = world_radius(&config.bounds);
-    drawn.max((width * LAKE_PER_RIVER_WIDTH).min(radius * 0.3))
+    let (low, high) = (config.lakes.base.min_size, config.lakes.base.max_size);
+    let t = if high > low {
+        ((drawn - low) / (high - low)).clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    let (small, large) = LAKE_RADIUS_IN_RIVERS;
+    river_visible_width(config) * (small + (large - small) * t)
 }
 
 /// Ajusta cotas, tamaños y biomas al rectángulo de generación. Idempotente.
@@ -210,6 +277,9 @@ pub fn fit_config_to_world(config: &mut WorldGenConfig) {
         .bounds
         .height
         .clamp(MIN_WORLDGEN_HEIGHT, MAX_WORLDGEN_HEIGHT);
+
+    // El tope del desierto sale del agua pedida, antes de recortarla.
+    let water = water_sources(config);
 
     fit_feature(
         &mut config.hills.base,
@@ -234,13 +304,9 @@ pub fn fit_config_to_world(config: &mut WorldGenConfig) {
         .min(config.hills.base.max_size * 0.85);
 
     let grade = land_grade_amplitude(radius);
-    let mountain_want = config
-        .mountains
-        .max_height
-        .max(8.0)
-        .max(config.hills.max_height * 3.0)
-        .max(mountain_target_height(radius));
-    let need = plains_height() + grade + mountain_want + 18.0;
+    let mountain_want = mountain_height(config);
+    // Dos faldas sumadas pueden pasar algo de la cima más alta.
+    let need = plains_height() + grade + mountain_want * 1.1 + 18.0;
     config.bounds.height = config
         .bounds
         .height
@@ -254,8 +320,8 @@ pub fn fit_config_to_world(config: &mut WorldGenConfig) {
         &mut config.mountains.base,
         radius,
         area_radius,
-        0.16,
-        0.32,
+        0.50,
+        0.60,
         0.58,
     );
     config.mountains.base.max_count = peaks;
@@ -265,13 +331,8 @@ pub fn fit_config_to_world(config: &mut WorldGenConfig) {
     config.mountains.base.min_size = (config.hills.base.min_size * 3.0)
         .min(config.mountains.base.max_size * 0.75)
         .max(10.0);
-    config.mountains.max_height = config
-        .mountains
-        .max_height
-        .max(config.hills.max_height * 3.0);
     config.mountains.max_height = mountain_relief(config);
-    // Base ancha respecto a la cota: si no, un pico de 1/4 del mapa es una aguja.
-    let mountain_foot = (config.mountains.max_height * 1.25).min(radius * 0.55);
+    let mountain_foot = (config.mountains.max_height * 1.25).min(radius * MOUNTAIN_BASE_SHARE);
     config.mountains.base.max_size = config.mountains.base.max_size.max(mountain_foot);
     config.mountains.base.min_size = config
         .mountains
@@ -307,7 +368,7 @@ pub fn fit_config_to_world(config: &mut WorldGenConfig) {
     let cave_cap = ((area_radius / 22.0).floor() as u32).clamp(1, 16);
     config.caves.max_count = config.caves.max_count.min(cave_cap);
 
-    config.biomes = clamp_biomes(config.biomes, radius);
+    config.biomes = limit_desert(clamp_biomes(config.biomes, radius), radius * 2.0, water);
     limit_to_size(config, radius * 2.0);
 }
 
@@ -348,30 +409,24 @@ fn fit_feature(
     }
 }
 
+/// Recorta los biomas de suelo a los huecos del radio; sin ninguno queda la
+/// pradera. La nieve siempre corona las montañas.
 fn clamp_biomes(requested: BiomesConfig, radius: f32) -> BiomesConfig {
     let slots = max_biome_slots(radius) as usize;
-    let order = [
-        (requested.grassland, 0),
-        (requested.forest, 1),
-        (requested.snow, 2),
-        (requested.desert, 3),
-    ];
     let mut kept = 0usize;
-    let mut flags = [false; 4];
-    for (on, index) in order {
-        if on && kept < slots {
-            flags[index] = true;
+    let mut flags = [requested.grassland, requested.forest, requested.desert];
+    for flag in &mut flags {
+        if *flag && kept < slots {
             kept += 1;
+        } else {
+            *flag = false;
         }
     }
-    if kept == 0 {
-        flags[0] = true;
-    }
     BiomesConfig {
-        grassland: flags[0],
+        grassland: flags[0] || kept == 0,
         forest: flags[1],
-        snow: flags[2],
-        desert: flags[3],
+        desert: flags[2],
+        snow: true,
         shares: requested.shares,
     }
 }
@@ -411,8 +466,7 @@ mod tests {
     fn biome_slots_grow_with_radius() {
         assert_eq!(max_biome_slots(50.0), 2);
         assert_eq!(max_biome_slots(128.0), 3);
-        assert_eq!(max_biome_slots(200.0), 4);
-        assert_eq!(max_biome_slots(400.0), 4);
+        assert_eq!(max_biome_slots(400.0), 3);
     }
 
     #[test]
@@ -422,7 +476,7 @@ mod tests {
         config.bounds.length = 1000.0;
         fit_config_to_world(&mut config);
         assert!((world_radius(&config.bounds) - 500.0).abs() < 0.5);
-        assert_eq!(max_biome_slots(500.0), 4);
+        assert_eq!(max_biome_slots(500.0), 3);
         assert!(config.biomes.grassland);
         assert!(config.biomes.forest);
         assert!(config.biomes.snow);
@@ -430,25 +484,31 @@ mod tests {
     }
 
     #[test]
-    fn mountains_are_at_least_a_quarter_of_the_map() {
-        for side in [256.0, 512.0, 1000.0, 2000.0] {
+    fn mountains_are_about_045_of_their_base() {
+        for side in [64.0, 256.0, 500.0, 1000.0, 2000.0] {
             let mut config = WorldGenConfig::default();
             config.bounds.width = side;
             config.bounds.length = side;
             config.bounds.height = 128.0;
             fit_config_to_world(&mut config);
-            let want = mountain_target_height(side * 0.5);
+            let want = side * 0.6 * 0.45;
             assert!(
-                config.mountains.max_height + 0.5 >= want,
+                (config.mountains.max_height - want).abs() < 0.5,
                 "montaña {} m, objetivo {want} m (lado {side})",
                 config.mountains.max_height
             );
-            assert!(
-                config.mountains.max_height + 0.5 >= side * 0.25,
-                "montaña {} m no llega a 1/4 de {side}",
-                config.mountains.max_height
-            );
         }
+    }
+
+    #[test]
+    fn the_height_ceiling_clamps_the_volume_but_not_the_mountain() {
+        let mut config = WorldGenConfig::default();
+        config.bounds.width = 2000.0;
+        config.bounds.length = 2000.0;
+        config.bounds.height = 128.0;
+        fit_config_to_world(&mut config);
+        assert_eq!(config.bounds.height, MAX_WORLDGEN_HEIGHT);
+        assert!((config.mountains.max_height - 540.0).abs() < 0.5);
     }
 
     #[test]
@@ -475,6 +535,24 @@ mod tests {
     }
 
     #[test]
+    fn rivers_and_lakes_follow_the_map_side() {
+        for (side, river) in [
+            (256.0, 10.24),
+            (500.0, 20.0),
+            (1000.0, 40.0),
+            (2000.0, 80.0),
+        ] {
+            let mut config = WorldGenConfig::default();
+            config.bounds.width = side;
+            config.bounds.length = side;
+            let width = river_visible_width(&config);
+            assert!((width - river).abs() < 0.5, "río {width} m (lado {side})");
+            let small = lake_radius(&config, config.lakes.base.min_size);
+            assert!(small * 2.0 >= width * 4.0, "lago {small} m (lado {side})");
+        }
+    }
+
+    #[test]
     fn fit_is_idempotent() {
         let mut config = WorldGenConfig::default();
         fit_config_to_world(&mut config);
@@ -491,9 +569,9 @@ mod tests {
         config.bounds.visible_width = 256.0;
         config.bounds.visible_length = 256.0;
         fit_config_to_world(&mut config);
-        // Radio visible 128: la base sigue acotada a 0.55 * radio visible,
-        // aunque el área generada tenga radio 256.
-        assert!(config.mountains.base.max_size <= 71.0);
+        // Radio visible 128: el radio máximo de base es el 60 % del lado
+        // visible (76,8 m), aunque el área generada tenga radio 256.
+        assert!((config.mountains.base.max_size - 76.8).abs() < 0.1);
         assert!((world_radius(&config.bounds) - 128.0).abs() < 0.5);
         assert!((generation_radius(&config.bounds) - 256.0).abs() < 0.5);
     }

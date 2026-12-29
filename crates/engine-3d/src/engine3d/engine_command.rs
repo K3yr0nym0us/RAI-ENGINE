@@ -214,6 +214,16 @@ pub enum EngineCommand3dOnly {
     SetBiomeFootsteps {
         sounds: [String; 4],
     },
+    /// Footsteps on the mud of rivers and lakes (empty = silent).
+    SetMudFootstep {
+        sound: String,
+    },
+    /// Own photos of the snow and mud ground layers; `None` or empty keeps the
+    /// library texture.
+    SetSurfaceTextures {
+        snow: Option<String>,
+        mud: Option<String>,
+    },
     /// Plugin worldgen: cancela la cola de chunks pendientes.
     WorldGenStop,
     /// Plugin worldgen: elimina los chunks en escena y libera el handle de la DLL.

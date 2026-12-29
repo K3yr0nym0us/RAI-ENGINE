@@ -12,6 +12,12 @@ pub const MIN_BIOME_SHARE: u32 = 10;
 /// Orden de prioridad de la UI (distinto del índice canónico del crate worldgen).
 pub use rai_engine_core::ground_blend::BIOME_IDS;
 
+/// Index of snow in [`BIOME_IDS`]. It is a surface that always covers the
+/// summits: it stays "on" for its models, takes no slot and has no share.
+pub const SNOW_BIOME: usize = 2;
+/// The biomes that share the ground.
+pub const GROUND_BIOMES: [usize; 3] = [0, 1, 3];
+
 use super::catalog::worldgen_env_model;
 
 pub fn resolve_worldgen_env_model_path(
@@ -31,14 +37,9 @@ pub fn height_for_radius(radius: f64) -> u32 {
     (radius * 0.55).clamp(48.0, 640.0).round() as u32
 }
 
+/// Ground biomes a world of `radius` can host.
 pub fn max_biome_slots(radius: f64) -> usize {
-    if radius < 80.0 {
-        2
-    } else if radius < 160.0 {
-        3
-    } else {
-        4
-    }
+    if radius < 80.0 { 2 } else { 3 }
 }
 
 /// Most landforms of a kind for a world of `size` metres, as the plugin
@@ -58,9 +59,9 @@ pub(super) fn feature_sizes(radius: f64) -> serde_json::Map<String, Value> {
     map.insert(
         "mountains".into(),
         json!({
-            "minSize": round(radius * 0.10), "maxSize": round(radius * 0.22),
+            "minSize": round(radius * 0.50), "maxSize": round(radius * 0.60),
             "minSeparation": round(radius * 0.62),
-            "maxHeight": round((radius * 0.22).min(64.0)),
+            "maxHeight": round(radius * 0.405),
         }),
     );
     map.insert(
@@ -90,7 +91,7 @@ pub(super) fn feature_sizes(radius: f64) -> serde_json::Map<String, Value> {
         json!({
             "lengthMin": round((radius * 0.45 * 0.45).max(20.0)),
             "lengthMax": round((radius * 1.5).max(40.0)),
-            "width": 8, "depth": 1.8,
+            "width": 5.5, "depth": 1.6,
         }),
     );
     map
@@ -146,7 +147,10 @@ fn distribute_with_minimum(total: i64, wanted: &[u32]) -> Vec<u32> {
 }
 
 fn enabled_indices(enabled: &[bool; 4]) -> Vec<usize> {
-    (0..4).filter(|index| enabled[*index]).collect()
+    GROUND_BIOMES
+        .into_iter()
+        .filter(|index| enabled[*index])
+        .collect()
 }
 
 fn shares_from(indices: &[usize], values: Vec<u32>) -> [u32; 4] {
@@ -169,6 +173,31 @@ pub fn normalize_biome_shares(shares: &[u32; 4], enabled: &[bool; 4]) -> [u32; 4
                 .collect::<Vec<_>>(),
         ),
     )
+}
+
+/// Desert share with no water at all.
+pub const DESERT_SHARE_MAX: u32 = 50;
+
+/// Cuts the desert down to `cap` percent and hands the excess to the other
+/// enabled biomes. A desert on its own brings the grassland in.
+pub fn limit_desert_share(shares: &mut [u32; 4], biomes: &mut [bool; 4], cap: u32) {
+    if !biomes[3] || shares[3] <= cap {
+        return;
+    }
+    if !(0..SNOW_BIOME).any(|index| biomes[index]) {
+        biomes[0] = true;
+    }
+    let others: Vec<usize> = (0..SNOW_BIOME).filter(|index| biomes[*index]).collect();
+    let rest = distribute_with_minimum(
+        i64::from(100 - cap),
+        &others
+            .iter()
+            .map(|index| shares[*index])
+            .collect::<Vec<_>>(),
+    );
+    let mut next = shares_from(&others, rest);
+    next[3] = cap;
+    *shares = next;
 }
 
 pub fn biome_share_range(enabled_count: usize) -> (u32, u32) {
@@ -233,8 +262,8 @@ pub fn clamp_biomes(biomes: &[bool; 4], radius: f64) -> [bool; 4] {
     let slots = max_biome_slots(radius);
     let mut next = *biomes;
     let mut kept = 0;
-    for enabled in &mut next {
-        if *enabled {
+    for (index, enabled) in next.iter_mut().enumerate() {
+        if index != SNOW_BIOME && *enabled {
             if kept >= slots {
                 *enabled = false;
             } else {
@@ -242,8 +271,9 @@ pub fn clamp_biomes(biomes: &[bool; 4], radius: f64) -> [bool; 4] {
             }
         }
     }
-    if !(0..4).any(|index| next[index]) {
+    if enabled_indices(&next).is_empty() {
         next[0] = true;
     }
+    next[SNOW_BIOME] = true;
     next
 }

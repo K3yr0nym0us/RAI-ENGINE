@@ -130,6 +130,14 @@ impl EditorApp {
                 self.worldgen.panel.biome_texture_overrides.clone();
             self.project_state.worldgen_biome_footsteps =
                 Some(self.worldgen.panel.biome_footstep_sounds.clone());
+            self.project_state.worldgen_mud_texture = self
+                .worldgen
+                .panel
+                .mud_texture_override
+                .clone()
+                .filter(|path| !path.is_empty());
+            self.project_state.worldgen_mud_footstep =
+                Some(self.worldgen.panel.mud_footstep_sound.clone());
             self.project_state.worldgen_biome_scatter = Some(
                 self.worldgen
                     .panel

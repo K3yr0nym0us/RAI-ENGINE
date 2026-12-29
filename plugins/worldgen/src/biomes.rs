@@ -1,20 +1,17 @@
-//! Mapa de biomas: clasificación por temperatura + humedad con nieve
-//! solo por altitud.
-//!
-//! La pradera es el suelo, el bosque sale de humedad, el desierto de calor seco
-//! y la nieve de la línea de cumbres.
+//! Mapa de biomas: el suelo (pradera, bosque, desierto) sale de temperatura y
+//! humedad, y la nieve corona las montañas.
 //!
 //! Con porcentajes (`BiomesConfig::shares`) un campo de regiones amplias se
-//! reparte por cuantiles entre los biomas de suelo; la nieve ocupa su fracción
-//! en las cotas más altas del relieve.
+//! reparte por cuantiles entre los biomas de suelo. La nieve no es un reparto:
+//! cubre las cimas y, en los mundos gigantes, también el pie de las montañas.
 
 use glam::Vec2;
 
 use crate::config::plains_height;
-use crate::field::smoothstep;
+use crate::field::{LandGrade, smoothstep};
 use crate::noise::{FractalType, Noise};
-use crate::planner::{FeatureKind, Site};
-use crate::scale::{snow_line_meters, world_radius};
+use crate::planner::{FeatureKind, MountainShape, Site};
+use crate::scale::{desert_limited, world_radius};
 use crate::seed::domain_seed;
 
 mod regions;
@@ -31,7 +28,7 @@ pub enum Biome {
     Forest,
     /// Desierto (arena).
     Desert,
-    /// Cimas nevadas.
+    /// Nieve de las montañas; no se reparte como los biomas de suelo.
     Snow,
 }
 
@@ -49,27 +46,35 @@ impl Biome {
     }
 
     /// Todos los biomas en orden canónico.
-    pub const ALL: [Biome; 4] = [
-        Biome::Grassland,
-        Biome::Forest,
-        Biome::Desert,
-        Biome::Snow,
-    ];
+    pub const ALL: [Biome; 4] = [Biome::Grassland, Biome::Forest, Biome::Desert, Biome::Snow];
 }
 
-/// Orden de las bandas de suelo por porcentaje. La nieve no es una banda 2D:
-/// ocupa las cumbres.
+/// Orden de las bandas de suelo por porcentaje.
 const SHARE_BAND_ORDER: [Biome; 3] = [Biome::Desert, Biome::Grassland, Biome::Forest];
-/// Muestras por eje para ajustar la línea de nieve al relieve del disco.
-const SHARE_SAMPLES: u32 = 96;
 /// Amplitud (celdas de rejilla) del desplazamiento que curva las fronteras.
 const SHARE_WARP_CELLS: f32 = 3.6;
 /// Frecuencia del desplazamiento relativa al campo de regiones.
 const SHARE_WARP_SCALE: f32 = 3.8;
-/// Media anchura de la transición vertical de la nieve (metros).
-const SNOW_BLEND_M: f32 = 1.0;
-/// La nieve nunca baja de esta altura sobre las llanuras (metros).
-const SNOW_MIN_RISE_M: f32 = 32.0;
+/// Altura relativa de una montaña desde la que está nevada, y media transición.
+const SNOW_RISE: f32 = 0.40;
+const SNOW_RISE_BLEND: f32 = 0.06;
+/// Lado de mundo desde el que la nieve rodea además el pie de las montañas.
+pub const GIANT_WORLD_M: f32 = 1000.0;
+/// Ancho de ese faldón nevado a [`GIANT_WORLD_M`] y al doble (m).
+pub const SNOW_APRON_M: (f32, f32) = (15.0, 60.0);
+/// Cuánto entra y sale su borde, en anchos de faldón.
+const SNOW_APRON_WAVE: f32 = 0.45;
+
+/// Ancho medio de la nieve alrededor del pie de las montañas en un mundo de
+/// `side` metros; `0` si no es gigante.
+#[must_use]
+pub fn snow_apron_m(side: f32) -> f32 {
+    if side < GIANT_WORLD_M - 0.5 {
+        return 0.0;
+    }
+    let t = ((side - GIANT_WORLD_M) / GIANT_WORLD_M).clamp(0.0, 1.0);
+    SNOW_APRON_M.0 + (SNOW_APRON_M.1 - SNOW_APRON_M.0) * t
+}
 /// Margen del desierto alrededor de cualquier agua, como fracción del radio
 /// del disco: unas 6 celdas de la rejilla de regiones, a la escala de sus
 /// manchas y transiciones.
@@ -84,17 +89,29 @@ const DESERT_LAKE_SHORE_FACTOR: f32 = 0.75;
 /// Media anchura del agua de un río en múltiplos de su semiancho (como
 /// `water::RIVER_BAND` y `field::valley`).
 const RIVER_WATER_BAND: f32 = 1.3;
+/// El bosque solo vive en la mitad alta, cerca del agua: banda de agua como
+/// fracción del radio visible, entre estos límites (m).
+const FOREST_WATER_BUFFER_SCALE: f32 = 0.12;
+const FOREST_WATER_BUFFER_MIN_M: f32 = 18.0;
+const FOREST_WATER_BUFFER_MAX_M: f32 = 90.0;
+/// El desierto solo existe en la mitad baja de la rampa (`0` = borde bajo):
+/// entera, para que quepa el 50 % en un mapa seco.
+const DESERT_ZONE: f32 = 0.50;
+/// Cuánto ondula su límite por encima de esa mitad y en cuánto se funde, en
+/// fracciones de la rampa.
+const DESERT_ZONE_WAVE: f32 = 0.04;
+const DESERT_ZONE_FADE: f32 = 0.02;
+/// Muestras por eje para medir cuánto desierto quedó.
+const DESERT_SAMPLES: u32 = 96;
+/// Diferencia de superficie a partir de la que se avisa del recorte.
+const DESERT_SHORTFALL_TOLERANCE: f32 = 0.03;
 
-/// Reparto por porcentajes: regiones de suelo y cota de nieve.
-#[derive(Debug, Clone)]
-struct ShareBands {
-    /// Regiones de los biomas de suelo; `None` si solo hay nieve.
-    regions: Option<RegionGrid>,
-    /// Fracción del disco pedida para la nieve (0 = sin nieve).
-    snow_fraction: f32,
-    /// Altura desde la que hay nieve. [`BiomeMap::for_field`] la ajusta al
-    /// relieve real; sin terreno vale la línea de nieve.
-    snow_y: f32,
+/// El desierto ocupa menos de lo pedido: no cabe en la zona baja lejos del agua.
+/// Fracciones del suelo del disco.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DesertShortfall {
+    pub requested: f32,
+    pub actual: f32,
 }
 
 /// Río del mapa de biomas: polilínea XZ y semiancho del cauce.
@@ -112,11 +129,17 @@ pub struct BiomeMap {
     /// Regiones grandes del reparto por porcentajes (pocas octavas).
     regions: Noise,
     enabled: [bool; 4],
-    snow_line: f32,
     plains_y: f32,
-    shares: Option<ShareBands>,
+    /// Regiones de los biomas de suelo del reparto por porcentajes.
+    shares: Option<RegionGrid>,
+    /// Montañas del plan, donde cae la nieve.
+    summits: Vec<Site>,
     lakes: Vec<Site>,
     rivers: Vec<RiverZone>,
+    /// Pozas de las cuevas: centro XZ y radio.
+    pools: Vec<(Vec2, f32)>,
+    grade: LandGrade,
+    desert_shortfall: Option<DesertShortfall>,
     radius: f32,
     center: (f32, f32),
 }
@@ -125,7 +148,20 @@ impl BiomeMap {
     /// Construye el mapa a partir de la config (tras `fit_config_to_world`).
     #[must_use]
     pub fn new(config: &crate::config::WorldGenConfig) -> Self {
-        let biomes = config.biomes;
+        let mut map = Self::dry(config);
+        map.apply_shares(config);
+        map
+    }
+
+    fn apply_shares(&mut self, config: &crate::config::WorldGenConfig) {
+        if let Some(shares) = desert_limited(config).shares {
+            self.shares = self.share_bands(shares);
+        }
+    }
+
+    /// Mapa sin agua ni reparto por porcentajes todavía.
+    fn dry(config: &crate::config::WorldGenConfig) -> Self {
+        let biomes = desert_limited(config);
         let radius = world_radius(&config.bounds).max(32.0);
         // Más ciclos en mundos grandes: si no, un mapa de 1 km queda en un
         // solo clima (casi todo desierto o todo hierba).
@@ -133,7 +169,7 @@ impl BiomeMap {
         let diameter = radius * 2.0;
         let temp_freq = cycles / diameter;
         let moist_freq = (cycles * 1.3) / diameter;
-        let mut map = Self {
+        Self {
             temperature: Noise::new(domain_seed(config.seed, crate::seed::SALT_BIOME))
                 .frequency(temp_freq)
                 .fractal(FractalType::FBm, 3, 0.5, 0.0),
@@ -143,41 +179,102 @@ impl BiomeMap {
             regions: Noise::new(domain_seed(config.seed, crate::seed::SALT_BIOME_REGIONS))
                 .frequency((1.9 + radius / 320.0).clamp(1.9, 4.2) / diameter)
                 .fractal(FractalType::FBm, 3, 0.42, 0.0),
-            enabled: [biomes.grassland, biomes.forest, biomes.desert, biomes.snow],
-            snow_line: snow_line_meters(config),
+            // Sin biomas de suelo queda la pradera; la nieve está siempre.
+            enabled: [
+                biomes.grassland || !(biomes.forest || biomes.desert),
+                biomes.forest,
+                biomes.desert,
+                true,
+            ],
             plains_y: plains_height(),
             shares: None,
+            summits: Vec::new(),
             lakes: Vec::new(),
             rivers: Vec::new(),
+            pools: Vec::new(),
+            grade: LandGrade::from_config(config),
+            desert_shortfall: None,
             radius: world_radius(&config.bounds),
             center: (config.bounds.width * 0.5, config.bounds.length * 0.5),
-        };
-        if let Some(shares) = biomes.shares {
-            map.shares = map.share_bands(shares);
         }
-        map
     }
 
-    /// Mapa con la nieve ajustada al relieve real del campo: el porcentaje de
-    /// nieve cubre las cotas más altas del disco.
+    /// Mapa del campo terminado, con el recorte del desierto medido.
     #[must_use]
     pub fn for_field(
         config: &crate::config::WorldGenConfig,
         field: &crate::field::DensityField,
     ) -> Self {
-        let mountains: Vec<Site> = field
-            .plan()
-            .sites
-            .iter()
-            .copied()
-            .filter(|site| site.kind == FeatureKind::Mountain)
-            .collect();
         let mut map = Self::for_plan(config, field.plan());
-        map.fit_snow_to_terrain_with_mountains(
-            |x, z| field.height_at(x, z),
-            Some(&mountains),
-        );
+        map.desert_shortfall = map.measure_desert(desert_limited(config).shares);
         map
+    }
+
+    /// Recorte del desierto respecto a lo pedido; solo lo mide
+    /// [`Self::for_field`].
+    #[must_use]
+    pub fn desert_shortfall(&self) -> Option<DesertShortfall> {
+        self.desert_shortfall
+    }
+
+    fn measure_desert(
+        &self,
+        shares: Option<crate::config::BiomeShares>,
+    ) -> Option<DesertShortfall> {
+        if !self.enabled[Biome::Desert.index()] {
+            return None;
+        }
+        let (cx, cz) = self.center;
+        let step = (self.radius * 2.0) / DESERT_SAMPLES as f32;
+        let (mut total, mut got, mut climate) = (0u32, 0u32, 0u32);
+        for iz in 0..DESERT_SAMPLES {
+            for ix in 0..DESERT_SAMPLES {
+                let x = cx - self.radius + (ix as f32 + 0.5) * step;
+                let z = cz - self.radius + (iz as f32 + 0.5) * step;
+                if !self.is_usable_ground(x, z) {
+                    continue;
+                }
+                total += 1;
+                got += u32::from(self.biome_at(x, z, self.plains_y) == Biome::Desert);
+                climate += u32::from(self.climate_desert(x, z, self.plains_y));
+            }
+        }
+        let total = total.max(1) as f32;
+        // Con porcentajes se pidió una cuota; sin ellos, lo que daba el clima.
+        let requested = match shares {
+            Some(shares) => {
+                let ground = f32::from(shares.desert)
+                    + if self.enabled[Biome::Grassland.index()] {
+                        f32::from(shares.grassland)
+                    } else {
+                        0.0
+                    }
+                    + if self.enabled[Biome::Forest.index()] {
+                        f32::from(shares.forest)
+                    } else {
+                        0.0
+                    };
+                f32::from(shares.desert) / ground.max(1.0)
+            }
+            None => climate as f32 / total,
+        };
+        let actual = got as f32 / total;
+        (actual + DESERT_SHORTFALL_TOLERANCE < requested)
+            .then_some(DesertShortfall { requested, actual })
+    }
+
+    /// Lo que el clima daría como desierto, sin mirar zona ni agua.
+    fn climate_desert(&self, x: f32, z: f32, y: f32) -> bool {
+        let (temp, moist) = self.climate(x, z, y);
+        temp > 0.78 && moist < 0.28
+    }
+
+    /// Temperatura y humedad `0..1` en `(x, z, y)`.
+    fn climate(&self, x: f32, z: f32, y: f32) -> (f32, f32) {
+        let temp = (self.temperature.get2(x, z) * 0.5 + 0.5).clamp(0.0, 1.0);
+        let moist = (self.moisture.get2(x, z) * 0.5 + 0.5 + 0.14).clamp(0.0, 1.0);
+        let above = (y - self.plains_y).max(0.0);
+        ((temp - above / 90.0).clamp(0.0, 1.0), moist)
     }
 
     /// Mapa con los rasgos del plan y la nieve aún sin ajustar al relieve.
@@ -185,7 +282,19 @@ impl BiomeMap {
         config: &crate::config::WorldGenConfig,
         plan: &crate::planner::FeaturePlan,
     ) -> Self {
-        let mut map = Self::new(config);
+        let mut map = Self::dry(config);
+        map.summits = plan
+            .sites
+            .iter()
+            .copied()
+            .filter(|site| site.kind == FeatureKind::Mountain)
+            .collect();
+        map.pools = plan
+            .caves
+            .iter()
+            .flat_map(|cave| &cave.walk.pools)
+            .map(|pool| (Vec2::new(pool.center.x, pool.center.z), pool.radius))
+            .collect();
         map.lakes = plan
             .sites
             .iter()
@@ -200,79 +309,13 @@ impl BiomeMap {
                 width: river.width,
             })
             .collect();
+        // Las regiones se reparten sabiendo dónde está el agua.
+        map.apply_shares(config);
         map
     }
 
-    /// Fija la cota de nieve en las cumbres: el porcentaje recorre todo el
-    /// desnivel entre el suelo no montañoso y la cumbre, nunca baja a lomas ni
-    /// llanuras.
-    pub fn fit_snow_to_terrain(&mut self, height_at: impl Fn(f32, f32) -> f32) {
-        self.fit_snow_to_terrain_with_mountains(height_at, None);
-    }
-
-    fn fit_snow_to_terrain_with_mountains(
-        &mut self,
-        height_at: impl Fn(f32, f32) -> f32,
-        mountains: Option<&[Site]>,
-    ) {
-        let Some(fraction) = self.shares.as_ref().map(|s| s.snow_fraction) else {
-            return;
-        };
-        if fraction <= 0.0 {
-            return;
-        }
-        let (cx, cz) = self.center;
-        let radius = self.radius;
-        let step = (radius * 2.0) / SHARE_SAMPLES as f32;
-        let mut heights = Vec::with_capacity((SHARE_SAMPLES * SHARE_SAMPLES) as usize);
-        let mut ground_max = f32::MIN;
-        for iz in 0..SHARE_SAMPLES {
-            for ix in 0..SHARE_SAMPLES {
-                let x = cx - radius + (ix as f32 + 0.5) * step;
-                let z = cz - radius + (iz as f32 + 0.5) * step;
-                if (x - cx).hypot(z - cz) > radius {
-                    continue;
-                }
-                let height = height_at(x, z);
-                heights.push(height);
-                let in_mountain = mountains.is_some_and(|sites| {
-                    sites
-                        .iter()
-                        .any(|site| site.dome_dist(x, z) < 1.0)
-                });
-                if !in_mountain {
-                    ground_max = ground_max.max(height);
-                }
-            }
-        }
-        if heights.is_empty() {
-            return;
-        }
-        // Con el plan real, el suelo no montañoso más alto marca el suelo de
-        // la nieve: así el 100 % no pinta lomas ni llanuras altas.
-        let base_floor = self.plains_y + SNOW_MIN_RISE_M;
-        let floor = if mountains.is_some() && ground_max.is_finite() {
-            (ground_max + SNOW_BLEND_M).max(base_floor)
-        } else {
-            base_floor
-        };
-        heights.sort_by(|a, b| a.total_cmp(b));
-        let peak = heights[heights.len() - 1];
-        let snow_y = if peak <= floor {
-            floor
-        } else {
-            let span = peak - floor;
-            (peak - span * fraction.clamp(0.0, 1.0)).max(floor)
-        };
-        self.snow_line = snow_y;
-        if let Some(shares) = self.shares.as_mut() {
-            shares.snow_y = snow_y;
-        }
-    }
-
-    /// Umbrales de las regiones para que cada bioma de suelo cubra su
-    /// porcentaje del disco; la nieve queda como fracción por altura.
-    fn share_bands(&self, shares: crate::config::BiomeShares) -> Option<ShareBands> {
+    /// Regiones para que cada bioma de suelo cubra su porcentaje del disco.
+    fn share_bands(&self, shares: crate::config::BiomeShares) -> Option<RegionGrid> {
         let percent = |biome: Biome| -> f32 {
             if !self.enabled[biome.index()] {
                 return 0.0;
@@ -281,7 +324,7 @@ impl BiomeMap {
                 Biome::Grassland => shares.grassland,
                 Biome::Forest => shares.forest,
                 Biome::Desert => shares.desert,
-                Biome::Snow => shares.snow,
+                Biome::Snow => 0,
             })
         };
         let active: Vec<(Biome, f32)> = SHARE_BAND_ORDER
@@ -289,45 +332,122 @@ impl BiomeMap {
             .map(|biome| (*biome, percent(*biome)))
             .filter(|(_, value)| *value > 0.0)
             .collect();
-        let ground_total: f32 = active.iter().map(|(_, value)| value).sum();
-        let snow = percent(Biome::Snow);
-        let total = ground_total + snow;
-        if total <= 0.0 {
+        if active.is_empty() {
             return None;
         }
+        let (ox, oz, cell) = self.grid_frame();
+        let (cx, cz) = self.center;
+        let blocks_desert = active.iter().any(|(biome, _)| *biome == Biome::Desert);
+        let blocks_forest = active.iter().any(|(biome, _)| *biome == Biome::Forest);
+        let mut values = Vec::with_capacity(GRID * GRID);
+        let mut usable = Vec::with_capacity(GRID * GRID);
+        let mut desert_blocked = Vec::with_capacity(GRID * GRID);
+        let mut forest_blocked = Vec::with_capacity(GRID * GRID);
+        for iz in 0..GRID {
+            for ix in 0..GRID {
+                let x = ox + (ix as f32 + 0.5) * cell;
+                let z = oz + (iz as f32 + 0.5) * cell;
+                // Tres escalas anisotrópicas: un solo FBM suave da
+                // cuantiles casi circulares (el desierto parecía un disco).
+                let n1 = self.regions.get2(x, z);
+                let n2 = self.regions.get2(x * 1.7 + 71.0, z * 0.58 - 43.0);
+                let n3 = self.regions.get2(x * 0.52 - 19.0, z * 1.45 + 88.0);
+                values.push(n1 * 0.48 + n2 * 0.32 + n3 * 0.20);
+                let ground = self.is_usable_ground(x, z);
+                usable.push(ground);
+                // El desierto solo ocupa suelo útil libre: fuera de la mitad
+                // baja, lejos del agua y de las pozas.
+                desert_blocked.push(
+                    blocks_desert
+                        && (!ground
+                            || self.desert_zone(x, z) < 0.5
+                            || self.near_surface_water(x, z)
+                            || self.near_pool(x, z)),
+                );
+                // El bosque solo ocupa suelo útil de la mitad alta y junto al
+                // agua de ríos y lagos.
+                forest_blocked.push(blocks_forest && (!ground || !self.forest_allowed(x, z)));
+            }
+        }
+        let mut bands = active.clone();
+        let total: f32 = bands.iter().map(|(_, share)| *share).sum();
+        let desert_band = bands
+            .iter()
+            .position(|(biome, _)| *biome == Biome::Desert);
+        let target_desert = desert_band.map_or(0.0, |index| bands[index].1 / total.max(1.0));
+        let others_total: f32 = bands
+            .iter()
+            .filter(|(biome, _)| *biome != Biome::Desert)
+            .map(|(_, share)| *share)
+            .sum();
+        let mut grid = RegionGrid::build(
+            &values,
+            &usable,
+            &bands,
+            &desert_blocked,
+            &forest_blocked,
+        )?;
+        if let (Some(index), true) = (desert_band, others_total > 0.0 && target_desert > 0.0) {
+            for _ in 0..4 {
+                let actual = self.sampled_desert_share(&grid);
+                if (actual - target_desert).abs() <= 0.004 {
+                    break;
+                }
+                if actual <= 0.0 {
+                    break;
+                }
+                let requested = bands[index].1 / (bands[index].1 + others_total).max(1.0e-6);
+                let clip = (actual / requested.max(1.0e-6)).clamp(0.05, 1.0);
+                let wanted = (target_desert / clip).clamp(0.0, 0.98);
+                let new_share = others_total * wanted / (1.0 - wanted);
+                if (new_share - bands[index].1).abs() < 0.05 {
+                    break;
+                }
+                bands[index].1 = new_share.max(0.01);
+                grid = RegionGrid::build(
+                    &values,
+                    &usable,
+                    &bands,
+                    &desert_blocked,
+                    &forest_blocked,
+                )?;
+            }
+        }
+        let _ = (cx, cz);
+        Some(grid)
+    }
 
-        let regions = if active.is_empty() {
-            None
-        } else {
-            let (ox, oz, cell) = self.grid_frame();
-            let (cx, cz) = self.center;
-            let blocks_desert = active.iter().any(|(biome, _)| *biome == Biome::Desert);
-            let mut values = Vec::with_capacity(GRID * GRID);
-            let mut inside = Vec::with_capacity(GRID * GRID);
-            let mut desert_blocked = Vec::with_capacity(GRID * GRID);
-            for iz in 0..GRID {
-                for ix in 0..GRID {
-                    let x = ox + (ix as f32 + 0.5) * cell;
-                    let z = oz + (iz as f32 + 0.5) * cell;
-                    // Tres escalas anisotrópicas: un solo FBM suave da
-                    // cuantiles casi circulares (el desierto parecía un disco).
-                    let n1 = self.regions.get2(x, z);
-                    let n2 = self.regions.get2(x * 1.7 + 71.0, z * 0.58 - 43.0);
-                    let n3 = self.regions.get2(x * 0.52 - 19.0, z * 1.45 + 88.0);
-                    values.push(n1 * 0.48 + n2 * 0.32 + n3 * 0.20);
-                    let is_inside = (x - cx).hypot(z - cz) <= self.radius;
-                    inside.push(is_inside);
-                    desert_blocked
-                        .push(is_inside && blocks_desert && self.desert_blocked(x, z));
+    /// Fracción de desierto que queda de verdad sobre el suelo útil tras el
+    /// desplazamiento de fronteras y el recorte junto al agua.
+    fn sampled_desert_share(&self, regions: &RegionGrid) -> f32 {
+        const SAMPLES: u32 = 64;
+        let (cx, cz) = self.center;
+        let step = (self.radius * 2.0) / SAMPLES as f32;
+        let (mut total, mut desert) = (0u32, 0u32);
+        for iz in 0..SAMPLES {
+            for ix in 0..SAMPLES {
+                let x = cx - self.radius + (ix as f32 + 0.5) * step;
+                let z = cz - self.radius + (iz as f32 + 0.5) * step;
+                if !self.is_usable_ground(x, z) {
+                    continue;
+                }
+                total += 1;
+                if self.snow_weight(x, z) > 0.5 {
+                    continue;
+                }
+                let mut weights = self.region_weights(regions, x, z);
+                self.keep_desert_away_from_water(&mut weights, x, z);
+                self.keep_forest_near_water(&mut weights, x, z);
+                let picked = SHARE_BAND_ORDER
+                    .into_iter()
+                    .max_by(|a, b| weights[a.index()].total_cmp(&weights[b.index()]))
+                    .unwrap_or(Biome::Grassland);
+                if picked == Biome::Desert {
+                    desert += 1;
                 }
             }
-            RegionGrid::build(&values, &inside, &active, &desert_blocked)
-        };
-        Some(ShareBands {
-            regions,
-            snow_fraction: snow / total,
-            snow_y: self.snow_line,
-        })
+        }
+        desert as f32 / total.max(1) as f32
     }
 
     /// Esquina mínima y tamaño de celda de la rejilla de regiones.
@@ -348,19 +468,47 @@ impl BiomeMap {
         regions.sample((wx - ox) / cell - 0.5, (wz - oz) / cell - 0.5)
     }
 
-    /// Peso de nieve por altura en el reparto por porcentajes.
-    fn share_snow(shares: &ShareBands, y: f32) -> f32 {
-        if shares.snow_fraction <= 0.0 {
-            return 0.0;
-        }
-        if shares.regions.is_none() {
-            return 1.0;
-        }
-        smoothstep(
-            shares.snow_y - SNOW_BLEND_M,
-            shares.snow_y + SNOW_BLEND_M,
-            y,
-        )
+    /// Peso de nieve `0..=1` en `(x, z)`: las cimas de las montañas y, en los
+    /// mundos gigantes, la montaña entera y el suelo alrededor de su pie.
+    fn snow_weight(&self, x: f32, z: f32) -> f32 {
+        let apron = snow_apron_m(self.radius * 2.0);
+        let edge = if apron > 0.0 {
+            let wave = self.regions.get2(x * 9.0 + 401.0, z * 9.0 - 177.0) * 1.4;
+            apron * (1.0 + SNOW_APRON_WAVE * wave.clamp(-1.0, 1.0))
+        } else {
+            0.0
+        };
+        let point = Vec2::new(x, z);
+        let snow = self.summits.iter().fold(0.0f32, |most, site| {
+            let away = point - site.pos;
+            let distance = away.length();
+            if distance > site.radius + edge + 2.0 {
+                return most;
+            }
+            let shape = MountainShape::of(site);
+            let t = shape.dist(away.x, away.y);
+            let weight = if apron > 0.0 {
+                // Metros más allá del pie.
+                let past = if t > 1.0 {
+                    distance * (1.0 - 1.0 / t)
+                } else {
+                    0.0
+                };
+                1.0 - smoothstep((edge - 2.0).max(0.0), edge + 2.0, past)
+            } else if t < 1.0 {
+                smoothstep(
+                    SNOW_RISE - SNOW_RISE_BLEND,
+                    SNOW_RISE + SNOW_RISE_BLEND,
+                    shape.rise(away.x, away.y, t),
+                )
+            } else {
+                0.0
+            };
+            most.max(weight)
+        });
+        // La nieve nunca baja al desierto: ni el faldón ni la parte baja de una
+        // montaña que se sale de la mitad alta de la rampa.
+        snow * smoothstep(0.50, 0.52, self.grade.along(Vec2::new(x, z)))
     }
 
     /// `true` si el reparto sale de los porcentajes de la config.
@@ -380,68 +528,58 @@ impl BiomeMap {
     /// Peso `[0, 1]` de cada bioma (índice canónico) en `(x, z, y)`; suma 1.
     ///
     /// Con porcentajes las fronteras se funden en una banda estrecha; sin
-    /// ellos el bioma es único por punto.
+    /// ellos el suelo es único por punto.
     #[must_use]
     pub fn biome_weights(&self, x: f32, z: f32, y: f32) -> [f32; 4] {
         let mut weights = [0.0f32; 4];
-        let Some(shares) = &self.shares else {
-            weights[self.biome_at(x, z, y).index()] = 1.0;
-            return weights;
-        };
-        let snow = Self::share_snow(shares, y);
-        weights[Biome::Snow.index()] = snow;
-        let ground = (1.0 - snow).max(0.0);
-        let Some(regions) = shares.regions.as_ref().filter(|_| ground > 0.0) else {
-            return weights;
-        };
-        let region = self.region_weights(regions, x, z);
-        for (biome, (slot, value)) in weights.iter_mut().zip(region).enumerate() {
-            if biome != Biome::Snow.index() {
-                *slot = value * ground;
-            }
+        if let Some(regions) = &self.shares {
+            weights = self.region_weights(regions, x, z);
+            weights[Biome::Snow.index()] = 0.0;
+            self.keep_desert_away_from_water(&mut weights, x, z);
+            self.keep_forest_near_water(&mut weights, x, z);
+        } else {
+            weights[self.ground_at(x, z, y).index()] = 1.0;
         }
-        self.keep_desert_away_from_water(&mut weights, x, z);
+        let snow = self.snow_weight(x, z);
+        weights = weights.map(|weight| weight * (1.0 - snow));
+        weights[Biome::Snow.index()] = snow;
         weights
     }
 
     /// Bioma en la columna `(x, z)` a la altitud `y`.
     #[must_use]
     pub fn biome_at(&self, x: f32, z: f32, y: f32) -> Biome {
-        if self.none_enabled() {
-            return Biome::Grassland;
+        if self.snow_weight(x, z) > 0.5 {
+            return Biome::Snow;
         }
-        if let Some(shares) = &self.shares {
-            if Self::share_snow(shares, y) > 0.5 {
-                return Biome::Snow;
-            }
-            let Some(regions) = &shares.regions else {
-                return Biome::Snow;
-            };
+        self.ground_at(x, z, y)
+    }
+
+    /// Bioma de suelo, sin contar la nieve.
+    fn ground_at(&self, x: f32, z: f32, y: f32) -> Biome {
+        if let Some(regions) = &self.shares {
             let mut weights = self.region_weights(regions, x, z);
             self.keep_desert_away_from_water(&mut weights, x, z);
+            self.keep_forest_near_water(&mut weights, x, z);
             return SHARE_BAND_ORDER
                 .into_iter()
                 .max_by(|a, b| weights[a.index()].total_cmp(&weights[b.index()]))
                 .unwrap_or(Biome::Grassland);
         }
 
-        if self.enabled[Biome::Snow.index()] && y > self.snow_line {
-            return Biome::Snow;
-        }
-
-        let mut temp = (self.temperature.get2(x, z) * 0.5 + 0.5).clamp(0.0, 1.0);
-        let moist = (self.moisture.get2(x, z) * 0.5 + 0.5 + 0.14).clamp(0.0, 1.0);
-        let above = (y - self.plains_y).max(0.0);
-        temp = (temp - above / 90.0).clamp(0.0, 1.0);
+        let (temp, moist) = self.climate(x, z, y);
 
         if self.enabled[Biome::Desert.index()]
-            && temp > 0.78
-            && moist < 0.28
+            && self.climate_desert(x, z, y)
             && !self.desert_blocked(x, z)
         {
             return Biome::Desert;
         }
-        if self.enabled[Biome::Forest.index()] && moist > 0.50 && (0.22..0.82).contains(&temp) {
+        if self.enabled[Biome::Forest.index()]
+            && moist > 0.50
+            && (0.22..0.82).contains(&temp)
+            && self.forest_allowed(x, z)
+        {
             return Biome::Forest;
         }
         if self.enabled[Biome::Grassland.index()] {
@@ -455,13 +593,6 @@ impl BiomeMap {
         }
     }
 
-    /// Línea de nieve en metros.
-    #[inline]
-    #[must_use]
-    pub fn snow_line(&self) -> f32 {
-        self.snow_line
-    }
-
     /// Margen en metros que debe separar cualquier desierto del agua.
     fn desert_water_buffer(&self) -> f32 {
         (self.radius * DESERT_WATER_BUFFER_SCALE)
@@ -469,9 +600,90 @@ impl BiomeMap {
             .min(self.radius * 0.3)
     }
 
+    /// `1` en la zona baja de la rampa, `0` por encima del límite del
+    /// desierto, con un borde ondulado.
+    fn desert_zone(&self, x: f32, z: f32) -> f32 {
+        let wave = (self.regions.get2(x * 2.3 + 11.0, z * 2.3 - 7.0) * 0.5 + 0.5).clamp(0.0, 1.0);
+        let full = DESERT_ZONE + DESERT_ZONE_WAVE * wave;
+        1.0 - smoothstep(
+            full,
+            full + DESERT_ZONE_FADE,
+            self.grade.along(Vec2::new(x, z)),
+        )
+    }
+
+    /// `true` si el desierto no puede estar en el punto: zona alta o agua.
+    fn desert_blocked(&self, x: f32, z: f32) -> bool {
+        self.desert_zone(x, z) < 0.5 || self.near_surface_water(x, z) || self.near_pool(x, z)
+    }
+
+    /// `true` en el pie de una montaña (roca/nieve, no es suelo útil).
+    fn in_mountain(&self, x: f32, z: f32) -> bool {
+        self.summits
+            .iter()
+            .any(|site| site.dome_dist(x, z) < 1.0)
+    }
+
+    /// `true` sobre el agua visible de lagos, ríos o pozas de cueva.
+    fn in_water(&self, x: f32, z: f32) -> bool {
+        let point = Vec2::new(x, z);
+        self.lakes
+            .iter()
+            .any(|lake| lake.norm_dist(x, z) < 1.0)
+            || self.rivers.iter().any(|river| {
+                polyline_distance(&river.path, point) < river.width * RIVER_WATER_BAND
+            })
+            || self
+                .pools
+                .iter()
+                .any(|&(center, radius)| center.distance(point) < radius)
+    }
+
+    /// Suelo útil: dentro del mundo visible y fuera de montañas y agua.
+    fn is_usable_ground(&self, x: f32, z: f32) -> bool {
+        let (cx, cz) = self.center;
+        (x - cx).hypot(z - cz) <= self.radius && !self.in_mountain(x, z) && !self.in_water(x, z)
+    }
+
+    /// Banda alrededor de ríos y lagos donde puede vivir el bosque.
+    fn forest_water_band(&self) -> f32 {
+        (self.radius * FOREST_WATER_BUFFER_SCALE)
+            .clamp(FOREST_WATER_BUFFER_MIN_M, FOREST_WATER_BUFFER_MAX_M)
+            .min(self.radius * 0.3)
+    }
+
+    /// `true` cerca del agua de ríos o lagos (dentro de la banda del bosque).
+    fn near_forest_water(&self, x: f32, z: f32) -> bool {
+        let band = self.forest_water_band();
+        let point = Vec2::new(x, z);
+        self.lakes.iter().any(|lake| {
+            let reach = 1.0 + band / (lake.radius.max(1.0) * DESERT_LAKE_SHORE_FACTOR);
+            lake.norm_dist(x, z) < reach
+        }) || self.rivers.iter().any(|river| {
+            polyline_distance(&river.path, point) < river.width * RIVER_WATER_BAND + band
+        })
+    }
+
+    /// `true` en la mitad alta (desde el borde superior del desierto) y cerca
+    /// de agua: única zona donde puede spawnear bosque.
+    fn forest_allowed(&self, x: f32, z: f32) -> bool {
+        let along = self.grade.along(Vec2::new(x, z));
+        along >= 0.5
+            && self.desert_zone(x, z) < 0.5
+            && self.near_forest_water(x, z)
+    }
+
+    fn near_pool(&self, x: f32, z: f32) -> bool {
+        let buffer = self.desert_water_buffer();
+        let point = Vec2::new(x, z);
+        self.pools
+            .iter()
+            .any(|&(center, radius)| center.distance(point) < radius + buffer)
+    }
+
     /// `true` si el punto cae en el agua o dentro del margen de exclusión del
     /// desierto: lagos enteros y cauces completos con un cinturón ancho.
-    fn desert_blocked(&self, x: f32, z: f32) -> bool {
+    fn near_surface_water(&self, x: f32, z: f32) -> bool {
         let buffer = self.desert_water_buffer();
         let point = Vec2::new(x, z);
         self.lakes.iter().any(|lake| {
@@ -485,32 +697,49 @@ impl BiomeMap {
 
     fn keep_desert_away_from_water(&self, weights: &mut [f32; 4], x: f32, z: f32) {
         let desert = weights[Biome::Desert.index()];
-        if desert <= 0.0 || !self.desert_blocked(x, z) {
+        if desert <= 0.0 {
             return;
         }
-        weights[Biome::Desert.index()] = 0.0;
-        if self.enabled[Biome::Grassland.index()] {
-            weights[Biome::Grassland.index()] += desert;
-        } else if self.enabled[Biome::Forest.index()] {
-            weights[Biome::Forest.index()] += desert;
+        let keep = if self.near_surface_water(x, z) || self.near_pool(x, z) {
+            0.0
+        } else {
+            self.desert_zone(x, z)
+        };
+        let moved = desert * (1.0 - keep);
+        weights[Biome::Desert.index()] -= moved;
+        let forest_ok = self.enabled[Biome::Forest.index()] && self.forest_allowed(x, z);
+        if !self.enabled[Biome::Grassland.index()] && forest_ok {
+            weights[Biome::Forest.index()] += moved;
+        } else if self.enabled[Biome::Grassland.index()] {
+            weights[Biome::Grassland.index()] += moved;
+        } else if forest_ok {
+            weights[Biome::Forest.index()] += moved;
+        } else {
+            weights[Biome::Grassland.index()] += moved;
         }
     }
 
-    fn none_enabled(&self) -> bool {
-        self.enabled.iter().all(|on| !*on)
+    fn keep_forest_near_water(&self, weights: &mut [f32; 4], x: f32, z: f32) {
+        let forest = weights[Biome::Forest.index()];
+        if forest <= 0.0 || self.forest_allowed(x, z) {
+            return;
+        }
+        weights[Biome::Forest.index()] = 0.0;
+        let desert_ok = self.enabled[Biome::Desert.index()] && !self.desert_blocked(x, z);
+        if self.enabled[Biome::Grassland.index()] {
+            weights[Biome::Grassland.index()] += forest;
+        } else if desert_ok {
+            weights[Biome::Desert.index()] += forest;
+        } else {
+            weights[Biome::Grassland.index()] += forest;
+        }
     }
 
     fn first_enabled_ground(&self) -> Biome {
-        for biome in Biome::ALL {
-            if biome != Biome::Snow && self.enabled[biome.index()] {
-                return biome;
-            }
-        }
-        if self.enabled[Biome::Snow.index()] {
-            Biome::Snow
-        } else {
-            Biome::Grassland
-        }
+        Biome::ALL
+            .into_iter()
+            .find(|biome| *biome != Biome::Snow && self.enabled[biome.index()])
+            .unwrap_or(Biome::Grassland)
     }
 }
 

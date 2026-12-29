@@ -25,6 +25,7 @@ impl crate::engine3d::engine::State {
     /// El scatter se drena siempre (también tras Complete) para no congelar.
     pub fn worldgen_tick(&mut self) {
         self.worldgen_poll_terrain_prep();
+        self.worldgen_poll_surface_prep();
         self.worldgen_tick_scatter();
         self.worldgen_tick_placements();
         self.worldgen_tick_ground_blend();
@@ -579,6 +580,7 @@ impl crate::engine3d::engine::State {
         self.worldgen.column_epoch = self.worldgen.column_epoch.wrapping_add(1);
         self.worldgen.columns.clear();
         self.worldgen.biome_columns.clear();
+        self.worldgen.surface_columns.clear();
         self.worldgen.ground_contacts.clear();
         self.worldgen.ground_cover.clear();
         self.worldgen.entity_splat_tile.clear();

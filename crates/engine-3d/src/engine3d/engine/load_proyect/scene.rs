@@ -91,6 +91,17 @@ pub fn load_project_asset_stores(state: &mut State, project: &ProjectSaveData) {
         .clone()
         .unwrap_or_else(rai_engine_core::footsteps::default_biome_footsteps)
         .map(|sound| sound.trim().to_string());
+    state.footsteps.mud_sound = project
+        .world_gen_mud_footstep
+        .as_deref()
+        .unwrap_or(rai_engine_core::footsteps::DEFAULT_MUD_FOOTSTEP)
+        .trim()
+        .to_string();
+    let snow = project.world_gen_biome_textures.as_ref().and_then(|list| {
+        list.get(rai_engine_core::footsteps::biome_index("snow")?)?
+            .clone()
+    });
+    state.set_surface_textures(snow, project.world_gen_mud_texture.clone());
     state
         .script_engine
         .set_footstep_settings(state.footsteps.settings.clone());
@@ -431,6 +442,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
     // automático del plugin antes de restaurar su sección `worldGen3d`.
     state.worldgen.generated = false;
     state.worldgen.biome_columns.clear();
+    state.worldgen.surface_columns.clear();
     state.worldgen.blend_settings =
         crate::engine3d::config_3d::worldgen::ground_blend::BlendSettings::from_project(
             project.worldGen3d.as_ref(),

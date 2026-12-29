@@ -157,6 +157,12 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
     if let Some(footsteps) = &state.worldgen_biome_footsteps {
         root.insert("worldGenBiomeFootsteps".into(), json!(footsteps));
     }
+    if let Some(texture) = &state.worldgen_mud_texture {
+        root.insert("worldGenMudTexture".into(), json!(texture));
+    }
+    if let Some(sound) = &state.worldgen_mud_footstep {
+        root.insert("worldGenMudFootstep".into(), json!(sound));
+    }
     root.insert("footstepSettings".into(), json!(state.footsteps));
     root.insert("i18n".into(), json!(state.i18n));
     root.insert(

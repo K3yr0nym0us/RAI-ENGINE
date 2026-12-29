@@ -26,6 +26,13 @@ pub struct ProjectSaveData {
     /// Sound id per biome, in `BIOME_IDS` order (empty = silent).
     #[serde(default, rename = "worldGenBiomeFootsteps")]
     pub world_gen_biome_footsteps: Option<[String; 4]>,
+    #[serde(default, rename = "worldGenMudFootstep")]
+    pub world_gen_mud_footstep: Option<String>,
+    #[serde(default, rename = "worldGenMudTexture")]
+    pub world_gen_mud_texture: Option<String>,
+    /// Own biome textures in `BIOME_IDS` order; the engine applies snow's.
+    #[serde(default, rename = "worldGenBiomeTextures")]
+    pub world_gen_biome_textures: Option<Vec<Option<String>>>,
     #[serde(default, rename = "worldGen3d")]
     pub worldGen3d: Option<serde_json::Value>,
     /// Model lists of the world generator, as the editor saves them.

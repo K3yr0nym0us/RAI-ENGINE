@@ -17,6 +17,10 @@ pub const DEFAULT_BIOME_FOOTSTEPS: [&str; BIOME_FOOTSTEP_COUNT] = [
     "footstep_sand_1",
 ];
 
+/// Built-in sound of the wet mud of rivers and lakes, a surface and not a
+/// biome.
+pub const DEFAULT_MUD_FOOTSTEP: &str = "footstep_mud_1";
+
 /// Default footstep sound of every biome, in [`BIOME_IDS`] order.
 #[must_use]
 pub fn default_biome_footsteps() -> [String; BIOME_FOOTSTEP_COUNT] {
@@ -84,7 +88,7 @@ pub fn builtin_footstep_variants(sound: &str) -> Option<&'static [&'static str]>
 /// `0..1`: a built-in family chooses one of its variants, while a single
 /// project or user-assigned sound plays as assigned.
 #[must_use]
-pub fn select_footstep_sound<'a>(assigned: &'a str, unit: f32) -> &'a str {
+pub fn select_footstep_sound(assigned: &str, unit: f32) -> &str {
     let Some(variants) = builtin_footstep_variants(assigned) else {
         return assigned;
     };
@@ -288,11 +292,7 @@ mod tests {
                     crate::built_in_sounds::BuiltInSound::from_id(sound).is_some(),
                     "{sound}"
                 );
-                assert_eq!(
-                    builtin_footstep_variants(sound),
-                    Some(family),
-                    "{sound}"
-                );
+                assert_eq!(builtin_footstep_variants(sound), Some(family), "{sound}");
             }
         }
         assert_eq!(
@@ -305,6 +305,7 @@ mod tests {
 
     #[test]
     fn selecting_footstep_sound_randomizes_built_in_families_only() {
+        assert!(builtin_footstep_variants(DEFAULT_MUD_FOOTSTEP).is_some());
         for sound in default_biome_footsteps() {
             let variants = builtin_footstep_variants(&sound).expect("default family");
             assert!(variants.len() > 1, "{sound}");

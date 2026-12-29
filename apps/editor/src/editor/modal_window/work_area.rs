@@ -51,6 +51,17 @@ pub(super) fn content_window_size(content: (f64, f64), max_inner: (f64, f64)) ->
     (width, height)
 }
 
+/// Width (logical px) the content proved to need: when it spilled `overflow`
+/// past the width it was laid out in, the window has to be that much wider than
+/// it is now. Never shrinks, so the size does not oscillate once it fits.
+pub(super) fn measured_width_floor(floor: f64, inner_width: f64, overflow: f64) -> f64 {
+    if overflow > 0.5 {
+        floor.max(inner_width + overflow)
+    } else {
+        floor
+    }
+}
+
 /// Keeps a window of `size` inside the area that starts at `origin`.
 pub(super) fn keep_inside(
     position: (i32, i32),

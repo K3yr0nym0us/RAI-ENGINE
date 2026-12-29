@@ -43,6 +43,7 @@ impl crate::engine3d::engine::State {
         self.worldgen.generation = None;
         self.worldgen.generated = false;
         self.worldgen.biome_columns.clear();
+        self.worldgen.surface_columns.clear();
         self.clear_worldgen_blueprints();
     }
 
@@ -58,6 +59,7 @@ impl crate::engine3d::engine::State {
         self.worldgen.generation = None;
         self.worldgen.generated = false;
         self.worldgen.biome_columns.clear();
+        self.worldgen.surface_columns.clear();
         self.clear_worldgen_blueprints();
         self.worldgen_set_status(WorldgenStatus::MissingLibrary);
         send_event(&EngineEvent::WorldGenStatus {
@@ -519,13 +521,12 @@ fn rules_collision(rules_json: &str) -> Option<bool> {
 /// Physics a scatter job or placement spawns with. An explicit `collision`
 /// rule turns on the same static collider as the "With collision" property;
 /// without it the blueprint's existing physics is kept.
-pub(super) fn scatter_physics(
-    rules_json: &str,
-    meta: &BlueprintPlacementMeta,
-) -> (bool, String) {
+pub(super) fn scatter_physics(rules_json: &str, meta: &BlueprintPlacementMeta) -> (bool, String) {
     let collision = rules_collision(rules_json);
-    let enabled = collision
-        .unwrap_or_else(|| meta.physics_enabled.unwrap_or(meta.colision.unwrap_or(false)));
+    let enabled = collision.unwrap_or_else(|| {
+        meta.physics_enabled
+            .unwrap_or(meta.colision.unwrap_or(false))
+    });
     let body_type = if collision == Some(true) {
         "static".to_string()
     } else {

@@ -4,7 +4,7 @@ use rai_worldgen::biomes::{Biome, BiomeMap};
 use rai_worldgen::config::*;
 use rai_worldgen::field::DensityField;
 use rai_worldgen::planner::FeaturePlan;
-use rai_worldgen::splat::{SPLAT_DIM, SplatContext, chunk_splat};
+use rai_worldgen::splat::{MUD_BAND_M, MUD_FADE_M, SPLAT_DIM, SplatContext, chunk_splat};
 
 fn config_for_biomes() -> WorldGenConfig {
     let mut config = WorldGenConfig {
@@ -26,7 +26,10 @@ fn config_for_biomes() -> WorldGenConfig {
 
 #[test]
 fn biome_names_match_plugin_api_indices() {
-    assert_eq!(Biome::ALL.len(), rai_plugin_api::worldgen::BIOME_NAMES.len());
+    assert_eq!(
+        Biome::ALL.len(),
+        rai_plugin_api::worldgen::BIOME_NAMES.len()
+    );
     for biome in Biome::ALL {
         assert_eq!(
             rai_plugin_api::worldgen::BIOME_NAMES[biome.index()],
@@ -46,23 +49,6 @@ fn biome_map_is_deterministic_and_valid() {
         let a = map.biome_at(x, z, y);
         let b = map.biome_at(x, z, y);
         assert_eq!(a, b, "bioma no determinista en ({x}, {z}, {y})");
-    }
-}
-
-#[test]
-fn snow_override_applies_at_high_altitude() {
-    let config = config_for_biomes();
-    let map = BiomeMap::new(&config);
-    // Muy por encima de la línea de nieve: siempre nieve (override).
-    let y = map.snow_line() + 10.0;
-    for i in 0..500i32 {
-        let x = (i * 17 % 509) as f32 + 0.5;
-        let z = (i * 53 % 509) as f32 + 0.5;
-        assert_eq!(
-            map.biome_at(x, z, y),
-            Biome::Snow,
-            "sin override de nieve en ({x}, {z})"
-        );
     }
 }
 
@@ -123,7 +109,7 @@ fn splat_weights_sum_to_255_everywhere() {
                 } else {
                     ((point - a).dot(ab) / len2).clamp(0.0, 1.0)
                 };
-                (a + ab * t - point).length() < river.width * 1.85
+                (a + ab * t - point).length() < (river.width * 1.85).max(river.width * 1.3 + 2.0)
             })
         });
         if in_lake || in_river {
@@ -141,7 +127,7 @@ fn splat_weights_sum_to_255_everywhere() {
 }
 
 #[test]
-fn splat_is_snow_at_high_altitude_and_rock_on_steep_slopes() {
+fn splat_is_snow_on_summits_and_rock_on_steep_slopes() {
     let config = config_for_biomes();
     let field = DensityField::new(&config);
     let base = field.base_heightfield();
@@ -156,29 +142,15 @@ fn splat_is_snow_at_high_altitude_and_rock_on_steep_slopes() {
         fitted.resolution.voxel_size,
     );
 
-    // Encuentra una montaña real (sitio) y verifica: nieve cerca de la cima.
+    // Encuentra una montaña real (sitio) y verifica: nieve en la cima.
     let mountain = plan
         .sites
         .iter()
         .find(|s| s.kind == rai_worldgen::planner::FeatureKind::Mountain)
         .expect("el mundo de prueba debe tener montañas");
-    let top = field.height_at(mountain.pos.x, mountain.pos.y);
-    if top > ctx_world_snow_line(&config) {
-        let mut snowy = false;
-        for k in 0..12u32 {
-            let r = mountain.radius * 0.06 * k as f32;
-            let angle = k as f32 * 0.7;
-            let x = mountain.pos.x + angle.cos() * r;
-            let z = mountain.pos.y + angle.sin() * r;
-            let y = field.height_at(x, z);
-            let w = ctx.weights_at(x, z, y);
-            if w.snow > 128 {
-                snowy = true;
-                break;
-            }
-        }
-        assert!(snowy, "la cima de una montaña alta debe ser nieve");
-    }
+    let (x, z) = (mountain.pos.x, mountain.pos.y);
+    let w = ctx.weights_at(x, z, field.height_at(x, z));
+    assert!(w.snow > 128, "la cima debe ser nieve ({})", w.snow);
 
     // Pendiente alta ⇒ roca: muestrea el flanco de la montaña.
     for k in 1..40u32 {
@@ -198,24 +170,30 @@ fn splat_is_snow_at_high_altitude_and_rock_on_steep_slopes() {
     }
 }
 
-fn ctx_world_snow_line(config: &WorldGenConfig) -> f32 {
-    rai_worldgen::scale::snow_line_meters(config)
-}
-
 #[test]
 fn snow_stays_off_the_plains() {
     let config = config_for_biomes();
-    let map = BiomeMap::new(&config);
+    let field = DensityField::new(&config);
+    let map = BiomeMap::for_field(&config, &field);
+    let mountains: Vec<_> = field
+        .plan()
+        .sites
+        .iter()
+        .filter(|site| site.kind == rai_worldgen::planner::FeatureKind::Mountain)
+        .collect();
     let plains = TERRAIN_FLOOR + TERRAIN_PLAINS_CLEARANCE;
-    let mut snow = 0u32;
     for i in 0..800i32 {
         let x = (i * 19 % 509) as f32 + 0.5;
         let z = (i * 47 % 509) as f32 + 0.5;
-        if map.biome_at(x, z, plains) == Biome::Snow {
-            snow += 1;
+        let point = glam::Vec2::new(x, z);
+        if mountains.iter().all(|m| m.pos.distance(point) > m.radius) {
+            assert_ne!(
+                map.biome_at(x, z, plains),
+                Biome::Snow,
+                "nieve fuera de las montañas en ({x}, {z})"
+            );
         }
     }
-    assert_eq!(snow, 0, "la nieve no debe pintar las llanuras");
 }
 
 #[test]
@@ -442,7 +420,9 @@ fn river_bank_blends_mud_with_surroundings() {
             if along.length_squared() <= f32::EPSILON {
                 continue;
             }
-            let normal = glam::Vec2::new(-along.y, along.x).normalize() * river.width;
+            // El cajón entero es lodo: la mezcla empieza tras el cuadro húmedo.
+            let out = river.width * 1.3 + MUD_BAND_M + MUD_FADE_M * 0.5;
+            let normal = glam::Vec2::new(-along.y, along.x).normalize() * out;
             let shore = b + normal;
             let w =
                 ctx.weights_with_slope(shore.x, shore.y, field.height_at(shore.x, shore.y), 0.0);
@@ -539,11 +519,9 @@ fn config_with_shares(shares: BiomeShares) -> WorldGenConfig {
     config
 }
 
-/// Fracción del disco que ocupa cada bioma (índice canónico) sobre el relieve
-/// `height_at`, con la nieve ajustada a ese relieve.
-fn disk_fractions_on(config: &WorldGenConfig, height_at: impl Fn(f32, f32) -> f32) -> [f32; 4] {
-    let mut map = BiomeMap::new(config);
-    map.fit_snow_to_terrain(&height_at);
+/// Fracción del disco que ocupa cada bioma (índice canónico).
+fn disk_fractions(config: &WorldGenConfig) -> [f32; 4] {
+    let map = BiomeMap::new(config);
     let radius = config.bounds.width.min(config.bounds.length) * 0.5;
     let (cx, cz) = (config.bounds.width * 0.5, config.bounds.length * 0.5);
     let mut counts = [0u32; 4];
@@ -555,155 +533,11 @@ fn disk_fractions_on(config: &WorldGenConfig, height_at: impl Fn(f32, f32) -> f3
             if (x - cx).hypot(z - cz) > radius {
                 continue;
             }
-            counts[map.biome_at(x, z, height_at(x, z)).index()] += 1;
+            counts[map.biome_at(x, z, 0.0).index()] += 1;
             total += 1;
         }
     }
     counts.map(|count| count as f32 / total as f32)
-}
-
-fn disk_fractions(config: &WorldGenConfig) -> [f32; 4] {
-    disk_fractions_on(config, |_, _| 0.0)
-}
-
-/// Relieve sintético: llanura en el borde y cumbre de 48 m en el centro.
-fn central_peak(config: &WorldGenConfig) -> impl Fn(f32, f32) -> f32 {
-    let radius = config.bounds.width.min(config.bounds.length) * 0.5;
-    let (cx, cz) = (config.bounds.width * 0.5, config.bounds.length * 0.5);
-    move |x, z| 8.0 + 40.0 * (1.0 - (x - cx).hypot(z - cz) / radius).max(0.0)
-}
-
-#[test]
-fn biome_shares_put_snow_on_the_highest_ground() {
-    let config = config_with_shares(BiomeShares {
-        grassland: 85,
-        forest: 0,
-        desert: 0,
-        snow: 15,
-    });
-    let peak = central_peak(&config);
-    let fractions = disk_fractions_on(&config, &peak);
-    let snow = fractions[Biome::Snow.index()];
-    assert!(
-        snow < 0.08,
-        "nieve no debe bajar de las cumbres ({:.1} % del disco)",
-        snow * 100.0
-    );
-
-    let mut map = BiomeMap::new(&config);
-    map.fit_snow_to_terrain(&peak);
-    let (cx, cz) = (config.bounds.width * 0.5, config.bounds.length * 0.5);
-    let mid = peak(cx + 40.0, cz);
-    assert_eq!(map.biome_at(cx, cz, peak(cx, cz)), Biome::Snow);
-    assert_eq!(map.biome_at(cx + 40.0, cz, mid), Biome::Grassland);
-    assert!(
-        mid > 8.0 && mid < peak(cx, cz) - 4.0,
-        "el control de ladera debe ser más bajo que la cumbre"
-    );
-}
-
-#[test]
-fn snow_share_grows_monotonically_on_mountain_relief() {
-    let peak = central_peak(&config_for_biomes());
-    let mut previous = 0.0f32;
-    for snow in [10u8, 25, 45, 65, 85] {
-        let config = config_with_shares(BiomeShares {
-            grassland: 100 - snow,
-            forest: 0,
-            desert: 0,
-            snow,
-        });
-        let fractions = disk_fractions_on(&config, &peak);
-        let got = fractions[Biome::Snow.index()];
-        assert!(
-            got > previous + 1.0e-4,
-            "más nieve debe cubrir más monte: {snow} % -> {:.3} % (antes {:.3} %)",
-            got * 100.0,
-            previous * 100.0
-        );
-        previous = got;
-    }
-    assert!(
-        previous > 0.015,
-        "85 % de nieve debe cubrir una franja visible de la montaña ({:.1} %)",
-        previous * 100.0
-    );
-}
-
-#[test]
-fn snow_share_grows_monotonically_in_generated_world() {
-    let base_config = config_for_biomes();
-    let field = DensityField::new(&base_config);
-    let radius = base_config.bounds.width.min(base_config.bounds.length) * 0.5;
-    let (cx, cz) = (
-        base_config.bounds.width * 0.5,
-        base_config.bounds.length * 0.5,
-    );
-    let mut previous = 0u32;
-    for snow in [10u8, 30, 50, 70, 90] {
-        let mut config = base_config.clone();
-        config.biomes.shares = Some(BiomeShares {
-            grassland: 100 - snow,
-            forest: 0,
-            desert: 0,
-            snow,
-        });
-        let map = BiomeMap::for_field(&config, &field);
-        let mut covered = 0u32;
-        for iz in 0..48 {
-            for ix in 0..48 {
-                let x = cx - radius + (ix as f32 + 0.5) * radius * 2.0 / 48.0;
-                let z = cz - radius + (iz as f32 + 0.5) * radius * 2.0 / 48.0;
-                if (x - cx).hypot(z - cz) > radius {
-                    continue;
-                }
-                let y = field.height_at(x, z);
-                if map.biome_at(x, z, y) == Biome::Snow {
-                    covered += 1;
-                }
-            }
-        }
-        assert!(
-            covered > previous,
-            "más porcentaje de nieve debe ampliar la cobertura: {snow} % -> {covered} muestras (antes {previous})"
-        );
-        previous = covered;
-    }
-    assert!(previous > 0, "el mundo debe tener nieve en las cumbres");
-}
-
-#[test]
-fn snow_share_100_covers_high_ground_but_not_plains() {
-    let config = config_with_shares(BiomeShares {
-        grassland: 1,
-        forest: 0,
-        desert: 0,
-        snow: 100,
-    });
-    let peak = central_peak(&config);
-    let fractions = disk_fractions_on(&config, &peak);
-    assert!(
-        fractions[Biome::Snow.index()] > 0.02,
-        "100 % de nieve debe cubrir la parte alta del monte ({:.1} %)",
-        fractions[Biome::Snow.index()] * 100.0
-    );
-    assert_eq!(
-        disk_fractions_on(&config, |_, _| 8.0)[Biome::Snow.index()],
-        0.0,
-        "la nieve no debe bajar a la llanura"
-    );
-}
-
-#[test]
-fn biome_shares_keep_snow_off_flat_ground() {
-    let config = config_with_shares(BiomeShares {
-        grassland: 50,
-        forest: 0,
-        desert: 0,
-        snow: 50,
-    });
-    let fractions = disk_fractions_on(&config, |_, _| 8.0);
-    assert_eq!(fractions[Biome::Snow.index()], 0.0);
 }
 
 #[test]
@@ -729,18 +563,20 @@ fn biome_shares_set_the_area_of_each_biome() {
 }
 
 #[test]
-fn biome_shares_ignore_disabled_biomes_and_renormalize() {
-    let mut config = config_with_shares(BiomeShares {
+fn old_snow_shares_are_dropped_and_the_ground_renormalized() {
+    let config = config_with_shares(BiomeShares {
         grassland: 30,
         forest: 0,
         desert: 30,
         snow: 40,
     });
-    config.biomes.snow = false;
     let fractions = disk_fractions(&config);
     assert_eq!(fractions[Biome::Snow.index()], 0.0);
-    assert!((fractions[Biome::Grassland.index()] - 0.5).abs() < 0.05);
-    assert!((fractions[Biome::Desert.index()] - 0.5).abs() < 0.05);
+    // El agua de la configuración topa el desierto y la pradera ocupa el
+    // resto.
+    let desert = fractions[Biome::Desert.index()];
+    assert!((0.2..0.42).contains(&desert), "desierto {desert}");
+    assert!((fractions[Biome::Grassland.index()] - (1.0 - desert)).abs() < 1.0e-3);
 }
 
 #[test]
@@ -928,8 +764,7 @@ fn desert_never_wins_near_water_in_any_mode() {
                     }
                     desert_seen += 1;
                     for lake in &lakes {
-                        let reach =
-                            1.0 + buffer / (lake.radius.max(1.0) * 0.75);
+                        let reach = 1.0 + buffer / (lake.radius.max(1.0) * 0.75);
                         assert!(
                             lake.norm_dist(x, z) + 1.0e-3 >= reach,
                             "desierto a {:.1} m del lago en ({x}, {z}) (size {size}, seed {seed}, shares {})",
@@ -959,6 +794,10 @@ fn desert_never_wins_near_water_in_any_mode() {
             desert: 100,
             snow: 0,
         });
+        // Sin agua en la configuración no hay tope que encoja la sonda; el
+        // campo conserva sus ríos y lagos.
+        probe_config.rivers.enabled = false;
+        probe_config.lakes.base.enabled = false;
         let probe_map = BiomeMap::for_field(&probe_config, &field);
         for (width, path) in &rivers {
             let water_edge = width * 1.3;
@@ -978,8 +817,7 @@ fn desert_never_wins_near_water_in_any_mode() {
                     let distance = polyline_distance_to(path, p);
                     if !(water_edge + 1.0..water_edge + buffer - 1.0).contains(&distance)
                         || lakes.iter().any(|lake| {
-                            lake.norm_dist(p.x, p.y)
-                                < 1.0 + buffer / (lake.radius.max(1.0) * 0.75)
+                            lake.norm_dist(p.x, p.y) < 1.0 + buffer / (lake.radius.max(1.0) * 0.75)
                         })
                     {
                         continue;
@@ -999,7 +837,7 @@ fn desert_never_wins_near_water_in_any_mode() {
 }
 
 #[test]
-fn desert_share_is_kept_when_water_excludes_its_patches() {
+fn desert_shrinks_into_the_low_zone_and_reports_it() {
     for (size, seed) in [(512.0f32, 7u32), (512.0, 555), (1000.0, 7)] {
         let mut config = config_for_biomes();
         config.seed = seed;
@@ -1036,10 +874,22 @@ fn desert_share_is_kept_when_water_excludes_its_patches() {
             }
         }
         let share = desert as f32 / total as f32;
+        // Pedido el 40 %: el agua lo topa (17 % en 512 m) y aun así solo cabe
+        // en la zona baja libre de agua.
+        let lakes = config.lakes.base.max_count;
+        let rivers = config.rivers.max_count;
+        let cap = rai_plugin_api::worldgen_limits::desert_share_cap(size, rivers, lakes);
+        let cap = cap as f32 / 100.0;
         assert!(
-            (share - 0.40).abs() < 0.12 && share > 0.25,
-            "el desierto debe conservar su cuota recolocándose lejos del agua: {:.1} % (size {size}, seed {seed})",
+            share > 0.02 && share < cap + 0.05,
+            "desierto {:.1} % (size {size}, seed {seed})",
             share * 100.0
         );
+        if share < cap - 0.07 {
+            assert!(
+                map.desert_shortfall().is_some(),
+                "recorte sin avisar (size {size}, seed {seed})"
+            );
+        }
     }
 }

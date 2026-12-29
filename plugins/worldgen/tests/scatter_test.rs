@@ -177,8 +177,9 @@ fn biome_constraint_is_respected() {
     rules.biomes = vec![biome_name(rai_worldgen::biomes::Biome::Snow).to_string()];
     rules.max_instances = 500;
     let out = scatter(&field, &config, &rules, blueprint_hash("bp"), None);
+    assert!(!out.is_empty(), "las cimas nevadas admiten modelos");
     for p in &out {
-        let biome = rai_worldgen::biomes::BiomeMap::new(&config).biome_at(
+        let biome = rai_worldgen::biomes::BiomeMap::for_field(&config, &field).biome_at(
             p.position[0],
             p.position[2],
             p.position[1],

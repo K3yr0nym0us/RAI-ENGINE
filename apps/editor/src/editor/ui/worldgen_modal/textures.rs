@@ -1,6 +1,7 @@
 use egui::Color32;
 use egui_phosphor::regular as icons;
 use rai_engine_core::texture_library::TERRAIN_LAYERS;
+use serde_json::json;
 
 use crate::editor::app::EditorApp;
 use crate::editor::theme;
@@ -8,9 +9,24 @@ use crate::editor::worldgen;
 
 use super::super::widgets;
 
-/// Terrain layer shown for each biome, in biome order (grassland, forest,
-/// snow, desert).
-const BIOME_LAYERS: [&str; 4] = ["Grass", "Forest", "Snow", "Sand"];
+/// Terrain layer of each texture slot: the biomes in biome order (grassland,
+/// forest, snow, desert) and then the mud.
+const BIOME_LAYERS: [&str; 5] = ["Grass", "Forest", "Snow", "Sand", "Mud"];
+/// Texture slot of the mud, a surface without a biome.
+pub(super) const MUD_SLOT: usize = 4;
+
+/// Snow and mud are surfaces: removing their texture disables nothing.
+pub(crate) fn is_surface_slot(slot: usize) -> bool {
+    slot == worldgen::SNOW_BIOME || slot == MUD_SLOT
+}
+
+fn texture_override(panel: &worldgen::PanelState, slot: usize) -> Option<&String> {
+    if slot == MUD_SLOT {
+        panel.mud_texture_override.as_ref()
+    } else {
+        panel.biome_texture_overrides.get(slot)?.as_ref()
+    }
+}
 /// Photos the plugin used to ship; a saved override may still point at one.
 const RETIRED_TERRAIN_FILES: [&str; 8] = [
     "Grass.jpg",
@@ -24,6 +40,8 @@ const RETIRED_TERRAIN_FILES: [&str; 8] = [
 ];
 /// Height of each biome's texture preview; it spans the column width.
 pub(super) const BIOME_PREVIEW_HEIGHT: f32 = 96.0;
+/// The snow and mud cards are smaller than the biome columns.
+const SURFACE_PREVIEW_HEIGHT: f32 = 64.0;
 const BIOME_PREVIEW_THUMBNAIL_PX: u32 = 256;
 const BIOME_PREVIEW_LARGE_PX: u32 = 1024;
 
@@ -53,9 +71,9 @@ fn biome_texture_source(
     biome_index: usize,
 ) -> Option<BiomeTextureSource> {
     let layer = BIOME_LAYERS.get(biome_index).copied();
-    match panel.biome_texture_overrides.get(biome_index) {
-        Some(Some(path)) if path.is_empty() => None,
-        Some(Some(path)) if !is_retired_terrain_photo(std::path::Path::new(path)) => {
+    match texture_override(panel, biome_index) {
+        Some(path) if path.is_empty() => None,
+        Some(path) if !is_retired_terrain_photo(std::path::Path::new(path)) => {
             Some(BiomeTextureSource::Custom(std::path::PathBuf::from(path)))
         }
         _ => layer.map(BiomeTextureSource::Default),
@@ -189,6 +207,22 @@ fn pick_biome_texture_file(locale: crate::editor::cli::Locale) -> Option<std::pa
 
 pub(super) fn sync_biome_texture_overrides_to_project(app: &mut EditorApp) {
     app.project_state.worldgen_biome_textures = app.worldgen.panel.biome_texture_overrides.clone();
+    app.project_state.worldgen_mud_texture = app
+        .worldgen
+        .panel
+        .mud_texture_override
+        .clone()
+        .filter(|path| !path.is_empty());
+}
+
+/// Gives the engine the own photos of the snow and mud layers.
+pub(super) fn send_surface_textures(app: &mut EditorApp) {
+    if !app.cli.context.is_3d() {
+        return;
+    }
+    let snow = texture_override(&app.worldgen.panel, worldgen::SNOW_BIOME).cloned();
+    let mud = app.worldgen.panel.mud_texture_override.clone();
+    app.send_engine(json!({ "cmd": "set_surface_textures", "snow": snow, "mud": mud }));
 }
 
 pub(super) fn sync_biome_scatter_to_project(app: &mut EditorApp) {
@@ -251,16 +285,17 @@ pub(super) fn set_biome_texture_override(
     biome_index: usize,
     value: Option<String>,
 ) {
-    if let Some(slot) = app
-        .worldgen
-        .panel
-        .biome_texture_overrides
-        .get_mut(biome_index)
-    {
+    let panel = &mut app.worldgen.panel;
+    if biome_index == MUD_SLOT {
+        panel.mud_texture_override = value;
+    } else if let Some(slot) = panel.biome_texture_overrides.get_mut(biome_index) {
         *slot = value;
     }
     app.worldgen.biome_textures_synced = true;
     sync_biome_texture_overrides_to_project(app);
+    if is_surface_slot(biome_index) {
+        send_surface_textures(app);
+    }
 }
 
 pub(super) fn biome_texture_preview(
@@ -270,7 +305,12 @@ pub(super) fn biome_texture_preview(
     locale: crate::editor::cli::Locale,
 ) -> Option<BiomeTextureAction> {
     let source = biome_texture_source(panel, biome_index);
-    let size = egui::vec2(ui.available_width(), BIOME_PREVIEW_HEIGHT);
+    let height = if is_surface_slot(biome_index) {
+        SURFACE_PREVIEW_HEIGHT
+    } else {
+        BIOME_PREVIEW_HEIGHT
+    };
+    let size = egui::vec2(ui.available_width(), height);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
 
     if let Some(source) = &source {
@@ -411,13 +451,18 @@ pub(super) fn biome_texture_name(index: usize, locale: crate::editor::cli::Local
         1 => crate::editor::i18n::tr(locale, "Forest").to_owned(),
         2 => crate::editor::i18n::tr(locale, "Snow").to_owned(),
         3 => crate::editor::i18n::tr(locale, "Desert").to_owned(),
+        MUD_SLOT => crate::editor::i18n::tr(locale, "Mud").to_owned(),
         _ => format!("Biome {}", index + 1),
     }
 }
 
-/// Quita la textura asignada a un bioma, que queda desactivado.
+/// Quita la textura asignada: un bioma queda desactivado; la nieve y el lodo
+/// siguen en el mundo con la textura de librería.
 pub(crate) fn remove_biome_texture(app: &mut EditorApp, index: usize) {
     set_biome_texture_override(app, index, Some(String::new()));
+    if is_surface_slot(index) {
+        return;
+    }
     if let Some(enabled) = app.worldgen.panel.biomes.get_mut(index) {
         *enabled = false;
     }

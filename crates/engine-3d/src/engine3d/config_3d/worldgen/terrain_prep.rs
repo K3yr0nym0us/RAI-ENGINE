@@ -1,5 +1,7 @@
 use rai_engine_core::texture_library::{TERRAIN_LAYERS, TerrainLayer};
 
+use super::surface::SurfaceTextures;
+
 impl crate::engine3d::engine::State {
     /// Lanza (si no corre ya) el hilo `rai-terrain-prep`: decodifica las
     /// fotos 4K de la librería y las reduce al lado del array fuera del hilo principal.
@@ -17,11 +19,12 @@ impl crate::engine3d::engine::State {
         let normals = terrain_normals_enabled(self.graphics_texture_tier);
         self.worldgen.terrain_prep_token = self.worldgen.terrain_prep_token.wrapping_add(1);
         let token = self.worldgen.terrain_prep_token;
+        let own = self.worldgen.surface_textures.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         let spawned = std::thread::Builder::new()
             .name("rai-terrain-prep".into())
             .spawn(move || {
-                let result = decode_terrain_layers(cap, side, normals);
+                let result = decode_terrain_layers(cap, side, normals, &own);
                 let _ = tx.send((token, result));
             });
         match spawned {
@@ -177,12 +180,14 @@ impl crate::engine3d::engine::State {
         let normals = terrain_normals_enabled(self.graphics_texture_tier)
             && self.reserve_terrain_normal_layers();
         let count = TERRAIN_LAYERS.len() * if normals { 2 } else { 1 };
+        let own = self.worldgen.surface_textures.clone();
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         let spawned = std::thread::Builder::new()
             .name("rai-terrain-tier-prep".to_string())
             .spawn(move || {
                 for (index, layer) in TERRAIN_LAYERS.iter().enumerate() {
-                    let (colour, normal) = match prepare_terrain_layer(layer, cap, side, normals) {
+                    let prepared = prepare_surface_layer(layer, &own, cap, side, normals);
+                    let (colour, normal) = match prepared {
                         Ok(chains) => (Ok(chains.colour), chains.normal.map(Ok)),
                         Err(error) => (Err(error.clone()), normals.then_some(Err(error))),
                     };
@@ -236,6 +241,74 @@ impl crate::engine3d::engine::State {
         {
             log::warn!("[worldgen] no se pudo re-aplicar el tier a {name}: {error}");
         }
+    }
+
+    /// Cambia las fotos propias de nieve y lodo. Con las capas ya en GPU (o
+    /// en preparación) las vuelve a decodificar en fondo.
+    pub fn set_surface_textures(&mut self, snow: Option<String>, mud: Option<String>) {
+        let own = SurfaceTextures::new(snow, mud);
+        if own == self.worldgen.surface_textures {
+            return;
+        }
+        self.worldgen.surface_textures = own;
+        // El re-aplicado del tier en curso lleva las fotos anteriores.
+        if let Some(job) = self.texture_tier_job.as_mut() {
+            job.restart_terrain_phase();
+        }
+        if self.worldgen.terrain_prep_rx.is_some() {
+            self.worldgen_invalidate_terrain_prep();
+            self.worldgen_launch_terrain_prep();
+            return;
+        }
+        if self.worldgen.material_base.is_none() {
+            return;
+        }
+        let cap = self.texture_source_cap();
+        let side = self.texture_array.side();
+        let normals = self.worldgen.normal_base.is_some();
+        let own = self.worldgen.surface_textures.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let spawned = std::thread::Builder::new()
+            .name("rai-surface-prep".into())
+            .spawn(move || {
+                for (index, layer) in TERRAIN_LAYERS.iter().enumerate() {
+                    if !SurfaceTextures::covers(layer.name) {
+                        continue;
+                    }
+                    let (colour, normal) =
+                        match prepare_surface_layer(layer, &own, cap, side, normals) {
+                            Ok(chains) => (Ok(chains.colour), chains.normal.map(Ok)),
+                            Err(error) => (Err(error), None),
+                        };
+                    let normal = normal.map(|mips| (index + TERRAIN_LAYERS.len(), mips));
+                    for (index, mips) in std::iter::once((index, colour)).chain(normal) {
+                        if tx.send(PreparedTerrainTierLayer { index, mips }).is_err() {
+                            return;
+                        }
+                    }
+                }
+            });
+        match spawned {
+            Ok(_) => self.worldgen.surface_prep_rx = Some(rx),
+            Err(error) => {
+                log::warn!("[worldgen] no se pudo preparar la nieve y el lodo: {error}");
+            }
+        }
+    }
+
+    /// Sube las capas de nieve y lodo que ya estén, sin esperar al hilo.
+    pub(super) fn worldgen_poll_surface_prep(&mut self) {
+        let Some(rx) = self.worldgen.surface_prep_rx.take() else {
+            return;
+        };
+        loop {
+            match rx.try_recv() {
+                Ok(prepared) => self.upload_prepared_terrain_tier_layer(prepared),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => return,
+            }
+        }
+        self.worldgen.surface_prep_rx = Some(rx);
     }
 
     /// Reserva una capa verde entre el checker y Grass para que no sean vecinas.
@@ -396,17 +469,61 @@ pub(super) fn prepare_terrain_layer(
     })
 }
 
+/// Como [`prepare_terrain_layer`], con la foto propia de la capa si la tiene:
+/// sin graduar, con la rugosidad de la librería y sin su relieve. Si no se
+/// puede abrir, queda la de la librería.
+pub(super) fn prepare_surface_layer(
+    layer: &TerrainLayer,
+    own: &SurfaceTextures,
+    cap: u32,
+    side: u32,
+    normals: bool,
+) -> Result<TerrainLayerChains, String> {
+    let mut chains = prepare_terrain_layer(layer, cap, side, normals)?;
+    let Some(path) = own.path(layer.name) else {
+        return Ok(chains);
+    };
+    let mut colour = match decode_map(path) {
+        Ok(image) => fit_to_layer(image, cap, side),
+        Err(error) => {
+            log::warn!(
+                "[worldgen] {} usa la textura de librería: {error}",
+                layer.name
+            );
+            return Ok(chains);
+        }
+    };
+    let chain = |base| crate::engine3d::texture::generate_mip_chain_owned(base, side, side);
+    if let Some(library) = chains.colour.first() {
+        for (pixel, rough) in colour
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(library.as_chunks::<4>().0)
+        {
+            pixel[3] = rough[3];
+        }
+    }
+    chains.colour = chain(colour);
+    if chains.normal.is_some() {
+        let flat = [128, 128, 255, 255].repeat((side * side) as usize);
+        chains.normal = Some(chain(flat));
+    }
+    Ok(chains)
+}
+
 /// Las capas de terreno en el orden de `TERRAIN_LAYERS`, preparadas en
 /// paralelo. Corre en el hilo `rai-terrain-prep`.
 pub(crate) fn decode_terrain_layers(
     cap: u32,
     side: u32,
     normals: bool,
+    own: &SurfaceTextures,
 ) -> Result<Vec<TerrainLayerChains>, String> {
     std::thread::scope(|scope| {
         let handles: Vec<_> = TERRAIN_LAYERS
             .iter()
-            .map(|layer| scope.spawn(move || prepare_terrain_layer(layer, cap, side, normals)))
+            .map(|layer| scope.spawn(move || prepare_surface_layer(layer, own, cap, side, normals)))
             .collect();
         handles
             .into_iter()

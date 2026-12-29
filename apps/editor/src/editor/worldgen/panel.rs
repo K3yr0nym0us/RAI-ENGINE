@@ -1,9 +1,9 @@
-use rai_plugin_api::worldgen_limits::WorldFeature;
+use rai_plugin_api::worldgen_limits::{WorldFeature, desert_share_cap};
 use serde_json::{Value, json};
 
 use super::biomes::{
     BIOME_IDS, SIZE_DEFAULT, SIZE_MAX, SIZE_MIN, clamp_biomes, feature_cap, feature_sizes,
-    height_for_radius, normalize_biome_shares, size_to_radius,
+    height_for_radius, limit_desert_share, normalize_biome_shares, size_to_radius,
 };
 use super::catalog::{
     default_worldgen_env_models_for_biome, model_scatter_rules, worldgen_env_models_for_biome,
@@ -24,6 +24,10 @@ pub struct PanelState {
     pub biomes: [bool; 4],
     pub biome_shares: [u32; 4],
     pub biome_texture_overrides: [Option<String>; 4],
+    /// Own photo of the mud of rivers and lakes; `None` = library texture.
+    pub mud_texture_override: Option<String>,
+    /// Sound of the steps on that mud; empty = silent.
+    pub mud_footstep_sound: String,
     /// Entradas de scatter por bioma (modelo del plugin + reglas configurables).
     pub biome_scatter_entries: [Vec<BiomeScatterEntry>; 4],
     /// Sound id assigned to each biome's footsteps (`BIOME_IDS` order).
@@ -55,7 +59,7 @@ impl Default for PanelState {
     fn default() -> Self {
         let biomes = clamp_biomes(&[true; 4], size_to_radius(SIZE_DEFAULT));
         let shares = normalize_biome_shares(&[0; 4], &biomes);
-        Self {
+        let mut panel = Self {
             seed: random_seed(),
             size: SIZE_DEFAULT,
             voxel_size: 1.0,
@@ -68,6 +72,8 @@ impl Default for PanelState {
             biomes,
             biome_shares: shares,
             biome_texture_overrides: std::array::from_fn(|_| None),
+            mud_texture_override: None,
+            mud_footstep_sound: rai_engine_core::footsteps::DEFAULT_MUD_FOOTSTEP.to_string(),
             biome_scatter_entries: default_biome_scatter_entries(),
             biome_footstep_sounds: rai_engine_core::footsteps::default_biome_footsteps(),
             replace_world: true,
@@ -75,20 +81,44 @@ impl Default for PanelState {
             relief: 1.0,
             cover: 1.0,
             erosion: 1.0,
-        }
+        };
+        panel.clamp_counts();
+        let cap = panel.desert_cap();
+        limit_desert_share(&mut panel.biome_shares, &mut panel.biomes, cap);
+        panel
     }
 }
 
 impl PanelState {
-    /// The counts stay as asked for: the world gets [`feature_cap`] of them at
-    /// most, and a larger size brings them back.
+    /// Cuts every requested count down to [`feature_cap`] for the size.
+    fn clamp_counts(&mut self) {
+        for (count, feature) in [
+            (&mut self.mountains, WorldFeature::Mountains),
+            (&mut self.hills, WorldFeature::Hills),
+            (&mut self.plains, WorldFeature::Plains),
+            (&mut self.lakes, WorldFeature::Lakes),
+            (&mut self.rivers, WorldFeature::Rivers),
+            (&mut self.caves, WorldFeature::Caves),
+        ] {
+            *count = (*count).min(feature_cap(feature, self.size));
+        }
+    }
+
     pub fn clamp_to_size(mut self, size: u32) -> Self {
         self.size = size.clamp(SIZE_MIN, SIZE_MAX);
+        self.clamp_counts();
         self.biomes = clamp_biomes(&self.biomes, size_to_radius(self.size));
         self.biome_shares = normalize_biome_shares(&self.biome_shares, &self.biomes);
         self.biome_scatter_entries =
             normalize_biome_scatter_entries(&self.biome_scatter_entries, &self.biomes);
+        let cap = self.desert_cap();
+        limit_desert_share(&mut self.biome_shares, &mut self.biomes, cap);
         self
+    }
+
+    /// Largest desert share for the rivers and lakes asked for.
+    pub fn desert_cap(&self) -> u32 {
+        desert_share_cap(self.size as f32, self.rivers, self.lakes)
     }
 
     /// JSON camelCase de `WorldGenConfig` esperado por el motor.
@@ -210,9 +240,9 @@ pub fn biome_scatter_rules(biome_index: usize) -> ScatterRules {
     match biome_index {
         // Grassland: clumps/flowers/shrubs.
         0 => ScatterRules {
-            max_instances: 350,
-            density: 45,
-            min_distance: 3.0,
+            max_instances: 400,
+            density: 100,
+            min_distance: 2.4,
             altitude_min: 0.0,
             altitude_max: 1000.0,
             max_slope_deg: 30.0,
@@ -225,9 +255,9 @@ pub fn biome_scatter_rules(biome_index: usize) -> ScatterRules {
         },
         // Forest: ferns/logs/stumps.
         1 => ScatterRules {
-            max_instances: 260,
-            density: 35,
-            min_distance: 4.0,
+            max_instances: 200,
+            density: 100,
+            min_distance: 3.0,
             altitude_min: 0.0,
             altitude_max: 1000.0,
             max_slope_deg: 35.0,
@@ -240,9 +270,9 @@ pub fn biome_scatter_rules(biome_index: usize) -> ScatterRules {
         },
         // Snow: tundra grass.
         2 => ScatterRules {
-            max_instances: 220,
-            density: 30,
-            min_distance: 3.5,
+            max_instances: 180,
+            density: 100,
+            min_distance: 2.7,
             altitude_min: 0.0,
             altitude_max: 2000.0,
             max_slope_deg: 30.0,

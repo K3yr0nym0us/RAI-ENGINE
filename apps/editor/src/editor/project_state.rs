@@ -43,6 +43,10 @@ pub struct ProjectState {
     pub worldgen_biome_scatter: Option<[Vec<WorldgenScatterEntryConfig>; 4]>,
     /// Per-biome footstep sounds in `BIOME_IDS` order; `None` = defaults.
     pub worldgen_biome_footsteps: Option<[String; 4]>,
+    /// Own photo of the mud surface; `None` = library texture.
+    pub worldgen_mud_texture: Option<String>,
+    /// Footstep sound of the mud surface; `None` = default, empty = silent.
+    pub worldgen_mud_footstep: Option<String>,
     /// Adjustable terrain footstep mix and detection.
     pub footsteps: rai_engine_core::footsteps::FootstepSettings,
 }
@@ -112,6 +116,13 @@ impl ProjectState {
             worldgen_biome_textures: worldgen_biome_textures_field(value),
             worldgen_biome_scatter: worldgen_biome_scatter_field(value),
             worldgen_biome_footsteps: worldgen_biome_footsteps_field(value),
+            worldgen_mud_texture: string_field(value, "worldGenMudTexture")
+                .filter(|path| !path.trim().is_empty()),
+            // Empty is a choice (silent), not a missing value.
+            worldgen_mud_footstep: value
+                .get("worldGenMudFootstep")
+                .and_then(Value::as_str)
+                .map(|sound| sound.trim().to_string()),
             footsteps: value
                 .get("footstepSettings")
                 .cloned()
@@ -631,7 +642,10 @@ mod tests {
         assert_eq!(saved[0][0]["collision"], json!(true));
         assert_eq!(saved[0][1]["collision"], json!(false));
         let reopened = ProjectState::from_value(&json!({ "worldGenBiomeScatter": saved }));
-        assert_eq!(reopened.worldgen_biome_scatter, state.worldgen_biome_scatter);
+        assert_eq!(
+            reopened.worldgen_biome_scatter,
+            state.worldgen_biome_scatter
+        );
     }
 
     #[test]

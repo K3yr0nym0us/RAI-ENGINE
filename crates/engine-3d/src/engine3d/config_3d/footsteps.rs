@@ -1,5 +1,5 @@
-//! Terrain footsteps: detects steps of moving entities, looks up the biome of
-//! the column under each foot and plays the sound assigned to that biome.
+//! Terrain footsteps: detects steps of moving entities, looks up the surface
+//! (snow or mud) or else the biome under each foot and plays its sound.
 //! Mixing settings and per-biome sounds are shared with the editor and Rhai.
 
 use std::collections::{HashMap, HashSet};
@@ -8,12 +8,13 @@ use glam::Vec3;
 
 use rai_engine_core::built_in_sounds::{BuiltInAudio, BuiltInSound};
 use rai_engine_core::footsteps::{
-    BIOME_FOOTSTEP_COUNT, FootstepEntityState, FootstepSettings, biome_index, clamp_volume,
-    default_biome_footsteps, select_footstep_sound,
+    BIOME_FOOTSTEP_COUNT, DEFAULT_MUD_FOOTSTEP, FootstepEntityState, FootstepSettings, biome_index,
+    clamp_volume, default_biome_footsteps, select_footstep_sound,
 };
 use rai_engine_core::player_ui::game_menu::{GameMenuHost, MenuClip};
 
 use crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_KEYBOARD_SPEED;
+use crate::engine3d::config_3d::worldgen::surface::{Surface, SurfaceColumn};
 use crate::engine3d::ecs::{Hidden, NonSelectable, Transform};
 use crate::engine3d::engine::State;
 use crate::engine3d::engine::audio::DecodedAudio;
@@ -101,6 +102,8 @@ pub struct FootstepsRuntime {
     /// Sound id per biome, in `rai_engine_core::ground_blend::BIOME_IDS`
     /// order (grassland, forest, snow, desert); empty = silent.
     pub biome_sounds: [String; BIOME_FOOTSTEP_COUNT],
+    /// Sound id of the mud of rivers and lakes; empty = silent.
+    pub mud_sound: String,
     /// Stride tracking of the current play run.
     pub entities: HashMap<u32, FootstepEntityState>,
     pub configs: FootstepEntityConfigs,
@@ -113,6 +116,7 @@ impl Default for FootstepsRuntime {
         Self {
             settings: FootstepSettings::default(),
             biome_sounds: default_biome_footsteps(),
+            mud_sound: DEFAULT_MUD_FOOTSTEP.to_string(),
             entities: HashMap::new(),
             configs: FootstepEntityConfigs::default(),
             clips: HashMap::new(),
@@ -184,15 +188,13 @@ fn advance_footsteps(
     if !interval.is_finite() || interval <= 0.0 || !horizontal.is_finite() || horizontal <= 0.0 {
         return;
     }
-    let previous_travel = if state.travel.is_finite()
-        && state.travel >= 0.0
-        && state.travel < interval
-    {
-        state.travel
-    } else {
-        state.travel = 0.0;
-        0.0
-    };
+    let previous_travel =
+        if state.travel.is_finite() && state.travel >= 0.0 && state.travel < interval {
+            state.travel
+        } else {
+            state.travel = 0.0;
+            0.0
+        };
     let total = previous_travel + horizontal;
     let mut contact_at = interval - previous_travel;
     while contact_at <= horizontal {
@@ -209,10 +211,7 @@ fn column_at(foot: Vec3, cell: f32, scene_offset: Vec3) -> Option<(i32, i32)> {
         return None;
     }
     let rel = foot - scene_offset;
-    Some((
-        (rel.x / cell).floor() as i32,
-        (rel.z / cell).floor() as i32,
-    ))
+    Some(((rel.x / cell).floor() as i32, (rel.z / cell).floor() as i32))
 }
 
 /// Biome id of the generated column under `foot` (`None` when no worldgen
@@ -227,6 +226,22 @@ pub fn biome_at(
     let (col_x, col_z) = column_at(foot, cell, scene_offset)?;
     let index = usize::from(*columns.get(&(col_x, col_z))?);
     rai_plugin_api::worldgen::BIOME_NAMES.get(index).copied()
+}
+
+/// Snow or mud under `foot` in the generated world.
+#[must_use]
+pub fn surface_at(
+    columns: &HashMap<(i32, i32), SurfaceColumn>,
+    cell: f32,
+    scene_offset: Vec3,
+    foot: Vec3,
+) -> Option<Surface> {
+    let column = column_at(foot, cell, scene_offset)?;
+    let rel = foot - scene_offset;
+    let inside = |v: f32, index: i32| v / cell - index as f32;
+    columns
+        .get(&column)?
+        .at(inside(rel.x, column.0), inside(rel.z, column.1))
 }
 
 /// Sound id assigned to the biome under `foot`; empty or missing biome = none.
@@ -318,6 +333,9 @@ impl State {
     /// Biome id under `foot` in the generated world.
     #[must_use]
     pub fn footstep_biome_at(&self, foot: Vec3) -> Option<&'static str> {
+        if self.footstep_surface_at(foot) == Some(Surface::Snow) {
+            return Some("snow");
+        }
         biome_at(
             &self.worldgen.biome_columns,
             self.worldgen.chunk_cell,
@@ -326,10 +344,29 @@ impl State {
         )
     }
 
-    /// Sound id assigned to the biome under `foot`; `None` without a generated
-    /// biome or when the biome is silent.
+    fn footstep_surface_at(&self, foot: Vec3) -> Option<Surface> {
+        surface_at(
+            &self.worldgen.surface_columns,
+            self.worldgen.chunk_cell,
+            self.worldgen.scene_offset,
+            foot,
+        )
+    }
+
+    /// Sound id of the surface or else the biome under `foot`; `None` without
+    /// generated ground or when it is silent.
     #[must_use]
     pub fn footstep_sound_at(&self, foot: Vec3) -> Option<&str> {
+        let surface = match self.footstep_surface_at(foot) {
+            Some(Surface::Mud) => Some(self.footsteps.mud_sound.as_str()),
+            Some(Surface::Snow) => biome_index("snow")
+                .and_then(|index| self.footsteps.biome_sounds.get(index))
+                .map(String::as_str),
+            None => None,
+        };
+        if let Some(sound) = surface {
+            return (!sound.is_empty()).then_some(sound);
+        }
         sound_at(
             &self.worldgen.biome_columns,
             &self.footsteps.biome_sounds,
@@ -447,11 +484,7 @@ impl State {
                 let along = (offset / horizontal).clamp(0.0, 1.0);
                 let contact = previous + delta * along;
                 let side = if *left { -1.0 } else { 1.0 } * FOOT_LATERAL_OFFSET;
-                let foot = Vec3::new(
-                    contact.x - dz * side,
-                    contact.y,
-                    contact.z + dx * side,
-                );
+                let foot = Vec3::new(contact.x - dz * side, contact.y, contact.z + dx * side);
                 let Some(assigned) = self.footstep_sound_at(foot).map(str::to_string) else {
                     continue;
                 };
@@ -487,7 +520,10 @@ mod tests {
         assert_eq!(biome_at(&map, cell, offset, foot), Some("desert"));
         let mut assigned = sounds();
         assigned[biome_index("desert").unwrap()] = "snd_sand".to_string();
-        assert_eq!(sound_at(&map, &assigned, cell, offset, foot), Some("snd_sand"));
+        assert_eq!(
+            sound_at(&map, &assigned, cell, offset, foot),
+            Some("snd_sand")
+        );
     }
 
     #[test]
@@ -633,7 +669,10 @@ mod tests {
             assert!(sound.starts_with("footstep_grass_"), "{sound}");
             seen_sounds.insert(sound);
             let pitch = runtime.next_pitch();
-            assert!((0.9_f32 - 1e-6..=1.1_f32 + 1e-6).contains(&pitch), "{pitch}");
+            assert!(
+                (0.9_f32 - 1e-6..=1.1_f32 + 1e-6).contains(&pitch),
+                "{pitch}"
+            );
             seen_low_pitch |= pitch < 1.0;
             seen_high_pitch |= pitch > 1.0;
         }

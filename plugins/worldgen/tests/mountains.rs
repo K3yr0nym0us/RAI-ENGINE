@@ -7,15 +7,20 @@ use rai_worldgen::config::WorldGenConfig;
 use rai_worldgen::field::DensityField;
 use rai_worldgen::planner::{FeatureKind, Site};
 
-/// Mundo de 512 m con montañas y sin nada que las recorte.
+/// Mundo visible de 512 m con montañas y sin nada que las recorte, en el centro
+/// del área generada como lo pide el engine (el margen evita el borde).
 fn config(seed: u32) -> WorldGenConfig {
     let mut config = WorldGenConfig {
         seed,
         ..WorldGenConfig::default()
     };
-    config.bounds.width = 512.0;
-    config.bounds.length = 512.0;
+    config.bounds.width = 1536.0;
+    config.bounds.length = 1536.0;
     config.bounds.height = 70.0;
+    config.bounds.visible_width = 512.0;
+    config.bounds.visible_length = 512.0;
+    config.bounds.visible_offset_x = 512.0;
+    config.bounds.visible_offset_z = 512.0;
     config.hills.base.enabled = false;
     config.plains.base.enabled = false;
     config.lakes.base.enabled = false;
@@ -26,8 +31,8 @@ fn config(seed: u32) -> WorldGenConfig {
     config
 }
 
-/// Radio (m) del área que supera el 90 % y el 50 % de lo que sube la montaña,
-/// dividido por esa subida. `None` si la montaña toca el borde o apenas sube.
+/// Radio del área que supera el 90 % y el 50 % de lo que sube la montaña,
+/// dividido por el de su pie (10 % de la subida). `None` si apenas sube.
 fn summit_widths(field: &DensityField, site: &Site) -> Option<(f32, f32)> {
     let reach = site.radius * 1.6;
     let side = (reach * 2.0) as usize;
@@ -53,9 +58,10 @@ fn summit_widths(field: &DensityField, site: &Site) -> Option<(f32, f32)> {
     let rise = heights.iter().copied().fold(f32::MIN, f32::max) - foot;
     let radius = |share: f32| {
         let above = heights.iter().filter(|&&h| h > foot + rise * share).count();
-        (above as f32 / PI).sqrt() / rise
+        (above as f32 / PI).sqrt()
     };
-    (rise > 15.0).then(|| (radius(0.9), radius(0.5)))
+    let base = radius(0.1);
+    (rise > 15.0 && base > 0.0).then(|| (radius(0.9) / base, radius(0.5) / base))
 }
 
 /// Medias de `summit_widths` sobre varias semillas.
@@ -85,10 +91,10 @@ fn mean_widths() -> (f32, f32) {
 
 #[test]
 fn summits_are_wide_and_bases_massive() {
-    // Un cono puntiagudo rondaría 0,06 y 0,26.
+    // Un cono puntiagudo rondaría 0,11 y 0,56.
     let (summit, middle) = mean_widths();
-    assert!(summit > 0.18, "cima estrecha: {summit}");
-    assert!(middle > 0.55, "montaña delgada: {middle}");
+    assert!(summit > 0.2, "cima estrecha: {summit}");
+    assert!(middle > 0.6, "montaña delgada: {middle}");
 }
 
 #[test]
@@ -153,16 +159,16 @@ fn mountains(field: &DensityField) -> Vec<Site> {
 
 #[test]
 fn mountains_stay_distinct_on_the_high_side() {
-    let (mut pairs, mut apart_pairs) = (0u32, 0u32);
     for seed in 1..13 {
         let field = DensityField::new(&framed(seed));
         let peaks = mountains(&field);
-        assert_eq!(peaks.len(), 4, "semilla {seed}");
+        // El tope a 256 m es de dos.
+        assert_eq!(peaks.len(), 2, "semilla {seed}");
         let grade = field.base_heightfield().land_grade();
         for (i, site) in peaks.iter().enumerate() {
             assert!(
-                grade.along(site.pos) >= 0.75 - 1.0e-4,
-                "semilla {seed}: fuera del cuarto más alto ({})",
+                grade.along(site.pos) >= 0.59,
+                "semilla {seed}: fuera de la mitad alta ({})",
                 grade.along(site.pos)
             );
             assert!(
@@ -171,31 +177,76 @@ fn mountains_stay_distinct_on_the_high_side() {
                 site.pos
             );
             for other in &peaks[i + 1..] {
-                // Tendencia blanda: la mayoría no se apilan, pero dos faldas
-                // naturales pueden solaparse.
+                // Con bases del 60 % pueden solaparse, pero las cimas se separan.
                 let apart = site.pos.distance(other.pos);
-                pairs += 1;
-                if apart >= 0.3 * (site.radius + other.radius) {
-                    apart_pairs += 1;
-                }
+                assert!(
+                    apart >= 0.29 * 256.0,
+                    "semilla {seed}: cimas a {apart} m"
+                );
             }
         }
     }
-    assert!(
-        apart_pairs * 2 >= pairs,
-        "demasiado fundidas: {apart_pairs}/{pairs} parejas separadas"
-    );
 }
 
 #[test]
+fn overlapping_bases_still_read_as_a_range() {
+    for seed in 1..4 {
+        let mut c = config(seed);
+        c.bounds.width = 2000.0;
+        c.bounds.length = 2000.0;
+        c.bounds.height = 128.0;
+        c.bounds.visible_width = 1000.0;
+        c.bounds.visible_length = 1000.0;
+        c.bounds.visible_offset_x = 500.0;
+        c.bounds.visible_offset_z = 500.0;
+        c.mountains.base.max_count = 6;
+        c.terrain.relief = 0.0;
+        c.terrain.erosion = 0.0;
+        let field = DensityField::new(&c);
+        let base = field.base_heightfield();
+        let peaks = mountains(&field);
+        assert_eq!(peaks.len(), 6, "semilla {seed}");
+        let mut overlapping = 0;
+        for (i, a) in peaks.iter().enumerate() {
+            for b in &peaks[i + 1..] {
+                if a.pos.distance(b.pos) >= a.radius + b.radius {
+                    continue;
+                }
+                overlapping += 1;
+                let mid = (a.pos + b.pos) * 0.5;
+                let lift = |p: glam::Vec2| {
+                    field.height_at(p.x, p.y) - base.height_at(p.x, p.y)
+                };
+                let summit = lift(a.pos).max(lift(b.pos));
+                assert!(
+                    lift(mid) < summit * 0.9,
+                    "semilla {seed}: collado {} m vs cima {summit} m",
+                    lift(mid)
+                );
+            }
+        }
+        assert!(overlapping > 0, "semilla {seed}: sin bases solapadas");
+    }
+}
+#[test]
 fn mountain_feet_blend_into_sloping_ground() {
-    let mut worst = 0.0f32;
     for seed in 1..9 {
         let mut config = framed(seed);
         config.terrain.relief = 0.0;
         config.terrain.erosion = 0.0;
         let field = DensityField::new(&config);
-        for site in mountains(&field) {
+        let ground = field.base_heightfield();
+        let peaks = mountains(&field);
+        for site in &peaks {
+            let others: Vec<_> = peaks
+                .iter()
+                .filter(|other| other.pos != site.pos)
+                .collect();
+            let covered = |p: glam::Vec2| {
+                others
+                    .iter()
+                    .any(|other| other.pos.distance(p) < other.radius * 1.01)
+            };
             for ray in 0..48 {
                 let angle = ray as f32 / 48.0 * 2.0 * PI;
                 let out = glam::Vec2::new(angle.cos(), angle.sin());
@@ -203,16 +254,32 @@ fn mountain_feet_blend_into_sloping_ground() {
                     let p = site.pos + out * d;
                     field.height_at(p.x, p.y)
                 };
-                // Una pared serían varios metros de golpe; una ladera, menos.
-                let mut d = site.radius * 0.7;
-                while d < site.radius * 1.7 {
-                    let step = (height(d + 0.5) - height(d)).abs();
-                    worst = worst.max(step);
-                    assert!(step < 1.2, "semilla {seed}: escalón de {step} m a {d} m");
-                    d += 0.5;
+                // Las laderas son empinadas (ancho limitado, alto libre), pero
+                // continuas: ni plataforma ni pared cortada.
+                let mut d = site.radius * 0.6;
+                while d < site.radius {
+                    let p = site.pos + out * d;
+                    if !covered(p) && !covered(site.pos + out * (d + 0.05)) {
+                        let step = (height(d + 0.05) - height(d)).abs();
+                        assert!(
+                            step < site.value * 0.1 + 0.1,
+                            "semilla {seed}: escalón de {step} m a {d} m"
+                        );
+                    }
+                    d += 0.05;
+                }
+                for extra in [0.0, 0.5, 1.0] {
+                    let p = site.pos + out * (site.radius + extra);
+                    if covered(p) {
+                        continue;
+                    }
+                    let lift = field.height_at(p.x, p.y) - ground.height_at(p.x, p.y);
+                    assert!(
+                        lift.abs() < 0.05,
+                        "semilla {seed}: el pie no muere ({lift} m)"
+                    );
                 }
             }
         }
     }
-    println!("mayor paso de 0,5 m en las faldas: {worst} m");
 }

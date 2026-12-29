@@ -1,6 +1,6 @@
 use super::kinds::*;
 use super::layout::*;
-use super::work_area::{content_window_size, keep_inside};
+use super::work_area::{content_window_size, keep_inside, measured_width_floor};
 use winit::window::WindowButtons;
 
 #[test]
@@ -241,4 +241,14 @@ fn a_content_sized_window_is_capped_to_the_screen_and_kept_inside_it() {
         keep_inside((900, -40), (1112, 700), (0, 0), (1920, 1040)),
         (808, 0)
     );
+}
+
+#[test]
+fn overflowing_content_widens_the_window_once() {
+    // Laid out in a 1140 px window, the content spilled 108 px past it.
+    let floor = measured_width_floor(0.0, 1140.0, 108.0);
+    assert_eq!(floor, 1248.0);
+    // Once it fits, the width holds instead of falling back to the estimate.
+    assert_eq!(measured_width_floor(floor, 1248.0, 0.0), 1248.0);
+    assert_eq!(measured_width_floor(0.0, 1140.0, -40.0), 0.0);
 }

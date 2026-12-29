@@ -695,6 +695,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Limited by rivers and lakes"
+      },
+      "source": "Limited by rivers and lakes",
+      "template": {
+        "text": "受河流和湖泊限制"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Make local"
       },
       "source": "Make local",
@@ -720,6 +730,16 @@
       "source": "Preview on a phone (portrait)",
       "template": {
         "text": "在手机（竖屏）上预览"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove the assigned texture for this surface? The world uses the library texture."
+      },
+      "source": "Remove the assigned texture for this surface? The world uses the library texture.",
+      "template": {
+        "text": "要移除分配给此表面的纹理吗？世界将使用库中的纹理。"
       }
     },
     {
@@ -2805,11 +2825,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Enabled biomes always add up to 100% of the world, at least {n}% each"
+        "key": "Enabled biomes always add up to 100% of the ground, at least {n}% each"
       },
-      "source": "Enabled biomes always add up to 100% of the world, at least {n}% each",
+      "source": "Enabled biomes always add up to 100% of the ground, at least {n}% each",
       "template": {
-        "text": "启用的生物群落加起来总是达到世界的 100%，每个生物群落至少为 {n}%"
+        "text": "已启用的生物群系总和始终为地面的 100%，每个至少 {n}%"
       }
     },
     {

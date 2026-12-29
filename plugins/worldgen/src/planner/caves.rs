@@ -348,14 +348,11 @@ fn furnish(walk: &mut CaveWalk, heading: Vec2, voxel: f32, rng: &mut Rng) {
         if longest < 1.2 || (!hanging && !beside) {
             continue;
         }
-        let dry = walk.pools.iter().all(|pool| {
-            p.distance(Vec2::new(pool.center.x, pool.center.z)) > pool.radius + SPIKE_BASE
-        });
         let apart = walk.spikes.iter().all(|other| {
             other.hanging != hanging
                 || p.distance(Vec2::new(other.base.x, other.base.z)) > SPIKE_BASE * 1.8
         });
-        if !apart || (!hanging && !dry) {
+        if !apart {
             continue;
         }
         let base = if hanging {

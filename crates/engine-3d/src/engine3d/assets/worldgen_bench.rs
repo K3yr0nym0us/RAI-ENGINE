@@ -149,8 +149,13 @@ fn worldgen_terrain_photos_cpu_cost() {
     let mut best = f64::MAX;
     for _ in 0..3 {
         let started = Instant::now();
-        let layers = crate::engine3d::config_3d::worldgen::decode_terrain_layers(side, side, true)
-            .expect("terrain photos");
+        let layers = crate::engine3d::config_3d::worldgen::decode_terrain_layers(
+            side,
+            side,
+            true,
+            &Default::default(),
+        )
+        .expect("terrain photos");
         best = best.min(ms(started));
         drop(layers);
     }

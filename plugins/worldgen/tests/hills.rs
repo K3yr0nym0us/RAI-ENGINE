@@ -64,19 +64,16 @@ fn river_distance(river: &RiverPath, point: Vec2) -> f32 {
     if river.points.len() == 1 {
         return (river.points[0].0 - point).length();
     }
-    river
-        .points
-        .windows(2)
-        .fold(f32::MAX, |least, pair| {
-            let (a, ab) = (pair[0].0, pair[1].0 - pair[0].0);
-            let len2 = ab.length_squared();
-            let t = if len2 <= f32::EPSILON {
-                0.0
-            } else {
-                ((point - a).dot(ab) / len2).clamp(0.0, 1.0)
-            };
-            least.min((point - (a + ab * t)).length())
-        })
+    river.points.windows(2).fold(f32::MAX, |least, pair| {
+        let (a, ab) = (pair[0].0, pair[1].0 - pair[0].0);
+        let len2 = ab.length_squared();
+        let t = if len2 <= f32::EPSILON {
+            0.0
+        } else {
+            ((point - a).dot(ab) / len2).clamp(0.0, 1.0)
+        };
+        least.min((point - (a + ab * t)).length())
+    })
 }
 
 fn hills(plan: &FeaturePlan) -> impl Iterator<Item = &Site> {
@@ -183,9 +180,7 @@ fn hills_prefer_desert_and_plains() {
                 .collect();
             let preferred = |x: f32, z: f32, y: f32| -> bool {
                 biomes.biome_at(x, z, y) == Biome::Desert
-                    || plains
-                        .iter()
-                        .any(|plain| plain.norm_dist(x, z) < 1.0)
+                    || plains.iter().any(|plain| plain.norm_dist(x, z) < 1.0)
             };
             let margin = 24.0f32.min(side * 0.25);
             let span = side - 2.0 * margin;
@@ -212,10 +207,16 @@ fn hills_prefer_desert_and_plains() {
             }
         }
     }
-    assert!(hill_total >= 20, "muestras de colinas insuficientes: {hill_total}");
+    assert!(
+        hill_total >= 20,
+        "muestras de colinas insuficientes: {hill_total}"
+    );
     let hill_rate = hill_hits as f32 / hill_total as f32;
     let world_rate = world_hits as f32 / world_total as f32;
-    assert!(world_rate > 0.05, "el mundo de prueba debe tener terreno preferido");
+    assert!(
+        world_rate > 0.05,
+        "el mundo de prueba debe tener terreno preferido"
+    );
     assert!(
         hill_rate > world_rate + 0.12,
         "las colinas prefieren desierto/llanura: colinas {hill_rate:.2}, mundo {world_rate:.2}"

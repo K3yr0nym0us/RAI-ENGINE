@@ -48,6 +48,7 @@ pub use lod::{TERRAIN_LOD1_MIN_DISTANCE_M, TERRAIN_LOD2_MIN_DISTANCE_M, terrain_
 pub use terrain_prep::PreparedTerrainTierLayer;
 #[cfg(test)]
 pub(crate) use terrain_prep::decode_terrain_layers;
+pub mod surface;
 pub(crate) use terrain_prep::{terrain_detail_fade, terrain_layer_code, terrain_normals_enabled};
 
 #[cfg(test)]

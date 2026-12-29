@@ -59,6 +59,30 @@ impl WaterColumns {
             .binary_search_by_key(&at, |column| (column.x, column.z))
             .is_ok()
     }
+
+    /// Distance from `(x, z)` to the water, looking no farther than `reach`
+    /// (`f32::MAX` beyond it). `skip` leaves out columns by their centre.
+    pub(crate) fn distance(&self, x: f32, z: f32, reach: f32, skip: impl Fn(Vec2) -> bool) -> f32 {
+        let cell = self.cell_size;
+        if self.columns.is_empty() || cell <= 0.0 {
+            return f32::MAX;
+        }
+        let span =
+            |v: f32| ((v - reach) / cell).floor() as i32..=((v + reach) / cell).floor() as i32;
+        let point = Vec2::new(x, z);
+        let mut nearest = f32::MAX;
+        for ix in span(x) {
+            for iz in span(z) {
+                let low = Vec2::new(ix as f32, iz as f32) * cell;
+                let away = point.distance(point.clamp(low, low + cell));
+                let center = low + cell * 0.5;
+                if away < nearest.min(reach) && self.is_wet(center.x, center.y) && !skip(center) {
+                    nearest = away;
+                }
+            }
+        }
+        nearest
+    }
 }
 
 /// Per column: distance to the axis, bed height and flow of each stretch that

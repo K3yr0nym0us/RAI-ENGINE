@@ -1,0 +1,38 @@
+# AGENTS.md — World generator plugin (`plugins/worldgen/`)
+
+## World design rules
+Mandatory invariants for any change to generation or configuration, valid for every seed, map size and preset.
+
+1. The terrain is always sloped, so there is a high zone and a low zone. The elevation difference in metres between them grows with the generated map size; the gradient does not need to get steeper.
+2. Mountains:
+   - Every mountain has a different shape.
+   - Mountains spawn only in the higher (uphill) half of the map, using the whole half.
+   - Mountains are big: no base is wider than 60% of the world's width, and typical ones are close to it (none below about 50%).
+   - No needles: height is about 0.34 × the base width (about 0.20 × the world side; about 100 m in a 500 m world), whatever older configs ask for.
+   - Keep the requested count. Separate them as much as the zone allows (bases apart); if they cannot fit, bases may partially touch but summits stay clearly distinct.
+   - They keep looking like mountains at that size: ridges, peaks and gullies.
+   - A 500 m world has at most 3 mountains.
+   - No map has more than 6 mountains.
+   - The separation between mountains increases in larger worlds.
+3. Hills spawn far from water and from mountains.
+4. Rivers always start at a map edge in the high zone and end either in a lake or at a map edge in the low zone. They always flow strictly downhill, never level; meandering is allowed.
+   - When there are lakes, rivers end in them: one river per lake; only a river without a free lake goes to the low edge. A river never runs through a lake.
+   - Every configured lake appears inside the visible world whenever it physically fits (low half preferred). A lake is never removed because a river passes by: the river goes around it or ends in it.
+5. Deserts always spawn in the lowest zone of the map (its lower half, so that the 50% maximum fits on a dry map) and far from every water source. Water takes priority: if both cannot be met (e.g. rivers or lakes occupy that zone), reduce the desert and report it to the user; never move or remove rivers or lakes for it.
+   - The desert size the user can choose in the world generation modal is limited by the amount of water sources configured (rivers and lakes): the more water, the smaller the maximum desert. Maximum share of the map, in percent: `50 − 20 × rivers/max rivers for the size − 20 × lakes/max lakes for the size`, rounded, never below 10; disabled water counts as zero and cave pools do not count (at 500 m: no water 50, 1+2 → 37, 2+4 → 23, 3+6 → 10). The excess goes to the other enabled biomes (to grassland if the desert was alone).
+6. The whole wet basin of every river and lake is pure mud: bed, inner walls (also steep ones, where rock, snow and sand must not win) and up to the water edge, along the full course (meanders, mouths, map-edge ends). Mud continues about 1 m (one world cell) past the water edge, then may fade, so the surrounding ground looks damp.
+7. Lakes and rivers grow in proportion to the map, and the larger the map the more meanders a river can have.
+8. The visible water of a river is about 4% of the world's side (20 m at 500 m), with a minimum of 3 m in tiny worlds. Config and editor defaults must not distort it.
+9. The visible water of a lake is at least 4× the river width across (about 80–125 m at 500 m), with or without a river flowing into it. A lake that does not fit away from the other lakes and the mountains is not planted.
+10. Snow is not a biome share and has no switch: it is always on mountain summits, which must look clearly white (upper part of every mountain, however steep).
+    - Only on giant maps (side 1000 m or more) it also covers the whole mountain and the ground around its foot, with an irregular edge: about 15 m past the foot at 1000 m, up to 60 m at 2000 m.
+    - Snow never covers mud, water or basins, and never reaches the desert zone.
+    - Scatter models assigned to snow and footsteps follow the snow.
+11. Grassland, forest and desert are the only ground biomes: their shares add up to 100% of the usable ground, which is the visible ground inside the world disk excluding mountain footprints and water (rivers, lakes and cave pools). The desert share is the real share of that usable ground the user chose (subject to rule 5). With none enabled the ground is grassland. Old projects with a snow share are renormalised proportionally.
+    - Forest only spawns in the high (uphill) half of the map (from the upper edge of the desert zone, also when desert is disabled or zero, and in climate mode without shares) and near water sources (rivers and lakes), within a band of about 6% of the visible side (18–90 m; about 35 m in a 584 m world). If the forest share cannot fit in that zone, shrink it and hand the excess to the other ground biomes; never move water or mountains.
+12. Snow and mud are surfaces with their own configurable texture and footstep sound.
+13. Caves: neither stalactites nor stalagmites avoid pools; they may hang over them or stand in them.
+
+Every new world design requirement from the owner must be added to this file.
+
+These describe the target behavior: where the current code differs, the rules win. If a rule cannot be satisfied for a seed or config, do not break it silently.

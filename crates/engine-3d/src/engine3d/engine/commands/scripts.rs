@@ -81,6 +81,12 @@ impl State {
             EngineCommand::Only3d(EngineCommand3dOnly::SetBiomeFootsteps { sounds }) => {
                 self.set_biome_footsteps(sounds);
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetMudFootstep { sound }) => {
+                self.footsteps.mud_sound = sound.trim().to_string();
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetSurfaceTextures { snow, mud }) => {
+                self.set_surface_textures(snow, mud);
+            }
             other => return Some(other),
         }
         None

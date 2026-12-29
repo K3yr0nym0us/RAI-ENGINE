@@ -92,6 +92,8 @@ fn authored_state(project_type: &str, files: &Path) -> ProjectState {
                 collision: true,
             }]
         })),
+        worldgen_mud_texture: Some("textures/wet_mud.png".to_string()),
+        worldgen_mud_footstep: Some("footstep_dirt_1".to_string()),
         worldgen_biome_footsteps: Some([
             "snd_custom".into(),
             "footstep_forest_2".into(),

@@ -1,6 +1,6 @@
-//! Montañas: exactamente las pedidas, repartidas por el cuarto más alto de la
-//! rampa del mundo visible. No se escalan con el área generada: fuera no hay más.
-
+//! Montañas: las pedidas hasta el tope del tamaño, repartidas por la mitad alta
+//! de la rampa del mundo visible. No se escalan con el área generada: fuera no
+//! hay más. Sus bases llegan al 60 % del ancho visible (radios de hasta el 30 %).
 use glam::Vec2;
 
 use crate::config::WorldGenConfig;
@@ -8,21 +8,29 @@ use crate::field::HeightField;
 use crate::seed::{Rng, SALT_MOUNTAINS, domain_seed, mix_u32};
 
 use super::rivers::Frame;
-use super::{FeatureKind, MASSIF_HEIGHT, MASSIF_SPREAD, Site};
+use super::shape::SHAPE_VARIANTS;
+use super::{FeatureKind, Site};
 
+/// Radio máximo de una montaña respecto al lado visible: 30 % (base del 60 %).
+const MAX_RADIUS_SHARE: f32 = crate::scale::MOUNTAIN_BASE_SHARE * 0.5;
+/// La más estrecha respecto a la más ancha: todas rondan el tope.
+const NARROWEST_SHARE: f32 = 0.85;
+/// Separación mínima entre cimas respecto al lado visible. Con bases tan anchas
+/// las bases se solapan; las cimas se separan al menos un 30 % del lado.
+const APART_SHARE: f32 = 0.30;
 /// Franja de las cimas, en fracciones de la cuesta (`u`) y del ancho (`v`).
-/// `u` cubre solo el cuarto más alto de la rampa (75–100 %).
-const U_SPAN: (f32, f32) = (0.75, 0.95);
-const V_SPAN: (f32, f32) = (0.05, 0.95);
+/// `u` es la mitad alta, sin que la nieve de las cimas baje al desierto.
+const U_SPAN: (f32, f32) = (0.6, 0.9);
+const V_SPAN: (f32, f32) = (0.1, 0.9);
 /// Separación buscada respecto a la de un reparto en rejilla. Es una
 /// preferencia blanda: si no cabe, la montaña se acepta igualmente.
 const SPREAD: f32 = 0.9;
 /// Candidatas por montaña antes de quedarse con una bien apartada.
 const CANDIDATES: u32 = 128;
 /// Altura de la montaña más alta, como fracción de su cupo.
-const TALLEST_SHARE: (f32, f32) = (0.94, 0.99);
+const TALLEST_SHARE: (f32, f32) = (0.96, 0.99);
 /// Alturas del resto: todas claramente por debajo de la más alta y repartidas.
-const OTHER_SHARE: (f32, f32) = (0.78, 0.90);
+const OTHER_SHARE: (f32, f32) = (0.80, 0.90);
 /// Ruido con el que se eligen candidatas: rompe filas y rejillas regulares.
 const SCORE_JITTER: (f32, f32) = (0.85, 1.0);
 
@@ -114,10 +122,7 @@ impl Layout {
             }
             Self::Side { far } => {
                 let v = rng.range_f32(0.0, 0.5);
-                (
-                    rng.next_f32(),
-                    if *far { 1.0 - v } else { v },
-                )
+                (rng.next_f32(), if *far { 1.0 - v } else { v })
             }
         };
         (
@@ -155,43 +160,24 @@ pub(super) fn place_mountains(
         return Vec::new();
     }
 
-    let mut summits: Vec<Vec2> = Vec::with_capacity(count);
-    for _ in 0..count {
-        let (mut best, mut best_score) = (None::<Vec2>, f32::NEG_INFINITY);
-        let (mut fallback, mut fallback_apart) = (Vec2::ZERO, -1.0f32);
-        for _ in 0..CANDIDATES {
-            let (u, v) = layout.candidate(&mut rng);
-            let p = frame.world(frame.deep * u, frame.wide * v);
-            let near = summits
-                .iter()
-                .fold(f32::MAX, |n, &s| n.min(s.distance(p)));
-            if near > fallback_apart {
-                (fallback, fallback_apart) = (p, near);
-            }
-            // La atenuación de borde rebaja el macizo junto a los límites del
-            // área generada: una cima ahí no nacería con su relieve completo.
-            if base.edge_fallback(p.x, p.y) < 0.75 {
-                continue;
-            }
-            // Preferencia blanda por la separación objetivo; más allá apenas
-            // suma y, si todas las candidatas se solapan, se acepta la mejor.
-            let beyond = (near - spacing).max(0.0);
-            let room = near.min(spacing) + beyond * 0.15;
-            let score = room * rng.range_f32(SCORE_JITTER.0, SCORE_JITTER.1);
-            if score > best_score {
-                (best, best_score) = (Some(p), score);
-            }
-        }
-        summits.push(best.unwrap_or(fallback));
-    }
+    let side = frame.deep.min(frame.wide);
+    // El dibujo sorteado primero; si no deja separarlas, uno disperso, y en
+    // último caso el zigzag, que siempre las separa.
+    let apart = side * APART_SHARE;
+    let summits = [&layout, &Layout::Scattered]
+        .into_iter()
+        .find_map(|layout| scatter_summits(&mut rng, layout, frame, base, count, spacing, apart))
+        .unwrap_or_else(|| slotted_summits(&mut rng, frame, count));
 
     // Radios y alturas naturales, barajadas: el tamaño no sigue el orden de
-    // colocación ni la posición en la fila.
+    // colocación ni la posición en la fila. El ancho sale solo del mundo.
+    let widest = side * MAX_RADIUS_SHARE;
+    let narrowest = widest * NARROWEST_SHARE;
     let mut radii: Vec<f32> = (0..count)
-        .map(|_| rng.range_f32(mountains.base.min_size, mountains.base.max_size) * MASSIF_SPREAD)
+        .map(|_| rng.range_f32(narrowest, widest))
         .collect();
     shuffle(&mut rng, &mut radii);
-    let full = mountains.max_height * MASSIF_HEIGHT;
+    let full = mountains.max_height;
     let top = rng.range_i32(0, count as i32 - 1) as usize;
     let tallest = full * rng.range_f32(TALLEST_SHARE.0, TALLEST_SHARE.1);
     let others = count.saturating_sub(1);
@@ -217,13 +203,77 @@ pub(super) fn place_mountains(
         values.push(value);
     }
 
+    // Cada montaña toma una variante distinta; el paso 5 es coprimo con 12.
+    let first = rng.range_i32(0, SHAPE_VARIANTS as i32 - 1) as u32;
     (0..count)
         .map(|i| Site {
             kind: FeatureKind::Mountain,
             pos: summits[i],
             radius: radii[i],
             value: values[i],
-            ridge: rng.range_f32(0.88, 1.0),
+            ridge: ((first + i as u32 * 5) % SHAPE_VARIANTS) as f32 / SHAPE_VARIANTS as f32
+                + 0.5 / SHAPE_VARIANTS as f32,
+        })
+        .collect()
+}
+
+/// Cimas según el dibujo, a `apart` metros como mínimo. `None` si alguna no
+/// encontró sitio.
+fn scatter_summits(
+    rng: &mut Rng,
+    layout: &Layout,
+    frame: &Frame,
+    base: &HeightField,
+    count: usize,
+    spacing: f32,
+    apart: f32,
+) -> Option<Vec<Vec2>> {
+    let spacing = spacing.max(apart);
+    let mut summits: Vec<Vec2> = Vec::with_capacity(count);
+    for _ in 0..count {
+        let (mut best, mut best_score) = (None::<Vec2>, f32::NEG_INFINITY);
+        for _ in 0..CANDIDATES {
+            let (u, v) = layout.candidate(rng);
+            let p = frame.world(frame.deep * u, frame.wide * v);
+            let near = summits.iter().fold(f32::MAX, |n, &s| n.min(s.distance(p)));
+            // La atenuación de borde rebaja el macizo junto a los límites del
+            // área generada: una cima ahí no nacería con su relieve completo.
+            if near < apart || base.edge_fallback(p.x, p.y) < 0.75 {
+                continue;
+            }
+            // Preferencia blanda por la separación objetivo; más allá apenas
+            // suma.
+            let beyond = (near - spacing).max(0.0);
+            let room = near.min(spacing) + beyond * 0.15;
+            let score = room * rng.range_f32(SCORE_JITTER.0, SCORE_JITTER.1);
+            if score > best_score {
+                (best, best_score) = (Some(p), score);
+            }
+        }
+        summits.push(best?);
+    }
+    Some(summits)
+}
+
+/// Reparto garantizado: en zigzag, alternando la fila baja y la alta a lo ancho.
+/// Con seis como mucho, todas quedan a unos `0,3` anchos o más.
+fn slotted_summits(rng: &mut Rng, frame: &Frame, count: usize) -> Vec<Vec2> {
+    let step = (V_SPAN.1 - V_SPAN.0) / count.saturating_sub(1).max(1) as f32;
+    let first = usize::from(rng.chance(0.5));
+    (0..count)
+        .map(|i| {
+            let v = if count == 1 {
+                rng.range_f32(V_SPAN.0, V_SPAN.1)
+            } else {
+                V_SPAN.0 + step * i as f32 + rng.range_f32(-0.012, 0.012)
+            };
+            let row = if (i + first) % 2 == 0 {
+                U_SPAN.0
+            } else {
+                U_SPAN.1
+            };
+            let u = row + rng.range_f32(-0.008, 0.008);
+            frame.world(frame.deep * u, frame.wide * v)
         })
         .collect()
 }

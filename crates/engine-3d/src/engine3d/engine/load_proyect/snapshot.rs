@@ -521,6 +521,9 @@ pub fn build_minimal_project_from_store(
         resources: None,
         footstepSettings: Default::default(),
         world_gen_biome_footsteps: None,
+        world_gen_mud_footstep: None,
+        world_gen_mud_texture: None,
+        world_gen_biome_textures: None,
         worldGen3d: None,
         worldGenBiomeScatter: None,
     }

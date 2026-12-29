@@ -94,6 +94,17 @@ pub struct TerrainTierQueue {
     closed: bool,
 }
 
+impl TextureTierRepackJob {
+    /// Repite la fase de terreno si aún no terminó: su hilo se prepara de
+    /// nuevo con las fotos vigentes.
+    pub(crate) fn restart_terrain_phase(&mut self) {
+        if !self.terrain_queue.is_done() {
+            self.terrain_rx = None;
+            self.terrain_queue = TerrainTierQueue::default();
+        }
+    }
+}
+
 impl TerrainTierQueue {
     /// Programa la recepción de `total` capas. Idempotente.
     pub(super) fn arm(&mut self, total: usize) {

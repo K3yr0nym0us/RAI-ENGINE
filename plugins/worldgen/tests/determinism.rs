@@ -91,8 +91,9 @@ fn ridged_produces_peaks_not_basins() {
 
 #[test]
 fn heightfield_is_deterministic_and_clamped_to_bounds() {
-    let config = WorldGenConfig::default();
+    let mut config = WorldGenConfig::default();
     config.validate().expect("config por defecto valida");
+    rai_worldgen::scale::fit_config_to_world(&mut config);
     let field = DensityField::new(&config);
     let mut first_pass = Vec::new();
     for i in 0..500i32 {

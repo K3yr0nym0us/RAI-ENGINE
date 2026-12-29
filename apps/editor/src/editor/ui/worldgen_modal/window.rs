@@ -12,6 +12,7 @@ use super::common::{
     Btn, DANGER_BG, DANGER_TEXT, bootstrap_button, generation_progress, localize_toast, t,
 };
 use super::terrain::{terrain_configuration, terrain_min_width};
+use super::textures::send_surface_textures;
 
 /// Width of the "distribute across the world" panel.
 const SCATTER_PANEL_WIDTH: f32 = 320.0;
@@ -39,6 +40,12 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) -> WorldGen
             .worldgen_biome_footsteps
             .clone()
             .unwrap_or_else(rai_engine_core::footsteps::default_biome_footsteps);
+        app.worldgen.panel.mud_texture_override = app.project_state.worldgen_mud_texture.clone();
+        app.worldgen.panel.mud_footstep_sound = app
+            .project_state
+            .worldgen_mud_footstep
+            .clone()
+            .unwrap_or_else(|| rai_engine_core::footsteps::DEFAULT_MUD_FOOTSTEP.to_string());
         let entries: [Vec<worldgen::BiomeScatterEntry>; 4] =
             if let Some(saved) = &app.project_state.worldgen_biome_scatter {
                 std::array::from_fn(|i| {
@@ -78,6 +85,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) -> WorldGen
         if app.cli.context.is_3d() {
             let sounds = app.worldgen.panel.biome_footstep_sounds.clone();
             app.send_engine(json!({ "cmd": "set_biome_footsteps", "sounds": sounds }));
+            let sound = app.worldgen.panel.mud_footstep_sound.clone();
+            app.send_engine(json!({ "cmd": "set_mud_footstep", "sound": sound }));
+            send_surface_textures(app);
         }
     }
     if app.worldgen.library_path.is_none() {

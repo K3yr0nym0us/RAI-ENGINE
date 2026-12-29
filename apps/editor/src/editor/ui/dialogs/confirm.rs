@@ -279,12 +279,15 @@ pub(super) fn content(app: &EditorApp, source: ConfirmSource) -> Option<Content>
         }
         ConfirmSource::BiomeTexture => {
             let index = app.worldgen.biome_texture_remove_confirm?;
+            let question = if crate::editor::ui::worldgen_modal::is_surface_slot(index) {
+                "Remove the assigned texture for this surface? The world uses the library texture."
+            } else {
+                "Remove the assigned texture for this biome? The slot will show a placeholder."
+            };
             content(
                 t("Remove texture"),
                 vec![
-                    Line::Body(t(
-                        "Remove the assigned texture for this biome? The slot will show a placeholder.",
-                    )),
+                    Line::Body(t(question)),
                     Line::Subject(
                         crate::editor::ui::worldgen_modal::biome_texture_name_for_host(
                             index, locale,

@@ -396,6 +396,8 @@ fn only3d_commands() -> &'static [&'static str] {
         "set_footstep_setting",
         "set_footstep_entity",
         "set_biome_footsteps",
+        "set_mud_footstep",
+        "set_surface_textures",
         "set_blueprint_collision",
         "set_ground_blend",
         "set_npc_ai",

@@ -374,7 +374,8 @@ impl Terrain {
             if t >= 1.0 {
                 continue;
             }
-            let basin = 1.0 - smoothstep(0.36, 0.97, t);
+            // Fondo ancho y orillas cortas: el agua llena casi toda la huella.
+            let basin = 1.0 - smoothstep(0.62, 0.98, t);
             let ripples = 0.90 + 0.10 * self.base.hill_pattern(x, z);
             h -= site.value * basin * ripples;
         }
@@ -383,7 +384,7 @@ impl Terrain {
             h += erosion.offset(x, z);
         }
         if let Some(relief) = &self.relief {
-            h += relief.offset(x, z, h);
+            h += relief.offset(x, z);
         }
         if let Some(valley) = &self.valley {
             h = valley.carve(x, z, h);
@@ -415,9 +416,13 @@ impl Terrain {
     /// cota de su centro y esa cota se funde con el terreno hasta el borde, así
     /// que en una ladera no queda plataforma ni pared.
     fn raise_on_ground(&self, x: f32, z: f32, ground: f32, fallback: f32) -> f32 {
-        // Las faldas que se cruzan se suman con una norma, no con un máximo:
-        // entre dos cimas queda un collado redondo y no una arista.
-        let mut lifts = 0.0f32;
+        // Las faldas que se cruzan se combinan con un máximo suave (norma 12):
+        // con bases anchas que se solapan una norma baja inflaría los collados
+        // hasta fundir la cordillera en un solo bloque, y un máximo duro dejaría
+        // una arista. La norma mantiene el collado redondo.
+        const UNION_POWER: i32 = 12;
+        let mut top = 0.0f32;
+        let mut norm = 0.0f32;
         let mut open = None;
         for site in self.sites.query(x, z) {
             let mountain = match site.kind {
@@ -435,8 +440,8 @@ impl Terrain {
             }
             let pad = self.base.raw_base(site.pos.x, site.pos.y);
             // La cima plana de una colina no hereda lo que haga el suelo debajo.
-            let top = if mountain { 0.0 } else { HILL_TOP };
-            let footing = ground + (pad - ground) * (1.0 - smoothstep(top, 1.0, t));
+            let top_share = if mountain { 0.0 } else { HILL_TOP };
+            let footing = ground + (pad - ground) * (1.0 - smoothstep(top_share, 1.0, t));
             let rise = if mountain {
                 massif_rise(&self.base, site, x, z, t, fallback)
             } else {
@@ -446,9 +451,22 @@ impl Terrain {
             if mountain {
                 lift *= *open.get_or_insert_with(|| self.pass_opening(x, z));
             }
-            lifts += lift.powi(4);
+            if lift <= 0.0 {
+                continue;
+            }
+            if lift > top {
+                let ratio = top / lift;
+                norm = norm * ratio.powi(UNION_POWER) + 1.0;
+                top = lift;
+            } else {
+                norm += (lift / top).powi(UNION_POWER);
+            }
         }
-        ground + lifts.sqrt().sqrt()
+        if top <= 0.0 {
+            ground
+        } else {
+            ground + top * norm.powf(1.0 / UNION_POWER as f32)
+        }
     }
 
     /// Cuánto macizo queda junto a un río: nada en el cauce y todo a
@@ -464,7 +482,7 @@ impl Terrain {
     }
 }
 
-/// Macizo: cima ancha y redondeada, laderas llenas y pie tendido.
+/// Macizo: cada montaña tiene su huella, perfil, cimas y barrancos.
 fn massif_rise(
     base: &HeightField,
     site: &crate::planner::Site,
@@ -473,10 +491,10 @@ fn massif_rise(
     t: f32,
     fallback: f32,
 ) -> f32 {
-    let flank = (1.0 - t.max(0.0).powf(2.4)).max(0.0);
+    let shape = crate::planner::MountainShape::of(site);
     // Lomas suaves en la ladera, casi nada en la cima.
     let grain = 1.0 - 0.08 * (1.0 - base.hill_pattern(x * 0.6, z * 0.6)) * smoothstep(0.15, 0.5, t);
-    fallback * flank * flank * grain * site.value
+    fallback * shape.rise(x - site.pos.x, z - site.pos.y, t) * grain * site.value
 }
 
 /// Colina: cima relativamente plana y ladera suave (escalable).
@@ -573,12 +591,6 @@ impl DensityField {
     /// `true` en los mundos con relieve o erosión por bioma.
     pub(crate) fn has_relief(&self) -> bool {
         self.terrain.relief.is_some()
-    }
-
-    /// Índice espacial de sitios ya construido con el plan (splat y scatter).
-    #[must_use]
-    pub(crate) fn sites(&self) -> &SiteIndex {
-        &self.terrain.sites
     }
 
     /// Densidad en el punto de mundo (positiva = sólido).

@@ -5,7 +5,8 @@
 //!   el shader de terreno mezcla con las capas Grass, Stone, Sand y Snow.
 //!   Tierra y arcilla salen de la pradera según la pendiente y parches.
 //!   El bosque usa un peso secundario (R del buffer de bosque) y su propia textura.
-//!   El vaso de un lago y el cauce de un río dejan el resto
+//!   Toda la cuenca mojada de lagos y ríos (fondo, muros y orillas) y un cuadro
+//!   de tierra húmeda alrededor dejan el resto
 //!   (`1 - pradera-roca-arena-nieve-bosque`) para la capa Mud. El interior de una
 //!   cueva no se pinta aquí (el splat es 2D por columna): el mesher marca esos
 //!   vértices y el shader usa la capa Stone.
@@ -17,10 +18,27 @@ use glam::Vec2;
 
 use crate::biomes::{Biome, BiomeMap};
 use crate::chunks::CHUNK_SIZE;
-use crate::field::spatial::SiteIndex;
 use crate::field::{DensityField, smoothstep};
 use crate::parallel::fill_rows;
-use crate::planner::{FeatureKind, RiverPath};
+use crate::planner::{FeatureKind, FeaturePlan, RiverPath, Site};
+use crate::water::WaterColumns;
+
+/// `true` si `p` cae sobre una poza de cueva: su agua no está en la superficie.
+pub(crate) fn under_cave_pool(plan: &FeaturePlan, p: Vec2) -> bool {
+    plan.caves.iter().any(|cave| {
+        cave.walk
+            .pools
+            .iter()
+            .any(|pool| p.distance(Vec2::new(pool.center.x, pool.center.z)) < pool.radius + 1.0)
+    })
+}
+
+/// Tierra húmeda más allá del borde del agua (m): un cuadro del mundo.
+pub const MUD_BAND_M: f32 = 1.0;
+/// Tras ese cuadro el lodo se funde con el suelo en esta distancia (m).
+pub const MUD_FADE_M: f32 = 0.75;
+/// Semiancho del cajón de un cauce (sus muros), en anchos de río.
+const CHANNEL_BANK: f32 = 1.3;
 
 /// Resolución del splat por chunk (texels por lado, lod 0).
 pub const SPLAT_DIM: u32 = 64;
@@ -84,8 +102,11 @@ const MUD_RGB: [f32; 3] = [28.0, 22.0, 16.0];
 pub struct SplatContext<'a> {
     field: &'a DensityField,
     biomes: &'a BiomeMap,
-    sites: &'a SiteIndex,
     rivers: &'a [RiverPath],
+    /// Huella de cada lago y su nivel de agua.
+    lakes: Vec<(Site, f32)>,
+    /// Columnas mojadas reales.
+    water: Option<&'a WaterColumns>,
     /// Altura del mundo (para líneas de nieve/roca por altitud).
     world_max_y: f32,
     /// Tamaño de voxel del mundo (ancho real de chunk = CHUNK_SIZE * voxel).
@@ -105,11 +126,56 @@ impl<'a> SplatContext<'a> {
         Self {
             field,
             biomes,
-            sites: field.sites(),
             rivers: field.plan().rivers.as_slice(),
+            lakes: field
+                .plan()
+                .sites
+                .iter()
+                .filter(|site| site.kind == FeatureKind::Lake)
+                .filter_map(|site| {
+                    let lake = field.plan().lakes.iter().find(|l| l.pos == site.pos)?;
+                    Some((*site, lake.water_level))
+                })
+                .collect(),
+            water: None,
             world_max_y,
             voxel_size,
         }
+    }
+
+    /// Añade el agua generada: el lodo sigue su borde real.
+    #[must_use]
+    pub fn with_water(mut self, water: &'a WaterColumns) -> Self {
+        self.water = Some(water);
+        self
+    }
+
+    /// Lodo `0..=1` de la cuenca de ríos y lagos en un punto de superficie.
+    fn basin_mud(&self, x: f32, z: f32, y: f32) -> f32 {
+        // Con voxels grandes el texel pasa de un metro: el cuadro lo sigue.
+        let band = MUD_BAND_M.max(self.voxel_size * 0.5);
+        let end = band + MUD_FADE_M;
+        let in_lake = self
+            .lakes
+            .iter()
+            .any(|(site, level)| y <= level + 0.1 && site.norm_dist(x, z) < 1.0);
+        if in_lake {
+            return 1.0;
+        }
+        let mut shore = 0.0f32;
+        if self.water.is_none() {
+            // Sin el agua generada, la orilla sale de la huella del lago.
+            for (site, _) in &self.lakes {
+                shore = shore.max(1.0 - smoothstep(0.76, 1.14, site.norm_dist(x, z)));
+            }
+        }
+        let mut away = channel_distance(self.rivers, x, z);
+        if let Some(water) = self.water {
+            // Las pozas están bajo tierra: no mojan la superficie.
+            let plan = self.field.plan();
+            away = away.min(water.distance(x, z, end, |p| under_cave_pool(plan, p)));
+        }
+        shore.max(1.0 - smoothstep(band, end, away))
     }
 
     /// Pendiente en grados a partir de la altura con plan.
@@ -166,43 +232,26 @@ impl<'a> SplatContext<'a> {
         let rock_alt = smoothstep(self.world_max_y * 0.60, self.world_max_y * 0.72, y);
         let mut rock = crate::field::smoothstep(24.0, 42.0, slope_deg).max(rock_alt);
 
-        // Nieve: bioma nevado o altitud sobre la línea de nieve (transición 6 m).
-        let snow_line = self.biomes.snow_line();
-        let snow_alt = smoothstep(snow_line - 3.0, snow_line + 3.0, y);
         let biome = self.biomes.biome_weights(x, z, y);
         let mut dominant = 0usize;
-        for (index, weight) in biome.iter().enumerate() {
+        // La nieve no cuenta: se distingue por los pesos, no por columna.
+        for (index, weight) in biome.iter().enumerate().take(Biome::Snow.index()) {
             if *weight > biome[dominant] {
                 dominant = index;
             }
         }
         let mut snow = biome[Biome::Snow.index()];
-        // Con porcentajes la nieve es solo su zona; si no, también las cimas.
-        if !self.biomes.uses_shares() && self.biomes.is_enabled(Biome::Snow) {
-            snow = snow.max(snow_alt);
-        }
 
-        // Arena: solo desierto. Las orillas de lago y río mezclan lodo del
-        // vaso/cauce con el suelo de alrededor.
+        // Arena: solo desierto. El lodo de la cuenca tapa roca, nieve y arena.
         let mut sand = biome[Biome::Desert.index()];
-        let mut mud = 0.0f32;
-        for site in self.sites.query(x, z) {
-            if site.kind == FeatureKind::Lake {
-                let t = site.norm_dist(x, z);
-                mud = mud.max(1.0 - smoothstep(0.76, 1.14, t));
-            }
-        }
-        mud = mud.max(river_bed_mud(self.rivers, x, z));
-        let bed = mud;
-        // Sobre la línea de nieve la nieve cubre la roca; solo resbala en
-        // paredes casi verticales. Las cimas de los mundos pequeños pasan de
-        // 24°, y con el umbral de la roca quedaban sin nieve.
-        snow *= 1.0 - smoothstep(48.0, 64.0, slope_deg) * 0.85;
-        rock *= 1.0 - snow * 0.8;
+        let bed = self.basin_mud(x, z, y);
+        // La nieve cubre la roca por empinada que sea la cima: las laderas de
+        // las montañas pasan de 60° y si no se verían grises.
+        rock *= 1.0 - snow;
         sand *= 1.0 - rock;
 
         // Tierra en las hondonadas, no sobre nieve ni arena.
-        mud = bed.max(hollow * HOLLOW_SOIL * (1.0 - snow) * (1.0 - sand).max(0.0));
+        let mud = bed.max(hollow * HOLLOW_SOIL * (1.0 - snow) * (1.0 - sand).max(0.0));
         let keep = (1.0 - mud).max(0.0);
         let mut grass = (1.0 - rock - snow - sand).max(0.0);
         rock *= keep;
@@ -317,15 +366,13 @@ pub fn chunk_splat(
     (splat, albedo, dim, biome)
 }
 
-fn river_bed_mud(rivers: &[RiverPath], x: f32, z: f32) -> f32 {
+/// Distancia al cajón del cauce más cercano (`0` dentro de sus muros).
+pub(crate) fn channel_distance(rivers: &[RiverPath], x: f32, z: f32) -> f32 {
     let point = Vec2::new(x, z);
-    let mut mud = 0.0f32;
-    for river in rivers {
-        let half = river.width.max(1.0);
-        let dist = polyline_distance(&river.points, point);
-        mud = mud.max(1.0 - smoothstep(half * 0.28, half * 1.85, dist));
-    }
-    mud
+    rivers.iter().fold(f32::MAX, |least, river| {
+        let away = polyline_distance(&river.points, point) - river.width.max(1.0) * CHANNEL_BANK;
+        least.min(away.max(0.0))
+    })
 }
 
 fn polyline_distance(points: &[(Vec2, f32)], point: Vec2) -> f32 {

@@ -52,6 +52,8 @@ fn state() -> ProjectState {
         worldgen_biome_textures: std::array::from_fn(|_| None),
         worldgen_biome_scatter: None,
         worldgen_biome_footsteps: None,
+        worldgen_mud_texture: None,
+        worldgen_mud_footstep: None,
         footsteps: Default::default(),
     }
 }

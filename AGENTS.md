@@ -61,6 +61,7 @@ cargo test   --manifest-path Cargo.toml -p <package>
 - `crates/AGENTS.md` — library crates.
 - `crates/core/AGENTS.md`, `crates/vulkan/AGENTS.md`, `crates/ui/AGENTS.md`
 - `crates/plugin-api/AGENTS.md`, `crates/plugin-host/AGENTS.md`
+- `plugins/worldgen/AGENTS.md` — world design rules.
 - `crates/engine-2d/src/engine2d/AGENTS.md`, `crates/engine-3d/AGENTS.md`, `crates/engine-3d/src/engine3d/AGENTS.md`
 - `apps/editor/src/editor/AGENTS.md` — editor UI component catalog.
 - `apps/launcher/AGENTS.md`

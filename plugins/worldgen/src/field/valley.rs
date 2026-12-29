@@ -12,11 +12,12 @@ use crate::planner::{FeatureKind, LakeInfo, RiverPath, Site};
 
 /// El lecho queda esto por debajo del suelo que encuentra.
 const SINK_M: f32 = 0.5;
-/// Bajada mínima entre dos puntos.
-const FALL_M: f32 = 0.02;
+/// Bajada mínima entre dos puntos: el cauce nunca queda a nivel.
+const FALL_M: f32 = 0.03;
 /// Bajada máxima entre dos puntos (seis metros de cauce).
 const MAX_FALL_M: f32 = 0.65;
-/// Subida por punto desde la desembocadura en un lago, y su tope.
+/// Cota mínima ganada por punto aguas arriba de un lago, y su tope: un cauce
+/// hundido y casi llano dejaría que el lago remontara y perdiera su nivel.
 const LAKE_CLIMB_M: f32 = 0.55;
 const LAKE_CLIMB_MAX_M: f32 = 2.2;
 /// Subida de las orillas del valle, en metros por metro.
@@ -92,7 +93,8 @@ pub(crate) fn settle_beds(
         // nivel (el terraplén taparía y secaría el vaso).
         let floor = lake.map_or(TERRAIN_FLOOR + river.depth, |level| level + SINK_M);
         let mut bed = f32::MAX;
-        for i in 0..river.points.len() {
+        let count = river.points.len();
+        for i in 0..count {
             let p = river.points[i].0;
             let next = river.points[(i + 1).min(river.points.len() - 1)].0;
             let along = (next - p).normalize_or_zero();
@@ -105,12 +107,20 @@ pub(crate) fn settle_beds(
                     height(q.x, q.y)
                 })
                 .fold(f32::MAX, f32::min);
-            bed = (bed - FALL_M).min((ground - SINK_M).max(floor));
+            // Cota mínima que aún deja bajar en todos los puntos que quedan.
+            let left = (count - 1 - i) as f32;
+            let climb = lake.map_or(0.0, |_| {
+                ((left - 1.0).max(0.0) * LAKE_CLIMB_M).min(LAKE_CLIMB_MAX_M)
+            });
+            let lowest = floor + left * FALL_M + climb;
+            bed = (bed - FALL_M).min((ground - SINK_M).max(lowest));
             river.points[i].1 = bed;
         }
         // La última punta ya está dentro del lago: su lecho baja al nivel del
         // agua aunque el terreno de la orilla sea más alto.
-        if lake.is_some() && let Some(last) = river.points.last_mut() {
+        if lake.is_some()
+            && let Some(last) = river.points.last_mut()
+        {
             last.1 = floor;
         }
         // Sin saltos que derramen el agua: un tramo empinado se reparte aguas
@@ -118,14 +128,6 @@ pub(crate) fn settle_beds(
         for i in (0..river.points.len().saturating_sub(1)).rev() {
             let next = river.points[i + 1].1;
             river.points[i].1 = river.points[i].1.min(next + MAX_FALL_M);
-        }
-        // Al salir del lago el lecho sube enseguida: un cauce llano y hundido
-        // dejaría que el lago remontara y perdiera su nivel.
-        if let Some(level) = lake {
-            for (from_end, point) in river.points.iter_mut().rev().enumerate() {
-                let climb = from_end.saturating_sub(1) as f32 * LAKE_CLIMB_M;
-                point.1 = point.1.max(level + SINK_M + climb.min(LAKE_CLIMB_MAX_M));
-            }
         }
     }
 }

@@ -9,7 +9,7 @@ use glam::Vec2;
 
 use crate::config::WorldGenConfig;
 use crate::field::{LandGrade, PASS_M};
-use crate::scale::{fed_lake_radius, river_size};
+use crate::scale::river_size;
 use crate::seed::{Rng, SALT_RIVERS, domain_seed, mix_u32};
 
 use super::{FeatureKind, LakeInfo, RiverPath, Site};
@@ -36,7 +36,7 @@ const BLOCKED: f32 = 1.0e7;
 
 /// Distancia, en radios de la huella, que guardan los demás ríos a un lago ya
 /// alimentado: más cerca lo vaciarían por su cauce.
-const FED_CLEARANCE: f32 = 1.9;
+const FED_CLEARANCE: f32 = 1.45;
 /// Margen del trazado sobre esa distancia: el suavizado recorta las curvas.
 const FED_MARGIN: f32 = 0.3;
 
@@ -90,12 +90,18 @@ enum Wall {
     Right,
 }
 
-fn keeps_clear(lake: &Site, points: &[(Vec2, f32)]) -> bool {
-    points
-        .iter()
-        .all(|(p, _)| lake.norm_dist(p.x, p.y) >= FED_CLEARANCE)
+/// Corta el trazado nada más entrar en el primer lago que toque: ningún río
+/// atraviesa un lago. Devuelve ese lago.
+fn end_at_first_lake(sites: &[Site], points: &mut Vec<Vec2>) -> Option<Vec2> {
+    let (at, lake) = points.iter().enumerate().find_map(|(at, p)| {
+        sites
+            .iter()
+            .find(|site| site.kind == FeatureKind::Lake && site.norm_dist(p.x, p.y) < 0.8)
+            .map(|site| (at, site.pos))
+    })?;
+    points.truncate(at + 1);
+    Some(lake)
 }
-
 /// Columnas de una fila a otra del camino más barato.
 struct Course<'a> {
     frame: Frame,
@@ -103,8 +109,7 @@ struct Course<'a> {
     height_at: &'a dyn Fn(f32, f32) -> f32,
     columns: usize,
     width: f32,
-    /// Lagos ya alimentados y ríos ya trazados.
-    used: &'a [Vec2],
+    /// Ríos ya trazados.
     rivers: &'a [RiverPath],
 }
 
@@ -117,19 +122,28 @@ impl Course<'_> {
         (summit.radius * SUMMIT_KEEP).max(PASS_M + self.width)
     }
 
-    /// Holgura de un punto: por debajo de `1` pisa una cima o un lago ajeno.
-    fn room(&self, p: Vec2) -> f32 {
+    /// Holgura de un punto frente a las cimas: por debajo de `1` las pisa.
+    fn summit_room(&self, p: Vec2) -> f32 {
+        self.sites
+            .iter()
+            .filter(|site| site.kind == FeatureKind::Mountain)
+            .fold(f32::MAX, |room, site| {
+                room.min(p.distance(site.pos) / self.keep(site))
+            })
+    }
+    /// Holgura de un punto: por debajo de `1` pisa una cima o un lago que no
+    /// es el de destino.
+    fn room(&self, p: Vec2, target_lake: Option<Vec2>) -> f32 {
         self.sites.iter().fold(f32::MAX, |room, site| {
             room.min(match site.kind {
                 FeatureKind::Mountain => p.distance(site.pos) / self.keep(site),
-                FeatureKind::Lake if self.used.contains(&site.pos) => {
-                    site.norm_dist(p.x, p.y) / (FED_CLEARANCE + FED_MARGIN)
+                FeatureKind::Lake if target_lake != Some(site.pos) => {
+                    site.norm_dist(p.x, p.y) / FED_CLEARANCE
                 }
                 _ => f32::MAX,
             })
         })
     }
-
     /// Coste de que el río pise un punto.
     fn cost_at(&self, p: Vec2, target_lake: Option<Vec2>) -> f32 {
         let mut cost = 0.0;
@@ -147,11 +161,8 @@ impl Course<'_> {
                     }
                 }
                 FeatureKind::Lake if target_lake != Some(site.pos) => {
-                    let t = site.norm_dist(p.x, p.y);
-                    if self.used.contains(&site.pos) && t < FED_CLEARANCE + FED_MARGIN {
+                    if site.norm_dist(p.x, p.y) < FED_CLEARANCE + FED_MARGIN {
                         cost += BLOCKED * 2.0;
-                    } else if t < FED_CLEARANCE {
-                        cost += 600.0;
                     }
                 }
                 _ => {}
@@ -175,7 +186,7 @@ impl Course<'_> {
                 Wall::Left => (deep * rng.range_f32(u_span.0, u_span.1), 0.0),
                 Wall::Right => (deep * rng.range_f32(u_span.0, u_span.1), wide),
             };
-            let room = self.room(self.frame.world(u, v));
+            let room = self.room(self.frame.world(u, v), None);
             if room > most {
                 (best, most) = ((u, v), room);
             }
@@ -190,6 +201,37 @@ impl Course<'_> {
         }
     }
 
+    /// Nacimiento desde el que `wall` llega bajando al lago en `(u, v)`.
+    fn entry_to(&self, rng: &mut Rng, wall: Wall, (u, v): (f32, f32)) -> Option<(f32, f32)> {
+        let Frame { deep, wide, .. } = self.frame;
+        if wall == Wall::High {
+            // La primera entrada libre de cimas, o la más holgada.
+            let (mut best, mut most) = (v, f32::MIN);
+            for _ in 0..24 {
+                let aside = (deep - u) * rng.range_f32(-0.6, 0.6);
+                let entry = (v + aside).clamp(0.0, wide);
+                let room = self.summit_room(self.frame.world(deep, entry));
+                if room > most {
+                    (best, most) = (entry, room);
+                }
+                if room >= 1.0 {
+                    break;
+                }
+            }
+            return Some((deep + OVERSHOOT_M, best));
+        }
+        let (edge, out) = if wall == Wall::Left {
+            (0.0, -OVERSHOOT_M)
+        } else {
+            (wide, wide + OVERSHOOT_M)
+        };
+        let drop = ((v - edge).abs() / LAKE_SLANT * 1.1)
+            .max(MIN_ROWS as f32 * ROW_M)
+            .max(deep * 0.3);
+        let from = (u + drop + deep * rng.range_f32(0.0, 0.1)).max(deep * 0.55);
+        (from <= deep * 0.95).then_some((from, out))
+    }
+
     /// Camino de `from` (`u`, `v`) a la fila `end_u`; `goal` fija la columna
     /// final. `wave` es el `v` preferido a cada `u`.
     fn trace(
@@ -200,7 +242,9 @@ impl Course<'_> {
         wave: impl Fn(f32) -> f32,
     ) -> Option<Vec<Vec2>> {
         let rows = ((from.0 - end_u) / ROW_M).ceil() as usize + 1;
-        if rows < MIN_ROWS {
+        // En mundos pequeños media rampa no llega a las filas mínimas.
+        let least = MIN_ROWS.min((self.frame.deep * 0.5 / ROW_M) as usize + 1);
+        if rows < least.max(3) {
             return None;
         }
         let step = (from.0 - end_u) / (rows - 1) as f32;
@@ -269,30 +313,30 @@ impl Course<'_> {
 struct Candidate {
     points: Vec<Vec2>,
     lake: Option<Vec2>,
+    /// Acaba donde se quería: en su lago, o en el borde si no hay ninguno libre.
+    on_target: bool,
     room: f32,
 }
 
 impl Candidate {
-    /// Primero no pisar cimas, después acabar en un lago.
+    /// Primero no pisar cimas ni lagos ajenos, después acabar donde se quería.
     fn beats(&self, other: &Self) -> bool {
         let (clear, other_clear) = (self.room >= 1.0, other.room >= 1.0);
         if clear != other_clear {
             return clear;
         }
-        match (self.lake.is_some(), other.lake.is_some()) {
-            (true, false) => true,
-            (false, true) => false,
-            _ => !clear && self.room > other.room,
+        if self.on_target != other.on_target {
+            return self.on_target;
         }
+        !clear && self.room > other.room
     }
 }
-
 /// Traza los ríos; las cotas quedan provisionales (ver `field::valley`).
 pub(super) fn plan_rivers(
     config: &WorldGenConfig,
     height_at: &dyn Fn(f32, f32) -> f32,
-    lakes: &mut [LakeInfo],
-    sites: &mut [Site],
+    lakes: &[LakeInfo],
+    sites: &[Site],
     grade: LandGrade,
 ) -> Vec<RiverPath> {
     if !config.rivers.enabled {
@@ -318,7 +362,6 @@ pub(super) fn plan_rivers(
             height_at,
             columns,
             width,
-            used: &used,
             rivers: &rivers,
         };
         let mut chosen: Option<Candidate> = None;
@@ -328,9 +371,6 @@ pub(super) fn plan_rivers(
                 break;
             }
             let wall = walls[((index + if first { 0 } else { attempt }) % 3) as usize];
-            // Si las primeras fallan, se entra más abajo, lejos de las cimas.
-            let u_span = if first { (0.4, 0.85) } else { (0.3, 0.55) };
-            let from = course.entry(&mut rng, wall, u_span);
             // Cada pared desemboca en su tercio para que no se crucen.
             let band = match wall {
                 _ if count == 1 => (0.1, 0.9),
@@ -340,39 +380,44 @@ pub(super) fn plan_rivers(
             };
             let wanted = frame.wide * rng.range_f32(band.0, band.1);
 
-            // Un lago de la zona baja al que se llegue bajando.
-            let lake = lakes
+            // Un río por lago: el libre más cercano a su tercio.
+            let target = lakes
                 .iter()
                 .filter(|lake| !used.contains(&lake.pos))
-                // Ni uno junto al que ya pasa otro río.
-                .filter(|lake| {
-                    sites
-                        .iter()
-                        .filter(|site| site.kind == FeatureKind::Lake && site.pos == lake.pos)
-                        .all(|site| {
-                            let mut fed = *site;
-                            fed.radius = fed_lake_radius(config, site.radius, width);
-                            rivers
-                                .iter()
-                                .all(|river| keeps_clear(&fed, &river.points))
-                        })
-                })
-                .filter_map(|lake| {
+                .map(|lake| {
                     let (u, v) = frame.local(lake.pos);
-                    let reachable = u > 0.0
-                        && u < frame.deep * 0.5
-                        && from.0 - u >= MIN_ROWS as f32 * ROW_M
-                        && (0.0..=frame.wide).contains(&v)
-                        && (v - from.1).abs() < (from.0 - u) * LAKE_SLANT;
-                    reachable.then_some((u, v, lake.pos))
+                    (u, v, lake.pos)
                 })
+                // Con sitio por encima para que el cauce baje hasta él.
+                .filter(|&(u, ..)| frame.deep - u >= (MIN_ROWS as f32 * ROW_M).min(frame.deep * 0.5))
                 .min_by(|a, b| (a.1 - wanted).abs().total_cmp(&(b.1 - wanted).abs()));
-            let (end_u, end_v, goal) = match lake {
-                Some((u, v, pos)) => (u, v, Some((v, pos))),
-                None => (-OVERSHOOT_M, wanted, None),
+            let (from, end_u, end_v, goal) = match target {
+                Some((u, v, pos)) => {
+                    // La pared alta siempre alcanza.
+                    let (wall, from) = match course.entry_to(&mut rng, wall, (u, v)) {
+                        Some(from) => (wall, Some(from)),
+                        None => (Wall::High, course.entry_to(&mut rng, Wall::High, (u, v))),
+                    };
+                    let Some(from) = from else {
+                        continue;
+                    };
+                    ((wall, from), u, v, Some((v.clamp(0.0, frame.wide), pos)))
+                }
+                None => {
+                    // Si las primeras fallan, se entra más abajo, lejos de las
+                    // cimas, pero siempre en la mitad alta de la pared lateral.
+                    let u_span = if first { (0.6, 0.85) } else { (0.52, 0.65) };
+                    let from = course.entry(&mut rng, wall, u_span);
+                    ((wall, from), -OVERSHOOT_M, wanted, None)
+                }
             };
-            let swing = rng.range_f32(14.0, 26.0);
-            let length = rng.range_f32(70.0, 120.0);
+            let (wall, from) = from;
+            // Las ondas se alargan con la raíz del mundo: en uno grande caben
+            // más curvas y más amplias. Nunca más cortas que seis semianchos,
+            // o el cauce ancho las taparía.
+            let grown = (frame.wide.min(frame.deep) / 256.0).sqrt();
+            let length = (rng.range_f32(70.0, 120.0) * grown).max(width * 6.0);
+            let swing = length * rng.range_f32(0.18, 0.24);
             let phase = rng.range_f32(0.0, std::f32::consts::TAU);
             let wave = |u: f32| {
                 // Del nacimiento al destino, con meandros por el camino.
@@ -394,26 +439,21 @@ pub(super) fn plan_rivers(
             if start.1 != from.1 {
                 points[0] = frame.world(from.0, from.1);
             }
-            let drains = sites.iter().any(|site| {
-                site.kind == FeatureKind::Lake
-                    && used.contains(&site.pos)
-                    && points
-                        .iter()
-                        .any(|p| site.norm_dist(p.x, p.y) < FED_CLEARANCE)
-            });
-            if drains {
+            let hit = end_at_first_lake(sites, &mut points);
+            if points.len() < 2 {
                 continue;
             }
+            let on_target = hit == goal.map(|g| g.1);
             let room = points
                 .iter()
-                .fold(f32::MAX, |room, &p| room.min(course.room(p)));
+                .fold(f32::MAX, |room, &p| room.min(course.room(p, hit)));
             let candidate = Candidate {
                 points,
-                lake: goal.map(|g| g.1),
+                lake: hit,
+                on_target,
                 room,
             };
-            let done = room >= 1.0
-                && (candidate.lake.is_some() || lakes.iter().all(|lake| used.contains(&lake.pos)));
+            let done = room >= 1.0 && on_target;
             if chosen.as_ref().is_none_or(|best| candidate.beats(best)) {
                 chosen = Some(candidate);
             }
@@ -421,28 +461,10 @@ pub(super) fn plan_rivers(
                 break;
             }
         }
-        let Some(Candidate {
-            mut points, lake, ..
-        }) = chosen
-        else {
+        let Some(Candidate { points, lake, .. }) = chosen else {
             continue;
         };
-        // El lago que lo recibe crece con el ancho del río.
-        if let Some(pos) = lake {
-            used.push(pos);
-            for lake in lakes.iter_mut().filter(|lake| lake.pos == pos) {
-                lake.radius = fed_lake_radius(config, lake.radius, width);
-            }
-            for site in sites.iter_mut().filter(|site| site.pos == pos) {
-                if site.kind == FeatureKind::Lake {
-                    site.radius = fed_lake_radius(config, site.radius, width);
-                    if let Some(entry) = points.iter().position(|p| site.norm_dist(p.x, p.y) < 0.8)
-                    {
-                        points.truncate(entry + 1);
-                    }
-                }
-            }
-        }
+        used.extend(lake);
         rivers.push(RiverPath {
             points: points
                 .into_iter()

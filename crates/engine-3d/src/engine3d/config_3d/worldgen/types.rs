@@ -330,6 +330,12 @@ pub struct WorldgenState {
     /// Dominant biome per generated column (index into
     /// `rai_plugin_api::worldgen::BIOME_NAMES`), for footsteps.
     pub biome_columns: HashMap<(i32, i32), u8>,
+    /// Snow and mud of each generated column, for footsteps.
+    pub surface_columns: HashMap<(i32, i32), super::surface::SurfaceColumn>,
+    /// Own photos of the snow and mud layers.
+    pub surface_textures: super::surface::SurfaceTextures,
+    /// Snow and mud layers being decoded after their photo changed.
+    pub(crate) surface_prep_rx: Option<Receiver<super::terrain_prep::PreparedTerrainTierLayer>>,
     /// Atlas de splats: varias columnas por capa (16×16 tiles de `side / 16`).
     pub splat_atlas: SplatAtlas,
     /// Tiles de splat por entidad de chunk (primario, bosque) para el instance buffer.
@@ -418,6 +424,9 @@ impl Default for WorldgenState {
             spawned: HashMap::new(),
             columns: HashMap::new(),
             biome_columns: HashMap::new(),
+            surface_columns: HashMap::new(),
+            surface_textures: Default::default(),
+            surface_prep_rx: None,
             splat_atlas: SplatAtlas::default(),
             entity_splat_tile: HashMap::new(),
             material_base: None,

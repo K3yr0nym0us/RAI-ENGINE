@@ -21,6 +21,7 @@ use crate::biomes::{Biome, BiomeMap};
 use crate::config::WorldGenConfig;
 use crate::field::DensityField;
 use crate::seed::{Rng, domain_seed, mix_u32};
+use crate::splat::{MUD_BAND_M, channel_distance, under_cave_pool};
 use crate::water::WaterColumns;
 
 /// Reglas de distribución para un blueprint (JSON camelCase, espejo del editor).
@@ -214,6 +215,16 @@ pub fn scatter(
         };
         terrain.rules = &relaxed;
         fill_cells(&area, 1, &mut placed, &mut terrain, &mut rng);
+        // La nieve de un mundo pequeño son apenas las cimas, que las celdas
+        // pueden saltarse.
+        for site in &field.plan().sites {
+            if !placed.out.is_empty() {
+                break;
+            }
+            if site.kind == crate::planner::FeatureKind::Mountain {
+                placed.try_add(site.pos, &mut terrain, &mut rng);
+            }
+        }
     }
     placed.out
 }
@@ -311,8 +322,25 @@ impl Terrain<'_> {
     fn ground(&mut self, pos: Vec2) -> Option<f32> {
         let (field, config, rules) = (self.field, self.config, self.rules);
         let (x, z) = (pos.x, pos.y);
-        if self.water.is_some_and(|water| water.is_wet(x, z)) {
+        // El agua de una poza no moja el suelo de encima, salvo que además
+        // haya un lago.
+        let plan = field.plan();
+        if self.water.is_some_and(|water| water.is_wet(x, z))
+            && (!under_cave_pool(plan, pos)
+                || plan.sites.iter().any(|site| {
+                    site.kind == crate::planner::FeatureKind::Lake && site.norm_dist(x, z) < 1.0
+                }))
+        {
             return None;
+        }
+        // Nada crece sobre los muros del cauce ni sobre la tierra húmeda.
+        if !rules.aquatic {
+            let wet_ring = self.water.is_some_and(|water| {
+                water.distance(x, z, MUD_BAND_M, |p| under_cave_pool(plan, p)) < MUD_BAND_M
+            });
+            if wet_ring || channel_distance(&field.plan().rivers, x, z) < MUD_BAND_M {
+                return None;
+            }
         }
         let y = field.height_at(x, z);
         if !(rules.altitude_min..=rules.altitude_max).contains(&y) {

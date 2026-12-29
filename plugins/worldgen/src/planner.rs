@@ -9,9 +9,13 @@
 mod cave_mouth;
 mod caves;
 mod hills;
+mod lakes;
 mod mountains;
 mod placement;
 mod rivers;
+mod shape;
+
+pub(crate) use shape::MountainShape;
 
 use glam::{Vec2, Vec3};
 
@@ -22,15 +26,13 @@ pub use caves::{
 
 use crate::config::WorldGenConfig;
 use crate::field::HeightField;
-use crate::scale::{fit_config_to_world, generation_density, lake_radius};
+use crate::scale::{fit_config_to_world, generation_density};
 use crate::seed::{Rng, SALT_PLANNER, domain_seed};
 
-/// Cuánto más ancha es la base de una montaña.
-const MASSIF_SPREAD: f32 = 1.55;
 /// Alcance de la huella XZ de un sitio respecto a su radio (elipse y costa).
 pub(crate) const FOOTPRINT_REACH: f32 = 1.55;
-/// Y cuánto de su altura conserva: ancha y alta a la vez sería una pared.
-pub(crate) const MASSIF_HEIGHT: f32 = 0.72;
+/// Alcance de la huella de un lago: más redondo que los demás sitios.
+const LAKE_REACH: f32 = 1.35;
 
 /// Clases de feature localizable con sitio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,7 +59,8 @@ pub struct Site {
     /// Valor principal: altura (montaña/colina), profundidad (lago) o
     /// rugosidad (llanura).
     pub value: f32,
-    /// Perfil de montaña: `0` = meseta, `1` = cresta afilada. Otros sitios 0.5.
+    /// Variante de forma de una montaña (cimas y barrancos), `0..1`. Otros
+    /// sitios 0.5.
     pub ridge: f32,
 }
 
@@ -66,14 +69,22 @@ impl Site {
     #[inline]
     #[must_use]
     pub fn footprint_reach(&self) -> f32 {
-        self.radius * FOOTPRINT_REACH
+        // El radio de una montaña ya es el tope de su huella.
+        match self.kind {
+            FeatureKind::Mountain => self.radius,
+            FeatureKind::Lake => self.radius * LAKE_REACH,
+            _ => self.radius * FOOTPRINT_REACH,
+        }
     }
 
     /// Distancia normalizada al borde (`1` = orilla). Elipse + armónicos: no
     /// es un círculo. La máscara de ruido deforma el cupo del planificador.
     #[must_use]
     pub fn norm_dist(&self, x: f32, z: f32) -> f32 {
-        let shape = self.footprint(x, z, 1.0);
+        if self.kind == FeatureKind::Mountain {
+            return self.dome_dist(x, z);
+        }
+        let shape = self.footprint(x, z);
         let radius = self.radius * shape.shore.clamp(0.55, 1.55);
         if radius <= 1.0e-4 {
             return f32::INFINITY;
@@ -81,28 +92,31 @@ impl Site {
         shape.distance / radius
     }
 
-    /// Como [`Self::norm_dist`] para las montañas anchas: huella casi redonda,
-    /// cuya costa irregular se apaga hacia la cima para no dibujar aristas que
-    /// se junten en el centro.
+    /// [`Self::norm_dist`] de una montaña: su huella propia, contenida en el
+    /// círculo del radio.
     #[must_use]
     pub(crate) fn dome_dist(&self, x: f32, z: f32) -> f32 {
-        let shape = self.footprint(x, z, 0.3);
-        if self.radius <= 1.0e-4 {
-            return f32::INFINITY;
+        // Fuera del radio no hay huella: se ahorra construir la forma.
+        let away = self.pos.distance(Vec2::new(x, z));
+        if away > self.radius * 1.001 {
+            return away / self.radius;
         }
-        let round = shape.distance / self.radius;
-        let shore = 1.0 + (shape.shore - 1.0) * 0.35 * crate::field::smoothstep(0.0, 0.7, round);
-        round / shore.clamp(0.7, 1.45)
+        MountainShape::of(self).dist(x - self.pos.x, z - self.pos.y)
     }
 
-    /// `stretch` reduce el aplastamiento de la elipse (`1` = el completo).
-    fn footprint(&self, x: f32, z: f32, stretch: f32) -> Footprint {
+    fn footprint(&self, x: f32, z: f32) -> Footprint {
         let dx = x - self.pos.x;
         let dz = z - self.pos.y;
         let mut rng = footprint_rng(self);
         let yaw = rng.range_f32(0.0, std::f32::consts::TAU);
         let (s, c) = yaw.sin_cos();
-        let aspect = 1.0 - (1.0 - rng.range_f32(0.52, 0.82)) * stretch;
+        // Un lago muy alargado o dentado perdería casi toda su agua.
+        let lake = self.kind == FeatureKind::Lake;
+        let aspect = if lake {
+            rng.range_f32(0.8, 0.95)
+        } else {
+            rng.range_f32(0.52, 0.82)
+        };
         let rx = dx * c + dz * s;
         let rz = -dx * s + dz * c;
         let lx = rx;
@@ -114,10 +128,9 @@ impl Site {
         let p2 = rng.range_f32(0.0, std::f32::consts::TAU);
         let a3 = rng.range_f32(0.04, 0.12);
         let p3 = rng.range_f32(0.0, std::f32::consts::TAU);
-        let shore = 1.0
-            + a1 * (2.0 * ang + p1).sin()
-            + a2 * (3.0 * ang + p2).sin()
-            + a3 * (5.0 * ang + p3).sin();
+        let waves =
+            a1 * (2.0 * ang + p1).sin() + a2 * (3.0 * ang + p2).sin() + a3 * (5.0 * ang + p3).sin();
+        let shore = 1.0 + waves * if lake { 0.5 } else { 1.0 };
         Footprint {
             distance: lx.hypot(lz),
             shore,
@@ -187,16 +200,6 @@ pub struct RiverPath {
     pub depth: f32,
 }
 
-/// Si algún río desemboca en el lago `site`.
-fn ends_in(rivers: &[RiverPath], site: &Site) -> bool {
-    rivers.iter().any(|river| {
-        river
-            .points
-            .last()
-            .is_some_and(|(p, _)| site.norm_dist(p.x, p.y) < 1.0)
-    })
-}
-
 impl RiverPath {
     /// Distancia en planta al eje del cauce.
     pub(crate) fn distance(&self, p: Vec2) -> f32 {
@@ -234,9 +237,6 @@ pub struct FeaturePlan {
     /// Lagos con nivel de agua.
     pub lakes: Vec<LakeInfo>,
 }
-
-/// Margen mínimo (m) entre el borde de un lago y el pie de una montaña.
-const LAKE_MOUNTAIN_GAP: f32 = 22.0;
 
 impl FeaturePlan {
     /// Genera el plan completo de forma determinista.
@@ -294,43 +294,7 @@ impl FeaturePlan {
         // calcula con la superficie **sin el propio vaso** (el lago llena la
         // cuenca hasta el nivel del terreno original). Se añaden al final del
         // canonical order (sin re-sort) para no alterar la suma en float.
-        let lake_sectors = placement::budget_sites(config.lakes.base.max_count, density).max(1);
-        let mut lake_slot = 0u32;
-        let lake_sites = placement::place_sites(
-            &config.lakes.base,
-            density,
-            &mut rng,
-            &plan.sites,
-            // Los lagos evitan montañas (las colinas se colocan después y ya
-            // evitan los lagos). Con la montaña cuenta el borde del vaso, no
-            // solo su centro: si no, la cuenca se come la ladera.
-            |site, candidate, d| match site.kind {
-                FeatureKind::Mountain => d >= site.radius + candidate.radius + LAKE_MOUNTAIN_GAP,
-                _ => true,
-            },
-            |rng, r| {
-                let pos = placement::rng_pos_along_half(
-                    rng,
-                    extent,
-                    grade,
-                    false,
-                    lake_slot,
-                    lake_sectors,
-                );
-                lake_slot = lake_slot.wrapping_add(1);
-                Site {
-                    kind: FeatureKind::Lake,
-                    pos,
-                    radius: r,
-                    value: config.lakes.max_depth * rng.range_f32(0.78, 1.0),
-                    ridge: 0.5,
-                }
-            },
-        );
-        let mut lake_sites = lake_sites;
-        for site in &mut lake_sites {
-            site.radius = lake_radius(config, site.radius);
-        }
+        let lake_sites = lakes::place_lakes(config, &frame, &plan.sites, &mut rng);
         for site in &lake_sites {
             let shore = terrain_height(site.pos.x, site.pos.y);
             // El vaso no puede bajar del piso, así que el agua tampoco: si no,
@@ -345,54 +309,9 @@ impl FeaturePlan {
         }
         plan.sites.extend(lake_sites);
 
-        // Ríos: nacen en montañas o en el borde del disco y bajan.
-        plan.rivers = rivers::plan_rivers(
-            config,
-            &terrain_height,
-            &mut plan.lakes,
-            &mut plan.sites,
-            grade,
-        );
-        // Los lagos sin río que tocarían a uno agrandado se descartan.
-        let fed: Vec<Site> = plan
-            .sites
-            .iter()
-            .filter(|site| site.kind == FeatureKind::Lake && ends_in(&plan.rivers, site))
-            .copied()
-            .collect();
-        let rivers = &plan.rivers;
-        let merged: Vec<Vec2> = plan
-            .sites
-            .iter()
-            .filter(|site| site.kind == FeatureKind::Lake && !ends_in(rivers, site))
-            .filter(|site| {
-                fed.iter()
-                    .any(|lake| lake.pos.distance(site.pos) < (lake.radius + site.radius) * 1.3)
-            })
-            .map(|site| site.pos)
-            .collect();
-        plan.sites
-            .retain(|site| site.kind != FeatureKind::Lake || !merged.contains(&site.pos));
-        plan.lakes.retain(|lake| !merged.contains(&lake.pos));
-        let rivers = &plan.rivers;
-        // Un lago que un río cruza sin desembocar en él se vaciaría por
-        // el cauce.
-        let crossed: Vec<Vec2> = plan
-            .sites
-            .iter()
-            .filter(|site| site.kind == FeatureKind::Lake)
-            .filter(|site| {
-                !ends_in(rivers, site)
-                    && rivers.iter().any(|river| {
-                        river.distance(site.pos) < site.footprint_reach() + river.width * 1.5
-                    })
-            })
-            .map(|site| site.pos)
-            .collect();
-        plan.sites
-            .retain(|site| site.kind != FeatureKind::Lake || !crossed.contains(&site.pos));
-        plan.lakes.retain(|lake| !crossed.contains(&lake.pos));
-
+        // Ríos: entran por la zona alta y acaban en un lago o en el borde bajo.
+        // Ninguno atraviesa un lago, así que ningún lago se descarta.
+        plan.rivers = rivers::plan_rivers(config, &terrain_height, &plan.lakes, &plan.sites, grade);
         // Colinas al final: ya conocen llanuras, lagos y ríos finales, así que
         // pueden preferir desierto/llanura y evitar agua y montañas. Se
         // reordenan con los sitios terrestres y los lagos quedan al final del

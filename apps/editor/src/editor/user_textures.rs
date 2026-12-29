@@ -235,6 +235,9 @@ fn forget_references(state: &mut ProjectState, folder: &str) {
     for entry in &mut state.worldgen_biome_textures {
         entry.take_if(|path| refers_to(path, folder));
     }
+    state
+        .worldgen_mud_texture
+        .take_if(|path| refers_to(path, folder));
 }
 
 #[cfg(test)]

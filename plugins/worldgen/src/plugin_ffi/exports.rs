@@ -84,6 +84,14 @@ pub unsafe extern "C" fn wg_world_create(config_json: *const u8, config_len: usi
             .unwrap_or(true);
         let field = DensityField::new(&config);
         let biomes = BiomeMap::for_field(&config, &field);
+        if let Some(desert) = biomes.desert_shortfall() {
+            eprintln!(
+                "[worldgen] Desierto reducido: ocupa el {:.0} % del suelo en vez del {:.0} % \
+                 (solo cabe en la zona baja y lejos del agua).",
+                desert.actual * 100.0,
+                desert.requested * 100.0
+            );
+        }
         let world = WgWorld {
             config,
             field,
@@ -287,7 +295,8 @@ pub unsafe extern "C" fn wg_chunk_textures(
             &world.biomes,
             world.config.bounds.height,
             world.config.resolution.voxel_size,
-        );
+        )
+        .with_water(world.water());
         let (splat, albedo, dim, biome) = chunk_splat(&world.field, &ctx, cx, cz, lod);
         *out = buffers::textures_into_raw(splat, albedo, dim, biome);
         Ok(())

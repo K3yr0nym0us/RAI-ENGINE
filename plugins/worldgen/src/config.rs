@@ -227,7 +227,7 @@ impl Default for MountainsConfig {
                 max_size: 160.0,
                 min_separation: 140.0,
             },
-            max_height: 72.0,
+            max_height: 120.0,
         }
     }
 }
@@ -411,6 +411,8 @@ pub struct BiomesConfig {
     pub forest: bool,
     pub desert: bool,
     pub grassland: bool,
+    /// Sin efecto: la nieve siempre corona las montañas. Se lee de proyectos
+    /// guardados.
     pub snow: bool,
     /// Porcentaje del mundo por bioma. Sin él, el reparto sale del clima
     /// (temperatura + humedad, nieve por altitud).
@@ -429,8 +431,9 @@ impl Default for BiomesConfig {
     }
 }
 
-/// Porcentaje de superficie (0–100) por bioma. Solo cuentan los activos; si no
-/// suman 100 se reparten en proporción.
+/// Porcentaje de superficie (0–100) por bioma de suelo. Solo cuentan los
+/// activos; si no suman 100 se reparten en proporción. `snow` no tiene efecto:
+/// se conserva para leer proyectos guardados.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BiomeShares {

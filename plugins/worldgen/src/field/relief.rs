@@ -12,7 +12,6 @@ use crate::config::{WorldGenConfig, plains_height};
 use crate::field::smoothstep;
 use crate::noise::{FractalType, Noise};
 use crate::planner::{FeatureKind, FeaturePlan};
-use crate::scale::snow_line_meters;
 use crate::seed::{SALT_RELIEF, domain_seed};
 
 /// Lado mínimo de una celda de la rejilla (metros).
@@ -31,7 +30,6 @@ struct Cell {
 #[derive(Debug)]
 pub(crate) struct Relief {
     strength: f32,
-    snow_line: f32,
     cell: f32,
     cols: usize,
     rows: usize,
@@ -70,7 +68,6 @@ impl Relief {
         let seed = domain_seed(config.seed, SALT_RELIEF);
         let mut relief = Self {
             strength,
-            snow_line: snow_line_meters(config),
             cell,
             cols,
             rows,
@@ -138,8 +135,8 @@ impl Relief {
         self.sample(x, z).keep
     }
 
-    /// Metros a sumar en `(x, z)` sobre un terreno de altura `height`.
-    pub(crate) fn offset(&self, x: f32, z: f32, height: f32) -> f32 {
+    /// Metros a sumar en `(x, z)`.
+    pub(crate) fn offset(&self, x: f32, z: f32) -> f32 {
         if self.strength <= 0.0 {
             return 0.0;
         }
@@ -147,17 +144,13 @@ impl Relief {
         if cell.keep <= 0.0 {
             return 0.0;
         }
-        let snow = smoothstep(self.snow_line - 4.0, self.snow_line + 2.0, height);
         // El ruido de parches evita que el relieve sea igual en todas partes.
         let patch = self.patch.get2(x, z);
         let mound = self.mound.get2(x, z);
         let fine = self.fine.get2(x, z);
         let mut total = 0.0;
         for biome in Biome::ALL {
-            let mut weight = cell.weights[biome.index()] * (1.0 - snow);
-            if biome == Biome::Snow {
-                weight += snow;
-            }
+            let weight = cell.weights[biome.index()];
             if weight <= 1.0e-3 {
                 continue;
             }

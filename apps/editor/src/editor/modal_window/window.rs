@@ -19,7 +19,7 @@ use super::super::ui::dialogs::{self, Choice};
 
 use super::kinds::*;
 use super::layout::*;
-use super::work_area::{content_window_size, keep_inside, work_area};
+use super::work_area::{content_window_size, keep_inside, measured_width_floor, work_area};
 
 /// Drawing the profiler costs several milliseconds of the main thread, so it only runs
 /// fast while someone is using it.
@@ -65,6 +65,8 @@ pub(crate) struct ModalWindow {
     fitted: bool,
     /// Size last derived from the content by [`Self::fit_work_area`].
     content_size: Option<(f64, f64)>,
+    /// Least width the content proved to need by overflowing its layout.
+    width_floor: f64,
     /// Las confirmaciones se ajustan al contenido; el resto usa tamaño fijo.
     fit_to_content: bool,
     /// Las ventanas dinámicas se reajustan cada frame a medida que crece su contenido.
@@ -300,6 +302,13 @@ impl ModalWindow {
 
         let egui_ctx = egui::Context::default();
         theme::apply(&egui_ctx);
+        if kind == NativeModal::WorldGen {
+            // A screen too small for the content must show that it scrolls:
+            // the default floating bars stay invisible until hovered.
+            egui_ctx.all_styles_mut(|style| {
+                style.spacing.scroll = egui::style::ScrollStyle::solid();
+            });
+        }
         let egui_state = egui_winit::State::new(
             egui_ctx.clone(),
             egui::ViewportId::ROOT,
@@ -333,6 +342,7 @@ impl ModalWindow {
             parent_outer,
             fitted: false,
             content_size: None,
+            width_floor: 0.0,
             fit_to_content: matches!(
                 kind,
                 // Plugins se ajusta al alto de su contenido.
@@ -507,7 +517,8 @@ impl ModalWindow {
             None
         };
         let mut content_height: Option<f32> = None;
-        let mut world_gen_size: Option<egui::Vec2> = None;
+        // Size the content asks for and how far it spilled past its layout.
+        let mut world_gen_size: Option<(egui::Vec2, f32)> = None;
         let mut choice = None;
         let mut full_output = {
             crate::editor_profile_scope!("editor/aux_ui");
@@ -565,7 +576,8 @@ impl ModalWindow {
                     }
                     NativeModal::WorldGen => {
                         let size = crate::editor::ui::worldgen_modal::show_in_window(ui, app);
-                        world_gen_size = Some(size.window);
+                        world_gen_size =
+                            Some((size.window, size.content_width - size.layout_width));
                     }
                     NativeModal::WorldGenBiomeTexturePreview => {
                         crate::editor::ui::worldgen_modal::show_texture_preview_in_window(ui, app)
@@ -676,7 +688,7 @@ impl ModalWindow {
         self.egui_state
             .handle_platform_output(self.window.as_ref(), full_output.platform_output);
         match world_gen_size {
-            Some(size) => self.fit_work_area(size),
+            Some((size, overflow)) => self.fit_work_area(size, overflow),
             None => self.fit_to_content(app, content_height),
         }
 
@@ -777,7 +789,7 @@ impl ModalWindow {
     /// Sizes the window (and its minimum) from the content, capped to the
     /// monitor work area. Acts only when that size changes, so a manual resize
     /// to something larger is kept.
-    fn fit_work_area(&mut self, content: egui::Vec2) {
+    fn fit_work_area(&mut self, content: egui::Vec2, overflow: f32) {
         if self.window.is_maximized() {
             return;
         }
@@ -795,7 +807,13 @@ impl ModalWindow {
             f64::from(area.width.saturating_sub(decoration.0)) / scale,
             f64::from(area.height.saturating_sub(decoration.1)) / scale,
         );
-        let size = content_window_size((f64::from(content.x), f64::from(content.y)), max_inner);
+        self.width_floor = measured_width_floor(
+            self.width_floor,
+            f64::from(inner.width) / scale,
+            f64::from(overflow),
+        );
+        let wanted_width = f64::from(content.x).max(self.width_floor);
+        let size = content_window_size((wanted_width, f64::from(content.y)), max_inner);
         if self.content_size == Some(size) {
             return;
         }

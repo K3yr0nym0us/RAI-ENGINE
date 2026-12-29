@@ -695,6 +695,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Limited by rivers and lakes"
+      },
+      "source": "Limited by rivers and lakes",
+      "template": {
+        "text": "川と湖により制限されています"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Make local"
       },
       "source": "Make local",
@@ -720,6 +730,16 @@
       "source": "Preview on a phone (portrait)",
       "template": {
         "text": "スマートフォン（縦向き）でプレビュー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove the assigned texture for this surface? The world uses the library texture."
+      },
+      "source": "Remove the assigned texture for this surface? The world uses the library texture.",
+      "template": {
+        "text": "このサーフェスに割り当てたテクスチャを削除しますか？ワールドはライブラリのテクスチャを使用します。"
       }
     },
     {
@@ -2805,11 +2825,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Enabled biomes always add up to 100% of the world, at least {n}% each"
+        "key": "Enabled biomes always add up to 100% of the ground, at least {n}% each"
       },
-      "source": "Enabled biomes always add up to 100% of the world, at least {n}% each",
+      "source": "Enabled biomes always add up to 100% of the ground, at least {n}% each",
       "template": {
-        "text": "有効なバイオームは常に世界の 100% を合計し、それぞれ少なくとも {n}% になります。"
+        "text": "有効なバイオームの合計は常に地面の100%で、それぞれ最低{n}%です"
       }
     },
     {

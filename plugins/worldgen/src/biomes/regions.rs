@@ -27,96 +27,175 @@ struct Component {
 
 impl RegionGrid {
     /// `values`: campo de regiones por celda (fila a fila en z); `inside`:
-    /// celda dentro del disco; `bands`: biomas de suelo con su porcentaje;
-    /// `desert_blocked`: celdas donde el desierto está prohibido (agua y su
-    /// margen), para recolocar su porcentaje en el resto del disco.
+    /// celda de suelo útil (disco visible sin montañas ni agua); `bands`: biomas
+    /// de suelo con su porcentaje; `desert_blocked`: celdas donde el desierto
+    /// está prohibido (fuera de la zona baja, agua, pozas y márgenes). El
+    /// desierto que no quepa en las libres se encoge y los demás biomas se
+    /// reparten el resto en su proporción.
     pub(super) fn build(
         values: &[f32],
         inside: &[bool],
         bands: &[(Biome, f32)],
         desert_blocked: &[bool],
+        forest_blocked: &[bool],
     ) -> Option<Self> {
         if bands.is_empty() {
             return None;
         }
-        let mut sorted: Vec<f32> = values
-            .iter()
-            .zip(inside)
-            .filter_map(|(value, inside)| inside.then_some(*value))
-            .collect();
-        let last = sorted.len().checked_sub(1)?;
-        sorted.sort_by(f32::total_cmp);
-
+        let inside_count = inside.iter().filter(|inside| **inside).count();
+        if inside_count == 0 {
+            return None;
+        }
         let total: f32 = bands.iter().map(|(_, share)| share).sum();
-        let targets: Vec<f32> = bands
-            .iter()
-            .scan(0.0, |cumulative, (_, share)| {
-                *cumulative += share / total;
-                Some(*cumulative)
-            })
-            .collect();
-        let min_cells = (MIN_FRAGMENT * sorted.len() as f32) as usize;
+        if total <= 0.0 {
+            return None;
+        }
         let desert = Biome::Desert.index();
-        let fallback = bands
-            .iter()
-            .find(|band| band.0 != Biome::Desert)
-            .map_or(Biome::Grassland, |band| band.0)
-            .index();
-        let allowed = |band: Biome, cell: usize| {
-            band != Biome::Desert || !desert_blocked.get(cell).copied().unwrap_or(false)
+        let forest = Biome::Forest.index();
+        let fallback = Biome::Grassland.index();
+        let blocked = |mask: &[bool], cell: usize| mask.get(cell).copied().unwrap_or(true);
+        let band_at = |biome: Biome| bands.iter().position(|(b, _)| *b == biome);
+        let desert_band = band_at(Biome::Desert);
+        let forest_band = band_at(Biome::Forest);
+        let cap_desert = if desert_band.is_some() {
+            (0..values.len())
+                .filter(|&cell| inside[cell] && !blocked(desert_blocked, cell))
+                .count() as f32
+        } else {
+            0.0
         };
-
-        // Fundir fragmentos desvía las áreas: se corrigen los cuantiles con lo
-        // obtenido y se repite. Las celdas bloqueadas nunca reciben desierto,
-        // así que su cuota sube el umbral y se reparte por el resto del disco.
-        let mut ranks = targets.clone();
-        let mut labels = Vec::new();
+        let cap_forest = if forest_band.is_some() {
+            (0..values.len())
+                .filter(|&cell| inside[cell] && !blocked(forest_blocked, cell))
+                .count() as f32
+        } else {
+            0.0
+        };
+        let mut desired: Vec<f32> = bands
+            .iter()
+            .map(|(_, share)| *share / total * inside_count as f32)
+            .collect();
+        // Lo que no cabe en la zona de un bioma restringido (desierto o
+        // bosque) pasa a los demás biomas de suelo en su proporción.
+        for _ in 0..4 {
+            let mut excess = 0.0;
+            if let Some(index) = desert_band
+                && desired[index] > cap_desert
+            {
+                excess += desired[index] - cap_desert;
+                desired[index] = cap_desert;
+            }
+            if let Some(index) = forest_band
+                && desired[index] > cap_forest
+            {
+                excess += desired[index] - cap_forest;
+                desired[index] = cap_forest;
+            }
+            if excess <= 0.001 {
+                break;
+            }
+            let receivers: Vec<usize> = bands
+                .iter()
+                .enumerate()
+                .filter_map(|(index, (biome, _))| {
+                    let room = match *biome {
+                        Biome::Desert => cap_desert - desired[index],
+                        Biome::Forest => cap_forest - desired[index],
+                        _ => f32::INFINITY,
+                    };
+                    (room > 0.01).then_some(index)
+                })
+                .collect();
+            if receivers.is_empty() {
+                break;
+            }
+            let weight: f32 = receivers.iter().map(|&index| bands[index].1).sum();
+            for &index in &receivers {
+                desired[index] += if weight > 0.0 {
+                    excess * bands[index].1 / weight
+                } else {
+                    excess / receivers.len() as f32
+                };
+            }
+        }
+        let min_cells = (MIN_FRAGMENT * inside_count as f32) as usize;
+        let mut quota = desired.clone();
+        let mut labels = vec![fallback; values.len()];
         for _ in 0..BALANCE_ITERS {
-            let uppers: Vec<f32> = ranks
+            labels.fill(fallback);
+            let mut taken = vec![false; values.len()];
+            for (biome, mask) in [
+                (Biome::Desert, desert_blocked),
+                (Biome::Forest, forest_blocked),
+            ] {
+                let Some(index) = band_at(biome) else {
+                    continue;
+                };
+                let take = quota[index].round().max(0.0) as usize;
+                if take == 0 {
+                    continue;
+                }
+                let mut cells: Vec<usize> = (0..values.len())
+                    .filter(|&cell| inside[cell] && !taken[cell] && !blocked(mask, cell))
+                    .collect();
+                cells.sort_by(|&a, &b| values[a].total_cmp(&values[b]));
+                for &cell in cells.iter().take(take) {
+                    labels[cell] = biome.index();
+                    taken[cell] = true;
+                }
+            }
+            let rest_bands: Vec<(Biome, f32)> = bands
                 .iter()
-                .enumerate()
-                .map(|(i, rank)| {
-                    if i + 1 == bands.len() {
-                        f32::INFINITY
+                .copied()
+                .filter(|(biome, _)| !matches!(biome, Biome::Desert | Biome::Forest))
+                .collect();
+            let mut rest_cells: Vec<usize> = (0..values.len())
+                .filter(|&cell| inside[cell] && !taken[cell])
+                .collect();
+            rest_cells.sort_by(|&a, &b| values[a].total_cmp(&values[b]));
+            if rest_bands.is_empty() {
+                for &cell in &rest_cells {
+                    labels[cell] = fallback;
+                }
+            } else {
+                let sum: f32 = rest_bands.iter().map(|(_, share)| *share).sum();
+                let count = rest_cells.len();
+                let mut start = 0usize;
+                for (k, (biome, share)) in rest_bands.iter().enumerate() {
+                    let end = if k + 1 == rest_bands.len() || sum <= 0.0 {
+                        count
                     } else {
-                        sorted[((rank * last as f32).round() as usize).min(last)]
+                        (start + ((*share / sum * count as f32).round() as usize)).min(count)
+                    };
+                    for &cell in &rest_cells[start..end] {
+                        labels[cell] = biome.index();
                     }
-                })
-                .collect();
-            labels = values
-                .iter()
-                .enumerate()
-                .map(|(cell, value)| {
-                    bands
-                        .iter()
-                        .zip(&uppers)
-                        .find(|(band, upper)| *value < **upper && allowed(band.0, cell))
-                        .map_or_else(
-                            || {
-                                bands
-                                    .iter()
-                                    .rev()
-                                    .find(|band| allowed(band.0, cell))
-                                    .map_or(fallback, |band| band.0.index())
-                            },
-                            |(band, _)| band.0.index(),
-                        )
-                })
-                .collect();
+                    start = end;
+                }
+            }
             merge_fragments(&mut labels, inside, min_cells);
-            forbid_blocked_desert(&mut labels, desert_blocked, desert, fallback);
-
-            let mut achieved = 0.0;
-            let mut floor = 0.0f32;
-            for (i, (biome, _)) in bands.iter().enumerate() {
-                let count = labels
+            forbid_blocked(&mut labels, desert_blocked, desert, fallback);
+            forbid_blocked(&mut labels, forest_blocked, forest, fallback);
+            let got = |biome: Biome| {
+                labels
                     .iter()
-                    .zip(inside)
-                    .filter(|(label, inside)| **inside && **label == biome.index())
-                    .count();
-                achieved += count as f32 / sorted.len() as f32;
-                ranks[i] = (ranks[i] + targets[i] - achieved).clamp(floor, 1.0);
-                floor = ranks[i];
+                    .enumerate()
+                    .filter(|(cell, label)| inside[*cell] && **label == biome.index())
+                    .count() as f32
+            };
+            let mut changed = false;
+            for (biome, cap) in [(Biome::Desert, cap_desert), (Biome::Forest, cap_forest)] {
+                if let Some(index) = band_at(biome) {
+                    let goal = desired[index].min(cap);
+                    let error = goal - got(biome);
+                    if error.abs() > 0.5 {
+                        changed = true;
+                    }
+                    quota[index] = (quota[index] + error).clamp(0.0, cap);
+                }
+            }
+            if !changed {
+                break;
             }
         }
         fill_outside(&mut labels, inside);
@@ -127,24 +206,21 @@ impl RegionGrid {
         for (label, weight) in labels.iter_mut().zip(&weights) {
             *label = argmax(weight);
         }
-        forbid_blocked_desert(&mut labels, desert_blocked, desert, fallback);
+        forbid_blocked(&mut labels, desert_blocked, desert, fallback);
+        forbid_blocked(&mut labels, forest_blocked, forest, fallback);
         merge_fragments(&mut labels, inside, min_cells);
-        forbid_blocked_desert(&mut labels, desert_blocked, desert, fallback);
+        forbid_blocked(&mut labels, desert_blocked, desert, fallback);
+        forbid_blocked(&mut labels, forest_blocked, forest, fallback);
         fill_outside(&mut labels, inside);
         weights = blurred(&labels);
-        for (weight, blocked) in weights.iter_mut().zip(desert_blocked) {
-            if *blocked && weight[desert] > 0.0 {
-                let moved = weight[desert];
-                weight[desert] = 0.0;
-                let grass = weight[Biome::Grassland.index()];
-                let forest = weight[Biome::Forest.index()];
-                let ground = grass + forest;
-                if ground > 0.0 {
-                    weight[Biome::Grassland.index()] += moved * grass / ground;
-                    weight[Biome::Forest.index()] += moved * forest / ground;
-                } else {
-                    weight[fallback] += moved;
-                }
+        for (cell, weight) in weights.iter_mut().enumerate() {
+            if blocked(desert_blocked, cell) && weight[desert] > 0.0 {
+                let other_ok = !blocked(forest_blocked, cell);
+                release(weight, desert, forest, other_ok, fallback);
+            }
+            if blocked(forest_blocked, cell) && weight[forest] > 0.0 {
+                let other_ok = !blocked(desert_blocked, cell);
+                release(weight, forest, desert, other_ok, fallback);
             }
         }
         Some(Self { weights })
@@ -170,12 +246,34 @@ impl RegionGrid {
     }
 }
 
-/// Mantiene el desierto fuera de las celdas bloqueadas tras fundir fragmentos.
-fn forbid_blocked_desert(labels: &mut [usize], blocked: &[bool], desert: usize, fallback: usize) {
+/// Mantiene un bioma restringido fuera de las celdas bloqueadas tras fundir
+/// fragmentos.
+fn forbid_blocked(labels: &mut [usize], blocked: &[bool], biome: usize, fallback: usize) {
     for (label, blocked) in labels.iter_mut().zip(blocked) {
-        if *blocked && *label == desert {
+        if *blocked && *label == biome {
             *label = fallback;
         }
+    }
+}
+
+/// Pasa el peso de un bioma a los otros de suelo (o a la pradera si no hay).
+fn release(weights: &mut [f32; 4], from: usize, other: usize, other_ok: bool, fallback: usize) {
+    let moved = weights[from];
+    if moved <= 0.0 {
+        return;
+    }
+    weights[from] = 0.0;
+    let grass = Biome::Grassland.index();
+    let other_weight = if other_ok { weights[other] } else { 0.0 };
+    let grass_weight = weights[grass];
+    let total = other_weight + grass_weight;
+    if total > 0.0 {
+        weights[grass] += moved * grass_weight / total;
+        if other_ok {
+            weights[other] += moved * other_weight / total;
+        }
+    } else {
+        weights[fallback] += moved;
     }
 }
 

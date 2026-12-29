@@ -179,11 +179,16 @@ impl crate::engine3d::engine::State {
             self.worldgen
                 .ground_cover
                 .store_column((cx, cz), pixels, forest, *dim);
+            if let Some(column) = super::surface::SurfaceColumn::from_splat(pixels, forest, *dim) {
+                // Un LOD más basto no pisa la columna fina.
+                let slot = self.worldgen.surface_columns.entry((cx, cz));
+                let kept = slot.or_insert_with(|| column.clone());
+                if column.dim() >= kept.dim() {
+                    *kept = column;
+                }
+            }
             if let Some(biome) = chunk.biome {
-                self.worldgen
-                    .biome_columns
-                    .entry((cx, cz))
-                    .or_insert(biome);
+                self.worldgen.biome_columns.entry((cx, cz)).or_insert(biome);
             }
         }
         let tex_idx = stamped

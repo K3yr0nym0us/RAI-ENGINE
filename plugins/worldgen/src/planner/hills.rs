@@ -5,11 +5,12 @@ use glam::Vec2;
 
 use crate::biomes::{Biome, BiomeMap};
 use crate::config::WorldGenConfig;
-use crate::field::{HILL_TOP, smoothstep};
+use crate::field::smoothstep;
+use crate::scale::world_radius;
 use crate::seed::Rng;
 
 use super::placement::{budget_sites, dist, rng_pos, site_margin};
-use super::{FOOTPRINT_REACH, FeatureKind, FeaturePlan, RiverPath, Site};
+use super::{FeatureKind, FeaturePlan, RiverPath, Site};
 
 /// Sorteos máximos por colina antes de dejar esa plaza vacía.
 const ATTEMPTS_PER_HILL: usize = 64;
@@ -35,12 +36,11 @@ const RELIEF_SCALE_M: f32 = 5.0;
 /// más un margen fijo.
 const RIVER_CORRIDOR_BAND: f32 = 2.6;
 const RIVER_CORRIDOR_PAD: f32 = 2.0;
-
-/// Alcance máximo XZ de la cima plana de una colina (`norm_dist <= HILL_TOP`).
-#[inline]
-fn crown_reach(hill: &Site) -> f32 {
-    hill.radius * FOOTPRINT_REACH * HILL_TOP
-}
+/// Terreno libre entre el pie de una colina y el agua o una montaña: fracción
+/// del lado visible, entre estos límites (m).
+const CLEARANCE_SHARE: f32 = 0.04;
+const CLEARANCE_MIN_M: f32 = 6.0;
+const CLEARANCE_MAX_M: f32 = 60.0;
 
 /// Semiancho del corredor que un río reserva a su alrededor.
 #[inline]
@@ -88,14 +88,13 @@ pub(super) fn place_hills(
         .filter(|site| site.kind == FeatureKind::Plain)
         .collect();
 
+    let clearance = (world_radius(&config.bounds) * 2.0 * CLEARANCE_SHARE)
+        .clamp(CLEARANCE_MIN_M, CLEARANCE_MAX_M);
     let margin = site_margin(extent);
     let min = Vec2::splat(margin);
     let max = extent - Vec2::splat(margin);
     let span = Vec2::new((max.x - min.x).max(0.0), (max.y - min.y).max(0.0));
-    let cell = Vec2::new(
-        span.x / ANCHOR_GRID as f32,
-        span.y / ANCHOR_GRID as f32,
-    );
+    let cell = Vec2::new(span.x / ANCHOR_GRID as f32, span.y / ANCHOR_GRID as f32);
     let mid_radius = 0.5 * (feature.min_size + feature.max_size);
     let mid_rise = config.hills.max_height * 0.75;
     let mut anchors: Vec<Vec2> = Vec::new();
@@ -106,14 +105,8 @@ pub(super) fn place_hills(
                     min.x + (ix as f32 + 0.5) * cell.x,
                     min.y + (iz as f32 + 0.5) * cell.y,
                 );
-                let affinity = affinity_at(
-                    &biomes,
-                    &plains,
-                    terrain_height,
-                    pos,
-                    mid_radius,
-                    mid_rise,
-                );
+                let affinity =
+                    affinity_at(&biomes, &plains, terrain_height, pos, mid_radius, mid_rise);
                 if affinity.preferred {
                     anchors.push(pos);
                 }
@@ -152,6 +145,7 @@ pub(super) fn place_hills(
                 &lakes,
                 &plan.rivers,
                 feature.min_separation,
+                clearance,
             ) {
                 continue;
             }
@@ -188,8 +182,10 @@ fn hill_fits(
     lakes: &[Site],
     rivers: &[RiverPath],
     min_separation: f32,
+    clearance: f32,
 ) -> bool {
-    let crown = crown_reach(candidate);
+    // Cuenta la falda entera, no solo la cima.
+    let reach = candidate.footprint_reach() + clearance;
     let min_same = min_separation.max((candidate.radius + candidate.radius) * 0.75);
     if placed.iter().any(|site| {
         dist(site.pos, candidate.pos) < min_same.max((site.radius + candidate.radius) * 0.75)
@@ -198,19 +194,19 @@ fn hill_fits(
     }
     if mountains
         .iter()
-        .any(|site| dist(site.pos, candidate.pos) < site.footprint_reach() + crown)
+        .any(|site| dist(site.pos, candidate.pos) < site.footprint_reach() + reach)
     {
         return false;
     }
     if lakes
         .iter()
-        .any(|site| dist(site.pos, candidate.pos) < site.footprint_reach() + crown)
+        .any(|site| dist(site.pos, candidate.pos) < site.footprint_reach() + reach)
     {
         return false;
     }
     if rivers
         .iter()
-        .any(|river| river.distance(candidate.pos) < river_corridor(river) + crown)
+        .any(|river| river.distance(candidate.pos) < river_corridor(river) + reach)
     {
         return false;
     }

@@ -93,49 +93,6 @@ pub(super) fn rng_pos_half(rng: &mut Rng, extent: Vec2, grade: LandGrade, high: 
     grade.mirror_to_half(rng_pos(rng, extent), high)
 }
 
-pub(super) fn rng_pos_along_half(
-    rng: &mut Rng,
-    extent: Vec2,
-    grade: LandGrade,
-    high: bool,
-    index: u32,
-    sectors: u32,
-) -> Vec2 {
-    // Reparte por franjas perpendiculares al eje de la rampa y coloca cada sitio
-    // en la mitad (alta o baja) solicitada, dentro del rectángulo.
-    let dir = grade.high_dir();
-    let grade_along_x = dir.x.abs() > dir.y.abs();
-    let sectors = sectors.max(1);
-    let slot = index % sectors;
-    let margin = site_margin(extent);
-    let (along_len, perp_len) = if grade_along_x {
-        (extent.x, extent.y)
-    } else {
-        (extent.y, extent.x)
-    };
-    let perp_span = (perp_len - 2.0 * margin).max(0.01);
-    let t = (slot as f32 + rng.range_f32(0.15, 0.85)) / sectors as f32;
-    let perp_pos = margin + t.clamp(0.0, 1.0) * perp_span;
-
-    let positive_high = if grade_along_x {
-        dir.x > 0.0
-    } else {
-        dir.y > 0.0
-    };
-    let (lo, hi) = if high == positive_high {
-        (along_len * 0.5, along_len - margin)
-    } else {
-        (margin, along_len * 0.5)
-    };
-    let along_pos = rng.range_f32(lo.min(hi).max(margin), hi.max(lo).max(margin));
-
-    if grade_along_x {
-        Vec2::new(along_pos, perp_pos)
-    } else {
-        Vec2::new(perp_pos, along_pos)
-    }
-}
-
 /// Dentro del rectángulo jugable (con margen de borde).
 pub(super) fn inside_playable_disk(pos: Vec2, extent: Vec2) -> bool {
     let margin = site_margin(extent);

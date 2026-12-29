@@ -27,7 +27,7 @@ Both engines: `load_model`, `replace_entity_model`, `load_character`, `reload_as
 ## Play, scripts and controls
 `set_preview_playing`, `set_item_catalog`, `load_script`, `unload_script`, `load_scene_visual_script`, `set_control_bindings`, `run_control_script`, `eval_rhai_snippet`
 Entity scripts have a stable id (`load_script` takes the script id, display name and source); renaming keeps the id.
-(3D) `set_footstep_setting`, `set_footstep_entity`, `set_biome_footsteps`: footstep mix, per-entity footsteps and the sound assigned to each biome at runtime; same keys as the Rhai footstep API, and Resources > Sounds > Footsteps saves the mix in the project.
+(3D) `set_footstep_setting`, `set_footstep_entity`, `set_biome_footsteps`, `set_mud_footstep`, `set_surface_textures`: footstep mix, per-entity footsteps, the sound of each biome and of the mud, and the own snow and mud ground photos at runtime; same keys as the Rhai footstep API, and Resources > Sounds > Footsteps saves the mix in the project.
 
 ## Gameplay
 `set_projectile_config`, `fire_projectile`, `set_entity_hardness`, `set_player_max_life`
