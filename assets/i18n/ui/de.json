@@ -12438,6 +12438,46 @@
       "template": {
         "text": "Wähle ein anderes Bild oder kehre zur Textur der Bibliothek zurück."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset scene"
+      },
+      "source": "Reset scene",
+      "template": {
+        "text": "Szene zurücksetzen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Return the scene to how it was before playing"
+      },
+      "source": "Return the scene to how it was before playing",
+      "template": {
+        "text": "Die Szene auf den Stand vor dem Spielen zurücksetzen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The player, the world and removed objects go back to how they were before playing."
+      },
+      "source": "The player, the world and removed objects go back to how they were before playing.",
+      "template": {
+        "text": "Spieler, Welt und entfernte Objekte werden auf den Stand vor dem Spielen zurückgesetzt."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Changes made in the editor since then are discarded too, and the undo history is cleared."
+      },
+      "source": "Changes made in the editor since then are discarded too, and the undo history is cleared.",
+      "template": {
+        "text": "Seitdem im Editor vorgenommene Änderungen werden ebenfalls verworfen und der Rückgängig-Verlauf wird geleert."
+      }
     }
   ]
 }

@@ -70,6 +70,8 @@ pub(super) fn pending(app: &EditorApp) -> Option<ConfirmSource> {
         Some(ConfirmSource::SwitchScene)
     } else if sidebar.pending_clear_scene {
         Some(ConfirmSource::ClearScene)
+    } else if app.play_reset_confirm {
+        Some(ConfirmSource::PlayReset)
     } else if sidebar.globalize_model.is_some() {
         Some(ConfirmSource::GlobalizeModel)
     } else if sidebar.ui_scope.is_some() {
@@ -205,6 +207,25 @@ pub(super) fn content(app: &EditorApp, source: ConfirmSource) -> Option<Content>
                 ],
             )
         }
+        ConfirmSource::PlayReset => content(
+            t("Reset scene"),
+            vec![
+                Line::Body(t(
+                    "The player, the world and removed objects go back to how they were before playing.",
+                )),
+                Line::Note(t(
+                    "Changes made in the editor since then are discarded too, and the undo history is cleared.",
+                )),
+            ],
+            vec![
+                accept(
+                    icons::ARROW_COUNTER_CLOCKWISE,
+                    "Reset scene",
+                    ModalButtonStyle::Danger,
+                ),
+                cancel(),
+            ],
+        ),
         ConfirmSource::ClearScene => content(
             t("Clear scene"),
             vec![
@@ -549,6 +570,14 @@ pub(super) fn apply(app: &mut EditorApp, source: ConfirmSource, choice: Choice) 
                 app.scenes.begin_switch(id);
                 app.send_engine(json!({ "cmd": "switch_editor_scene", "scene_id": id }));
                 app.push_log(format!("[Escenas] Cargando «{name}»…"), false);
+            }
+        }
+        ConfirmSource::PlayReset => {
+            app.play_reset_confirm = false;
+            if accepted && app.play_reset_available && !app.preview_playing {
+                // Reloads like a scene switch: controls wait for it.
+                app.scenes.begin_switch(app.scenes.active_scene_id);
+                app.send_engine(json!({ "cmd": "reset_played_scene" }));
             }
         }
         ConfirmSource::ClearScene => {

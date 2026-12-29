@@ -45,6 +45,9 @@ impl State {
             EngineCommand::Only3d(EngineCommand3dOnly::NotifyProjectSaved { extract_dir }) => {
                 self.handle_notify_project_saved(&extract_dir);
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::ResetPlayedScene) => {
+                self.reset_played_scene();
+            }
             EngineCommand::Only3d(EngineCommand3dOnly::ClearEditorUndoRedo) => {
                 self.clear_editor_undo_redo();
             }

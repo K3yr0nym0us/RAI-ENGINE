@@ -477,6 +477,18 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             return;
         }
 
+        if play_menu_route == PlayMenuKeyRoute::EditorOwns
+            && matches!(
+                &event,
+                WindowEvent::KeyboardInput { event: key, .. }
+                    if key.state == winit::event::ElementState::Pressed && !key.repeat
+            )
+        {
+            log::info!(
+                "[ui-menu] tecla de menú retenida por el editor (diálogo abierto, texto enfocado, edición de HUD o atajo)"
+            );
+        }
+
         let response = editor
             .egui_state
             .on_window_event(editor.window.as_ref(), &event);

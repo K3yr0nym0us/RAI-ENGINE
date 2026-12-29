@@ -89,6 +89,7 @@ pub(crate) enum ConfirmSource {
     SwitchBlocked,
     SwitchScene,
     ClearScene,
+    PlayReset,
     GlobalizeModel,
     UiScope,
     ViewportDelete,

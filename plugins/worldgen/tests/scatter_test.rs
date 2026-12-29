@@ -5,7 +5,10 @@ use glam::Vec2;
 
 use rai_worldgen::config::WorldGenConfig;
 use rai_worldgen::field::DensityField;
-use rai_worldgen::scatter::{ScatterCluster, ScatterRules, biome_name, blueprint_hash, scatter};
+use rai_worldgen::scatter::{
+    ScatterCluster, ScatterRules, biome_name, blueprint_hash, is_tree_blueprint, scatter,
+    summit_weight, thin_summit_trees,
+};
 use rai_worldgen::water::generate_water;
 
 fn scatter_config() -> WorldGenConfig {
@@ -341,4 +344,40 @@ fn land_models_stay_out_of_water_and_still_fill_their_quota() {
     rules.max_instances = 200;
     let quota = scatter(&field, &config, &rules, hash, Some(&water));
     assert_eq!(quota.len(), 200);
+}
+
+#[test]
+fn summits_keep_at_most_half_of_their_trees() {
+    let config = scatter_config();
+    let field = DensityField::new(&config);
+    let rules = ScatterRules {
+        max_instances: 8_000,
+        min_distance: 3.0,
+        ..base_rules()
+    };
+    let hash = blueprint_hash("bp");
+    let placed = scatter(&field, &config, &rules, hash, None);
+    let mut thinned = placed.clone();
+    thin_summit_trees(&field, &config, hash, &mut thinned);
+    let weight =
+        |p: &rai_worldgen::scatter::Placement| summit_weight(&field, p.position[0], p.position[2]);
+    let summit = |list: &[rai_worldgen::scatter::Placement]| {
+        list.iter().filter(|p| weight(p) >= 1.0).count()
+    };
+    let lower = |list: &[rai_worldgen::scatter::Placement]| {
+        list.iter()
+            .filter(|p| weight(p) <= 0.0)
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    let (before, after) = (summit(&placed), summit(&thinned));
+    assert!(before > 50, "the fixture needs mountain summits: {before}");
+    assert!(after * 2 <= before, "{after} of {before}");
+    assert_eq!(lower(&placed), lower(&thinned));
+}
+
+#[test]
+fn only_tree_blueprints_are_thinned() {
+    assert!(is_tree_blueprint("worldgen:biome:snow:fir_tree_01:a"));
+    assert!(!is_tree_blueprint("worldgen:biome:snow:boulder_01:a"));
 }

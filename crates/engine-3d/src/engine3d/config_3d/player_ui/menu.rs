@@ -293,6 +293,12 @@ impl State {
             self.open_ui_menu(&screen_id);
             return true;
         }
+        if self.preview_playing && matches!(key, "ESC" | "TAB") {
+            log::info!(
+                "[ui-menu] ninguna pantalla habilitada abre con {key}; registradas: {:?}",
+                self.player_ui_menu_screen_open_keys
+            );
+        }
         false
     }
 

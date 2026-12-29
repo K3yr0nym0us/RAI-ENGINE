@@ -309,6 +309,7 @@ impl State {
                 origin: transform.position,
                 mesh_idx: mesh.mesh_idx,
                 tex_idx: mesh.tex_idx,
+                bucket: self.model_lod_bucket(id, mesh.mesh_idx, half),
                 surface: self.world.get::<SurfacePbr>(id).map_or([0; 4], |pbr| {
                     [pbr.roughness, pbr.metallic, pbr.ior, pbr.opacity].map(f32::to_bits)
                 }),
@@ -328,7 +329,7 @@ impl State {
         casters: Option<CasterVolume>,
         now: Instant,
     ) {
-        let (thresholds, levels) = self.lod_thresholds();
+        let (thresholds, levels) = self.model_lod_thresholds();
         let key = ViewKey {
             view_proj: *view_proj,
             eye,

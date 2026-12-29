@@ -802,6 +802,10 @@ pub enum EngineEvent {
     PreviewPlayingChanged {
         playing: bool,
     },
+    /// Whether the scene can be put back as it was before playing.
+    PlayResetAvailable {
+        available: bool,
+    },
     /// Cuadro de texto HUD creado en edición de UI.
     PlayerUiTextBoxAdded {
         id: u32,

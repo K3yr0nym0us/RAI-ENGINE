@@ -23,7 +23,7 @@ use crate::chunks::{CHUNK_SIZE, ChunkKey, active_y_chunks, sample_chunk_grid_lod
 use crate::config::WorldGenConfig;
 use crate::field::DensityField;
 use crate::mesher::mesh_chunk;
-use crate::scatter::{ScatterRules, blueprint_hash, scatter};
+use crate::scatter::{ScatterRules, blueprint_hash, is_tree_blueprint, scatter, thin_summit_trees};
 use crate::splat::{SplatContext, chunk_splat};
 use crate::water::{WaterColumns, generate_water};
 
@@ -374,13 +374,17 @@ pub unsafe extern "C" fn wg_scatter(
             serde_json::from_value(value).map_err(|_| Status::InvalidConfig)?;
         rules.max_instances = rules.max_instances.min(MAX_SCATTER_INSTANCES);
 
-        let placements = scatter(
+        let mut placements = scatter(
             &world.field,
             &world.config,
             &rules,
             blueprint_hash(&blueprint_id),
             world.fills_water.then(|| world.water()),
         );
+        if is_tree_blueprint(&blueprint_id) {
+            let hash = blueprint_hash(&blueprint_id);
+            thin_summit_trees(&world.field, &world.config, hash, &mut placements);
+        }
         let placement_values: Vec<super::abi::WgPlacement> = placements
             .iter()
             .map(|p| super::abi::WgPlacement {

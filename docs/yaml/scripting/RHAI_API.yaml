@@ -367,7 +367,8 @@ engine_3d_only:
     - function: engine.teleport(id, x, y, z)
       description: |
         Lleva cualquier entidad, jugador incluido, a una posición absoluta. Las coordenadas
-        son las de engine.get_position. Al detener Play vuelve a su sitio.
+        son las de engine.get_position. En 3D, al detener Play se queda donde esté (reiniciar o
+        cambiar de nivel desde un script sí lo devuelve).
     - function: engine.load_scene(scene_id)
       description: |
         Carga otra escena del proyecto por su id al final del frame y sigue en Play.
@@ -654,8 +655,9 @@ engine_3d_only:
     - function: engine.despawn_entity(id)
       description: |
         Elimina la entidad de la partida (con limpieza física y de scripts).
-        3D: al detener Play vuelve, junto con todo lo que el juego haya cambiado
-        (transformaciones, físicas, HUD, partículas y gráficos).
+        3D: al detener Play queda eliminada; transformaciones y enganches se conservan y HUD,
+        partículas, gráficos y estado de scripts vuelven atrás. Reiniciar o cambiar de nivel
+        desde un script lo restaura todo.
     - function: engine.add_particle_emitter(id, material, x, y, z)
       description: |
         Crea o reemplaza un emisor de partículas con el preset del material.

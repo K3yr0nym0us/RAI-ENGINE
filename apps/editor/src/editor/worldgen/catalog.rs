@@ -155,7 +155,7 @@ pub fn model_scatter_rules_at_size(model_id: &str, biome_index: usize, size: u32
     let (count, min_distance, (scale_min, scale_max), max_slope_deg, cluster) = match model_id {
         "grass_medium_01" | "grass_medium_02" => (2400, 1.0, (80, 130), 35.0, 12),
         "dandelion_01" => (200, 0.7, (80, 120), 25.0, 8),
-        "fern_02" => (234, 1.2, (70, 120), 35.0, 8),
+        "fern_02" => (175, 1.2, (70, 120), 35.0, 8),
         "shrub_sorrel_01" => (180, 0.9, (80, 120), 30.0, 8),
         "cheiridopsis_succulent" => (240, 1.2, (80, 130), 30.0, 6),
         "shrub_02" => (140, 2.0, (80, 120), 35.0, 5),
@@ -167,7 +167,7 @@ pub fn model_scatter_rules_at_size(model_id: &str, biome_index: usize, size: u32
         "tree_stump_01" | "tree_stump_02" => (18, 5.0, (80, 120), 25.0, 0),
         // Forest only: snow offers the trunk too and keeps its amount.
         "dead_tree_trunk" | "dead_tree_trunk_02" => {
-            let count = if biome_index == 1 { 14 } else { 16 };
+            let count = if biome_index == 1 { 10 } else { 16 };
             (count, 6.5, (80, 120), 20.0, 0)
         }
         "dead_quiver_trunk" => (16, 8.5, (80, 120), 25.0, 0),

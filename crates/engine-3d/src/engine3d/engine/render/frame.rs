@@ -188,7 +188,7 @@ impl State {
         let shadows_drawn =
             self.shadow_tier != ShadowTier::Off && self.sun_above_horizon() && !self.sun_hidden;
         let shadows = if shadows_drawn {
-            let (thresholds, levels) = self.lod_thresholds();
+            let (thresholds, levels) = self.model_lod_thresholds();
             // Nothing receives a shadow below the lowest thing of the scene.
             let floor = self
                 .static_scene

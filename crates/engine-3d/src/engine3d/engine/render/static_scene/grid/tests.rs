@@ -42,6 +42,7 @@ fn item(id: EntityId, position: Vec3) -> Item {
         origin: position,
         mesh_idx: 0,
         tex_idx: 0,
+        bucket: 0,
         surface: [0; 4],
         near: vec![draw(DrawClass::Caster, 0, position)],
         billboard: None,
@@ -114,6 +115,19 @@ fn a_cell_across_a_frustum_plane_is_culled_per_entity() {
     assert_eq!(drawn(&assembly), [(1, 0, true), (2, 0, false)]);
     let batch = &assembly.batches.opaque[0];
     assert_eq!(batch.entity_ids, [1, 2], "casters go after the prefix");
+}
+
+#[test]
+fn a_small_model_simplifies_sooner_than_a_large_one_beside_it() {
+    let mut grid = Grid::default();
+    let position = Vec3::new(0.0, 0.0, -26.0);
+    grid.upsert(item(1, position));
+    let mut small = item(2, position);
+    // Half the distances: its LOD 1 starts at 20 m.
+    small.bucket = -2;
+    grid.upsert(small);
+    let (assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
+    assert_eq!(drawn(&assembly), [(1, 0, true), (2, 1, true)]);
 }
 
 #[test]

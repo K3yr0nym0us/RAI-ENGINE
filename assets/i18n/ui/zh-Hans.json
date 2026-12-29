@@ -12438,6 +12438,46 @@
       "template": {
         "text": "选择其他图片，或恢复为库中的纹理。"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset scene"
+      },
+      "source": "Reset scene",
+      "template": {
+        "text": "重置场景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Return the scene to how it was before playing"
+      },
+      "source": "Return the scene to how it was before playing",
+      "template": {
+        "text": "将场景恢复到游玩前的状态"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The player, the world and removed objects go back to how they were before playing."
+      },
+      "source": "The player, the world and removed objects go back to how they were before playing.",
+      "template": {
+        "text": "玩家、世界和已移除的物体将恢复到游玩前的状态。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Changes made in the editor since then are discarded too, and the undo history is cleared."
+      },
+      "source": "Changes made in the editor since then are discarded too, and the undo history is cleared.",
+      "template": {
+        "text": "此后在编辑器中所做的更改也会被丢弃，撤销历史将被清空。"
+      }
     }
   ]
 }

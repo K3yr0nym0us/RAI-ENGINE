@@ -206,6 +206,8 @@ impl EditorApp {
             "stopped" => {
                 self.status = EditorStatus::Starting;
                 self.preview_playing = false;
+                self.play_reset_available = false;
+                self.play_reset_confirm = false;
                 // Reset global: el motor sale de la edición HUD (el espejo cae).
                 self.hud_editor.engine_edit_active = false;
                 self.snap_hint_visible = false;
@@ -813,6 +815,11 @@ impl EditorApp {
                 if stopped {
                     self.request_world_sync();
                 }
+            }
+            "play_reset_available" => {
+                self.play_reset_available =
+                    event.get("available").and_then(Value::as_bool) == Some(true);
+                self.play_reset_confirm &= self.play_reset_available;
             }
             "player_max_life_changed" => {
                 if let Some(value) = event.get("max_health").and_then(Value::as_f64) {

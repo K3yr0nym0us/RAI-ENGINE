@@ -148,6 +148,7 @@ impl State {
         store.active_scene_id = 1;
         store.next_scene_id = 2;
         self.editor_scenes = store;
+        self.drop_play_reset();
         self.set_ui_scene(1);
         self.clear_editor_undo_redo();
         self.emit_editor_scenes_updated("boot");
@@ -182,6 +183,7 @@ impl State {
         }
         store.next_scene_id = max_id.saturating_add(1);
         self.editor_scenes = store;
+        self.drop_play_reset();
         self.play_scenes = Default::default();
         self.sync_active_editor_scene_committed();
     }
@@ -335,6 +337,19 @@ impl State {
         target_scene: SavedScene,
         purged: Option<&str>,
     ) {
+        self.show_editor_scene_with_world(target_id, target_scene, purged, None);
+    }
+
+    /// `world_from` supplies the generated world; without it the current one
+    /// stays.
+    pub(crate) fn show_editor_scene_with_world(
+        &mut self,
+        target_id: u32,
+        target_scene: SavedScene,
+        purged: Option<&str>,
+        world_from: Option<&ProjectSaveData>,
+    ) {
+        self.drop_play_reset();
         let project = if let Some(p) = self.editor_scenes.cached_project.clone() {
             p
         } else if let Some(ref dir) = self.editor_scenes.extract_dir.clone() {
@@ -361,7 +376,10 @@ impl State {
         // The world belongs to the project: a removed one must not come back
         // from the last save.
         let mut project = project;
-        project.worldGen3d = self.build_save_scene_snapshot().world_gen_3d;
+        project.worldGen3d = match world_from {
+            Some(source) => source.worldGen3d.clone(),
+            None => self.build_save_scene_snapshot().world_gen_3d,
+        };
         if let (Some(folder), Some(world)) = (purged, &mut project.worldGen3d) {
             rai_engine_core::texture_refs::scrub(world, folder);
         }

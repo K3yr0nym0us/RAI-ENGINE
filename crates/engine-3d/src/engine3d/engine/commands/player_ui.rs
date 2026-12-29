@@ -351,6 +351,7 @@ impl State {
                 self.game_menu.script_sounds.clear();
 
                 if playing {
+                    self.prepare_play_reset();
                     self.begin_play_session();
                 }
                 self.preview_playing = playing;

@@ -34,7 +34,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let (left_edge, right_edge) = ui.columns(3, |columns| {
         let left = columns[0].with_layout(Layout::left_to_right(Align::Center), |ui| {
             ui.add_space(8.0);
-            left_group(ui, app, compact, &text);
+            left_group(ui, app, compact, short_orientation, &text);
             orientation_button(ui, app, short_orientation);
         });
 
@@ -53,7 +53,13 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     center_group(ui, app, bar.center().x, gap);
 }
 
-fn left_group(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Text) {
+fn left_group(
+    ui: &mut egui::Ui,
+    app: &mut EditorApp,
+    compact: bool,
+    short_labels: bool,
+    text: &Text,
+) {
     let can_use = engine_idle(app);
     let play_tip = format!("{} · F2", text.play_game);
     let debug_tip = format!("{} · F3", text.debug_hint);
@@ -82,6 +88,10 @@ fn left_group(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Text
         set_preview_playing(app, true);
     }
 
+    if app.cli.context.is_3d() {
+        reset_scene_button(ui, app, short_labels);
+    }
+
     if labeled_button(
         ui,
         icons::BUG,
@@ -92,6 +102,28 @@ fn left_group(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Text
         crate::editor::theme::DEBUG_BG,
     ) {
         toggle_debug_mode(app);
+    }
+}
+
+/// Asks before putting the scene back as it was before playing.
+fn reset_scene_button(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool) {
+    let locale = app.cli.locale;
+    let label = if compact {
+        ""
+    } else {
+        tr(locale, "Reset scene")
+    };
+    let enabled = app.play_reset_available && !app.preview_playing && engine_idle(app);
+    if labeled_button(
+        ui,
+        icons::ARROW_COUNTER_CLOCKWISE,
+        label,
+        Some(tr(locale, "Return the scene to how it was before playing")),
+        enabled,
+        false,
+        crate::editor::theme::OUTLINE_SECONDARY,
+    ) {
+        app.play_reset_confirm = true;
     }
 }
 

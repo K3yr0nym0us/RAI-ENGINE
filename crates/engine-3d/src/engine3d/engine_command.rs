@@ -393,6 +393,8 @@ pub enum EngineCommand3dOnly {
         extract_dir: String,
     },
     ClearEditorUndoRedo,
+    /// Puts the edited scene back as it was before playing.
+    ResetPlayedScene,
     MergeEntities {
         ids: Vec<u32>,
     },

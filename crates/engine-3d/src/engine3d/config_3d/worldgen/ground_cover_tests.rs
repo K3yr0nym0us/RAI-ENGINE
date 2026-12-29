@@ -63,7 +63,7 @@ fn positions(instances: &[InstanceData]) -> Vec<Vec3> {
 fn pieces_rest_on_the_surface() {
     let slope = Slope::new(0.3, FOREST);
     let (cell, _) = build_cell((1, 1), &[slope.patch()], 1.0, 1);
-    assert!(!cell[TUFT].is_empty());
+    assert!(tufts(&cell).is_empty());
     assert!(branches(&cell) > 0);
     for instances in &cell {
         for p in positions(instances) {
@@ -219,6 +219,19 @@ fn dry_branches_are_far_rarer_on_grass_than_in_forest_and_keep_off_the_desert() 
     assert!(count(FOREST, false).abs_diff(2_700) <= 2);
     assert!(count(GRASS, false).abs_diff(500) <= 2);
     assert_eq!(count(GRASS, true), 0);
+}
+
+#[test]
+fn tufts_fade_out_into_the_forest() {
+    let count = |weights| {
+        (0..100_000)
+            .map(|i| (i as f32 + 0.5) / 100_000.0)
+            .filter(|&roll| pick_kind(weights, false, 1.0, 1.0, 1.0, roll) == Some(TUFT))
+            .count()
+    };
+    assert_eq!(count(FOREST), 0);
+    let blend = count([128, 0, 0, 0, 127]);
+    assert!(blend > 0 && blend < count(GRASS), "{blend}");
 }
 
 #[test]

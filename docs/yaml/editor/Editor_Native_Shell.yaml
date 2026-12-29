@@ -51,10 +51,19 @@ play_mode:
     visible. No se reaplica el clip si la ventana no tiene foco o está minimizada.
   camera:
     editor_restore: |
-      Al salir de play se restauran editor_orbit_target, editor_viewport_yaw/pitch/
-      distance desde el snapshot de entrada. La cámara de juego conserva su estado
-      y offset respecto al jugador.
+      Durante play la cámara del editor (editor_orbit_target, editor_viewport_yaw/
+      pitch/distance) sigue al jugador desde atrás y ahí queda al salir. La cámara de
+      juego conserva su configuración y offset respecto al jugador.
     game_camera_untouched: true
+
+  play_reset:
+    button: |
+      "Reset scene" en la barra superior (solo 3D). Devuelve la escena editada a
+      como estaba antes del primer play sin restablecer; pide confirmación porque
+      descarta también lo editado después y vacía el historial de deshacer.
+    command: reset_played_scene
+    event: play_reset_available
+    dropped_on: cambio de escena y carga de proyecto
 
 startup:
   select_project_type:

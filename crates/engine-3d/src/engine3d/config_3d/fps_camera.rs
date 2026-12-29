@@ -278,7 +278,7 @@ impl State {
         t.rotation.to_euler(glam::EulerRot::YXZ).0
     }
 
-    fn follow_offset_world_from_local(local: Vec3, body_yaw: f32) -> Vec3 {
+    pub(crate) fn follow_offset_world_from_local(local: Vec3, body_yaw: f32) -> Vec3 {
         let (sy, cy) = body_yaw.sin_cos();
         Vec3::new(
             local.x * cy - local.z * sy,

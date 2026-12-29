@@ -335,6 +335,7 @@ impl State {
                 .step(self.delta_time, &mut self.world, &skip_sync);
             self.update_execution_areas_3d();
             self.sync_script_attachments();
+            self.follow_player_with_editor_camera();
         }
         self.tick_projectiles(self.delta_time);
         self.tick_npc_ai(self.delta_time);

@@ -54,6 +54,16 @@ impl PhysicsWorld {
         self.entity_body_types.insert(entity, body_type);
     }
 
+    /// Stops the body where it is.
+    pub fn rest_entity_body(&mut self, entity: EntityId) {
+        if let Some(handle) = self.entity_bodies.get(&entity)
+            && let Some(body) = self.bodies.get_mut(*handle)
+        {
+            body.set_linvel(Vector::ZERO, false);
+            body.set_angvel(Vector::ZERO, false);
+        }
+    }
+
     fn entity_body_matches(&self, entity: EntityId, saved: &EntityBodySnapshot) -> bool {
         let Some(current) = self.snapshot_entity_body(entity) else {
             return false;
@@ -95,6 +105,25 @@ mod tests {
         physics.restore_entity_body(chunk, saved);
 
         assert_eq!(physics.collider_handle_for_entity(chunk), handle);
+    }
+
+    #[test]
+    fn a_rested_body_keeps_its_pose_without_velocity() {
+        let mut physics = PhysicsWorld::new();
+        let ball = World::new().spawn(Some("Ball"));
+        physics.set_entity_physics(ball, true, "dynamic", [1.0, 2.0, 3.0], [0.5; 3]);
+        let handle = physics.entity_bodies[&ball];
+        physics
+            .bodies
+            .get_mut(handle)
+            .expect("body")
+            .set_linvel(Vector::new(3.0, 0.0, 0.0), true);
+
+        physics.rest_entity_body(ball);
+
+        let body = physics.bodies.get(handle).expect("body");
+        assert_eq!(body.linvel().length(), 0.0);
+        assert_eq!(body.translation().y, 2.0);
     }
 
     #[test]

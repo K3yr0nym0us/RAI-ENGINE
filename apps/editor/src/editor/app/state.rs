@@ -5,6 +5,9 @@ pub struct EditorApp {
     pub cli: Cli,
     pub status: EditorStatus,
     pub preview_playing: bool,
+    /// The engine can put the scene back as it was before playing.
+    pub(crate) play_reset_available: bool,
+    pub(crate) play_reset_confirm: bool,
     /// Aviso textual de snap durante el arrastre del gizmo 2D.
     pub snap_hint_visible: bool,
     /// (instantiated, total) while the engine streams in distant models.
@@ -348,6 +351,8 @@ impl EditorApp {
             cli,
             status: EditorStatus::Starting,
             preview_playing: false,
+            play_reset_available: false,
+            play_reset_confirm: false,
             snap_hint_visible: false,
             scene_stream: None,
             player_max_life: rai_engine_core::player_ui::config::DEFAULT_LIFE_MAX_HEALTH,

@@ -2,16 +2,33 @@
 #
 # Related: Raiasset_Format.yaml, Project_Load_3D.yaml, editor/Entity_Textures.yaml
 
-version: 3
-updated: 2026-12-28
+version: 4
+updated: 2026-12-29
 
 levels:
   0: full mesh (distance < lod1)
   1: distance >= lod1
   2: distance >= lod2
   3: billboard, distance >= 1.5 * lod2 (vegetation models only, others stay at 2)
-  distance: camera to the surface of the element bounds (`State::lod_level_for`)
-  transitions: |
+  distance: camera to the surface of the element bounds (`model_lod::lod_distance`)
+  policy: |
+    Models (static and skinned) shorten the distances by their own factor
+    (`config_3d/lod_policy.rs`); that factor never lengthens them. lod1/lod2 are those of a
+    large model: bounds radius (largest half extent) >= 2.5 m, factor 1. Smaller:
+      size = radius / 2.5
+      density = max(size, sqrt(5000 / LOD0 triangles of the whole model))
+      factor = clamp(size * density, 0.35 (skinned 0.6), 1), rounded to 2^(n/2)
+    All distances are then multiplied by the view factor
+    pixels_per_radian / 1303.7 (1080 lines, 45 degrees), clamped to [0.75, 1.5].
+    Grid cells are split by factor, so a cell still picks one level at once.
+    Meshes without variant for a level draw the nearest finer one.
+    Ground cover, particles and water keep the plain distances: their meshes
+    are already minimal or have their own levels.
+  examples_default_settings_1080p: |
+    Distance where LOD1 / LOD2 / billboard start.
+      tree, radius 5 m, any triangles:   40 / 100 / 150 m
+      bush, radius 1.5 m, 12k triangles: 14 /  35 /  53 m
+      grass, radius 0.4 m, 900:          14 /  35 /  53 m  transitions: |
     Static entities (models, vegetation, meshes, terrain) keep a level until the
     distance passes a threshold by 5 %, then cross-fade for 0.35 s with
     complementary screen-space dither (`config_3d/lod_transition.rs`,
@@ -27,13 +44,15 @@ coverage:
   static_models: |
     Every part (imported, blueprints, worldgen placements). Separate meshes in
     `mesh_lod_variants`, precooked in the .raiasset (`assets/bake/mesh.rs`), completed
-    by the loading threads when missing or weak (`runtime_lod::prepare_model_lods`).
+    by the loading threads when missing or weak (`runtime_lod::prepare_model_lods`,
+    which logs `[lod]` with the triangles of each level, billboard and factor).
     Targets: LOD1 40 % (max 80k triangles), LOD2 12 % (max 20k), from 500 triangles.
   foliage: |
     MASK/BLEND parts made of many cards (<= 64 triangles each) are thinned, keeping
     UVs and growing the kept cards to preserve area (`config_3d/mesh_lod.rs`).
   billboard: |
-    Models with foliage and >= 5000 triangles: two crossed quads with front/side
+    Models with foliage and >= 5000 triangles, or >= 500 when at least half as
+    tall as wide (flat ones would show as crosses from above): two crossed quads with front/side
     albedo and normal atlases rasterized on the CPU (`config_3d/mesh_impostor.rs`)
     at 1024, plus a 512 copy. They go to the standard texture array: 512 on the low
     tier, 1024 above; a tier change re-uploads one model per frame

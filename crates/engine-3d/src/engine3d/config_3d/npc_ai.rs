@@ -154,10 +154,13 @@ impl State {
         }
     }
 
-    /// Puts NPCs back where the editor had them.
+    /// Gives NPCs their body back; a level restart also puts them where the
+    /// editor had them.
     pub fn stop_npc_ai(&mut self) {
+        let keep = self.play_scenes.keeps_play_results();
         for (id, runtime) in std::mem::take(&mut self.npc_runtime) {
-            if let Some(snapshot) = self.preview_entity_transform_snapshots.get(&id).copied()
+            if !keep
+                && let Some(snapshot) = self.preview_entity_transform_snapshots.get(&id).copied()
                 && let Some(t) = self.world.get_mut::<Transform>(id)
             {
                 t.position = snapshot.position;

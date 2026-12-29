@@ -353,7 +353,8 @@ fn pick_kind(
     let tuft = if desert {
         0.0
     } else {
-        (grass * 0.75 + forest * 0.27) * clump
+        // Solo en la pradera: en las mezclas se apagan con su peso.
+        grass * 0.75 * clump
     };
     let pebble = if desert {
         0.0

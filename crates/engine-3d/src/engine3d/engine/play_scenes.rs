@@ -9,7 +9,7 @@ use rai_engine_core::scripting::GameState;
 use super::load_proyect::{self, ProjectSaveData, SavedScene};
 use super::{State, UndoAction};
 use crate::engine3d::config_3d::footsteps::FootstepEntityConfigs;
-use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon};
+use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent, send_event};
 
 #[derive(Default)]
 pub struct PlayScenes {
@@ -25,6 +25,10 @@ pub struct PlayScenes {
     entry: Option<(GameState, PlayerLife)>,
     /// Play is stopping only to start again.
     replaying: bool,
+    /// The edited scene as it was before the first play not reset yet.
+    reset: Option<Box<Origin>>,
+    /// Set once a play session left something to reset.
+    reset_ready: bool,
 }
 
 impl PlayScenes {
@@ -34,6 +38,12 @@ impl PlayScenes {
 
     pub fn has_left_edited_scene(&self) -> bool {
         self.origin.is_some()
+    }
+
+    /// Whether stopping now keeps the world as play left it. A level restart
+    /// or load, and a game that left the edited scene, put everything back.
+    pub(crate) fn keeps_play_results(&self) -> bool {
+        !self.replaying && self.origin.is_none()
     }
 }
 
@@ -149,6 +159,14 @@ impl State {
     }
 
     fn capture_origin(&mut self) -> Option<Origin> {
+        let mut origin = self.capture_scene_point()?;
+        origin.undo = std::mem::take(&mut self.undo_stack);
+        origin.redo = std::mem::take(&mut self.redo_stack);
+        Some(origin)
+    }
+
+    /// The edited scene as it is now, without its undo history.
+    fn capture_scene_point(&mut self) -> Option<Origin> {
         let id = self.editor_scenes.active_scene_id;
         let name = self.editor_scenes.records.get(&id)?.name.clone();
         let mut project = self
@@ -173,8 +191,8 @@ impl State {
         Some(Origin {
             scene: load_proyect::saved_scene_from_snapshot_payload(&snapshot, id, &name),
             project,
-            undo: std::mem::take(&mut self.undo_stack),
-            redo: std::mem::take(&mut self.redo_stack),
+            undo: Vec::new(),
+            redo: Vec::new(),
             footsteps: self.footsteps.configs.clone(),
         })
     }
@@ -218,12 +236,69 @@ impl State {
         self.play_scenes.requested = None;
         self.play_scenes.restart_requested = false;
         let Some(origin) = self.play_scenes.origin.take() else {
+            self.offer_play_reset();
             return;
         };
+        // Everything went back: only an earlier session is left to reset.
+        if !self.play_scenes.reset_ready {
+            self.play_scenes.reset = None;
+        }
         self.mount_scene(&origin.project, &origin.scene);
         self.footsteps.configs = origin.footsteps;
         self.undo_stack = origin.undo;
         self.redo_stack = origin.redo;
         self.sync_editor_scenes_undo_dirty_to_renderer();
+    }
+
+    /// Called before play changes anything. Later sessions keep the first point.
+    pub(crate) fn prepare_play_reset(&mut self) {
+        if !self.play_scenes.replaying && self.play_scenes.reset.is_none() {
+            self.play_scenes.reset = self.capture_scene_point().map(Box::new);
+        }
+    }
+
+    fn offer_play_reset(&mut self) {
+        if self.play_scenes.reset.is_some() && !self.play_scenes.reset_ready {
+            self.play_scenes.reset_ready = true;
+            send_event(&EngineEvent::PlayResetAvailable { available: true });
+        }
+    }
+
+    /// The scene on screen is being replaced: there is nothing to go back to.
+    pub(crate) fn drop_play_reset(&mut self) {
+        self.play_scenes.reset = None;
+        if std::mem::take(&mut self.play_scenes.reset_ready) {
+            send_event(&EngineEvent::PlayResetAvailable { available: false });
+        }
+    }
+
+    /// Puts the edited scene back as it was before playing, discarding what was
+    /// edited since.
+    pub(crate) fn reset_played_scene(&mut self) {
+        let active = self.editor_scenes.active_scene_id;
+        let point = if self.preview_playing || !self.play_scenes.reset_ready {
+            None
+        } else {
+            self.play_scenes
+                .reset
+                .take()
+                .filter(|point| point.scene.id == active)
+        };
+        let Some(point) = point else {
+            // The editor waits for the reload unless told otherwise.
+            send_event(&EngineEvent::Error {
+                message: "There is no played scene to reset".to_string(),
+            });
+            return;
+        };
+        let Origin {
+            scene,
+            project,
+            footsteps,
+            ..
+        } = *point;
+        self.show_editor_scene_with_world(active, scene, None, Some(&project));
+        self.footsteps.configs = footsteps;
+        log::info!("[play] escena devuelta a como estaba antes de jugar");
     }
 }

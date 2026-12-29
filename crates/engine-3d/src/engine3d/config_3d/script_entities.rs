@@ -1,6 +1,7 @@
 //! What gameplay scripts do to entities: rotate, carry, hide and retune them.
-//! All of it lasts until play stops; `play_session` puts the authored state
-//! back, so none of it reaches the saved project.
+//! When play stops, `play_session` keeps where entities are and what carries
+//! them (attach and detach reach the saved project); visibility, projectile
+//! tuning and view tilts are put back.
 
 use std::collections::{HashMap, HashSet};
 

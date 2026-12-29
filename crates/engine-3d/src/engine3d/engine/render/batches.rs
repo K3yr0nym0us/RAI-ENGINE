@@ -108,7 +108,8 @@ pub(crate) struct SceneBatchScratch {
         usize,
         usize,
         Mat4,
-        Option<f32>,
+        // Distance to the camera and `lod_policy` bucket; none for the ground.
+        Option<(f32, i8)>,
         bool,
     )>,
     pub(super) entities: Vec<SceneEntry>,

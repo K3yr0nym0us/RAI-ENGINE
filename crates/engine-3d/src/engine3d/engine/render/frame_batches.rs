@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine3d::config_3d::lod_policy;
 use crate::engine3d::config_3d::lod_transition::{fade_in_code, fade_out_code};
 use crate::engine3d::config_3d::model_lod::{BILLBOARD_LEVEL, lod_distance};
 use crate::engine3d::config_3d::runtime_lod::lod_indices;
@@ -182,18 +183,27 @@ impl State {
     > {
         let distances: Vec<_> = self
             .model_animation_bindings
-            .keys()
-            .filter_map(|&id| {
+            .iter()
+            .filter_map(|(&id, binding)| {
                 let transform = self.world.get::<crate::engine3d::ecs::Transform>(id)?;
                 let (center, half) = self.entity_world_pick_aabb(id, transform);
-                Some((id, lod_distance(center, half, eye)))
+                let triangles = binding
+                    .part_gpu_indices
+                    .iter()
+                    .filter_map(|&i| self.skinned_gpu_meshes.get(i)?.mesh.as_ref())
+                    .map(|mesh| mesh.index_count as usize / 3)
+                    .sum();
+                let radius = half.abs().max_element();
+                let bucket = lod_policy::bucket(radius, triangles, lod_policy::SKINNED_MIN_SCALE);
+                Some((id, lod_distance(center, half, eye), bucket))
             })
             .collect();
-        let (thresholds, levels) = self.lod_thresholds();
+        let (thresholds, levels) = self.model_lod_thresholds();
         let now = std::time::Instant::now();
         distances
             .into_iter()
-            .map(|(id, distance)| {
+            .map(|(id, distance, bucket)| {
+                let thresholds = lod_policy::scaled(thresholds, bucket);
                 let thresholds = &thresholds[..levels.min(2)];
                 let choice = self.lod_transitions.update(id, distance, thresholds, now);
                 (id, choice)
@@ -277,12 +287,17 @@ impl State {
                 if !strict && !caster {
                     continue;
                 }
-                let distance = (!is_ground).then(|| lod_distance(mesh_center, mesh_half, eye));
+                let distance = (!is_ground).then(|| {
+                    (
+                        lod_distance(mesh_center, mesh_half, eye),
+                        self.model_lod_bucket(id, mc.mesh_idx, mesh_half),
+                    )
+                });
                 staged.push((id, mc.mesh_idx, mc.tex_idx, t.to_matrix(), distance, strict));
             }
         }
 
-        let (thresholds, levels) = self.lod_thresholds();
+        let (thresholds, levels) = self.model_lod_thresholds();
         {
             #[cfg(feature = "profiling")]
             puffin::profile_scope!("scene/lod");
@@ -290,7 +305,7 @@ impl State {
                 if strict {
                     forward_ids.insert(id);
                 }
-                let Some(distance) = distance else {
+                let Some((distance, bucket)) = distance else {
                     entities.push((id, mesh_idx, tex_idx, model, 0, 0.0));
                     continue;
                 };
@@ -300,6 +315,7 @@ impl State {
                 } else {
                     2
                 });
+                let thresholds = lod_policy::scaled(thresholds, bucket);
                 let choice = self
                     .lod_transitions
                     .update(id, distance, &thresholds[..count], now);

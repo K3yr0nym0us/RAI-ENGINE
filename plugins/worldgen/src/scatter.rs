@@ -19,7 +19,8 @@ use rai_plugin_api::worldgen_limits::model_instance_cap;
 
 use crate::biomes::{Biome, BiomeMap};
 use crate::config::WorldGenConfig;
-use crate::field::DensityField;
+use crate::field::{DensityField, smoothstep};
+use crate::planner::{FeatureKind, MountainShape};
 use crate::seed::{Rng, domain_seed, mix_u32};
 use crate::splat::{MUD_BAND_M, channel_distance, under_cave_pool};
 use crate::water::WaterColumns;
@@ -227,6 +228,71 @@ pub fn scatter(
         }
     }
     placed.out
+}
+
+/// Models treated as trees on mountain summits.
+const TREE_MODELS: [&str; 5] = [
+    "fir_tree_01",
+    "pine_tree_01",
+    "pine_sapling_small",
+    "tree_small_02",
+    "jacaranda_tree",
+];
+/// Share of a mountain's height where trees start to thin and where the
+/// summit zone begins.
+const SUMMIT_FADE: (f32, f32) = (0.25, 0.35);
+/// Fraction of the trees removed in the summit zone.
+const SUMMIT_REMOVED: f32 = 0.6;
+const SALT_SUMMIT: u32 = 10_001;
+
+/// Whether the blueprint places a tree model.
+#[must_use]
+pub fn is_tree_blueprint(blueprint_id: &str) -> bool {
+    blueprint_id
+        .split(':')
+        .any(|part| TREE_MODELS.contains(&part))
+}
+
+/// How much `(x, z)` belongs to a mountain summit: 0 below the zone, 1 in it.
+#[must_use]
+pub fn summit_weight(field: &DensityField, x: f32, z: f32) -> f32 {
+    let rise = field
+        .plan()
+        .sites
+        .iter()
+        .filter(|site| site.kind == FeatureKind::Mountain)
+        .fold(0.0f32, |highest, site| {
+            let (dx, dz) = (x - site.pos.x, z - site.pos.y);
+            let shape = MountainShape::of(site);
+            let t = shape.dist(dx, dz);
+            if t < 1.0 {
+                highest.max(shape.rise(dx, dz, t))
+            } else {
+                highest
+            }
+        });
+    smoothstep(SUMMIT_FADE.0, SUMMIT_FADE.1, rise)
+}
+
+/// Removes part of the trees placed on summits. It runs after placement, so the
+/// removed ones are not placed elsewhere and lower ground keeps its trees.
+pub fn thin_summit_trees(
+    field: &DensityField,
+    config: &WorldGenConfig,
+    blueprint_hash: u64,
+    placements: &mut Vec<Placement>,
+) {
+    let first = placements.first().copied();
+    placements.retain(|placement| {
+        let [x, _, z] = placement.position;
+        let key = blueprint_hash as u32 ^ x.to_bits() ^ z.to_bits().rotate_left(16);
+        let seed = domain_seed(config.seed, SALT_SUMMIT.wrapping_add(mix_u32(key)));
+        Rng::new(seed).next_f32() >= SUMMIT_REMOVED * summit_weight(field, x, z)
+    });
+    // Every requested model still appears at least once.
+    if placements.is_empty() {
+        placements.extend(first);
+    }
 }
 
 fn fill_cells(

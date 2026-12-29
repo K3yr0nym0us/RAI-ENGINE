@@ -1,6 +1,8 @@
-//! Everything gameplay can change, captured when play starts and put back when
-//! it stops, so that testing a level never alters it. Transforms and the camera
-//! views live in [`super::preview_editor`].
+//! Everything gameplay can change, captured when play starts. Stopping keeps
+//! where things ended up, what was removed and what was carried; the rest
+//! (scripts state, HUD, settings, effects) is put back. A level restart or load
+//! puts everything back. Transforms and the camera views live in
+//! [`super::preview_editor`].
 
 use rai_engine_core::player_ui::game_menu::GameMenuHost;
 use std::collections::{HashMap, HashSet};
@@ -173,8 +175,8 @@ impl State {
         self.sync_attached_children_of(id);
     }
 
-    /// Removal requested by gameplay. The entity only leaves the running game:
-    /// it comes back untouched when play stops.
+    /// Removal requested by gameplay. The entity is set aside until play stops:
+    /// a level restart brings it back, stopping removes it for good.
     pub(crate) fn despawn_for_play(&mut self, id: EntityId) {
         if !self.preview_playing || self.play_session.is_none() {
             self.handle_command(EngineCommand::Common(EngineCommandCommon::RemoveEntity {
@@ -215,25 +217,51 @@ impl State {
             return;
         };
         let session = *session;
+        let keep = self.play_scenes.keeps_play_results();
+        let mut removed = Vec::new();
         for entity in session.suspended {
+            removed.push(entity.id);
             self.world.resume(entity);
         }
-        self.script_engine.reset_entity_play_state();
         for id in self.world.entities().to_vec() {
             self.world.remove::<Hidden>(id);
         }
-        self.entity_attachments = session.attachments;
         self.entity_projectile_config = session.projectiles;
         self.forget_script_entity_state();
         self.script_pressed_keys.clear();
-        self.scenario_entities = session.scenario_entities;
-        self.character_entities = session.character_entities;
-        self.collider_entities = session.collider_entities;
-        self.execution_area_entities = session.execution_area_entities;
         self.control_bindings_by_entity = session.control_bindings;
         self.entity_facing_right = session.facing_right;
         self.default_animation_by_entity = session.default_animations;
-        self.anim_saved_transforms = session.anim_transforms;
+        if keep {
+            // Removed before the scripts come back, so `on_stop` runs once.
+            for id in removed {
+                // Listed again so the removal reports its kind to the editor.
+                for (list, before) in [
+                    (&mut self.scenario_entities, &session.scenario_entities),
+                    (&mut self.character_entities, &session.character_entities),
+                    (&mut self.collider_entities, &session.collider_entities),
+                    (
+                        &mut self.execution_area_entities,
+                        &session.execution_area_entities,
+                    ),
+                ] {
+                    if before.contains(&id) && !list.contains(&id) {
+                        list.push(id);
+                    }
+                }
+                self.handle_command(EngineCommand::Common(EngineCommandCommon::RemoveEntity {
+                    id,
+                }));
+            }
+        } else {
+            self.entity_attachments = session.attachments;
+            self.scenario_entities = session.scenario_entities;
+            self.character_entities = session.character_entities;
+            self.collider_entities = session.collider_entities;
+            self.execution_area_entities = session.execution_area_entities;
+            self.anim_saved_transforms = session.anim_transforms;
+        }
+        self.script_engine.reset_entity_play_state();
         self.interaction_consumed = session.consumed_interactions;
         self.bone_physics_sim.clear();
         self.bone_physics_entity_motion.clear();
@@ -250,15 +278,25 @@ impl State {
         self.undo_stack.truncate(session.undo_len);
         self.redo_stack = session.redo_stack;
         self.sync_editor_scenes_undo_dirty_to_renderer();
-        self.restore_play_physics(session.entities);
+        self.restore_play_physics(session.entities, keep);
     }
 
     /// Bodies go back after the transforms so they start at rest in place.
-    fn restore_play_physics(&mut self, entities: HashMap<EntityId, EntityBaseline>) {
-        self.restore_preview_editor_snapshots_on_enter();
+    fn restore_play_physics(&mut self, entities: HashMap<EntityId, EntityBaseline>, keep: bool) {
+        if keep {
+            self.keep_preview_editor_view();
+        } else {
+            self.restore_preview_editor_snapshots_on_enter();
+        }
         for (id, baseline) in entities {
-            if let Some(interactable) = baseline.interactable {
+            if let Some(interactable) = baseline.interactable
+                && (!keep || self.world.get::<Transform>(id).is_some())
+            {
                 self.world.insert(id, interactable);
+            }
+            if keep {
+                self.physics.rest_entity_body(id);
+                continue;
             }
             match baseline.physics {
                 // Gone with a scene change: no body without its entity.

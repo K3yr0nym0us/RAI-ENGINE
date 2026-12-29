@@ -4,15 +4,14 @@
 
 use std::sync::Arc;
 
-use crate::engine3d::config_3d::mesh_3d::CpuModelMeshPart;
+use crate::engine3d::config_3d::lod_policy;
+use crate::engine3d::config_3d::mesh_3d::{CpuModelMeshPart, vertex_local_bounds};
 use crate::engine3d::mesh::Vertex;
 
 /// Atlas side; each of the two views uses one half of the width. It is the
 /// largest side of the standard texture array, which shrinks it on lower tiers.
 pub const IMPOSTOR_SIDE: usize = 1024;
 const VIEW_WIDTH: usize = IMPOSTOR_SIDE / 2;
-/// Vegetation below this triangle count is cheap enough without a billboard.
-const IMPOSTOR_MIN_TRIANGLES: usize = 5_000;
 const SOURCE_MAX_SIDE: u32 = 1024;
 pub const IMPOSTOR_ALPHA_CUTOFF: f32 = 0.5;
 
@@ -59,10 +58,22 @@ fn albedo(part: &CpuModelMeshPart) -> (Vec<u8>, u32, u32) {
     (texture.rgba.to_vec(), texture.width, texture.height)
 }
 
-/// Billboard of a whole model; `None` unless it is heavy vegetation.
+/// Bounds size of a whole model.
+pub(crate) fn model_extent(parts: &[CpuModelMeshPart]) -> glam::Vec3 {
+    let (min, max) = parts
+        .iter()
+        .fold((glam::Vec3::MAX, glam::Vec3::MIN), |(min, max), part| {
+            let (low, high) = vertex_local_bounds(&part.vertices);
+            (min.min(low.into()), max.max(high.into()))
+        });
+    (max - min).max(glam::Vec3::ZERO)
+}
+
+/// Billboard of a whole model; `None` unless it is vegetation worth one (see
+/// `lod_policy::wants_billboard`).
 pub fn for_model(parts: &[CpuModelMeshPart]) -> Option<Impostor> {
     let triangles: usize = parts.iter().map(|part| part.indices.len() / 3).sum();
-    if triangles < IMPOSTOR_MIN_TRIANGLES
+    if !lod_policy::wants_billboard(triangles, model_extent(parts))
         || !parts.iter().any(|part| {
             super::mesh_lod::is_foliage(&part.vertices, &part.indices, part.alpha_mode != 0)
         })

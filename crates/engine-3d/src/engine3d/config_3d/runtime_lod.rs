@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use ash::vk;
 
 use crate::engine3d::config_3d::mesh_3d::{CpuModelLod, CpuModelMeshPart};
-use crate::engine3d::config_3d::{mesh_impostor, mesh_lod};
+use crate::engine3d::config_3d::{lod_policy, mesh_impostor, mesh_lod};
 use crate::engine3d::mesh::Mesh;
 use crate::engine3d::vulkan::GpuBuffer;
 
@@ -35,9 +35,38 @@ pub fn prepare_model_lods(parts: &mut [CpuModelMeshPart]) {
         }
     }
     let impostor = mesh_impostor::for_model(parts).map(Arc::new);
+    log_model_lods(parts, impostor.is_some());
     if let Some(first) = parts.first_mut() {
         first.impostor = impostor;
     }
+}
+
+/// What the simplification of a model achieved, to verify it.
+fn log_model_lods(parts: &[CpuModelMeshPart], billboard: bool) {
+    let mut triangles = [0usize; 3];
+    for part in parts {
+        let mut drawn = part.indices.len() / 3;
+        triangles[0] += drawn;
+        for (total, lod) in triangles[1..].iter_mut().zip(&part.lods) {
+            drawn = lod.as_ref().map_or(drawn, |lod| lod.indices.len() / 3);
+            *total += drawn;
+        }
+    }
+    if triangles[0] < lod_policy::BILLBOARD_MIN_TRIANGLES {
+        return;
+    }
+    let radius = mesh_impostor::model_extent(parts).max_element() * 0.5;
+    let bucket = lod_policy::bucket(radius, triangles[0], lod_policy::STATIC_MIN_SCALE);
+    log::info!(
+        "[lod] modelo de {} partes y {radius:.2} m de radio: {} / {} / {} triángulos, \
+         billboard: {}, distancias x{:.2}",
+        parts.len(),
+        triangles[0],
+        triangles[1],
+        triangles[2],
+        if billboard { "sí" } else { "no" },
+        lod_policy::scaled([1.0; 3], bucket)[0],
+    );
 }
 
 pub struct RuntimeLod {

@@ -13,6 +13,7 @@ use std::time::Instant;
 
 use glam::Vec3;
 
+use crate::engine3d::config_3d::lod_policy;
 use crate::engine3d::config_3d::lod_transition::{fresh_level, hysteresis_level, step_level};
 use crate::engine3d::config_3d::model_lod::{BILLBOARD_LEVEL, lod_distance};
 use crate::engine3d::ecs::{EntityHasher, EntityId, EntityMap};
@@ -67,6 +68,8 @@ pub(crate) struct Item {
     pub origin: Vec3,
     pub mesh_idx: usize,
     pub tex_idx: usize,
+    /// `lod_policy` bucket, which shortens the LOD distances.
+    pub bucket: i8,
     /// Surface preset bits: ray tracing reads values no instance carries.
     pub surface: [u32; 4],
     /// Primary mesh and parts, drawn at levels 0 to 2.
@@ -81,7 +84,7 @@ impl Item {
         for vector in [self.center, self.half, self.origin] {
             vector.to_array().map(f32::to_bits).hash(&mut hash);
         }
-        (self.mesh_idx, self.tex_idx, self.surface).hash(&mut hash);
+        (self.mesh_idx, self.tex_idx, self.surface, self.bucket).hash(&mut hash);
         for (far, draw) in self.draws() {
             far.hash(&mut hash);
             draw.key.hash(&mut hash);
@@ -215,6 +218,8 @@ impl Bounds {
 struct Cell {
     /// Cells separate meshes with a billboard, which have one more level.
     billboard: bool,
+    /// `lod_policy` bucket of every entity: cells decide their level at once.
+    bucket: i8,
     slots: Vec<Slot>,
     groups: Vec<Group>,
     bounds: Bounds,
@@ -226,9 +231,10 @@ struct Cell {
 }
 
 impl Cell {
-    fn new(billboard: bool) -> Self {
+    fn new(billboard: bool, bucket: i8) -> Self {
         Self {
             billboard,
+            bucket,
             slots: Vec::new(),
             groups: Vec::new(),
             bounds: Bounds::EMPTY,
@@ -300,7 +306,8 @@ impl Cell {
 
     fn update_lod(&mut self, view: &View, now: Instant, fading: &mut Vec<Fading>) {
         let count = view.levels.min(if self.billboard { 3 } else { 2 });
-        let thresholds = &view.thresholds[..count];
+        let thresholds = lod_policy::scaled(view.thresholds, self.bucket);
+        let thresholds = &thresholds[..count];
         let (near, far) = self.bounds.distance_range(view.eye);
         let stays = |level: u8| {
             let level = usize::from(level);
@@ -397,7 +404,7 @@ impl Cell {
 #[derive(Default)]
 pub(crate) struct Grid {
     cells: Vec<Cell>,
-    keys: HashMap<(i32, i32, bool), u32>,
+    keys: HashMap<(i32, i32, bool, i8), u32>,
     /// `(cell, slot)` of every entity.
     by_id: EntityMap<(u32, u32)>,
     revision: u64,
@@ -416,15 +423,16 @@ impl Grid {
         self.revision += 1;
     }
 
-    fn cell_of(&mut self, center: Vec3, billboard: bool) -> u32 {
+    fn cell_of(&mut self, center: Vec3, billboard: bool, bucket: i8) -> u32 {
         let key = (
             (center.x / CELL_SIZE_M).floor() as i32,
             (center.z / CELL_SIZE_M).floor() as i32,
             billboard,
+            bucket,
         );
         let cells = &mut self.cells;
         *self.keys.entry(key).or_insert_with(|| {
-            cells.push(Cell::new(billboard));
+            cells.push(Cell::new(billboard, bucket));
             (cells.len() - 1) as u32
         })
     }
@@ -432,7 +440,7 @@ impl Grid {
     /// Adds or replaces an entity; nothing changes when it is as it was.
     pub fn upsert(&mut self, item: Item) {
         let print = item.fingerprint();
-        let cell_index = self.cell_of(item.center, item.billboard.is_some());
+        let cell_index = self.cell_of(item.center, item.billboard.is_some(), item.bucket);
         let mut carried = None;
         if let Some(&(cell, slot)) = self.by_id.get(&item.id) {
             if cell == cell_index && self.cells[cell as usize].slots[slot as usize].print == print {

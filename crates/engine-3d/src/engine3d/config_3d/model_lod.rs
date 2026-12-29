@@ -2,6 +2,9 @@
 //! element uses: 0 full mesh, 1-2 simplified (see `mesh_lod`), 3 billboard
 //! (vegetation models only, see `mesh_impostor`).
 
+use crate::engine3d::config_3d::lod_policy;
+use crate::engine3d::ecs::{EntityId, StaticModelParts};
+
 /// LOD enabled by default.
 pub const DEFAULT_MODEL_LOD_ENABLED: bool = true;
 
@@ -49,11 +52,36 @@ impl super::super::engine::State {
         self.mesh_lod_variants.insert(mesh_idx, variants);
     }
 
-    /// `mesh_idx` of a level (1..=3), if the mesh has it.
+    /// `mesh_idx` of a level (1..=3), or of the nearest finer one it has.
     pub fn lod_mesh_idx_for(&self, mesh_idx: usize, level: usize) -> Option<usize> {
-        self.mesh_lod_variants
-            .get(&mesh_idx)
-            .and_then(|variants| *variants.get(level.checked_sub(1)?)?)
+        lod_policy::variant_for(self.mesh_lod_variants.get(&mesh_idx)?, level)
+    }
+
+    /// Start distances of the large models in this viewport; `lod_policy`
+    /// shortens them per model.
+    pub(crate) fn model_lod_thresholds(&self) -> ([f32; 3], usize) {
+        let (thresholds, levels) = self.lod_thresholds();
+        let view = lod_policy::view_scale(self.size.height, self.camera.fov_y);
+        (thresholds.map(|distance| distance * view), levels)
+    }
+
+    /// `lod_policy` bucket of a static entity of world half extents `half`.
+    pub(crate) fn model_lod_bucket(&self, id: EntityId, mesh_idx: usize, half: glam::Vec3) -> i8 {
+        let triangles = |idx: usize| {
+            self.meshes
+                .get(idx)
+                .map_or(0, |mesh| mesh.index_count as usize / 3)
+        };
+        let triangles = match self.world.get::<StaticModelParts>(id) {
+            Some(model) if model.parts.len() > 1 => model
+                .parts
+                .iter()
+                .map(|part| triangles(part.mesh_idx))
+                .sum(),
+            _ => triangles(mesh_idx),
+        };
+        let radius = half.abs().max_element();
+        lod_policy::bucket(radius, triangles, lod_policy::STATIC_MIN_SCALE)
     }
 
     /// Start distances of levels 1, 2 and billboard; empty with the LOD off.

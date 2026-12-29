@@ -101,7 +101,7 @@ commands:
         - chase follows the player once seen (range + line of sight), goes to the last seen point, then resumes
         - damage is applied once per second on contact to the global player life (works without a life bar)
         - same capsule collision as the player; no pathfinding and no animation switching yet
-        - stopping play restores the editor position
+        - stopping play keeps the NPC where it is (a script level restart restores it)
     rules:
       - player character can never be NPC: option hidden for the player entity
       - engine refuses set_entity_npc for the player (including MCP)

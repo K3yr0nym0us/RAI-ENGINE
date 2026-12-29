@@ -12438,6 +12438,46 @@
       "template": {
         "text": "別の画像を選ぶか、ライブラリのテクスチャに戻します。"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset scene"
+      },
+      "source": "Reset scene",
+      "template": {
+        "text": "シーンをリセット"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Return the scene to how it was before playing"
+      },
+      "source": "Return the scene to how it was before playing",
+      "template": {
+        "text": "シーンをプレイ前の状態に戻す"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The player, the world and removed objects go back to how they were before playing."
+      },
+      "source": "The player, the world and removed objects go back to how they were before playing.",
+      "template": {
+        "text": "プレイヤー、ワールド、削除されたオブジェクトはプレイ前の状態に戻ります。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Changes made in the editor since then are discarded too, and the undo history is cleared."
+      },
+      "source": "Changes made in the editor since then are discarded too, and the undo history is cleared.",
+      "template": {
+        "text": "それ以降にエディターで行った変更も破棄され、元に戻す履歴は消去されます。"
+      }
     }
   ]
 }
