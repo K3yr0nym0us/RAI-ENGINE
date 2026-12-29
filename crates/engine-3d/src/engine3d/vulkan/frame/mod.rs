@@ -50,5 +50,5 @@ pub(super) use self::support::*;
 pub(super) use self::types::{BlasCacheEntry, BlasGeometry};
 pub use self::types::{
     FrameInput, GizmoBatch, MeshBatch, ParticleBatch, ParticleCamera, ProbeCapture, RtBatch,
-    SkinnedBatch,
+    ShadowDraw, SkinnedBatch,
 };

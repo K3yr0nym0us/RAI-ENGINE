@@ -445,6 +445,9 @@ pub struct World {
     /// [`World::take_changes`]. Every mutable access goes through `World`, so
     /// whatever caches per-entity data cannot miss one.
     changed: EntitySet,
+    /// The same ids for the script lookups, which read at their own pace.
+    /// None until their first read, which has to take everything.
+    script_changes: Option<EntitySet>,
 }
 
 impl Default for World {
@@ -456,6 +459,7 @@ impl Default for World {
             next_id: None,
             storages: FastHashMap::default(),
             changed: EntitySet::default(),
+            script_changes: None,
         };
         // Registrar almacenamientos estÃ¡ndar
         w.register::<Transform>();
@@ -542,13 +546,27 @@ impl World {
         for storage in self.storages.values_mut() {
             storage.remove_entity(entity);
         }
-        self.changed.insert(entity);
+        self.mark_changed(entity);
     }
 
     /// Records a change of data derived from the entity but kept outside its
     /// components.
     pub(crate) fn mark_changed(&mut self, entity: EntityId) {
         self.changed.insert(entity);
+        if let Some(changes) = &mut self.script_changes {
+            changes.insert(entity);
+        }
+    }
+
+    /// Ids changed since the last call, or `None` when the reader has nothing
+    /// yet and must take every entity.
+    pub(crate) fn take_script_changes(&mut self) -> Option<EntitySet> {
+        self.script_changes.replace(EntitySet::default())
+    }
+
+    /// The script lookups were emptied: the next read takes every entity.
+    pub(crate) fn restart_script_changes(&mut self) {
+        self.script_changes = None;
     }
 
     /// Moves the ids changed since the last call into `into`.
@@ -571,7 +589,7 @@ impl World {
             return None;
         }
         self.alive.retain(|&e| e != entity);
-        self.changed.insert(entity);
+        self.mark_changed(entity);
         let components = self
             .storages
             .iter_mut()
@@ -589,7 +607,7 @@ impl World {
             return;
         }
         self.alive.push(id);
-        self.changed.insert(id);
+        self.mark_changed(id);
         for (kind, component) in components {
             if let Some(storage) = self.storages.get_mut(&kind) {
                 storage.put_entity(id, component);
@@ -611,7 +629,7 @@ impl World {
     // â”€â”€ Componentes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     pub fn remove<T: 'static + Send>(&mut self, entity: EntityId) {
-        self.changed.insert(entity);
+        self.mark_changed(entity);
         if let Some(storage) = self.storages.get_mut(&TypeId::of::<T>()) {
             storage.remove_entity(entity);
         }
@@ -619,7 +637,7 @@ impl World {
 
     pub fn insert<T: 'static + Send>(&mut self, entity: EntityId, component: T) {
         self.register::<T>();
-        self.changed.insert(entity);
+        self.mark_changed(entity);
         let storage = self
             .storages
             .get_mut(&TypeId::of::<T>())
@@ -644,7 +662,7 @@ impl World {
     }
 
     pub fn get_mut<T: 'static + Send>(&mut self, entity: EntityId) -> Option<&mut T> {
-        self.changed.insert(entity);
+        self.mark_changed(entity);
         self.storages
             .get_mut(&TypeId::of::<T>())?
             .as_any_mut()
@@ -654,7 +672,7 @@ impl World {
 
     #[allow(dead_code)]
     pub fn remove_component<T: 'static + Send>(&mut self, entity: EntityId) {
-        self.changed.insert(entity);
+        self.mark_changed(entity);
         if let Some(s) = self.storages.get_mut(&TypeId::of::<T>()) {
             s.remove_entity(entity);
         }
@@ -758,6 +776,19 @@ mod tests {
         world.set_next_id(Some(42));
         assert_eq!(world.spawn(Some("Box")), 42);
         assert_ne!(world.spawn(None), 42);
+    }
+
+    #[test]
+    fn script_changes_start_with_everything_and_then_accumulate() {
+        let mut world = World::new();
+        let id = world.spawn(Some("Tree"));
+        assert!(world.take_script_changes().is_none());
+        assert!(world.take_script_changes().unwrap().is_empty());
+        world.despawn(id);
+        world.take_changes(&mut EntitySet::default());
+        assert!(world.take_script_changes().unwrap().contains(&id));
+        world.restart_script_changes();
+        assert!(world.take_script_changes().is_none());
     }
 
     #[test]

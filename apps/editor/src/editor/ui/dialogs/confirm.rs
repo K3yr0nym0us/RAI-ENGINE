@@ -80,7 +80,7 @@ pub(super) fn pending(app: &EditorApp) -> Option<ConfirmSource> {
         Some(ConfirmSource::EntityAction)
     } else if inspector.open && inspector.tooltip_delete_pending.is_some() {
         Some(ConfirmSource::TooltipDelete)
-    } else if app.worldgen.open && app.worldgen.biome_texture_remove_confirm.is_some() {
+    } else if app.worldgen.open && app.worldgen.biome_texture_choice.is_some() {
         Some(ConfirmSource::BiomeTexture)
     } else if app.worldgen.open && app.worldgen.scatter_remove_confirm.is_some() {
         Some(ConfirmSource::ScatterModel)
@@ -278,16 +278,11 @@ pub(super) fn content(app: &EditorApp, source: ConfirmSource) -> Option<Content>
             )
         }
         ConfirmSource::BiomeTexture => {
-            let index = app.worldgen.biome_texture_remove_confirm?;
-            let question = if crate::editor::ui::worldgen_modal::is_surface_slot(index) {
-                "Remove the assigned texture for this surface? The world uses the library texture."
-            } else {
-                "Remove the assigned texture for this biome? The slot will show a placeholder."
-            };
+            let index = app.worldgen.biome_texture_choice?;
             content(
-                t("Remove texture"),
+                t("Change texture"),
                 vec![
-                    Line::Body(t(question)),
+                    Line::Body(t("Choose another image or go back to the library texture.")),
                     Line::Subject(
                         crate::editor::ui::worldgen_modal::biome_texture_name_for_host(
                             index, locale,
@@ -295,7 +290,13 @@ pub(super) fn content(app: &EditorApp, source: ConfirmSource) -> Option<Content>
                     ),
                 ],
                 vec![
-                    accept(icons::TRASH, "Remove", ModalButtonStyle::Danger),
+                    accept(icons::IMAGE, "Choose image", ModalButtonStyle::Primary),
+                    button(
+                        Choice::Alternative,
+                        icons::ARROW_COUNTER_CLOCKWISE,
+                        t("Use default texture"),
+                        ModalButtonStyle::Secondary,
+                    ),
                     cancel(),
                 ],
             )
@@ -596,10 +597,14 @@ pub(super) fn apply(app: &mut EditorApp, source: ConfirmSource, choice: Choice) 
             }
         }
         ConfirmSource::BiomeTexture => {
-            if let Some(index) = app.worldgen.biome_texture_remove_confirm.take()
-                && accepted
+            if let Some(index) = app.worldgen.biome_texture_choice.take()
+                && choice != Choice::Cancel
             {
-                crate::editor::ui::worldgen_modal::remove_biome_texture(app, index);
+                crate::editor::ui::worldgen_modal::apply_biome_texture_choice(
+                    app,
+                    index,
+                    choice == Choice::Alternative,
+                );
             }
         }
         ConfirmSource::ScatterModel => {

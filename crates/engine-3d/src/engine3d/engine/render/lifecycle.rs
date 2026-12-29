@@ -151,23 +151,25 @@ impl State {
         let eye = self.camera_world_position();
         let light_up = light_up_for_cardinal(self.sun_rise_cardinal);
 
+        let camera = CascadeCamera {
+            eye,
+            forward,
+            right,
+            up,
+            tan_half_fov_y,
+            aspect: aspect.max(0.01),
+            near,
+            shadow_far,
+        };
         let set = cascade_set(
-            &CascadeCamera {
-                eye,
-                forward,
-                right,
-                up,
-                tan_half_fov_y,
-                aspect: aspect.max(0.01),
-                near,
-                shadow_far,
-            },
+            &camera,
             drawn,
             map_size,
             self.directional_light_dir,
             light_up,
         );
         let mut out = CascadeFrame {
+            camera,
             matrices: set.matrices,
             splits: set.splits,
             extents: set.extents,

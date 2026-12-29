@@ -505,6 +505,7 @@ fn thumbnail_frame_input<'a>(
         debug_rt_view: false,
         static_batches: batches,
         shadow_static_batches: &[],
+        shadow_draws: &[],
         shadow_skinned_batches: &[],
         static_transparent_batches: &[],
         skinned_batches: &[],

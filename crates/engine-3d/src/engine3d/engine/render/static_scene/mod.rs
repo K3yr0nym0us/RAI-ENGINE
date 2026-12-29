@@ -22,9 +22,9 @@ use super::*;
 use crate::engine3d::config_3d::WorldBounds3D;
 use crate::engine3d::config_3d::model_lod::BILLBOARD_LEVEL;
 use crate::engine3d::ecs::{
-    EntityHasher, EntityId, EntitySet, GroundBlend, Hidden, MeshLocalAabb, NameComponent,
-    Transform,
+    EntityHasher, EntityId, EntitySet, GroundBlend, Hidden, MeshLocalAabb, NameComponent, Transform,
 };
+use crate::engine3d::engine::render::shadow_cull::CasterVolume;
 use crate::engine3d::probe_registry::ProbeField;
 
 /// State every static instance is derived from.
@@ -47,7 +47,7 @@ struct SceneInputs {
 struct ViewKey {
     view_proj: Mat4,
     eye: GlamVec3,
-    grow: GlamVec3,
+    casters: Option<CasterVolume>,
     thresholds: [f32; 3],
     levels: usize,
 }
@@ -77,6 +77,11 @@ impl StaticSceneCache {
     /// Entities the per-frame path has to stage.
     pub fn per_frame_ids(&self) -> impl Iterator<Item = EntityId> {
         self.detached.union(&self.per_frame).copied()
+    }
+
+    /// Height of the lowest cached entity, infinite without any.
+    pub fn floor(&self) -> f32 {
+        self.grid.floor()
     }
 
     pub fn fading(&self) -> &[Fading] {
@@ -213,9 +218,11 @@ impl State {
                     .iter()
                     .any(|field| point.distance(field.center) <= field.radius_m.max(0.15))
             };
-            changes.extend(cache.grid.ids_where(|origin| {
-                covers(&cache.probes, origin) || covers(probe_fields, origin)
-            }));
+            changes.extend(
+                cache.grid.ids_where(|origin| {
+                    covers(&cache.probes, origin) || covers(probe_fields, origin)
+                }),
+            );
         }
         cache.probes.clear();
         cache.probes.extend_from_slice(probe_fields);
@@ -318,14 +325,14 @@ impl State {
         cache: &mut StaticSceneCache,
         view_proj: &Mat4,
         eye: GlamVec3,
-        grow: GlamVec3,
+        casters: Option<CasterVolume>,
         now: Instant,
     ) {
         let (thresholds, levels) = self.lod_thresholds();
         let key = ViewKey {
             view_proj: *view_proj,
             eye,
-            grow,
+            casters,
             thresholds,
             levels,
         };
@@ -339,7 +346,7 @@ impl State {
             let view = View {
                 frustum: FrustumPlanes::from_view_proj(view_proj),
                 eye,
-                grow,
+                casters,
                 thresholds,
                 levels,
             };

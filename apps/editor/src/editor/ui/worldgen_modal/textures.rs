@@ -1,4 +1,3 @@
-use egui::Color32;
 use egui_phosphor::regular as icons;
 use rai_engine_core::texture_library::TERRAIN_LAYERS;
 use serde_json::json;
@@ -15,8 +14,8 @@ const BIOME_LAYERS: [&str; 5] = ["Grass", "Forest", "Snow", "Sand", "Mud"];
 /// Texture slot of the mud, a surface without a biome.
 pub(super) const MUD_SLOT: usize = 4;
 
-/// Snow and mud are surfaces: removing their texture disables nothing.
-pub(crate) fn is_surface_slot(slot: usize) -> bool {
+/// Snow and mud are surfaces: the engine takes their own photos.
+pub(super) fn is_surface_slot(slot: usize) -> bool {
     slot == worldgen::SNOW_BIOME || slot == MUD_SLOT
 }
 
@@ -38,10 +37,6 @@ const RETIRED_TERRAIN_FILES: [&str; 8] = [
     "Mud.jpg",
     "Forest_BaseColor.jpg",
 ];
-/// Height of each biome's texture preview; it spans the column width.
-pub(super) const BIOME_PREVIEW_HEIGHT: f32 = 96.0;
-/// The snow and mud cards are smaller than the biome columns.
-const SURFACE_PREVIEW_HEIGHT: f32 = 64.0;
 const BIOME_PREVIEW_THUMBNAIL_PX: u32 = 256;
 const BIOME_PREVIEW_LARGE_PX: u32 = 1024;
 
@@ -276,9 +271,38 @@ pub(crate) fn remove_scatter_model(app: &mut EditorApp, biome: usize, index: usi
 #[derive(Clone)]
 pub(super) enum BiomeTextureAction {
     Preview(usize),
-    RemoveConfirm(usize),
-    RestoreDefault(usize),
+    /// The change button of a card.
+    Change(usize),
     Upload(usize, std::path::PathBuf),
+}
+
+/// Changes the texture of a slot. With the library one in use there is nothing
+/// to go back to, so the file picker opens at once; otherwise a native question
+/// also offers the default.
+pub(super) fn change_biome_texture(app: &mut EditorApp, index: usize) {
+    if matches!(
+        biome_texture_source(&app.worldgen.panel, index),
+        Some(BiomeTextureSource::Default(_))
+    ) {
+        upload_biome_texture(app, index);
+    } else {
+        app.worldgen.biome_texture_choice = Some(index);
+    }
+}
+
+fn upload_biome_texture(app: &mut EditorApp, index: usize) {
+    if let Some(path) = pick_biome_texture_file(app.cli.locale) {
+        set_biome_texture_override(app, index, Some(path.to_string_lossy().into_owned()));
+    }
+}
+
+/// Answer of the texture question: another image, or the default one.
+pub(crate) fn apply_biome_texture_choice(app: &mut EditorApp, index: usize, use_default: bool) {
+    if use_default {
+        set_biome_texture_override(app, index, None);
+    } else {
+        upload_biome_texture(app, index);
+    }
 }
 
 pub(super) fn set_biome_texture_override(
@@ -299,143 +323,45 @@ pub(super) fn set_biome_texture_override(
     }
 }
 
-pub(super) fn biome_texture_preview(
+/// Image card of a slot. Clicking the free image previews the texture, or picks
+/// one when the slot has none.
+pub(super) fn biome_texture_card(
     ui: &mut egui::Ui,
     panel: &worldgen::PanelState,
     biome_index: usize,
     locale: crate::editor::cli::Locale,
-) -> Option<BiomeTextureAction> {
+    dimmed: bool,
+) -> (widgets::ImageCardAreas, Option<BiomeTextureAction>) {
     let source = biome_texture_source(panel, biome_index);
-    let height = if is_surface_slot(biome_index) {
-        SURFACE_PREVIEW_HEIGHT
-    } else {
-        BIOME_PREVIEW_HEIGHT
+    let status = source
+        .as_ref()
+        .map(|source| biome_texture(ui.ctx(), biome_index, source));
+    let art = match &status {
+        Some(BiomeTextureStatus::Ready(texture)) => widgets::ImageCardArt::Texture(texture),
+        Some(BiomeTextureStatus::Loading) => widgets::ImageCardArt::Loading,
+        Some(BiomeTextureStatus::Missing) | None => widgets::ImageCardArt::Empty,
     };
-    let size = egui::vec2(ui.available_width(), height);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-
-    if let Some(source) = &source {
-        match biome_texture(ui.ctx(), biome_index, source) {
-            BiomeTextureStatus::Ready(texture) => {
-                ui.painter().image(
-                    texture.id(),
-                    rect,
-                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    egui::Color32::WHITE,
-                );
-            }
-            BiomeTextureStatus::Loading => {
-                ui.painter().rect_filled(rect, 3.0, theme::ACCORDION_BG);
-                let spinner_rect =
-                    egui::Rect::from_center_size(rect.center(), egui::vec2(18.0, 18.0));
-                let mut overlay = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(spinner_rect)
-                        .layout(egui::Layout::top_down(egui::Align::Center)),
-                );
-                overlay.add(egui::Spinner::new().size(16.0));
-            }
-            BiomeTextureStatus::Missing => {
-                ui.painter().rect_filled(rect, 3.0, theme::ACCORDION_BG);
-            }
-        }
+    let areas = widgets::image_card(ui, art, dimmed);
+    let (icon, hint) = if source.is_some() {
+        (Some(icons::EYE), "Click to preview texture")
     } else {
-        ui.painter().rect_filled(rect, 3.0, theme::ACCORDION_BG);
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            "+",
-            egui::FontId::proportional(18.0),
-            theme::TEXT_MUTED,
-        );
-    }
-
-    ui.painter().rect_stroke(
-        rect,
-        3.0,
-        egui::Stroke::new(1.0, theme::BORDER),
-        egui::StrokeKind::Inside,
-    );
-
-    let icon_size = egui::vec2(16.0, 16.0);
-    let icon_rect = egui::Rect::from_min_size(
-        egui::pos2(rect.max.x - icon_size.x - 2.0, rect.min.y + 2.0),
-        icon_size,
-    );
-    let icon_response = ui.interact(
-        icon_rect,
-        ui.id().with(("biome_tex_action", biome_index)),
-        egui::Sense::click(),
-    );
-
-    let hovered_preview = response.hovered() && !icon_response.hovered();
-    if hovered_preview && source.is_some() {
-        ui.painter()
-            .rect_filled(rect, 3.0, Color32::from_black_alpha(120));
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            icons::EYE,
-            egui::FontId::proportional(20.0),
-            Color32::WHITE,
-        );
-    }
-
-    let mut action = None;
-
-    if source.is_some() {
-        let icon_color = if icon_response.hovered() {
-            Color32::from_rgb(255, 110, 110)
-        } else {
-            Color32::from_rgb(220, 70, 70)
-        };
-        ui.painter().text(
-            icon_rect.center(),
-            egui::Align2::CENTER_CENTER,
-            icons::TRASH,
-            egui::FontId::proportional(12.0),
-            icon_color,
-        );
-        let _ = icon_response
-            .clone()
-            .on_hover_text(crate::editor::i18n::tr(locale, "Remove texture"));
-        if icon_response.clicked() {
-            action = Some(BiomeTextureAction::RemoveConfirm(biome_index));
-        } else if response.clicked() {
-            action = Some(BiomeTextureAction::Preview(biome_index));
-        }
-    } else {
-        let icon_color = if icon_response.hovered() {
-            theme::CONTROL_BLUE
-        } else {
-            theme::TEXT_MUTED
-        };
-        ui.painter().text(
-            icon_rect.center(),
-            egui::Align2::CENTER_CENTER,
-            icons::ARROW_COUNTER_CLOCKWISE,
-            egui::FontId::proportional(13.0),
-            icon_color,
-        );
-        let _ = icon_response
-            .clone()
-            .on_hover_text(crate::editor::i18n::tr(locale, "Restore default texture"));
-        if icon_response.clicked() {
-            action = Some(BiomeTextureAction::RestoreDefault(biome_index));
-        } else if response.clicked()
-            && let Some(path) = pick_biome_texture_file(locale)
-        {
-            action = Some(BiomeTextureAction::Upload(biome_index, path));
-        }
-    }
-
-    let hint = if source.is_some() {
-        crate::editor::i18n::tr(locale, "Click to preview texture")
-    } else {
-        crate::editor::i18n::tr(locale, "Click to upload texture")
+        (None, "Click to upload texture")
     };
-    let _ = response.on_hover_text(hint);
-    action
+    let clicked = widgets::image_card_action(
+        ui,
+        &areas,
+        ("biome_tex_card", biome_index),
+        icon,
+        crate::editor::i18n::tr(locale, hint),
+    );
+    let action = if !clicked {
+        None
+    } else if source.is_some() {
+        Some(BiomeTextureAction::Preview(biome_index))
+    } else {
+        pick_biome_texture_file(locale).map(|path| BiomeTextureAction::Upload(biome_index, path))
+    };
+    (areas, action)
 }
 
 /// Dibuja el cuerpo en la ventana modal externa.
@@ -455,22 +381,6 @@ pub(super) fn biome_texture_name(index: usize, locale: crate::editor::cli::Local
         MUD_SLOT => crate::editor::i18n::tr(locale, "Mud").to_owned(),
         _ => format!("Biome {}", index + 1),
     }
-}
-
-/// Quita la textura asignada: un bioma queda desactivado; la nieve y el lodo
-/// siguen en el mundo con la textura de librería.
-pub(crate) fn remove_biome_texture(app: &mut EditorApp, index: usize) {
-    set_biome_texture_override(app, index, Some(String::new()));
-    if is_surface_slot(index) {
-        return;
-    }
-    if let Some(enabled) = app.worldgen.panel.biomes.get_mut(index) {
-        *enabled = false;
-    }
-    app.worldgen.panel.biome_shares = worldgen::normalize_biome_shares(
-        &app.worldgen.panel.biome_shares,
-        &app.worldgen.panel.biomes,
-    );
 }
 
 pub(crate) fn show_texture_preview_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {

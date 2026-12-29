@@ -19,6 +19,10 @@ impl ScriptWorld {
         self.positions.insert(id, position);
     }
 
+    pub fn remove(&mut self, id: u32) {
+        self.positions.remove(&id);
+    }
+
     pub fn set_player(&mut self, id: Option<u32>) {
         self.player = id;
     }

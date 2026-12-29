@@ -14,6 +14,17 @@ pub struct MeshBatch<'a> {
     pub albedo: crate::engine3d::texture::AlbedoArray,
 }
 
+/// One instanced draw of a cascade: a run of the instances of a caster batch.
+pub struct ShadowDraw<'a> {
+    /// Index into FrameInput::shadow_static_batches, which holds the instances.
+    pub batch: usize,
+    pub vertex: &'a GpuBuffer,
+    pub index: &'a GpuBuffer,
+    pub index_count: u32,
+    pub first: u32,
+    pub count: u32,
+}
+
 /// Lote de partículas de un emisor para este frame. `read_is_a` ya viene decidido por el
 /// `sim_step` PROPIO del emisor (precisión 1 del plan); el pool GPU lo consume tal cual.
 pub struct ParticleBatch {
@@ -152,6 +163,8 @@ pub struct FrameInput<'a> {
     /// Casters opacos. Suele ser el mismo backing que `static_batches` (prefijo
     /// más extra off-camera); `prepare_uploads` no vuelve a copiar el prefijo.
     pub shadow_static_batches: &'a [MeshBatch<'a>],
+    /// What each cascade draws of them.
+    pub shadow_draws: &'a [Vec<ShadowDraw<'a>>],
     /// Casters skinned (frustum ampliado). Reutilizan bytes/paleta del forward
     /// cuando la entidad ya está en ese pase.
     pub shadow_skinned_batches: &'a [SkinnedBatch<'a>],

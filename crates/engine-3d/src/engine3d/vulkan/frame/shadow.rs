@@ -250,17 +250,24 @@ impl FrameRenderer {
         unsafe {
             device.cmd_push_constants(cmd, layout, vk::ShaderStageFlags::VERTEX, 0, &push);
         }
-        for (index, batch) in input.shadow_static_batches.iter().enumerate() {
-            let offset = self.shadow_offsets.get(index).copied().unwrap_or(0);
+        // A cascade count forced past the tier repeats the last list, as its
+        // matrix is repeated.
+        let draws = input
+            .shadow_draws
+            .get(cascade)
+            .or_else(|| input.shadow_draws.last());
+        for draw in draws.into_iter().flatten() {
+            let start = self.shadow_offsets.get(draw.batch).copied().unwrap_or(0);
+            let stride = std::mem::size_of::<crate::engine3d::mesh::InstanceData>() as u64;
             draw_one(
                 device,
                 cmd,
-                batch.vertex,
-                batch.index,
-                batch.index_count,
-                batch.instance_count,
+                draw.vertex,
+                draw.index,
+                draw.index_count,
+                draw.count,
                 &self.instances[slot],
-                offset,
+                start + u64::from(draw.first) * stride,
             );
         }
         unsafe {

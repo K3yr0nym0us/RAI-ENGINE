@@ -50,6 +50,7 @@
 //! | Idioma | [`language_combo`] | botón o `ComboBox` genérico |
 //! | Miniatura de textura seleccionable | [`texture_tile`] | `ImageButton` |
 //! | Tarjeta de biblioteca (modelos, texturas) | [`asset_card`] | tarjeta pintada en la vista |
+//! | Tarjeta que es solo una imagen con controles encima | [`image_card`] + [`image_card_action`] / [`image_card_row`] / [`overlay_icon_button`] / [`overlay_label`] / [`overlay_figure`] | controles pintados sobre una imagen en la vista |
 //! | Color | `crate::editor::theme::*` | `Color32::from_rgb` nuevo |
 //! | Icono | `egui_phosphor::regular` | emoji, FontAwesome, `egui::include_image` |
 //!

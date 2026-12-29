@@ -23,7 +23,7 @@ pub(super) use crate::engine3d::config_3d::shadow_cascades::{
 pub(super) use crate::engine3d::config_3d::shadow_graphics::ShadowTier;
 pub(super) use crate::engine3d::ecs::{MeshComponent, SurfacePbr};
 pub(super) use crate::engine3d::vulkan::{
-    FrameAcquire, FrameTarget, MeshBatch, RtBatch, SkinnedBatch,
+    FrameAcquire, FrameTarget, MeshBatch, RtBatch, ShadowDraw, SkinnedBatch,
 };
 
 pub(super) use super::{SceneUniforms, State};
@@ -36,6 +36,8 @@ pub(super) const PROBE_IBL_WEIGHT: f32 = 1.0;
 
 /// Cascadas del frame, listas para volcar en `SceneUniforms` y en `FrameInput`.
 pub(super) struct CascadeFrame {
+    /// Camera the cascades were cut from.
+    pub(super) camera: CascadeCamera,
     /// Una matriz luz·proyección por capa del array de sombras.
     pub(super) matrices: [[[f32; 4]; 4]; MAX_SHADOW_CASCADES],
     /// Borde lejano de cada cascada desde el ojo (`f32::MAX` en las inactivas).
@@ -68,6 +70,7 @@ pub mod frustum;
 mod instances;
 mod lifecycle;
 pub mod rt;
+pub(crate) mod shadow_cull;
 pub mod skinned;
 pub(crate) mod static_scene;
 
@@ -186,8 +189,11 @@ fn count_frame_draws(input: &crate::engine3d::vulkan::FrameInput<'_>) -> u32 {
         calls += 1;
     }
     if input.shadows && input.sun_above_horizon {
-        calls += input.shadow_static_batches.len() as u32;
-        calls += input.shadow_skinned_batches.len() as u32;
+        calls += input
+            .shadow_draws
+            .iter()
+            .map(|draws| (draws.len() + input.shadow_skinned_batches.len()) as u32)
+            .sum::<u32>();
     }
     calls
 }
@@ -197,6 +203,29 @@ fn count_triangles(batches: &[crate::engine3d::vulkan::MeshBatch<'_>]) -> u64 {
     batches
         .iter()
         .map(|batch| u64::from(batch.index_count / 3) * u64::from(batch.instance_count))
+        .sum()
+}
+
+/// Triangles submitted to the shadow pass, over all cascades.
+fn count_shadow_triangles(input: &crate::engine3d::vulkan::FrameInput<'_>) -> u64 {
+    if !(input.shadows && input.sun_above_horizon) {
+        return 0;
+    }
+    let skinned: u64 = input
+        .shadow_skinned_batches
+        .iter()
+        .map(|batch| u64::from(batch.index_count / 3) * u64::from(batch.instance_count))
+        .sum();
+    input
+        .shadow_draws
+        .iter()
+        .map(|draws| {
+            let fixed: u64 = draws
+                .iter()
+                .map(|draw| u64::from(draw.index_count / 3) * u64::from(draw.count))
+                .sum();
+            fixed + skinned
+        })
         .sum()
 }
 

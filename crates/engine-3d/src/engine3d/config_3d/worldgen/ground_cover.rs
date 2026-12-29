@@ -1,5 +1,5 @@
 //! Cobertura cercana de los mundos generados: matas de hierba, piedrecitas,
-//! ramas y raíces que descansan sobre la malla del terreno.
+//! ramas secas que descansan sobre la malla del terreno.
 //!
 //! Solo existe alrededor de la cámara: el mundo se divide en celdas de
 //! [`CELL_M`] metros que se rellenan (con presupuesto por frame) al entrar en
@@ -36,12 +36,11 @@ const MAX_INSTANCES: usize = 9_000;
 /// Lado de la rejilla de pesos de material guardada por columna.
 const WEIGHT_SIDE: usize = 16;
 
-pub(super) const KINDS: usize = 4;
+pub(super) const KINDS: usize = 3;
 pub(super) const TUFT: usize = 0;
 pub(super) const PEBBLE: usize = 1;
-pub(super) const TWIG: usize = 2;
 /// Rama seca (modelo del plugin); las demás formas van al final.
-pub(super) const ROOT: usize = 3;
+pub(super) const BRANCH: usize = 2;
 /// Formas de piedrecita. La primera usa el hueco `PEBBLE`; las demás van tras
 /// los tipos, una malla instanciada por forma.
 pub(super) const PEBBLE_SHAPES: usize = 8;
@@ -354,26 +353,23 @@ fn pick_kind(
     let tuft = if desert {
         0.0
     } else {
-        (grass * 0.75 + forest * 0.3) * clump
+        (grass * 0.75 + forest * 0.27) * clump
     };
     let pebble = if desert {
         0.0
     } else {
-        let ground = grass * 0.015 + rock * 0.14 + soil * 0.09 + forest * 0.02;
+        let ground = grass * 0.015 + rock * 0.14 + soil * 0.09 + forest * 0.018;
         (ground * stones).min(STONE_MAX_CHANCE)
     };
-    let chances = [
-        (TUFT, tuft),
-        (PEBBLE, pebble),
-        (TWIG, forest * 0.08 + grass * 0.005),
-        (ROOT, forest * 0.03),
-    ];
+    // Ramas secas: en la pradera, mucho más escasas que en el bosque.
+    let branch = forest * 0.027 + if desert { 0.0 } else { grass * 0.005 };
+    let chances = [(TUFT, tuft), (PEBBLE, pebble), (BRANCH, branch)];
     let mut reached = 0.0;
     for (kind, chance) in chances {
         let start = reached;
         reached += chance * density;
         if roll < reached {
-            // Se recorta dentro del tramo para no desplazar ramas.
+            // Se recorta dentro del tramo para no desplazar las ramas.
             let thinned = kind == PEBBLE && roll >= start + (reached - start) * PEBBLE_KEEP;
             return (!thinned).then_some(kind);
         }
@@ -405,7 +401,6 @@ fn place(cell: (i32, i32), point: usize, kind: usize, at: Vec3, hit: Hit, forest
                 * Quat::from_rotation_z((hash01(cell, point, 11) - 0.5) * 0.3);
             (lean * tilt * yaw, stretch * radius, -radius * 0.25)
         }
-        TWIG => (lean * yaw, Vec3::splat(0.2 + 0.3 * size), 0.012),
         // Largo en metros de la rama seca.
         _ => (lean * yaw, Vec3::splat(0.45 + 0.5 * size), -0.01),
     };
@@ -431,7 +426,6 @@ fn tint(kind: usize, forest: f32, shade: f32, hue: f32) -> [f32; 4] {
         PEBBLE => {
             STONES[(hue * STONES.len() as f32) as usize % STONES.len()] * (0.75 + 0.5 * shade)
         }
-        TWIG => Vec3::new(0.2, 0.13, 0.07) * (0.7 + 0.6 * shade),
         // El color lo pone la textura del modelo.
         _ => Vec3::splat(0.75 + 0.35 * shade),
     };
@@ -496,7 +490,7 @@ fn build_cell(
         let tuft = TUFT_SHARES.iter().position(|&share| pick < share);
         let branch = (hash01(cell, i, 17) * BRANCH_SHAPES as f32) as usize % BRANCH_SHAPES;
         let mesh = match (kind, tuft) {
-            (ROOT, _) if branch > 0 => BRANCH_EXTRA + branch - 1,
+            (BRANCH, _) if branch > 0 => BRANCH_EXTRA + branch - 1,
             (PEBBLE, _) if shape > 0 => KINDS + shape - 1,
             (TUFT, Some(tuft)) if tuft > 0 => TUFT_EXTRA + tuft - 1,
             _ => kind,
@@ -506,8 +500,8 @@ fn build_cell(
     (instances, total / count.max(1) as f32)
 }
 
-/// Textura y normales de matas, piedrecitas y ramas secas; las ramitas quedan
-/// lisas. Sin el modelo, las ramas secas no se dibujan.
+/// Textura y normales de matas, piedrecitas y ramas secas.
+/// Sin el modelo, las ramas secas no se dibujan.
 fn apply_detail(
     instances: &mut [Vec<InstanceData>; MESHES],
     detail: [u32; 4],
@@ -515,7 +509,7 @@ fn apply_detail(
 ) {
     let [blade, blade_normal, stone, stone_normal] = detail;
     for (slot, list) in instances.iter_mut().enumerate() {
-        let (albedo, normal, gain) = if slot == ROOT || slot >= BRANCH_EXTRA {
+        let (albedo, normal, gain) = if slot == BRANCH || slot >= BRANCH_EXTRA {
             let Some([albedo, normal]) = branches else {
                 list.clear();
                 continue;
@@ -523,10 +517,8 @@ fn apply_detail(
             (albedo, normal, 1.0)
         } else if slot == TUFT || slot >= TUFT_EXTRA {
             (blade, blade_normal, 1.0)
-        } else if slot == PEBBLE || slot >= KINDS {
-            (stone, stone_normal, 1.0 / STONE_MEAN)
         } else {
-            continue;
+            (stone, stone_normal, 1.0 / STONE_MEAN)
         };
         for instance in list {
             instance.tex_layer_pad[0] = albedo as f32;
@@ -715,7 +707,7 @@ impl crate::engine3d::engine::State {
             Ok((shapes, layers)) => {
                 for (shape, [near, far]) in shapes.into_iter().enumerate() {
                     let slot = if shape == 0 {
-                        ROOT
+                        BRANCH
                     } else {
                         BRANCH_EXTRA + shape - 1
                     };

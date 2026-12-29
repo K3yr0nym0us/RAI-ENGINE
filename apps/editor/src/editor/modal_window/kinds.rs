@@ -113,6 +113,7 @@ pub(crate) enum FormDialog {
     EntityEditor,
     HudPicker,
     ScatterModel,
+    FootstepSound,
     ProjectName,
     GitRemote,
     BlueprintScript,

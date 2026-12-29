@@ -42,13 +42,13 @@ fn pending_form(app: &EditorApp) -> Option<FormDialog> {
         Some(FormDialog::LoadFromScene)
     } else if app.worldgen.open && app.worldgen.scatter_editor.is_some() {
         Some(FormDialog::ScatterModel)
+    } else if app.worldgen.open && app.worldgen.footstep_editor.is_some() {
+        Some(FormDialog::FootstepSound)
     } else if app.left_sidebar.font_details.is_some() {
         Some(FormDialog::FontDetails)
     } else if app.right_sidebar.particles.modal.is_some() {
         Some(FormDialog::ParticleEmitter)
-    } else if app.left_sidebar.quick_build_open
-        && app.left_sidebar.blueprint_properties.is_some()
-    {
+    } else if app.left_sidebar.quick_build_open && app.left_sidebar.blueprint_properties.is_some() {
         Some(FormDialog::BlueprintProperties)
     } else if app.left_sidebar.quick_build_open && app.left_sidebar.blueprint_script.is_some() {
         Some(FormDialog::BlueprintScript)
@@ -89,6 +89,9 @@ pub(crate) fn title(app: &EditorApp, kind: NativeModal) -> String {
         NativeModal::Form(FormDialog::FontDetails) => tr(locale, "Font details").to_string(),
         NativeModal::Form(FormDialog::ScatterModel) => {
             crate::editor::ui::worldgen_modal::scatter_editor_title(app)
+        }
+        NativeModal::Form(FormDialog::FootstepSound) => {
+            crate::editor::ui::worldgen_modal::footstep_editor_title(app)
         }
         NativeModal::Form(FormDialog::ParticleEmitter) => {
             tr(locale, "Particle emitter editor").to_string()
@@ -133,6 +136,9 @@ pub(crate) fn show_in_window(
         }
         NativeModal::Form(FormDialog::ScatterModel) => {
             crate::editor::ui::worldgen_modal::show_scatter_editor(ui, app)
+        }
+        NativeModal::Form(FormDialog::FootstepSound) => {
+            crate::editor::ui::worldgen_modal::show_footstep_editor(ui, app)
         }
         NativeModal::Form(FormDialog::FontDetails) => {
             crate::editor::ui::font_details_modal::show_in_window(ui, app)
@@ -197,6 +203,7 @@ fn cancel_form(app: &mut EditorApp, form: FormDialog) {
         }
         FormDialog::HudPicker => app.hud_editor.nested = None,
         FormDialog::ScatterModel => app.worldgen.scatter_editor = None,
+        FormDialog::FootstepSound => app.worldgen.footstep_editor = None,
     }
 }
 
@@ -224,6 +231,7 @@ pub(crate) fn min_height(kind: NativeModal) -> f64 {
         NativeModal::Form(FormDialog::ParticleEmitter) => 340.0,
         NativeModal::Form(FormDialog::HudPicker) => 300.0,
         NativeModal::Form(FormDialog::ScatterModel) => 460.0,
+        NativeModal::Form(FormDialog::FootstepSound) => 340.0,
         _ => 0.0,
     }
 }

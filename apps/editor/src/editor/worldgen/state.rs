@@ -166,8 +166,10 @@ pub struct WorldGenState {
     pub commands: Vec<Value>,
     /// Índice de bioma cuya textura se está previsualizando en modal.
     pub biome_texture_preview: Option<usize>,
-    /// Índice de bioma pendiente de confirmar quitar textura.
-    pub biome_texture_remove_confirm: Option<usize>,
+    /// Texture slot waiting for the answer of the change question.
+    pub biome_texture_choice: Option<usize>,
+    /// Texture slot whose footstep sound is being edited in its own window.
+    pub footstep_editor: Option<usize>,
     /// Sync inicial de overrides panel<->project_state realizado.
     pub biome_textures_synced: bool,
     /// Acordeón de scatter abierto (índice de bioma).

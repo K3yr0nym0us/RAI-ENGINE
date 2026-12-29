@@ -2,17 +2,31 @@ use super::*;
 use crate::engine3d::config_3d::lod_transition::{fade_in_code, fade_out_code};
 use crate::engine3d::config_3d::model_lod::{BILLBOARD_LEVEL, lod_distance};
 use crate::engine3d::config_3d::runtime_lod::lod_indices;
+use crate::engine3d::engine::render::shadow_cull::{CasterVolume, ShadowCulling, caster_spans};
+
+/// Mesh batches of the static entities.
+pub(super) struct StaticMeshBatches<'a> {
+    pub forward: Vec<MeshBatch<'a>>,
+    /// Instances of every caster; `shadow_draws` index into it.
+    pub casters: Vec<MeshBatch<'a>>,
+    /// Draws of each cascade.
+    pub shadow_draws: Vec<Vec<ShadowDraw<'a>>>,
+    pub transparent: Vec<MeshBatch<'a>>,
+}
 
 pub(super) fn build_static_mesh_batches<'a>(
     meshes: &'a [crate::engine3d::mesh::Mesh],
     lods: &'a std::collections::HashMap<usize, crate::engine3d::config_3d::runtime_lod::RuntimeLod>,
-    sources: [&'a PartitionedBatches; 2],
+    variants: &std::collections::HashMap<usize, [Option<usize>; 3]>,
+    retained: &'a static_scene::Assembly,
+    dynamic: &'a PartitionedBatches,
     ghost_instances: &'a [(
         usize,
         crate::engine3d::mesh::InstanceData,
         crate::engine3d::texture::AlbedoArray,
     )],
-) -> (Vec<MeshBatch<'a>>, Vec<MeshBatch<'a>>, Vec<MeshBatch<'a>>) {
+    shadows: &ShadowCulling,
+) -> StaticMeshBatches<'a> {
     #[cfg(feature = "profiling")]
     puffin::profile_scope!("build_static_mesh_batches");
     let batch_of = |b: &'a SceneInstanceBatch, count: usize| -> Option<MeshBatch<'a>> {
@@ -33,13 +47,65 @@ pub(super) fn build_static_mesh_batches<'a>(
     };
     let mut static_batches: Vec<MeshBatch> = Vec::new();
     let mut shadow_static_batches: Vec<MeshBatch> = Vec::new();
+    let sources = [&retained.batches, dynamic];
     for partitioned in sources {
         for b in &partitioned.opaque {
             static_batches.extend(batch_of(b, b.forward_count));
-            shadow_static_batches.extend(batch_of(b, b.instances.len()));
         }
         for b in &partitioned.opaque_no_shadow {
             static_batches.extend(batch_of(b, b.instances.len()));
+        }
+    }
+    let mut shadow_draws: Vec<Vec<ShadowDraw>> =
+        shadows.cascades.iter().map(|_| Vec::new()).collect();
+    {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("scene/shadow_draws");
+        for (b, list) in retained.batches.opaque.iter().zip(&retained.casters) {
+            let Some(batch) = batch_of(b, b.instances.len()) else {
+                continue;
+            };
+            let index = shadow_static_batches.len();
+            for (cascade, draws) in shadows.cascades.iter().zip(&mut shadow_draws) {
+                // Baked variants only: simplified terrain under its full
+                // detail receiver would leak light.
+                let coarser = (b.lod + 1..=cascade.level).rev().find_map(|level| {
+                    let variant = (*variants.get(&list.mesh_idx)?.get(usize::from(level) - 1)?)?;
+                    meshes.get(variant)
+                });
+                let (vertex, triangles, index_count) = match coarser {
+                    Some(mesh) => (&mesh.vertex_buffer, &mesh.index_buffer, mesh.index_count),
+                    None => (batch.vertex, batch.index, batch.index_count),
+                };
+                caster_spans(&list.ranges, cascade, |first, count| {
+                    draws.push(ShadowDraw {
+                        batch: index,
+                        vertex,
+                        index: triangles,
+                        index_count,
+                        first,
+                        count,
+                    });
+                });
+            }
+            shadow_static_batches.push(batch);
+        }
+        // Few and short lived: every cascade takes them whole.
+        for b in &dynamic.opaque {
+            let Some(batch) = batch_of(b, b.instances.len()) else {
+                continue;
+            };
+            for draws in &mut shadow_draws {
+                draws.push(ShadowDraw {
+                    batch: shadow_static_batches.len(),
+                    vertex: batch.vertex,
+                    index: batch.index,
+                    index_count: batch.index_count,
+                    first: 0,
+                    count: batch.instance_count,
+                });
+            }
+            shadow_static_batches.push(batch);
         }
     }
     let mut static_transparent_batches: Vec<MeshBatch> = Vec::new();
@@ -64,11 +130,12 @@ pub(super) fn build_static_mesh_batches<'a>(
         });
     }
 
-    (
-        static_batches,
-        shadow_static_batches,
-        static_transparent_batches,
-    )
+    StaticMeshBatches {
+        forward: static_batches,
+        casters: shadow_static_batches,
+        shadow_draws,
+        transparent: static_transparent_batches,
+    }
 }
 
 impl State {
@@ -141,21 +208,17 @@ impl State {
         &mut self,
         frustum_vp: &Mat4,
         eye: GlamVec3,
-        light_dir: GlamVec3,
-        caster_margin: f32,
+        casters: Option<CasterVolume>,
         probe_fields: &[crate::engine3d::probe_registry::ProbeField],
     ) -> (static_scene::Assembly, PartitionedBatches) {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("collect_scene_partitioned");
         let mut cache = std::mem::take(&mut self.static_scene);
-        let shadow_grow = {
-            let dir = light_dir.normalize_or_zero();
-            caster_margin.max(0.0) * dir.abs()
-        };
+
         self.lod_transitions.begin_frame();
         let now = std::time::Instant::now();
         self.sync_static_scene(&mut cache, probe_fields);
-        self.cull_static_scene(&mut cache, frustum_vp, eye, shadow_grow, now);
+        self.cull_static_scene(&mut cache, frustum_vp, eye, casters, now);
 
         let mut scratch = std::mem::take(&mut self.scene_batch_scratch);
         let mut staged = std::mem::take(&mut scratch.staged);
@@ -167,7 +230,7 @@ impl State {
         far.clear();
         forward_ids.clear();
         let mut bounds = Default::default();
-        // Frustum planes, typed storages and the light margin are frame
+        // Frustum planes and typed storages are frame
         // invariants: resolve them once instead of per entity.
         let frustum = FrustumPlanes::from_view_proj(frustum_vp);
         let hidden_storage = self.world.storage::<crate::engine3d::ecs::Hidden>();
@@ -210,7 +273,7 @@ impl State {
                 }
                 let strict = is_ground || frustum.intersects_aabb(mesh_center, mesh_half);
                 let caster =
-                    is_ground || frustum.intersects_aabb(mesh_center, mesh_half + shadow_grow);
+                    casters.is_some_and(|volume| volume.intersects_aabb(mesh_center, mesh_half));
                 if !strict && !caster {
                     continue;
                 }

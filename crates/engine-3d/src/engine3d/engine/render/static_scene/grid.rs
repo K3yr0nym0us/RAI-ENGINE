@@ -16,6 +16,7 @@ use crate::engine3d::config_3d::model_lod::{BILLBOARD_LEVEL, lod_distance};
 use crate::engine3d::ecs::{EntityHasher, EntityId, EntityMap};
 use crate::engine3d::engine::render::batches::{PartitionedBatches, SceneInstanceBatch};
 use crate::engine3d::engine::render::frustum::FrustumPlanes;
+use crate::engine3d::engine::render::shadow_cull::{CasterRange, CasterVolume, push_range};
 use crate::engine3d::mesh::InstanceData;
 use crate::engine3d::texture::AlbedoArray;
 
@@ -100,8 +101,8 @@ impl Item {
 pub(crate) struct View {
     pub frustum: FrustumPlanes,
     pub eye: Vec3,
-    /// Growth of a box along the light, for off screen casters.
-    pub grow: Vec3,
+    /// Where off screen casters can be; None without shadows.
+    pub casters: Option<CasterVolume>,
     /// Start distances of levels 1, 2 and billboard.
     pub thresholds: [f32; 3],
     pub levels: usize,
@@ -142,12 +143,16 @@ struct Group {
     members: Vec<u32>,
     ids: Vec<EntityId>,
     instances: Vec<InstanceData>,
+    /// Size of the largest member it has had.
+    radius: f32,
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Cover {
     Hidden,
     Full,
+    /// Off screen: every entity only casts.
+    Casters,
     Partial,
 }
 
@@ -241,10 +246,10 @@ impl Cell {
     }
 
     fn code(&self, slot: &Slot) -> u8 {
-        if self.cover == Cover::Full {
-            FORWARD
-        } else {
-            slot.code
+        match self.cover {
+            Cover::Full => FORWARD,
+            Cover::Casters => CASTER,
+            Cover::Hidden | Cover::Partial => slot.code,
         }
     }
 
@@ -258,9 +263,17 @@ impl Cell {
         }
         let center = (self.bounds.min + self.bounds.max) * 0.5;
         let half = (self.bounds.max - self.bounds.min) * 0.5;
-        if !view.frustum.intersects_aabb(center, half + view.grow) {
-            self.cover = Cover::Hidden;
-            self.lod = CellLod::Unseen;
+        let casts = |center, half| {
+            view.casters
+                .is_some_and(|volume| volume.intersects_aabb(center, half))
+        };
+        if !view.frustum.intersects_aabb(center, half) {
+            if casts(center, half) {
+                self.cover = Cover::Casters;
+            } else {
+                self.cover = Cover::Hidden;
+                self.lod = CellLod::Unseen;
+            }
             return;
         }
         if view.frustum.contains_aabb(center, half) {
@@ -271,10 +284,7 @@ impl Cell {
         for slot in &mut self.slots {
             slot.code = if view.frustum.intersects_aabb(slot.center, slot.half) {
                 FORWARD
-            } else if view
-                .frustum
-                .intersects_aabb(slot.center, slot.half + view.grow)
-            {
+            } else if casts(slot.center, slot.half) {
                 CASTER
             } else {
                 OUT
@@ -308,11 +318,15 @@ impl Cell {
             }
             CellLod::Mixed => {}
         }
-        let full = self.cover == Cover::Full;
+        let cover = self.cover;
         let mut common: Option<u8> = None;
         let mut uniform = true;
         for slot in &mut self.slots {
-            let code = if full { FORWARD } else { slot.code };
+            let code = match cover {
+                Cover::Full => FORWARD,
+                Cover::Casters => CASTER,
+                Cover::Hidden | Cover::Partial => slot.code,
+            };
             if code == OUT {
                 slot.drawn = false;
                 slot.fade = None;
@@ -320,8 +334,7 @@ impl Cell {
             }
             let distance = lod_distance(slot.center, slot.half, view.eye);
             if slot.drawn {
-                let choice =
-                    step_level(&mut slot.level, &mut slot.fade, distance, thresholds, now);
+                let choice = step_level(&mut slot.level, &mut slot.fade, distance, thresholds, now);
                 if let Some((from, progress)) = choice.fading {
                     fading.push(Fading {
                         id: slot.id,
@@ -359,9 +372,10 @@ impl Cell {
             Cover::Hidden => 0,
             Cover::Full => 1,
             Cover::Partial => 2,
+            Cover::Casters => 3,
         });
         hash.write_u8(lod);
-        if self.cover == Cover::Full && lod != u8::MAX {
+        if matches!(self.cover, Cover::Full | Cover::Casters) && lod != u8::MAX {
             return;
         }
         for slot in &self.slots {
@@ -374,10 +388,19 @@ impl Cell {
     }
 }
 
+/// Where the instances of a caster batch are.
+pub(crate) struct CasterList {
+    /// Full detail mesh, to draw coarser variants in far cascades.
+    pub mesh_idx: usize,
+    pub ranges: Vec<CasterRange>,
+}
+
 /// Batches assembled from the grid, kept between frames to reuse them.
 #[derive(Default)]
 pub(crate) struct Assembly {
     pub batches: PartitionedBatches,
+    /// Shadow culling data of each batch of atches.opaque.
+    pub casters: Vec<CasterList>,
     index: HashMap<(DrawKey, u8), usize>,
     /// `(grid revision, view signature)` they were built from.
     pub stamp: Option<(u64, u64)>,
@@ -396,14 +419,21 @@ impl Assembly {
             batch.entity_ids.clear();
             batch.forward_count = 0;
         }
+        for list in &mut self.casters {
+            list.ranges.clear();
+        }
     }
 
-    fn batch(
+    /// Appends instances of one cell; `area` covers all of them.
+    fn push(
         &mut self,
         key: DrawKey,
         level: u8,
         variant: &impl Fn(usize, u8) -> usize,
-    ) -> &mut SceneInstanceBatch {
+        ids: &[EntityId],
+        instances: &[InstanceData],
+        area: CasterRange,
+    ) {
         let list = match key.class {
             DrawClass::Caster => &mut self.batches.opaque,
             DrawClass::NoShadow => &mut self.batches.opaque_no_shadow,
@@ -420,9 +450,25 @@ impl Assembly {
                 entity_ids: Vec::new(),
                 forward_count: 0,
             });
+            if key.class == DrawClass::Caster {
+                self.casters.push(CasterList {
+                    mesh_idx: key.mesh_idx,
+                    ranges: Vec::new(),
+                });
+            }
             list.len() - 1
         });
-        &mut list[index]
+        let batch = &mut list[index];
+        if key.class == DrawClass::Caster {
+            let range = CasterRange {
+                start: batch.instances.len() as u32,
+                count: instances.len() as u32,
+                ..area
+            };
+            push_range(&mut self.casters[index].ranges, range);
+        }
+        batch.instances.extend_from_slice(instances);
+        batch.entity_ids.extend_from_slice(ids);
     }
 }
 
@@ -488,6 +534,7 @@ impl Grid {
                     members: Vec::new(),
                     ids: Vec::new(),
                     instances: Vec::new(),
+                    radius: 0.0,
                 });
                 cell.groups.len() - 1
             });
@@ -495,6 +542,7 @@ impl Grid {
             group.members.push(slot_index);
             group.ids.push(item.id);
             group.instances.push(draw.inst);
+            group.radius = group.radius.max(item.half.abs().max_element());
         }
         cell.bounds.add(item.center, item.half);
         cell.slots.push(Slot {
@@ -567,6 +615,14 @@ impl Grid {
         }
     }
 
+    /// Height of the lowest entity, infinite without any.
+    pub fn floor(&self) -> f32 {
+        self.cells
+            .iter()
+            .filter(|cell| !cell.slots.is_empty())
+            .fold(f32::INFINITY, |floor, cell| floor.min(cell.bounds.min.y))
+    }
+
     /// Entities whose transform position satisfies `wanted`.
     pub fn ids_where(&self, wanted: impl Fn(Vec3) -> bool) -> impl Iterator<Item = EntityId> {
         self.cells
@@ -616,14 +672,35 @@ impl Grid {
 
     fn copy(&self, wanted: u8, variant: &impl Fn(usize, u8) -> usize, out: &mut Assembly) {
         for cell in &self.cells {
-            if cell.cover == Cover::Hidden || (wanted == CASTER && cell.cover == Cover::Full) {
+            let skipped = match cell.cover {
+                Cover::Hidden => true,
+                Cover::Full => wanted == CASTER,
+                Cover::Casters => wanted == FORWARD,
+                Cover::Partial => false,
+            };
+            if skipped {
                 continue;
             }
             let uniform = match cell.lod {
                 CellLod::Uniform(level) => Some(level),
                 CellLod::Unseen | CellLod::Mixed => None,
             };
+            let center = (cell.bounds.min + cell.bounds.max) * 0.5;
+            let half = (cell.bounds.max - cell.bounds.min) * 0.5;
             for group in &cell.groups {
+                // Only vegetation is small enough, often enough, to be dropped.
+                let radius = if cell.billboard {
+                    group.radius
+                } else {
+                    f32::INFINITY
+                };
+                let area = CasterRange {
+                    start: 0,
+                    count: 0,
+                    center,
+                    half,
+                    radius,
+                };
                 if wanted == CASTER && group.key.class != DrawClass::Caster {
                     continue;
                 }
@@ -631,10 +708,15 @@ impl Grid {
                     if group.far != (usize::from(level) == BILLBOARD_LEVEL) {
                         continue;
                     }
-                    if cell.cover == Cover::Full {
-                        let batch = out.batch(group.key, level, variant);
-                        batch.instances.extend_from_slice(&group.instances);
-                        batch.entity_ids.extend_from_slice(&group.ids);
+                    if cell.cover != Cover::Partial {
+                        out.push(
+                            group.key,
+                            level,
+                            variant,
+                            &group.ids,
+                            &group.instances,
+                            area,
+                        );
                         continue;
                     }
                 }
@@ -651,9 +733,15 @@ impl Grid {
                     if group.far != (usize::from(level) == BILLBOARD_LEVEL) {
                         continue;
                     }
-                    let batch = out.batch(group.key, level, variant);
-                    batch.instances.push(group.instances[i]);
-                    batch.entity_ids.push(group.ids[i]);
+                    let one = i..i + 1;
+                    out.push(
+                        group.key,
+                        level,
+                        variant,
+                        &group.ids[one.clone()],
+                        &group.instances[one],
+                        area,
+                    );
                 }
             }
         }

@@ -302,6 +302,17 @@ impl ScriptEngine {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = world;
     }
 
+    /// Changes the published world in place.
+    pub fn update_world(&self, update: impl FnOnce(&mut ScriptWorld)) {
+        update(
+            &mut self
+                .api_ctx
+                .world
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        );
+    }
+
     /// Publica el estado de interacción para que la API Rhai lo lea.
     pub fn set_interaction_state(&self, state: InteractionState) {
         if let Ok(mut guard) = self.api_ctx.interaction.lock() {

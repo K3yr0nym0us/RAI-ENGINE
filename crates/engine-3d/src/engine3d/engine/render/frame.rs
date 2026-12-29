@@ -1,5 +1,6 @@
 use super::*;
 use crate::engine3d::config_3d::lod_transition::{fade_casts_shadow, fade_in_code, fade_out_code};
+use crate::engine3d::engine::render::shadow_cull::ShadowCulling;
 
 /// Cierra el scope de puffin anterior y abre el siguiente tramo de
 /// `render_into`; sin la feature `profiling` no genera código.
@@ -184,16 +185,38 @@ impl State {
         // Un caster fuera de pantalla puede proyectar sombra dentro de la vista si
         // est├í aguas arriba del sol. Ampliamos su AABB por la direcci├│n de luz y
         // conservamos esas entidades solo para el shadow map (ver `forward_ids`).
-        let caster_margin = self.shadow_caster_margin_m();
-        let light_dir = self.directional_light_dir;
+        let shadows_drawn =
+            self.shadow_tier != ShadowTier::Off && self.sun_above_horizon() && !self.sun_hidden;
+        let shadows = if shadows_drawn {
+            let (thresholds, levels) = self.lod_thresholds();
+            // Nothing receives a shadow below the lowest thing of the scene.
+            let floor = self
+                .static_scene
+                .per_frame_ids()
+                .filter_map(|id| self.world.get::<crate::engine3d::ecs::Transform>(id))
+                .fold(self.static_scene.floor(), |floor, t| {
+                    floor.min(t.position.y)
+                });
+            ShadowCulling::new(
+                &cascades.camera,
+                &cascades.splits[..cascades.count],
+                &cascades.extents[..cascades.count],
+                self.active_shadow_map_size(),
+                self.directional_light_dir,
+                self.shadow_caster_margin_m(),
+                if floor.is_finite() {
+                    floor
+                } else {
+                    f32::NEG_INFINITY
+                },
+                &thresholds[..levels],
+            )
+        } else {
+            ShadowCulling::default()
+        };
 
-        let (static_scene, partitioned) = self.collect_scene_partitioned(
-            &frustum_vp,
-            eye,
-            light_dir,
-            caster_margin,
-            &probe_fields,
-        );
+        let (static_scene, partitioned) =
+            self.collect_scene_partitioned(&frustum_vp, eye, shadows.union, &probe_fields);
 
         // ÔöÇÔöÇ Probes: ranuras estables + catch-up / round-robin (una sonda por frame) ÔöÇÔöÇ
         phase!(phase, "render/probe_captures");
@@ -246,13 +269,20 @@ impl State {
 
         phase!(phase, "render/static_batches");
         let ghost_instances = self.build_tool_ghost_overlay();
-        let (mut static_batches, shadow_static_batches, static_transparent_batches) =
-            super::frame_batches::build_static_mesh_batches(
-                &self.meshes,
-                &self.runtime_lods,
-                [&static_scene.batches, &partitioned],
-                &ghost_instances,
-            );
+        let super::frame_batches::StaticMeshBatches {
+            forward: mut static_batches,
+            casters: shadow_static_batches,
+            shadow_draws,
+            transparent: static_transparent_batches,
+        } = super::frame_batches::build_static_mesh_batches(
+            &self.meshes,
+            &self.runtime_lods,
+            &self.mesh_lod_variants,
+            &static_scene,
+            &partitioned,
+            &ghost_instances,
+            &shadows,
+        );
         // Sin sombra propia: solo entran en los lotes del pase visible.
         self.worldgen.ground_cover.push_batches(&mut static_batches);
 
@@ -265,10 +295,7 @@ impl State {
         phase!(phase, "render/skinned_pieces");
         let mut pieces: Vec<SkinnedPiece> = Vec::new();
         let skinned_frustum = FrustumPlanes::from_view_proj(&frustum_vp);
-        let skinned_shadow_grow = {
-            let dir = light_dir.normalize_or_zero();
-            caster_margin.max(0.0) * dir.abs()
-        };
+
         for (&id, binding) in &self.model_animation_bindings {
             let Some(transform) = self.world.get::<crate::engine3d::ecs::Transform>(id) else {
                 continue;
@@ -296,8 +323,10 @@ impl State {
                 continue;
             }
             let strict = is_ground || skinned_frustum.intersects_aabb(mesh_center, mesh_half);
-            let caster = is_ground
-                || skinned_frustum.intersects_aabb(mesh_center, mesh_half + skinned_shadow_grow);
+            let caster = strict
+                || shadows
+                    .union
+                    .is_some_and(|volume| volume.intersects_aabb(mesh_center, mesh_half));
             if !strict && !caster {
                 continue;
             }
@@ -940,6 +969,7 @@ impl State {
             probe_captures: &probe_captures,
             static_batches: &static_batches,
             shadow_static_batches: &shadow_static_batches,
+            shadow_draws: &shadow_draws,
             underwater: self.underwater_tint(eye),
             static_transparent_batches: &static_transparent_batches,
             skinned_batches: &skinned_batches,
@@ -988,11 +1018,7 @@ impl State {
         let load = crate::engine3d::frame_timing::FrameLoad {
             draw_calls: self.last_draw_calls,
             triangles: count_triangles(input.static_batches),
-            shadow_triangles: if input.shadows && input.sun_above_horizon {
-                count_triangles(input.shadow_static_batches) * input.shadow_cascades as u64
-            } else {
-                0
-            },
+            shadow_triangles: count_shadow_triangles(&input),
         };
         phase!(phase, "render/record");
         let commands_started = std::time::Instant::now();
@@ -1017,6 +1043,7 @@ impl State {
             gizmos,
             static_batches,
             shadow_static_batches,
+            shadow_draws,
             static_transparent_batches,
             skinned_batches,
             shadow_skinned_batches,

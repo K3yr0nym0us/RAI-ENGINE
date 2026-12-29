@@ -119,16 +119,32 @@ impl State {
     }
 
     /// Ejecuta un tick del motor de scripting y aplica los comandos generados.
-    /// Publishes entity positions for the script lookups.
-    pub fn sync_script_world(&self) {
-        let mut world = ScriptWorld::default();
-        for &id in self.world.entities() {
-            if let Some(t) = self.world.get::<Transform>(id) {
-                world.add(id, t.position.to_array());
+    /// Publishes entity positions for the script lookups: all of them once,
+    /// then only those of the entities that changed.
+    pub fn sync_script_world(&mut self) {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("scripts/sync_world");
+        let player = self.play_character_entity;
+        let Some(changes) = self.world.take_script_changes() else {
+            let mut world = ScriptWorld::default();
+            for &id in self.world.entities() {
+                if let Some(t) = self.world.get::<Transform>(id) {
+                    world.add(id, t.position.to_array());
+                }
             }
-        }
-        world.set_player(self.play_character_entity);
-        self.script_engine.set_world(world);
+            world.set_player(player);
+            self.script_engine.set_world(world);
+            return;
+        };
+        self.script_engine.update_world(|world| {
+            for id in changes {
+                match self.world.get::<Transform>(id) {
+                    Some(t) => world.add(id, t.position.to_array()),
+                    None => world.remove(id),
+                }
+            }
+            world.set_player(player);
+        });
     }
 
     pub fn update_scripts(&mut self) {

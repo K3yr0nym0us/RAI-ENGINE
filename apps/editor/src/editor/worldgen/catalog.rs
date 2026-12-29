@@ -153,22 +153,26 @@ pub fn default_worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'
 pub fn model_scatter_rules_at_size(model_id: &str, biome_index: usize, size: u32) -> ScatterRules {
     // (instances at 256 m, min distance m, scale % range, max slope deg, cluster size)
     let (count, min_distance, (scale_min, scale_max), max_slope_deg, cluster) = match model_id {
-        "grass_medium_01" | "grass_medium_02" => (600, 1.0, (80, 130), 35.0, 12),
+        "grass_medium_01" | "grass_medium_02" => (2400, 1.0, (80, 130), 35.0, 12),
         "dandelion_01" => (200, 0.7, (80, 120), 25.0, 8),
-        "fern_02" => (520, 1.2, (70, 120), 35.0, 8),
+        "fern_02" => (234, 1.2, (70, 120), 35.0, 8),
         "shrub_sorrel_01" => (180, 0.9, (80, 120), 30.0, 8),
         "cheiridopsis_succulent" => (240, 1.2, (80, 130), 30.0, 6),
         "shrub_02" => (140, 2.0, (80, 120), 35.0, 5),
-        "shrub_03" => (320, 1.8, (80, 120), 35.0, 5),
+        "shrub_03" => (288, 1.8, (80, 120), 35.0, 5),
         "fir_tree_01" | "pine_tree_01" => (140, 4.5, (60, 100), 30.0, 5),
         "pine_sapling_small" => (200, 1.7, (80, 140), 30.0, 6),
         "tree_small_02" => (40, 5.0, (80, 120), 25.0, 0),
         "jacaranda_tree" => (16, 10.0, (70, 100), 20.0, 0),
-        "tree_stump_01" | "tree_stump_02" => (20, 5.0, (80, 120), 25.0, 0),
-        "dead_tree_trunk" | "dead_tree_trunk_02" => (16, 6.5, (80, 120), 20.0, 0),
+        "tree_stump_01" | "tree_stump_02" => (18, 5.0, (80, 120), 25.0, 0),
+        // Forest only: snow offers the trunk too and keeps its amount.
+        "dead_tree_trunk" | "dead_tree_trunk_02" => {
+            let count = if biome_index == 1 { 14 } else { 16 };
+            (count, 6.5, (80, 120), 20.0, 0)
+        }
         "dead_quiver_trunk" => (16, 8.5, (80, 120), 25.0, 0),
         "dry_branches_medium_01" => (50, 2.5, (80, 130), 30.0, 0),
-        "pine_roots" => (20, 5.0, (80, 110), 20.0, 0),
+        "pine_roots" => (18, 5.0, (80, 110), 20.0, 0),
         "rock_moss_set_01" => (32, 3.5, (60, 150), 40.0, 4),
         "boulder_01" => (30, 5.0, (50, 150), 40.0, 3),
         "sand_rocks_small_01" => (30, 3.5, (60, 140), 40.0, 4),
@@ -176,10 +180,15 @@ pub fn model_scatter_rules_at_size(model_id: &str, biome_index: usize, size: u32
         _ => return biome_scatter_rules_at_size(biome_index, size),
     };
     let (blend_ground, blend_height) = model_ground_blend(model_id);
+    // The grass stops growing here: the largest worlds would hold ~150k each.
+    let most = match model_id {
+        "grass_medium_01" | "grass_medium_02" => 40_000,
+        _ => u32::MAX,
+    };
     ScatterRules {
         blend_ground,
         blend_height,
-        max_instances: scatter_count_at_size(count, size, min_distance),
+        max_instances: scatter_count_at_size(count, size, min_distance).min(most),
         density: 100,
         min_distance,
         altitude_min: 0.0,

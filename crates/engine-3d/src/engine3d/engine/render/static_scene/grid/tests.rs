@@ -3,6 +3,7 @@ use std::time::Duration;
 use glam::Mat4;
 
 use super::*;
+use crate::engine3d::config_3d::shadow_cascades::slice_corners;
 
 const THRESHOLDS: [f32; 3] = [40.0, 100.0, 150.0];
 const EYE: Vec3 = Vec3::new(0.0, 2.0, 0.0);
@@ -14,7 +15,7 @@ fn view(eye: Vec3) -> View {
     View {
         frustum: FrustumPlanes::from_view_proj(&(projection * camera)),
         eye,
-        grow: Vec3::ZERO,
+        casters: None,
         thresholds: THRESHOLDS,
         levels: 3,
     }
@@ -100,9 +101,15 @@ fn a_cell_across_a_frustum_plane_is_culled_per_entity() {
     let (assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
     assert_eq!(drawn(&assembly), [(1, 0, true)]);
 
-    // With the light growth it casts a shadow without being drawn forward.
+    // With the sun to the right it casts into the view without being drawn.
     let mut lit = view(EYE);
-    lit.grow = Vec3::new(15.0, 0.0, 0.0);
+    let slice = slice_corners(EYE, Vec3::NEG_Z, Vec3::X, Vec3::Y, 1.0, 1.0, 0.1, 100.0);
+    lit.casters = Some(CasterVolume::new(
+        &slice,
+        Vec3::new(1.0, 0.0, 0.0),
+        30.0,
+        f32::NEG_INFINITY,
+    ));
     let (assembly, _, _) = run(&mut grid, &lit, Instant::now());
     assert_eq!(drawn(&assembly), [(1, 0, true), (2, 0, false)]);
     let batch = &assembly.batches.opaque[0];
@@ -133,7 +140,10 @@ fn moving_the_camera_fades_and_then_settles() {
     let (assembly, _, fading) = run(&mut grid, &back, start);
     assert!(drawn(&assembly).is_empty(), "the per-frame path draws it");
     assert_eq!(fading.len(), 1);
-    assert_eq!((fading[0].level, fading[0].from, fading[0].forward), (1, 0, true));
+    assert_eq!(
+        (fading[0].level, fading[0].from, fading[0].forward),
+        (1, 0, true)
+    );
 
     let later = start + Duration::from_secs(1);
     let (assembly, _, fading) = run(&mut grid, &back, later);
@@ -201,4 +211,21 @@ fn only_real_changes_move_the_revision() {
     grid.clear();
     let (assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
     assert!(drawn(&assembly).is_empty());
+}
+
+#[test]
+fn caster_ranges_cover_every_instance_of_their_batch() {
+    let mut grid = Grid::default();
+    grid.upsert(item(1, Vec3::new(2.0, 0.0, -10.0)));
+    grid.upsert(item(2, Vec3::new(2.0, 0.0, -30.0)));
+    let (assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
+    assert_eq!(assembly.casters.len(), assembly.batches.opaque.len());
+    for (batch, list) in assembly.batches.opaque.iter().zip(&assembly.casters) {
+        let mut next = 0;
+        for range in &list.ranges {
+            assert_eq!(range.start, next);
+            next += range.count;
+        }
+        assert_eq!(next as usize, batch.instances.len());
+    }
 }

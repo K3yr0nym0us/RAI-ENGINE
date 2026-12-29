@@ -13,7 +13,7 @@ use crate::engine3d::config_3d::model_lod::lod_distance;
 use crate::engine3d::mesh::InstanceData;
 
 use super::ground_cover::{
-    BRANCH_EXTRA, CELL_M, KINDS, MESHES, PEBBLE, ROOT, ROUNDED_SHAPES, TUFT, TUFT_EXTRA,
+    BRANCH, BRANCH_EXTRA, CELL_M, KINDS, MESHES, PEBBLE, ROUNDED_SHAPES, TUFT, TUFT_EXTRA,
 };
 use super::ground_cover_branches::BRANCH_SHAPES;
 
@@ -47,7 +47,7 @@ fn lod_slot(slot: usize, level: usize) -> Option<usize> {
         });
     }
     let branch = match slot {
-        ROOT => Some(0),
+        BRANCH => Some(0),
         _ if slot >= BRANCH_EXTRA => Some(slot - BRANCH_EXTRA + 1),
         _ => None,
     };
@@ -55,17 +55,16 @@ fn lod_slot(slot: usize, level: usize) -> Option<usize> {
         return (level == 1).then_some(BRANCH_FAR + shape);
     }
     let tuft = match slot {
-        TUFT => Some(0),
-        _ if slot >= TUFT_EXTRA => Some(slot - TUFT_EXTRA + 1),
-        _ => None,
+        TUFT => 0,
+        _ => slot - TUFT_EXTRA + 1,
     };
-    match tuft {
-        Some(_) if level >= 2 => Some(TUFT_FAR),
-        Some(shape) if shape >= TALL_TUFTS => Some(TUFT_MID_TALL),
-        Some(_) => Some(TUFT_MID_SHORT),
-        // Ramitas.
-        None => (level == 1).then_some(slot),
-    }
+    Some(if level >= 2 {
+        TUFT_FAR
+    } else if tuft >= TALL_TUFTS {
+        TUFT_MID_TALL
+    } else {
+        TUFT_MID_SHORT
+    })
 }
 
 fn pebble_shape(slot: usize) -> Option<usize> {
@@ -214,7 +213,6 @@ mod tests {
 
     use glam::Mat4;
 
-    use super::super::ground_cover::TWIG;
     use super::super::ground_cover_meshes::cover_meshes;
     use super::*;
 
@@ -250,7 +248,7 @@ mod tests {
         assert!(visible[..MESHES].iter().all(Vec::is_empty));
         assert_eq!(visible[TUFT_FAR].len(), 10);
         assert_eq!(visible[PEBBLE_FAR_ROUND].len(), 8);
-        assert!(lod_slot(TWIG, 2).is_none() && lod_slot(ROOT, 2).is_none());
+        assert!(lod_slot(BRANCH, 2).is_none() && lod_slot(BRANCH_EXTRA, 2).is_none());
     }
 
     #[test]

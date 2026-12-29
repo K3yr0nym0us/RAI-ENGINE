@@ -10,7 +10,7 @@ use glam::{IVec3, Vec2, Vec3};
 use crate::engine3d::mesh::Vertex;
 
 use super::ground_cover::{
-    BRANCH_EXTRA, KINDS, MESHES, PEBBLE, PEBBLE_SHAPES, ROOT, TUFT, TUFT_EXTRA, TUFT_SHAPES, TWIG,
+    BRANCH, BRANCH_EXTRA, KINDS, MESHES, PEBBLE, PEBBLE_SHAPES, TUFT, TUFT_EXTRA, TUFT_SHAPES,
     hash01,
 };
 use super::ground_cover_lod::{
@@ -399,59 +399,6 @@ fn pebble(shape: usize, detailed: bool) -> Geometry {
     geometry
 }
 
-/// Vara de tres caras a lo largo de `points`, de grosor `radius` en el pie.
-fn stick(geometry: &mut Geometry, points: &[Vec3], radius: f32) {
-    let count = points.len();
-    let ring = |i: usize| {
-        let thick = radius * (1.0 - 0.7 * i as f32 / (count - 1) as f32);
-        let along =
-            (points[(i + 1).min(count - 1)] - points[i.saturating_sub(1)]).normalize_or_zero();
-        let side = along.cross(Vec3::Y).normalize_or(Vec3::X);
-        [
-            points[i] + side * thick,
-            points[i] + Vec3::Y * thick * 1.6,
-            points[i] - side * thick,
-        ]
-    };
-    for i in 0..count - 1 {
-        let (a, b) = (ring(i), ring(i + 1));
-        for face in 0..2 {
-            let normals = |p: Vec3, center: Vec3| p - center + Vec3::Y * radius;
-            triangle(
-                geometry,
-                [a[face], a[face + 1], b[face]],
-                [
-                    normals(a[face], points[i]),
-                    normals(a[face + 1], points[i]),
-                    normals(b[face], points[i + 1]),
-                ],
-            );
-            triangle(
-                geometry,
-                [b[face], a[face + 1], b[face + 1]],
-                [
-                    normals(b[face], points[i + 1]),
-                    normals(a[face + 1], points[i]),
-                    normals(b[face + 1], points[i + 1]),
-                ],
-            );
-        }
-    }
-}
-
-/// Rama caída de largo 1 con un brote.
-fn twig() -> Geometry {
-    let mut geometry = Geometry::default();
-    let fork = Vec3::new(0.05, 0.005, 0.04);
-    stick(
-        &mut geometry,
-        &[Vec3::new(-0.5, 0.0, 0.0), fork, Vec3::new(0.5, 0.0, -0.03)],
-        0.028,
-    );
-    stick(&mut geometry, &[fork, Vec3::new(0.27, 0.03, 0.22)], 0.018);
-    geometry
-}
-
 fn no_geometry() -> Geometry {
     let mut geometry = Geometry::default();
     triangle(&mut geometry, [Vec3::ZERO; 3], [Vec3::Y; 3]);
@@ -464,10 +411,9 @@ pub(super) fn cover_meshes() -> [Geometry; LOD_MESHES] {
     std::array::from_fn(|mesh| match mesh {
         TUFT => tuft(&TUFTS[0], 0),
         PEBBLE => pebble(0, true),
-        TWIG => twig(),
         // Las ramas secas salen del modelo del plugin; hasta entonces (o sin
         // él), un triángulo sin área.
-        ROOT => no_geometry(),
+        BRANCH => no_geometry(),
         _ if (BRANCH_EXTRA..MESHES).contains(&mesh) || mesh >= BRANCH_FAR => no_geometry(),
         PEBBLE_FAR_ROUND => pebble(0, false),
         PEBBLE_FAR_SHARP => pebble(5, false),

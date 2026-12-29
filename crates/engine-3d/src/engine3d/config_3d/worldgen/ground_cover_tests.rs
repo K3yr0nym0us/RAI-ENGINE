@@ -63,11 +63,8 @@ fn positions(instances: &[InstanceData]) -> Vec<Vec3> {
 fn pieces_rest_on_the_surface() {
     let slope = Slope::new(0.3, FOREST);
     let (cell, _) = build_cell((1, 1), &[slope.patch()], 1.0, 1);
-    assert!(
-        [TUFT, TWIG, ROOT]
-            .iter()
-            .all(|&kind| !cell[kind].is_empty())
-    );
+    assert!(!cell[TUFT].is_empty());
+    assert!(branches(&cell) > 0);
     for instances in &cell {
         for p in positions(instances) {
             assert!((8.0..16.0).contains(&p.x) && (8.0..16.0).contains(&p.z));
@@ -102,9 +99,13 @@ fn pebbles(cell: &[Vec<InstanceData>; MESHES]) -> usize {
     cell[PEBBLE].len() + cell[KINDS..TUFT_EXTRA].iter().map(Vec::len).sum::<usize>()
 }
 
+fn branches(cell: &[Vec<InstanceData>; MESHES]) -> usize {
+    cell[BRANCH].len() + cell[BRANCH_EXTRA..].iter().map(Vec::len).sum::<usize>()
+}
+
 fn tufts(cell: &[Vec<InstanceData>; MESHES]) -> Vec<InstanceData> {
     let mut all = cell[TUFT].clone();
-    all.extend(cell[TUFT_EXTRA..].iter().flatten().copied());
+    all.extend(cell[TUFT_EXTRA..BRANCH_EXTRA].iter().flatten().copied());
     all
 }
 
@@ -201,10 +202,23 @@ fn thinning_pebbles_leaves_the_other_pieces_alone() {
             counts[kind] += 1;
         }
     }
-    // Matas 0,75; piedrecitas 0,015 x 0,85; ramas 0,005.
-    for (kind, expected) in [(TUFT, 75_000), (PEBBLE, 1_275), (TWIG, 500), (ROOT, 0)] {
+    // Matas 0,75; piedrecitas 0,015 x 0,85; ramas secas 0,005.
+    for (kind, expected) in [(TUFT, 75_000), (PEBBLE, 1_275), (BRANCH, 500)] {
         assert!(counts[kind].abs_diff(expected) <= 2, "{counts:?}");
     }
+}
+
+#[test]
+fn dry_branches_are_far_rarer_on_grass_than_in_forest_and_keep_off_the_desert() {
+    let count = |weights, desert_column| {
+        (0..100_000)
+            .map(|i| (i as f32 + 0.5) / 100_000.0)
+            .filter(|&roll| pick_kind(weights, desert_column, 1.0, 1.0, 1.0, roll) == Some(BRANCH))
+            .count()
+    };
+    assert!(count(FOREST, false).abs_diff(2_700) <= 2);
+    assert!(count(GRASS, false).abs_diff(500) <= 2);
+    assert_eq!(count(GRASS, true), 0);
 }
 
 #[test]
@@ -251,8 +265,8 @@ fn dry_branches_without_their_model_are_not_drawn() {
     let mut instances: [Vec<InstanceData>; MESHES] =
         std::array::from_fn(|_| vec![InstanceData::new(Mat4::IDENTITY, 0.0, 1)]);
     apply_detail(&mut instances, [2, 3, 4, 5], None);
-    assert!(instances[ROOT].is_empty() && instances[BRANCH_EXTRA].is_empty());
-    assert_eq!(instances[TWIG].len(), 1);
+    assert!(instances[BRANCH].is_empty() && instances[BRANCH_EXTRA].is_empty());
+    assert_eq!(instances[TUFT].len(), 1);
 }
 
 #[test]
