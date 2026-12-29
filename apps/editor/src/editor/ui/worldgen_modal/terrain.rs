@@ -139,7 +139,7 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 |ui| {
                                     let size = panel.size;
                                     let cap = |feature| worldgen::feature_cap(feature, size);
-                                    let fields: [(&str, &str, &mut u32, u32); 8] = [
+                                    let fields: [(&str, &str, &mut u32, u32); 6] = [
                                         (
                                             icons::MOUNTAINS,
                                             &t(locale, "Mountains"),
@@ -153,22 +153,10 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                             cap(WorldFeature::Hills),
                                         ),
                                         (
-                                            icons::CHART_LINE_DOWN,
-                                            &t(locale, "Valleys"),
-                                            &mut panel.valleys,
-                                            cap(WorldFeature::Valleys),
-                                        ),
-                                        (
                                             icons::SUN_HORIZON,
                                             &t(locale, "Plains"),
                                             &mut panel.plains,
                                             cap(WorldFeature::Plains),
-                                        ),
-                                        (
-                                            icons::BARRICADE,
-                                            &t(locale, "Cliffs"),
-                                            &mut panel.cliffs,
-                                            cap(WorldFeature::Cliffs),
                                         ),
                                         (
                                             icons::DROP_SIMPLE,
@@ -190,7 +178,7 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                         ),
                                     ];
                                     let mut iter = fields.into_iter();
-                                    for _row in 0..3 {
+                                    for _row in 0..2 {
                                         widgets::top_row(ui, |ui| {
                                             // Calcular la columna una sola vez y
                                             // descontar el espaciado entre columnas:

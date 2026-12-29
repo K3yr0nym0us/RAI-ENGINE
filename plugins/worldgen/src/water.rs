@@ -26,6 +26,9 @@ const RIVER_FREEBOARD: f32 = 0.6;
 const RIVER_BAND: f32 = 1.3;
 /// Shallower columns are dry.
 const MIN_DEPTH: f32 = 0.05;
+/// Largest drop of a river between neighbouring columns (m). Below the depth at
+/// which a dried neighbour would leave the edge of the water in the air.
+const MAX_STEP: f32 = 0.2;
 /// How far past its footprint a lake may spread before it counts as spilling.
 const LAKE_PAD: f32 = 16.0;
 /// Deepest floor looked for under the terrain surface (cave mouths).
@@ -247,14 +250,16 @@ impl Grid<'_> {
                 if !self.inside(next) {
                     continue;
                 }
-                // Steps between wet columns are the river falling; only dry
-                // ground below the surface lets it spill.
-                if let Some(other) = self.cell(next)
-                    && !other.wet()
-                    && other.floor < level
-                    && other.level <= f32::MIN
-                {
-                    level = other.floor;
+                // Dry ground the river never reached must stand above the
+                // surface. Next to columns it did reach, wet or dry, the
+                // river only falls a small step: lowering one column lowers
+                // the ones upstream instead of leaving a jump.
+                if let Some(other) = self.cell(next) {
+                    if other.level > f32::MIN {
+                        level = level.min(other.level + MAX_STEP);
+                    } else {
+                        level = level.min(other.floor);
+                    }
                 }
             }
             if level < here.level {

@@ -6,7 +6,7 @@ use crate::seed::Rng;
 use super::placement::{dist, inside_playable_disk, rng_pos_half};
 use super::{FeatureKind, LakeInfo, RiverPath, Site};
 
-/// Boca en ladera de montaña, colina o acantilado; si no hay, el punto más alto.
+/// Boca en ladera de montaña o colina; si no hay, el punto más alto.
 pub(super) fn pick_cave_mouth(
     rng: &mut Rng,
     extent: Vec2,
@@ -27,10 +27,8 @@ pub(super) fn pick_cave_mouth(
     let high: Vec<&Site> = sites
         .iter()
         .filter(|site| {
-            matches!(
-                site.kind,
-                FeatureKind::Mountain | FeatureKind::Hill | FeatureKind::Cliff
-            ) && grade.is_high_half(site.pos)
+            matches!(site.kind, FeatureKind::Mountain | FeatureKind::Hill)
+                && grade.is_high_half(site.pos)
         })
         .collect();
 
@@ -70,12 +68,7 @@ pub(super) fn pick_cave_mouth(
 pub(super) fn nearest_high_mass(pos: Vec2, sites: &[Site]) -> Option<Site> {
     sites
         .iter()
-        .filter(|site| {
-            matches!(
-                site.kind,
-                FeatureKind::Mountain | FeatureKind::Hill | FeatureKind::Cliff
-            )
-        })
+        .filter(|site| matches!(site.kind, FeatureKind::Mountain | FeatureKind::Hill))
         .min_by(|a, b| dist(a.pos, pos).total_cmp(&dist(b.pos, pos)))
         .copied()
         .filter(|site| dist(site.pos, pos) <= site.radius * 1.3)

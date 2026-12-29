@@ -8,9 +8,7 @@
 //! dominio y una cuadrícula de chunks por capas Y. Créditos y referencias de
 //! diseño en `THIRD_PARTY_NOTICES.md` en la raíz del repositorio.
 
-use rai_plugin_api::worldgen_limits::{
-    WorldFeature, cliff_drop_cap, feature_cap, lake_depth_cap, valley_depth_cap,
-};
+use rai_plugin_api::worldgen_limits::{WorldFeature, feature_cap, lake_depth_cap};
 
 use crate::config::{BiomesConfig, FeatureConfig, WorldBounds, WorldGenConfig, plains_height};
 
@@ -251,6 +249,9 @@ pub fn fit_config_to_world(config: &mut WorldGenConfig) {
         .max(need)
         .clamp(MIN_WORLDGEN_HEIGHT, MAX_WORLDGEN_HEIGHT);
 
+    // Las montañas pedidas se plantan todas (se estrechan si hace falta): su
+    // único tope es el que enseña el editor (`limit_to_size`).
+    let peaks = config.mountains.base.max_count;
     fit_feature(
         &mut config.mountains.base,
         radius,
@@ -259,6 +260,7 @@ pub fn fit_config_to_world(config: &mut WorldGenConfig) {
         0.32,
         0.58,
     );
+    config.mountains.base.max_count = peaks;
     let hill_span = config.hills.base.max_size.max(1.0);
     let want_span = (hill_span * 3.0).min(radius * 0.45);
     config.mountains.base.max_size = config.mountains.base.max_size.max(want_span);
@@ -280,28 +282,12 @@ pub fn fit_config_to_world(config: &mut WorldGenConfig) {
         .min(config.mountains.base.max_size * 0.75)
         .max(10.0);
     fit_feature(
-        &mut config.valleys.base,
-        radius,
-        area_radius,
-        0.12,
-        0.30,
-        0.36,
-    );
-    fit_feature(
         &mut config.plains.base,
         radius,
         area_radius,
         0.16,
         0.40,
         0.32,
-    );
-    fit_feature(
-        &mut config.cliffs.base,
-        radius,
-        area_radius,
-        0.08,
-        0.22,
-        0.30,
     );
     // sep > 2*max_frac: si no, dos lagos grandes se tocan o se solapan.
     fit_feature(
@@ -320,9 +306,6 @@ pub fn fit_config_to_world(config: &mut WorldGenConfig) {
         .length_min
         .min(config.rivers.length_max * 0.45)
         .max(20.0);
-    let river_cap = max_sites_in_disk(area_radius, radius * 0.55).max(1);
-    config.rivers.max_count = config.rivers.max_count.min(river_cap);
-
     let cave_cap = ((area_radius / 22.0).floor() as u32).clamp(1, 16);
     config.caves.max_count = config.caves.max_count.min(cave_cap);
 
@@ -337,17 +320,13 @@ fn limit_to_size(config: &mut WorldGenConfig, side: f32) {
     for (base, feature) in [
         (&mut config.mountains.base, WorldFeature::Mountains),
         (&mut config.hills.base, WorldFeature::Hills),
-        (&mut config.valleys.base, WorldFeature::Valleys),
         (&mut config.plains.base, WorldFeature::Plains),
-        (&mut config.cliffs.base, WorldFeature::Cliffs),
         (&mut config.lakes.base, WorldFeature::Lakes),
     ] {
         base.max_count = base.max_count.min(cap(feature));
     }
     config.rivers.max_count = config.rivers.max_count.min(cap(WorldFeature::Rivers));
     config.caves.max_count = config.caves.max_count.min(cap(WorldFeature::Caves));
-    config.cliffs.drop_height = config.cliffs.drop_height.min(cliff_drop_cap(side));
-    config.valleys.max_depth = config.valleys.max_depth.min(valley_depth_cap(side));
     config.lakes.max_depth = config.lakes.max_depth.min(lake_depth_cap(side));
 }
 

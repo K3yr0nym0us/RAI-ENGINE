@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use glam::{Vec2, Vec3};
 
 use crate::noise::Noise;
-use crate::planner::{CAVE_HEIGHT_RATIO, CaveSystem, CaveWalk, POOL_DEPTH, SPIKE_BASE, SPIKE_TIP};
+use crate::planner::{CAVE_HEIGHT_RATIO, CaveSystem, CaveWalk, POOL_DEPTH, SPIKE_BASE};
 
 const CELL: f32 = 16.0;
 /// Wall roughness of passages and chambers (m).
@@ -127,13 +127,13 @@ impl CaveVolumes {
                 } else {
                     p.y - spike.base.y
                 };
-                if grown > spike.length || grown < -SPIKE_ROOT {
+                if grown < -SPIKE_ROOT {
                     continue;
                 }
-                let t = (grown / spike.length).clamp(0.0, 1.0);
-                let thick = SPIKE_BASE + (SPIKE_TIP - SPIKE_BASE) * t;
-                let solid = (thick - r).min(spike.length - grown);
-                sdf = sdf.max(solid);
+                // A cone down to a point. It goes on negative past the tip so
+                // the mesher places the last vertex where the cone ends.
+                let thick = SPIKE_BASE * (1.0 - grown.max(0.0) / spike.length);
+                sdf = sdf.max(thick - r);
             }
         }
         sdf

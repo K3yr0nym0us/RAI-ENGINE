@@ -1,7 +1,7 @@
 //! Limpieza de la versión 2: borra el terreno que queda suelto en el aire.
 //!
-//! El mapa de alturas siempre está unido al fondo; solo las cuevas y las rocas
-//! aditivas pueden dejar trozos sueltos. Se inunda desde el suelo la retícula
+//! El mapa de alturas siempre está unido al fondo; solo las cuevas pueden
+//! dejar trozos sueltos. Se inunda desde el suelo la retícula
 //! del mallado en las columnas que tocan, así que todos los chunks ven lo mismo
 //! y quitar una isla no mueve la superficie que queda (sus vecinos son aire).
 
@@ -25,7 +25,7 @@ struct Column {
 }
 
 impl Islands {
-    /// `boxes`: cajas de las formas que excavan o añaden. `height` es el mapa
+    /// `boxes`: cajas de las formas que excavan. `height` es el mapa
     /// de alturas y `solid` la densidad final (con su altura ya evaluada).
     pub(crate) fn find(
         voxel: f32,

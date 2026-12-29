@@ -69,7 +69,7 @@ pub fn active_y_chunks(
     let mut max_y = f32::MIN;
     for sy in 0..samples {
         for sx in 0..samples {
-            // Altura con features planificados: montañas/valles/lagos cambian el
+            // Altura con features planificados: montañas/lagos/ríos cambian el
             // rango de la columna (el pruning base se quedaría corto).
             let h = field.height_at(base_x + sx as f32 * step, base_z + sy as f32 * step);
             min_y = min_y.min(h);
@@ -123,13 +123,13 @@ pub fn sample_chunk_grid_lod(
     let voxel = base_voxel * (1u32 << lod) as f32;
     let dim = (CHUNK_SIZE >> lod) + 1 + 2 * GRID_PAD;
     let side = dim as usize;
-    let mut data = vec![0.0; side * side * side];
+    let mut samples = vec![(0.0f32, false); side * side * side];
     // El chunk cubre la misma área; con voxels más gruesos el padding crece.
     let origin = chunk.origin(base_voxel) - Vec3::splat(GRID_PAD as f32 * voxel);
 
     // Una fila por capa Z; la altura depende solo de la columna XZ, así que se
     // evalúa una vez por columna y no una vez por voxel.
-    fill_rows(&mut data, side * side, |pz, slice| {
+    fill_rows(&mut samples, side * side, |pz, slice| {
         let z = origin.z + pz as f32 * voxel;
         let surface: Vec<f32> = (0..side)
             .map(|px| field.height_at(origin.x + px as f32 * voxel, z))
@@ -138,15 +138,20 @@ pub fn sample_chunk_grid_lod(
             let y = origin.y + py as f32 * voxel;
             for (px, value) in row.iter_mut().enumerate() {
                 let x = origin.x + px as f32 * voxel;
-                *value = field.density_with_surface(x, y, z, surface[px]);
+                let (density, cave) = field.sample_with_surface(x, y, z, surface[px]);
+                // La cueva decide el punto: no el terreno de fuera.
+                let carved = cave < voxel && cave < surface[px] - y - 0.05;
+                *value = (density, carved);
             }
         }
     });
+    let (data, carved): (Vec<f32>, Vec<bool>) = samples.into_iter().unzip();
 
     DensityGrid {
         dim,
         pad: GRID_PAD,
         data,
+        carved,
         origin,
         voxel_size: voxel,
         lod,

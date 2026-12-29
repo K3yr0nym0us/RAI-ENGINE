@@ -1695,16 +1695,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Cliffs"
-      },
-      "source": "Cliffs",
-      "template": {
-        "text": "崖"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Clip (m)"
       },
       "source": "Clip (m)",
@@ -6511,16 +6501,6 @@
       "source": "User interface",
       "template": {
         "text": "ユーザーインターフェース"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Valleys"
-      },
-      "source": "Valleys",
-      "template": {
-        "text": "谷"
       }
     },
     {

@@ -1,8 +1,7 @@
-//! F4: cuevas en el plan del mundo: bocas, roca añadida y malla interior.
+//! F4: cuevas en el plan del mundo: bocas y malla interior.
 
 use rai_worldgen::config::*;
 use rai_worldgen::field::DensityField;
-use rai_worldgen::planner::FeaturePlan;
 
 fn cave_config() -> WorldGenConfig {
     let mut config = WorldGenConfig {
@@ -15,8 +14,6 @@ fn cave_config() -> WorldGenConfig {
     config.mountains.base.enabled = true;
     config.mountains.base.max_count = 4;
     config.hills.base.enabled = false;
-    config.cliffs.base.enabled = true;
-    config.cliffs.base.max_count = 6;
     config.lakes.base.enabled = false;
     config.rivers.enabled = false;
     config.caves.enabled = true;
@@ -43,7 +40,6 @@ fn caves_start_on_high_ground() {
                 site.kind,
                 rai_worldgen::planner::FeatureKind::Mountain
                     | rai_worldgen::planner::FeatureKind::Hill
-                    | rai_worldgen::planner::FeatureKind::Cliff
             )
         })
         .collect();
@@ -58,46 +54,6 @@ fn caves_start_on_high_ground() {
             "la boca debe nacer en zona alta ({surface} m, piso {floor})"
         );
     }
-}
-
-#[test]
-fn cliff_overhangs_add_solid_above_terrain() {
-    let config = cave_config();
-    let field = DensityField::new(&config);
-    let base = field.base_heightfield();
-    let plan = FeaturePlan::generate(&config, base);
-    let cliffs: Vec<_> = plan
-        .sites
-        .iter()
-        .filter(|s| s.kind == rai_worldgen::planner::FeatureKind::Cliff)
-        .collect();
-    assert!(
-        !cliffs.is_empty(),
-        "el mundo de prueba debe generar acantilados"
-    );
-
-    // En la zona del acantilado, la roca aditiva debe crear sólido por encima
-    // de la superficie natural (overhang) cerca de algún punto.
-    let mut solid_above = 0;
-    for site in &cliffs {
-        for k in 0..32u32 {
-            let angle = k as f32 * 0.196;
-            let r = site.radius * 0.5 * (1.0 + (k % 3) as f32 * 0.25);
-            let x = site.pos.x + angle.cos() * r;
-            let z = site.pos.y + angle.sin() * r;
-            let surface = field.height_at(x, z);
-            let d = field.density_at(x, surface + 0.7, z);
-            if d > 0.0 {
-                solid_above += 1;
-                break;
-            }
-        }
-    }
-    assert!(
-        solid_above > 0,
-        "los acantilados deben generar roca aditiva sobre la superficie (overhangs)"
-    );
-    let _ = base;
 }
 
 #[test]
@@ -249,4 +205,45 @@ fn open_hillsides_are_not_painted_as_cave_rock() {
         }
     }
     assert_eq!(marked, 0);
+}
+
+#[test]
+fn a_cave_is_stone_all_over_and_no_triangle_mixes_surfaces() {
+    use rai_worldgen::chunks::{CHUNK_SIZE, ChunkKey, sample_chunk_grid};
+    use rai_worldgen::mesher::{CAVE_INTERIOR_UV_OFFSET, mesh_chunk};
+
+    let config = cave_config();
+    let field = DensityField::new(&config);
+    let cell = CHUNK_SIZE as f32 * config.resolution.voxel_size;
+    let rock = |uv: [f32; 2]| uv[0] >= CAVE_INTERIOR_UV_OFFSET;
+    let mut inside = 0usize;
+    for system in &field.plan().caves {
+        let walk = &system.walk;
+        let center = *walk.path.last().unwrap();
+        let flat = glam::Vec2::new(center.x, center.z);
+        let low = ((center - walk.chamber_radius) / cell).floor().as_ivec3();
+        let high = ((center + walk.chamber_radius) / cell).floor().as_ivec3();
+        for x in low.x..=high.x {
+            for y in low.y.max(0)..=high.y {
+                for z in low.z..=high.z {
+                    let mesh = mesh_chunk(sample_chunk_grid(&field, &config, ChunkKey { x, y, z }));
+                    for tri in mesh.indices.as_chunks::<3>().0 {
+                        let marked = tri.iter().filter(|&&i| rock(mesh.uvs[i as usize])).count();
+                        assert!(marked == 0 || marked == 3, "triángulo mezclado");
+                    }
+                    for (p, uv) in mesh.positions.iter().zip(&mesh.uvs) {
+                        let p = glam::Vec3::from_array(*p);
+                        if glam::Vec2::new(p.x, p.z).distance(flat) < walk.chamber_radius * 0.8
+                            && p.y > center.y - 1.0
+                            && p.y < field.height_at(p.x, p.z) - 1.0
+                        {
+                            inside += 1;
+                            assert!(rock(*uv), "textura de superficie en la cueva: {p}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(inside > 0);
 }

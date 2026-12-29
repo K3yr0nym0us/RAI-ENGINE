@@ -8,6 +8,7 @@
 
 mod cave_mouth;
 mod caves;
+mod mountains;
 mod placement;
 mod rivers;
 
@@ -15,12 +16,12 @@ use glam::{Vec2, Vec3};
 
 pub use caves::{
     CAVE_GRADE, CAVE_HEIGHT_RATIO, CavePool, CaveSpike, CaveWalk, POOL_DEPTH, POOL_FREEBOARD,
-    SPIKE_BASE, SPIKE_TIP,
+    SPIKE_BASE,
 };
 
 use crate::config::WorldGenConfig;
 use crate::field::HeightField;
-use crate::scale::{fit_config_to_world, generation_density, lake_radius, river_size};
+use crate::scale::{fit_config_to_world, generation_density, lake_radius};
 use crate::seed::{Rng, SALT_PLANNER, domain_seed};
 
 /// Cuánto más ancha es la base de una montaña.
@@ -35,12 +36,8 @@ pub enum FeatureKind {
     Mountain,
     /// Colina (amplitud FBM local).
     Hill,
-    /// Valle (depresión suave).
-    Valley,
     /// Llanura (aplanamiento del microdetalle).
     Plain,
-    /// Acantilado (terrazas).
-    Cliff,
     /// Lago (cuenca con nivel de agua plano).
     Lake,
 }
@@ -54,8 +51,8 @@ pub struct Site {
     pub pos: Vec2,
     /// Radio de influencia (metros).
     pub radius: f32,
-    /// Valor principal: altura (montaña/colina), profundidad (valle/lago) o
-    /// salto de terraza (acantilado).
+    /// Valor principal: altura (montaña/colina), profundidad (lago) o
+    /// rugosidad (llanura).
     pub value: f32,
     /// Perfil de montaña: `0` = meseta, `1` = cresta afilada. Otros sitios 0.5.
     pub ridge: f32,
@@ -251,28 +248,21 @@ impl FeaturePlan {
         let density = generation_density(&config.bounds);
         let mut plan = Self::default();
 
-        // Una sola cordillera de macizos anchos en la zona alta.
-        let mountain = |rng: &mut Rng, r: f32, pos: Vec2| Site {
-            kind: FeatureKind::Mountain,
-            pos,
-            radius: r * MASSIF_SPREAD,
-            value: config.mountains.max_height * rng.range_f32(0.78, 1.0) * MASSIF_HEIGHT,
-            ridge: rng.range_f32(0.88, 1.0),
-        };
-        // La cordillera deja libre el paso del río.
         let frame = rivers::Frame::new(grade);
-        let pass = rivers::pass_lane(config, &frame).map(|lane| (lane, river_size(config).0));
-        let mountains =
-            placement::place_range(&config.mountains.base, &mut rng, &frame, pass, mountain);
-        plan.sites.extend(mountains);
+        plan.sites
+            .extend(mountains::place_mountains(config, &frame));
 
         let hills = placement::place_sites(
             &config.hills.base,
             density,
             &mut rng,
             &plan.sites,
-            // Las colinas evitan solapar montañas (por distancia).
-            |site, _, d| site.kind != FeatureKind::Mountain || d >= site.radius,
+            // La cima plana de una colina queda fuera de la falda de las
+            // montañas, que llega más allá de su radio.
+            |site, hill, d| {
+                site.kind != FeatureKind::Mountain
+                    || d >= site.footprint_reach() + hill.radius * crate::field::HILL_TOP
+            },
             |rng, r| Site {
                 kind: FeatureKind::Hill,
                 pos: placement::rng_pos(rng, extent),
@@ -282,22 +272,6 @@ impl FeaturePlan {
             },
         );
         plan.sites.extend(hills);
-
-        let valleys = placement::place_sites(
-            &config.valleys.base,
-            density,
-            &mut rng,
-            &plan.sites,
-            |_, _, _| true,
-            |rng, r| Site {
-                kind: FeatureKind::Valley,
-                pos: placement::rng_pos(rng, extent),
-                radius: r,
-                value: config.valleys.max_depth * rng.range_f32(0.6, 1.0),
-                ridge: 0.5,
-            },
-        );
-        plan.sites.extend(valleys);
 
         let plains = placement::place_sites(
             &config.plains.base,
@@ -315,22 +289,6 @@ impl FeaturePlan {
         );
         plan.sites.extend(plains);
 
-        let cliffs = placement::place_sites(
-            &config.cliffs.base,
-            density,
-            &mut rng,
-            &plan.sites,
-            |_, _, _| true,
-            |rng, r| Site {
-                kind: FeatureKind::Cliff,
-                pos: placement::rng_pos(rng, extent),
-                radius: r,
-                value: config.cliffs.drop_height,
-                ridge: 0.5,
-            },
-        );
-        plan.sites.extend(cliffs);
-
         // Orden canónico de los sitios terrestres ANTES de usarlos: la suma de
         // contribuciones de sitios solapados depende del orden en float, y el
         // plan, la función de altura del planner y el terreno final del campo
@@ -343,8 +301,8 @@ impl FeaturePlan {
         });
 
         // A partir de aquí, TODO lo que se ancla a la superficie usa la altura
-        // **con plan** (sitios ya colocados): si un valle rebaja el terreno,
-        // bocas de cueva, cauces y niveles de agua quedan pegados a él.
+        // **con plan** (sitios ya colocados): bocas de cueva, cauces y niveles
+        // de agua quedan pegados a él.
         let height_base = base.with_ceiling(config.bounds.height);
         let terrain_height = crate::field::plan_height_fn(plan.sites.clone(), &height_base);
 
@@ -433,8 +391,6 @@ impl FeaturePlan {
         plan.sites
             .retain(|site| site.kind != FeatureKind::Lake || !merged.contains(&site.pos));
         plan.lakes.retain(|lake| !merged.contains(&lake.pos));
-        // Una hondonada bajo un cauce obligaría a excavar todo lo que sube
-        // después: se descarta.
         let rivers = &plan.rivers;
         // Un lago que un río cruza sin desembocar en él se vaciaría por
         // el cauce.
@@ -453,13 +409,6 @@ impl FeaturePlan {
         plan.sites
             .retain(|site| site.kind != FeatureKind::Lake || !crossed.contains(&site.pos));
         plan.lakes.retain(|lake| !crossed.contains(&lake.pos));
-        plan.sites.retain(|site| {
-            site.kind != FeatureKind::Valley
-                || rivers
-                    .iter()
-                    .flat_map(|river| &river.points)
-                    .all(|(p, _)| p.distance(site.pos) > site.radius + 8.0)
-        });
 
         plan
     }

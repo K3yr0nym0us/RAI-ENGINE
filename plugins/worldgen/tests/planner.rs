@@ -28,26 +28,12 @@ fn config_with_all_features() -> WorldGenConfig {
         max_size: 36.0,
         min_separation: 50.0,
     };
-    config.valleys.base = FeatureConfig {
-        enabled: true,
-        max_count: 8,
-        min_size: 60.0,
-        max_size: 120.0,
-        min_separation: 90.0,
-    };
     config.plains.base = FeatureConfig {
         enabled: true,
         max_count: 10,
         min_size: 80.0,
         max_size: 140.0,
         min_separation: 90.0,
-    };
-    config.cliffs.base = FeatureConfig {
-        enabled: true,
-        max_count: 12,
-        min_size: 30.0,
-        max_size: 80.0,
-        min_separation: 70.0,
     };
     config.lakes.base = FeatureConfig {
         enabled: true,
@@ -75,9 +61,7 @@ fn quotas_are_hard_limits() {
     };
     assert!(count(&plan, FeatureKind::Mountain) <= config.mountains.base.max_count as usize);
     assert!(count(&plan, FeatureKind::Hill) <= config.hills.base.max_count as usize);
-    assert!(count(&plan, FeatureKind::Valley) <= config.valleys.base.max_count as usize);
     assert!(count(&plan, FeatureKind::Plain) <= config.plains.base.max_count as usize);
-    assert!(count(&plan, FeatureKind::Cliff) <= config.cliffs.base.max_count as usize);
     assert!(count(&plan, FeatureKind::Lake) <= config.lakes.base.max_count as usize);
     assert!(plan.rivers.len() <= config.rivers.max_count as usize);
     assert!(plan.caves.len() <= config.caves.max_count as usize);
@@ -117,18 +101,14 @@ fn sites_respect_min_separation() {
     for kind in [
         FeatureKind::Mountain,
         FeatureKind::Hill,
-        FeatureKind::Valley,
         FeatureKind::Plain,
-        FeatureKind::Cliff,
         FeatureKind::Lake,
     ] {
         let sites: Vec<_> = plan.sites.iter().filter(|s| s.kind == kind).collect();
         let min_sep = match kind {
             FeatureKind::Mountain => config.mountains.base.min_separation,
             FeatureKind::Hill => config.hills.base.min_separation,
-            FeatureKind::Valley => config.valleys.base.min_separation,
             FeatureKind::Plain => config.plains.base.min_separation,
-            FeatureKind::Cliff => config.cliffs.base.min_separation,
             FeatureKind::Lake => config.lakes.base.min_separation,
         };
         // Las montañas forman una cordillera de faldas solapadas.
@@ -351,17 +331,16 @@ fn rivers_carve_open_channels() {
 }
 
 #[test]
-fn lake_and_valley_footprints_are_not_circles() {
+fn lake_and_mountain_footprints_are_not_circles() {
     let config = config_with_all_features();
     let field = DensityField::new(&config);
     let plan = field.plan();
     let mut checked = 0;
-    for site in plan.sites.iter().filter(|s| {
-        matches!(
-            s.kind,
-            FeatureKind::Lake | FeatureKind::Valley | FeatureKind::Mountain
-        )
-    }) {
+    for site in plan
+        .sites
+        .iter()
+        .filter(|s| matches!(s.kind, FeatureKind::Lake | FeatureKind::Mountain))
+    {
         let mut min_t = f32::MAX;
         let mut max_t = f32::MIN;
         for k in 0..16 {
@@ -534,7 +513,7 @@ fn land_has_a_gentle_high_and_low_half() {
     );
     assert!(
         h_high - h_low < 72.0,
-        "la pendiente no debe ser un acantilado ({})",
+        "la pendiente no debe ser una pared ({})",
         h_high - h_low
     );
 }
@@ -598,7 +577,6 @@ fn hills_are_flat_and_shorter_than_mountains() {
     let mut config = config_with_all_features();
     config.rivers.enabled = false;
     config.caves.enabled = false;
-    config.valleys.base.enabled = false;
     let field = DensityField::new(&config);
     let mountains: Vec<_> = field
         .plan()
@@ -631,7 +609,14 @@ fn hills_are_flat_and_shorter_than_mountains() {
         let inner = field.height_at(site.pos.x + site.radius * 0.22, site.pos.y);
         assert!(
             (peak - inner).abs() < 2.5,
-            "cima de colina plana: {peak} vs {inner}"
+            "cima de colina plana: {peak} vs {inner} en {site:?}; sitios {:?}",
+            field
+                .plan()
+                .sites
+                .iter()
+                .filter(|other| other.pos != site.pos
+                    && other.pos.distance(site.pos) < other.footprint_reach() + site.radius)
+                .collect::<Vec<_>>()
         );
     }
 }

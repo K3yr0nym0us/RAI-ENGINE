@@ -8,7 +8,7 @@ use glam::Vec3;
 use rai_worldgen::chunks::{CHUNK_SIZE, ChunkKey, sample_chunk_grid};
 use rai_worldgen::config::WorldGenConfig;
 use rai_worldgen::field::DensityField;
-use rai_worldgen::mesher::{DensityGrid, MeshBuffer, mesh_chunk};
+use rai_worldgen::mesher::{CAVE_INTERIOR_UV_OFFSET, DensityGrid, MeshBuffer, mesh_chunk};
 
 /// Campo de esfera centrado en el centro del chunk, con aire garantizado en el
 /// borde del grid: produce una malla cerrada (superficie de esfera). Misma
@@ -29,6 +29,7 @@ fn sphere_grid(radius: f32, center: Vec3, voxel: f32) -> DensityGrid {
         dim,
         pad: 1,
         data,
+        carved: Vec::new(),
         origin,
         voxel_size: voxel,
         lod: 0,
@@ -88,11 +89,15 @@ fn mesh_is_deterministic_per_input() {
         a.uvs.iter().any(|uv| uv[0] > 0.0 || uv[1] > 0.0),
         "el albedo de la columna necesita UVs distintos de (0, 0)"
     );
-    assert!(
-        a.uvs
-            .iter()
-            .all(|uv| (0.0..=1.0).contains(&uv[0]) && (0.0..=1.0).contains(&uv[1]))
-    );
+    // La roca de cueva desplaza `uv.x` para que el shader pinte piedra.
+    assert!(a.uvs.iter().all(|uv| {
+        let u = if uv[0] >= CAVE_INTERIOR_UV_OFFSET {
+            uv[0] - CAVE_INTERIOR_UV_OFFSET
+        } else {
+            uv[0]
+        };
+        (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&uv[1])
+    }));
 }
 
 #[test]
@@ -179,6 +184,7 @@ fn terrain_normals_and_faces_point_up_on_flat_ground() {
         dim,
         pad: 1,
         data,
+        carved: Vec::new(),
         origin: Vec3::new(0.0, -1.0, 0.0),
         voxel_size: 1.0,
         lod: 0,

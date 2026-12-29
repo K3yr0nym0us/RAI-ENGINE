@@ -120,6 +120,33 @@ fn spikes_and_pools_stay_in_the_chamber() {
 }
 
 #[test]
+fn spikes_end_in_a_point() {
+    let checked = std::cell::Cell::new(0);
+    worlds(8, |_, field, walk| {
+        for spike in &walk.spikes {
+            // A stalactite over a stalagmite may join into a column.
+            let xz = |p: Vec3| Vec2::new(p.x, p.z);
+            let close = |other: &&rai_worldgen::planner::CaveSpike| {
+                xz(other.base).distance(xz(spike.base)) < SPIKE_BASE * 2.0
+            };
+            if walk.spikes.iter().filter(close).count() > 1 {
+                continue;
+            }
+            let grow = if spike.hanging { -1.0 } else { 1.0 };
+            let near_tip = spike.base + Vec3::Y * grow * spike.length * 0.9;
+            let open = |p: Vec3| field.density_at(p.x, p.y, p.z) < 0.0;
+            // Only tips with air around: short ones may sit in the rough wall.
+            if !open(near_tip + Vec3::X * 1.5) || !open(near_tip - Vec3::X * 1.5) {
+                continue;
+            }
+            checked.set(checked.get() + 1);
+            assert!(open(near_tip + Vec3::X * 0.3), "blunt tip {spike:?}");
+        }
+    });
+    assert!(checked.get() > 0);
+}
+
+#[test]
 fn pools_hold_their_water() {
     let worlds_with_water = std::cell::Cell::new(0);
     worlds(8, |config, field, walk| {

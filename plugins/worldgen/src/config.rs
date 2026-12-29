@@ -257,31 +257,6 @@ impl Default for HillsConfig {
     }
 }
 
-/// Valles: depresiones suaves excavadas en el heightfield.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct ValleysConfig {
-    #[serde(flatten)]
-    pub base: FeatureConfig,
-    /// Profundidad máxima del valle (metros).
-    pub max_depth: f32,
-}
-
-impl Default for ValleysConfig {
-    fn default() -> Self {
-        Self {
-            base: FeatureConfig {
-                enabled: true,
-                max_count: 3,
-                min_size: 40.0,
-                max_size: 80.0,
-                min_separation: 90.0,
-            },
-            max_depth: 18.0,
-        }
-    }
-}
-
 /// Llanuras: zonas de baja amplitud (los biomas base ya las forman; esto fuerza
 /// regiones planas dedicadas).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -304,31 +279,6 @@ impl Default for PlainsConfig {
                 min_separation: 80.0,
             },
             max_roughness: 1.5,
-        }
-    }
-}
-
-/// Acantilados: terrazas + overhangs por SDF de cápsulas con smooth-min.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct CliffsConfig {
-    #[serde(flatten)]
-    pub base: FeatureConfig,
-    /// Altura del salto del acantilado (metros).
-    pub drop_height: f32,
-}
-
-impl Default for CliffsConfig {
-    fn default() -> Self {
-        Self {
-            base: FeatureConfig {
-                enabled: false,
-                max_count: 12,
-                min_size: 30.0,
-                max_size: 120.0,
-                min_separation: 100.0,
-            },
-            drop_height: 18.0,
         }
     }
 }
@@ -549,12 +499,8 @@ pub struct WorldGenConfig {
     pub mountains: MountainsConfig,
     /// Colinas.
     pub hills: HillsConfig,
-    /// Valles.
-    pub valleys: ValleysConfig,
     /// Llanuras.
     pub plains: PlainsConfig,
-    /// Acantilados.
-    pub cliffs: CliffsConfig,
     /// Lagos.
     pub lakes: LakesConfig,
     /// Ríos.
@@ -575,9 +521,7 @@ impl Default for WorldGenConfig {
             resolution: Resolution::default(),
             mountains: MountainsConfig::default(),
             hills: HillsConfig::default(),
-            valleys: ValleysConfig::default(),
             plains: PlainsConfig::default(),
-            cliffs: CliffsConfig::default(),
             lakes: LakesConfig::default(),
             rivers: RiversConfig::default(),
             caves: CavesConfig::default(),
@@ -599,9 +543,7 @@ impl WorldGenConfig {
         }
         self.mountains.base.validate("mountains")?;
         self.hills.base.validate("hills")?;
-        self.valleys.base.validate("valleys")?;
         self.plains.base.validate("plains")?;
-        self.cliffs.base.validate("cliffs")?;
         self.lakes.base.validate("lakes")?;
         self.rivers.validate()?;
         self.caves.validate()?;
@@ -617,22 +559,10 @@ impl WorldGenConfig {
                 reason: "debe ser positivo".to_string(),
             });
         }
-        if self.valleys.base.enabled && self.valleys.max_depth <= 0.0 {
-            return Err(ConfigError::InvalidField {
-                field: "valleys.maxDepth".to_string(),
-                reason: "debe ser positivo".to_string(),
-            });
-        }
         if self.plains.base.enabled && self.plains.max_roughness < 0.0 {
             return Err(ConfigError::InvalidField {
                 field: "plains.maxRoughness".to_string(),
                 reason: "no puede ser negativo".to_string(),
-            });
-        }
-        if self.cliffs.base.enabled && self.cliffs.drop_height <= 0.0 {
-            return Err(ConfigError::InvalidField {
-                field: "cliffs.dropHeight".to_string(),
-                reason: "debe ser positivo".to_string(),
             });
         }
         if let Some(shares) = self.biomes.shares {

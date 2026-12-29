@@ -74,25 +74,10 @@ pub(super) fn feature_sizes(radius: f64) -> serde_json::Map<String, Value> {
         }),
     );
     map.insert(
-        "valleys".into(),
-        json!({
-            "minSize": round(radius * 0.12), "maxSize": round(radius * 0.3),
-            "minSeparation": round(radius * 0.36),
-            "maxDepth": round((radius * 0.14).min(30.0)),
-        }),
-    );
-    map.insert(
         "plains".into(),
         json!({
             "minSize": round(radius * 0.16), "maxSize": round(radius * 0.4),
             "minSeparation": round(radius * 0.32), "maxRoughness": 1.5,
-        }),
-    );
-    map.insert(
-        "cliffs".into(),
-        json!({
-            "minSize": round(radius * 0.08), "maxSize": round(radius * 0.22),
-            "minSeparation": round(radius * 0.3), "dropHeight": 18,
         }),
     );
     map.insert(

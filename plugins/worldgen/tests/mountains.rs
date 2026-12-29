@@ -17,9 +17,7 @@ fn config(seed: u32) -> WorldGenConfig {
     config.bounds.length = 512.0;
     config.bounds.height = 70.0;
     config.hills.base.enabled = false;
-    config.valleys.base.enabled = false;
     config.plains.base.enabled = false;
-    config.cliffs.base.enabled = false;
     config.lakes.base.enabled = false;
     config.rivers.enabled = false;
     config.caves.enabled = false;
@@ -154,33 +152,28 @@ fn mountains(field: &DensityField) -> Vec<Site> {
 }
 
 #[test]
-fn mountains_form_one_range_on_the_high_side() {
+fn mountains_stay_distinct_on_the_high_side() {
     for seed in 1..13 {
         let field = DensityField::new(&framed(seed));
-        let range = mountains(&field);
-        assert!(range.len() >= 3, "semilla {seed}: {} montañas", range.len());
+        let peaks = mountains(&field);
+        assert_eq!(peaks.len(), 4, "semilla {seed}");
         let grade = field.base_heightfield().land_grade();
-        for site in &range {
+        for (i, site) in peaks.iter().enumerate() {
             assert!(grade.along(site.pos) >= 0.5, "semilla {seed}: zona baja");
             assert!(
                 site.pos.min_element() >= 256.0 && site.pos.max_element() <= 512.0,
                 "semilla {seed}: fuera del mundo visible {}",
                 site.pos
             );
-        }
-        // Todas enlazadas entre sí por faldas que se solapan.
-        let mut joined = vec![0usize];
-        let mut next = 0;
-        while next < joined.len() {
-            let from = range[joined[next]];
-            next += 1;
-            for (i, site) in range.iter().enumerate() {
-                if !joined.contains(&i) && from.pos.distance(site.pos) < from.radius + site.radius {
-                    joined.push(i);
-                }
+            for other in &peaks[i + 1..] {
+                // Ninguna cima queda dentro de la falda de otra.
+                let apart = site.pos.distance(other.pos);
+                assert!(
+                    apart + 0.01 >= site.radius.max(other.radius),
+                    "semilla {seed}: fundidas a {apart} m"
+                );
             }
         }
-        assert_eq!(joined.len(), range.len(), "semilla {seed}: separadas");
     }
 }
 

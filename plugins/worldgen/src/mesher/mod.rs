@@ -16,7 +16,7 @@
 
 pub mod tables;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use glam::{Vec3, Vec3A};
 
@@ -99,6 +99,9 @@ pub struct DensityGrid {
     pub pad: u32,
     /// Densidades en orden `x + y * dim + z * dim * dim` (x más rápido).
     pub data: Vec<f32>,
+    /// Puntos cuya superficie la talló una cueva, en el orden de `data`.
+    /// Vacío si el grid no tiene cuevas.
+    pub carved: Vec<bool>,
     /// Posición de mundo del punto de grid `(0, 0, 0)` (incluye el padding).
     pub origin: Vec3,
     /// Tamaño de voxel en metros.
@@ -114,6 +117,12 @@ impl DensityGrid {
     pub fn value(&self, x: u32, y: u32, z: u32) -> f32 {
         let dim = self.dim as usize;
         self.data[x as usize + y as usize * dim + z as usize * dim * dim]
+    }
+
+    fn is_carved(&self, [x, y, z]: [u32; 3]) -> bool {
+        let dim = self.dim as usize;
+        let index = x as usize + y as usize * dim + z as usize * dim * dim;
+        self.carved.get(index).copied().unwrap_or(false)
     }
 
     /// Posición de mundo del punto de grid con padding.
@@ -202,7 +211,6 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
     }
 
     let pad = grid.pad;
-    let buried_chunk = chunk_top_is_solid(grid);
     // Celdas a meshear por eje: los CHUNK_POINTS puntos interiores forman
     // CHUNK_SIZE = dim - 2*pad - 1 celdas (los 2*pad puntos de padding no meshean).
     let cells = grid.dim - 2 * pad - 1; // celdas por eje (== CHUNK_SIZE)
@@ -226,6 +234,7 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
     let mut edge_pos = [Vec3A::ZERO; 12];
     let mut edge_normal = [Vec3A::ZERO; 12];
     let mut edge_slots = [0usize; 12];
+    let mut edge_carved = [false; 12];
 
     for cz in 0..cells {
         for cy in 0..cells {
@@ -279,6 +288,7 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
                     let pb = origin + Vec3A::new(cb[0] as f32, cb[1] as f32, cb[2] as f32) * voxel;
                     let p = edge_point(pa, values[a], pb, values[b]);
                     edge_pos[edge] = p;
+                    edge_carved[edge] = grid.is_carved(ca) || grid.is_carved(cb);
                     edge_normal[edge] = edge_normal_at(
                         values[a],
                         values[b],
@@ -331,12 +341,14 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
                     let na = edge_normal[ea];
                     let (mut sb, mut sc) = (edge_slots[eb], edge_slots[ec]);
                     let sa = edge_slots[ea];
+                    let (mut kb, mut kc) = (edge_carved[eb], edge_carved[ec]);
                     let face_normal = (vb - va).cross(vc - va);
                     let outward = (na + nb + nc) * 0.333_333_34;
                     if face_normal.dot(outward) < 0.0 {
                         std::mem::swap(&mut vb, &mut vc);
                         std::mem::swap(&mut nb, &mut nc);
                         std::mem::swap(&mut sb, &mut sc);
+                        std::mem::swap(&mut kb, &mut kc);
                     }
 
                     let ia = vertex_index(
@@ -345,7 +357,7 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
                         sa,
                         va,
                         na,
-                        chunk_uv(grid, va.into(), buried_chunk),
+                        chunk_uv(grid, va.into(), edge_carved[ea]),
                     );
                     let ib = vertex_index(
                         out,
@@ -353,7 +365,7 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
                         sb,
                         vb,
                         nb,
-                        chunk_uv(grid, vb.into(), buried_chunk),
+                        chunk_uv(grid, vb.into(), kb),
                     );
                     let ic = vertex_index(
                         out,
@@ -361,7 +373,7 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
                         sc,
                         vc,
                         nc,
-                        chunk_uv(grid, vc.into(), buried_chunk),
+                        chunk_uv(grid, vc.into(), kc),
                     );
                     if ia != ib && ib != ic && ia != ic {
                         out.indices.push(ia);
@@ -373,8 +385,41 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
         }
     }
 
+    paint_whole_triangles(out);
+
     if grid.lod > 0 {
-        add_lod_skirt(grid, out, buried_chunk);
+        add_lod_skirt(grid, out);
+    }
+}
+
+/// Un triángulo con vértices de cueva y de superficie interpolaría `uv.x`
+/// entre ambos rangos y pintaría texturas de fuera dentro de la cueva: pasa
+/// entero a roca, duplicando los vértices que comparte con el exterior.
+fn paint_whole_triangles(out: &mut MeshBuffer) {
+    let in_cave = |uv: [f32; 2]| uv[0] >= CAVE_INTERIOR_UV_OFFSET;
+    let mut copies = HashMap::<u32, u32>::new();
+    for t in 0..out.indices.len() / 3 {
+        let corners = t * 3..t * 3 + 3;
+        if !out.indices[corners.clone()]
+            .iter()
+            .any(|&i| in_cave(out.uvs[i as usize]))
+        {
+            continue;
+        }
+        for k in corners {
+            let index = out.indices[k];
+            let i = index as usize;
+            let uv = out.uvs[i];
+            if in_cave(uv) {
+                continue;
+            }
+            out.indices[k] = *copies.entry(index).or_insert_with(|| {
+                out.positions.push(out.positions[i]);
+                out.normals.push(out.normals[i]);
+                out.uvs.push([uv[0] + CAVE_INTERIOR_UV_OFFSET, uv[1]]);
+                (out.positions.len() - 1) as u32
+            });
+        }
     }
 }
 
@@ -417,9 +462,9 @@ fn vertex_index(
 }
 
 /// UV de la columna XZ (sin el padding del grid), en `[0, 1]`.
-/// Si el vértice está bajo un techo de sólido, `uv.x` lleva
+/// En la roca tallada por una cueva, `uv.x` lleva
 /// [`CAVE_INTERIOR_UV_OFFSET`] para que el shader pinte piedra.
-fn chunk_uv(grid: &DensityGrid, pos: Vec3, buried_chunk: bool) -> [f32; 2] {
+fn chunk_uv(grid: &DensityGrid, pos: Vec3, carved: bool) -> [f32; 2] {
     let cells = grid.dim.saturating_sub(2 * grid.pad + 1).max(1) as f32;
     let origin = grid.origin + Vec3::splat(grid.pad as f32 * grid.voxel_size);
     let size = (cells * grid.voxel_size).max(1.0e-4);
@@ -427,63 +472,10 @@ fn chunk_uv(grid: &DensityGrid, pos: Vec3, buried_chunk: bool) -> [f32; 2] {
         ((pos.x - origin.x) / size).clamp(0.0, 1.0),
         ((pos.z - origin.z) / size).clamp(0.0, 1.0),
     ];
-    if is_cave_interior(grid, pos, buried_chunk) {
+    if carved {
         uv[0] += CAVE_INTERIOR_UV_OFFSET;
     }
     uv
-}
-
-/// Hay un caparazón de sólido encima: techo de cueva, o chunk enteramente
-/// enterrado (el suelo de la sala está en un chunk Y inferior).
-fn is_cave_interior(grid: &DensityGrid, pos: Vec3, buried_chunk: bool) -> bool {
-    let dim = grid.dim as i32;
-    if dim < 3 {
-        return false;
-    }
-    let inv = 1.0 / grid.voxel_size.max(1.0e-4);
-    let gx = ((pos.x - grid.origin.x) * inv).round() as i32;
-    let gy = ((pos.y - grid.origin.y) * inv).floor() as i32;
-    let gz = ((pos.z - grid.origin.z) * inv).round() as i32;
-    let gx = gx.clamp(0, dim - 1) as u32;
-    let gz = gz.clamp(0, dim - 1) as u32;
-    let mut solid_m = 0.0f32;
-    for y in (gy + 1).max(0)..dim {
-        if grid.value(gx, y as u32, gz) > ISO_LEVEL {
-            solid_m += grid.voxel_size;
-            if solid_m >= 2.4 {
-                return true;
-            }
-        } else {
-            solid_m = 0.0;
-        }
-    }
-    // A mostly solid chunk top says nothing about a column open to it: without
-    // this check hillsides turned to stone in squares the size of a chunk.
-    if buried_chunk && grid.value(gx, (dim - 1) as u32, gz) > ISO_LEVEL {
-        let top_y = grid.origin.y + (dim as f32 - 1.0) * grid.voxel_size;
-        return top_y - pos.y >= 3.0;
-    }
-    false
-}
-
-fn chunk_top_is_solid(grid: &DensityGrid) -> bool {
-    let dim = grid.dim;
-    if dim < 3 {
-        return false;
-    }
-    let pad = grid.pad;
-    let y = dim.saturating_sub(1 + pad).max(pad);
-    let mut solid = 0u32;
-    let mut total = 0u32;
-    for z in pad..dim.saturating_sub(pad) {
-        for x in pad..dim.saturating_sub(pad) {
-            total += 1;
-            if grid.value(x, y, z) > ISO_LEVEL {
-                solid += 1;
-            }
-        }
-    }
-    total > 0 && solid * 4 >= total * 3
 }
 
 /// Falda vertical de un voxel en el perímetro XZ. Cubre el escalón entre un
@@ -491,7 +483,7 @@ fn chunk_top_is_solid(grid: &DensityGrid) -> bool {
 /// encima (grueso ≥ fino). Con grueso < fino la skirt no puede subir y puede
 /// quedar una banda residual (medida ≤ 0,11 m en campo real; subpíxel a
 /// ≥ 128 m, sin verificación visual en runtime).
-fn add_lod_skirt(grid: &DensityGrid, out: &mut MeshBuffer, buried_chunk: bool) {
+fn add_lod_skirt(grid: &DensityGrid, out: &mut MeshBuffer) {
     if out.positions.is_empty() {
         return;
     }
@@ -509,7 +501,7 @@ fn add_lod_skirt(grid: &DensityGrid, out: &mut MeshBuffer, buried_chunk: bool) {
     let on_z = |z: f32| (z - min.z).abs() <= eps || (max_z - z).abs() <= eps;
 
     let mut seen = HashSet::<(u32, u32)>::new();
-    let mut quads: Vec<([f32; 3], [f32; 3], [f32; 3])> = Vec::new();
+    let mut quads = Vec::new();
     #[allow(clippy::chunks_exact_to_as_chunks)]
     for tri in out.indices.chunks_exact(3) {
         for k in 0..3 {
@@ -537,15 +529,13 @@ fn add_lod_skirt(grid: &DensityGrid, out: &mut MeshBuffer, buried_chunk: bool) {
             } else {
                 [0.0, 0.0, 1.0]
             };
-            quads.push((pa, pb, outward));
+            quads.push((pa, pb, outward, out.uvs[ia as usize], out.uvs[ib as usize]));
         }
     }
-    for (pa, pb, outward) in quads {
+    for (pa, pb, outward, uva, uvb) in quads {
         let da = [pa[0], pa[1] - drop, pa[2]];
         let db = [pb[0], pb[1] - drop, pb[2]];
         let base = out.positions.len() as u32;
-        let uva = chunk_uv(grid, Vec3::from_array(pa), buried_chunk);
-        let uvb = chunk_uv(grid, Vec3::from_array(pb), buried_chunk);
         out.positions.extend([pa, pb, db, da]);
         out.normals.extend([outward, outward, outward, outward]);
         out.uvs.extend([uva, uvb, uvb, uva]);

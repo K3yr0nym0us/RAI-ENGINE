@@ -65,20 +65,34 @@ fn rivers_run_from_a_wall_to_a_lake_or_another_wall() {
                 "semilla {seed}: no baja"
             );
         }
-        // El principal entra por la pared alta.
-        let source = rivers[0].points[0].0;
-        assert!(grade.along(source) > 0.95, "semilla {seed}: {source}");
     }
+}
+
+/// La pared de entrada del primer río depende de la semilla.
+#[test]
+fn rivers_enter_through_different_walls() {
+    let (mut high, mut side) = (0, 0);
+    for seed in SEEDS {
+        let field = DensityField::new(&config(seed));
+        let source = field.plan().rivers[0].points[0].0;
+        if field.base_heightfield().land_grade().along(source) > 0.95 {
+            high += 1;
+        } else {
+            side += 1;
+        }
+    }
+    assert!(high > 0 && side > 0, "{high} por arriba, {side} de lado");
 }
 
 #[test]
 fn rivers_only_go_downhill() {
     for seed in SEEDS {
         let field = DensityField::new(&config(seed));
-        let down = field.base_heightfield().land_grade().low_dir();
-        for (index, river) in field.plan().rivers.iter().enumerate() {
+        let grade = field.base_heightfield().land_grade();
+        let down = grade.low_dir();
+        for river in &field.plan().rivers {
             // El primer tramo de los que entran de lado cruza la pared.
-            let skip = usize::from(index > 0);
+            let skip = usize::from(grade.along(river.points[0].0) < 0.95);
             for pair in river.points.windows(2).skip(skip) {
                 let ((a, bed_a), (b, bed_b)) = (pair[0], pair[1]);
                 assert!(bed_b <= bed_a, "semilla {seed}: sube {bed_a} → {bed_b}");

@@ -21,10 +21,9 @@ pub const CAVE_HEIGHT_RATIO: f32 = 1.6;
 /// Water below the floor around a pool, and depth of its bowl (m).
 pub const POOL_FREEBOARD: f32 = 0.15;
 pub const POOL_DEPTH: f32 = 0.55;
-/// Radius of a stalactite or stalagmite at its base and tip (m). The tip stays
-/// above 0.71 so the 1 m lattice never cuts a spike in two.
+/// Radius of a stalactite or stalagmite at its base (m); it narrows to a point.
+/// The axis sits on a lattice column, so the thin end never comes loose.
 pub const SPIKE_BASE: f32 = 1.3;
-pub const SPIKE_TIP: f32 = 0.75;
 /// Half width of the corridor across the chamber that stays clear (m).
 const CORRIDOR: f32 = 2.0;
 const STEP: f32 = 1.5;
@@ -262,7 +261,7 @@ fn walk(
         spikes: Vec::new(),
         pools: Vec::new(),
     };
-    furnish(&mut walk, heading, rng);
+    furnish(&mut walk, heading, config.resolution.voxel_size, rng);
 
     let segments = walk
         .path
@@ -292,7 +291,7 @@ fn walk(
 }
 
 /// Pools and spikes of the chamber, away from the way in.
-fn furnish(walk: &mut CaveWalk, heading: Vec2, rng: &mut Rng) {
+fn furnish(walk: &mut CaveWalk, heading: Vec2, voxel: f32, rng: &mut Rng) {
     let Some(&center) = walk.path.last() else {
         return;
     };
@@ -366,7 +365,11 @@ fn furnish(walk: &mut CaveWalk, heading: Vec2, rng: &mut Rng) {
         };
         // The lattice column under the axis keeps the spike in one piece.
         walk.spikes.push(CaveSpike {
-            base: Vec3::new(p.x.round(), base, p.y.round()),
+            base: Vec3::new(
+                (p.x / voxel).round() * voxel,
+                base,
+                (p.y / voxel).round() * voxel,
+            ),
             length: rng.range_f32(1.2, longest),
             hanging,
         });

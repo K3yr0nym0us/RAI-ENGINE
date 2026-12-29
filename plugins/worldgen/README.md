@@ -14,7 +14,7 @@ en el editor.
 WorldGenConfig (JSON camelCase, validado + fit_config_to_world)
    → FeaturePlan   (planner: sitios con cuotas, lagos lejos de montañas,
                     cuevas, ríos)
-   → Terrain       (heightfield + CarveIndex; lecho de río con suelo mínimo)
+   → Terrain       (heightfield + cuevas; lecho de río con suelo mínimo)
    → DensityGrid   (grid con padding por chunk, Y-layer pruning, LOD)
    → mesh_chunk    (Marching Cubes, normales hacia fuera, UV de columna)
    → chunk_splat   (biomas → pesos RGBA; nieve solo en cumbres)
@@ -48,10 +48,10 @@ defecto); `fit_config_to_world` escala features al área generada.
   mundos pequeños usan el mínimo suave; los grandes se acercan al máximo
   (más desnivel absoluto). El cálculo está en
   `scale::land_grade_amplitude`.
-- **Lagos / valles / montañas**: huella elíptica con costa irregular. Las
+- **Lagos / montañas**: huella elíptica con costa irregular. Las
   montañas combinan mesetas y picos con masa + crestas (la referencia
   de diseño no incluye lagos ni ríos).
-- Semilla, colinas/llanuras/acantilados, cuevas, cascadas, scatter.
+- Semilla, colinas/llanuras, cuevas, cascadas, scatter.
 
 Límites de tamaño y biomas: `editor/worldgen.rs` (ventana nativa) y `scale.rs` /
 `config.rs` (Rust).
@@ -68,17 +68,19 @@ Un mundo guardado se regenera desde su `config_json`.
 
 Montañas, ríos y cuevas:
 
-- **Cordillera**: cimas redondeadas y anchas, que se apoyan sobre el suelo local.
-  Son exactamente `maxCount`, juntas en la zona alta del mundo visible y, si hay
-  ríos, repartidas a los dos lados de un paso.
-- **Ríos** (`planner/rivers.rs`): el principal entra por la pared alta y cruza
-  el paso; los demás, hasta tres en total, nacen en las paredes laterales por
-  debajo de la cordillera. Acaban en un lago o en una pared, avanzan siempre
+- **Montañas** (`planner/mountains.rs`): cimas redondeadas y anchas, que se
+  apoyan sobre el suelo local. Son exactamente `maxCount`, en la mitad alta del
+  mundo visible, dispersas, en fila, a un costado o con una aislada según la
+  semilla; ninguna cae en la falda de otra (se estrechan si hace falta) y una es
+  claramente la más alta.
+- **Ríos** (`planner/rivers.rs`): hasta tres, uno por pared (la alta o las
+  laterales, sorteadas), rodeando las cimas. La semilla y el tamaño deciden
+  también hacia qué lado sube la rampa. Acaban en un lago o en una pared, avanzan siempre
   cuesta abajo y su lecho nunca sube (`field/valley.rs`). El macizo se apaga
   cerca del cauce y las depresiones que caerían sobre él se descartan.
 
 - **Limpieza**: el cauce forma parte del mapa de alturas, el terreno suelto de
-  cuevas y rocas se trata como aire (`field/islands.rs`) y el scatter solo
+  cuevas se trata como aire (`field/islands.rs`) y el scatter solo
   apoya modelos donde hay suelo.
 - **Proporciones**: ancho de río y radio de lago crecen con el mapa, y un lago
   que recibe un río mide al menos 3,5 veces su semiancho de radio.

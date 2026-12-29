@@ -21,11 +21,9 @@ fn config(seed: u32) -> WorldGenConfig {
                 "visibleLength":256,"visibleOffsetX":256,"visibleOffsetZ":256},
             "biomes":{"grassland":true,"forest":true,"snow":true,"desert":false,"volcanic":false},
             "caves":{"enabled":true,"maxCount":3,"radius":3},
-            "cliffs":{"enabled":true,"maxCount":2,"dropHeight":18,"minSize":10,"maxSize":28},
             "mountains":{"enabled":true,"maxCount":3,"maxHeight":28,"minSize":13,"maxSize":28},
             "rivers":{"enabled":true,"maxCount":2,"width":8,"depth":1.8,"lengthMin":26,
-                "lengthMax":192},
-            "valleys":{"enabled":true,"maxCount":3,"maxDepth":18,"minSize":15,"maxSize":38}
+                "lengthMax":192}
         }"#,
     )
     .expect("configuración");

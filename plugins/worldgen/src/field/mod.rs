@@ -1,8 +1,8 @@
 //! Campo de densidad del mundo: heightfield base + features planificados +
-//! carving (cuevas, ríos, lagos) + formaciones rocosas.
+//! carving (cuevas, ríos, lagos).
 //!
 //! Convención del campo: **densidad positiva = sólido**,
-//! `density(x, y, z) = height(x, z) - y` (con carving reductivo/aditivo). La
+//! `density(x, y, z) = height(x, z) - y` (con carving reductivo). La
 //! densidad es una **función pura del espacio de mundo** dado el plan, por lo
 //! que los chunks comparten puntos exactos y las regeneraciones son fiables.
 
@@ -20,12 +20,12 @@ use crate::config::{WorldGenConfig, plains_height};
 use crate::field::erosion::Erosion;
 use crate::field::islands::Islands;
 use crate::field::relief::Relief;
-use crate::field::spatial::{CarveIndex, SiteIndex};
+use crate::field::spatial::SiteIndex;
 use crate::field::valley::Valley;
 use crate::noise::{FractalType, Noise};
 use crate::planner::FeaturePlan;
 use crate::scale::{land_grade_amplitude, world_radius};
-use crate::seed::{SALT_CAVE_NOISE, SALT_CLIFF, SALT_DETAIL, SALT_TERRAIN, domain_seed, mix_u32};
+use crate::seed::{SALT_CAVE_NOISE, SALT_DETAIL, SALT_TERRAIN, domain_seed, mix_u32};
 
 /// Factor de amortiguación de features cerca de los límites del mundo.
 const EDGE_FALLBACK_FRACTION: f32 = 0.12;
@@ -55,13 +55,13 @@ pub struct LandGrade {
 }
 
 impl LandGrade {
-    /// Deriva eje, sentido y amplitud del seed. Pendiente suave; el desnivel
+    /// Deriva eje y sentido del seed y el tamaño. Pendiente suave; el desnivel
     /// absoluto crece con el tamaño del mundo (mínimo en mundos pequeños,
     /// máximo en los grandes).
     #[must_use]
     pub fn from_config(config: &WorldGenConfig) -> Self {
-        let bits = mix_u32(config.seed ^ 0x51ed_5106);
         let radius = world_radius(&config.bounds).max(32.0);
+        let bits = mix_u32(mix_u32(config.seed ^ 0x51ed_5106).wrapping_add(radius.round() as u32));
         let width = if config.bounds.visible_width > 0.0 {
             config.bounds.visible_width
         } else {
@@ -200,7 +200,6 @@ pub struct HeightField {
     base_height: f32,
     height_noise: Noise,
     detail_noise: Noise,
-    cliff_noise: Noise,
     hills_amplitude: f32,
     /// Relieve de larga escala: unas zonas del disco más altas que otras.
     macro_amplitude: f32,
@@ -215,7 +214,6 @@ impl HeightField {
     pub fn new(config: &WorldGenConfig) -> Self {
         let terrain_seed = domain_seed(config.seed, SALT_TERRAIN);
         let detail_seed = domain_seed(config.seed, SALT_DETAIL);
-        let cliff_seed = domain_seed(config.seed, SALT_CLIFF);
 
         let radius = world_radius(&config.bounds).max(32.0);
         Self {
@@ -228,7 +226,6 @@ impl HeightField {
                 0.0,
             ),
             detail_noise: Noise::new(detail_seed).frequency(0.035),
-            cliff_noise: Noise::new(cliff_seed).frequency(0.02),
             hills_amplitude: if config.hills.base.enabled { 4.0 } else { 1.4 },
             macro_amplitude: (radius * 0.018).clamp(2.5, 6.0),
             detail_amplitude: 0.12,
@@ -325,12 +322,6 @@ impl HeightField {
         self.height_noise.get2(x * 2.7 + 31.0, z * 2.7 - 17.0) * 0.5 + 0.5
     }
 
-    /// Ruido de terrazas para acantilados planificados (`~[0, 1]`).
-    #[inline]
-    pub(crate) fn cliff_pattern(&self, x: f32, z: f32) -> f32 {
-        self.cliff_noise.get2(x, z) * 0.5 + 0.5
-    }
-
     /// Altura máxima del mundo (metros).
     #[inline]
     pub(crate) fn world_max_y(&self) -> f32 {
@@ -339,7 +330,9 @@ impl HeightField {
 }
 
 /// Distancia al cauce a la que el macizo recupera toda su altura.
-const PASS_M: f32 = 44.0;
+pub(crate) const PASS_M: f32 = 44.0;
+/// Parte de la huella de una colina que ocupa su cima plana.
+pub(crate) const HILL_TOP: f32 = 0.38;
 
 /// Terreno con plan aplicado: heightfield base + sitios espacialmente indexados.
 #[derive(Debug)]
@@ -369,39 +362,9 @@ impl Terrain {
     /// Altura del terreno con features planificados en `(x, z)`.
     #[must_use]
     pub fn height_at(&self, x: f32, z: f32) -> f32 {
-        let detail = self.base.detail_value(x, z) * self.base.detail_amplitude();
-        let mut h = self.base.raw_base(x, z);
         let fallback = self.base.edge_fallback(x, z);
 
-        for site in self.sites.query(x, z) {
-            let t = site.norm_dist(x, z);
-            if t >= 1.0 {
-                continue;
-            }
-            let w = 1.0 - smoothstep(0.45, 1.0, t);
-            match site.kind {
-                // Se apoyan al final, sobre el suelo ya hecho.
-                crate::planner::FeatureKind::Mountain | crate::planner::FeatureKind::Hill => {}
-                crate::planner::FeatureKind::Valley => {
-                    let bowl = (1.0 - t).max(0.0);
-                    h -= site.value * bowl * bowl;
-                }
-                crate::planner::FeatureKind::Plain => {
-                    let target = self.base.base_level()
-                        + self.base.land_grade.lift(x, z)
-                        + detail * site.value;
-                    h = h + (target - h) * w;
-                }
-                crate::planner::FeatureKind::Cliff => {
-                    let step = site.value.max(1.0);
-                    let quantized = (h / step).floor() * step;
-                    let mix = w * (0.55 + 0.35 * self.base.cliff_pattern(x, z));
-                    h = h + (quantized - h) * mix;
-                }
-                crate::planner::FeatureKind::Lake => {}
-            }
-        }
-
+        let mut h = self.flattened_ground(x, z);
         h = self.raise_on_ground(x, z, h, fallback);
         for site in self.sites.query(x, z) {
             if site.kind != crate::planner::FeatureKind::Lake {
@@ -429,6 +392,25 @@ impl Terrain {
         h.clamp(crate::config::TERRAIN_FLOOR, self.base.world_max_y() - 2.0)
     }
 
+    /// Rampa y ruido base, aplanados en las llanuras.
+    fn flattened_ground(&self, x: f32, z: f32) -> f32 {
+        let mut h = self.base.raw_base(x, z);
+        for site in self.sites.query(x, z) {
+            if site.kind != crate::planner::FeatureKind::Plain {
+                continue;
+            }
+            let t = site.norm_dist(x, z);
+            if t >= 1.0 {
+                continue;
+            }
+            let detail = self.base.detail_value(x, z) * self.base.detail_amplitude();
+            let target =
+                self.base.base_level() + self.base.land_grade.lift(x, z) + detail * site.value;
+            h += (target - h) * (1.0 - smoothstep(0.45, 1.0, t));
+        }
+        h
+    }
+
     /// Montañas y colinas sobre el suelo local: bajo la cima arrancan de la
     /// cota de su centro y esa cota se funde con el terreno hasta el borde, así
     /// que en una ladera no queda plataforma ni pared.
@@ -452,7 +434,9 @@ impl Terrain {
                 continue;
             }
             let pad = self.base.raw_base(site.pos.x, site.pos.y);
-            let footing = ground + (pad - ground) * (1.0 - smoothstep(0.0, 1.0, t));
+            // La cima plana de una colina no hereda lo que haga el suelo debajo.
+            let top = if mountain { 0.0 } else { HILL_TOP };
+            let footing = ground + (pad - ground) * (1.0 - smoothstep(top, 1.0, t));
             let rise = if mountain {
                 massif_rise(&self.base, site, x, z, t, fallback)
             } else {
@@ -504,7 +488,7 @@ fn hill_rise(
     t: f32,
     fallback: f32,
 ) -> f32 {
-    let plateau = 1.0 - smoothstep(0.38, 0.96, t);
+    let plateau = 1.0 - smoothstep(HILL_TOP, 0.96, t);
     let grain = 0.97 + 0.03 * base.hill_pattern(x, z);
     fallback * plateau * grain * site.value
 }
@@ -513,7 +497,6 @@ fn hill_rise(
 #[derive(Debug)]
 pub struct DensityField {
     terrain: Terrain,
-    carve: CarveIndex,
     /// Cuevas transitables.
     caves: caves::CaveVolumes,
     /// Trozos sueltos que se tratan como aire.
@@ -559,7 +542,6 @@ impl DensityField {
         terrain.valley = Some(Valley::new(&plan.rivers, &plan.lakes, &plan.sites));
         let grade = terrain.base.land_grade();
         plan.dig_walkable_caves(config, &|x, z| terrain.height_at(x, z), grade);
-        let carve = CarveIndex::from_plan(&plan, &terrain);
         let world_max_y = config.bounds.height;
         let wall_noise = Noise::new(domain_seed(config.seed, SALT_CAVE_NOISE))
             .frequency(0.09)
@@ -567,7 +549,6 @@ impl DensityField {
         let caves = caves::CaveVolumes::new(&plan.caves, wall_noise);
         let mut field = Self {
             terrain,
-            carve,
             caves,
             islands: Islands::default(),
             plan,
@@ -576,7 +557,7 @@ impl DensityField {
         field.islands = Islands::find(
             config.resolution.voxel_size,
             (config.bounds.width, config.bounds.length),
-            field.carve.solid_boxes().chain(field.caves.boxes()),
+            field.caves.boxes(),
             |x, z| field.terrain.height_at(x, z),
             |x, y, z, surface| field.density_with_surface(x, y, z, surface) > 0.0,
         );
@@ -613,18 +594,21 @@ impl DensityField {
     /// [`Self::density_at`] con la altura de la columna `(x, z)` ya evaluada.
     #[inline]
     pub(crate) fn density_with_surface(&self, x: f32, y: f32, z: f32, surface: f32) -> f32 {
+        self.sample_with_surface(x, y, z, surface).0
+    }
+
+    /// Densidad y distancia con signo a las cuevas (`f32::MAX` lejos de ellas).
+    #[inline]
+    pub(crate) fn sample_with_surface(&self, x: f32, y: f32, z: f32, surface: f32) -> (f32, f32) {
         if y > self.world_max_y {
-            return -1.0;
+            return (-1.0, f32::MAX);
         }
-        let mut d = surface - y;
-        // Roca aditiva de los acantilados.
-        d += self.carve.add_at(x, y, z);
-        // La cueva manda sobre la roca añadida: nada tapa el paso.
-        d = d.min(self.caves.at(x, y, z));
+        let cave = self.caves.at(x, y, z);
+        let d = (surface - y).min(cave);
         if d > 0.0 && self.islands.contains(x, y, z) {
-            return -d;
+            return (-d, cave);
         }
-        d
+        (d, cave)
     }
 
     /// Altura del terreno con features planificados (para pruning de chunks y

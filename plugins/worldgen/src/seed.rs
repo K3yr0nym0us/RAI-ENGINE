@@ -41,8 +41,6 @@ pub const SALT_MOISTURE: u32 = 2_100;
 pub const SALT_VOLCANIC: u32 = 2_200;
 /// Dominio de las regiones del reparto de biomas por porcentajes.
 pub const SALT_BIOME_REGIONS: u32 = 2_300;
-/// Dominio de máscara de acantilados/terrazas.
-pub const SALT_CLIFF: u32 = 4_000;
 /// Dominio de cuevas (túneles y rooms).
 pub const SALT_CAVES: u32 = 5_000;
 /// Dominio de ríos.
@@ -55,6 +53,8 @@ pub const SALT_CAVE_NOISE: u32 = 8_000;
 pub const SALT_PLANNER: u32 = 9_000;
 pub const SALT_RELIEF: u32 = 10_000;
 pub const SALT_EROSION: u32 = 11_000;
+/// Dominio del reparto de montañas.
+pub const SALT_MOUNTAINS: u32 = 12_000;
 
 /// RNG determinista xoshiro256\*\* sembrado con SplitMix64.
 ///

@@ -110,9 +110,8 @@ fn config_roundtrips_camel_case_json() {
     assert_eq!(config.mountains.base.max_count, 15);
     assert_eq!(config.caves.radius, 3.0);
     assert!(config.validate().is_ok());
-    // Defaults para lo no especificado: hills activada, plains/cliffs desactivados.
+    // Defaults para lo no especificado: hills activada.
     assert!(config.hills.base.enabled);
-    assert!(!config.cliffs.base.enabled);
 }
 
 #[test]

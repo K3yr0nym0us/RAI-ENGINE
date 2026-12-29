@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use rai_worldgen::chunks::{ChunkKey, sample_chunk_grid_lod};
+use rai_worldgen::chunks::{CHUNK_SIZE, ChunkKey, sample_chunk_grid_lod};
 use rai_worldgen::config::WorldGenConfig;
 use rai_worldgen::field::DensityField;
 use rai_worldgen::mesher::mesh_chunk;
@@ -23,15 +23,18 @@ fn perf_config() -> WorldGenConfig {
 fn full_chunk_generation_within_budget() {
     let config = perf_config();
     let field = DensityField::new(&config);
+    // La capa del chunk que contiene el suelo en su centro.
+    let size = CHUNK_SIZE as f32 * config.resolution.voxel_size;
+    let surface = field.height_at(3.5 * size, 2.5 * size);
+    let chunk = ChunkKey {
+        x: 3,
+        y: (surface / size).floor() as i32,
+        z: 2,
+    };
 
     // LOD 0 (peor caso): sampling 34³ + meshing completo.
     let start = Instant::now();
-    let mesh = mesh_chunk(sample_chunk_grid_lod(
-        &field,
-        &config,
-        ChunkKey { x: 3, y: 0, z: 2 },
-        0,
-    ));
+    let mesh = mesh_chunk(sample_chunk_grid_lod(&field, &config, chunk, 0));
     let elapsed = start.elapsed();
     assert!(mesh.triangle_count() > 0, "el chunk debe tener geometría");
     let budget = if cfg!(debug_assertions) {
@@ -46,12 +49,7 @@ fn full_chunk_generation_within_budget() {
 
     // LOD 2: 8³ celdas, coste ~1/64 del sampling.
     let start = Instant::now();
-    let mesh_lod2 = mesh_chunk(sample_chunk_grid_lod(
-        &field,
-        &config,
-        ChunkKey { x: 3, y: 0, z: 2 },
-        2,
-    ));
+    let mesh_lod2 = mesh_chunk(sample_chunk_grid_lod(&field, &config, chunk, 2));
     let elapsed_lod2 = start.elapsed();
     assert!(mesh_lod2.triangle_count() > 0);
     let budget_lod2 = if cfg!(debug_assertions) {

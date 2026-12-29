@@ -16,9 +16,7 @@ const ROOM_PER_INSTANCE: f32 = 6.0;
 pub enum WorldFeature {
     Mountains,
     Hills,
-    Valleys,
     Plains,
-    Cliffs,
     Lakes,
     Rivers,
     Caves,
@@ -31,7 +29,7 @@ pub fn feature_cap(feature: WorldFeature, side: f32) -> u32 {
     let (at_reference, most) = match feature {
         WorldFeature::Mountains => (4.0, 12),
         WorldFeature::Hills => (6.0, 24),
-        WorldFeature::Valleys | WorldFeature::Plains | WorldFeature::Cliffs => (3.0, 10),
+        WorldFeature::Plains => (3.0, 10),
         WorldFeature::Lakes => (3.0, 12),
         WorldFeature::Rivers => (2.0, 3),
         WorldFeature::Caves => (4.0, 16),
@@ -49,18 +47,6 @@ pub fn model_instance_cap(side: f32, min_distance: f32) -> u32 {
     ((side * side / (ROOM_PER_INSTANCE * spacing * spacing)) as u32).max(1)
 }
 
-/// Highest cliff step (m).
-#[must_use]
-pub fn cliff_drop_cap(side: f32) -> f32 {
-    (side * 0.075).max(3.0)
-}
-
-/// Deepest planned valley (m).
-#[must_use]
-pub fn valley_depth_cap(side: f32) -> f32 {
-    (side * 0.07).max(3.0)
-}
-
 /// Deepest lake basin (m).
 #[must_use]
 pub fn lake_depth_cap(side: f32) -> f32 {
@@ -71,12 +57,10 @@ pub fn lake_depth_cap(side: f32) -> f32 {
 mod tests {
     use super::*;
 
-    const ALL: [WorldFeature; 8] = [
+    const ALL: [WorldFeature; 6] = [
         WorldFeature::Mountains,
         WorldFeature::Hills,
-        WorldFeature::Valleys,
         WorldFeature::Plains,
-        WorldFeature::Cliffs,
         WorldFeature::Lakes,
         WorldFeature::Rivers,
         WorldFeature::Caves,
