@@ -195,6 +195,18 @@ pub(super) fn splat_tile_xy(tile: u32) -> (u32, u32) {
     (tile % SPLAT_ATLAS_TILES, tile / SPLAT_ATLAS_TILES)
 }
 
+/// El mesher manda en `uv.x` la columna y, en cuevas, el peso de roca:
+/// `u + 2 * (1 + peso * 255)`. Aquí queda `uv.x = u + 2` y el peso pasa a la
+/// tangente `(1 - peso, peso, 0)`, que el terreno no usa para otra cosa.
+pub(super) fn unpack_terrain_uv(u: f32) -> (f32, [f32; 4]) {
+    if u < 2.0 {
+        return (u, [1.0, 0.0, 0.0, 1.0]);
+    }
+    let code = (u / 2.0).floor();
+    let rock = ((code - 1.0) / 255.0).clamp(0.0, 1.0);
+    (u - code * 2.0 + 2.0, [1.0 - rock, rock, 0.0, 1.0])
+}
+
 /// El recorte al disco interpola UVs; un valor fuera de `[0, 1]` con sampler
 /// REPEAT envuelve a la capa 0 (checker) y pinta damero en el terreno.
 /// `uv.x >= 1.5` marca interior de cueva (`+2` del mesher); se conserva.

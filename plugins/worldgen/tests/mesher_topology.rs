@@ -8,7 +8,7 @@ use glam::Vec3;
 use rai_worldgen::chunks::{CHUNK_SIZE, ChunkKey, sample_chunk_grid};
 use rai_worldgen::config::WorldGenConfig;
 use rai_worldgen::field::DensityField;
-use rai_worldgen::mesher::{CAVE_INTERIOR_UV_OFFSET, DensityGrid, MeshBuffer, mesh_chunk};
+use rai_worldgen::mesher::{DensityGrid, MeshBuffer, mesh_chunk, split_uv};
 
 /// Campo de esfera centrado en el centro del chunk, con aire garantizado en el
 /// borde del grid: produce una malla cerrada (superficie de esfera). Misma
@@ -91,11 +91,7 @@ fn mesh_is_deterministic_per_input() {
     );
     // La roca de cueva desplaza `uv.x` para que el shader pinte piedra.
     assert!(a.uvs.iter().all(|uv| {
-        let u = if uv[0] >= CAVE_INTERIOR_UV_OFFSET {
-            uv[0] - CAVE_INTERIOR_UV_OFFSET
-        } else {
-            uv[0]
-        };
+        let (u, _) = split_uv(uv[0]);
         (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&uv[1])
     }));
 }
@@ -143,6 +139,39 @@ fn neighbor_chunks_share_boundary_seamlessly() {
     );
 }
 
+/// Toda costura XZ de una zona, con cada capa Y activa: mismos bits a los dos
+/// lados.
+#[test]
+fn every_edge_between_neighbor_chunks_matches_bit_for_bit() {
+    let config = WorldGenConfig::default();
+    let field = DensityField::new(&config);
+    let voxel = config.resolution.voxel_size;
+    let plane = |key: ChunkKey, axis: usize, at: f32| -> std::collections::BTreeSet<[u32; 3]> {
+        mesh_chunk(sample_chunk_grid(&field, &config, key))
+            .positions
+            .iter()
+            .filter(|p| (p[axis] - at).abs() < 1e-3)
+            .map(|p| p.map(f32::to_bits))
+            .collect()
+    };
+    let mut compared = 0;
+    for x in 1..4 {
+        for z in 1..4 {
+            for y in 0..2 {
+                let key = ChunkKey { x, y, z };
+                let end = key.origin(voxel) + Vec3::splat(CHUNK_SIZE as f32 * voxel);
+                let next_x = ChunkKey { x: x + 1, y, z };
+                let next_z = ChunkKey { x, y, z: z + 1 };
+                for (other, axis, at) in [(next_x, 0, end.x), (next_z, 2, end.z)] {
+                    let edge = plane(key, axis, at);
+                    assert_eq!(edge, plane(other, axis, at), "{key:?} / {other:?}");
+                    compared += edge.len();
+                }
+            }
+        }
+    }
+    assert!(compared > 0, "ninguna costura con geometría");
+}
 #[test]
 fn triangle_normals_point_away_from_solid() {
     // La densidad positiva es sólido: la normal de cara debe tener componente

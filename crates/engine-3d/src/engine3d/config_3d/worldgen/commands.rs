@@ -54,10 +54,6 @@ pub(super) struct WgBoundsLite {
 #[serde(rename_all = "camelCase")]
 pub(super) struct WgResolutionLite {
     pub(super) voxel_size: f32,
-    /// `resolution.lodEnabled` del plugin. Sin el campo, `false` (como el
-    /// default del plugin): el editor lo envía siempre.
-    #[serde(default)]
-    pub(super) lod_enabled: bool,
 }
 
 /// `water.fill` of the config; on unless turned off.
@@ -237,7 +233,6 @@ impl crate::engine3d::engine::State {
             max_y,
             cell,
             camera: camera_pos.to_array(),
-            lod_enabled: config.resolution.lod_enabled && self.model_lod_enabled,
             collected: Vec::new(),
             columns: None,
             column_index: 0,

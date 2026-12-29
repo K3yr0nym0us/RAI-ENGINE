@@ -79,6 +79,9 @@ impl State {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("collect_particle_batches");
         self.sync_sun_particles();
+        let (thresholds, levels) = self.lod_thresholds();
+        self.particles
+            .set_distance_lod(&thresholds[..levels.min(2)]);
         self.particles
             .batches(self.delta_time, eye)
             .into_iter()
@@ -106,7 +109,10 @@ impl State {
     pub(super) fn skinned_lod_levels(
         &mut self,
         eye: GlamVec3,
-    ) -> std::collections::HashMap<crate::engine3d::ecs::EntityId, u8> {
+    ) -> std::collections::HashMap<
+        crate::engine3d::ecs::EntityId,
+        crate::engine3d::config_3d::lod_transition::LodChoice,
+    > {
         let distances: Vec<_> = self
             .model_animation_bindings
             .keys()
@@ -123,7 +129,7 @@ impl State {
             .map(|(id, distance)| {
                 let thresholds = &thresholds[..levels.min(2)];
                 let choice = self.lod_transitions.update(id, distance, thresholds, now);
-                (id, choice.level as u8)
+                (id, choice)
             })
             .collect()
     }

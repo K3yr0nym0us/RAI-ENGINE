@@ -1,3 +1,4 @@
+use super::super::ground_cover_branches::{BRANCH_MODEL, islands, load, unit_size};
 use super::super::ground_cover_meshes::{PEBBLE_REACH, TUFT_TEXTURE_SIDE, tuft_texture};
 use super::*;
 
@@ -67,7 +68,6 @@ fn pieces_rest_on_the_surface() {
             .iter()
             .all(|&kind| !cell[kind].is_empty())
     );
-    assert!(pebbles(&cell) > 0);
     for instances in &cell {
         for p in positions(instances) {
             assert!((8.0..16.0).contains(&p.x) && (8.0..16.0).contains(&p.z));
@@ -167,7 +167,7 @@ fn pebble_shapes_are_distinct_cheap_and_sit_on_the_ground() {
 #[test]
 fn tuft_shapes_are_bounded_and_rise_from_the_ground() {
     let meshes = cover_meshes();
-    let shapes = std::iter::once(&meshes[TUFT]).chain(&meshes[TUFT_EXTRA..MESHES]);
+    let shapes = std::iter::once(&meshes[TUFT]).chain(&meshes[TUFT_EXTRA..BRANCH_EXTRA]);
     let triangles: Vec<usize> = shapes
         .map(|(vertices, indices)| {
             let low = vertices
@@ -197,16 +197,75 @@ fn thinning_pebbles_leaves_the_other_pieces_alone() {
     let mut counts = [0u32; KINDS];
     for i in 0..ROLLS {
         let roll = (i as f32 + 0.5) / ROLLS as f32;
-        if let Some(kind) = pick_kind(GRASS, false, 1.0, 1.0, roll) {
+        if let Some(kind) = pick_kind(GRASS, false, 1.0, 1.0, 1.0, roll) {
             counts[kind] += 1;
         }
     }
-    // Matas 0,75; piedrecitas 0,02 x 0,85; ramas 0,005.
-    for (kind, expected) in [(TUFT, 75_000), (PEBBLE, 1_700), (TWIG, 500), (ROOT, 0)] {
+    // Matas 0,75; piedrecitas 0,015 x 0,85; ramas 0,005.
+    for (kind, expected) in [(TUFT, 75_000), (PEBBLE, 1_275), (TWIG, 500), (ROOT, 0)] {
         assert!(counts[kind].abs_diff(expected) <= 2, "{counts:?}");
     }
 }
 
+#[test]
+fn pebbles_gather_in_groups() {
+    let factors: Vec<f32> = (0..10_000)
+        .map(|i| stone_factor(Vec2::new((i % 100) as f32, (i / 100) as f32) * 0.5))
+        .collect();
+    let grouped = factors.iter().filter(|&&f| f > 1.0).count();
+    assert!((200..2_000).contains(&grouped), "{grouped}");
+    // En conjunto no hay más piedras que sin agrupar.
+    assert!(factors.iter().sum::<f32>() / 10_000.0 < 1.0);
+}
+#[test]
+fn a_model_splits_into_its_loose_branches_at_unit_length() {
+    let vertex = |x: f32, y: f32, u: f32| Vertex {
+        position: [x, y, 0.0],
+        normal: [0.0, 1.0, 0.0],
+        uv: [u, 0.0],
+        tangent: [1.0, 0.0, 0.0, 1.0],
+    };
+    // Dos triángulos unidos por una costura de UV y uno suelto.
+    let vertices = [
+        vertex(0.0, 0.0, 0.0),
+        vertex(2.0, 0.0, 0.0),
+        vertex(0.0, 1.0, 0.0),
+        vertex(2.0, 0.0, 1.0),
+        vertex(0.0, 1.0, 1.0),
+        vertex(2.0, 1.0, 1.0),
+        vertex(5.0, 0.0, 0.0),
+        vertex(6.0, 0.0, 0.0),
+        vertex(5.0, 1.0, 0.0),
+    ];
+    let mut found = islands(&vertices, &[0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    let sizes: Vec<usize> = found.iter().map(|(_, indices)| indices.len()).collect();
+    assert_eq!(sizes, [6, 3]);
+    unit_size(&mut found[0].0);
+    let xs = found[0].0.iter().map(|v| v.position[0]);
+    assert_eq!(xs.clone().fold(f32::MAX, f32::min), -0.5);
+    assert_eq!(xs.fold(f32::MIN, f32::max), 0.5);
+}
+
+#[test]
+fn dry_branches_without_their_model_are_not_drawn() {
+    let mut instances: [Vec<InstanceData>; MESHES] =
+        std::array::from_fn(|_| vec![InstanceData::new(Mat4::IDENTITY, 0.0, 1)]);
+    apply_detail(&mut instances, [2, 3, 4, 5], None);
+    assert!(instances[ROOT].is_empty() && instances[BRANCH_EXTRA].is_empty());
+    assert_eq!(instances[TWIG].len(), 1);
+}
+
+#[test]
+fn the_bundled_model_holds_the_three_branches() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../plugins/worldgen/assets")
+        .join(BRANCH_MODEL);
+    let branches = load(&path).unwrap();
+    for [near, far] in &branches.shapes {
+        assert!(!far.1.is_empty() && far.1.len() <= near.1.len());
+        assert!(near.1.len() / 3 <= 700, "{}", near.1.len() / 3);
+    }
+}
 #[test]
 fn cover_is_read_from_the_terrain_block() {
     assert_eq!(cover_density(r#"{"terrain":{"cover":1.0}}"#), 1.0);

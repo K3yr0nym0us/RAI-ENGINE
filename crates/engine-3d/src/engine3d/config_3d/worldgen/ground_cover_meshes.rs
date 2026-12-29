@@ -10,11 +10,14 @@ use glam::{IVec3, Vec2, Vec3};
 use crate::engine3d::mesh::Vertex;
 
 use super::ground_cover::{
-    KINDS, MESHES, PEBBLE, PEBBLE_SHAPES, ROOT, TUFT, TUFT_EXTRA, TUFT_SHAPES, TWIG, hash01,
+    BRANCH_EXTRA, KINDS, MESHES, PEBBLE, PEBBLE_SHAPES, ROOT, TUFT, TUFT_EXTRA, TUFT_SHAPES, TWIG,
+    hash01,
 };
 use super::ground_cover_lod::{
-    LOD_MESHES, PEBBLE_FAR_ROUND, PEBBLE_FAR_SHARP, TUFT_FAR, TUFT_MID_SHORT, TUFT_MID_TALL,
+    BRANCH_FAR, LOD_MESHES, PEBBLE_FAR_ROUND, PEBBLE_FAR_SHARP, TUFT_FAR, TUFT_MID_SHORT,
+    TUFT_MID_TALL,
 };
+use super::ground_cover_textures::{DETAIL_SIDE, encode_srgb};
 
 type Geometry = (Vec<Vertex>, Vec<u32>);
 
@@ -32,50 +35,52 @@ fn triangle(geometry: &mut Geometry, corners: [Vec3; 3], normals: [Vec3; 3]) {
 }
 
 /// Lado de la textura de las briznas, en texels.
-pub(super) const TUFT_TEXTURE_SIDE: u32 = 64;
+pub(super) const TUFT_TEXTURE_SIDE: u32 = DETAIL_SIDE;
 /// Columnas de la textura: un tono de brizna cada una.
-const TONES: usize = 8;
+pub(super) const TONES: usize = 8;
 
 /// Color de las briznas, generado aquí: una columna por tono, con la base (fila
 /// 0) oscura, la punta clara, un nervio central y, en algunas, la punta seca.
 pub(super) fn tuft_texture() -> Vec<u8> {
     // Verdes medio, oscuro, claro, amarillento y oliva, dos de punta seca y paja.
     const BASE: [[f32; 3]; TONES] = [
-        [0.21, 0.37, 0.08],
-        [0.13, 0.26, 0.06],
-        [0.28, 0.44, 0.10],
-        [0.32, 0.40, 0.08],
-        [0.23, 0.29, 0.10],
-        [0.21, 0.36, 0.08],
-        [0.25, 0.35, 0.08],
-        [0.40, 0.32, 0.12],
+        [0.13, 0.28, 0.045],
+        [0.07, 0.18, 0.035],
+        [0.19, 0.35, 0.06],
+        [0.23, 0.31, 0.045],
+        [0.15, 0.21, 0.065],
+        [0.13, 0.27, 0.045],
+        [0.17, 0.26, 0.045],
+        [0.31, 0.24, 0.08],
     ];
+    /// Brillo que gana la punta.
+    const TIP: Vec3 = Vec3::new(0.09, 0.12, 0.015);
     /// Altura desde la que se seca la punta (más de 1: nunca).
     const DRY_FROM: [f32; TONES] = [2.0, 2.0, 2.0, 2.0, 2.0, 0.65, 0.4, 2.0];
     const DRY: Vec3 = Vec3::new(0.55, 0.42, 0.14);
     let side = TUFT_TEXTURE_SIDE as usize;
     let column = side / TONES;
-    let encode = |c: f32| {
-        let c = c.clamp(0.0, 1.0);
-        let srgb = if c <= 0.003_130_8 {
-            c * 12.92
-        } else {
-            1.055 * c.powf(1.0 / 2.4) - 0.055
-        };
-        (srgb * 255.0).round() as u8
-    };
     let mut rgba = Vec::with_capacity(side * side * 4);
     for y in 0..side {
         let t = y as f32 / (side - 1) as f32;
         for x in 0..side {
             let tone = x / column;
             let across = ((x % column) as f32 + 0.5) / column as f32;
-            let rib = 1.18 - 0.6 * (across - 0.5).abs();
+            let rib = 1.32 - 1.15 * (across - 0.5).abs();
+            // Grano, venas, fibras a lo largo y alguna mancha.
             let grain = 0.92 + 0.16 * hash01((x as i32, 0), y / 4, 21);
+            let veins = 1.0 + 0.26 * (across * std::f32::consts::TAU * 4.0).cos();
+            let fibre = 0.88 + 0.24 * hash01((x as i32, 0), y / 24, 37);
+            let spot = hash01(((x / 3) as i32, (y / 5) as i32), 0, 38);
+            let spot = if spot > 0.97 { 0.7 } else { 1.0 };
             let dry = ((t - DRY_FROM[tone]) * 4.0).clamp(0.0, 1.0);
             let color = Vec3::from_array(BASE[tone]).lerp(DRY, dry);
-            let color = color * (0.4 + 0.95 * t) * rib * grain;
-            rgba.extend([encode(color.x), encode(color.y), encode(color.z), 255]);
+            // Pie muy oscuro y punta clara.
+            let tip = TIP * ((t - 0.65) / 0.35).max(0.0);
+            let color = color * (0.2 + 1.15 * t.powf(1.3)) + tip;
+            let color = color * rib * grain * veins * fibre * spot;
+            let [r, g, b] = color.to_array().map(encode_srgb);
+            rgba.extend([r, g, b, 255]);
         }
     }
     rgba
@@ -310,31 +315,37 @@ fn icosphere(subdivide: bool) -> (Vec<Vec3>, Vec<[usize; 3]>) {
     (points, faces)
 }
 
+/// Repeticiones de la textura de piedra por unidad de malla.
+const STONE_UV_SCALE: f32 = 0.35;
+
 /// Alcance horizontal de una piedra unidad.
 pub(super) const PEBBLE_REACH: f32 = 1.35;
 
 /// Piedra de 80 triángulos (20 sin detalle) apoyada en `y = 0` sobre una base plana: esfera
-/// deformada con dos capas de ruido, cortes de fractura y estirada. Las
-/// normales van de lisas (cantos rodados) a facetadas (fragmentos). Cada
+/// deformada con tres capas de ruido, cortes de fractura y estirada, con
+/// normales facetadas. Cada
 /// `shape` da siempre la misma forma.
 fn pebble(shape: usize, detailed: bool) -> Geometry {
-    // Estirado, sesgo, rugosidad, cortes y suavizado de normales.
+    // Estirado, sesgo, rugosidad, cortes y suavizado de normales. Ninguna es
+    // lisa: hasta las desgastadas llevan caras de fractura.
     let (stretch, shear, rough, cuts, smooth) = [
-        (Vec3::new(1.15, 0.65, 0.95), 0.0, 0.18, 0, 1.0),
-        (Vec3::new(1.3, 0.42, 0.9), 0.05, 0.14, 0, 1.0),
-        (Vec3::new(1.45, 0.6, 0.7), 0.1, 0.2, 0, 0.9),
-        (Vec3::new(1.0, 0.8, 0.9), 0.15, 0.35, 1, 0.65),
-        (Vec3::new(1.2, 0.4, 1.0), -0.15, 0.3, 2, 0.25),
-        (Vec3::new(0.95, 0.8, 0.75), 0.25, 0.35, 3, 0.15),
-        (Vec3::new(1.25, 0.6, 0.65), -0.35, 0.3, 3, 0.1),
-        (Vec3::new(1.45, 0.5, 0.55), 0.2, 0.4, 3, 0.05),
+        (Vec3::new(1.15, 0.65, 0.85), 0.15, 0.38, 3, 0.25),
+        (Vec3::new(1.3, 0.45, 0.8), -0.2, 0.34, 4, 0.2),
+        (Vec3::new(1.45, 0.6, 0.7), 0.3, 0.4, 3, 0.2),
+        (Vec3::new(1.0, 0.8, 0.85), 0.2, 0.42, 4, 0.15),
+        (Vec3::new(1.2, 0.4, 1.0), -0.25, 0.36, 4, 0.1),
+        (Vec3::new(0.95, 0.8, 0.7), 0.3, 0.42, 5, 0.05),
+        (Vec3::new(1.25, 0.6, 0.6), -0.35, 0.38, 5, 0.05),
+        (Vec3::new(1.45, 0.5, 0.55), 0.25, 0.45, 4, 0.0),
     ][shape % PEBBLE_SHAPES];
     let seed = (shape as i32, 0);
     let offset = Vec3::splat(shape as f32 * 7.3);
     let (mut points, faces) = icosphere(detailed);
     for p in &mut points {
         let bumps = noise(*p * 1.4 + offset, 13) + 0.5 * noise(*p * 2.9 + offset, 16);
-        *p *= 1.0 + rough * bumps;
+        // Octava fina: rugosidad que se ve en la silueta.
+        let fine = 0.25 * noise(*p * 5.5 + offset, 24);
+        *p *= 1.0 + rough * (bumps + fine);
         for cut in 0..cuts {
             let part = |salt: u32| hash01(seed, cut, salt) * 2.0 - 1.0;
             let normal = Vec3::new(part(17), part(18).abs(), part(19)).normalize_or(Vec3::X);
@@ -369,7 +380,21 @@ fn pebble(shape: usize, detailed: bool) -> Geometry {
     for &face in &faces {
         let flat = area_normal(face).normalize_or_zero();
         let normals = face.map(|i| flat.lerp(around[i].normalize_or_zero(), smooth));
+        let first = geometry.0.len();
         triangle(&mut geometry, face.map(|i| points[i]), normals);
+        // Proyección por el eje dominante de la cara, para la textura.
+        let axis = flat.abs();
+        for vertex in &mut geometry.0[first..] {
+            let [x, y, z] = vertex.position;
+            let plane = if axis.y >= axis.x && axis.y >= axis.z {
+                Vec2::new(x, z)
+            } else if axis.x >= axis.z {
+                Vec2::new(z, -y)
+            } else {
+                Vec2::new(x, -y)
+            };
+            vertex.uv = (plane * STONE_UV_SCALE + Vec2::splat(shape as f32 * 0.37)).to_array();
+        }
     }
     geometry
 }
@@ -427,20 +452,9 @@ fn twig() -> Geometry {
     geometry
 }
 
-/// Raíz que asoma serpenteando y se vuelve a hundir.
-fn root() -> Geometry {
+fn no_geometry() -> Geometry {
     let mut geometry = Geometry::default();
-    stick(
-        &mut geometry,
-        &[
-            Vec3::new(-0.55, -0.02, 0.0),
-            Vec3::new(-0.25, 0.04, 0.09),
-            Vec3::new(0.02, 0.015, -0.02),
-            Vec3::new(0.28, 0.035, -0.1),
-            Vec3::new(0.55, -0.03, 0.02),
-        ],
-        0.05,
-    );
+    triangle(&mut geometry, [Vec3::ZERO; 3], [Vec3::Y; 3]);
     geometry
 }
 
@@ -451,7 +465,10 @@ pub(super) fn cover_meshes() -> [Geometry; LOD_MESHES] {
         TUFT => tuft(&TUFTS[0], 0),
         PEBBLE => pebble(0, true),
         TWIG => twig(),
-        ROOT => root(),
+        // Las ramas secas salen del modelo del plugin; hasta entonces (o sin
+        // él), un triángulo sin área.
+        ROOT => no_geometry(),
+        _ if (BRANCH_EXTRA..MESHES).contains(&mesh) || mesh >= BRANCH_FAR => no_geometry(),
         PEBBLE_FAR_ROUND => pebble(0, false),
         PEBBLE_FAR_SHARP => pebble(5, false),
         TUFT_MID_SHORT => tuft(&FAR_TUFTS[0], 0),

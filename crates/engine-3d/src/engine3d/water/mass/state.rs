@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use glam::Vec3;
 use rapier3d::prelude::ColliderHandle;
 
+use crate::engine3d::config_3d::lod_transition::hysteresis_level;
 use crate::engine3d::config_3d::physics_3d::StaticSolids;
 use crate::engine3d::ecs::{MeshComponent, MeshLocalAabb, NonSelectable, SurfacePbr, Transform};
 use crate::engine3d::ipc::{EngineEvent, SaveParticleEmitterSnapshot, send_event};
@@ -15,22 +16,11 @@ use super::{MASS_WIRE, MAX_MASS_WATERS, MassWater, TILE, mesh};
 /// Main thread time per frame for floors and for meshes.
 const FILL_BUDGET: Duration = Duration::from_millis(3);
 const MESH_BUDGET: Duration = Duration::from_millis(3);
-/// Distance (m) from which a tile uses 2 and 4 columns per cell.
-const LOD_DISTANCE: [f32; 2] = [96.0, 256.0];
-const LOD_MARGIN: f32 = 16.0;
-
-fn stride_for(distance: f32, current: i32) -> i32 {
-    let wanted = |margin: f32| {
-        if distance > LOD_DISTANCE[1] + margin {
-            4
-        } else if distance > LOD_DISTANCE[0] + margin {
-            2
-        } else {
-            1
-        }
-    };
-    let (coarse, fine) = (wanted(LOD_MARGIN), wanted(-LOD_MARGIN));
-    current.clamp(coarse, fine)
+/// Columns per cell of a tile: 1, 2 and 4 for the model LOD levels, with the
+/// models' hysteresis. Empty `thresholds` (LOD off) keep full detail.
+fn stride_for(distance: f32, current: i32, thresholds: &[f32]) -> i32 {
+    let level = current.max(1).trailing_zeros() as usize;
+    1 << hysteresis_level(level, distance, thresholds)
 }
 
 fn snapshot_of(water: &MassWater) -> SaveParticleEmitterSnapshot {
@@ -265,6 +255,8 @@ impl crate::engine3d::engine::State {
 
     fn mass_water_update_lod(&mut self) {
         let eye = self.camera_world_position();
+        let (thresholds, levels) = self.lod_thresholds();
+        let thresholds = &thresholds[..levels.min(2)];
         for body in &mut self.water.mass.bodies {
             let span = body.cell * TILE as f32;
             let origin = body.origin;
@@ -272,7 +264,7 @@ impl crate::engine3d::engine::State {
                 let gap = |p: f32, min: f32| (min - p).max(p - min - span).max(0.0);
                 let distance = gap(eye.x, origin[0] + tx as f32 * span)
                     .hypot(gap(eye.z, origin[1] + tz as f32 * span));
-                let stride = stride_for(distance, tile.stride);
+                let stride = stride_for(distance, tile.stride, thresholds);
                 if stride != tile.stride {
                     tile.stride = stride;
                     tile.dirty = true;

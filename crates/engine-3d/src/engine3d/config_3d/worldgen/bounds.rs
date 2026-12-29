@@ -131,10 +131,8 @@ impl crate::engine3d::engine::State {
         self.worldgen_drop_placements_outside(&new);
 
         let cell_camera = self.camera_world_position();
-        let mut collected: Vec<PendingChunk> = remesh
-            .into_iter()
-            .map(|key| PendingChunk { key, lod: 0 })
-            .collect();
+        let mut collected: Vec<PendingChunk> =
+            remesh.into_iter().map(|key| PendingChunk { key }).collect();
         let mut columns: Vec<(i32, i32)> = columns.into_iter().collect();
         columns.sort_unstable();
 
@@ -154,13 +152,7 @@ impl crate::engine3d::engine::State {
             }
             dedupe_pending(&mut collected);
             let origin = self.worldgen.scene_offset;
-            finalize_pending(
-                &mut collected,
-                cell,
-                cell_camera,
-                origin,
-                config.resolution.lod_enabled && self.model_lod_enabled,
-            );
+            finalize_pending(&mut collected, cell, cell_camera, origin);
             self.worldgen.total_chunks = collected.len() as u32;
             self.worldgen.pending = collected;
             self.worldgen.scan = None;
@@ -188,7 +180,6 @@ impl crate::engine3d::engine::State {
             max_y,
             cell,
             camera: cell_camera.to_array(),
-            lod_enabled: config.resolution.lod_enabled && self.model_lod_enabled,
             collected,
             columns: Some(columns),
             column_index: 0,
@@ -531,7 +522,13 @@ pub(super) fn edge_on_world_bounds(
             mix_terrain_u(a.uv[0], b.uv[0], t),
             mix(a.uv[1], b.uv[1]).clamp(0.0, 1.0),
         ],
-        tangent: [1.0, 0.0, 0.0, 1.0],
+        // Peso de roca de cueva (`unpack_terrain_uv`).
+        tangent: [
+            mix(a.tangent[0], b.tangent[0]),
+            mix(a.tangent[1], b.tangent[1]),
+            0.0,
+            1.0,
+        ],
     }
 }
 

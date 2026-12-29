@@ -115,8 +115,6 @@ pub struct WorldgenChunk {
 pub struct PendingChunk {
     /// Clave del chunk.
     pub key: ChunkKey,
-    /// Nivel de LOD del chunk (0 = resolución completa).
-    pub lod: u32,
 }
 
 /// Pose pendiente de spawn tras `wg_scatter` (presupuesto por frame).
@@ -193,10 +191,8 @@ pub struct ScanCursor {
     pub max_y: i32,
     /// Tamaño de chunk en metros.
     pub cell: f32,
-    /// Cámara en el momento de `world_gen_start` (orden y LOD).
+    /// Cámara en el momento de `world_gen_start` (orden).
     pub camera: [f32; 3],
-    /// `resolution.lodEnabled` efectivo: sin él, la política da LOD 0 siempre.
-    pub lod_enabled: bool,
     /// Chunks con contenido hallados hasta ahora.
     pub collected: Vec<PendingChunk>,
     /// Columnas XZ explícitas (recorte o crecimiento); `None` = barrido
@@ -353,7 +349,7 @@ pub struct WorldgenState {
     /// Token de la preparación vigente; al cambiar la ruta de la DLL se
     /// incrementa y el resultado en vuelo se descarta.
     pub terrain_prep_token: u64,
-    /// Hierba, piedrecitas, ramas y raíces alrededor de la cámara.
+    /// Hierba, piedrecitas y ramas alrededor de la cámara.
     pub(crate) ground_cover: super::ground_cover::GroundCover,
     /// Ground under the models that blend into the terrain.
     pub ground_contacts: super::ground_blend::GroundContacts,

@@ -14,8 +14,10 @@ use crate::engine3d::mesh::{InstanceData, Mesh, Vertex};
 use crate::engine3d::texture::{AlbedoArray, TextureArray};
 use crate::engine3d::vulkan::MeshBatch;
 
-use super::ground_cover_lod::{CellLod, LOD_MESHES, cell_distance};
-use super::ground_cover_meshes::{TUFT_TEXTURE_SIDE, cover_meshes, tuft_texture};
+use super::ground_cover_branches::{self, BRANCH_MODEL, BRANCH_SHAPES};
+use super::ground_cover_lod::{BRANCH_FAR, CellLod, LOD_MESHES, cell_distance};
+use super::ground_cover_meshes::{TONES, TUFT_TEXTURE_SIDE, cover_meshes, tuft_texture};
+use super::ground_cover_textures::{DETAIL_SIDE, STONE_MEAN, blade_normals, stone_textures};
 
 /// Lado de una celda (metros).
 pub(super) const CELL_M: f32 = 8.0;
@@ -38,19 +40,26 @@ pub(super) const KINDS: usize = 4;
 pub(super) const TUFT: usize = 0;
 pub(super) const PEBBLE: usize = 1;
 pub(super) const TWIG: usize = 2;
+/// Rama seca (modelo del plugin); las demás formas van al final.
 pub(super) const ROOT: usize = 3;
 /// Formas de piedrecita. La primera usa el hueco `PEBBLE`; las demás van tras
 /// los tipos, una malla instanciada por forma.
 pub(super) const PEBBLE_SHAPES: usize = 8;
-/// Las primeras formas son cantos rodados; el resto, fragmentos angulosos.
+/// Las primeras formas son cantos desgastados; el resto, fragmentos angulosos.
 pub(super) const ROUNDED_SHAPES: usize = 4;
 /// Parte de su probabilidad que conservan las piedrecitas (un 15 % menos).
 const PEBBLE_KEEP: f32 = 0.85;
+/// Lado de la rejilla de grupos de piedras (m) y parte de casillas con grupo.
+const STONE_GRID_M: f32 = 3.5;
+const STONE_GROUP_SHARE: f32 = 0.3;
+const STONE_MAX_CHANCE: f32 = 0.6;
 /// Formas de mata. La primera usa el hueco `TUFT`; las demás van al final.
 pub(super) const TUFT_SHAPES: usize = 5;
 /// Primer hueco de las formas de mata añadidas.
 pub(super) const TUFT_EXTRA: usize = KINDS + PEBBLE_SHAPES - 1;
-pub(super) const MESHES: usize = TUFT_EXTRA + TUFT_SHAPES - 1;
+/// Primer hueco de las formas de rama seca añadidas.
+pub(super) const BRANCH_EXTRA: usize = TUFT_EXTRA + TUFT_SHAPES - 1;
+pub(super) const MESHES: usize = BRANCH_EXTRA + BRANCH_SHAPES - 1;
 /// Reparto acumulado de las formas de mata: común, tupida, corta, alta y seca.
 const TUFT_SHARES: [f32; TUFT_SHAPES] = [0.35, 0.47, 0.70, 0.85, 1.0];
 /// Peso del bioma desierto desde el que no hay matas ni piedrecitas.
@@ -86,8 +95,10 @@ pub struct GroundCover {
     meshes: Option<[Mesh; LOD_MESHES]>,
     /// Capa blanca del array: el color lo pone cada instancia.
     layer: Option<u32>,
-    /// Capa con los colores de las briznas.
-    tuft_layer: Option<u32>,
+    /// Capas de detalle: color y normales de las briznas y de la piedra.
+    detail: Option<[u32; 4]>,
+    /// Capas de color y normales de las ramas secas; None sin su modelo.
+    branches: Option<[u32; 2]>,
     weights: HashMap<(i32, i32), Box<[Weights]>>,
     cells: HashMap<(i32, i32), Cell>,
     /// Celdas dibujadas y las instancias ya juntas por tipo.
@@ -309,12 +320,31 @@ fn is_desert(weights: Weights, desert_column: bool) -> bool {
     }
 }
 
+/// Multiplica la probabilidad de piedrecita: alta dentro de los grupos (uno
+/// por cada pocas casillas, de tamaño variable) y casi nula fuera.
+fn stone_factor(point: Vec2) -> f32 {
+    let home = (point / STONE_GRID_M).floor().as_ivec2();
+    let inside = (-1..=1).any(|dx| {
+        (-1..=1).any(|dz| {
+            let key = (home.x + dx, home.y + dz);
+            if hash01(key, 0, 40) >= STONE_GROUP_SHARE {
+                return false;
+            }
+            let jitter = Vec2::new(hash01(key, 0, 41), hash01(key, 0, 42));
+            let center = (Vec2::new(key.0 as f32, key.1 as f32) + jitter) * STONE_GRID_M;
+            point.distance(center) < 0.45 + 0.7 * hash01(key, 0, 43)
+        })
+    });
+    if inside { 6.0 } else { 0.25 }
+}
+
 /// Qué crece en un punto, según su material. `roll` en `[0, 1)`.
 fn pick_kind(
     weights: Weights,
     desert_column: bool,
     density: f32,
     clump: f32,
+    stones: f32,
     roll: f32,
 ) -> Option<usize> {
     let [grass, rock, sand, snow, forest] = weights.map(|w| f32::from(w) / 255.0);
@@ -329,7 +359,8 @@ fn pick_kind(
     let pebble = if desert {
         0.0
     } else {
-        grass * 0.02 + rock * 0.14 + soil * 0.1 + forest * 0.03
+        let ground = grass * 0.015 + rock * 0.14 + soil * 0.09 + forest * 0.02;
+        (ground * stones).min(STONE_MAX_CHANCE)
     };
     let chances = [
         (TUFT, tuft),
@@ -342,7 +373,7 @@ fn pick_kind(
         let start = reached;
         reached += chance * density;
         if roll < reached {
-            // Se recorta dentro del tramo para no desplazar ramas ni raíces.
+            // Se recorta dentro del tramo para no desplazar ramas.
             let thinned = kind == PEBBLE && roll >= start + (reached - start) * PEBBLE_KEEP;
             return (!thinned).then_some(kind);
         }
@@ -375,7 +406,8 @@ fn place(cell: (i32, i32), point: usize, kind: usize, at: Vec3, hit: Hit, forest
             (lean * tilt * yaw, stretch * radius, -radius * 0.25)
         }
         TWIG => (lean * yaw, Vec3::splat(0.2 + 0.3 * size), 0.012),
-        _ => (lean * yaw, Vec3::splat(0.45 + 0.5 * size), -0.015),
+        // Largo en metros de la rama seca.
+        _ => (lean * yaw, Vec3::splat(0.45 + 0.5 * size), -0.01),
     };
     Mat4::from_scale_rotation_translation(scale, rotation, at + Vec3::Y * lift)
 }
@@ -400,7 +432,8 @@ fn tint(kind: usize, forest: f32, shade: f32, hue: f32) -> [f32; 4] {
             STONES[(hue * STONES.len() as f32) as usize % STONES.len()] * (0.75 + 0.5 * shade)
         }
         TWIG => Vec3::new(0.2, 0.13, 0.07) * (0.7 + 0.6 * shade),
-        _ => Vec3::new(0.17, 0.11, 0.06) * (0.8 + 0.4 * shade),
+        // El color lo pone la textura del modelo.
+        _ => Vec3::splat(0.75 + 0.35 * shade),
     };
     [color.x, color.y, color.z, 1.0]
 }
@@ -444,23 +477,26 @@ fn build_cell(
         let clump = 0.15 + 1.3 * hash01(clump_key, 0, 9);
         let desert_column = patches[hit.patch].desert_column;
         let roll = hash01(cell, i, 2);
-        let Some(kind) = pick_kind(weights, desert_column, density, clump, roll) else {
+        let stones = stone_factor(points[i]);
+        let Some(kind) = pick_kind(weights, desert_column, density, clump, stones, roll) else {
             continue;
         };
         let forest = f32::from(weights[4]) / 255.0;
         let at = Vec3::new(points[i].x, hit.height, points[i].y);
         let mut instance = InstanceData::new(place(cell, i, kind, at, hit, forest), 0.0, layer);
         let shape = ((hash01(cell, i, 12) * PEBBLE_SHAPES as f32) as usize).min(PEBBLE_SHAPES - 1);
-        // Los cantos rodados brillan algo más que los fragmentos.
+        // Los cantos desgastados brillan algo más que los fragmentos.
         instance.flag_pad[3] = match kind {
-            PEBBLE if shape < ROUNDED_SHAPES => 0.65 + 0.15 * hash01(cell, i, 15),
-            PEBBLE => 0.82 + 0.13 * hash01(cell, i, 15),
+            PEBBLE if shape < ROUNDED_SHAPES => 0.82 + 0.1 * hash01(cell, i, 15),
+            PEBBLE => 0.9 + 0.08 * hash01(cell, i, 15),
             _ => 0.95,
         };
         instance.base_color_factor = tint(kind, forest, hash01(cell, i, 5), hash01(cell, i, 14));
         let pick = hash01(cell, i, 16);
         let tuft = TUFT_SHARES.iter().position(|&share| pick < share);
+        let branch = (hash01(cell, i, 17) * BRANCH_SHAPES as f32) as usize % BRANCH_SHAPES;
         let mesh = match (kind, tuft) {
+            (ROOT, _) if branch > 0 => BRANCH_EXTRA + branch - 1,
             (PEBBLE, _) if shape > 0 => KINDS + shape - 1,
             (TUFT, Some(tuft)) if tuft > 0 => TUFT_EXTRA + tuft - 1,
             _ => kind,
@@ -470,6 +506,39 @@ fn build_cell(
     (instances, total / count.max(1) as f32)
 }
 
+/// Textura y normales de matas, piedrecitas y ramas secas; las ramitas quedan
+/// lisas. Sin el modelo, las ramas secas no se dibujan.
+fn apply_detail(
+    instances: &mut [Vec<InstanceData>; MESHES],
+    detail: [u32; 4],
+    branches: Option<[u32; 2]>,
+) {
+    let [blade, blade_normal, stone, stone_normal] = detail;
+    for (slot, list) in instances.iter_mut().enumerate() {
+        let (albedo, normal, gain) = if slot == ROOT || slot >= BRANCH_EXTRA {
+            let Some([albedo, normal]) = branches else {
+                list.clear();
+                continue;
+            };
+            (albedo, normal, 1.0)
+        } else if slot == TUFT || slot >= TUFT_EXTRA {
+            (blade, blade_normal, 1.0)
+        } else if slot == PEBBLE || slot >= KINDS {
+            (stone, stone_normal, 1.0 / STONE_MEAN)
+        } else {
+            continue;
+        };
+        for instance in list {
+            instance.tex_layer_pad[0] = albedo as f32;
+            instance.material_maps[3] = normal as f32;
+            // Sin tangentes en las mallas: el marco sale de las derivadas.
+            instance.alpha_params[2] = 1.0;
+            for channel in &mut instance.base_color_factor[..3] {
+                *channel *= gain;
+            }
+        }
+    }
+}
 impl crate::engine3d::engine::State {
     /// Mantiene la cobertura alrededor de lo que mira la cámara.
     pub(crate) fn ground_cover_update(&mut self, eye: Vec3, forward: Vec3) {
@@ -499,11 +568,8 @@ impl crate::engine3d::engine::State {
             };
             let patches = self.ground_cover_patches(key);
             let (mut instances, height) = build_cell(key, &patches, cover.density, layer);
-            if let Some(tuft_layer) = cover.tuft_layer {
-                let (first, extra) = instances.split_at_mut(TUFT_EXTRA);
-                for instance in first[TUFT].iter_mut().chain(extra.iter_mut().flatten()) {
-                    instance.tex_layer_pad[0] = tuft_layer as f32;
-                }
+            if let Some(detail) = cover.detail {
+                apply_detail(&mut instances, detail, cover.branches);
             }
             let previous = self.worldgen.ground_cover.cells.get(&key);
             let cell = Cell {
@@ -521,7 +587,10 @@ impl crate::engine3d::engine::State {
         let thresholds = &thresholds[..levels.min(2)];
         let now = std::time::Instant::now();
         let cover = &mut self.worldgen.ground_cover;
-        cover.cells.retain(|key, _| wanted.contains(key));
+        // Las que salen del alcance siguen hasta terminar su fundido.
+        cover
+            .cells
+            .retain(|key, cell| wanted.contains(key) || !cell.lod.gone(now));
         let ground = wanted
             .iter()
             .find_map(|key| cover.cells.get(key))
@@ -530,15 +599,25 @@ impl crate::engine3d::engine::State {
             cover.hide();
             return;
         }
-        let shown: Vec<(i32, i32)> = wanted
+        let mut leaving: Vec<(i32, i32)> = cover
+            .cells
+            .keys()
+            .filter(|key| !wanted.contains(key))
+            .copied()
+            .collect();
+        leaving.sort_unstable();
+        let mut shown: Vec<(i32, i32)> = wanted
             .into_iter()
             .filter(|key| cover.cells.contains_key(key))
             .collect();
+        let staying = shown.len();
+        // Al final: son las primeras en caer si no caben.
+        shown.extend(leaving);
         let mut changed = built > 0 || shown != cover.shown;
-        for key in &shown {
+        for (index, key) in shown.iter().enumerate() {
             if let Some(cell) = cover.cells.get_mut(key) {
                 let distance = cell_distance(*key, cell.height, eye);
-                changed |= cell.lod.update(distance, thresholds, now);
+                changed |= cell.lod.update(distance, thresholds, now, index < staying);
             }
         }
         if !changed {
@@ -572,25 +651,32 @@ impl crate::engine3d::engine::State {
                 }
             }
         }
-        if self.worldgen.ground_cover.tuft_layer.is_none() {
-            let side = TUFT_TEXTURE_SIDE;
-            match self
-                .texture_array
-                .pack(&self.vulkan, &tuft_texture(), side, side)
-            {
-                Ok(layer) if layer != TextureArray::fallback_layer() => {
-                    self.worldgen.ground_cover.tuft_layer = Some(layer);
-                }
-                _ => {
-                    log::warn!("[worldgen] sin capa de textura para las matas");
-                    self.worldgen.ground_cover.density = 0.0;
-                    return false;
+        if self.worldgen.ground_cover.detail.is_none() {
+            let [stone, stone_normal] = stone_textures();
+            let textures = [
+                (TUFT_TEXTURE_SIDE, tuft_texture()),
+                (DETAIL_SIDE, blade_normals(TONES)),
+                (DETAIL_SIDE, stone),
+                (DETAIL_SIDE, stone_normal),
+            ];
+            let mut layers = [0; 4];
+            for (slot, (side, rgba)) in layers.iter_mut().zip(textures) {
+                match self.texture_array.pack(&self.vulkan, &rgba, side, side) {
+                    Ok(layer) if layer != TextureArray::fallback_layer() => *slot = layer,
+                    _ => {
+                        log::warn!("[worldgen] sin capas de textura para la cobertura del suelo");
+                        self.worldgen.ground_cover.density = 0.0;
+                        return false;
+                    }
                 }
             }
+            self.worldgen.ground_cover.detail = Some(layers);
         }
         if self.worldgen.ground_cover.meshes.is_none() {
+            let mut geometry = cover_meshes();
+            self.load_cover_branches(&mut geometry);
             let gpu = &self.vulkan;
-            let meshes = cover_meshes().map(|(vertices, indices): (Vec<Vertex>, Vec<u32>)| {
+            let meshes = geometry.map(|(vertices, indices): (Vec<Vertex>, Vec<u32>)| {
                 crate::engine3d::mesh::upload(gpu, &vertices, &indices, "ground-cover", None)
             });
             self.worldgen.ground_cover.meshes = Some(meshes);
@@ -598,6 +684,52 @@ impl crate::engine3d::engine::State {
         true
     }
 
+    /// Pone las mallas y capas de las ramas secas, si el plugin trae el modelo.
+    fn load_cover_branches(&mut self, geometry: &mut [(Vec<Vertex>, Vec<u32>); LOD_MESHES]) {
+        let loaded = self
+            .worldgen
+            .library_path
+            .as_deref()
+            .and_then(|path| std::path::Path::new(path).parent())
+            .ok_or_else(|| "sin carpeta del plugin".to_string())
+            .and_then(|dir| ground_cover_branches::load(&dir.join(BRANCH_MODEL)))
+            .and_then(|branches| {
+                let mut layers = [0; 2];
+                for (layer, texture) in layers.iter_mut().zip([&branches.albedo, &branches.normal])
+                {
+                    *layer = self
+                        .texture_array
+                        .pack(
+                            &self.vulkan,
+                            texture.effective_rgba(),
+                            texture.width,
+                            texture.height,
+                        )
+                        .ok()
+                        .filter(|&layer| layer != TextureArray::fallback_layer())
+                        .ok_or("sin capas de textura")?;
+                }
+                Ok((branches.shapes, layers))
+            });
+        self.worldgen.ground_cover.branches = match loaded {
+            Ok((shapes, layers)) => {
+                for (shape, [near, far]) in shapes.into_iter().enumerate() {
+                    let slot = if shape == 0 {
+                        ROOT
+                    } else {
+                        BRANCH_EXTRA + shape - 1
+                    };
+                    geometry[slot] = near;
+                    geometry[BRANCH_FAR + shape] = far;
+                }
+                Some(layers)
+            }
+            Err(error) => {
+                log::warn!("[worldgen] sin ramas secas en la cobertura: {error}");
+                None
+            }
+        };
+    }
     /// Mallas de terreno que pasan bajo una celda.
     fn ground_cover_patches(&self, cell: (i32, i32)) -> Vec<SurfacePatch<'_>> {
         let low = Vec2::new(cell.0 as f32, cell.1 as f32) * CELL_M;

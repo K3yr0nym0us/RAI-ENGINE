@@ -355,7 +355,6 @@ fn run_job_inner(
                     scan.cell,
                     Vec3::from_array(scan.camera),
                     origin,
-                    scan.lod_enabled,
                 );
             }
         }
@@ -380,7 +379,7 @@ fn run_job_inner(
             let _ = msg_tx.send(WorldgenWorkerMsg::Cancelled { generation });
             return;
         }
-        match mesh_chunk_cpu(ffi, handle, chunk.key, chunk.lod, &mut splat_cache) {
+        match mesh_chunk_cpu(ffi, handle, chunk.key, 0, &mut splat_cache) {
             Ok(cpu) => {
                 if msg_tx
                     .send(WorldgenWorkerMsg::ChunkReady {
@@ -487,10 +486,7 @@ fn scan_column(
         // # Seguridad: handle vivo; el engine no llama a la DLL hasta Cancelled/Finished.
         let status = unsafe { (ffi.chunk_status)(handle, cx, cy, cz) };
         if status == 1 {
-            scan.collected.push(PendingChunk {
-                key: (cx, cy, cz),
-                lod: 0,
-            });
+            scan.collected.push(PendingChunk { key: (cx, cy, cz) });
         } else if status < 0 {
             return Some(format!("wg_chunk_status({cx}, {cy}, {cz}) inválido"));
         }
@@ -622,11 +618,12 @@ fn copy_vertices(buffers: &WgMeshBuffers) -> Result<Vec<Vertex>, String> {
     };
     let mut vertices = Vec::with_capacity(count);
     for i in 0..count {
+        let (u, tangent) = super::splat::unpack_terrain_uv(uvs[i * 2]);
         vertices.push(Vertex {
             position: [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]],
             normal: [normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]],
-            uv: [uvs[i * 2], uvs[i * 2 + 1]],
-            tangent: [1.0, 0.0, 0.0, 1.0],
+            uv: [u, uvs[i * 2 + 1]],
+            tangent,
         });
     }
     Ok(vertices)
@@ -771,7 +768,6 @@ mod tests {
             max_y: 0,
             cell: 32.0,
             camera: [0.0; 3],
-            lod_enabled: false,
             collected: Vec::new(),
             columns: None,
             column_index: 0,

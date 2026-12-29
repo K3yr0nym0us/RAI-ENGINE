@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine3d::config_3d::lod_transition::{fade_casts_shadow, fade_in_code, fade_out_code};
 
 /// Cierra el scope de puffin anterior y abre el siguiente tramo de
 /// `render_into`; sin la feature `profiling` no genera código.
@@ -301,7 +302,16 @@ impl State {
                 continue;
             }
             let casts_shadow = caster && !entity_skips_shadow_cast(self, id);
-            let level = skinned_levels.get(&id).copied().unwrap_or(0);
+            // En un cambio de nivel se dibujan los dos, con fundido.
+            let choice = skinned_levels.get(&id);
+            let level = choice.map_or(0, |choice| choice.level);
+            let lods = match choice.and_then(|choice| choice.fading) {
+                Some((from, progress)) => [
+                    Some((level, fade_in_code(progress))),
+                    Some((from, fade_out_code(progress, false))),
+                ],
+                None => [Some((level, 0.0)), None],
+            };
             let is_selected =
                 self.selected_entity == Some(id) || self.selected_entities.contains(&id);
             let is_hovered = self.hovered_entity == Some(id);
@@ -350,13 +360,16 @@ impl State {
                 if let Some(pbr) = self.world.get::<SurfacePbr>(id) {
                     apply_surface_pbr_to_instance(&mut inst, pbr);
                 }
-                let skinned = crate::engine3d::mesh::SkinnedInstanceData::from_instance(&inst);
                 // BLEND (glTF) siempre al lote transparente: en opaco el shader
-                // descartar├¡a sus texels con alfa < 0.98 (pelo de tarjetas).
+                // descartaría sus texels con alfa < 0.98 (pelo de tarjetas).
                 let transparent = inst.flag_pad[1] < 0.98 || inst.alpha_params[1] > 1.5;
                 let needs_forward = strict;
-                let needs_shadow = casts_shadow && !transparent;
-                if needs_forward || needs_shadow {
+                for &(level, fade) in lods.iter().flatten() {
+                    // En un fundido solo proyecta sombra el nivel entrante.
+                    let needs_shadow = casts_shadow && !transparent && fade_casts_shadow(fade);
+                    if !needs_forward && !needs_shadow {
+                        continue;
+                    }
                     // Sin entrada GPU no hay geometría que agrupar ni dibujar.
                     let Some(entry) = self.skinned_gpu_meshes.get(gpu_idx) else {
                         continue;
@@ -364,9 +377,11 @@ impl State {
                     let Some(mesh) = entry.mesh.as_ref() else {
                         continue;
                     };
+                    let level = level as u8;
+                    inst.alpha_params[3] = fade;
                     pieces.push(SkinnedPiece {
                         gpu_idx,
-                        inst: skinned,
+                        inst: crate::engine3d::mesh::SkinnedInstanceData::from_instance(&inst),
                         albedo,
                         transparent,
                         needs_forward,

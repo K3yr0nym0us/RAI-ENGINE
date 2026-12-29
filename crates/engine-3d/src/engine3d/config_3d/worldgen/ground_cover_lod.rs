@@ -2,17 +2,20 @@
 //! fundido de los modelos. El nivel se decide por celda; las formas se juntan en
 //! pocas mallas al alejarse.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use glam::Vec3;
 
 use crate::engine3d::config_3d::lod_transition::{
-    LodChoice, fade_in_code, fade_out_code, fresh_level, step_level,
+    LOD_FADE_SECONDS, LodChoice, fade_in_code, fade_out_code, fresh_level, step_level,
 };
 use crate::engine3d::config_3d::model_lod::lod_distance;
 use crate::engine3d::mesh::InstanceData;
 
-use super::ground_cover::{CELL_M, KINDS, MESHES, PEBBLE, ROUNDED_SHAPES, TUFT, TUFT_EXTRA};
+use super::ground_cover::{
+    BRANCH_EXTRA, CELL_M, KINDS, MESHES, PEBBLE, ROOT, ROUNDED_SHAPES, TUFT, TUFT_EXTRA,
+};
+use super::ground_cover_branches::BRANCH_SHAPES;
 
 /// Mallas de lejos, tras las de cerca: cantos, fragmentos, matas bajas y altas
 /// de LOD 1 y la única mata de LOD 2.
@@ -21,7 +24,9 @@ pub(super) const PEBBLE_FAR_SHARP: usize = MESHES + 1;
 pub(super) const TUFT_MID_SHORT: usize = MESHES + 2;
 pub(super) const TUFT_MID_TALL: usize = MESHES + 3;
 pub(super) const TUFT_FAR: usize = MESHES + 4;
-pub(super) const LOD_MESHES: usize = MESHES + 5;
+/// Primera malla de lejos de las ramas secas.
+pub(super) const BRANCH_FAR: usize = MESHES + 5;
+pub(super) const LOD_MESHES: usize = BRANCH_FAR + BRANCH_SHAPES;
 /// Primera forma de mata alta.
 const TALL_TUFTS: usize = 3;
 /// Tamaño mínimo de una piedrecita en cada nivel (m).
@@ -41,6 +46,14 @@ fn lod_slot(slot: usize, level: usize) -> Option<usize> {
             PEBBLE_FAR_ROUND
         });
     }
+    let branch = match slot {
+        ROOT => Some(0),
+        _ if slot >= BRANCH_EXTRA => Some(slot - BRANCH_EXTRA + 1),
+        _ => None,
+    };
+    if let Some(shape) = branch {
+        return (level == 1).then_some(BRANCH_FAR + shape);
+    }
     let tuft = match slot {
         TUFT => Some(0),
         _ if slot >= TUFT_EXTRA => Some(slot - TUFT_EXTRA + 1),
@@ -50,7 +63,7 @@ fn lod_slot(slot: usize, level: usize) -> Option<usize> {
         Some(_) if level >= 2 => Some(TUFT_FAR),
         Some(shape) if shape >= TALL_TUFTS => Some(TUFT_MID_TALL),
         Some(_) => Some(TUFT_MID_SHORT),
-        // Ramas y raíces.
+        // Ramitas.
         None => (level == 1).then_some(slot),
     }
 }
@@ -81,15 +94,53 @@ pub(super) struct CellLod {
     /// Estaba en pantalla: sus cambios se funden.
     shown: bool,
     fading: Option<(usize, f32)>,
+    /// Fundido de borde: si la celda sale y desde cuándo.
+    edge: Option<(bool, Instant)>,
+    edge_code: Option<f32>,
 }
 
 impl CellLod {
-    /// Avanza el nivel; `true` si cambia lo que hay que dibujar. `thresholds`
-    /// vacío (LOD apagado) deja el detalle completo.
-    pub(super) fn update(&mut self, distance: f32, thresholds: &[f32], now: Instant) -> bool {
+    /// Avanza el nivel y el fundido de borde; `true` si cambia lo que hay que
+    /// dibujar. `wanted` es falso cuando la celda queda fuera del alcance.
+    /// `thresholds` vacío (LOD apagado) deja el detalle completo.
+    pub(super) fn update(
+        &mut self,
+        distance: f32,
+        thresholds: &[f32],
+        now: Instant,
+        wanted: bool,
+    ) -> bool {
+        let progress = |started: Instant| {
+            now.saturating_duration_since(started).as_secs_f32() / LOD_FADE_SECONDS
+        };
         if !self.shown {
             self.shown = true;
             self.level = fresh_level(distance, thresholds) as u8;
+            self.edge = Some((false, now));
+        } else if self.edge.map_or(!wanted, |(leaving, _)| leaving == wanted) {
+            // Empieza, o se invierte desde la cobertura que ya tenía.
+            let done = self
+                .edge
+                .map_or(1.0, |(_, started)| progress(started).min(1.0));
+            let back = Duration::from_secs_f32(LOD_FADE_SECONDS * (1.0 - done));
+            let started = now.checked_sub(back).unwrap_or(now);
+            self.edge = Some((!wanted, started));
+            self.fade = None;
+            self.fading = None;
+        }
+        if let Some((leaving, started)) = self.edge {
+            let done = progress(started);
+            if done >= 1.0 && !leaving {
+                self.edge = None;
+                self.edge_code = None;
+            } else {
+                let done = done.clamp(0.001, 0.999);
+                self.edge_code = Some(if leaving {
+                    fade_out_code(done, false)
+                } else {
+                    fade_in_code(done)
+                });
+            }
             return true;
         }
         let before = (self.level, self.fading.is_some());
@@ -99,6 +150,13 @@ impl CellLod {
         fading.is_some() || before != (self.level, false)
     }
 
+    /// La celda ya terminó de salir (o nunca estuvo en pantalla).
+    pub(super) fn gone(&self, now: Instant) -> bool {
+        !self.shown
+            || self.edge.is_some_and(|(leaving, started)| {
+                leaving && now.saturating_duration_since(started).as_secs_f32() >= LOD_FADE_SECONDS
+            })
+    }
     /// Añade las piezas de la celda a las mallas de su nivel.
     pub(super) fn append(
         &self,
@@ -107,6 +165,10 @@ impl CellLod {
         left: &mut usize,
     ) {
         let level = usize::from(self.level);
+        if let Some(code) = self.edge_code {
+            append_level(instances, level, code, visible, left);
+            return;
+        }
         match self.fading {
             Some((from, progress)) => {
                 append_level(instances, level, fade_in_code(progress), visible, left);
@@ -152,7 +214,7 @@ mod tests {
 
     use glam::Mat4;
 
-    use super::super::ground_cover::{ROOT, TWIG};
+    use super::super::ground_cover::TWIG;
     use super::super::ground_cover_meshes::cover_meshes;
     use super::*;
 
@@ -174,7 +236,7 @@ mod tests {
     #[test]
     fn lod_off_keeps_full_detail() {
         let mut lod = CellLod::default();
-        lod.update(500.0, &[], Instant::now());
+        lod.update(500.0, &[], Instant::now(), true);
         let visible = drawn(&lod);
         assert!(visible[..MESHES].iter().all(|list| list.len() == 2));
         assert!(visible[MESHES..].iter().all(Vec::is_empty));
@@ -183,7 +245,7 @@ mod tests {
     #[test]
     fn far_cells_merge_meshes_and_drop_small_pebbles() {
         let mut lod = CellLod::default();
-        lod.update(500.0, &[40.0, 100.0], Instant::now());
+        lod.update(500.0, &[40.0, 100.0], Instant::now(), true);
         let visible = drawn(&lod);
         assert!(visible[..MESHES].iter().all(Vec::is_empty));
         assert_eq!(visible[TUFT_FAR].len(), 10);
@@ -194,16 +256,33 @@ mod tests {
     #[test]
     fn a_level_change_draws_both_levels_until_it_has_faded() {
         let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let thresholds = [40.0, 100.0];
         let mut lod = CellLod::default();
-        lod.update(10.0, &[40.0, 100.0], start);
-        assert!(!lod.update(10.0, &[40.0, 100.0], start));
-        assert!(lod.update(60.0, &[40.0, 100.0], start));
+        lod.update(10.0, &thresholds, start, true);
+        assert!(lod.update(10.0, &thresholds, at(1), true));
+        assert!(!lod.update(10.0, &thresholds, at(1), true));
+        assert!(lod.update(60.0, &thresholds, at(1), true));
         let visible = drawn(&lod);
         assert!(!visible[TUFT].is_empty() && !visible[TUFT_MID_SHORT].is_empty());
-        assert!(lod.update(60.0, &[40.0, 100.0], start + Duration::from_secs(1)));
+        assert!(lod.update(60.0, &thresholds, at(2), true));
         assert!(drawn(&lod)[TUFT].is_empty());
     }
 
+    #[test]
+    fn a_cell_fades_in_and_out_at_the_edge() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut lod = CellLod::default();
+        lod.update(10.0, &[], start, true);
+        assert!(drawn(&lod)[TUFT][0].alpha_params[3] > 0.0);
+        lod.update(10.0, &[], at(1000), true);
+        assert_eq!(drawn(&lod)[TUFT][0].alpha_params[3], 0.0);
+        lod.update(10.0, &[], at(1000), false);
+        assert!(drawn(&lod)[TUFT][0].alpha_params[3] < 0.0);
+        assert!(!lod.gone(at(1100)));
+        assert!(lod.gone(at(2000)));
+    }
     #[test]
     fn far_meshes_are_cheaper() {
         let meshes = cover_meshes();

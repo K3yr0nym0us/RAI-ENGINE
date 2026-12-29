@@ -31,6 +31,24 @@ const NULL_SLOT: u32 = u32::MAX;
 /// (`forward.frag`) trata `uv.x >= 1.5` como la capa Stone. La boca y el
 /// túnel visto desde fuera se quedan en `[0, 1]` y usan el splat de superficie.
 pub const CAVE_INTERIOR_UV_OFFSET: f32 = 2.0;
+/// La roca de cueva entra fundida según la profundidad bajo el terreno (m):
+/// nada en el borde de la boca, toda a partir de `ROCK_FULL_DEPTH`.
+const ROCK_START_DEPTH: f32 = 0.25;
+pub const ROCK_FULL_DEPTH: f32 = 2.75;
+
+/// Separa el `uv.x` del mesher en la coordenada de splat y, en triángulos de
+/// cueva, el peso de roca `0..1` del vértice: `u + 2 * (1 + peso * 255)`.
+#[must_use]
+pub fn split_uv(u: f32) -> (f32, Option<f32>) {
+    if u < CAVE_INTERIOR_UV_OFFSET {
+        return (u, None);
+    }
+    let code = (u / CAVE_INTERIOR_UV_OFFSET).floor();
+    (
+        u - code * CAVE_INTERIOR_UV_OFFSET,
+        Some((code - 1.0) / 255.0),
+    )
+}
 
 /// Buffer de geometría de un chunk (posiciones/normales/UV separados + índices).
 ///
@@ -99,9 +117,9 @@ pub struct DensityGrid {
     pub pad: u32,
     /// Densidades en orden `x + y * dim + z * dim * dim` (x más rápido).
     pub data: Vec<f32>,
-    /// Puntos cuya superficie la talló una cueva, en el orden de `data`.
-    /// Vacío si el grid no tiene cuevas.
-    pub carved: Vec<bool>,
+    /// Por punto, en el orden de `data`: si su superficie la talló una cueva y
+    /// cuántos metros queda bajo el terreno. Vacío si el grid no tiene cuevas.
+    pub carved: Vec<(bool, f32)>,
     /// Posición de mundo del punto de grid `(0, 0, 0)` (incluye el padding).
     pub origin: Vec3,
     /// Tamaño de voxel en metros.
@@ -119,10 +137,10 @@ impl DensityGrid {
         self.data[x as usize + y as usize * dim + z as usize * dim * dim]
     }
 
-    fn is_carved(&self, [x, y, z]: [u32; 3]) -> bool {
+    fn carved_at(&self, [x, y, z]: [u32; 3]) -> (bool, f32) {
         let dim = self.dim as usize;
         let index = x as usize + y as usize * dim + z as usize * dim * dim;
-        self.carved.get(index).copied().unwrap_or(false)
+        self.carved.get(index).copied().unwrap_or((false, 0.0))
     }
 
     /// Posición de mundo del punto de grid con padding.
@@ -234,7 +252,7 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
     let mut edge_pos = [Vec3A::ZERO; 12];
     let mut edge_normal = [Vec3A::ZERO; 12];
     let mut edge_slots = [0usize; 12];
-    let mut edge_carved = [false; 12];
+    let mut edge_rock = [None::<f32>; 12];
 
     for cz in 0..cells {
         for cy in 0..cells {
@@ -288,7 +306,13 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
                     let pb = origin + Vec3A::new(cb[0] as f32, cb[1] as f32, cb[2] as f32) * voxel;
                     let p = edge_point(pa, values[a], pb, values[b]);
                     edge_pos[edge] = p;
-                    edge_carved[edge] = grid.is_carved(ca) || grid.is_carved(cb);
+                    let (carved_a, depth_a) = grid.carved_at(ca);
+                    let (carved_b, depth_b) = grid.carved_at(cb);
+                    let along = ((p - pa).length() / voxel).clamp(0.0, 1.0);
+                    let depth = depth_a + (depth_b - depth_a) * along;
+                    edge_rock[edge] = (carved_a || carved_b).then(|| {
+                        crate::field::smoothstep(ROCK_START_DEPTH, ROCK_FULL_DEPTH, depth)
+                    });
                     edge_normal[edge] = edge_normal_at(
                         values[a],
                         values[b],
@@ -298,10 +322,14 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
 
                     // Si el cruce cuantiza al mismo punto que un corner, todas
                     // las aristas que llegan a él comparten el mismo vértice.
+                    // El vértice de un corner es el corner exacto: así no depende
+                    // de qué arista llega primero, que cambia entre chunks vecinos.
                     let qp = quantize_key(p, quant);
                     edge_slots[edge] = if qp == quantize_key(pa, quant) {
+                        edge_pos[edge] = pa;
                         corner_slot(dim, ca[0], ca[1], ca[2])
                     } else if qp == quantize_key(pb, quant) {
+                        edge_pos[edge] = pb;
                         corner_slot(dim, cb[0], cb[1], cb[2])
                     } else {
                         let axis = if ca[0] != cb[0] {
@@ -341,7 +369,7 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
                     let na = edge_normal[ea];
                     let (mut sb, mut sc) = (edge_slots[eb], edge_slots[ec]);
                     let sa = edge_slots[ea];
-                    let (mut kb, mut kc) = (edge_carved[eb], edge_carved[ec]);
+                    let (mut kb, mut kc) = (edge_rock[eb], edge_rock[ec]);
                     let face_normal = (vb - va).cross(vc - va);
                     let outward = (na + nb + nc) * 0.333_333_34;
                     if face_normal.dot(outward) < 0.0 {
@@ -357,7 +385,7 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
                         sa,
                         va,
                         na,
-                        chunk_uv(grid, va.into(), edge_carved[ea]),
+                        chunk_uv(grid, va.into(), edge_rock[ea]),
                     );
                     let ib = vertex_index(
                         out,
@@ -393,8 +421,8 @@ pub fn mesh_chunk_into(grid: &DensityGrid, out: &mut MeshBuffer) {
 }
 
 /// Un triángulo con vértices de cueva y de superficie interpolaría `uv.x`
-/// entre ambos rangos y pintaría texturas de fuera dentro de la cueva: pasa
-/// entero a roca, duplicando los vértices que comparte con el exterior.
+/// entre ambos rangos: pasa entero al rango de cueva, duplicando los vértices
+/// que comparte con el exterior, que entran con peso de roca 0.
 fn paint_whole_triangles(out: &mut MeshBuffer) {
     let in_cave = |uv: [f32; 2]| uv[0] >= CAVE_INTERIOR_UV_OFFSET;
     let mut copies = HashMap::<u32, u32>::new();
@@ -462,9 +490,9 @@ fn vertex_index(
 }
 
 /// UV de la columna XZ (sin el padding del grid), en `[0, 1]`.
-/// En la roca tallada por una cueva, `uv.x` lleva
-/// [`CAVE_INTERIOR_UV_OFFSET`] para que el shader pinte piedra.
-fn chunk_uv(grid: &DensityGrid, pos: Vec3, carved: bool) -> [f32; 2] {
+/// En la superficie tallada por una cueva, `uv.x` lleva además el peso de
+/// roca (ver [`split_uv`]).
+fn chunk_uv(grid: &DensityGrid, pos: Vec3, rock: Option<f32>) -> [f32; 2] {
     let cells = grid.dim.saturating_sub(2 * grid.pad + 1).max(1) as f32;
     let origin = grid.origin + Vec3::splat(grid.pad as f32 * grid.voxel_size);
     let size = (cells * grid.voxel_size).max(1.0e-4);
@@ -472,8 +500,8 @@ fn chunk_uv(grid: &DensityGrid, pos: Vec3, carved: bool) -> [f32; 2] {
         ((pos.x - origin.x) / size).clamp(0.0, 1.0),
         ((pos.z - origin.z) / size).clamp(0.0, 1.0),
     ];
-    if carved {
-        uv[0] += CAVE_INTERIOR_UV_OFFSET;
+    if let Some(weight) = rock {
+        uv[0] += CAVE_INTERIOR_UV_OFFSET * (1.0 + (weight * 255.0).round());
     }
     uv
 }

@@ -80,36 +80,20 @@ extended_scope:
   lod_terrain_worldgen:
     status: implementado
     detail: |
-      El terrain worldgen aplica LOD por chunk. Política (engine,
-      `config_3d/worldgen/mod.rs::finalize_pending` + `terrain_lod_for_distance`):
-      el nivel se asigna por distancia XZ de la cámara de generación al centro
-      del chunk — nunca por la capa Y, así un chunk bajo la cámara no se degrada
-      por altura — con el ancla de cámara capturada al planificar la generación
-      (`ScanCursor::camera` en el barrido; la actual en el retrim), porque no hay
-      cámara viva en el hilo del worker. Umbrales: LOD 1 desde
-      `max(128 m, 4 celdas)` y LOD 2 desde `max(256 m, 8 celdas)` — con voxel de
-      1 m (celda de 32 m) son 128/256 m; con voxel de 2 m (celda de 64 m),
-      256/512 m. `lod_enabled` cableado de punta a punta: el editor lo envía
-      `lodEnabled: true` al crear el mundo (`editor/worldgen.rs`), el engine lo
-      lee de `resolution.lodEnabled` de la config del plugin y lo pasa a la
-      política; `false`, ausente o una distancia no finita fuerzan LOD 0.
-      Muestreo en `plugins/worldgen/src/chunks.rs::sample_chunk_grid_lod`
-      (niveles 0/1/2 duplicando el voxel sobre las mismas celdas de chunk) y
-      skirt de perímetro del mesher (`mesher/mod.rs::add_lod_skirt`,
-      un voxel LOD, solo con LOD > 0) con el winding hacia fuera.
-      Test de costura entre chunks vecinos a distinto LOD (pares 1/0 y 2/1) en
-      `plugins/worldgen/tests/lod_skirt.rs`: el escalón positivo cabe en el drop
-      y la skirt lo tapa; la banda negativa queda acotada en el test.
-      Pendientes explícitos:
-      - Ancla fija: el nivel se fija al planificar/finalizar la generación; no
-        hay reasignación al alejarse ni al acercarse la cámara en vivo.
-      - Banda grueso < fino: donde el lado grueso queda por debajo del fino la
-        skirt (que solo desciende) no la cubre; medida ≤ 0,11 m en campo real,
-        subpíxel a ≥ 128 m, sin verificación visual en runtime.
-      - Verificación visual en runtime de la costura: pendientes fuertes y
-        bordes del rectángulo del mundo (el test es geométrico, sin GPU).
-      - Coste de la skirt también entre iguales: se genera en todo el perímetro
-        de cada chunk con LOD > 0 aunque el vecino tenga el mismo nivel.
+      El engine genera todos los chunks a resolución completa (LOD 0 del
+      plugin): la colisión es exacta y los bordes entre chunks coinciden bit a
+      bit (`plugins/worldgen/tests/mesher_topology.rs`). La calidad por
+      distancia la pone el LOD de índices del dibujado (`runtime_lod`,
+      `meshopt` con bordes bloqueados), que sigue `set_model_lod` en vivo.
+      `resolution.lodEnabled` ya no lo lee el engine; la ABI `wg_mesh_chunk`
+      conserva el parámetro `lod` y su skirt para otros consumidores.
+  distance_quality_rules:
+    status: implementado
+    detail: |
+      Siguen los mismos ajustes: cobertura del suelo (por celda, con fundido
+      también en el borde de su alcance), agua en masa (paso de malla 1/2/4),
+      emisores de partículas (emiten 100/50/25 %) y personajes animados (con
+      fundido entre niveles).
   particles_global_budget:
     status: implementado
     detail: |

@@ -208,6 +208,48 @@ fn open_hillsides_are_not_painted_as_cave_rock() {
 }
 
 #[test]
+fn cave_mouth_rock_fades_in_with_depth() {
+    use rai_worldgen::chunks::{CHUNK_SIZE, ChunkKey, sample_chunk_grid_lod};
+    use rai_worldgen::mesher::{ROCK_FULL_DEPTH, mesh_chunk, split_uv};
+
+    let config = cave_config();
+    let field = DensityField::new(&config);
+    let cell = CHUNK_SIZE as f32 * config.resolution.voxel_size;
+    for lod in 0..3 {
+        let (mut ground, mut blend, mut rock) = (0usize, 0usize, 0usize);
+        for system in &field.plan().caves {
+            let mouth = system.walk.path[0];
+            let key = (mouth / cell).floor().as_ivec3();
+            for x in key.x - 1..=key.x + 1 {
+                for y in (key.y - 1).max(0)..=key.y + 1 {
+                    for z in key.z - 1..=key.z + 1 {
+                        let chunk = ChunkKey { x, y, z };
+                        let grid = sample_chunk_grid_lod(&field, &config, chunk, lod);
+                        let mesh = mesh_chunk(grid);
+                        for (p, uv) in mesh.positions.iter().zip(&mesh.uvs) {
+                            let (u, weight) = split_uv(uv[0]);
+                            assert!((0.0..=1.0).contains(&u));
+                            let Some(weight) = weight else { continue };
+                            let depth = field.height_at(p[0], p[2]) - p[1];
+                            if depth <= 0.05 {
+                                // Holgura: la profundidad se interpola en la arista.
+                                assert!(weight < 0.5, "roca plena en el borde: {depth} m");
+                                ground += 1;
+                            } else if weight > 0.05 && weight < 0.95 {
+                                blend += 1;
+                            } else if depth >= ROCK_FULL_DEPTH {
+                                rock += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(ground > 0 && blend > 0 && rock > 0, "LOD {lod}");
+    }
+}
+
+#[test]
 fn a_cave_is_stone_all_over_and_no_triangle_mixes_surfaces() {
     use rai_worldgen::chunks::{CHUNK_SIZE, ChunkKey, sample_chunk_grid};
     use rai_worldgen::mesher::{CAVE_INTERIOR_UV_OFFSET, mesh_chunk};

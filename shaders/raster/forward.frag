@@ -392,7 +392,8 @@ struct TerrainSplat {
     float forest_tile;
     // Base colour layer when the scene uniform carries none.
     float base;
-    bool cave_rock;
+    // Peso de roca de cueva, 0..1.
+    float cave_rock;
 };
 
 // `dx`/`dy` are the screen derivatives of `v_world`: the caller takes them in
@@ -404,9 +405,14 @@ TerrainSurface terrain_materials(vec3 n, TerrainSplat splat, vec3 dx, vec3 dy) {
     // shader vale para los dos. `v_tex.y` es el índice local (0..255) y el
     // inset de medio texel (`(tile_px - 1) / tile_px` + `0.5 / tile_px`) evita
     // sangrar al tile vecino.
-    // uv.x >= 1.5: interior de cueva (mesher suma 2.0). La boca y el túnel
-    // visto desde fuera se quedan en [0, 1] y usan el splat de superficie.
-    bool cave_rock = splat.cave_rock;
+    // Borde irregular de la roca de cueva; 0 y 1 no se mueven.
+    float cave_rock = splat.cave_rock;
+    if (cave_rock > 0.0 && cave_rock < 1.0) {
+        float ragged = patch_noise(v_world.xz * 0.9 + v_world.y * 0.7) * 0.65
+            + patch_noise(v_world.xz * 3.1 - v_world.y * 2.3) * 0.35 - 0.5;
+        cave_rock = smoothstep(0.2, 0.8,
+            cave_rock + ragged * 6.0 * cave_rock * (1.0 - cave_rock));
+    }
     vec2 tile_uv = clamp(splat.uv, 0.0, 1.0);
     // = SPLAT_ATLAS_TILES de engine-3d (`worldgen/types.rs`).
     const float SPLAT_ATLAS_TILES = 16.0;
@@ -457,9 +463,10 @@ TerrainSurface terrain_materials(vec3 n, TerrainSplat splat, vec3 dx, vec3 dy) {
         w.a / sum,
         mud_w / sum,
         forest_w / sum);
-    if (cave_rock) {
-        k = float[8](0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0);
+    for (int i = 0; i < 8; i++) {
+        k[i] *= 1.0 - cave_rock;
     }
+    k[4] += cave_rock;
     // A lo lejos el relieve desaparece y la rugosidad sube, sin destellos.
     // `light_params.zw` = distancias del LOD; w = 0 con el LOD apagado.
     float far_k = u.light_params.w > 0.0
@@ -519,7 +526,7 @@ TerrainSurface terrain_materials(vec3 n, TerrainSplat splat, vec3 dx, vec3 dy) {
     surface.specular = 1.0 - matte;
     float nz = sqrt(max(1.0 - dot(bent, bent), 0.04));
     surface.normal = relief ? normalize(n * nz + bent * strength) : n;
-    if (relief && !cave_rock) {
+    if (relief && cave_rock < 0.5) {
         ground_detail(surface, k, n, max(length(dx), length(dy)));
     }
     return surface;
@@ -597,10 +604,13 @@ void main() {
         if (dot(n, to_eye) < 0.0) {
             n = -n;
         }
-        // uv.x >= 1.5: cave interior (the mesher adds 2.0). The mouth and the
-        // tunnel seen from outside stay in [0, 1] and use the surface splat.
-        bool cave_rock = v_uv.x >= 1.5;
-        TerrainSplat splat = TerrainSplat(vec2(cave_rock ? v_uv.x - 2.0 : v_uv.x, v_uv.y),
+        // uv.x >= 1.5: cave triangle (uv.x + 2). Its tangent carries the rock
+        // weight as (1 - w, w, 0), so the rock fades in from the mouth.
+        bool cave = v_uv.x >= 1.5;
+        float cave_rock = cave
+            ? clamp(v_tangent.y / max(v_tangent.x + v_tangent.y, 1e-4), 0.0, 1.0)
+            : 0.0;
+        TerrainSplat splat = TerrainSplat(vec2(cave ? v_uv.x - 2.0 : v_uv.x, v_uv.y),
             v_tex.x, v_tex.y, v_tex.z, v_tex.w, cave_rock);
         TerrainSurface surface = terrain_materials(n, splat, world_dx, world_dy);
         shadow_n = n;
@@ -642,7 +652,7 @@ void main() {
             vec3 ground_n = normalize(vec3(-v_blend.z, 1.0, -v_blend.w));
             float tile = mod(v_blend_splat.x, 256.0);
             TerrainSplat splat = TerrainSplat((v_world.xz - v_blend_splat.yz) * v_blend_splat.w,
-                floor(v_blend_splat.x / 256.0), tile, tile + 1.0, 0.0, false);
+                floor(v_blend_splat.x / 256.0), tile, tile + 1.0, 0.0, 0.0);
             ground = terrain_materials(ground_n, splat, world_dx, world_dy);
             albedo = mix(albedo, ground.albedo, ground_k);
             ao = mix(ao, 1.0, ground_k);

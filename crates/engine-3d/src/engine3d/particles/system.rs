@@ -1,7 +1,12 @@
 use super::config::{
     demo_emitter_id, is_demo_emitter_id, is_demo_showcase_pose, particle_demo_slots,
 };
+use crate::engine3d::config_3d::lod_transition::hysteresis_level;
+
 use super::{EmitterConfig, EmitterParams, MIN_PARTICLES, MaterialKind};
+/// Fracción de la emisión en LOD 0, 1 y 2.
+const LOD_RATE: [f32; 3] = [1.0, 0.5, 0.25];
+
 /// Un emisor vivo: configuración + estado de simulación (todo CPU).
 pub struct Emitter {
     pub id: u64,
@@ -19,6 +24,8 @@ pub struct Emitter {
     pub reset: bool,
     /// Halos del sol: el único emisor de un solo disparo (nace una vez).
     burst_done: bool,
+    /// Nivel de LOD por distancia.
+    lod: u8,
 }
 
 impl Emitter {
@@ -31,6 +38,7 @@ impl Emitter {
             spawn_carry: 0.0,
             reset: false,
             burst_done: false,
+            lod: 0,
         }
     }
 }
@@ -136,6 +144,8 @@ pub struct ParticleSystem {
     next_id: u64,
     /// Ceiling on the summed effective `max_particles` handed out by `batches()`.
     max_particles_global: u32,
+    /// Distancias de LOD 1 y 2; vacío con el LOD apagado.
+    lod_thresholds: Vec<f32>,
 }
 
 impl Default for ParticleSystem {
@@ -144,6 +154,7 @@ impl Default for ParticleSystem {
             emitters: Vec::new(),
             next_id: 0,
             max_particles_global: DEFAULT_MAX_PARTICLES_GLOBAL,
+            lod_thresholds: Vec::new(),
         }
     }
 }
@@ -162,6 +173,13 @@ impl ParticleSystem {
     /// silently disable every emitter.
     pub fn set_max_particles_global(&mut self, value: u32) {
         self.max_particles_global = value.max(1);
+    }
+
+    /// Ajustes de LOD del frame: de lejos cada emisor emite menos. Las
+    /// partículas vivas terminan solas, así que el cambio no salta.
+    pub fn set_distance_lod(&mut self, thresholds: &[f32]) {
+        self.lod_thresholds.clear();
+        self.lod_thresholds.extend_from_slice(thresholds);
     }
 
     /// Crea un emisor y devuelve su id.
@@ -492,10 +510,22 @@ impl ParticleSystem {
         // `add()`, so `add_or_with_id`/`set_weather`/`restore` cannot bypass it, and
         // stored configs (and therefore saves) are never mutated.
         let mut remaining_global = self.max_particles_global;
+        let thresholds = &self.lod_thresholds;
         self.emitters
             .iter_mut()
             .map(|emitter| {
                 let config = &emitter.config;
+                // El clima sigue a la cámara: su distancia es cero.
+                let distance = if config.follow_camera {
+                    0.0
+                } else {
+                    let offset =
+                        glam::Vec3::from_array(config.origin) - glam::Vec3::from_array(camera_pos);
+                    (offset.length() - config.radius.max(0.0)).max(0.0)
+                };
+                emitter.lod =
+                    hysteresis_level(usize::from(emitter.lod), distance, thresholds) as u8;
+                let rate = config.rate.max(0.0) * LOD_RATE[usize::from(emitter.lod.min(2))];
                 let requested_particles = config.max_particles.max(MIN_PARTICLES);
                 // Per-emitter floor first, then the global trim: once the budget is
                 // spent a later emitter can end up below MIN_PARTICLES (or at 0,
@@ -516,10 +546,10 @@ impl ParticleSystem {
                     (spawn, 0, config.origin)
                 } else {
                     // Emisión con acarreo fraccional: rate*dt + resto del frame anterior.
-                    emitter.spawn_carry += config.rate.max(0.0) * dt;
+                    emitter.spawn_carry += rate * dt;
                     let spawn = emitter.spawn_carry as u32;
                     emitter.spawn_carry -= spawn as f32;
-                    let next_carry = emitter.spawn_carry + config.rate.max(0.0) * dt;
+                    let next_carry = emitter.spawn_carry + rate * dt;
                     let next_spawn = next_carry as u32;
                     let origin = if config.follow_camera {
                         camera_pos

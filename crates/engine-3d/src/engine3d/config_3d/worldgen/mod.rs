@@ -29,8 +29,10 @@ mod commands;
 pub mod ground_blend;
 pub(crate) use blueprint_ops::BlueprintPatch;
 mod ground_cover;
+mod ground_cover_branches;
 mod ground_cover_lod;
 mod ground_cover_meshes;
+mod ground_cover_textures;
 mod lifecycle;
 mod lod;
 mod rescue;
@@ -46,7 +48,6 @@ pub use types::WorldgenState as StateWorldgenState;
 
 pub use bounds::dedupe_pending;
 pub use lod::finalize_pending;
-pub use lod::{TERRAIN_LOD1_MIN_DISTANCE_M, TERRAIN_LOD2_MIN_DISTANCE_M, terrain_lod_for_distance};
 pub use terrain_prep::PreparedTerrainTierLayer;
 #[cfg(test)]
 pub(crate) use terrain_prep::decode_terrain_layers;

@@ -123,7 +123,7 @@ pub fn sample_chunk_grid_lod(
     let voxel = base_voxel * (1u32 << lod) as f32;
     let dim = (CHUNK_SIZE >> lod) + 1 + 2 * GRID_PAD;
     let side = dim as usize;
-    let mut samples = vec![(0.0f32, false); side * side * side];
+    let mut samples = vec![(0.0f32, (false, 0.0f32)); side * side * side];
     // El chunk cubre la misma área; con voxels más gruesos el padding crece.
     let origin = chunk.origin(base_voxel) - Vec3::splat(GRID_PAD as f32 * voxel);
 
@@ -141,11 +141,11 @@ pub fn sample_chunk_grid_lod(
                 let (density, cave) = field.sample_with_surface(x, y, z, surface[px]);
                 // La cueva decide el punto: no el terreno de fuera.
                 let carved = cave < voxel && cave < surface[px] - y - 0.05;
-                *value = (density, carved);
+                *value = (density, (carved, surface[px] - y));
             }
         }
     });
-    let (data, carved): (Vec<f32>, Vec<bool>) = samples.into_iter().unzip();
+    let (data, carved): (Vec<f32>, Vec<(bool, f32)>) = samples.into_iter().unzip();
 
     DensityGrid {
         dim,
