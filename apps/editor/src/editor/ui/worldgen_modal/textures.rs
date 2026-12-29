@@ -237,6 +237,7 @@ pub(super) fn sync_biome_scatter_to_project(app: &mut EditorApp) {
                     .map(
                         |entry| crate::editor::project_state::WorldgenScatterEntryConfig {
                             model_id: entry.model_id.clone(),
+                            customized: entry.customized,
                             max_instances: entry.rules.max_instances,
                             density: entry.rules.density,
                             min_distance: entry.rules.min_distance,

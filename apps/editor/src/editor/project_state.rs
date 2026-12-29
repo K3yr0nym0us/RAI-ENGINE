@@ -54,6 +54,9 @@ pub struct ProjectState {
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorldgenScatterEntryConfig {
     pub model_id: String,
+    /// User edited the rules; changing the world size keeps them as stored.
+    /// Older projects without the flag are treated as customized.
+    pub customized: bool,
     pub max_instances: u32,
     pub density: u32,
     pub min_distance: f32,
@@ -360,6 +363,7 @@ fn worldgen_biome_scatter_field(value: &Value) -> Option<[Vec<WorldgenScatterEnt
         let rules = crate::editor::worldgen::biome_scatter_rules(i);
         slot.push(WorldgenScatterEntryConfig {
             model_id: model_id.to_string(),
+            customized: true,
             max_instances: rules.max_instances,
             density: rules.density,
             min_distance: rules.min_distance,
@@ -407,6 +411,7 @@ fn parse_worldgen_scatter_entry(value: &Value) -> Option<WorldgenScatterEntryCon
         |key: &str, default: bool| value.get(key).and_then(Value::as_bool).unwrap_or(default);
     Some(WorldgenScatterEntryConfig {
         model_id,
+        customized: bool_field("customized", true),
         max_instances: u32_field("maxInstances", defaults.max_instances),
         density: u32_field("density", defaults.density).min(100),
         min_distance: f32_field("minDistance", defaults.min_distance).max(0.0),
@@ -435,6 +440,7 @@ pub fn worldgen_biome_scatter_to_json(entries: &[Vec<WorldgenScatterEntryConfig>
                         .map(|entry| {
                             json!({
                                 "modelId": entry.model_id,
+                                "customized": entry.customized,
                                 "maxInstances": entry.max_instances,
                                 "density": entry.density,
                                 "minDistance": entry.min_distance,

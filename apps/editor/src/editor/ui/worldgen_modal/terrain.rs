@@ -601,7 +601,8 @@ pub(super) fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                 if let Some(biome) = enabled_biome
                     && entries[biome].is_empty()
                 {
-                    entries[biome] = worldgen::default_biome_scatter_entries_for_biome(biome);
+                    entries[biome] =
+                        worldgen::default_biome_scatter_entries_for_biome_at_size(biome, panel.size);
                 }
                 panel.biome_scatter_entries = entries;
                 ui.label(

@@ -19,6 +19,7 @@ const ROW_ACTIONS_WIDTH: f32 = 104.0;
 /// Adds an entry with the first model the biome does not use yet and returns
 /// its index.
 fn add_entry(app: &mut EditorApp, biome: usize, options: &[&str]) -> usize {
+    let size = app.worldgen.panel.size;
     let entries = &mut app.worldgen.panel.biome_scatter_entries[biome];
     let model_id = options
         .iter()
@@ -35,7 +36,8 @@ fn add_entry(app: &mut EditorApp, biome: usize, options: &[&str]) -> usize {
     entries.push(worldgen::BiomeScatterEntry {
         id: format!("wg-biome-{biome}-{next}"),
         model_id: model_id.to_string(),
-        rules: worldgen::model_scatter_rules(model_id, biome),
+        rules: worldgen::model_scatter_rules_at_size(model_id, biome, size),
+        customized: false,
     });
     entries.len() - 1
 }
@@ -100,19 +102,25 @@ fn biome_body(ui: &mut egui::Ui, app: &mut EditorApp, biome: usize) {
                 tr(locale, "Blend with ground"),
             )
             .changed()
-                && let Some(command) =
-                    worldgen::ground_blend_command(biome, &entry.model_id, &entry.rules)
             {
-                commands.push(command);
+                entry.customized = true;
+                if let Some(command) =
+                    worldgen::ground_blend_command(biome, &entry.model_id, &entry.rules)
+                {
+                    commands.push(command);
+                }
             }
             if widgets::switch_value(
                 ui,
                 &mut entry.rules.collision,
                 tr(locale, "With collision"),
-            ) && let Some(command) =
-                worldgen::collision_command(biome, &entry.model_id, entry.rules.collision)
-            {
-                commands.push(command);
+            ) {
+                entry.customized = true;
+                if let Some(command) =
+                    worldgen::collision_command(biome, &entry.model_id, entry.rules.collision)
+                {
+                    commands.push(command);
+                }
             }
         });
     }

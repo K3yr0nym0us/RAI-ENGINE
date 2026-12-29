@@ -120,7 +120,9 @@ pub struct FootstepSettings {
     pub master_volume: f32,
     /// Random pitch spread as a fraction of the base pitch (0 = fixed).
     pub pitch_variation: f32,
-    /// Distance in metres between two steps of the same foot.
+    /// Full stride in metres between two steps of the same foot. Two foot
+    /// contacts happen per stride, so a sound plays every `stride / 2`
+    /// (default 1.5 m = a contact every 0.75 m).
     pub stride: f32,
     /// Distance in metres where the listener stops hearing the step.
     pub max_distance: f32,
@@ -135,7 +137,7 @@ impl Default for FootstepSettings {
         Self {
             master_volume: 0.8,
             pitch_variation: 0.08,
-            stride: 0.75,
+            stride: 1.5,
             max_distance: 25.0,
             run_intensity: 1.35,
             crouch_intensity: 0.45,

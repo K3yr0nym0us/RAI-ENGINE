@@ -132,9 +132,12 @@ puede usarla.
 (CC BY 4.0, ver `ATTRIBUTION.txt` y `THIRD_PARTY_NOTICES.md`) se ofrece en la
 pradera sin preseleccionar. El catálogo, el reparto por bioma, las entradas por
 defecto y las reglas de cada modelo están en
-`apps/editor/src/editor/worldgen/catalog.rs`; `max_instances` es el total para
-todo el mundo. No añadir modelos cuya licencia no permita redistribuir los
-archivos fuente.
+`apps/editor/src/editor/worldgen/catalog.rs`; `max_instances` por defecto es una
+densidad por área: el número definido a 256 m de lado y escalado con el área
+`(lado / 256)²`, con tope `model_instance_cap` y `MAX_SCATTER_INSTANCES`. Al
+cambiar el tamaño del mundo las entradas sin editar se recalculan; las editadas
+por el usuario conservan sus valores (los proyectos antiguos sin marca también).
+No añadir modelos cuya licencia no permita redistribuir los archivos fuente.
 
 ## Consumo en el engine
 

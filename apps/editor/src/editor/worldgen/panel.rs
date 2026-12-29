@@ -3,11 +3,30 @@ use serde_json::{Value, json};
 
 use super::biomes::{
     BIOME_IDS, SIZE_DEFAULT, SIZE_MAX, SIZE_MIN, clamp_biomes, feature_cap, feature_sizes,
-    height_for_radius, limit_desert_share, normalize_biome_shares, size_to_radius,
+    height_for_radius, limit_desert_share, model_instance_cap, normalize_biome_shares,
+    size_to_radius,
 };
 use super::catalog::{
-    default_worldgen_env_models_for_biome, model_scatter_rules, worldgen_env_models_for_biome,
+    default_worldgen_env_models_for_biome, model_scatter_rules_at_size,
+    worldgen_env_models_for_biome,
 };
+
+/// Same per-model hard cap as the plugin (`MAX_SCATTER_INSTANCES`).
+const MAX_SCATTER_INSTANCES: u32 = 200_000;
+
+/// Count at `size` for a default defined as a count at 256 m: area scaling
+/// `(size / 256)^2`, clamped by the room of the map and the plugin cap.
+#[must_use]
+pub fn scatter_count_at_size(base_count: u32, size: u32, min_distance: f32) -> u32 {
+    if base_count == 0 {
+        return 0;
+    }
+    let ratio = size as f32 / SIZE_DEFAULT as f32;
+    let scaled = (base_count as f32 * ratio * ratio).round().max(1.0) as u32;
+    scaled
+        .min(model_instance_cap(size, min_distance))
+        .min(MAX_SCATTER_INSTANCES)
+}
 
 /// Panel principal: valores por defecto equivalentes a `DEFAULT_PANEL`.
 #[derive(Debug, Clone)]
@@ -105,7 +124,18 @@ impl PanelState {
     }
 
     pub fn clamp_to_size(mut self, size: u32) -> Self {
-        self.size = size.clamp(SIZE_MIN, SIZE_MAX);
+        let size = size.clamp(SIZE_MIN, SIZE_MAX);
+        if size != self.size {
+            for (biome, entries) in self.biome_scatter_entries.iter_mut().enumerate() {
+                for entry in entries {
+                    if !entry.customized {
+                        entry.rules =
+                            model_scatter_rules_at_size(&entry.model_id, biome, size);
+                    }
+                }
+            }
+        }
+        self.size = size;
         self.clamp_counts();
         self.biomes = clamp_biomes(&self.biomes, size_to_radius(self.size));
         self.biome_shares = normalize_biome_shares(&self.biome_shares, &self.biomes);
@@ -237,7 +267,11 @@ impl ScatterRules {
 }
 
 pub fn biome_scatter_rules(biome_index: usize) -> ScatterRules {
-    match biome_index {
+    biome_scatter_rules_at_size(biome_index, SIZE_DEFAULT)
+}
+
+pub fn biome_scatter_rules_at_size(biome_index: usize, size: u32) -> ScatterRules {
+    let base = match biome_index {
         // Grassland: clumps/flowers/shrubs.
         0 => ScatterRules {
             max_instances: 400,
@@ -283,28 +317,38 @@ pub fn biome_scatter_rules(biome_index: usize) -> ScatterRules {
             cluster_size: 8,
             ..ScatterRules::default()
         },
-        _ => ScatterRules::default(),
+        _ => return ScatterRules::default(),
+    };
+    ScatterRules {
+        max_instances: scatter_count_at_size(base.max_instances, size, base.min_distance),
+        ..base
     }
 }
 
 /// Entrada de scatter por bioma: modelo del plugin + reglas configurables.
+/// `customized` = el usuario editó las reglas y se conservan al cambiar tamaño.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BiomeScatterEntry {
     pub id: String,
     pub model_id: String,
     pub rules: ScatterRules,
+    pub customized: bool,
 }
 
 /// Default entries of one biome, whether or not it is enabled: enabling the
 /// biome later already has its models.
-pub fn default_biome_scatter_entries_for_biome(biome: usize) -> Vec<BiomeScatterEntry> {
+pub fn default_biome_scatter_entries_for_biome_at_size(
+    biome: usize,
+    size: u32,
+) -> Vec<BiomeScatterEntry> {
     default_worldgen_env_models_for_biome(biome)
         .iter()
         .enumerate()
         .map(|(n, model_id)| BiomeScatterEntry {
             id: format!("wg-biome-{biome}-{n}"),
             model_id: (*model_id).to_string(),
-            rules: model_scatter_rules(model_id, biome),
+            rules: model_scatter_rules_at_size(model_id, biome, size),
+            customized: false,
         })
         .collect()
 }
@@ -312,16 +356,23 @@ pub fn default_biome_scatter_entries_for_biome(biome: usize) -> Vec<BiomeScatter
 /// Default entries of every biome, including the ones disabled at the
 /// current world size (they are only scattered while the biome is enabled).
 pub fn default_biome_scatter_entries() -> [Vec<BiomeScatterEntry>; 4] {
-    std::array::from_fn(default_biome_scatter_entries_for_biome)
+    default_biome_scatter_entries_at_size(SIZE_DEFAULT)
+}
+
+pub fn default_biome_scatter_entries_at_size(size: u32) -> [Vec<BiomeScatterEntry>; 4] {
+    std::array::from_fn(|biome| default_biome_scatter_entries_for_biome_at_size(biome, size))
 }
 
 /// Replaces empty biome lists (e.g. a project saved while the biome was
 /// disabled and the list stayed empty) with their default entries. Lists that
 /// already have entries are kept.
-pub fn seed_empty_biome_scatter_entries(entries: &mut [Vec<BiomeScatterEntry>; 4]) {
+pub fn seed_empty_biome_scatter_entries_at_size(
+    entries: &mut [Vec<BiomeScatterEntry>; 4],
+    size: u32,
+) {
     for (biome, list) in entries.iter_mut().enumerate() {
         if list.is_empty() {
-            *list = default_biome_scatter_entries_for_biome(biome);
+            *list = default_biome_scatter_entries_for_biome_at_size(biome, size);
         }
     }
 }
@@ -347,6 +398,7 @@ pub fn normalize_biome_scatter_entries(
                     },
                     model_id: model_id.to_string(),
                     rules: entry.rules.clone(),
+                    customized: entry.customized,
                 })
             })
             .collect()

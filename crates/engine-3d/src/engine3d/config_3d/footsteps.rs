@@ -170,7 +170,8 @@ impl FootstepsRuntime {
     }
 }
 
-/// Distance between two consecutive foot contacts: one half of a stride.
+/// Distance between two consecutive foot contacts: one half of a stride
+/// (0.75 m with the default 1.5 m stride).
 fn step_interval(stride: f32) -> f32 {
     stride / CONTACTS_PER_STRIDE
 }

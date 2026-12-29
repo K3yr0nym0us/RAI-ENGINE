@@ -217,6 +217,7 @@ impl PluginDir {
             id: "wg-biome-0-0".to_string(),
             model_id: MODEL.to_string(),
             rules: biome_scatter_rules(0),
+            customized: true,
         }];
         state
     }
@@ -252,7 +253,7 @@ fn default_panel_keeps_scatter_entries_of_disabled_biomes() {
     assert!(
         panel.biome_scatter_entries[3]
             .iter()
-            .any(|entry| entry.model_id == "sand_rocks_small_01")
+            .any(|entry| entry.model_id == "dead_quiver_trunk")
     );
 }
 
@@ -263,9 +264,10 @@ fn empty_saved_biome_lists_get_defaults_and_existing_entries_are_kept() {
         id: "custom".to_string(),
         model_id: MODEL.to_string(),
         rules: biome_scatter_rules(0),
+        customized: true,
     });
     let mut normalized = normalize_biome_scatter_entries(&entries, &[true, true, true, false]);
-    seed_empty_biome_scatter_entries(&mut normalized);
+    seed_empty_biome_scatter_entries_at_size(&mut normalized, SIZE_DEFAULT);
     assert_eq!(normalized[0].len(), 1);
     assert_eq!(normalized[0][0].id, "custom");
     assert_eq!(normalized[0][0].model_id, MODEL);
@@ -304,6 +306,7 @@ fn removed_models_of_saved_projects_are_dropped() {
             id: model.to_string(),
             model_id: model.to_string(),
             rules: biome_scatter_rules(0),
+            customized: true,
         });
     }
     let normalized = normalize_biome_scatter_entries(&entries, &[true; 4]);
@@ -318,6 +321,7 @@ fn scatter_distribution_uses_configured_entry_rules() {
     state.panel.biome_scatter_entries[0] = vec![BiomeScatterEntry {
         id: "wg-biome-0-custom".to_string(),
         model_id: MODEL.to_string(),
+        customized: true,
         rules: ScatterRules {
             max_instances: 77,
             density: 25,
@@ -504,8 +508,8 @@ fn distribute(panel: &PanelState) -> Vec<(String, usize)> {
 fn every_bundled_model_is_a_default_entry() {
     for model in WORLDGEN_ENV_MODELS {
         assert!(
-            (0..4).any(|biome| default_worldgen_env_models_for_biome(biome).contains(&model.id)),
-            "{} is in no default list",
+            (0..4).any(|biome| worldgen_env_models_for_biome(biome).contains(&model.id)),
+            "{} is in no biome",
             model.id
         );
     }

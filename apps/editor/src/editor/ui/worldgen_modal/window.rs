@@ -70,16 +70,20 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) -> WorldGen
                                 blend_height: entry.blend_height,
                                 collision: entry.collision,
                             },
+                            customized: entry.customized,
                         })
                         .collect()
                 })
             } else {
-                worldgen::default_biome_scatter_entries()
+                worldgen::default_biome_scatter_entries_at_size(app.worldgen.panel.size)
             };
         let mut entries =
             worldgen::normalize_biome_scatter_entries(&entries, &app.worldgen.panel.biomes);
         // Saved projects with an empty list for a biome get its defaults.
-        worldgen::seed_empty_biome_scatter_entries(&mut entries);
+        worldgen::seed_empty_biome_scatter_entries_at_size(
+            &mut entries,
+            app.worldgen.panel.size,
+        );
         app.worldgen.panel.biome_scatter_entries = entries;
         app.worldgen.biome_textures_synced = true;
         if app.cli.context.is_3d() {

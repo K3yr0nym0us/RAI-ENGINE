@@ -76,6 +76,7 @@ fn authored_state(project_type: &str, files: &Path) -> ProjectState {
             }
             vec![WorldgenScatterEntryConfig {
                 model_id: "tree".into(),
+                customized: true,
                 max_instances: 10,
                 density: 2,
                 min_distance: 1.5,

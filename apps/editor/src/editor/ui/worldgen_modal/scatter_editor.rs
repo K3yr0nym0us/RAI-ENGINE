@@ -68,12 +68,14 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
         return;
     };
     let biome = editor.biome;
+    let entry_index = editor.index;
     let size = panel.size;
-    let Some(entry) = panel.biome_scatter_entries[biome].get_mut(editor.index) else {
+    let Some(entry) = panel.biome_scatter_entries[biome].get_mut(entry_index) else {
         *scatter_editor = None;
         return;
     };
     let mut changed = false;
+    let mut reset_defaults = false;
     let mut done = false;
     let mut ground_blend = None;
     let mut collision_command = None;
@@ -93,7 +95,9 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
             && *id != entry.model_id
         {
             entry.model_id = (*id).to_string();
-            entry.rules = worldgen::model_scatter_rules(id, biome);
+            entry.rules = worldgen::model_scatter_rules_at_size(id, biome, size);
+            entry.customized = false;
+            reset_defaults = true;
             changed = true;
         }
         ui.add_space(10.0);
@@ -285,10 +289,17 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
 
     app.worldgen.commands.extend(ground_blend);
     app.worldgen.commands.extend(collision_command);
+    if changed {
+        if !reset_defaults {
+            if let Some(entry) =
+                app.worldgen.panel.biome_scatter_entries[biome].get_mut(entry_index)
+            {
+                entry.customized = true;
+            }
+        }
+        sync_biome_scatter_to_project(app);
+    }
     if done {
         app.worldgen.scatter_editor = None;
-    }
-    if changed {
-        sync_biome_scatter_to_project(app);
     }
 }

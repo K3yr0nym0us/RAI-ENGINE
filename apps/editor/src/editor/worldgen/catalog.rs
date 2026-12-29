@@ -1,6 +1,6 @@
 //! Environment models bundled with the worldgen plugin and how each biome uses them.
 
-use super::panel::{ScatterRules, biome_scatter_rules};
+use super::panel::{ScatterRules, biome_scatter_rules_at_size, scatter_count_at_size};
 pub use rai_engine_core::ground_blend::model_ground_blend;
 
 #[derive(Debug, Clone, Copy)]
@@ -139,27 +139,26 @@ pub fn default_worldgen_env_models_for_biome(biome_index: usize) -> &'static [&'
         ],
         2 => &["pine_sapling_small", "fir_tree_01", "boulder_01"],
         3 => &[
-            "cheiridopsis_succulent",
             "dead_quiver_trunk",
             "dry_branches_medium_01",
             "boulder_01",
-            "sand_rocks_small_01",
         ],
         _ => &[],
     }
 }
 
-/// Rules of a freshly added entry: `max_instances` is the whole-world count.
-pub fn model_scatter_rules(model_id: &str, biome_index: usize) -> ScatterRules {
-    // (instances, min distance m, scale % range, max slope deg, cluster size)
+/// Rules at `size`: `max_instances` is a per-area density defined as its
+/// count at 256 m and scaled with the world area.
+pub fn model_scatter_rules_at_size(model_id: &str, biome_index: usize, size: u32) -> ScatterRules {
+    // (instances at 256 m, min distance m, scale % range, max slope deg, cluster size)
     let (count, min_distance, (scale_min, scale_max), max_slope_deg, cluster) = match model_id {
-        "grass_medium_01" | "grass_medium_02" => (280, 1.0, (80, 130), 35.0, 12),
-        "dandelion_01" => (100, 0.7, (80, 120), 25.0, 8),
-        "fern_02" => (450, 1.2, (70, 120), 35.0, 8),
-        "shrub_sorrel_01" => (100, 0.9, (80, 120), 30.0, 8),
-        "cheiridopsis_succulent" => (150, 1.2, (80, 130), 30.0, 6),
-        "shrub_02" => (75, 2.0, (80, 120), 35.0, 5),
-        "shrub_03" => (200, 1.8, (80, 120), 35.0, 5),
+        "grass_medium_01" | "grass_medium_02" => (600, 1.0, (80, 130), 35.0, 12),
+        "dandelion_01" => (200, 0.7, (80, 120), 25.0, 8),
+        "fern_02" => (520, 1.2, (70, 120), 35.0, 8),
+        "shrub_sorrel_01" => (180, 0.9, (80, 120), 30.0, 8),
+        "cheiridopsis_succulent" => (240, 1.2, (80, 130), 30.0, 6),
+        "shrub_02" => (140, 2.0, (80, 120), 35.0, 5),
+        "shrub_03" => (320, 1.8, (80, 120), 35.0, 5),
         "fir_tree_01" | "pine_tree_01" => (140, 4.5, (60, 100), 30.0, 5),
         "pine_sapling_small" => (200, 1.7, (80, 140), 30.0, 6),
         "tree_small_02" => (40, 5.0, (80, 120), 25.0, 0),
@@ -172,14 +171,14 @@ pub fn model_scatter_rules(model_id: &str, biome_index: usize) -> ScatterRules {
         "rock_moss_set_01" => (32, 3.5, (60, 150), 40.0, 4),
         "boulder_01" => (30, 5.0, (50, 150), 40.0, 3),
         "sand_rocks_small_01" => (30, 3.5, (60, 140), 40.0, 4),
-        "grass_vegitation_mix" => (80, 2.4, (80, 120), 30.0, 6),
-        _ => return biome_scatter_rules(biome_index),
+        "grass_vegitation_mix" => (160, 2.4, (80, 120), 30.0, 6),
+        _ => return biome_scatter_rules_at_size(biome_index, size),
     };
     let (blend_ground, blend_height) = model_ground_blend(model_id);
     ScatterRules {
         blend_ground,
         blend_height,
-        max_instances: count,
+        max_instances: scatter_count_at_size(count, size, min_distance),
         density: 100,
         min_distance,
         altitude_min: 0.0,

@@ -274,12 +274,22 @@ fn surface_hits(
 fn pick_kind(weights: Weights, density: f32, clump: f32, roll: f32) -> Option<usize> {
     let [grass, rock, sand, snow, forest] = weights.map(|w| f32::from(w) / 255.0);
     let soil = (1.0 - grass - rock - sand - snow - forest).max(0.0);
+    // El desierto (arena) no tiene matas de hierba ni piedrecitas.
+    let green = grass + forest;
+    let sandy = sand >= 0.5 || sand > green;
+    let tuft = if sandy {
+        0.0
+    } else {
+        (grass * 0.75 + forest * 0.3) * clump
+    };
+    let pebble = if sandy {
+        0.0
+    } else {
+        grass * 0.02 + rock * 0.14 + soil * 0.1 + forest * 0.03
+    };
     let chances = [
-        (TUFT, (grass * 0.75 + forest * 0.3) * clump),
-        (
-            PEBBLE,
-            grass * 0.02 + rock * 0.14 + sand * 0.03 + soil * 0.1 + forest * 0.03,
-        ),
+        (TUFT, tuft),
+        (PEBBLE, pebble),
         (TWIG, forest * 0.08 + grass * 0.005),
         (ROOT, forest * 0.03),
     ];
