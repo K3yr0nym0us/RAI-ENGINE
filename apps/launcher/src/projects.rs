@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use egui_phosphor::regular as icons;
 use rai_engine_core::preferences;
-use rai_engine_core::project_folder::{ProjectEntry, delete_project, list_projects};
+use rai_engine_core::project_folder::{
+    ProjectEntry, delete_project, list_projects, rename_project, validate_project_name,
+};
 use rai_engine_ui::widgets::{self, ModalButtonStyle};
 use rai_engine_vulkan::SharedGpu;
 use winit::dpi::LogicalSize;
@@ -25,6 +27,7 @@ const MIN_HEIGHT: f64 = 320.0;
 const FOOTER_HEIGHT: f32 = 48.0;
 const ACTION_WIDTH: f32 = 100.0;
 const DELETE_WIDTH: f32 = 150.0;
+const RENAME_WIDTH: f32 = 125.0;
 const CHANGE_DIR_WIDTH: f32 = 170.0;
 
 pub enum ProjectsAction {
@@ -39,6 +42,16 @@ enum ProjectsUiAction {
     AskDelete(PathBuf),
     CancelDelete,
     ConfirmDelete(PathBuf),
+    AskRename(PathBuf),
+    CancelRename,
+    ConfirmRename(PathBuf, String),
+}
+
+struct RenameDraft {
+    path: PathBuf,
+    original: String,
+    name: String,
+    focus: bool,
 }
 
 pub struct ProjectsWindow {
@@ -50,6 +63,7 @@ pub struct ProjectsWindow {
     projects: Vec<ProjectEntry>,
     selected: Option<PathBuf>,
     confirm_delete: Option<PathBuf>,
+    rename: Option<RenameDraft>,
     pub error: Option<String>,
     /// Kept last: the native window must outlive `gpu`.
     window: Arc<Window>,
@@ -92,6 +106,7 @@ impl ProjectsWindow {
             projects: Vec::new(),
             selected: None,
             confirm_delete: None,
+            rename: None,
             error: None,
             window,
         };
@@ -124,6 +139,14 @@ impl ProjectsWindow {
         {
             self.confirm_delete = None;
         }
+        if let Some(draft) = &self.rename
+            && !self
+                .projects
+                .iter()
+                .any(|project| project.path == draft.path)
+        {
+            self.rename = None;
+        }
         self.window.request_redraw();
     }
 
@@ -144,7 +167,10 @@ impl ProjectsWindow {
                 if event.state == ElementState::Pressed
                     && event.logical_key == Key::Named(NamedKey::Escape) =>
             {
-                if self.confirm_delete.take().is_some() {
+                if self.rename.take().is_some() {
+                    self.window.request_redraw();
+                    None
+                } else if self.confirm_delete.take().is_some() {
                     self.window.request_redraw();
                     None
                 } else {
@@ -155,7 +181,7 @@ impl ProjectsWindow {
                 if event.state == ElementState::Pressed
                     && event.logical_key == Key::Named(NamedKey::Enter) =>
             {
-                if self.confirm_delete.is_some() {
+                if self.rename.is_some() || self.confirm_delete.is_some() {
                     None
                 } else {
                     self.selected.clone().map(ProjectsAction::Open)
@@ -190,6 +216,7 @@ impl ProjectsWindow {
                 projects,
                 selected,
                 confirm_delete,
+                rename,
                 error,
                 window,
             } = self;
@@ -201,6 +228,7 @@ impl ProjectsWindow {
                     projects,
                     selected,
                     confirm_delete.as_deref(),
+                    rename.as_mut(),
                     error.as_deref(),
                 );
             })
@@ -230,6 +258,31 @@ impl ProjectsWindow {
                 self.delete_confirmed(path);
                 None
             }
+            Some(ProjectsUiAction::AskRename(path)) => {
+                let original = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or_default()
+                    .to_string();
+                self.rename = Some(RenameDraft {
+                    path,
+                    name: original.clone(),
+                    original,
+                    focus: true,
+                });
+                self.confirm_delete = None;
+                self.window.request_redraw();
+                None
+            }
+            Some(ProjectsUiAction::CancelRename) => {
+                self.rename = None;
+                self.window.request_redraw();
+                None
+            }
+            Some(ProjectsUiAction::ConfirmRename(path, name)) => {
+                self.rename_confirmed(path, name);
+                None
+            }
             None => None,
         }
     }
@@ -247,6 +300,20 @@ impl ProjectsWindow {
         }
         self.reload();
     }
+
+    fn rename_confirmed(&mut self, path: PathBuf, name: String) {
+        self.rename = None;
+        match rename_project(&path, &name) {
+            Ok(new_path) => {
+                if self.selected.as_ref() == Some(&path) {
+                    self.selected = Some(new_path);
+                }
+                self.error = None;
+            }
+            Err(error) => self.error = Some(i18n::rename_failed(self.locale, &error)),
+        }
+        self.reload();
+    }
 }
 
 fn show(
@@ -256,6 +323,7 @@ fn show(
     projects: &[ProjectEntry],
     selected: &mut Option<PathBuf>,
     confirm_delete: Option<&std::path::Path>,
+    rename: Option<&mut RenameDraft>,
     error: Option<&str>,
 ) -> Option<ProjectsUiAction> {
     let mut action = None;
@@ -335,17 +403,28 @@ fn show(
         ui.separator();
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            let delete_enabled = selected.is_some();
+            let selected_enabled = selected.is_some();
             if widgets::modal_button(
                 ui,
                 icons::TRASH,
                 i18n::delete_project(locale),
                 ModalButtonStyle::Danger,
                 DELETE_WIDTH,
-                delete_enabled,
+                selected_enabled,
             ) && let Some(path) = selected.clone()
             {
                 action = Some(ProjectsUiAction::AskDelete(path));
+            }
+            if widgets::modal_button(
+                ui,
+                icons::PENCIL,
+                i18n::rename_action(locale),
+                ModalButtonStyle::Secondary,
+                RENAME_WIDTH,
+                selected_enabled,
+            ) && let Some(path) = selected.clone()
+            {
+                action = Some(ProjectsUiAction::AskRename(path));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if widgets::modal_button(
@@ -354,7 +433,7 @@ fn show(
                     i18n::open_action(locale),
                     ModalButtonStyle::Primary,
                     ACTION_WIDTH,
-                    delete_enabled,
+                    selected_enabled,
                 ) && let Some(path) = selected.clone()
                 {
                     action = Some(ProjectsUiAction::Open(path));
@@ -362,6 +441,9 @@ fn show(
             });
         });
     });
+    if let Some(draft) = rename {
+        return rename_dialog(ui.ctx(), locale, draft);
+    }
     if let Some(path) = confirm_delete {
         return delete_confirmation(ui.ctx(), locale, path).map(|confirm| {
             if confirm {
@@ -372,6 +454,95 @@ fn show(
         });
     }
     action
+}
+
+fn rename_dialog(
+    ctx: &egui::Context,
+    locale: Locale,
+    draft: &mut RenameDraft,
+) -> Option<ProjectsUiAction> {
+    let mut confirm = false;
+    let mut cancel = false;
+    let trimmed = draft.name.trim().to_string();
+    let validation = validate_project_name(&trimmed);
+    let problem = match validation {
+        Err(error) => i18n::project_name_problem(locale, error),
+        Ok(name) if name == draft.original.as_str() => None,
+        Ok(name) => {
+            let target = draft
+                .path
+                .parent()
+                .unwrap_or_else(|| std::path::Path::new(""))
+                .join(name);
+            target.exists().then(|| i18n::name_taken(locale))
+        }
+    };
+    let can_rename =
+        validation.is_ok() && trimmed != draft.original && problem.is_none() && !trimmed.is_empty();
+    let response = egui::Modal::new(egui::Id::new("projects_rename_dialog"))
+        .frame(egui::Frame::NONE)
+        .show(ctx, |ui| {
+            widgets::modal_panel(ui, |ui| {
+                ui.set_min_width(360.0);
+                ui.set_max_width(420.0);
+                widgets::modal_title(ui, i18n::rename_action(locale));
+                ui.add_space(8.0);
+                widgets::caption(ui, i18n::project_name(locale));
+                ui.add_space(4.0);
+                let field = widgets::text_field_with_id_salt(
+                    ui,
+                    360.0,
+                    &mut draft.name,
+                    i18n::project_name(locale),
+                    "projects_rename_name",
+                );
+                if draft.focus {
+                    field.request_focus();
+                    draft.focus = false;
+                }
+                if let Some(problem) = problem {
+                    ui.add_space(4.0);
+                    widgets::danger_text(ui, problem);
+                }
+                ui.add_space(8.0);
+                ui.separator();
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if widgets::modal_button(
+                            ui,
+                            icons::PENCIL,
+                            i18n::rename_action(locale),
+                            ModalButtonStyle::Primary,
+                            RENAME_WIDTH,
+                            can_rename,
+                        ) {
+                            confirm = true;
+                        }
+                        if widgets::modal_button(
+                            ui,
+                            icons::X,
+                            i18n::cancel(locale),
+                            ModalButtonStyle::Secondary,
+                            ACTION_WIDTH,
+                            true,
+                        ) {
+                            cancel = true;
+                        }
+                    });
+                });
+            });
+        });
+    if response.should_close() || cancel {
+        return Some(ProjectsUiAction::CancelRename);
+    }
+    if (confirm || ctx.input(|input| input.key_pressed(egui::Key::Enter))) && can_rename {
+        return Some(ProjectsUiAction::ConfirmRename(
+            draft.path.clone(),
+            trimmed.clone(),
+        ));
+    }
+    None
 }
 
 fn delete_confirmation(

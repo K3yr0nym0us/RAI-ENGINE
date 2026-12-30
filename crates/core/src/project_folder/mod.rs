@@ -66,6 +66,32 @@ pub fn delete_project(path: &Path) -> Result<(), String> {
         .map_err(|error| format!("no se pudo eliminar {}: {error}", path.display()))
 }
 
+/// Renames a RAI project folder inside its parent directory.
+pub fn rename_project(path: &Path, new_name: &str) -> Result<PathBuf, String> {
+    let new_name =
+        validate_project_name(new_name).map_err(|_| "nombre de proyecto no válido".to_string())?;
+    if path.file_name().is_none() || !is_project_dir(path) {
+        return Err(format!("{} no es una carpeta de proyecto", path.display()));
+    }
+    let current = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    if current == new_name {
+        return Ok(path.to_path_buf());
+    }
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("{} no tiene carpeta padre", path.display()))?;
+    let target = parent.join(new_name);
+    if target.exists() {
+        return Err(format!("ya existe una carpeta con el nombre {new_name}"));
+    }
+    std::fs::rename(path, &target)
+        .map_err(|error| format!("no se pudo renombrar {}: {error}", path.display()))?;
+    Ok(target)
+}
+
 /// Summary of a project folder for pickers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectEntry {

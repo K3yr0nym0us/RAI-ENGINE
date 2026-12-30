@@ -5,6 +5,8 @@
 
 pub use rai_engine_ui::i18n::Locale;
 
+use rai_engine_core::project_folder::ProjectNameError;
+
 fn tr(locale: Locale, key: &'static str) -> &'static str {
     rai_engine_ui::i18n::t(locale, key)
 }
@@ -72,6 +74,38 @@ pub fn cancel(locale: Locale) -> &'static str {
 
 pub fn delete_project(locale: Locale) -> &'static str {
     tr(locale, "Delete project")
+}
+
+pub fn rename_action(locale: Locale) -> &'static str {
+    tr(locale, "Rename")
+}
+
+pub fn project_name(locale: Locale) -> &'static str {
+    tr(locale, "Project name")
+}
+
+pub fn project_name_problem(locale: Locale, error: ProjectNameError) -> Option<&'static str> {
+    match error {
+        ProjectNameError::Empty => None,
+        ProjectNameError::TooLong => Some(tr(locale, "The name is too long.")),
+        ProjectNameError::Characters => Some(tr(
+            locale,
+            "The name cannot contain < > : \" / \\ | ? * or control characters.",
+        )),
+        ProjectNameError::Edges => Some(tr(
+            locale,
+            "The name cannot start with a dot or a dash, or end with a dot.",
+        )),
+        ProjectNameError::Reserved => Some(tr(locale, "That name is reserved by the system.")),
+    }
+}
+
+pub fn name_taken(locale: Locale) -> &'static str {
+    tr(locale, "A project or folder with that name already exists.")
+}
+
+pub fn rename_failed(locale: Locale, detail: &str) -> String {
+    format!("{} {detail}", tr(locale, "Could not rename the project:"))
 }
 
 pub fn delete_action(locale: Locale) -> &'static str {

@@ -94,6 +94,26 @@ fn delete_project_removes_only_project_folders() {
 }
 
 #[test]
+fn rename_project_moves_the_folder_and_rejects_conflicts() {
+    let temp = Temp::new("rename");
+    let project = temp.dir("Old Name");
+    fs::write(project.join(MARKER_FILE), "{}").unwrap();
+    let renamed = rename_project(&project, "New Game").unwrap();
+    assert_eq!(renamed, temp.0.join("New Game"));
+    assert!(!project.exists());
+    assert!(is_project_dir(&renamed));
+    assert_eq!(rename_project(&renamed, "New Game").unwrap(), renamed);
+    assert!(rename_project(&renamed, "").is_err());
+    assert!(rename_project(&renamed, "../escape").is_err());
+
+    let taken = temp.dir("Taken");
+    fs::write(taken.join(MARKER_FILE), "{}").unwrap();
+    assert!(rename_project(&renamed, "Taken").is_err());
+    assert!(is_project_dir(&renamed));
+    assert!(is_project_dir(&taken));
+}
+
+#[test]
 fn layout_round_trip_and_deterministic_output() {
     let temp = Temp::new("roundtrip");
     let staging = temp.dir("staging");

@@ -2495,6 +2495,26 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "A project or folder with that name already exists."
+      },
+      "source": "A project or folder with that name already exists.",
+      "template": {
+        "text": "A project or folder with that name already exists."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not rename the project:"
+      },
+      "source": "Could not rename the project:",
+      "template": {
+        "text": "Could not rename the project:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Delete scene"
       },
       "source": "Delete scene",
