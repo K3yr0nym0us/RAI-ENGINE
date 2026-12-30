@@ -147,9 +147,15 @@ box_shapes_editor:
     after: al colocar o salir la ventana vuelve a abrirse (ToolCancelled)
   inspector:
     view: Shape (solo entidades shape, en el selector de vistas del modal de propiedades)
-    editable: shape, width/height/depth, color RGBA, texture image path, tiling U/V, steps, collision
+    editable: shape, width/height/depth, color RGBA, glass transparency (sección Glass, slider 0–90 %), texture image path, tiling U/V, steps, collision
     apply: live via comando 3D `set_box_shape {id, shape}` (reconstruye mesh + collider y actualiza meta)
     undo: soporta Ctrl+Z/Ctrl+Y (RestoreBoxShape en engine 3D)
+  glass:
+    source_of_truth: color[3] de BoxShapeSnapshot (y color[3] de cada MergedSubmesh en entidades merged/sculpted); persiste en save/manifest/blueprints/undo
+    alpha: figuras con alpha < 0.98 van al pase blend (flag_pad.y); alpha se limita a 0.10..1 para que el cristal nunca desaparezca
+    look: teñido por color RGB, borde Fresnel más opaco en ángulos rasantes, roughness 0.12 (brillos + reflejos SSR/RT); sin refracción
+    shadows: las figuras de cristal no proyectan sombra; colisión sin cambios
+    paths: colocadas, ghost de colocación, blueprints y grupos, merged por submesh, sculpted, texturadas, LOD/static batching, edit/play
   persistence:
     save: SaveEntity3DSnapshot.box_shape + EntitySaveMeta.box_shape
     load: restaura mesh/collider desde box_shape; entidades [Box] no se tratan como DEMO

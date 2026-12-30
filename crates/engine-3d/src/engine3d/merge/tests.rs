@@ -269,6 +269,47 @@ fn merged_mesh_survives_the_manifest_schema() {
 }
 
 #[test]
+fn figure_glass_alpha_survives_manifest_and_merge() {
+    let shape = BoxShapeSnapshot {
+        color: [0.3, 0.6, 1.0, 0.4],
+        ..Default::default()
+    };
+    let manifest = serde_json::json!({
+        "id": 6, "name": "Glass", "category": "object", "model": "[Box]",
+        "position": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0],
+        "box_shape": shape,
+    });
+    let entity: SavedEntity3D = serde_json::from_value(manifest).expect("entity");
+    assert_eq!(
+        entity.box_shape.as_ref().map(|shape| shape.color),
+        Some([0.3, 0.6, 1.0, 0.4])
+    );
+    let saved = serde_json::to_value(&entity).expect("serialize");
+    let again: SavedEntity3D = serde_json::from_value(saved).expect("reload");
+    assert_eq!(
+        again.box_shape.as_ref().map(|shape| shape.color),
+        Some([0.3, 0.6, 1.0, 0.4])
+    );
+    let out = union(&[
+        (
+            "cube",
+            [0.3, 0.6, 1.0, 0.4],
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            Vec3::ONE,
+        ),
+        cube(RED, [1.0, 0.0, 0.0]),
+    ]);
+    assert!(
+        out.mesh
+            .submeshes
+            .iter()
+            .any(|sub| (sub.color[3] - 0.4).abs() < 1e-6),
+        "merged submesh keeps the per-material glass alpha"
+    );
+}
+
+#[test]
 fn collider_triangles_follow_scale_and_mirroring() {
     let mesh = union(&[cube(RED, [0.0; 3]), cube(RED, [1.0, 0.0, 0.0])]).mesh;
     let (vertices, tris) = mesh.collision_triangles(Vec3::new(-2.0, 1.0, 1.0));

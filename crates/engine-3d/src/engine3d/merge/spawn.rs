@@ -24,8 +24,9 @@ pub struct MergedSpawn {
     pub category: Option<String>,
 }
 
-/// Draw state of one material of a merged mesh.
-pub(crate) fn merged_part(mesh_idx: usize, tex_idx: usize) -> StaticModelPart {
+/// Draw state of one material of a merged mesh. `alpha` is the submesh colour
+/// alpha (`color[3]`), which the instance builder folds into the visual alpha.
+pub(crate) fn merged_part(mesh_idx: usize, tex_idx: usize, alpha: f32) -> StaticModelPart {
     StaticModelPart {
         mesh_idx,
         tex_idx,
@@ -38,7 +39,12 @@ pub(crate) fn merged_part(mesh_idx: usize, tex_idx: usize) -> StaticModelPart {
         roughness: -1.0,
         metallic: 0.0,
         ior: 0.0,
-        base_color_factor: [1.0; 4],
+        base_color_factor: [
+            1.0,
+            1.0,
+            1.0,
+            crate::engine3d::mesh::figure_glass_alpha(alpha),
+        ],
         emissive_factor: [0.0; 3],
         normal_scale: 1.0,
     }
@@ -70,7 +76,7 @@ impl State {
                 texture_path: sub.texture_path.clone(),
                 ..Default::default()
             });
-            parts.push(merged_part(mesh_idx, tex_idx));
+            parts.push(merged_part(mesh_idx, tex_idx, sub.color[3]));
         }
         parts
     }

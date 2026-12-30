@@ -111,6 +111,30 @@ pub const ALPHA_MODE_OPAQUE: u8 = 0;
 pub const ALPHA_MODE_MASK: u8 = 1;
 pub const ALPHA_MODE_BLEND: u8 = 2;
 
+/// Alpha where `forward.frag` splits the opaque pass from the blend pass.
+pub const OPAQUE_ALPHA_THRESHOLD: f32 = 0.98;
+/// Lowest alpha a figure colour keeps, so glass never becomes fully invisible.
+pub const MIN_GLASS_ALPHA: f32 = 0.10;
+/// Roughness of a glass figure: glossy highlights and SSR/RT reflections
+/// (no refraction; the shader's blend Fresnel handles grazing edges).
+pub const GLASS_ROUGHNESS: f32 = 0.12;
+
+/// Sanitized glass alpha of a figure (`BoxShapeSnapshot::color[3]`).
+#[must_use]
+pub fn figure_glass_alpha(alpha: f32) -> f32 {
+    if alpha.is_finite() {
+        alpha.clamp(MIN_GLASS_ALPHA, 1.0)
+    } else {
+        1.0
+    }
+}
+
+/// Whether a figure colour alpha draws in the blend pass.
+#[must_use]
+pub fn figure_is_glass(alpha: f32) -> bool {
+    alpha < OPAQUE_ALPHA_THRESHOLD
+}
+
 /// Pone el alphaMode/alphaCutoff glTF de una pieza en la instancia.
 pub fn apply_alpha_params(inst: &mut InstanceData, alpha_mode: u8, alpha_cutoff: f32) {
     inst.alpha_params = [alpha_cutoff, alpha_mode as f32, 0.0, 0.0];

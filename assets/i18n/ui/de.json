@@ -12588,6 +12588,26 @@
       "template": {
         "text": "Seitdem im Editor vorgenommene Änderungen werden ebenfalls verworfen und der Rückgängig-Verlauf wird geleert."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Glass"
+      },
+      "source": "Glass",
+      "template": {
+        "text": "Glas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Transparency"
+      },
+      "source": "Transparency",
+      "template": {
+        "text": "Transparenz"
+      }
     }
   ]
 }

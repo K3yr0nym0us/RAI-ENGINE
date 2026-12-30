@@ -12588,6 +12588,26 @@
       "template": {
         "text": "As alterações feitas no editor desde então também são descartadas e o histórico de desfazer é apagado."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Glass"
+      },
+      "source": "Glass",
+      "template": {
+        "text": "Vidro"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Transparency"
+      },
+      "source": "Transparency",
+      "template": {
+        "text": "Transparência"
+      }
     }
   ]
 }

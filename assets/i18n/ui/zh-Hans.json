@@ -12588,6 +12588,26 @@
       "template": {
         "text": "此后在编辑器中所做的更改也会被丢弃，撤销历史将被清空。"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Glass"
+      },
+      "source": "Glass",
+      "template": {
+        "text": "玻璃"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Transparency"
+      },
+      "source": "Transparency",
+      "template": {
+        "text": "透明度"
+      }
     }
   ]
 }

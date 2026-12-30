@@ -164,12 +164,12 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "set_box_shape",
             scope: "3d",
-            summary: "Update a placed shape entity (shape/size/color/texture/tiling/steps/collision). Rebuilds mesh and collider live.",
+            summary: "Update a placed shape entity (shape/size/color/texture/tiling/steps/collision). color[3] (alpha) is the glass transparency: 1 = solid, lower = see-through crystal tinted by color[0..3] with glossy edges (capped at min 0.10 so it stays visible). Rebuilds mesh and collider live.",
             fields: &[
                 f("id", "Entity id."),
                 f(
                     "shape",
-                    "BoxShapeSnapshot payload (shape,width,height,depth,color,texture_path,texture_repeat,steps,collision). Send it complete: missing fields take defaults. texture_path accepts library:<id> from list_textures.",
+                    "BoxShapeSnapshot payload (shape,width,height,depth,color,texture_path,texture_repeat,steps,collision). Send it complete: missing fields take defaults. texture_path accepts library:<id> from list_textures. color is RGBA 0..1: alpha below 0.98 makes the figure glass (blend pass, Fresnel edges, no shadows).",
                 ),
             ],
             example: || json!({"cmd":"set_box_shape","id":1,"shape":{"shape":"cube","width":1.0,"height":1.0,"depth":1.0,"color":[0.8,0.8,0.8,1.0],"texture_path":null,"texture_repeat":[1.0,1.0],"steps":6,"collision":true}}),

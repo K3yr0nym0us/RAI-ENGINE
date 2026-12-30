@@ -12588,6 +12588,26 @@
       "template": {
         "text": "Changes made in the editor since then are discarded too, and the undo history is cleared."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Glass"
+      },
+      "source": "Glass",
+      "template": {
+        "text": "Glass"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Transparency"
+      },
+      "source": "Transparency",
+      "template": {
+        "text": "Transparency"
+      }
     }
   ]
 }

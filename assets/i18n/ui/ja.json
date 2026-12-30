@@ -12588,6 +12588,26 @@
       "template": {
         "text": "それ以降にエディターで行った変更も破棄され、元に戻す履歴は消去されます。"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Glass"
+      },
+      "source": "Glass",
+      "template": {
+        "text": "ガラス"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Transparency"
+      },
+      "source": "Transparency",
+      "template": {
+        "text": "透明度"
+      }
     }
   ]
 }

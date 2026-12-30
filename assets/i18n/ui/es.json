@@ -12588,6 +12588,26 @@
       "template": {
         "text": "Los cambios hechos en el editor desde entonces también se descartan y se vacía el historial de deshacer."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Glass"
+      },
+      "source": "Glass",
+      "template": {
+        "text": "Cristal"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Transparency"
+      },
+      "source": "Transparency",
+      "template": {
+        "text": "Transparencia"
+      }
     }
   ]
 }

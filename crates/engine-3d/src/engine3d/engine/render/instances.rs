@@ -81,11 +81,16 @@ impl<'a> InstanceSource<'a> {
         let layer = state.texture_layer_for(*tex_idx);
         let albedo = state.albedo_array_for(*tex_idx);
         let mut inst = InstanceData::new(*model_matrix, flag, layer);
+        let meta = state.save_registry.meta.get(entity_id);
+        let is_figure =
+            meta.is_some_and(|meta| meta.box_shape.is_some() || meta.merged_mesh.is_some());
         let is_terrain = self
             .names
             .and_then(|storage| storage.get(*entity_id))
             .is_some_and(|name| name.name == "TerrainChunk");
         let billboard = *level == BILLBOARD_LEVEL as i32;
+        let mut has_parts = false;
+        let mut part_alpha = 1.0;
         if billboard {
             crate::engine3d::mesh::apply_alpha_params(&mut inst, 1, IMPOSTOR_ALPHA_CUTOFF);
             if let Some(normal_tex) = state.billboard_normal_tex(*tex_idx) {
@@ -94,7 +99,10 @@ impl<'a> InstanceSource<'a> {
         } else if let Some(parts) = self.parts.and_then(|storage| storage.get(*entity_id))
             && let Some(part0) = parts.parts.first()
         {
+            has_parts = true;
+            part_alpha = part0.base_color_factor[3];
             inst.base_color_factor = part0.base_color_factor;
+            inst.base_color_factor[3] = 1.0;
             inst.emissive_factor = [
                 part0.emissive_factor[0],
                 part0.emissive_factor[1],
@@ -108,7 +116,9 @@ impl<'a> InstanceSource<'a> {
                 part0.alpha_cutoff,
             );
         }
+        let mut has_pbr = false;
         if let Some(pbr) = self.pbr.and_then(|storage| storage.get(*entity_id)) {
+            has_pbr = true;
             // `tex_layer_pad.w` es IOR en modelos y la capa Grass en terreno. El IOR
             // del terreno es 0 y coincidiría con el checker (capa 0).
             if is_terrain {
@@ -121,6 +131,15 @@ impl<'a> InstanceSource<'a> {
             }
         }
         apply_figure_maps(state, &mut inst, *tex_idx);
+        if has_parts {
+            if is_figure {
+                apply_figure_glass(&mut inst, part_alpha, has_pbr);
+            } else if part_alpha < 1.0 {
+                inst.flag_pad[1] *= part_alpha.clamp(0.0, 1.0);
+            }
+        } else if let Some(shape) = meta.and_then(|meta| meta.box_shape.as_ref()) {
+            apply_figure_glass(&mut inst, shape.color[3], has_pbr);
+        }
         apply_ground_blend(state, &mut inst, *entity_id, self.blends, self.transforms);
         inst.alpha_params[3] = *fade;
         // Ranura de sonda de la entidad: la más cercana cuyo volumen la contiene (`-1` = ninguna →
@@ -128,11 +147,8 @@ impl<'a> InstanceSource<'a> {
         // así dos entidades con la misma malla pero distinta sonda no comparten instancing.
         let probe_layer = probe_layer_at(probe_fields, model_matrix);
         inst.tex_layer_pad[2] = probe_layer as f32;
-        let is_plane_wall = state
-            .save_registry
-            .meta
-            .get(entity_id)
-            .is_some_and(crate::engine3d::config_3d::plane_tools::is_plane_wall_meta);
+        let is_plane_wall =
+            meta.is_some_and(crate::engine3d::config_3d::plane_tools::is_plane_wall_meta);
         if is_plane_wall {
             inst.flag_pad[1] = crate::engine3d::config_3d::plane_tools::PLANE_WALL_VISUAL_ALPHA;
             inst.flag_pad[2] = crate::engine3d::config_3d::plane_tools::PLANE_WALL_RENDER_KIND;
@@ -180,6 +196,11 @@ impl<'a> InstanceSource<'a> {
         }
         let flag = self.selection_flag(*entity_id);
         let probe_layer = probe_layer_at(probe_fields, model_matrix);
+        let is_figure = state
+            .save_registry
+            .meta
+            .get(entity_id)
+            .is_some_and(|meta| meta.box_shape.is_some() || meta.merged_mesh.is_some());
 
         for part in model_parts.parts.iter().skip(1) {
             let layer = state.texture_layer_for(part.tex_idx);
@@ -190,7 +211,9 @@ impl<'a> InstanceSource<'a> {
                 inst.tex_layer_pad[1] = part.metallic;
                 inst.tex_layer_pad[3] = part.ior;
             }
+            let part_alpha = part.base_color_factor[3];
             inst.base_color_factor = part.base_color_factor;
+            inst.base_color_factor[3] = 1.0;
             inst.emissive_factor = [
                 part.emissive_factor[0],
                 part.emissive_factor[1],
@@ -204,6 +227,11 @@ impl<'a> InstanceSource<'a> {
                 part.alpha_cutoff,
             );
             apply_figure_maps(state, &mut inst, part.tex_idx);
+            if is_figure {
+                apply_figure_glass(&mut inst, part_alpha, false);
+            } else if part_alpha < 1.0 {
+                inst.flag_pad[1] *= part_alpha.clamp(0.0, 1.0);
+            }
             apply_ground_blend(state, &mut inst, *entity_id, self.blends, self.transforms);
             inst.alpha_params[3] = *fade;
             inst.tex_layer_pad[2] = probe_layer as f32;

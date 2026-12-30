@@ -118,7 +118,10 @@ impl State {
             .world
             .get::<StaticModelParts>(id)
             .map(|p| p.parts.clone())
-            .unwrap_or_else(|| vec![merged_part(component.mesh_idx, component.tex_idx)]);
+            .unwrap_or_else(|| {
+                let alpha = mesh.submeshes.first().map_or(1.0, |sub| sub.color[3]);
+                vec![merged_part(component.mesh_idx, component.tex_idx, alpha)]
+            });
         for (index, sub) in mesh.submeshes.iter().enumerate() {
             let mut vertices: Vec<Vertex> = sub
                 .positions
@@ -141,9 +144,16 @@ impl State {
             match parts.get(index).map(|part| part.mesh_idx) {
                 Some(slot) if slot < self.meshes.len() => self.meshes[slot] = gpu,
                 _ => {
-                    parts.push(merged_part(self.meshes.len(), component.tex_idx));
+                    parts.push(merged_part(
+                        self.meshes.len(),
+                        component.tex_idx,
+                        sub.color[3],
+                    ));
                     self.meshes.push(gpu);
                 }
+            }
+            if let Some(part) = parts.get_mut(index) {
+                part.base_color_factor[3] = crate::engine3d::mesh::figure_glass_alpha(sub.color[3]);
             }
         }
         let (min, max) = mesh.bounds();

@@ -190,6 +190,24 @@ mod tests {
     }
 
     #[test]
+    fn figure_blueprint_keeps_glass_alpha() {
+        let shape = BoxShapeSnapshot {
+            color: [0.2, 0.5, 0.9, 0.35],
+            ..Default::default()
+        };
+        let resized = sized(shape.clone(), [2.0, 2.0, 2.0]);
+        assert_eq!(resized.color[3], 0.35);
+        let geometry = BlueprintGeometry::from_parts(Some(&shape), None).expect("figure");
+        assert!(matches!(
+            geometry,
+            BlueprintGeometry::Figure(ref kept) if kept.color[3] == 0.35
+        ));
+        let json = serde_json::to_string(&shape).expect("serialize");
+        let back: BoxShapeSnapshot = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(back.color[3], 0.35);
+    }
+
+    #[test]
     fn a_broken_merged_mesh_is_not_used() {
         let mesh = SharedMergedMesh::new(crate::engine3d::merge::data::MergedMesh {
             submeshes: Vec::new(),

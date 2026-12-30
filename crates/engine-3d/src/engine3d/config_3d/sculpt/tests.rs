@@ -58,6 +58,18 @@ fn max_y(mesh: &MergedMesh) -> f32 {
 }
 
 #[test]
+fn sculpted_figure_keeps_glass_alpha_and_reset_restores_it() {
+    let mut shape = figure("sphere");
+    shape.color = [0.3, 0.6, 1.0, 0.35];
+    let mut mesh = figure_mesh(&shape);
+    assert_eq!(mesh.submeshes[0].color[3], 0.35);
+    run(&mut mesh, &dab(SculptMode::Pull, Vec3::new(0.0, 0.5, 0.0)));
+    assert_eq!(mesh.submeshes[0].color[3], 0.35);
+    let reset = original_state(&mesh, [1.0; 3]).expect("figures have a reset state");
+    assert_eq!(reset.box_shape.expect("figure shape").color[3], 0.35);
+}
+
+#[test]
 fn every_figure_converts_to_a_valid_mesh_and_stays_closed_when_sculpted() {
     for kind in BoxShapeKind::all() {
         let mut mesh = figure_mesh(&figure(kind.as_str()));

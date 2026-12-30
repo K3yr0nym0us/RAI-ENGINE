@@ -1,6 +1,7 @@
 use egui::{FontId, Vec2};
 use egui_phosphor::regular as icons;
 use rai_engine_3d::engine3d::config_3d::npc_ai::NpcBehavior;
+use rai_engine_3d::engine3d::mesh::{MIN_GLASS_ALPHA, figure_glass_alpha};
 use serde_json::{Value, json};
 
 use crate::editor::assets::AssetEntry;
@@ -23,6 +24,8 @@ use super::texture_picker::{selected_material, texture_picker};
 const BLEND_HEIGHT_WIDTH: f32 = 84.0;
 /// Same limit as the engine.
 const MAX_BLEND_HEIGHT: f32 = 2.0;
+/// Transparency slider ceiling: glass never reaches zero alpha.
+const MAX_GLASS_TRANSPARENCY_PERCENT: f32 = (1.0 - MIN_GLASS_ALPHA) * 100.0;
 
 pub(super) fn physics(
     ui: &mut egui::Ui,
@@ -893,7 +896,30 @@ pub(super) fn shape_tab(
     ui.add_space(4.0);
     let mut color = shape.color;
     if widgets::color_edit_button_rgba(ui, &mut color) {
+        color[3] = figure_glass_alpha(color[3]);
         shape.color = color;
+        changed = true;
+    }
+
+    ui.add_space(10.0);
+    section_label(ui, &t(locale, "Glass"));
+    ui.add_space(4.0);
+    let mut transparency = ((1.0 - figure_glass_alpha(shape.color[3])) * 100.0)
+        .clamp(0.0, MAX_GLASS_TRANSPARENCY_PERCENT);
+    widgets::caption(
+        ui,
+        &format!("{}: {:.0}%", t(locale, "Transparency"), transparency),
+    );
+    ui.add_space(4.0);
+    if widgets::range_slider(
+        ui,
+        &mut transparency,
+        0.0,
+        MAX_GLASS_TRANSPARENCY_PERCENT,
+        1.0,
+        theme::ACCENT,
+    ) {
+        shape.color[3] = (1.0 - transparency / 100.0).clamp(MIN_GLASS_ALPHA, 1.0);
         changed = true;
     }
 

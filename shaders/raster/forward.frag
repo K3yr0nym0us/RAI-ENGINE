@@ -758,6 +758,7 @@ void main() {
     // En RT el composite pinta la banda reflectiva (roughness ≤ 0.35) y el cubemap se suprimía
     // para no duplicar el reflejo. En SSR las sondas se conservan como FALLBACK: si la marcha
     // falla, el composite devuelve esta escena (con spec y probes) en vez de un negro.
+    vec3 probe_spec = vec3(0.0);
     if (!terrain && u.jitter.z > 0.0) {
         float probe_index = v_tex.z;
         bool rt_owns_spec = rt_mode && roughness <= 0.35;
@@ -768,7 +769,8 @@ void main() {
             float gloss = clamp(1.0 - roughness, 0.0, 1.0);
             // `fresnel` ya lleva F0 (= albedo en metales): un tinte extra por albedo
             // lo aplicaría dos veces y apagaría el acero (albedo²) frente al cromo.
-            lit += env * fresnel * gloss * u.jitter.z;
+            probe_spec = env * fresnel * gloss * u.jitter.z;
+            lit += probe_spec;
         }
     }
     if (!terrain) {
@@ -836,6 +838,15 @@ void main() {
     // la selección de pase (opaco vs. blend). El fantasma no es cristal: alpha plano.
     if (pc.pass_kind >= 0.5 && !ghost && !plane_wall && alpha_mode < 0.5) {
         alpha = mix(alpha, min(1.0, alpha + 0.80), fresnel);
+    }
+    // The blend pass uses straight alpha (SRC_ALPHA, ONE_MINUS_SRC_ALPHA): out_color.rgb is
+    // multiplied by alpha, so glass highlights/reflections faded with low alpha. Split the
+    // specular terms and compensate their alpha attenuation for glass-like opaque-mode
+    // surfaces only (opaque pass and non-glass BLEND materials are unchanged):
+    // blended highlight = alpha*H + alpha*H*(1-alpha)/alpha = H.
+    if (pc.pass_kind >= 0.5 && !ghost && !plane_wall && alpha_mode < 0.5 && alpha < 0.98) {
+        vec3 glass_spec = direct_spec + probe_spec;
+        lit += glass_spec * ((1.0 - alpha) / max(alpha, 0.02));
     }
     out_color = vec4(lit, alpha);
     out_normal_rough = vec4(n * 0.5 + 0.5, roughness);

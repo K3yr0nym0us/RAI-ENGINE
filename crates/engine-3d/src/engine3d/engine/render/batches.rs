@@ -22,8 +22,26 @@ pub struct TransparentReflUniforms {
 pub fn instance_is_transparent(inst: &crate::engine3d::mesh::InstanceData) -> bool {
     // BLEND (glTF) va siempre al pase blend aunque su alpha visual sea 1: en el
     // pase opaco el shader lo descartaría entero (alpha < 0.98 en casi todo
-    // texel de pelo/ojos con alfa parcial).
-    inst.flag_pad[1] < 0.99 || inst.alpha_params[1] > 1.5
+    // texel de pelo/ojos con alfa parcial). El alfa efectivo es el producto del
+    // multiplicador visual y el factor de color base; mismo corte 0.98 que
+    // `forward.frag` para que el pase elegido coincida con el shader.
+    inst.flag_pad[1] * inst.base_color_factor[3] < crate::engine3d::mesh::OPAQUE_ALPHA_THRESHOLD
+        || inst.alpha_params[1] > 1.5
+}
+
+/// Folds a figure or merged-submesh glass alpha into the instance alpha and
+/// gives glass its glossy dielectric response. Opaque figures are unchanged.
+pub(super) fn apply_figure_glass(
+    inst: &mut crate::engine3d::mesh::InstanceData,
+    alpha: f32,
+    has_pbr: bool,
+) {
+    let alpha = crate::engine3d::mesh::figure_glass_alpha(alpha);
+    inst.flag_pad[1] *= alpha;
+    if crate::engine3d::mesh::figure_is_glass(alpha) && !has_pbr {
+        inst.flag_pad[3] = crate::engine3d::mesh::GLASS_ROUGHNESS;
+        inst.tex_layer_pad[1] = 0.0;
+    }
 }
 
 pub fn apply_surface_pbr_to_instance(
@@ -556,6 +574,67 @@ mod tests {
         assert!(part.opaque.is_empty() && part.opaque_no_shadow.is_empty());
         assert_eq!(part.transparent.len(), 1);
         assert_eq!(part.transparent[0].entity_ids, vec![9]);
+    }
+
+    #[test]
+    fn figure_glass_alpha_clamps_and_matches_shader_threshold() {
+        use crate::engine3d::mesh::{
+            MIN_GLASS_ALPHA, OPAQUE_ALPHA_THRESHOLD, figure_glass_alpha, figure_is_glass,
+        };
+        assert_eq!(figure_glass_alpha(0.0), MIN_GLASS_ALPHA);
+        assert_eq!(figure_glass_alpha(-1.0), MIN_GLASS_ALPHA);
+        assert_eq!(figure_glass_alpha(0.35), 0.35);
+        assert_eq!(figure_glass_alpha(1.5), 1.0);
+        assert_eq!(figure_glass_alpha(f32::NAN), 1.0);
+        assert!(figure_is_glass(0.5));
+        assert!(figure_is_glass(OPAQUE_ALPHA_THRESHOLD - 0.001));
+        assert!(!figure_is_glass(OPAQUE_ALPHA_THRESHOLD));
+        assert!(!figure_is_glass(1.0));
+    }
+
+    #[test]
+    fn glass_figure_goes_to_blend_without_shadow() {
+        let mut inst = crate::engine3d::mesh::InstanceData::new(Mat4::IDENTITY, 0.0, 0);
+        apply_figure_glass(&mut inst, 0.35, false);
+        assert!((inst.flag_pad[1] - 0.35).abs() < 1e-6);
+        assert_eq!(inst.flag_pad[3], crate::engine3d::mesh::GLASS_ROUGHNESS);
+        assert_eq!(inst.tex_layer_pad[1], 0.0);
+        assert!(instance_is_transparent(&inst));
+        let part = partition_scene_batches(
+            vec![SceneInstanceBatch {
+                mesh_idx: 0,
+                texture_layer: 0,
+                probe_layer: -1,
+                lod: 0,
+                albedo: crate::engine3d::texture::AlbedoArray::Standard,
+                instances: vec![inst],
+                entity_ids: vec![5],
+                forward_count: 0,
+            }],
+            &HashSet::from([5]),
+            |_| false,
+        );
+        assert!(part.opaque.is_empty() && part.opaque_no_shadow.is_empty());
+        assert_eq!(part.transparent.len(), 1);
+        assert_eq!(part.transparent[0].entity_ids, vec![5]);
+    }
+
+    #[test]
+    fn opaque_figure_instance_is_unchanged() {
+        let mut inst = crate::engine3d::mesh::InstanceData::new(Mat4::IDENTITY, 0.0, 0);
+        apply_figure_glass(&mut inst, 1.0, false);
+        assert_eq!(inst.flag_pad[1], 1.0);
+        assert_eq!(inst.flag_pad[3], -1.0);
+        assert!(!instance_is_transparent(&inst));
+    }
+
+    #[test]
+    fn part_base_color_alpha_switches_to_blend_at_shader_threshold() {
+        let mut inst = crate::engine3d::mesh::InstanceData::new(Mat4::IDENTITY, 0.0, 0);
+        inst.base_color_factor[3] = 0.4;
+        assert!(instance_is_transparent(&inst));
+        inst.base_color_factor[3] = crate::engine3d::mesh::OPAQUE_ALPHA_THRESHOLD;
+        assert!(!instance_is_transparent(&inst));
     }
 
     #[test]
