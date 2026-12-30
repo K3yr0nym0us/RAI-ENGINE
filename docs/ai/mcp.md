@@ -3,12 +3,13 @@
 Tools carry the `rai_engine_` prefix. Arguments are in each tool's schema; this page covers what the schemas do not.
 
 ## Spend little context
-- `state`: ask for `sections`. `project` (scene contents, scripts, tooltips, blueprints) and `events` are large and left out by default.
-- `list_entities`: pass `name` to get only matching entities.
+- `state`: ask only for the `sections` you need. Default already covers editor, selection, world, scenes, assets and ui. `project` is a compact summary (scene entity names/types, metadata, scripts; mesh geometry is stripped); `events` is the recent log. Never request full saved scenes.
+- `list_entities`: compact active-scene list by default (id, name, kind, category, model, blueprint_id, shape, position, flags). Filter with `name` (substring), `category`, `kind` or `blueprint_id`; raise `limit` if `truncated`; `compact:false` returns full transforms.
+- Responses arrive only as tool results or `docs/ai`: never try to read files outside the docs or output files saved by the harness. If a result is large, narrow it with filters.
 - `engine_catalog`: pass `filter` (for example "water"), or read commands.md.
 - `describe_command`: only for commands you have not described yet. `required` appears only when true.
 - `logs` and `engine_events`: pass `after_seq` (the last `latestSeq`) and `min_level` / `event`.
-- `export_save_snapshot` answers with the whole project: do not use it to inspect.
+- `export_save_snapshot` answers with the whole project: do not use it to inspect; agents are rejected. Other scenes appear as compact summaries in `state` `project`.
 - `screenshot`: only for fine detail when the user's meaning is unclear or to verify a specific visual difference; never for every task. If you cannot read images, rely on list_entities and logs.
 
 ## Sending commands

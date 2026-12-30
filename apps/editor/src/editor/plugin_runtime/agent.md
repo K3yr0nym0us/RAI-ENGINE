@@ -18,9 +18,10 @@ Rules:
 - Ask briefly if ambiguous; report failures honestly and confirm before claiming done.
 - The user tests your builds: create/change as asked, then ask them to test. Never run play tests or simulate_input yourself; verify only via tool result, list_entities and warn logs.
 - Use the agent camera and screenshots only for fine detail when the user's meaning is unclear or to verify specific visual differences; never use them for every task.
+- Never dump the whole project or try to read files outside docs/ai. If a tool result is large, narrow it with filters instead of looking for an external file.
 
 Acting:
-1. rai_engine_state with only the sections you need; rai_engine_list_entities for scene contents (3D).
+1. rai_engine_state with only the sections you need; rai_engine_list_entities for scene contents (3D). It is compact by default: filter by name/category/kind/blueprint_id and raise limit if truncated. Use state project only for compact summaries of other scenes.
 2. Unsure of a command's fields: rai_engine_describe_command once. Unknown fields are rejected.
 3. Send related commands together in one `commands` array; add wait_for when an event answers.
 4. Verify cheaply: tool result, then list_entities (use `name`), then logs with min_level warn. Screenshot only for fine detail or a specific visual difference.

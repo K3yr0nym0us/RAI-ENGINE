@@ -106,6 +106,14 @@ impl State {
                 ],
                 scale: transform.scale.to_array(),
                 model_path: save_meta.as_ref().and_then(|meta| meta.model_path()),
+                blueprint_id: self.entity_blueprint_ids.get(&id).cloned(),
+                box_shape: save_meta
+                    .as_ref()
+                    .and_then(|meta| meta.box_shape.as_ref())
+                    .map(|shape| shape.shape.clone()),
+                merged: save_meta
+                    .as_ref()
+                    .is_some_and(|meta| meta.merged_mesh.is_some()),
                 has_script,
                 physics_enabled: self.physics.has_physics(id),
             });

@@ -121,7 +121,7 @@ fn handle_initialize(params: &Value) -> Value {
             "name": "rai-engine",
             "version": env!("CARGO_PKG_VERSION")
         },
-        "instructions": "Controls the running RAI-ENGINE editor. Inspect with state (ask only for the sections you need) and list_entities; check fields with describe_command; batch commands; scripts that must persist go through load_script or editor_action, never eval_rhai."
+        "instructions": "Controls the running RAI-ENGINE editor. Inspect with state (only the sections you need) and compact/filtered list_entities; check fields with describe_command; batch commands; scripts that must persist go through load_script or editor_action, never eval_rhai. Never dump the whole project or read external files."
     })
 }
 
@@ -296,10 +296,9 @@ fn apply_wait(
         }
         let mut event = event;
         if name == "list_entities"
-            && let Some(filter) = args.get("name").and_then(Value::as_str)
             && let Some(found) = event.as_mut()
         {
-            keep_entities_named(found, filter);
+            shape_entity_list(found, args);
         }
         if name == "list_entities" {
             let event_error = event
@@ -351,16 +350,101 @@ fn apply_wait(
     Ok(tool_ok(value, is_error))
 }
 
-/// Case-insensitive name filter of an `entity_list` event.
-fn keep_entities_named(event: &mut Value, filter: &str) {
-    let filter = filter.to_lowercase();
-    if let Some(entities) = event.get_mut("entities").and_then(Value::as_array_mut) {
-        entities.retain(|entity| {
+/// Filters and projects an `entity_list` event to keep responses small.
+fn shape_entity_list(event: &mut Value, args: &Value) {
+    let Some(entities) = event.get_mut("entities").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let total = entities.len();
+    let filter_str = |key: &str| {
+        args.get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_lowercase)
+    };
+    let name_filter = filter_str("name");
+    let category_filter = filter_str("category");
+    let kind_filter = filter_str("kind");
+    let blueprint_filter = filter_str("blueprint_id");
+    let exact = |entity: &Value, key: &str, filter: &Option<String>| {
+        filter.as_ref().is_none_or(|wanted| {
+            entity
+                .get(key)
+                .and_then(Value::as_str)
+                .is_some_and(|value| value.to_lowercase().as_str() == wanted.as_str())
+        })
+    };
+    entities.retain(|entity| {
+        name_filter.as_ref().is_none_or(|wanted| {
             entity
                 .get("name")
                 .and_then(Value::as_str)
-                .is_some_and(|name| name.to_lowercase().contains(&filter))
-        });
+                .is_some_and(|name| name.to_lowercase().contains(wanted))
+        }) && exact(entity, "category", &category_filter)
+            && exact(entity, "kind", &kind_filter)
+            && exact(entity, "blueprint_id", &blueprint_filter)
+    });
+    let matched = entities.len();
+    let mut by_kind = std::collections::BTreeMap::<String, u64>::new();
+    let mut by_category = std::collections::BTreeMap::<String, u64>::new();
+    for entity in entities.iter() {
+        let kind = entity
+            .get("kind")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("unknown");
+        *by_kind.entry(kind.to_string()).or_default() += 1;
+        let category = entity
+            .get("category")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("unknown");
+        *by_category.entry(category.to_string()).or_default() += 1;
+    }
+    let limit = args
+        .get("limit")
+        .and_then(Value::as_u64)
+        .map_or(500, |value| value.clamp(1, 4096) as usize);
+    let truncated = matched > limit;
+    if truncated {
+        entities.truncate(limit);
+    }
+    if args.get("compact").and_then(Value::as_bool).unwrap_or(true) {
+        for entity in entities.iter_mut() {
+            let mut projected = serde_json::Map::new();
+            for key in [
+                "id",
+                "name",
+                "kind",
+                "category",
+                "model_path",
+                "blueprint_id",
+                "box_shape",
+            ] {
+                if let Some(value) = entity.get(key).filter(|value| !value.is_null()) {
+                    projected.insert(key.to_string(), value.clone());
+                }
+            }
+            for key in ["has_script", "physics_enabled", "merged"] {
+                if entity.get(key).and_then(Value::as_bool) == Some(true) {
+                    projected.insert(key.to_string(), Value::Bool(true));
+                }
+            }
+            if let Some(position) = entity.get("position") {
+                projected.insert("position".to_string(), position.clone());
+            }
+            *entity = Value::Object(projected);
+        }
+    }
+    if let Some(object) = event.as_object_mut() {
+        object.insert("total".into(), json!(total));
+        object.insert("matched".into(), json!(matched));
+        object.insert("truncated".into(), Value::Bool(truncated));
+        object.insert(
+            "counts".into(),
+            json!({"byKind": by_kind, "byCategory": by_category}),
+        );
     }
 }
 
@@ -547,10 +631,29 @@ mod tests {
     }
 
     #[test]
-    fn entity_name_filter_ignores_case() {
-        let mut event = json!({"entities":[{"name":"Red Door"},{"name":"Floor"}]});
-        keep_entities_named(&mut event, "door");
-        assert_eq!(event["entities"], json!([{"name":"Red Door"}]));
+    fn entity_list_filters_projects_and_reports_truncation() {
+        let mut event = json!({"event":"entity_list","entities":[
+            {"id":1,"name":"Red Door","category":"object","kind":"model","model_path":"model_door","position":[1.0,2.0,3.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0],"has_script":true,"physics_enabled":false},
+            {"id":2,"name":"Floor","category":"environment","kind":"scenario","position":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0],"has_script":false,"physics_enabled":true}
+        ]});
+        shape_entity_list(&mut event, &json!({"name":"door"}));
+        assert_eq!(event["entities"].as_array().unwrap().len(), 1);
+        assert_eq!(event["entities"][0]["name"], "Red Door");
+        assert_eq!(event["entities"][0]["has_script"], true);
+        assert!(event["entities"][0].get("rotation").is_none());
+        assert_eq!(event["total"], 2);
+        assert_eq!(event["matched"], 1);
+        assert_eq!(event["truncated"], false);
+
+        let mut event = json!({"entities":[
+            {"id":1,"name":"A","kind":"model"},
+            {"id":2,"name":"B","kind":"model"}
+        ]});
+        shape_entity_list(&mut event, &json!({"limit":1}));
+        assert_eq!(event["entities"].as_array().unwrap().len(), 1);
+        assert_eq!(event["matched"], 2);
+        assert_eq!(event["truncated"], true);
+        assert_eq!(event["counts"]["byKind"]["model"], 2);
     }
 
     #[test]

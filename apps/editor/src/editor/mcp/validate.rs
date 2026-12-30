@@ -75,6 +75,9 @@ pub(crate) fn reject_hidden_authoring(command: &Value) -> Result<(), String> {
         "sync_interaction_tooltips" => {
             "editor_action create_tooltip, update_tooltip or delete_tooltip"
         }
+        "export_save_snapshot" => {
+            "state sections and filtered list_entities instead of dumping the whole project"
+        }
         "set_animation" if has_scripts(command) => "load_script on the entity",
         "apply_entity_restore"
             if command
@@ -108,6 +111,7 @@ mod tests {
             json!({"cmd":"sync_interaction_tooltips","tooltips":[]}),
             json!({"cmd":"set_animation","id":1,"scripts":[{"name":"a","source":"1"}]}),
             json!({"cmd":"apply_entity_restore","id":1,"animations":[{"scripts":[{}]}]}),
+            json!({"cmd":"export_save_snapshot"}),
         ] {
             assert!(reject_hidden_authoring(&command).is_err(), "{command}");
         }

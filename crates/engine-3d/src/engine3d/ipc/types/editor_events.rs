@@ -267,6 +267,9 @@ pub struct EntityListItem {
     pub rotation: [f32; 4],
     pub scale: [f32; 3],
     pub model_path: Option<String>,
+    pub blueprint_id: Option<String>,
+    pub box_shape: Option<String>,
+    pub merged: bool,
     pub has_script: bool,
     pub physics_enabled: bool,
 }

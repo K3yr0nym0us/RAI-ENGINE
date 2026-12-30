@@ -167,18 +167,113 @@ fn scenes_section(app: &EditorApp) -> Value {
     })
 }
 
-/// Baked meshes are far too large for a state dump.
-fn blueprints_without_geometry(blueprints: &[Value]) -> Vec<Value> {
-    let mut blueprints = blueprints.to_vec();
-    for blueprint in blueprints.iter_mut().filter_map(Value::as_object_mut) {
-        blueprint.remove("merged_mesh");
-        if let Some(parts) = blueprint.get_mut("parts").and_then(Value::as_array_mut) {
-            for part in parts.iter_mut().filter_map(Value::as_object_mut) {
-                part.remove("merged_mesh");
+/// Baked meshes are far too large for a state dump: remove them recursively.
+fn strip_geometry(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            map.remove("merged_mesh");
+            map.remove("mergedMesh");
+            for child in map.values_mut() {
+                strip_geometry(child);
             }
         }
+        Value::Array(items) => {
+            for item in items {
+                strip_geometry(item);
+            }
+        }
+        _ => {}
     }
-    blueprints
+}
+
+const MAX_PROJECT_SCENE_ENTITIES: usize = 300;
+
+fn compact_scene_entity(entity: &Value, player: bool) -> Value {
+    let mut out = serde_json::Map::new();
+    for key in [
+        "id",
+        "name",
+        "category",
+        "model_id",
+        "blueprint_id",
+        "blueprintPart",
+    ] {
+        if let Some(value) = entity.get(key).filter(|value| !value.is_null()) {
+            out.insert(key.to_string(), value.clone());
+        }
+    }
+    if let Some(model) = entity
+        .get("model")
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+    {
+        out.insert("model".to_string(), json!(model));
+    }
+    if let Some(shape) = entity
+        .get("box_shape")
+        .and_then(|shape| shape.get("shape"))
+        .and_then(Value::as_str)
+    {
+        out.insert("shape".to_string(), json!(shape));
+    }
+    if entity
+        .get("merged_mesh")
+        .is_some_and(|value| !value.is_null())
+        || entity
+            .get("mergedMesh")
+            .is_some_and(|value| !value.is_null())
+    {
+        out.insert("merged".to_string(), Value::Bool(true));
+    }
+    if entity
+        .get("scripts")
+        .and_then(Value::as_array)
+        .is_some_and(|list| !list.is_empty())
+    {
+        out.insert("has_script".to_string(), Value::Bool(true));
+    }
+    if entity.get("interactable").is_some_and(Value::is_object) {
+        out.insert("interactable".to_string(), Value::Bool(true));
+    }
+    if player {
+        out.insert("player".to_string(), Value::Bool(true));
+    }
+    Value::Object(out)
+}
+
+fn push_scene_entity(entities: &mut Vec<Value>, total: &mut usize, entity: &Value, player: bool) {
+    *total += 1;
+    if entities.len() < MAX_PROJECT_SCENE_ENTITIES {
+        entities.push(compact_scene_entity(entity, player));
+    }
+}
+
+fn project_scene_summary(scene: &Value) -> Value {
+    let mut entities = Vec::new();
+    let mut total = 0usize;
+    if let Some(list) = scene.get("entities").and_then(Value::as_array) {
+        for entity in list.iter().filter(|entity| entity.is_object()) {
+            push_scene_entity(&mut entities, &mut total, entity, false);
+        }
+    }
+    match scene.get("player") {
+        Some(Value::Array(list)) => {
+            for entity in list.iter().filter(|entity| entity.is_object()) {
+                push_scene_entity(&mut entities, &mut total, entity, true);
+            }
+        }
+        Some(player @ Value::Object(_)) => {
+            push_scene_entity(&mut entities, &mut total, player, true);
+        }
+        _ => {}
+    }
+    json!({
+        "id": scene.get("id").cloned().unwrap_or(Value::Null),
+        "name": scene.get("name").cloned().unwrap_or(Value::Null),
+        "entityCount": total,
+        "entities": entities,
+        "entitiesTruncated": total > MAX_PROJECT_SCENE_ENTITIES,
+    })
 }
 
 fn assets_section(app: &EditorApp) -> Value {
@@ -243,12 +338,30 @@ fn project_section(app: &EditorApp) -> Value {
         .iter()
         .map(|(id, src)| (id.to_string(), Value::String(src.clone())))
         .collect();
+    let scenes: Vec<Value> = app
+        .project_state
+        .scenes
+        .iter()
+        .map(project_scene_summary)
+        .collect();
+    let mut blueprints = Value::Array(app.project_state.blueprints.clone());
+    strip_geometry(&mut blueprints);
+    let mut entity_meta = Value::Object(
+        app.project_state
+            .entity_meta
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect(),
+    );
+    strip_geometry(&mut entity_meta);
+    let mut tooltips = Value::Array(app.project_state.interaction_tooltips.clone());
+    strip_geometry(&mut tooltips);
     json!({
         "activeSceneId": app.project_state.active_scene_id,
-        "scenes": app.project_state.scenes,
-        "blueprints": blueprints_without_geometry(&app.project_state.blueprints),
-        "entityMeta": app.project_state.entity_meta,
-        "interactionTooltips": app.project_state.interaction_tooltips,
+        "scenes": scenes,
+        "blueprints": blueprints,
+        "entityMeta": entity_meta,
+        "interactionTooltips": tooltips,
         "sceneScripts": Value::Object(scene_scripts),
         "counts": {
             "sounds": app.project_state.sounds.len(),
@@ -262,7 +375,7 @@ fn project_section(app: &EditorApp) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_sections, snapshot};
+    use super::{parse_sections, project_section, snapshot};
     use crate::editor::app::EditorApp;
     use crate::editor::cli::Cli;
     use serde_json::json;
@@ -289,5 +402,40 @@ mod tests {
         let value = json!(["editor", "world"]);
         let parsed = parse_sections(Some(&value)).unwrap();
         assert_eq!(parsed, vec!["editor".to_string(), "world".to_string()]);
+    }
+
+    #[test]
+    fn project_section_summarizes_scenes_without_geometry() {
+        let mut app = EditorApp::new(Cli::default());
+        app.project_state.scenes = vec![json!({
+            "id": 1,
+            "name": "House",
+            "entities": [
+                {
+                    "id": 7,
+                    "name": "Wall_1",
+                    "category": "object",
+                    "model": "[Merged]",
+                    "model_id": "model_wall",
+                    "blueprint_id": "bp_house",
+                    "box_shape": {"shape": "cube", "width": 4.0},
+                    "merged_mesh": {"submeshes": [{"positions": [[0.0, 0.0, 0.0]]}]}
+                },
+                {"id": 8, "name": "Floor", "category": "environment", "model": "model_floor"}
+            ]
+        })];
+        app.project_state.entity_meta.insert(
+            "7".to_string(),
+            json!({"merged_mesh": {"positions": [1.0]}}),
+        );
+        let value = project_section(&app);
+        let scene = &value["scenes"][0];
+        assert_eq!(scene["entityCount"], 2);
+        assert_eq!(scene["entities"][0]["name"], "Wall_1");
+        assert_eq!(scene["entities"][0]["shape"], "cube");
+        assert_eq!(scene["entities"][0]["merged"], true);
+        assert!(scene["entities"][0].get("merged_mesh").is_none());
+        assert!(value["entityMeta"]["7"].get("merged_mesh").is_none());
+        assert!(!value.to_string().contains("positions"));
     }
 }

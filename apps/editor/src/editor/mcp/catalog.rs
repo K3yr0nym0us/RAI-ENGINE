@@ -4,7 +4,7 @@ pub(crate) fn tools() -> Vec<Value> {
     vec![
         json!({
             "name": "state",
-            "description": "Editor/engine state. Default sections: editor, selection, world, scenes, assets, ui. Ask for project (scene contents, scripts, blueprints, tooltips) or events only when needed.",
+            "description": "Editor/engine state. Default sections: editor, selection, world, scenes, assets, ui. Ask for project (compact scene entity summaries, scripts, blueprints, tooltips; no mesh geometry) or events only when needed.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -87,12 +87,17 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "list_entities",
-            "description": "Entities of the 3D scene with ids and transforms; name filters by substring.",
+            "description": "Compact list of active 3D scene entities (id, name, kind, category, model, blueprint, shape, position, flags). Filter by name substring or exact category/kind/blueprint_id; returns total/matched/truncated and counts. compact=false adds full transforms; limit raises the default 500.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000},
-                    "name": {"type": "string"}
+                    "name": {"type": "string"},
+                    "category": {"type": "string"},
+                    "kind": {"type": "string"},
+                    "blueprint_id": {"type": "string"},
+                    "compact": {"type": "boolean", "default": true},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 4096, "default": 500}
                 },
                 "additionalProperties": false
             }
