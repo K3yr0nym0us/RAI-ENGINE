@@ -166,7 +166,7 @@ impl EditorApp {
             .entity_properties
             .convert_blueprint
             .as_ref()
-            .is_some_and(|draft| draft.entity_id == id)
+            .is_some_and(|draft| draft.entity_ids.contains(&id))
         {
             self.entity_properties.convert_blueprint = None;
         }
