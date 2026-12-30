@@ -424,7 +424,7 @@ fn chat_bubble_height_compact_growing_and_capped() {
         COMPOSER_MIN_HEIGHT,
         None,
     );
-    assert!((empty_h - 154.0).abs() < 0.01, "empty height {empty_h}");
+    assert!((empty_h - 150.0).abs() < 0.01, "empty height {empty_h}");
 
     let one = [ChatMessage {
         role: Role::User,
@@ -505,7 +505,7 @@ fn chat_bubble_height_compact_growing_and_capped() {
     assert!(estimated_history_height(&many) > HISTORY_MAX_HEIGHT);
 
     // Picker-open cap: history allowance shrinks so the TOTAL still
-    // respects the cap (fixed 94 + picker 196 + history 270 = 560).
+    // respects the cap (fixed 90 + picker 196 + history 274 = 560).
     assert!(
         (history_allowance(
             &many,
@@ -518,7 +518,7 @@ fn chat_bubble_height_compact_growing_and_capped() {
             COMPOSER_MIN_HEIGHT,
             BUBBLE_MAX_HEIGHT,
             false
-        ) - 270.0)
+        ) - 274.0)
             .abs()
             < 0.01
     );

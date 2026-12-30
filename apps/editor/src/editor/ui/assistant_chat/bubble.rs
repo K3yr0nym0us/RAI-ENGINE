@@ -710,9 +710,12 @@ pub(super) fn composer(
                                     .frame(
                                         egui::Frame::new()
                                             .fill(egui::Color32::WHITE)
-                                            .stroke(egui::Stroke::new(1.5, theme::BORDER))
+                                            .stroke(egui::Stroke::new(
+                                                1.5,
+                                                theme::OUTLINE_SECONDARY,
+                                            ))
                                             .corner_radius(6)
-                                            .inner_margin(egui::Margin::symmetric(8, 4)),
+                                            .inner_margin(egui::Margin::symmetric(7, 3)),
                                     )
                                     .hint_text(tr(locale, "Ask RAI-AGENT.")),
                             )
