@@ -144,7 +144,7 @@ pub struct AssistantState {
     pub bubble_user_size: Option<egui::Vec2>,
     /// Last rendered bubble height, used to keep the bubble bottom-anchored
     /// while its auto height changes.
-    pub(super) bubble_rendered_height: Option<f32>,
+    pub(crate) bubble_rendered_height: Option<f32>,
     /// Composer text for which the `/models` autocomplete suggestion was
     /// dismissed with Esc (reappears only when the input changes).
     pub models_suggestion_dismissed_for: Option<String>,
