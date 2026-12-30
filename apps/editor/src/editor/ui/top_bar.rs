@@ -34,13 +34,13 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let (left_edge, right_edge) = ui.columns(3, |columns| {
         let left = columns[0].with_layout(Layout::left_to_right(Align::Center), |ui| {
             ui.add_space(8.0);
-            left_group(ui, app, compact, short_orientation, &text);
+            left_group(ui, app, compact, &text);
             orientation_button(ui, app, short_orientation);
         });
 
         let right = columns[2].with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.add_space(8.0);
-            right_group(ui, app, compact, &text);
+            right_group(ui, app, compact, short_orientation, &text);
         });
         (left.response.rect.right(), right.response.rect.left())
     });
@@ -53,13 +53,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     center_group(ui, app, bar.center().x, gap);
 }
 
-fn left_group(
-    ui: &mut egui::Ui,
-    app: &mut EditorApp,
-    compact: bool,
-    short_labels: bool,
-    text: &Text,
-) {
+fn left_group(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Text) {
     let can_use = engine_idle(app);
     let play_tip = format!("{} · F2", text.play_game);
     let debug_tip = format!("{} · F3", text.debug_hint);
@@ -86,10 +80,6 @@ fn left_group(
         crate::editor::theme::PLAY_BG,
     ) {
         set_preview_playing(app, true);
-    }
-
-    if app.cli.context.is_3d() {
-        reset_scene_button(ui, app, short_labels);
     }
 
     if labeled_button(
@@ -312,12 +302,21 @@ fn orientation_button(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool) {
     }
 }
 
-fn right_group(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Text) {
-    // El layout va de derecha a izquierda: primero Auto (extremo derecho)
-    // y luego Save. Build vive en el pie de la barra lateral derecha
-    // (`sidebar_right::show`).
+fn right_group(
+    ui: &mut egui::Ui,
+    app: &mut EditorApp,
+    compact: bool,
+    short_labels: bool,
+    text: &Text,
+) {
+    // El layout va de derecha a izquierda: Auto en el extremo derecho, Save a
+    // su izquierda y, en 3D, Reset scene a la izquierda de Save. Build vive en
+    // el pie de la barra lateral derecha (`sidebar_right::show`).
     auto_button(ui, app, text);
     save_button(ui, app, compact, text);
+    if app.cli.context.is_3d() {
+        reset_scene_button(ui, app, short_labels);
+    }
 }
 
 /// Botón con icono y texto y fondo sólido. El fondo se oscurece al activarse y
