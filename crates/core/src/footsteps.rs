@@ -147,7 +147,7 @@ pub struct FootstepSettings {
 impl Default for FootstepSettings {
     fn default() -> Self {
         Self {
-            master_volume: 0.25,
+            master_volume: 0.65,
             pitch_variation: 0.08,
             stride: 1.5,
             max_distance: 25.0,
