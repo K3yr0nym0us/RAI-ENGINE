@@ -196,7 +196,7 @@ where
             }
         }
         "state" | "engine_command" | "eval_rhai" | "editor_action" | "describe_command"
-        | "list_entities" | "screenshot" => {
+        | "list_entities" | "screenshot" | "agent_camera" => {
             let ui = match call_ui(name, &args) {
                 Ok(v) => v,
                 Err(err) => return Ok(tool_error(err)),
@@ -217,6 +217,18 @@ fn apply_wait(
     ui: UiResult,
     log: &EventLog,
 ) -> Result<Value, JsonRpcError> {
+    // Agent-camera screenshots render synchronously offscreen; the result
+    // already carries the PNG path, with no viewport_captured event to wait for.
+    if name == "screenshot"
+        && ui
+            .value
+            .get("immediate")
+            .and_then(Value::as_bool)
+            == Some(true)
+    {
+        let event = ui.value.clone();
+        return screenshot_result(ui.value, Some(event), false);
+    }
     let (wait_for, timeout_ms, is_eval) = match name {
         "eval_rhai" => (
             Some("rhai_snippet_result".to_string()),
@@ -233,7 +245,11 @@ fn apply_wait(
             false,
         ),
         "screenshot" => (
-            Some("viewport_captured".to_string()),
+            if args.get("camera").and_then(Value::as_str) == Some("agent") {
+                None
+            } else {
+                Some("viewport_captured".to_string())
+            },
             args.get("timeout_ms")
                 .and_then(Value::as_u64)
                 .unwrap_or(5000),
@@ -495,6 +511,7 @@ mod tests {
         assert!(tools.iter().any(|t| t["name"] == "describe_command"));
         assert!(tools.iter().any(|t| t["name"] == "list_entities"));
         assert!(tools.iter().any(|t| t["name"] == "screenshot"));
+        assert!(tools.iter().any(|t| t["name"] == "agent_camera"));
         assert!(tools.iter().any(|t| t["name"] == "list_asset_files"));
     }
 

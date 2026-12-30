@@ -365,18 +365,41 @@ pub fn fps_camera_frustum_verts(
     aspect: f32,
     far_dist: f32,
 ) -> Vec<GizmoVertex> {
+    camera_frustum_verts(
+        eye,
+        yaw,
+        pitch,
+        fov_y,
+        aspect,
+        far_dist,
+        [1.0, 0.85, 0.18, 0.92],
+    )
+}
+
+/// Wireframe frustum of any camera (eye cube + far rectangle) in a chosen color.
+pub fn camera_frustum_verts(
+    eye: glam::Vec3,
+    yaw: f32,
+    pitch: f32,
+    fov_y: f32,
+    aspect: f32,
+    far_dist: f32,
+    color: [f32; 4],
+) -> Vec<GizmoVertex> {
     use glam::Vec3;
 
     let (sy, cy) = yaw.sin_cos();
     let (sp, cp) = pitch.sin_cos();
     // Mismo convenio que `Camera::view_forward` para que el gizmo apunte exactamente
-    // a donde apuntará la cámara en Play.
+    // a donde apuntará la cámara.
     let forward = Vec3::new(-cy * cp, -sp, -sy * cp).normalize_or_zero();
-    let world_up = Vec3::Y;
+    let world_up = if forward.y.abs() > 0.999 {
+        Vec3::Z
+    } else {
+        Vec3::Y
+    };
     let right = forward.cross(world_up).normalize_or_zero();
     let up = right.cross(forward).normalize_or_zero();
-
-    let color: [f32; 4] = [1.0, 0.85, 0.18, 0.92];
 
     let mut verts: Vec<GizmoVertex> = Vec::with_capacity(40);
     let mut push_line = |a: Vec3, b: Vec3| {

@@ -25,7 +25,7 @@ Acting:
 5. Scripts that must persist go through load_script, set_control_bindings, load_scene_visual_script or editor actions. rai_engine_eval_rhai only tests; it is never saved.
 
 Read only the doc a task needs:
-- docs/ai/mcp.md: waits, events, actions, subagents, testing, saving.
+- docs/ai/mcp.md: waits, events, actions, subagents, camera, testing, saving.
 - docs/ai/commands.md: engine command names by task.
 - docs/ai/build.md: scene, figure, script, HUD, world recipes.
 - docs/ai/rhai.md: callbacks and every engine.* function (read before scripting).

@@ -5,6 +5,26 @@ use serde_json::{Value, json};
 
 use super::EditorWindow;
 use crate::editor::mcp::UiResult;
+
+fn parse_vec3_arg(value: Option<&Value>, name: &str) -> Result<[f32; 3], String> {
+    let array = value
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("agent camera '{name}' must be [x,y,z]"))?;
+    if array.len() != 3 {
+        return Err(format!("agent camera '{name}' must have 3 numbers"));
+    }
+    let mut out = [0.0_f32; 3];
+    for (slot, item) in out.iter_mut().zip(array) {
+        let number = item
+            .as_f64()
+            .ok_or_else(|| format!("agent camera '{name}' must contain numbers"))?;
+        if !number.is_finite() {
+            return Err(format!("agent camera '{name}' must be finite"));
+        }
+        *slot = number as f32;
+    }
+    Ok(out)
+}
 use crate::editor::mcp::events;
 use crate::editor::mcp::state;
 use crate::editor::mcp::validate::{reject_hidden_authoring, validate_engine_command};
@@ -40,6 +60,7 @@ impl EditorWindow {
             "describe_command" => self.execute_describe_command(args),
             "list_entities" => self.execute_list_entities(),
             "screenshot" => self.execute_screenshot(args),
+            "agent_camera" => self.execute_agent_camera(args),
             _ => Err(format!("unknown MCP tool: {tool}")),
         }
     }
@@ -143,12 +164,107 @@ impl EditorWindow {
         })
     }
 
+    fn execute_agent_camera(&mut self, args: &Value) -> Result<UiResult, String> {
+        if !self.app.cli.context.is_3d() {
+            return Err("agent_camera is only available for 3D projects".into());
+        }
+        let baseline_seq = events::current_seq();
+        let action = args.get("action").and_then(Value::as_str).unwrap_or("set");
+        match action {
+            "clear" => {
+                self.engine
+                    .as_mut()
+                    .ok_or_else(|| "engine is not ready yet".to_string())?
+                    .clear_agent_camera()?;
+                Ok(UiResult {
+                    value: json!({"ok": true, "action": "clear"}),
+                    baseline_seq,
+                })
+            }
+            "set" => {
+                let eye = parse_vec3_arg(args.get("position"), "position")?;
+                let target = parse_vec3_arg(args.get("target"), "target")?;
+                let fov_degrees = args
+                    .get("fov_degrees")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(55.0) as f32;
+                self.engine
+                    .as_mut()
+                    .ok_or_else(|| "engine is not ready yet".to_string())?
+                    .set_agent_camera(eye, target, fov_degrees)?;
+                Ok(UiResult {
+                    value: json!({
+                        "ok": true,
+                        "action": "set",
+                        "position": eye,
+                        "target": target,
+                        "fov_degrees": fov_degrees.clamp(10.0, 120.0),
+                    }),
+                    baseline_seq,
+                })
+            }
+            other => Err(format!(
+                "agent_camera.action must be 'set' or 'clear', got '{other}'"
+            )),
+        }
+    }
+
     fn execute_screenshot(&mut self, args: &Value) -> Result<UiResult, String> {
         if !self.app.cli.context.is_3d() {
             return Err("screenshot is only available for 3D projects".into());
         }
         if self.engine.is_none() {
             return Err("engine is not ready yet".into());
+        }
+        let camera = args
+            .get("camera")
+            .and_then(Value::as_str)
+            .unwrap_or("editor");
+        if camera == "agent" {
+            let baseline_seq = events::current_seq();
+            if args.get("position").is_some() || args.get("target").is_some() {
+                let eye = parse_vec3_arg(args.get("position"), "position")?;
+                let target = parse_vec3_arg(args.get("target"), "target")?;
+                let fov_degrees = args
+                    .get("fov_degrees")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(55.0) as f32;
+                self.engine
+                    .as_mut()
+                    .ok_or_else(|| "engine is not ready yet".to_string())?
+                    .set_agent_camera(eye, target, fov_degrees)?;
+            }
+            let width = args.get("width").and_then(Value::as_u64).unwrap_or(0) as u32;
+            let height = args.get("height").and_then(Value::as_u64).unwrap_or(0) as u32;
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "rai-editor-agent-view-{}-{}.png",
+                std::process::id(),
+                nanos
+            ));
+            let path_str = path.to_string_lossy().to_string();
+            let (out_width, out_height) = self
+                .engine
+                .as_mut()
+                .ok_or_else(|| "engine is not ready yet".to_string())?
+                .capture_agent_camera_png(&path_str, width, height)?;
+            return Ok(UiResult {
+                value: json!({
+                    "ok": true,
+                    "path": path_str,
+                    "width": out_width,
+                    "height": out_height,
+                    "camera": "agent",
+                    "immediate": true,
+                }),
+                baseline_seq,
+            });
+        }
+        if camera != "editor" {
+            return Err("screenshot.camera must be 'editor' or 'agent'".into());
         }
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)

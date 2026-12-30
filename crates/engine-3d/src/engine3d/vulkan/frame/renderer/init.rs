@@ -21,8 +21,11 @@ use super::super::targets::*;
 use super::super::volumetric::VolumetricState;
 use super::FrameRenderer;
 
-pub(super) fn build_new(gpu: &SharedGpu, albedo: &GpuImage) -> Result<FrameRenderer, VulkanError> {
-    let extent = gpu.extent();
+pub(super) fn build_new(
+    gpu: &SharedGpu,
+    albedo: &GpuImage,
+    extent: vk::Extent2D,
+) -> Result<FrameRenderer, VulkanError> {
     let gbuffer_mask = GbufferMask::color_only();
     let targets = Targets::new(gpu, extent, gbuffer_mask)?;
     clear_probe_cube(gpu, targets.probe.image)?;

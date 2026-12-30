@@ -114,6 +114,9 @@ impl State {
     }
 
     pub fn camera_view_matrix(&self) -> glam::Mat4 {
+        if let Some(camera) = self.snapshot_camera {
+            return camera.view_matrix();
+        }
         if self.uses_player_fps_viewport() {
             return self.play_camera_pose().view_matrix();
         }
@@ -123,6 +126,9 @@ impl State {
     }
 
     pub fn camera_world_position(&self) -> Vec3 {
+        if let Some(camera) = self.snapshot_camera {
+            return camera.eye;
+        }
         if self.uses_player_fps_viewport() {
             return self.play_camera_pose().eye;
         }
@@ -131,11 +137,25 @@ impl State {
         self.camera.position_at_angles(anchor, yaw, pitch, dist)
     }
 
+    pub fn camera_proj_matrix(&self, aspect: f32) -> glam::Mat4 {
+        if let Some(camera) = self.snapshot_camera {
+            return camera.proj_matrix(aspect, self.camera.near, self.camera.far);
+        }
+        self.camera.proj_matrix(aspect)
+    }
+
     pub fn camera_to_uniform_at_anchor(
         &self,
         anchor: Vec3,
         aspect: f32,
     ) -> crate::engine3d::config_3d::camera_3d::CameraUniform {
+        if let Some(camera) = self.snapshot_camera {
+            let view = camera.view_matrix();
+            return crate::engine3d::config_3d::camera_3d::CameraUniform {
+                view_proj: (camera.proj_matrix(aspect, self.camera.near, self.camera.far) * view)
+                    .to_cols_array_2d(),
+            };
+        }
         let view = if self.uses_player_fps_viewport() {
             self.play_camera_pose().view_matrix()
         } else {

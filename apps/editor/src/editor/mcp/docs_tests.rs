@@ -12,7 +12,7 @@ const AGENT: &str = include_str!("../plugin_runtime/agent.md");
 
 /// Characters the agent carries on every turn. Raise only with a reason.
 const AGENT_BUDGET: usize = 3_000;
-const TOOLS_BUDGET: usize = 6_000;
+const TOOLS_BUDGET: usize = 9_000;
 /// Characters of the largest document read on demand.
 const DOC_BUDGET: usize = 7_500;
 

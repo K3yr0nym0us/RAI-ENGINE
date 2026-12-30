@@ -62,6 +62,7 @@ pub(super) fn halton(index: u32, base: u32) -> f32 {
     result
 }
 
+mod agent_snapshot;
 pub mod batches;
 mod frame;
 mod frame_batches;

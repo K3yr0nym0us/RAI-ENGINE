@@ -162,6 +162,40 @@ impl InProcessEngine {
         }
     }
 
+    pub(crate) fn set_agent_camera(
+        &mut self,
+        eye: [f32; 3],
+        target: [f32; 3],
+        fov_degrees: f32,
+    ) -> Result<(), String> {
+        match self {
+            Self::Three(app) => app.set_agent_camera(eye, target, fov_degrees),
+            Self::Two(_) => Err("agent camera is only available for 3D projects".into()),
+        }
+    }
+
+    pub(crate) fn clear_agent_camera(&mut self) -> Result<(), String> {
+        match self {
+            Self::Three(app) => {
+                app.clear_agent_camera();
+                Ok(())
+            }
+            Self::Two(_) => Err("agent camera is only available for 3D projects".into()),
+        }
+    }
+
+    pub(crate) fn capture_agent_camera_png(
+        &mut self,
+        path: &str,
+        width: u32,
+        height: u32,
+    ) -> Result<(u32, u32), String> {
+        match self {
+            Self::Three(app) => app.capture_agent_camera_png(path, width, height),
+            Self::Two(_) => Err("agent camera is only available for 3D projects".into()),
+        }
+    }
+
     /// Cursor de resize si el puntero está sobre una esquina del elemento HUD
     /// seleccionado (el motor resuelve el hit-test; aquí solo se mapea).
     pub(crate) fn hud_resize_cursor(&self) -> Option<egui::CursorIcon> {

@@ -57,6 +57,35 @@ impl State {
             }
         }
 
+        // Agent inspection camera: cyan frustum so the user sees where the
+        // assistant is looking while editing, without touching either camera.
+        if !self.preview_playing
+            && !self.player_ui_edit_active
+            && let Some(camera) = self.agent_camera
+        {
+            let (yaw, pitch) = camera.yaw_pitch();
+            let fov_y = camera.fov_y;
+            let distance = camera.gizmo_distance();
+            let key = fps_frustum_key(camera.eye, yaw, pitch, fov_y, aspect, distance);
+            if self.agent_camera_frustum_buffer.content_hash != key {
+                let verts = crate::engine3d::gizmo::camera_frustum_verts(
+                    camera.eye,
+                    yaw,
+                    pitch,
+                    fov_y,
+                    aspect,
+                    distance,
+                    [0.15, 0.85, 1.0, 0.95],
+                );
+                crate::engine3d::gizmo::write_lines(
+                    &self.vulkan,
+                    &mut self.agent_camera_frustum_buffer,
+                    &verts,
+                );
+                self.agent_camera_frustum_buffer.content_hash = key;
+            }
+        }
+
         if !self.preview_playing && !self.player_ui_edit_active {
             let key =
                 crate::engine3d::config_3d::skeleton_debug::selected_skeleton_overlay_key(self);

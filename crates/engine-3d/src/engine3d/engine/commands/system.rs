@@ -162,7 +162,7 @@ pub(crate) fn write_capture_png(
     Ok((out_w, out_h))
 }
 
-fn validate_capture_png_path(path: &str) -> Result<(), String> {
+pub(crate) fn validate_capture_png_path(path: &str) -> Result<(), String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return Err("La ruta de captura está vacía".to_string());

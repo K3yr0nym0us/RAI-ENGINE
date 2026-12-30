@@ -14,7 +14,14 @@ pub(crate) fn console_line(tool: &str, args: &Value, error: Option<&str>) -> Opt
             "Acción: {}",
             args.get("action").and_then(Value::as_str).unwrap_or("?")
         ),
-        "screenshot" => "Captura del visor".to_string(),
+        "screenshot" => {
+            if args.get("camera").and_then(Value::as_str) == Some("agent") {
+                "Captura de la cámara del agente".to_string()
+            } else {
+                "Captura del visor".to_string()
+            }
+        }
+        "agent_camera" => "Cámara del agente".to_string(),
         _ => return None,
     };
     Some(match error {

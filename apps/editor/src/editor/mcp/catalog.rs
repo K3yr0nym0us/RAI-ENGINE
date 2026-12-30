@@ -99,12 +99,32 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "screenshot",
-            "description": "PNG of the 3D viewport with the game HUD (include_ui false leaves it out). Costly: use for visual checks only.",
+            "description": "PNG of the 3D view. camera 'editor' (default) captures the visible viewport with the game HUD (include_ui false leaves it out). camera 'agent' renders offscreen from the independent agent camera (position/target/fov_degrees optional set it first) without moving the user's cameras and without HUD. Costly: use for visual checks only.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000},
-                    "include_ui": {"type": "boolean", "default": true}
+                    "include_ui": {"type": "boolean", "default": true},
+                    "camera": {"type": "string", "enum": ["editor", "agent"], "default": "editor"},
+                    "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+                    "target": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+                    "fov_degrees": {"type": "number", "minimum": 10, "maximum": 120, "default": 55},
+                    "width": {"type": "integer", "minimum": 160, "maximum": 1280, "default": 960},
+                    "height": {"type": "integer", "minimum": 160, "maximum": 1280, "default": 540}
+                },
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "agent_camera",
+            "description": "Set or clear the agent's independent 3D camera (shown as a cyan frustum in edit mode). Never moves the editor or player camera. position and target are world [x,y,z].",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["set", "clear"], "default": "set"},
+                    "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+                    "target": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+                    "fov_degrees": {"type": "number", "minimum": 10, "maximum": 120, "default": 55}
                 },
                 "additionalProperties": false
             }
@@ -441,6 +461,7 @@ mod tests {
         assert!(names.contains("describe_command"));
         assert!(names.contains("list_entities"));
         assert!(names.contains("screenshot"));
+        assert!(names.contains("agent_camera"));
         assert!(names.contains("list_asset_files"));
         assert!(names.contains("eval_rhai"));
         assert!(names.contains("editor_action"));

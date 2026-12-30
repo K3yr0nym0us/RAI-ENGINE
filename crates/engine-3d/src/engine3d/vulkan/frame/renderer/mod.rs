@@ -266,7 +266,17 @@ impl Drop for FrameRenderer {
 
 impl FrameRenderer {
     pub fn new(gpu: &SharedGpu, albedo: &GpuImage) -> Result<Self, VulkanError> {
-        init::build_new(gpu, albedo)
+        init::build_new(gpu, albedo, gpu.extent())
+    }
+
+    /// Offscreen renderer born at an explicit extent (agent snapshots), so it
+    /// does not allocate window-sized targets first.
+    pub fn new_for_extent(
+        gpu: &SharedGpu,
+        albedo: &GpuImage,
+        extent: vk::Extent2D,
+    ) -> Result<Self, VulkanError> {
+        init::build_new(gpu, albedo, extent)
     }
 
     /// El fondo (raygen/mode 0) SIEMPRE se traza al extent completo: el preset RTX solo

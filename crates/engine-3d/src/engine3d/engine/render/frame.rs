@@ -24,26 +24,35 @@ impl State {
         puffin::profile_scope!("engine3d/render");
         #[cfg(feature = "profiling")]
         let mut phase: Option<puffin::ProfilerScope> = None;
+        let snapshot = self.snapshot_mode;
         phase!(phase, "render/finish_ui_capture");
-        self.finish_ui_capture();
+        if !snapshot {
+            self.finish_ui_capture();
+        }
         phase!(phase, "render/model_thumbnail");
         // Presupuesto de miniaturas: como mucho un poll o un render por frame.
-        self.tick_model_thumbnail();
+        if !snapshot {
+            self.tick_model_thumbnail();
+        }
         phase!(phase, "render/animations");
-        self.update_animations();
-        self.update_skinned_animations();
+        if !snapshot {
+            self.update_animations();
+            self.update_skinned_animations();
+        }
         phase!(phase, "render/socket_children");
         self.sync_socket_attached_children();
         phase!(phase, "render/player_ui_hud_sync");
-        self.sync_player_ui_hud();
+        if !snapshot {
+            self.sync_player_ui_hud();
+        }
 
         phase!(phase, "render/probes_and_camera");
         let size = self.size;
         let aspect = size.width as f32 / size.height.max(1) as f32;
         // SSR y RTX son mutuamente excluyentes: el modo decide la cadena completa.
-        let reflections = self.reflection_mode.is_active();
-        let raytracing = self.reflection_mode == ReflectionMode::Rt;
-        let ssr = self.reflection_mode == ReflectionMode::Ssr;
+        let reflections = !snapshot && self.reflection_mode.is_active();
+        let raytracing = !snapshot && self.reflection_mode == ReflectionMode::Rt;
+        let ssr = !snapshot && self.reflection_mode == ReflectionMode::Ssr;
 
         // Gizmos siempre: si SSR/RT est├í apagado (default) la sonda no tiene malla
         // y sin wireframe el bot├│n ┬½Insertar sonda┬╗ parece no hacer nada.
@@ -59,13 +68,14 @@ impl State {
         // Uniformes de escena completos (cámara + luz + bias).
         let view = self.camera_view_matrix();
         let eye = self.camera_world_position();
-        let proj_stable = self.camera.proj_matrix(aspect);
+        let proj_stable = self.camera_proj_matrix(aspect);
+        let taa_enabled = !snapshot && self.taa_enabled;
 
         // Jitter Halton de TAA en NDC. La matriz estable se usa para velocity y para el
         // historial; solo `view_proj` (la que rasteriza) lleva el offset de subp├¡xel.
         let jitter_index = self.taa_frame;
         self.taa_frame = self.taa_frame.wrapping_add(1);
-        let (jitter_x, jitter_y) = if self.taa_enabled && self.taa_jitter_scale > 0.0 {
+        let (jitter_x, jitter_y) = if taa_enabled && self.taa_jitter_scale > 0.0 {
             let scale = self.taa_jitter_scale.clamp(0.0, 2.0);
             let inv_w = 2.0 / size.width.max(1) as f32;
             let inv_h = 2.0 / size.height.max(1) as f32;
@@ -95,7 +105,8 @@ impl State {
         let probe_weight = if probes_active { PROBE_IBL_WEIGHT } else { 0.0 };
         // Primera persona: el fragment shader recorta la geometr├¡a dentro de
         // este radio alrededor del ojo (w = 0 en editor => recorte desactivado).
-        let camera_clip_radius = if self.uses_player_fps_viewport() {
+        let camera_clip_radius = if self.snapshot_camera.is_none() && self.uses_player_fps_viewport()
+        {
             self.play_camera_clip_radius
         } else {
             0.0
@@ -184,8 +195,10 @@ impl State {
         // Un caster fuera de pantalla puede proyectar sombra dentro de la vista si
         // est├í aguas arriba del sol. Ampliamos su AABB por la direcci├│n de luz y
         // conservamos esas entidades solo para el shadow map (ver `forward_ids`).
-        let shadows_drawn =
-            self.shadow_tier != ShadowTier::Off && self.sun_above_horizon() && !self.sun_hidden;
+        let shadows_drawn = !snapshot
+            && self.shadow_tier != ShadowTier::Off
+            && self.sun_above_horizon()
+            && !self.sun_hidden;
         let shadows = if shadows_drawn {
             let (thresholds, levels) = self.model_lod_thresholds();
             // Nothing receives a shadow below the lowest thing of the scene.
@@ -221,7 +234,9 @@ impl State {
         phase!(phase, "render/probe_captures");
         let probe_captures = self.collect_probe_captures(&probe_list, probes_active);
         phase!(phase, "render/prepare_gizmos");
-        self.prepare_frame_gizmos(&probe_list, aspect);
+        if !snapshot {
+            self.prepare_frame_gizmos(&probe_list, aspect);
+        }
 
         // Geometr├¡a skinned trazable: se re-deforma cada pocos frames (ver
         // `SKINNED_TRACE_REFRESH_FRAMES`) porque rehacer el BVH en cada frame con un personaje
@@ -232,9 +247,10 @@ impl State {
         // buffers GPU (necesita `&mut self`) y a partir de `static_batches` el `State` est├í
         // prestado hasta el final del frame.
         phase!(phase, "render/rt_skinned");
-        self.rt_skinned_tick = self.rt_skinned_tick.wrapping_add(1);
-        self.rt_skinned_rebuild = false;
-        if raytracing {
+        if !snapshot {
+            self.rt_skinned_tick = self.rt_skinned_tick.wrapping_add(1);
+            self.rt_skinned_rebuild = false;
+            if raytracing {
             let refresh_now = self
                 .rt_skinned_tick
                 .is_multiple_of(SKINNED_TRACE_REFRESH_FRAMES)
@@ -254,15 +270,18 @@ impl State {
                 let rebuilt = refresh_skinned_rt_geometry(self, &targets);
                 self.rt_skinned_rebuild = rebuilt;
             }
-        } else {
-            self.rt_skinned_triangles.clear();
-            self.rt_skinned_materials.clear();
-            self.rt_skinned_instances.clear();
+            } else {
+                self.rt_skinned_triangles.clear();
+                self.rt_skinned_materials.clear();
+                self.rt_skinned_instances.clear();
+            }
         }
 
         phase!(phase, "render/ground_cover");
         let view_rows = view.transpose();
-        self.ground_cover_update(eye, -view_rows.z_axis.truncate());
+        if !snapshot {
+            self.ground_cover_update(eye, -view_rows.z_axis.truncate());
+        }
 
         let skinned_levels = self.skinned_lod_levels(eye);
 
@@ -634,6 +653,19 @@ impl State {
             });
         }
 
+        if !self.preview_playing
+            && !self.player_ui_edit_active
+            && self.agent_camera.is_some()
+            && self.agent_camera_frustum_buffer.vertex_count > 0
+        {
+            gizmos.push(crate::engine3d::vulkan::GizmoBatch {
+                vertices: &self.agent_camera_frustum_buffer.vertex_buffer,
+                vertex_count: self.agent_camera_frustum_buffer.vertex_count,
+                uniform: &world_uni_bytes,
+                lines: true,
+            });
+        }
+
         if !self.preview_playing && !self.player_ui_edit_active {
             if self.skeleton_overlay_buffer.vertex_count > 0 {
                 gizmos.push(crate::engine3d::vulkan::GizmoBatch {
@@ -862,7 +894,9 @@ impl State {
                 }
             }
         } else if !raytracing {
-            self.rt_scene_cache = None;
+            if !snapshot {
+                self.rt_scene_cache = None;
+            }
             None
         } else {
             None
@@ -950,15 +984,20 @@ impl State {
             scene: scene_bytes,
             sky: self.sky_uniform_for_frame(),
             sun_above_horizon: self.sun_above_horizon() && !self.sun_hidden,
-            shadows: self.shadow_tier != ShadowTier::Off,
-            shadow_map_size: self.active_shadow_map_size(),
+            shadows: shadows_drawn,
+            shadow_map_size: if snapshot {
+                crate::engine3d::engine::SHADOW_MAP_SIZE
+            } else {
+                self.active_shadow_map_size()
+            },
             shadow_cascades: cascades.count,
-            msaa_samples: self.msaa_sample_count,
-            ssaa_scale: self.ssaa_scale,
-            debug_ssr_view: self.reflection_debug_view == ReflectionDebugView::SsrDebug,
-            debug_rt_view: self.reflection_debug_view == ReflectionDebugView::RtDebug,
-            taa_enabled: self.taa_enabled,
-            taa_blend: self.taa_blend,
+            msaa_samples: if snapshot { 1 } else { self.msaa_sample_count },
+            ssaa_scale: if snapshot { 1.0 } else { self.ssaa_scale },
+            debug_ssr_view: !snapshot
+                && self.reflection_debug_view == ReflectionDebugView::SsrDebug,
+            debug_rt_view: !snapshot && self.reflection_debug_view == ReflectionDebugView::RtDebug,
+            taa_enabled,
+            taa_blend: if snapshot { 0.0 } else { self.taa_blend },
             camera_filters: self.camera_filters,
             reflections,
             ssr,
@@ -974,13 +1013,13 @@ impl State {
             skinned_batches: &skinned_batches,
             shadow_skinned_batches: &shadow_skinned_batches,
             skinned_transparent_batches: &skinned_transparent_batches,
-            gizmos: &gizmos,
-            hud_vertex,
-            hud_index,
-            hud_index_count,
-            hud_instances,
-            hud_instance_count,
-            hud_atlas,
+            gizmos: if snapshot { &[] } else { gizmos.as_slice() },
+            hud_vertex: if snapshot { None } else { hud_vertex },
+            hud_index: if snapshot { None } else { hud_index },
+            hud_index_count: if snapshot { 0 } else { hud_index_count },
+            hud_instances: if snapshot { &[] } else { hud_instances },
+            hud_instance_count: if snapshot { 0 } else { hud_instance_count },
+            hud_atlas: if snapshot { None } else { hud_atlas },
             albedo,
             model_albedo,
             normal_maps,
@@ -1001,7 +1040,7 @@ impl State {
                 let d = self.scene_light_dir();
                 [d[0], d[1], d[2]]
             },
-            volumetric_resolution: if self.shadow_tier.volumetric_enabled() {
+            volumetric_resolution: if !snapshot && self.shadow_tier.volumetric_enabled() {
                 self.shadow_tier.volumetric_resolution()
             } else {
                 0
@@ -1046,9 +1085,13 @@ impl State {
         // en ambos contextos: solo cambian el rect del `frame` y los
         // eventos ya traducidos que entrega el host.
         phase!(phase, "render/egui_hud");
-        self.render_egui_hud(frame);
+        if !snapshot {
+            self.render_egui_hud(frame);
+        }
         phase!(phase, "render/ui_capture");
-        self.record_ui_capture(frame);
+        if !snapshot {
+            self.record_ui_capture(frame);
+        }
         #[cfg(feature = "profiling")]
         drop(phase);
         Ok(())

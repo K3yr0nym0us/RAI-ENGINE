@@ -45,6 +45,10 @@ The user tests builds in play. Use this only when the user explicitly asks you t
 - Keep working on other parts or answer the user while subagents run. A child's `playwright_*` approval requests appear in the same permission card.
 - The user can send new messages while a run is active; they steer the agent at its next model step.
 
+## Agent camera and screenshots
+- `agent_camera` sets or clears an independent 3D camera (`position`/`target` in world `[x,y,z]`, optional `fov_degrees`). It never moves the editor or player camera; in edit mode its cyan frustum shows where you are looking.
+- `screenshot` with `camera: "agent"` renders offscreen from that camera (pass `position`/`target`/`fov_degrees` to set it first; `width`/`height` up to 1280) without depending on the user's camera, viewport size or editor UI/HUD. Default `camera: "editor"` captures the visible viewport with the game HUD (`include_ui: false` leaves it out).
+
 ## Web browser (Playwright)
 - The `playwright_*` tools search the web, open pages, inspect content and download assets for the user.
 - Every call pauses until the user clicks "Yes, allow" or rejects it. If rejected, stop and tell the user; never retry to bypass it.

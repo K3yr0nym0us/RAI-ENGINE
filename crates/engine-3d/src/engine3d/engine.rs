@@ -44,6 +44,9 @@ pub struct State {
     pub vulkan: crate::engine3d::vulkan::SharedGpu,
     /// Renderizador de frame en Ash (sombras, forward, TAA, SSR, reflejos RT/BVH, gizmo, HUD).
     pub frame_renderer: Option<crate::engine3d::vulkan::FrameRenderer>,
+    /// Separate offscreen renderer for the agent camera, created on demand so
+    /// snapshots never disturb the editor/player render state.
+    pub agent_snapshot_renderer: Option<crate::engine3d::vulkan::FrameRenderer>,
     /// BVH software memoizado: `(hash de escena, blob con nodos/triángulos/materiales)`.
     pub rt_scene_cache: Option<(u64, std::sync::Arc<crate::engine3d::bvh::RtSceneBlob>)>,
     pub size: PhysicalSize<u32>,
@@ -158,6 +161,13 @@ pub struct State {
     pub skeleton_overlay_buffer: GizmoBuffer,
     pub socket_overlay_buffer: GizmoBuffer,
     pub fps_frustum_buffer: GizmoBuffer,
+    /// Independent inspection camera of the AI agent (not saved, never moves
+    /// the editor/player camera). Drawn as a cyan frustum in edit mode.
+    pub agent_camera: Option<crate::engine3d::config_3d::agent_camera::AgentCamera>,
+    pub agent_camera_frustum_buffer: GizmoBuffer,
+    /// Temporary camera override used only while recording an agent snapshot.
+    pub snapshot_camera: Option<crate::engine3d::config_3d::agent_camera::AgentCamera>,
+    pub snapshot_mode: bool,
     pub probe_gizmo_buffer: GizmoBuffer,
     pub ctrl_held: bool,
     pub shift_held: bool,
