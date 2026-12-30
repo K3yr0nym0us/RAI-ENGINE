@@ -377,11 +377,7 @@ pub(super) fn permission_card(ui: &mut egui::Ui, app: &mut EditorApp, locale: Lo
                     permission.resources.join(", ")
                 )
             };
-            ui.label(
-                RichText::new(detail)
-                    .size(11.0)
-                    .color(theme::TEXT_ON_WHITE),
-            );
+            ui.label(RichText::new(detail).size(11.0).color(theme::TEXT_ON_WHITE));
             if let Some(error) = app.assistant.permission_error.clone() {
                 ui.label(
                     RichText::new(error)

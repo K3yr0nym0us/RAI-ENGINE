@@ -116,7 +116,10 @@ mod tests {
         let (sp, cp) = pitch.sin_cos();
         let forward = Vec3::new(-cy * cp, -sp, -sy * cp).normalize_or_zero();
         let expected = (camera.target - camera.eye).normalize();
-        assert!((forward - expected).length() < 1e-4, "{forward} != {expected}");
+        assert!(
+            (forward - expected).length() < 1e-4,
+            "{forward} != {expected}"
+        );
         let view = camera.view_matrix();
         let view_forward = Vec3::new(-view.z_axis.x, -view.z_axis.y, -view.z_axis.z).normalize();
         assert!((view_forward - expected).length() < 1e-4);

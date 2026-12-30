@@ -392,11 +392,7 @@ impl State {
             .is_some_and(|bp| !bp.parts.is_empty());
         if grouped {
             let root_scale = scale
-                .or_else(|| {
-                    self.quick_build_blueprint
-                        .as_ref()
-                        .and_then(|bp| bp.scale)
-                })
+                .or_else(|| self.quick_build_blueprint.as_ref().and_then(|bp| bp.scale))
                 .unwrap_or([1.0, 1.0, 1.0]);
             self.sync_group_ghost_transforms(spot, rotation, root_scale);
             return;
@@ -598,8 +594,7 @@ impl State {
                     for part in &parts.parts {
                         let layer = self.texture_layer_for(part.tex_idx);
                         let albedo = self.albedo_array_for(part.tex_idx);
-                        let mut inst =
-                            crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
+                        let mut inst = crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
                         inst.flag_pad[1] = GHOST_ALPHA;
                         inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_GHOST;
                         overlay.push((part.mesh_idx, inst, albedo));
@@ -607,8 +602,7 @@ impl State {
                 } else if let Some(mc) = self.world.get::<MeshComponent>(ghost_id) {
                     let layer = self.texture_layer_for(mc.tex_idx);
                     let albedo = self.albedo_array_for(mc.tex_idx);
-                    let mut inst =
-                        crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
+                    let mut inst = crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
                     inst.flag_pad[1] = GHOST_ALPHA;
                     inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_GHOST;
                     overlay.push((mc.mesh_idx, inst, albedo));
@@ -709,13 +703,7 @@ impl State {
                     bp.rotation[3],
                 )
                 .normalize();
-                match self.place_blueprint_group(
-                    &bp,
-                    position,
-                    rotation,
-                    scale,
-                    true,
-                ) {
+                match self.place_blueprint_group(&bp, position, rotation, scale, true) {
                     Ok(ids) => {
                         let primary = ids.first().copied();
                         self.finish_place_once_if_needed();

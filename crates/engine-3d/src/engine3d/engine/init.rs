@@ -217,7 +217,8 @@ impl State {
             fps_frustum_buffer: crate::engine3d::gizmo::build_lines_from_vertices(&vulkan, &[]),
             agent_camera: None,
             agent_camera_frustum_buffer: crate::engine3d::gizmo::build_lines_from_vertices(
-                &vulkan, &[],
+                &vulkan,
+                &[],
             ),
             snapshot_camera: None,
             snapshot_mode: false,

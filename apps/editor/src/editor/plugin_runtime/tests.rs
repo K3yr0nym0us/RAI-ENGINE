@@ -471,10 +471,14 @@ fn opencode_config_emits_mcp_bridge_and_permissions() {
         assert!(ask > allow, "{action} ask must override rai_engine_* allow");
     }
     assert!(permissions.iter().any(|entry| {
-        entry["action"] == "subagent" && entry["resource"] == "researcher" && entry["effect"] == "allow"
+        entry["action"] == "subagent"
+            && entry["resource"] == "researcher"
+            && entry["effect"] == "allow"
     }));
     assert!(permissions.iter().any(|entry| {
-        entry["action"] == "subagent" && entry["resource"] == "builder" && entry["effect"] == "allow"
+        entry["action"] == "subagent"
+            && entry["resource"] == "builder"
+            && entry["effect"] == "allow"
     }));
     assert!(permissions.iter().any(|entry| {
         entry["action"] == "read" && entry["resource"] == "docs/ai/**" && entry["effect"] == "allow"

@@ -158,11 +158,7 @@ fn blueprints_use_model(state: &ProjectState, model_id: &str) -> bool {
             || bp
                 .get("parts")
                 .and_then(Value::as_array)
-                .is_some_and(|parts| {
-                    parts
-                        .iter()
-                        .any(|part| value_uses_model(part, model_id))
-                })
+                .is_some_and(|parts| parts.iter().any(|part| value_uses_model(part, model_id)))
     })
 }
 

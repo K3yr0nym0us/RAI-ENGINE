@@ -129,8 +129,7 @@ impl PanelState {
             for (biome, entries) in self.biome_scatter_entries.iter_mut().enumerate() {
                 for entry in entries {
                     if !entry.customized {
-                        entry.rules =
-                            model_scatter_rules_at_size(&entry.model_id, biome, size);
+                        entry.rules = model_scatter_rules_at_size(&entry.model_id, biome, size);
                     }
                 }
             }

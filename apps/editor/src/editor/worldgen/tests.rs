@@ -256,7 +256,11 @@ fn default_entries_are_allowed_in_their_biome_and_follow_the_density_rules() {
     for model in ["grass_medium_01", "grass_medium_02"] {
         assert_eq!(count(&entries[0], model), 2400, "{model} a 256 m");
         let largest = default_biome_scatter_entries_at_size(SIZE_MAX);
-        assert_eq!(count(&largest[0], model), 40_000, "{model} al tamaño máximo");
+        assert_eq!(
+            count(&largest[0], model),
+            40_000,
+            "{model} al tamaño máximo"
+        );
     }
 }
 

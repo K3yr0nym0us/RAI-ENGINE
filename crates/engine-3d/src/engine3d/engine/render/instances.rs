@@ -65,9 +65,7 @@ impl<'a> InstanceSource<'a> {
     ) -> Option<BuiltInstance> {
         let (entity_id, mesh_idx, tex_idx, model_matrix, level, fade) = entry;
         let state = self.state;
-        if state.is_quick_build_ghost(*entity_id)
-            || state.plane_tool_ghost_id == Some(*entity_id)
-        {
+        if state.is_quick_build_ghost(*entity_id) || state.plane_tool_ghost_id == Some(*entity_id) {
             return None;
         }
         if state.preview_playing

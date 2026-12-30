@@ -242,8 +242,7 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
             let toggled = widgets::switch_value(ui, &mut rules.collision, "");
             if toggled {
                 changed = true;
-                collision_command =
-                    worldgen::collision_command(biome, &model_id, rules.collision);
+                collision_command = worldgen::collision_command(biome, &model_id, rules.collision);
             }
             widgets::body_text(ui, tr(locale, "With collision"));
         });

@@ -80,10 +80,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) -> WorldGen
         let mut entries =
             worldgen::normalize_biome_scatter_entries(&entries, &app.worldgen.panel.biomes);
         // Saved projects with an empty list for a biome get its defaults.
-        worldgen::seed_empty_biome_scatter_entries_at_size(
-            &mut entries,
-            app.worldgen.panel.size,
-        );
+        worldgen::seed_empty_biome_scatter_entries_at_size(&mut entries, app.worldgen.panel.size);
         app.worldgen.panel.biome_scatter_entries = entries;
         app.worldgen.biome_textures_synced = true;
         if app.cli.context.is_3d() {

@@ -48,7 +48,10 @@ fn registry_entry(id: &str, meta: &BlueprintPlacementMeta) -> EngineBlueprintEnt
 fn valid_quat(rotation: [f32; 4]) -> Option<Quat> {
     if rotation.iter().all(|value| value.is_finite()) {
         Some(Quat::from_xyzw(
-            rotation[0], rotation[1], rotation[2], rotation[3],
+            rotation[0],
+            rotation[1],
+            rotation[2],
+            rotation[3],
         ))
     } else {
         None
@@ -81,7 +84,10 @@ impl State {
                             serde_json::from_str::<serde_json::Value>(rules).ok()
                         })
                         .and_then(|rules| {
-                            rules.get("groundBlend")?.as_f64().map(|height| height as f32)
+                            rules
+                                .get("groundBlend")?
+                                .as_f64()
+                                .map(|height| height as f32)
                         })
                         .map(super::ground_blend::clamp_blend_height);
                 }
@@ -124,10 +130,7 @@ impl State {
                 meta.category = Some(category.clone());
             }
             if patch.colision.is_some() || patch.physics_enabled.is_some() {
-                let enabled = patch
-                    .physics_enabled
-                    .or(patch.colision)
-                    .unwrap_or(false);
+                let enabled = patch.physics_enabled.or(patch.colision).unwrap_or(false);
                 meta.colision = Some(enabled);
                 meta.physics_enabled = Some(enabled);
             }
@@ -135,10 +138,7 @@ impl State {
                 meta.physics_type = Some(body_type.clone());
             }
             if physics_patch {
-                let enabled = meta
-                    .physics_enabled
-                    .or(meta.colision)
-                    .unwrap_or(false);
+                let enabled = meta.physics_enabled.or(meta.colision).unwrap_or(false);
                 let body_type = meta
                     .physics_type
                     .clone()
@@ -222,10 +222,7 @@ impl State {
         if physics_patch {
             let (enabled, body_type) = effective_physics.unwrap_or_else(|| {
                 (
-                    patch
-                        .physics_enabled
-                        .or(patch.colision)
-                        .unwrap_or(false),
+                    patch.physics_enabled.or(patch.colision).unwrap_or(false),
                     patch
                         .physics_type
                         .clone()

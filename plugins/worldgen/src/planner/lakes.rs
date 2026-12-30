@@ -22,8 +22,7 @@ const CANDIDATES: u32 = 192;
 /// `true` si `pos` deja hueco a los montes y a los lagos ya plantados.
 fn spot_free(sites: &[Site], lakes: &[Site], pos: Vec2, radius: f32, gap: f32) -> bool {
     sites.iter().all(|site| {
-        site.kind != FeatureKind::Mountain
-            || site.pos.distance(pos) >= site.radius + radius + gap
+        site.kind != FeatureKind::Mountain || site.pos.distance(pos) >= site.radius + radius + gap
     }) && lakes
         .iter()
         .all(|lake| lake.pos.distance(pos) >= (lake.radius + radius) * APART)
@@ -63,7 +62,10 @@ impl LakeSearch<'_> {
     fn grid(&self, top: f32) -> Option<Vec2> {
         let (deep, wide) = (self.frame.deep, self.frame.wide);
         let top = top.clamp(self.edge, (deep - self.edge).max(self.edge));
-        let (span_u, span_v) = ((top - self.edge).max(0.0), (wide - 2.0 * self.edge).max(0.0));
+        let (span_u, span_v) = (
+            (top - self.edge).max(0.0),
+            (wide - 2.0 * self.edge).max(0.0),
+        );
         let steps = (deep.max(wide) / (self.radius * 0.25).max(4.0))
             .ceil()
             .clamp(16.0, 96.0) as u32;
@@ -76,8 +78,7 @@ impl LakeSearch<'_> {
                 if !spot_free(self.sites, self.lakes, pos, self.radius, 0.0) {
                     continue;
                 }
-                let score =
-                    u / deep.max(1.0) + 0.5 * (v - self.lane).abs() / wide.max(1.0);
+                let score = u / deep.max(1.0) + 0.5 * (v - self.lane).abs() / wide.max(1.0);
                 if best.is_none_or(|(least, _)| score < least) {
                     best = Some((score, pos));
                 }

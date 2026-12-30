@@ -110,11 +110,7 @@ fn biome_body(ui: &mut egui::Ui, app: &mut EditorApp, biome: usize) {
                     commands.push(command);
                 }
             }
-            if widgets::switch_value(
-                ui,
-                &mut entry.rules.collision,
-                tr(locale, "With collision"),
-            ) {
+            if widgets::switch_value(ui, &mut entry.rules.collision, tr(locale, "With collision")) {
                 entry.customized = true;
                 if let Some(command) =
                     worldgen::collision_command(biome, &entry.model_id, entry.rules.collision)

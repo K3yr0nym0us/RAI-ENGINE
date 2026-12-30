@@ -63,8 +63,7 @@ impl State {
                     &meta,
                     &preview_path,
                 );
-                if let Err(message) =
-                    self.place_blueprint_instance(&bp, position, rotation, scale)
+                if let Err(message) = self.place_blueprint_instance(&bp, position, rotation, scale)
                 {
                     send_event(&EngineEvent::Error { message });
                 }

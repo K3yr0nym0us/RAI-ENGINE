@@ -342,11 +342,11 @@ fn create_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Va
         if ids.len() > 1 {
             let entity_names: Vec<String> = ids
                 .iter()
-                .map(|&id| {
-                    entity_name_for(app, id).unwrap_or_else(|| format!("Entity_{id}"))
-                })
+                .map(|&id| entity_name_for(app, id).unwrap_or_else(|| format!("Entity_{id}")))
                 .collect();
-            let name = optional_str(args, "name")?.map(str::trim).filter(|s| !s.is_empty());
+            let name = optional_str(args, "name")?
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
             let id = crate::editor::ui::convert_blueprint_modal::convert_group_to_blueprint(
                 app,
                 &ids,
@@ -382,7 +382,9 @@ fn create_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Va
         from_inspector: false,
     };
     let id = convert_to_blueprint(app, &draft);
-    if let Some(name) = optional_str(args, "name")?.map(str::trim).filter(|s| !s.is_empty())
+    if let Some(name) = optional_str(args, "name")?
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
         && let Some(blueprint) = app
             .project_state
             .blueprints
@@ -528,7 +530,8 @@ fn update_engine_blueprint(
         local.insert("scripts".into(), scripts);
     }
     app.send_engine(Value::Object(command));
-    app.worldgen.update_engine_blueprint_local(id, &Value::Object(local));
+    app.worldgen
+        .update_engine_blueprint_local(id, &Value::Object(local));
     Ok(json!({ "ok": true, "id": id }))
 }
 
@@ -822,7 +825,10 @@ mod tests {
         let commands = app.pending_engine.borrow();
         let command = commands.last().expect("command");
         assert_eq!(command["cmd"], json!("update_blueprint"));
-        assert_eq!(command["blueprint_id"], json!("worldgen:biome:forest:fir_tree_01:0"));
+        assert_eq!(
+            command["blueprint_id"],
+            json!("worldgen:biome:forest:fir_tree_01:0")
+        );
         assert_eq!(command["name"], json!("Pine"));
         assert_eq!(command["scale"], json!([2.0, 2.0, 2.0]));
         assert_eq!(command["physics_enabled"], json!(true));

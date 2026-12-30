@@ -69,9 +69,7 @@ fn blueprint_model<'a>(models: &'a [AssetEntry], blueprint: &Value) -> Option<&'
     if wanted.is_empty() {
         return None;
     }
-    models
-        .iter()
-        .find(|model| normalize(&model.path) == wanted)
+    models.iter().find(|model| normalize(&model.path) == wanted)
 }
 
 fn text_field(value: &Value, key: &str) -> String {
@@ -447,11 +445,7 @@ fn blueprint_item(app: &EditorApp, value: &Value, generated: bool) -> BlueprintI
     let id = text_field(value, "id");
     let name = {
         let name = text_field(value, "name");
-        if name.is_empty() {
-            id.clone()
-        } else {
-            name
-        }
+        if name.is_empty() { id.clone() } else { name }
     };
     let category = if generated {
         "worldgen"
@@ -480,7 +474,8 @@ fn blueprint_item(app: &EditorApp, value: &Value, generated: bool) -> BlueprintI
                 || path.contains("#v")
             });
     BlueprintItem {
-        model_id: blueprint_model(&app.assets.models, value).and_then(|model| model.model_id.clone()),
+        model_id: blueprint_model(&app.assets.models, value)
+            .and_then(|model| model.model_id.clone()),
         id,
         name,
         category,
@@ -775,7 +770,10 @@ mod tests {
         }));
         let items = blueprint_items(&app);
         assert_eq!(items.len(), 2);
-        let project = items.iter().find(|item| item.id == "bp_tree").expect("project");
+        let project = items
+            .iter()
+            .find(|item| item.id == "bp_tree")
+            .expect("project");
         assert!(!project.generated);
         assert_eq!(project.category, "environment");
         let generated = items

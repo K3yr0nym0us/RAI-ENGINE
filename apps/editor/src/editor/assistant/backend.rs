@@ -306,8 +306,7 @@ fn run_worker(
                                 emitted_text.clear();
                                 for message in chronological_all(&messages) {
                                     if is_assistant(message)
-                                        && let Some(id) =
-                                            message.get("id").and_then(Value::as_str)
+                                        && let Some(id) = message.get("id").and_then(Value::as_str)
                                     {
                                         emitted_text
                                             .insert(id.to_string(), message_text(message).len());

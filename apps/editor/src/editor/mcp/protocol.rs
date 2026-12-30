@@ -219,13 +219,7 @@ fn apply_wait(
 ) -> Result<Value, JsonRpcError> {
     // Agent-camera screenshots render offscreen and answer once the PNG is
     // written; the result carries the path, with no viewport_captured event to wait for.
-    if name == "screenshot"
-        && ui
-            .value
-            .get("immediate")
-            .and_then(Value::as_bool)
-            == Some(true)
-    {
+    if name == "screenshot" && ui.value.get("immediate").and_then(Value::as_bool) == Some(true) {
         let event = ui.value.clone();
         return screenshot_result(ui.value, Some(event), false);
     }

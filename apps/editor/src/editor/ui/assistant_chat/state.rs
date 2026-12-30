@@ -703,11 +703,7 @@ pub(super) fn greeting_pos(
 }
 
 /// Whether the settings window should dispatch another quiet connection poll.
-pub(super) fn connection_refresh_due(
-    last: Option<Instant>,
-    in_flight: bool,
-    now: Instant,
-) -> bool {
+pub(super) fn connection_refresh_due(last: Option<Instant>, in_flight: bool, now: Instant) -> bool {
     !in_flight
         && last.is_none_or(|checked| {
             now.saturating_duration_since(checked) >= SETTINGS_CONNECTION_REFRESH

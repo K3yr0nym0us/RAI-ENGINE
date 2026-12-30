@@ -235,12 +235,7 @@ pub(crate) fn ensure_instance_meta(app: &mut EditorApp, id: u64, blueprint_id: &
     copy_retarget_keys_if_missing(&blueprint, entry);
 }
 
-fn ensure_group_link(
-    app: &mut EditorApp,
-    id: u64,
-    blueprint_id: &str,
-    part_index: Option<usize>,
-) {
+fn ensure_group_link(app: &mut EditorApp, id: u64, blueprint_id: &str, part_index: Option<usize>) {
     let entry = app
         .project_state
         .entity_meta
@@ -308,10 +303,7 @@ pub(crate) fn ensure_instance_meta_part(
     let kind = match category {
         "character" | "player" => "character",
         "environment" | "scenario" | "ground" => "scenario",
-        _ => part
-            .get("kind")
-            .and_then(Value::as_str)
-            .unwrap_or("model"),
+        _ => part.get("kind").and_then(Value::as_str).unwrap_or("model"),
     };
     fill_missing(&mut entry["kind"], json!(kind));
     fill_missing(&mut entry["path"], json!(model));
@@ -333,15 +325,11 @@ pub(crate) fn ensure_instance_meta_part(
     );
     fill_missing(
         &mut entry["scripts"],
-        part.get("scripts")
-            .cloned()
-            .unwrap_or_else(|| json!([])),
+        part.get("scripts").cloned().unwrap_or_else(|| json!([])),
     );
     fill_missing(
         &mut entry["animations"],
-        part.get("animations")
-            .cloned()
-            .unwrap_or_else(|| json!([])),
+        part.get("animations").cloned().unwrap_or_else(|| json!([])),
     );
     if let Some(controls) = part
         .get("control_bindings")
@@ -352,11 +340,10 @@ pub(crate) fn ensure_instance_meta_part(
     if let Some(interactable) = part.get("interactable").filter(|value| value.is_object()) {
         fill_missing(&mut entry["interactable"], interactable.clone());
     }
-    if let Some(retarget) = part.get("retarget_clips").filter(|value| {
-        value
-            .as_array()
-            .is_some_and(|list| !list.is_empty())
-    }) {
+    if let Some(retarget) = part
+        .get("retarget_clips")
+        .filter(|value| value.as_array().is_some_and(|list| !list.is_empty()))
+    {
         let key = crate::editor::retarget::RETARGET_CLIPS_KEY;
         if !entry.get(key).is_some_and(|value| !value.is_null()) {
             entry[key] = retarget.clone();
@@ -842,13 +829,12 @@ pub(crate) fn set_blueprint_scripts(app: &mut EditorApp, blueprint_id: &str, scr
         }
         let patch = json!({ "scripts": scripts });
         let mut command = json!({ "cmd": "update_blueprint", "blueprint_id": blueprint_id });
-        if let (Some(target), Some(fields)) =
-            (command.as_object_mut(), patch.as_object())
-        {
+        if let (Some(target), Some(fields)) = (command.as_object_mut(), patch.as_object()) {
             target.extend(fields.clone());
         }
         app.send_engine(command);
-        app.worldgen.update_engine_blueprint_local(blueprint_id, &patch);
+        app.worldgen
+            .update_engine_blueprint_local(blueprint_id, &patch);
         return;
     }
     let Some(blueprint) = find_blueprint_mut(app, blueprint_id) else {

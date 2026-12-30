@@ -121,9 +121,8 @@ pub(crate) fn step_level(
     thresholds: &[f32],
     now: Instant,
 ) -> LodChoice {
-    let progress = |started: Instant| {
-        now.saturating_duration_since(started).as_secs_f32() / LOD_FADE_SECONDS
-    };
+    let progress =
+        |started: Instant| now.saturating_duration_since(started).as_secs_f32() / LOD_FADE_SECONDS;
     if fade.is_some_and(|(_, started)| progress(started) >= 1.0) {
         *fade = None;
     }

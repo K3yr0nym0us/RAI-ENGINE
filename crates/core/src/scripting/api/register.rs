@@ -753,11 +753,7 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         let c = ctx.clone();
         engine.register_fn(
             "__engine_play_footstep",
-            move |sound: String,
-                  x: Dynamic,
-                  y: Dynamic,
-                  z: Dynamic,
-                  volume: Dynamic| {
+            move |sound: String, x: Dynamic, y: Dynamic, z: Dynamic, volume: Dynamic| {
                 c.push(ScriptCmd::PlayFootstep {
                     sound,
                     position: [

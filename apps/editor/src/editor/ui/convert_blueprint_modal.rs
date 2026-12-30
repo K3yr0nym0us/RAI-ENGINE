@@ -169,10 +169,7 @@ fn convert_single_to_blueprint(app: &mut EditorApp, id: u64, entity_name: &str) 
         .or_else(|| selected.map(|entity| entity.physics_type.clone()));
     let (scale, rotation) = entity_transform(app, id);
     let blueprint_id = next_blueprint_id(app);
-    let name = format!(
-        "{}_blueprint",
-        entity_name.replace([' ', '/', '\\'], "_")
-    );
+    let name = format!("{}_blueprint", entity_name.replace([' ', '/', '\\'], "_"));
     let mut blueprint = json!({
         "id": blueprint_id.clone(),
         "name": name,

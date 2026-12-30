@@ -214,11 +214,7 @@ pub(super) fn tooltips_tab(
     // otra entidad): se limpia con su commit, sin dejar ids colgantes. Las
     // instancias de blueprint conservan el tooltip de su parte aunque la
     // definición pertenezca a la entidad original.
-    let own_ids = own_tooltip_ids(
-        tooltips,
-        id,
-        state.interaction_tooltip_id_draft.as_deref(),
-    );
+    let own_ids = own_tooltip_ids(tooltips, id, state.interaction_tooltip_id_draft.as_deref());
     let mut own_ids = own_ids;
     if state.is_from_blueprint
         && let Some(assigned) = state.interaction_tooltip_id_draft.as_deref()
@@ -274,11 +270,7 @@ pub(super) fn tooltips_tab(
     // Sus tooltips (propios + asignado sin propietario): check de activar
     // (la única marcada es la activa), lápiz y papelera.
     // Recalcular tras el check: su asignación puede haber cambiado la lista.
-    let mut own_ids = own_tooltip_ids(
-        tooltips,
-        id,
-        state.interaction_tooltip_id_draft.as_deref(),
-    );
+    let mut own_ids = own_tooltip_ids(tooltips, id, state.interaction_tooltip_id_draft.as_deref());
     if state.is_from_blueprint
         && let Some(assigned) = state.interaction_tooltip_id_draft.as_deref()
         && tooltip_exists(tooltips, assigned)

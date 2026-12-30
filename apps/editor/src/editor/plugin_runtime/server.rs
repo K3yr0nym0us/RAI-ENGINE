@@ -344,9 +344,8 @@ fn path_safe_id(id: &str) -> bool {
 /// Malformed entries are tolerated (skipped).
 fn credential_id(response: &Value, integration: &str, active_only: bool) -> Option<String> {
     let list = response.get("data")?.as_array()?;
-    let is_integration = |entry: &Value| {
-        entry.get("integrationID").and_then(Value::as_str) == Some(integration)
-    };
+    let is_integration =
+        |entry: &Value| entry.get("integrationID").and_then(Value::as_str) == Some(integration);
     let id_of = |entry: &Value| -> Option<String> {
         let id = entry.get("id")?.as_str()?;
         if path_safe_id(id) {
@@ -364,7 +363,11 @@ fn credential_id(response: &Value, integration: &str, active_only: bool) -> Opti
     if active_only {
         active
     } else {
-        active.or_else(|| list.iter().filter(|entry| is_integration(entry)).find_map(id_of))
+        active.or_else(|| {
+            list.iter()
+                .filter(|entry| is_integration(entry))
+                .find_map(id_of)
+        })
     }
 }
 
@@ -382,8 +385,8 @@ pub(super) fn opencode_credential_id(response: &Value, active_only: bool) -> Opt
 /// flag is only an offline cache fallback when the credential fetch fails.
 pub fn assistant_settings() -> Value {
     let prefs = super::preferences(ASSISTANT_ID);
-    let credentials = endpoint()
-        .and_then(|endpoint| api(&endpoint, "/api/credential", "GET", None).ok());
+    let credentials =
+        endpoint().and_then(|endpoint| api(&endpoint, "/api/credential", "GET", None).ok());
     let go_connected = credentials
         .as_ref()
         .map(|value| go_credential_id(value, true).is_some())
@@ -549,11 +552,7 @@ pub fn disconnect_go() -> Result<(), String> {
 /// Replies to a pending OpenCode permission request (`once`, `always` or
 /// `reject`). Ids are validated as single path-safe segments before reaching
 /// the reply route.
-pub fn reply_permission(
-    session_id: &str,
-    request_id: &str,
-    decision: &str,
-) -> Result<(), String> {
+pub fn reply_permission(session_id: &str, request_id: &str, decision: &str) -> Result<(), String> {
     if !path_safe_id(session_id) || !path_safe_id(request_id) {
         return Err("Invalid permission request".to_string());
     }
