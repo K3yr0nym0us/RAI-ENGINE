@@ -81,6 +81,8 @@ pub struct AssistantState {
     pub input: String,
     /// Conversation bubbles, oldest first.
     pub messages: Vec<ChatMessage>,
+    /// Backend message id of the assistant bubble currently streaming.
+    pub(super) streaming_message_id: Option<String>,
     /// Current turn lifecycle.
     pub status: ChatStatus,
     /// Commands waiting for the user's confirmation, oldest first.
@@ -157,6 +159,7 @@ impl Default for AssistantState {
             greeting_dismissed: false,
             input: String::new(),
             messages: Vec::new(),
+            streaming_message_id: None,
             status: ChatStatus::Idle,
             proposals: VecDeque::new(),
             permission_requests: Vec::new(),
@@ -248,6 +251,7 @@ impl AssistantState {
         if let Some(message) = self.messages.last_mut().filter(|message| message.streaming) {
             message.streaming = false;
         }
+        self.streaming_message_id = None;
         self.permission_requests.clear();
         self.permission_busy = false;
         self.permission_error = None;
@@ -349,19 +353,44 @@ impl AssistantState {
                         // parent) can start a new reply while the chat is idle.
                         self.status = ChatStatus::Streaming;
                     }
-                    if let Some(message) =
-                        self.messages.last_mut().filter(|message| message.streaming)
+                    if let Some(message) = self
+                        .messages
+                        .last_mut()
+                        .filter(|message| message.streaming && message.role == Role::Assistant)
                     {
                         message.text.push_str(&delta);
                     } else {
-                        // A new assistant message started (the user may have
-                        // steered mid-stream): finish any older spinner.
-                        for message in &mut self.messages {
-                            message.streaming = false;
-                        }
+                        self.finish_streaming_message();
+                        self.streaming_message_id = None;
                         self.messages.push(ChatMessage {
                             role: Role::Assistant,
                             text: delta,
+                            streaming: true,
+                        });
+                        self.trim_history();
+                    }
+                }
+                AssistantEvent::MessageDelta { message_id, text } => {
+                    if !self.status.is_busy() {
+                        self.status = ChatStatus::Streaming;
+                    }
+                    let same_message =
+                        self.streaming_message_id.as_deref() == Some(message_id.as_str());
+                    if same_message
+                        && let Some(message) = self
+                            .messages
+                            .last_mut()
+                            .filter(|message| message.streaming && message.role == Role::Assistant)
+                    {
+                        message.text.push_str(&text);
+                    } else {
+                        // Each backend assistant message is its own box: a new
+                        // progress update never extends the previous reply.
+                        self.finish_streaming_message();
+                        self.streaming_message_id = Some(message_id);
+                        self.messages.push(ChatMessage {
+                            role: Role::Assistant,
+                            text,
                             streaming: true,
                         });
                         self.trim_history();
@@ -421,5 +450,6 @@ impl AssistantState {
             commands.extend(parsed);
         }
         self.proposals.extend(commands);
+        self.streaming_message_id = None;
     }
 }

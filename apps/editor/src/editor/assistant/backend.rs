@@ -723,7 +723,7 @@ pub(super) fn message_text(message: &Value) -> String {
                 .filter(|part| part.get("type").and_then(Value::as_str) == Some("text"))
                 .filter_map(|part| part.get("text").and_then(Value::as_str))
                 .collect::<Vec<_>>()
-                .join("\n")
+                .join("\n\n")
         })
         .unwrap_or_default()
 }
@@ -793,7 +793,12 @@ fn emit_text(
     if delta.trim().is_empty() {
         return true;
     }
-    sender.send(AssistantEvent::Delta(delta)).is_ok()
+    sender
+        .send(AssistantEvent::MessageDelta {
+            message_id: id.to_string(),
+            text: delta,
+        })
+        .is_ok()
 }
 
 fn sleep_until_next_poll(cancel: &AtomicBool) {

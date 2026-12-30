@@ -95,6 +95,47 @@ fn stub_streams_a_reply_until_finished() {
 }
 
 #[test]
+fn separate_assistant_messages_get_separate_bubbles() {
+    let mut state = AssistantState::default();
+    state.apply_events(vec![
+        AssistantEvent::MessageDelta {
+            message_id: "msg_1".to_string(),
+            text: "Voy a revisar la casa.".to_string(),
+        },
+        AssistantEvent::MessageDelta {
+            message_id: "msg_1".to_string(),
+            text: "\n\nPrimero miro las entidades.".to_string(),
+        },
+        AssistantEvent::MessageDelta {
+            message_id: "msg_2".to_string(),
+            text: "La lista muestra ventanas.".to_string(),
+        },
+        AssistantEvent::Finished(Ok(())),
+    ]);
+
+    assert_eq!(state.messages.len(), 2);
+    assert_eq!(
+        state.messages[0].text,
+        "Voy a revisar la casa.\n\nPrimero miro las entidades."
+    );
+    assert_eq!(state.messages[1].text, "La lista muestra ventanas.");
+    assert!(state.messages.iter().all(|message| !message.streaming));
+}
+
+#[test]
+fn text_parts_of_one_message_keep_a_blank_line_between_them() {
+    let message = json!({
+        "id": "m1",
+        "type": "assistant",
+        "content": [
+            { "type": "text", "text": "First block." },
+            { "type": "text", "text": "Second block." }
+        ]
+    });
+    assert_eq!(message_text(&message), "First block.\n\nSecond block.");
+}
+
+#[test]
 fn cancel_keeps_the_streamed_text() {
     let mut state = AssistantState {
         input: "hello".to_string(),

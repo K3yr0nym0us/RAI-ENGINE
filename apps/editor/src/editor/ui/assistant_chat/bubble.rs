@@ -268,7 +268,7 @@ pub(super) fn bubble(ui: &mut egui::Ui, message: &ChatMessage, locale: Locale) {
                     .color(theme::TEXT_ON_WHITE),
             );
         });
-    ui.add_space(4.0);
+    ui.add_space(6.0);
 }
 
 pub(super) fn thinking(ui: &mut egui::Ui, locale: Locale) {

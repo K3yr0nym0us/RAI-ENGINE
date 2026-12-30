@@ -87,6 +87,8 @@ pub struct AssistantPermission {
 pub enum AssistantEvent {
     /// Append text to the streaming assistant bubble.
     Delta(String),
+    /// Append text to one assistant message; a new id starts a new bubble.
+    MessageDelta { message_id: String, text: String },
     /// A tool call is waiting for the user's approval.
     PermissionRequest(AssistantPermission),
     /// The turn ended: `Ok` normally, `Err` with the backend error.
