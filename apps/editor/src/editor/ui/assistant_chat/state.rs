@@ -369,8 +369,6 @@ pub(super) fn bubble_extras_height(
 pub(super) const COMPOSER_MIN_HEIGHT: f32 = 40.0;
 /// Gap before the composer row: 6px item spacing + 4px top space.
 pub(super) const COMPOSER_TOP_GAP: f32 = 10.0;
-/// Composer send/stop icon button height (sets the single-line row height).
-pub(super) const COMPOSER_BUTTON_SIZE: f32 = 30.0;
 /// Maximum visible composer lines before the field scrolls internally.
 pub(super) const COMPOSER_MAX_LINES: usize = 6;
 /// Minimum height of the multiline composer text field.
@@ -447,7 +445,7 @@ pub(super) fn composer_layout(
     let field_height = (text_height + COMPOSER_FIELD_MARGIN_Y)
         .max(COMPOSER_FIELD_MIN_HEIGHT)
         .min(field_max_height);
-    let row_height = field_height.max(COMPOSER_BUTTON_SIZE);
+    let row_height = field_height.max(COMPOSER_MIN_HEIGHT - COMPOSER_TOP_GAP);
     ComposerLayout {
         field_height,
         field_max_height,
