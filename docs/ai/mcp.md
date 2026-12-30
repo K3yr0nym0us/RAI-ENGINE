@@ -4,8 +4,9 @@ Tools carry the `rai_engine_` prefix. Arguments are in each tool's schema; this 
 
 ## Spend little context
 - `state`: ask only for the `sections` you need. Default already covers editor, selection, world, scenes, assets and ui. `project` is a compact summary (scene entity names/types, metadata, scripts; mesh geometry is stripped); `events` is the recent log. Never request full saved scenes.
-- `list_entities`: compact active-scene list by default (id, name, kind, category, model, blueprint_id, shape, position, flags). Filter with `name` (substring), `category`, `kind` or `blueprint_id`; raise `limit` if `truncated`; `compact:false` returns full transforms.
-- Responses arrive only as tool results or `docs/ai`: never try to read files outside the docs or output files saved by the harness. If a result is large, narrow it with filters.
+- `list_entities`: compact active-scene list (id, name, kind, category, model, blueprint_id, shape, position, flags). Filter by `name` (substring) or exact `category`/`kind`/`blueprint_id`; raise `limit` if `truncated`; `compact:false` adds full transforms.
+- `get_entity`: full data of one active 3D entity by `id`; use instead of listing all entities when known.
+- Responses arrive only as tool results or `docs/ai`: never read files outside the docs or files saved by the harness. Narrow large results with filters.
 - `engine_catalog`: pass `filter` (for example "water"), or read commands.md.
 - `describe_command`: only for commands you have not described yet. `required` appears only when true.
 - `logs` and `engine_events`: pass `after_seq` (the last `latestSeq`) and `min_level` / `event`.

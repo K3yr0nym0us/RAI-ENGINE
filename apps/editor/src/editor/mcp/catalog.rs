@@ -103,6 +103,19 @@ pub(crate) fn tools() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "get_entity",
+            "description": "Full data of one active 3D scene entity by id (name, kind, category, model, blueprint, box shape, position/rotation/scale, flags). Use instead of listing every entity when the id is known.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "integer", "minimum": 0},
+                    "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000}
+                },
+                "required": ["id"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
             "name": "screenshot",
             "description": "PNG of the 3D view. camera 'editor' (default) captures the visible viewport with the game HUD (include_ui false leaves it out). camera 'agent' renders offscreen from the independent agent camera (position/target/fov_degrees optional set it first) without moving the user's cameras and without HUD. Costly: use for visual checks only.",
             "inputSchema": {
@@ -467,6 +480,7 @@ mod tests {
         assert!(names.contains("logs"));
         assert!(names.contains("describe_command"));
         assert!(names.contains("list_entities"));
+        assert!(names.contains("get_entity"));
         assert!(names.contains("screenshot"));
         assert!(names.contains("agent_camera"));
         assert!(names.contains("list_asset_files"));

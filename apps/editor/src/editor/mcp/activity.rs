@@ -78,7 +78,7 @@ mod tests {
 
     #[test]
     fn inspection_tools_stay_silent() {
-        for tool in ["state", "describe_command", "list_entities"] {
+        for tool in ["state", "describe_command", "list_entities", "get_entity"] {
             assert_eq!(console_line(tool, &json!({}), None), None);
         }
     }

@@ -121,7 +121,7 @@ fn handle_initialize(params: &Value) -> Value {
             "name": "rai-engine",
             "version": env!("CARGO_PKG_VERSION")
         },
-        "instructions": "Controls the running RAI-ENGINE editor. Inspect with state (only the sections you need) and compact/filtered list_entities; check fields with describe_command; batch commands; scripts that must persist go through load_script or editor_action, never eval_rhai. Never dump the whole project or read external files."
+        "instructions": "Controls the running RAI-ENGINE editor. Inspect with state (only the sections you need), get_entity for one known id and compact/filtered list_entities; check fields with describe_command; batch commands; scripts that must persist go through load_script or editor_action, never eval_rhai. Never dump the whole project or read external files."
     })
 }
 
@@ -196,7 +196,7 @@ where
             }
         }
         "state" | "engine_command" | "eval_rhai" | "editor_action" | "describe_command"
-        | "list_entities" | "screenshot" | "agent_camera" => {
+        | "list_entities" | "get_entity" | "screenshot" | "agent_camera" => {
             let ui = match call_ui(name, &args) {
                 Ok(v) => v,
                 Err(err) => return Ok(tool_error(err)),
@@ -237,7 +237,7 @@ fn apply_wait(
                 .unwrap_or(5000),
             true,
         ),
-        "list_entities" => (
+        "list_entities" | "get_entity" => (
             Some("entity_list".to_string()),
             args.get("timeout_ms")
                 .and_then(Value::as_u64)
@@ -300,13 +300,19 @@ fn apply_wait(
         {
             shape_entity_list(found, args);
         }
-        if name == "list_entities" {
+        let mut get_entity_found = true;
+        if name == "get_entity"
+            && let Some(found) = event.as_mut()
+        {
+            get_entity_found = shape_get_entity(found, args);
+        }
+        if name == "list_entities" || name == "get_entity" {
             let event_error = event
                 .as_ref()
                 .and_then(|v| v.get("error"))
                 .and_then(Value::as_str)
                 .is_some_and(|s| !s.is_empty());
-            is_error = timed_out || event_error;
+            is_error = timed_out || event_error || (name == "get_entity" && !get_entity_found);
         } else if is_eval {
             let has_error = event
                 .as_ref()
@@ -446,6 +452,38 @@ fn shape_entity_list(event: &mut Value, args: &Value) {
             json!({"byKind": by_kind, "byCategory": by_category}),
         );
     }
+}
+
+/// Projects an `entity_list` event to one entity, keeping its full fields.
+fn shape_get_entity(event: &mut Value, args: &Value) -> bool {
+    let wanted = args.get("id").and_then(Value::as_u64);
+    let Some(object) = event.as_object_mut() else {
+        return false;
+    };
+    let entities = object.get("entities").and_then(Value::as_array);
+    let total = entities.map_or(0, Vec::len);
+    let entity = wanted.and_then(|id| {
+        entities?
+            .iter()
+            .find(|entity| entity.get("id").and_then(Value::as_u64) == Some(id))
+            .cloned()
+    });
+    let found = entity.is_some();
+    object.remove("entities");
+    object.insert("entity".into(), entity.unwrap_or(Value::Null));
+    object.insert("found".into(), Value::Bool(found));
+    object.insert("total".into(), json!(total));
+    if let Some(id) = wanted {
+        object.insert("requestedId".into(), json!(id));
+    }
+    if !found {
+        let message = match wanted {
+            Some(id) => format!("entity {id} not found in the active scene"),
+            None => "get_entity requires an integer 'id'".to_string(),
+        };
+        object.insert("error".into(), Value::String(message));
+    }
+    found
 }
 
 fn screenshot_result(
@@ -594,6 +632,7 @@ mod tests {
         assert!(tools.iter().any(|t| t["name"] == "logs"));
         assert!(tools.iter().any(|t| t["name"] == "describe_command"));
         assert!(tools.iter().any(|t| t["name"] == "list_entities"));
+        assert!(tools.iter().any(|t| t["name"] == "get_entity"));
         assert!(tools.iter().any(|t| t["name"] == "screenshot"));
         assert!(tools.iter().any(|t| t["name"] == "agent_camera"));
         assert!(tools.iter().any(|t| t["name"] == "list_asset_files"));
@@ -654,6 +693,63 @@ mod tests {
         assert_eq!(event["matched"], 2);
         assert_eq!(event["truncated"], true);
         assert_eq!(event["counts"]["byKind"]["model"], 2);
+    }
+
+    #[test]
+    fn get_entity_projects_one_full_entity_and_reports_missing() {
+        let mut event = json!({"event":"entity_list","entities":[
+            {"id":1,"name":"Red Door","position":[1.0,2.0,3.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0],"has_script":true},
+            {"id":2,"name":"Floor","position":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0]}
+        ]});
+        assert!(shape_get_entity(&mut event, &json!({"id":1})));
+        assert_eq!(event["found"], true);
+        assert_eq!(event["total"], 2);
+        assert_eq!(event["requestedId"], 1);
+        assert_eq!(event["entity"]["name"], "Red Door");
+        assert_eq!(event["entity"]["rotation"][3], 1.0);
+        assert!(event.get("entities").is_none());
+        assert!(event.get("error").is_none());
+
+        let mut missing = json!({"entities":[
+            {"id":1,"name":"Red Door"}
+        ]});
+        assert!(!shape_get_entity(&mut missing, &json!({"id":99})));
+        assert_eq!(missing["found"], false);
+        assert!(missing["entity"].is_null());
+        assert_eq!(missing["error"], "entity 99 not found in the active scene");
+    }
+
+    #[test]
+    fn get_entity_tool_call_returns_only_the_requested_entity() {
+        let log = EventLog::new();
+        log.record(json!({"event":"entity_list","entities":[
+            {"id":5,"name":"Crate","position":[1.0,2.0,3.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0]},
+            {"id":6,"name":"Floor"}
+        ]}));
+        let mut call = |tool: &str, args: &Value| -> Result<UiResult, String> {
+            assert_eq!(tool, "get_entity");
+            Ok(UiResult {
+                value: json!({"ok": true, "requested": "get_entity", "id": args["id"]}),
+                baseline_seq: 0,
+            })
+        };
+        let req = json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"get_entity","arguments":{"id":5}}});
+        let resp = handle_rpc_with_log(&req, &mut call, &log).unwrap();
+        let text = resp["result"]["content"][0]["text"].as_str().unwrap();
+        assert_eq!(resp["result"]["isError"], false);
+        assert!(text.contains("\"name\":\"Crate\""));
+        assert!(text.contains("\"rotation\":[0.0,0.0,0.0,1.0]"));
+        assert!(!text.contains("Floor"));
+
+        let req = json!({"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"get_entity","arguments":{"id":99}}});
+        let resp = handle_rpc_with_log(&req, &mut call, &log).unwrap();
+        assert_eq!(resp["result"]["isError"], true);
+        assert!(
+            resp["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("not found")
+        );
     }
 
     #[test]
