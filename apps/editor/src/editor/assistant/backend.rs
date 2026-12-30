@@ -422,7 +422,7 @@ fn run_worker(
             }
         }
 
-        let latest = latest_idle(&chronological);
+        let latest = latest_idle(&messages);
         let latest_id = latest
             .and_then(|message| message.get("id"))
             .and_then(Value::as_str)
