@@ -67,6 +67,14 @@ fn drafts<const N: usize>(values: [f32; N]) -> [NumberDraft; N] {
     })
 }
 
+/// JSON number with the shortest decimal that round-trips to the `f32`.
+fn json_f32(value: f32) -> Value {
+    value
+        .to_string()
+        .parse::<f64>()
+        .map_or(Value::Null, Value::from)
+}
+
 fn category_labels(locale: crate::editor::cli::Locale) -> Vec<String> {
     vec![
         tr(locale, "Characters").to_string(),
@@ -182,12 +190,12 @@ fn apply_draft(app: &mut EditorApp, draft: &BlueprintPropertiesDraft) {
     let patch = json!({
         "name": name,
         "category": draft.category,
-        "scale": scale,
-        "rotation": rotation,
+        "scale": scale.map(json_f32),
+        "rotation": rotation.map(json_f32),
         "physics_enabled": draft.collision,
         "colision": draft.collision,
         "physics_type": draft.physics_type,
-        "ground_blend": blend,
+        "ground_blend": json_f32(blend),
     });
     let mut command = json!({
         "cmd": "update_blueprint",
@@ -431,7 +439,11 @@ mod tests {
         let mut app = app_with_generated_blueprint();
         let id = "worldgen:biome:forest:fir_tree_01:0";
         open(&mut app, id);
-        let mut draft = app.left_sidebar.blueprint_properties.clone().expect("draft");
+        let mut draft = app
+            .left_sidebar
+            .blueprint_properties
+            .clone()
+            .expect("draft");
         draft.name = "Pine".into();
         draft.collision = true;
         draft.physics_type = "static".into();
@@ -464,8 +476,16 @@ mod tests {
     #[test]
     fn engine_list_hides_generated_blueprints_when_world_is_cleared() {
         let mut app = app_with_generated_blueprint();
-        assert!(app.worldgen.find_engine_blueprint("worldgen:biome:forest:fir_tree_01:0").is_some());
+        assert!(
+            app.worldgen
+                .find_engine_blueprint("worldgen:biome:forest:fir_tree_01:0")
+                .is_some()
+        );
         app.handle_engine_event(&json!({ "event": "engine_blueprints", "blueprints": [] }));
-        assert!(app.worldgen.find_engine_blueprint("worldgen:biome:forest:fir_tree_01:0").is_none());
+        assert!(
+            app.worldgen
+                .find_engine_blueprint("worldgen:biome:forest:fir_tree_01:0")
+                .is_none()
+        );
     }
 }

@@ -87,7 +87,9 @@ const RANGES: &[(&str, &str, &str)] = &[
         "blueprint.parts.local_scale",
         "per axis multiplier, unbounded",
     ),
+    ("*", "blueprint.ground_blend", "0..2 m, 0 = off"),
     ("*", "blueprint.parts.ground_blend", "0..2 m, 0 = off"),
+    ("*", "ground_blend", "0..2 m, 0 = off"),
     ("*", "camera_filters.border_color", "RGBA, each 0..1"),
     (
         "*",

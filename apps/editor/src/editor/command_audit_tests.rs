@@ -13,6 +13,7 @@ use crate::editor::mcp::schema;
 /// Sites whose command name is not a literal. A new one fails the audit until
 /// its names are listed in `DYNAMIC_COMMANDS`.
 const DYNAMIC_SITES: &[&str] = &[
+    "mcp/authoring.rs",
     "script_editors.rs",
     "ui/entity_delete.rs",
     "ui/hud_editor_modal/creation.rs",
@@ -51,6 +52,7 @@ const DYNAMIC_COMMANDS: &[&str] = &[
     "remove_water_source",
     "remove_mass_water",
     "set_directional_light",
+    "update_blueprint",
 ];
 
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) {

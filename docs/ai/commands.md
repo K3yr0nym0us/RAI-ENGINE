@@ -8,7 +8,7 @@ Names only; fields, ranges and an example come from describe_command. (3D) / (2D
 Merging automatically creates hidden underground backups; see docs/ai/mcp.md.
 
 ## Figures, models and ground (3D)
-`spawn_editor_box`, `set_box_shape`, `spawn_plane_area`, `spawn_ground`, `spawn_sun`, `set_sun_hidden`, `spawn_cached_model`, `load_model_asset`, `analyze_model_asset`, `remove_model_asset`, `get_models_list`, `render_model_thumbnail`, `globalize_model`, `export_glb`, `register_blueprint`, `spawn_quick_build_instance`, `place_quick_build_at_cursor`, `capture_blueprint_geometry`, `capture_blueprint_group`, `spawn_blueprint_instance`, `terraform_ground`, `sculpt_object`, `reset_sculpt`, `set_sculpt_tool`
+`spawn_editor_box`, `set_box_shape`, `spawn_plane_area`, `spawn_ground`, `spawn_sun`, `set_sun_hidden`, `spawn_cached_model`, `load_model_asset`, `analyze_model_asset`, `remove_model_asset`, `get_models_list`, `render_model_thumbnail`, `globalize_model`, `export_glb`, `register_blueprint`, `update_blueprint`, `list_blueprints`, `spawn_quick_build_instance`, `place_quick_build_at_cursor`, `capture_blueprint_geometry`, `capture_blueprint_group`, `spawn_blueprint_instance`, `terraform_ground`, `sculpt_object`, `reset_sculpt`, `set_sculpt_tool`
 Library models are named by model_id (see get_models_list), never by name or file.
 Both engines: `load_model`, `replace_entity_model`, `load_character`, `reload_asset`
 
@@ -26,7 +26,7 @@ Both engines: `load_model`, `replace_entity_model`, `load_character`, `reload_as
 `set_play_character_view`, `set_play_character_spawn`, `set_camera_fov`, `set_play_editor_frustum_distance`
 
 ## Play, scripts and controls
-`set_preview_playing`, `set_item_catalog`, `load_script`, `unload_script`, `load_scene_visual_script`, `set_control_bindings`, `run_control_script`, `eval_rhai_snippet`
+`set_preview_playing`, `reset_played_scene`, `set_item_catalog`, `load_script`, `unload_script`, `load_scene_visual_script`, `set_control_bindings`, `run_control_script`, `eval_rhai_snippet`
 Entity scripts have a stable id (`load_script` takes the script id, display name and source); renaming keeps the id.
 (3D) `set_footstep_setting`, `set_footstep_entity`, `set_biome_footsteps`, `set_mud_footstep`, `set_surface_textures`: footstep mix, per-entity footsteps, the sound of each biome and of the mud, and the own snow and mud ground photos at runtime; same keys as the Rhai footstep API, and Resources > Sounds > Footsteps saves the mix in the project.
 
