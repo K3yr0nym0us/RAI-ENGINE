@@ -651,7 +651,50 @@ pub(super) fn install_log_sink(proxy: EventLoopProxy<UserEvent>) {
     })));
 }
 
+/// Writes panic details and a forced backtrace to the editor crash log, since
+/// release builds run without a console and an abort inside a window callback
+/// would otherwise leave no trace.
+fn install_panic_log() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        default_hook(info);
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs())
+            .unwrap_or(0);
+        let location = info
+            .location()
+            .map(|location| {
+                format!(
+                    "{}:{}:{}",
+                    location.file(),
+                    location.line(),
+                    location.column()
+                )
+            })
+            .unwrap_or_else(|| "unknown".to_string());
+        let text = format!(
+            "\n--- panic {stamp} at {location} ---\n{info}\n{}\n",
+            std::backtrace::Backtrace::force_capture()
+        );
+        let path = rai_engine_core::platform::user_data_dir()
+            .join("logs")
+            .join("editor-crash.log");
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ = file.write_all(text.as_bytes());
+        }
+    }));
+}
+
 pub fn run() {
+    install_panic_log();
     let default_locale = rai_engine_core::preferences::load_locale()
         .map(|value| Locale::parse(&value))
         .unwrap_or(Locale::parse("en"));
