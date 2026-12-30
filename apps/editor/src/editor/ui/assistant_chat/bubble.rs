@@ -697,8 +697,12 @@ pub(super) fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
                                     egui::Modifiers::SHIFT,
                                     egui::Key::Enter,
                                 ))
-                                .background_color(egui::Color32::WHITE)
-                                .margin(egui::Margin::symmetric(8, 4))
+                                // The outer frame draws the single border; the inner
+                                // TextEdit only contributes its padding and text.
+                                .frame(
+                                    egui::Frame::NONE
+                                        .inner_margin(egui::Margin::symmetric(8, 4)),
+                                )
                                 .hint_text(tr(locale, "Ask RAI-AGENT…")),
                         )
                     })
