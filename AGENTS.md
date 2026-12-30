@@ -55,7 +55,7 @@ cargo test   --manifest-path Cargo.toml -p <package>
 - A change in a shared crate (`rai-engine-core`, `rai-engine-vulkan`, `rai-plugin-api`) also covers its dependents.
 - FFI/Vulkan/lifetime changes: targeted tests for pure helpers, debug validation layer when runnable, `cargo audit` for dependencies, Miri for pure CPU unsafe when feasible.
 - No `#[allow]` to hide warnings, no weakened config. Behavior-equivalent rewrites need no compatibility shim, but preserve tests and contracts.
-- **Full gate (large changes only):** `--workspace` check/clippy/test plus `bash scripts/rust-feature-suite.sh`. Only for changes to binaries, cargo features or the shader pipeline, and before packaging/release. It is slow: never the per-change loop.
+- **STRICTLY FORBIDDEN: whole-project checks.** Never run `cargo check`/`clippy`/`test`/`build` with `--workspace` (or without `-p <package>`), nor `bash scripts/rust-feature-suite.sh`, not even before a commit, push, packaging or release: GitHub CI does that. Check only the packages you changed. This applies to subagents too and overrides any other document.
 
 ## 5. Local AGENTS
 - `crates/AGENTS.md` — library crates.

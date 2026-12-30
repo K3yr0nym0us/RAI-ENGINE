@@ -30,8 +30,9 @@ Por cambio: `fmt` + `check`/`clippy`/`test` **solo del crate tocado**. Un cambio
 crate compartido (`rai-engine-core`, `rai-engine-vulkan`, `rai-plugin-api`) arrastra
 además sus dependientes.
 
-Gate completo, **solo para cambios grandes** (binarios, features de Cargo, pipeline de
-shaders) y antes de empaquetar o publicar:
+**PROHIBIDO ejecutar en local comprobaciones de todo el proyecto**, tampoco antes de un
+commit, push, empaquetado o publicación. Los siguientes comandos los ejecuta **solo la
+CI de GitHub**:
 
 | Comando | Qué hace |
 |---------|----------|
@@ -39,8 +40,6 @@ shaders) y antes de empaquetar o publicar:
 | `cargo clippy --manifest-path Cargo.toml --workspace --all-targets --all-features -- -D warnings` | Clippy del workspace |
 | `cargo test --manifest-path Cargo.toml --workspace --all-features` | Tests del workspace |
 | `bash scripts/rust-feature-suite.sh` | fmt + clippy/test/build de los binarios reales (2D, 3D, editor, launcher, worldgen) |
-
-La suite completa tarda mucho: no es el bucle de cada cambio.
 
 Config: `./rustfmt.toml`, `./clippy.toml`, lints en `Cargo.toml` del workspace.
 
