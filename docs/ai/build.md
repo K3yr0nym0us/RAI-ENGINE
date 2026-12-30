@@ -19,6 +19,13 @@ Field details: describe_command. Command names: commands.md. Plan small steps an
 - Menu screen script and open key: update_screen. Button and life bar scripts: set_player_ui_button_script, set_player_ui_life_bar_script.
 - Test a snippet with eval_rhai (not saved).
 
+## Moving or resizing scripted entities (mandatory)
+After changing the position, rotation or size of an entity (set_transform, set_box_shape, sculpt, blueprint placement), check for movement scripts before reporting done:
+1. Look at the entity's own scripts (get_entity) and at the script or animation of its tooltips (list_tooltips), in every part of a group.
+2. Look for trigger areas and other entities' scripts that move it.
+3. Fix what still refers to the old transform: absolute positions, offsets, travel distances, pivots, angles and trigger size or place. Then update with load_script or update_tooltip.
+4. Say which scripts you changed, or that none needed it.
+
 ## HUD and menus
 create_screen, edit_screen, add_player_ui_*, set_player_ui_hud_element_props (center and size in NDC: screen -1..1, +y up), end_edit_screen. `list_player_ui_elements` returns ids and geometry. New projects already have an Inventory menu (TAB) and one belt.
 

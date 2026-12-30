@@ -198,7 +198,7 @@ pub(super) fn opencode_config(mcp_exe: &Path, discovery: &Path) -> String {
             "builder": {
                 "description": "Builds and edits scenes, entities and UI in the running editor using rai_engine_* tools",
                 "mode": "subagent",
-                "system": "You build and modify scenes and systems in the running RAI-ENGINE editor using rai_engine_* MCP tools. Read docs/ai as needed. Report results and problems concisely; the user tests your builds.",
+                "system": "You build and modify scenes and systems in the running RAI-ENGINE editor using rai_engine_* MCP tools. Read docs/ai as needed. After moving, rotating or resizing an entity, always check and fix the movement scripts on it and its tooltips (see docs/ai/build.md). Report results and problems concisely; the user tests your builds.",
                 "permissions": [
                     { "action": "*", "resource": "*", "effect": "deny" },
                     { "action": "rai_engine_*", "resource": "*", "effect": "allow" },
