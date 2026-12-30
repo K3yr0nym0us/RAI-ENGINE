@@ -117,6 +117,7 @@ impl State {
                 rotation_euler_degrees,
             }) => {
                 use glam::{Quat, Vec3};
+                self.touch_merge_backup(id);
                 let before = self.world.get::<Transform>(id).cloned();
                 let is_play_character = self.play_character_entity == Some(id);
                 let is_editor_camera = self.editor_camera_entity == Some(id);

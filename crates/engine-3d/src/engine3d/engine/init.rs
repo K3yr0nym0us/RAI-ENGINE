@@ -457,6 +457,7 @@ impl State {
             live_fps: 0.0,
             autosave_enabled: false,
             autosave_last_tick: Instant::now(),
+            merge_backup_last_sweep: Instant::now(),
             save_registry: EntitySaveRegistry::new(),
             target_fps: 0,
             graphics_texture_tier: default_texture_tier,

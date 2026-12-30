@@ -610,6 +610,8 @@ pub struct State {
     pub live_fps: f32,
     pub autosave_enabled: bool,
     pub autosave_last_tick: Instant,
+    /// Last periodic cleanup pass of expired automatic merge backups.
+    pub merge_backup_last_sweep: Instant,
     /// Metadatos de persistencia (rutas, tipo) y fuentes de scripts por entidad.
     pub save_registry: EntitySaveRegistry,
     /// Próximo `load_proyect` monta el manifest sin vaciar (arranque con proyecto).

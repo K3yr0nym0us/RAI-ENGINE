@@ -28,6 +28,17 @@ fn pasted_copies_keep_the_metadata_even_if_the_source_is_gone() {
 }
 
 #[test]
+fn merge_backups_keep_the_source_metadata() {
+    let mut app = app_with_scripted_entity();
+    app.handle_engine_event(&json!({
+        "event": "merge_backups_created", "pairs": [[1, 7]]
+    }));
+    let meta = app.project_state.entity_meta_for(7).expect("meta");
+    assert_eq!(meta["scripts"][0]["name"], "a.rhai");
+    assert_eq!(meta["box_shape"]["shape"], "cube");
+}
+
+#[test]
 fn merged_entity_inherits_metadata_without_the_source_geometry() {
     let mut app = app_with_scripted_entity();
     app.handle_engine_event(&json!({ "event": "entity_removed", "id": 1, "kind": "model" }));

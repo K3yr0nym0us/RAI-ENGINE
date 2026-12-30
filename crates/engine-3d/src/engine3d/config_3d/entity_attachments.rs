@@ -99,6 +99,22 @@ impl State {
             return;
         }
 
+        let mut backup_ids = vec![parent_id];
+        for &child_id in ids {
+            if child_id == parent_id
+                || backup_ids.contains(&child_id)
+                || self.is_entity_merge_forbidden(child_id)
+                || self.world.get::<Transform>(child_id).is_none()
+                || self.entity_attachment_chain_includes(parent_id, child_id)
+            {
+                continue;
+            }
+            backup_ids.push(child_id);
+        }
+        if backup_ids.len() > 1 {
+            self.create_merge_backups(&backup_ids);
+        }
+
         let mut merged = 0usize;
         for &child_id in ids {
             if child_id == parent_id {

@@ -1,5 +1,6 @@
 //! Merged entities (real boolean union of figures) and the viewport clipboard.
 
+pub mod backup;
 pub mod config;
 pub mod data;
 mod menu;

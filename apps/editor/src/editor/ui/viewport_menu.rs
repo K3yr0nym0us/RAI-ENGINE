@@ -138,6 +138,23 @@ pub(crate) fn on_entities_pasted(app: &mut EditorApp, event: &Value) {
     app.request_world_sync();
 }
 
+/// Copies each merge backup the metadata of its source entity.
+pub(crate) fn on_merge_backups_created(app: &mut EditorApp, event: &Value) {
+    let pairs = event.get("pairs").and_then(Value::as_array);
+    for pair in pairs.into_iter().flatten() {
+        let pair = ids(Some(pair));
+        let [source, backup] = pair[..] else {
+            continue;
+        };
+        let meta = app.project_state.entity_meta_for(source).cloned();
+        if let Some(meta) = meta {
+            app.project_state
+                .entity_meta
+                .insert(backup.to_string(), meta);
+        }
+    }
+}
+
 /// Metadata of a merged entity: the first source's, minus its geometry, plus the
 /// marker the properties window reads.
 fn merged_meta(source: Option<&Value>) -> Value {

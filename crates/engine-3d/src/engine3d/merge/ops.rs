@@ -32,8 +32,8 @@ enum ClipboardVisual {
 pub struct ClipboardEntry {
     source_id: EntityId,
     visual: ClipboardVisual,
-    name: String,
-    transform: Transform,
+    pub(super) name: String,
+    pub(super) transform: Transform,
     category: Option<String>,
     physics: Option<String>,
     config: EntityConfig,
@@ -174,7 +174,10 @@ impl State {
             return error("Only figures and merged entities can be merged");
         }
         match self.build_fusion(&unique) {
-            Ok(spawn) => self.apply_fusion(&unique, spawn),
+            Ok(spawn) => {
+                self.create_merge_backups(&unique);
+                self.apply_fusion(&unique, spawn);
+            }
             Err(message) => error(message),
         }
     }
@@ -251,7 +254,7 @@ impl State {
         self.select_only(&[id]);
     }
 
-    fn clipboard_entry(&self, id: EntityId) -> Option<ClipboardEntry> {
+    pub(super) fn clipboard_entry(&self, id: EntityId) -> Option<ClipboardEntry> {
         if !self.can_copy(id) {
             return None;
         }
@@ -268,10 +271,14 @@ impl State {
         };
         let mut obstacles = Vec::new();
         self.placement_obstacles(id, &mut obstacles);
+        let raw_name = self.world.get::<NameComponent>(id)?.name.clone();
+        let name = super::backup::parse_merge_backup_name(&raw_name)
+            .map(|backup| backup.original)
+            .unwrap_or(raw_name);
         Some(ClipboardEntry {
             source_id: id,
             visual,
-            name: self.world.get::<NameComponent>(id)?.name.clone(),
+            name,
             transform: self.world.get::<Transform>(id)?.clone(),
             category: meta.entity_category.clone(),
             physics: self
@@ -292,18 +299,25 @@ impl State {
         if entries.is_empty() {
             return error("Nothing in the selection can be copied");
         }
+        let source_ids: Vec<EntityId> = entries.iter().map(|entry| entry.source_id).collect();
         send_event(&EngineEvent::EntitiesCopied {
-            ids: entries.iter().map(|e| e.source_id).collect(),
+            ids: source_ids.clone(),
         });
         self.entity_clipboard = entries;
+        for id in source_ids {
+            self.touch_merge_backup(id);
+        }
     }
 
-    fn paste_entry(&mut self, entry: &ClipboardEntry, offset: Vec3) -> Option<EntityId> {
-        let name = self.next_numbered_entity_name(&entry.name);
-        let position = (entry.transform.position + offset).to_array();
-        let rotation = entry.transform.rotation.to_array();
-        let scale = entry.transform.scale.to_array();
-        let colision = entry.config.colision.unwrap_or(true);
+    pub(super) fn spawn_clipboard_entry(
+        &mut self,
+        entry: &ClipboardEntry,
+        name: String,
+        position: [f32; 3],
+        rotation: [f32; 4],
+        scale: [f32; 3],
+        colision: bool,
+    ) -> Option<EntityId> {
         let id = match &entry.visual {
             ClipboardVisual::Merged(mesh) => self
                 .spawn_merged_entity(MergedSpawn {
@@ -322,7 +336,7 @@ impl State {
                 self.spawn_user_box_with_shape(&name, position, rotation, shape.clone());
                 let id = self.scenario_entities.last().copied()?;
                 if let Some(t) = self.world.get_mut::<Transform>(id) {
-                    t.scale = entry.transform.scale;
+                    t.scale = Vec3::from_array(scale);
                 }
                 if let Some(meta) = self.save_registry.meta.get_mut(&id) {
                     meta.entity_category = entry.category.clone();
@@ -361,7 +375,19 @@ impl State {
             }
         };
         self.apply_entity_config(id, &entry.config);
+        // `apply_entity_config` restores the source collision flag; keep the
+        // requested one (merge backups are collision-free).
+        self.entity_colision.insert(id, colision);
         Some(id)
+    }
+
+    fn paste_entry(&mut self, entry: &ClipboardEntry, offset: Vec3) -> Option<EntityId> {
+        let name = self.next_numbered_entity_name(&entry.name);
+        let position = (entry.transform.position + offset).to_array();
+        let rotation = entry.transform.rotation.to_array();
+        let scale = entry.transform.scale.to_array();
+        let colision = entry.config.colision.unwrap_or(true);
+        self.spawn_clipboard_entry(entry, name, position, rotation, scale, colision)
     }
 
     /// Pastes the clipboard keeping its layout. With `screen`, the group rests
@@ -388,6 +414,7 @@ impl State {
         if pairs.is_empty() {
             return;
         }
+        let source_ids: Vec<EntityId> = pairs.iter().map(|p| p[0]).collect();
         let ids: Vec<EntityId> = pairs.iter().map(|p| p[1]).collect();
         send_event(&EngineEvent::EntitiesPasted {
             pairs,
@@ -395,6 +422,9 @@ impl State {
         });
         self.push_group_undo(actions);
         self.select_only(&ids);
+        for id in source_ids {
+            self.touch_merge_backup(id);
+        }
     }
 
     fn paste_offset(&mut self, entries: &[ClipboardEntry], x: f32, y: f32) -> Option<Vec3> {

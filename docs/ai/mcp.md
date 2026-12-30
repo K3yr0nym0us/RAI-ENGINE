@@ -18,12 +18,10 @@ Tools carry the `rai_engine_` prefix. Arguments are in each tool's schema; this 
 - With `wait_for` (plus optional `match`, `timeout_ms`): `entity_selected` (select_entity), `preview_playing_changed` (set_preview_playing), `object_sculpted`, `editor_scenes_updated` (scene create/switch/delete), `editor_save_finished` (save_project). A timeout sets `timedOut`: check logs before retrying.
 - Spawn commands return no id: give the entity a unique name, then `list_entities {"name":...}`. Ids are saved with the project.
 
-## Merge backups (mandatory)
-Before `merge_entities` or `fuse_entities`, back up every entity in `ids` while still separate; never batch the backup and the merge:
-1. Copy/paste them (`copy_entities`, `paste_entities`) with `wait_for: "entities_pasted"`; take the new ids from `event.pairs`.
-2. Move each new id underground: `set_transform` with the original x/z and `y - 1000`, `set_entity_colision` false and `set_entity_name` `"backup <name>"` (`force: true`).
-3. Verify with `list_entities` (`name: "backup"`), then merge the originals.
-Keep the backups: when the user changes their mind, restore or reuse them instead of rebuilding. Never delete them unless asked; if a copy fails, do not merge.
+## Merge backups
+- Every `merge_entities` or `fuse_entities` automatically creates a hidden underground copy of each source entity before merging, with collision off, at y - 1000. Names are `backup_merge_<source id>_<YYYYMMDD-HHMMSS UTC>_<original name>`. No manual copy is needed.
+- Use `list_entities {"name":"backup_merge_"}` to find them. To reuse one, copy/paste it as a normal entity (the copy recovers the original name) and modify the copy; do not rebuild from scratch.
+- Copying, pasting or moving a backup refreshes its date. Unused backups are deleted automatically after 7 days. Do not delete or rename them unless the user asks.
 
 ## What is saved
 - Saved and listed in the editor: scripts from load_script, set_control_bindings, load_scene_visual_script, and from editor actions (screen, blueprint, tooltip).

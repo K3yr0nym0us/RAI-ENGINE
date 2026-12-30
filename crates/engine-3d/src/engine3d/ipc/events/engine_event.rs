@@ -158,6 +158,10 @@ pub enum EngineEvent {
         pairs: Vec<[u32; 2]>,
         from_clipboard: bool,
     },
+    /// Underground backups created before merging entities, as `[source, backup]` pairs.
+    MergeBackupsCreated {
+        pairs: Vec<[u32; 2]>,
+    },
     /// Emitido cuando el cursor pasa por encima de una entidad (solo cuando cambia).
     EntityHovered {
         id: u32,
