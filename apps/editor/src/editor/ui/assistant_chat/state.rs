@@ -365,54 +365,94 @@ pub(super) fn bubble_extras_height(
     total
 }
 
-/// Single-line composer block height (4px gap + one-line field row).
+/// Single-line composer block height (gap + 30px button row).
 pub(super) const COMPOSER_MIN_HEIGHT: f32 = 40.0;
-/// Extra composer block height per visible line above the first.
-pub(super) const COMPOSER_LINE_HEIGHT: f32 = 18.0;
+/// Gap before the composer row: 6px item spacing + 4px top space.
+pub(super) const COMPOSER_TOP_GAP: f32 = 10.0;
+/// Composer send/stop icon button height (sets the single-line row height).
+pub(super) const COMPOSER_BUTTON_SIZE: f32 = 30.0;
 /// Maximum visible composer lines before the field scrolls internally.
 pub(super) const COMPOSER_MAX_LINES: usize = 6;
 /// Minimum height of the multiline composer text field.
 pub(super) const COMPOSER_FIELD_MIN_HEIGHT: f32 = 26.0;
+/// Vertical inner margin of the composer `TextEdit` (4 top + 4 bottom).
+pub(super) const COMPOSER_FIELD_MARGIN_Y: f32 = 8.0;
+/// Horizontal inner margin of the composer `TextEdit` (8 left + 8 right).
+pub(super) const COMPOSER_FIELD_MARGIN_X: f32 = 16.0;
 /// Horizontal space reserved for the composer send/stop buttons.
 const COMPOSER_BUTTONS_IDLE: f32 = 38.0;
 const COMPOSER_BUTTONS_BUSY: f32 = 76.0;
-/// Approximate advance of one ASCII character in the composer font.
-const COMPOSER_CHAR_WIDTH: f32 = 7.5;
-/// Inner text-field space taken by margins and a possible scrollbar.
-const COMPOSER_TEXT_INSET: f32 = 24.0;
 
-/// Number of visual lines needed for `input` in a composer of `bubble_width`.
-pub(super) fn composer_lines(input: &str, bubble_width: f32, busy: bool) -> usize {
+/// Measured composer geometry for the current text and bubble width.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct ComposerLayout {
+    /// Exact height of the multiline field (scroll-capped at `field_max_height`).
+    pub field_height: f32,
+    /// Height of the field at the visible-line cap.
+    pub field_max_height: f32,
+    /// Composer block height including its gap above and the button row.
+    pub block_height: f32,
+}
+
+/// Width available to the composer field (before its inner text margins).
+fn composer_field_width(bubble_width: f32, busy: bool) -> f32 {
     let content_width = (bubble_width - BUBBLE_MARGIN * 2.0).max(120.0);
     let buttons = if busy {
         COMPOSER_BUTTONS_BUSY
     } else {
         COMPOSER_BUTTONS_IDLE
     };
-    let field_width = (content_width - buttons).max(120.0);
-    let text_width = (field_width - COMPOSER_TEXT_INSET).max(40.0);
-    let chars_per_line = (text_width / COMPOSER_CHAR_WIDTH).max(8.0);
-    let mut lines = 0usize;
-    for line in input.split('\n') {
-        // Wide (CJK and other non-ASCII) glyphs take about twice the space.
-        let units: f32 = line
-            .chars()
-            .map(|ch| if ch.is_ascii() { 1.0 } else { 2.0 })
-            .sum();
-        lines += ((units / chars_per_line).ceil() as usize).max(1);
+    (content_width - buttons).max(120.0)
+}
+
+fn composer_line_height(ctx: &egui::Context) -> f32 {
+    let style = ctx.global_style();
+    let font_id = egui::FontSelection::Default.resolve(&style);
+    let row_height = ctx.fonts_mut(|fonts| fonts.row_height(&font_id));
+    row_height + style.spacing.extra_text_line_spacing
+}
+
+fn composer_galley_height(
+    ctx: &egui::Context,
+    input: &str,
+    wrap_width: f32,
+    line_height: f32,
+) -> f32 {
+    let style = ctx.global_style();
+    let font_id = egui::FontSelection::Default.resolve(&style);
+    let mut job =
+        egui::text::LayoutJob::simple(input.to_string(), font_id, egui::Color32::BLACK, wrap_width);
+    job.keep_trailing_whitespace = true;
+    for section in &mut job.sections {
+        section.format.line_height = Some(line_height);
     }
-    lines.max(1)
+    let height = ctx.fonts_mut(|fonts| fonts.layout_job(job)).size().y;
+    height.max(line_height)
 }
 
-/// Height of the whole composer block for the current input.
-pub(super) fn composer_block_height(input: &str, bubble_width: f32, busy: bool) -> f32 {
-    let lines = composer_lines(input, bubble_width, busy).min(COMPOSER_MAX_LINES);
-    COMPOSER_MIN_HEIGHT + (lines.saturating_sub(1) as f32) * COMPOSER_LINE_HEIGHT
-}
-
-/// Maximum height of the multiline field before it scrolls internally.
-pub(super) fn composer_field_max_height() -> f32 {
-    COMPOSER_FIELD_MIN_HEIGHT + (COMPOSER_MAX_LINES - 1) as f32 * COMPOSER_LINE_HEIGHT
+/// Measures the composer exactly like its `TextEdit` so the bubble height and
+/// the field height stay in sync while typing and wrapping.
+pub(super) fn composer_layout(
+    ctx: &egui::Context,
+    input: &str,
+    bubble_width: f32,
+    busy: bool,
+) -> ComposerLayout {
+    let line_height = composer_line_height(ctx);
+    let field_max_height = (line_height * COMPOSER_MAX_LINES as f32 + COMPOSER_FIELD_MARGIN_Y)
+        .max(COMPOSER_FIELD_MIN_HEIGHT);
+    let field_width = composer_field_width(bubble_width, busy);
+    let wrap_width = (field_width - COMPOSER_FIELD_MARGIN_X).max(40.0);
+    let text_height = composer_galley_height(ctx, input, wrap_width, line_height);
+    let field_height = (text_height + COMPOSER_FIELD_MARGIN_Y)
+        .max(COMPOSER_FIELD_MIN_HEIGHT)
+        .min(field_max_height);
+    let row_height = field_height.max(COMPOSER_BUTTON_SIZE);
+    ComposerLayout {
+        field_height,
+        field_max_height,
+        block_height: COMPOSER_TOP_GAP + row_height,
+    }
 }
 
 /// True when `events` contains a plain Enter press (Shift+Enter inserts a

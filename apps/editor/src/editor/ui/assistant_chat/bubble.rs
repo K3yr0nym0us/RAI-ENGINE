@@ -22,11 +22,13 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
     let content = ctx.content_rect();
     let user_size = app.assistant.bubble_user_size;
     let bubble_width = effective_bubble_size(0.0, user_size, content).x;
-    let composer_height = composer_block_height(
+    let composer_metrics = composer_layout(
+        ctx,
         &app.assistant.input,
         bubble_width,
         app.assistant.status.is_busy(),
     );
+    let composer_height = composer_metrics.block_height;
     let height = if collapsed {
         BUBBLE_COLLAPSED_HEIGHT
     } else {
@@ -43,8 +45,15 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
         )
     };
     let size = effective_bubble_size(height, user_size, content);
-    let (pos, tail) = bubble_placement(pet, size, content);
+    let max_height = (content.height() - EDGE_MARGIN * 2.0).max(1.0);
+    let placement_height = app
+        .assistant
+        .bubble_rendered_height
+        .unwrap_or(size.y)
+        .min(max_height);
+    let (pos, tail) = bubble_placement(pet, egui::vec2(size.x, placement_height), content);
 
+    let mut rendered_height = placement_height;
     egui::Area::new(egui::Id::new("editor_assistant_bubble"))
         .order(egui::Order::Foreground)
         .fixed_pos(pos)
@@ -57,7 +66,11 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
                 .inner_margin(egui::Margin::same(BUBBLE_MARGIN as i8))
                 .show(ui, |ui| {
                     ui.set_width(size.x - BUBBLE_MARGIN * 2.0);
-                    ui.set_height(size.y - BUBBLE_MARGIN * 2.0);
+                    if collapsed {
+                        ui.set_height(BUBBLE_COLLAPSED_HEIGHT - BUBBLE_MARGIN * 2.0);
+                    } else if user_size.is_some() {
+                        ui.set_min_height(size.y - BUBBLE_MARGIN * 2.0);
+                    }
                     // White-bubble scope: light visuals so default widget
                     // text, inputs and scrollbars read dark-on-white. The
                     // settings popup keeps the dark theme (own scope).
@@ -71,10 +84,12 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
                             size.y,
                             user_size.is_some(),
                             composer_height,
+                            composer_metrics,
                         );
                     });
                 });
             let rect = frame.response.rect;
+            rendered_height = rect.height();
             let tip_y = pet
                 .center()
                 .y
@@ -104,7 +119,7 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
                 }
                 if response.dragged() {
                     app.assistant.bubble_user_size = Some(resized_bubble_size(
-                        size,
+                        egui::vec2(size.x, rendered_height),
                         edge,
                         response.drag_delta(),
                         tail,
@@ -113,6 +128,10 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
                 }
             }
         });
+    if (rendered_height - placement_height).abs() > 0.5 {
+        ctx.request_repaint();
+    }
+    app.assistant.bubble_rendered_height = Some(rendered_height);
 }
 
 /// Rounded tail joining the bubble with the mascot, like the CSS overlay's
@@ -150,6 +169,7 @@ pub(super) fn body(
     effective_height: f32,
     user_sized: bool,
     composer_height: f32,
+    composer_metrics: ComposerLayout,
 ) {
     header(ui, app, locale, collapsed);
     if collapsed {
@@ -172,7 +192,7 @@ pub(super) fn body(
         thinking(ui, locale);
     }
     models_picker(ui, app, locale);
-    composer(ui, app, locale);
+    composer(ui, app, locale, composer_metrics);
 }
 
 pub(super) fn header(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: bool) {
@@ -622,7 +642,12 @@ pub(super) fn models_picker(ui: &mut egui::Ui, app: &mut EditorApp, locale: Loca
         });
 }
 
-pub(super) fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
+pub(super) fn composer(
+    ui: &mut egui::Ui,
+    app: &mut EditorApp,
+    locale: Locale,
+    layout: ComposerLayout,
+) {
     ui.add_space(4.0);
     let busy = app.assistant.status.is_busy();
     let mut submitted = false;
@@ -680,7 +705,8 @@ pub(super) fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
                 ui.set_width(width);
                 egui::ScrollArea::vertical()
                     .id_salt("editor_assistant_composer_scroll")
-                    .max_height(composer_field_max_height())
+                    .max_height(layout.field_height)
+                    .min_scrolled_height(0.0)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         let field_width = ui.available_width();
@@ -692,7 +718,7 @@ pub(super) fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
                                 .id(egui::Id::new("editor_assistant_composer"))
                                 .desired_width(field_width)
                                 .desired_rows(1)
-                                .min_size(egui::vec2(0.0, COMPOSER_FIELD_MIN_HEIGHT))
+                                .min_size(egui::vec2(0.0, layout.field_height))
                                 // Shift+Enter inserts a newline; plain Enter submits below.
                                 .return_key(egui::KeyboardShortcut::new(
                                     egui::Modifiers::SHIFT,

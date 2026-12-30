@@ -795,27 +795,40 @@ fn resized_bubble_size_edges_anchors_and_clamps() {
 }
 
 #[test]
-fn composer_grows_with_multiline_input_up_to_the_scroll_cap() {
-    let base = composer_block_height("", BUBBLE_WIDTH, false);
-    assert!((base - COMPOSER_MIN_HEIGHT).abs() < 0.01);
-    assert!((composer_block_height("hello", BUBBLE_WIDTH, false) - base).abs() < 0.01);
+fn composer_starts_single_line_and_grows_with_multiline_input_up_to_the_scroll_cap() {
+    let ctx = egui::Context::default();
+    rai_engine_ui::theme::apply(&ctx);
+    let mut output = ctx.run_ui(egui::RawInput::default(), |_ui| {});
+    output.textures_delta.clear();
 
-    let two_lines = composer_block_height("hello\nworld", BUBBLE_WIDTH, false);
-    assert!((two_lines - base - COMPOSER_LINE_HEIGHT).abs() < 0.01);
+    let base = composer_layout(&ctx, "", BUBBLE_WIDTH, false);
+    assert!((base.block_height - COMPOSER_MIN_HEIGHT).abs() < 0.01);
+    assert!((base.field_height - COMPOSER_FIELD_MIN_HEIGHT).abs() < 0.01);
+
+    let one = composer_layout(&ctx, "hello", BUBBLE_WIDTH, false);
+    assert!((one.block_height - base.block_height).abs() < 0.01);
+    assert!((one.field_height - base.field_height).abs() < 0.01);
+
+    let two = composer_layout(&ctx, "hello\nworld", BUBBLE_WIDTH, false);
+    assert!(two.field_height > one.field_height);
+    assert!(two.block_height > one.block_height);
+    assert!(
+        (two.block_height - base.block_height - (two.field_height - base.field_height)).abs()
+            < 0.01
+    );
 
     let many_lines = "line\n".repeat(20);
-    let capped = composer_block_height(&many_lines, BUBBLE_WIDTH, false);
-    assert!(
-        (capped - (base + (COMPOSER_MAX_LINES - 1) as f32 * COMPOSER_LINE_HEIGHT)).abs() < 0.01
-    );
+    let capped = composer_layout(&ctx, &many_lines, BUBBLE_WIDTH, false);
+    assert!((capped.field_height - capped.field_max_height).abs() < 0.01);
+    assert!(capped.field_height > two.field_height);
+    assert!(capped.field_max_height > COMPOSER_FIELD_MIN_HEIGHT);
 
     // A narrower (busy) composer wraps text sooner than the idle one.
     let long_line = "word ".repeat(40);
     assert!(
-        composer_lines(&long_line, BUBBLE_WIDTH, true)
-            > composer_lines(&long_line, BUBBLE_WIDTH, false)
+        composer_layout(&ctx, &long_line, BUBBLE_WIDTH, true).field_height
+            > composer_layout(&ctx, &long_line, BUBBLE_WIDTH, false).field_height
     );
-    assert!(composer_field_max_height() > COMPOSER_FIELD_MIN_HEIGHT);
 }
 
 #[test]
