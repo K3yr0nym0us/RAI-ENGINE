@@ -111,11 +111,18 @@ impl State {
         self.apply_retarget_source_from_restore(snapshot.id, &snapshot.retarget.clips);
 
         if snapshot.physics_enabled {
+            let rotation = glam::Quat::from_xyzw(
+                snapshot.transform_rotation[0],
+                snapshot.transform_rotation[1],
+                snapshot.transform_rotation[2],
+                snapshot.transform_rotation[3],
+            );
             self.physics.set_entity_physics(
                 snapshot.id,
                 true,
                 &snapshot.physics_type,
                 snapshot.transform_position,
+                rotation,
                 snapshot.physics_half,
             );
         }

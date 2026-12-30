@@ -180,7 +180,6 @@ mod tests {
     fn speed_is_constant_and_independent_of_distance() {
         // El vuelo usa FLY_BASE_SPEED fijo: el zoom orbital ya no escala la velocidad.
         assert!((FLY_BASE_SPEED - 7.0).abs() < 1e-5);
-        assert!(FLY_BASE_SPEED > 0.0);
         assert!((FLY_SPRINT_FACTOR - 3.0).abs() < 1e-5);
     }
 

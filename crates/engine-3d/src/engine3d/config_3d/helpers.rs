@@ -63,10 +63,13 @@ pub(crate) fn physics_body_world_center_with_kind(
     is_fbx: bool,
     half: [f32; 3],
 ) -> [f32; 3] {
-    if is_fbx {
-        return physics_3d::physics_center_from_feet_position(transform.position.to_array(), half);
-    }
     let Some(bounds) = local_bounds else {
+        if is_fbx {
+            return physics_3d::physics_center_from_feet_position(
+                transform.position.to_array(),
+                half,
+            );
+        }
         return transform.position.to_array();
     };
     let center_local = glam::Vec3::from_array(physics_aabb_center_local(bounds));
@@ -219,5 +222,20 @@ mod collision_shape_tests {
         assert!((center[0] - 10.0).abs() < 1e-5, "{center:?}");
         assert!((center[1] - 2.0).abs() < 1e-5, "{center:?}");
         assert!((center[2] + 2.0).abs() < 1e-5, "{center:?}");
+    }
+
+    #[test]
+    fn rotated_fbx_collider_center_follows_the_transform_rotation() {
+        let bounds = ([0.0, 0.0, -1.0], [1.0, 2.0, 1.0]);
+        let transform = Transform {
+            position: glam::Vec3::new(1.0, 0.0, 2.0),
+            rotation: glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+            scale: glam::Vec3::ONE,
+        };
+        let half = physics_half_extents_for_model(transform.scale.to_array(), Some(bounds));
+        let center = physics_body_world_center(&transform, Some(bounds), "model.fbx", half);
+        assert!((center[0] - 0.0).abs() < 1e-5, "{center:?}");
+        assert!((center[1] - 0.5).abs() < 1e-5, "{center:?}");
+        assert!((center[2] - 2.0).abs() < 1e-5, "{center:?}");
     }
 }

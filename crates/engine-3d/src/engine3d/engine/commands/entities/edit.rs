@@ -217,7 +217,16 @@ impl State {
                     && !is_editor_camera
                     && (position_vec.is_some() || rotation_changed || scale_vec.is_some())
                 {
-                    self.sync_entity_physics_collider(id);
+                    let scale_changed = before.as_ref().is_some_and(|prev| {
+                        self.world
+                            .get::<Transform>(id)
+                            .is_some_and(|t| t.scale != prev.scale)
+                    });
+                    if scale_changed {
+                        self.sync_entity_physics_collider(id);
+                    } else {
+                        self.sync_entity_physics_pose(id);
+                    }
                 }
                 if let Some(prev) = before {
                     let prev_pos = prev.position.to_array();

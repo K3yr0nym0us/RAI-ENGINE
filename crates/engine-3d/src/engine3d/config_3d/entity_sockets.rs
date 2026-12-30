@@ -440,7 +440,7 @@ impl State {
                 *t = world_t;
             }
             self.sync_box_shape_with_transform(child_id);
-            self.sync_entity_physics_collider(child_id);
+            self.sync_entity_physics_pose(child_id);
         }
     }
 

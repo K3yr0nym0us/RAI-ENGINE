@@ -366,6 +366,7 @@ impl State {
                         saved.0.x = x;
                         saved.0.y = y;
                     }
+                    self.sync_entity_physics_pose(id);
                 }
                 ScriptCmd::Translate { id, dx, dy } => {
                     self.update_entity_facing_from_horizontal(id, dx);
@@ -382,15 +383,21 @@ impl State {
                             id
                         );
                     }
+                    self.sync_entity_physics_pose(id);
                 }
                 ScriptCmd::SetScale { id, sx, sy } => {
+                    let mut scale_changed = false;
                     if let Some(t) = self.world.get_mut::<Transform>(id) {
+                        scale_changed = t.scale.x != sx || t.scale.y != sy;
                         t.scale.x = sx;
                         t.scale.y = sy;
                     }
                     if let Some(saved) = self.anim_saved_transforms.get_mut(&id) {
                         saved.1.x = sx;
                         saved.1.y = sy;
+                    }
+                    if scale_changed {
+                        self.sync_entity_physics_collider(id);
                     }
                 }
                 ScriptCmd::PlayNextAnimation { id } => {
@@ -493,6 +500,7 @@ impl State {
                         saved.0.x += dx;
                         saved.0.y += dy;
                     }
+                    self.sync_entity_physics_pose(id);
                 }
                 ScriptCmd::MoveEntityFacing {
                     id,
@@ -516,6 +524,7 @@ impl State {
                             saved.0.y += dy;
                         }
                     }
+                    self.sync_entity_physics_pose(id);
                 }
                 ScriptCmd::Log { message } => {
                     log::info!("[script/log] {message}");

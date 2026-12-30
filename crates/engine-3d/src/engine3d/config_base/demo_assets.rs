@@ -133,9 +133,9 @@ impl State {
             t.position = glam::Vec3::from_array(position);
             t.scale = glam::Vec3::from_array(scale);
         }
-        let half = [scale[0] * 0.5, scale[1] * 0.5, scale[2] * 0.5];
+        let half = scale.map(|value| value.abs() * 0.5);
         self.physics
-            .set_entity_physics(id, true, "static", position, half);
+            .set_entity_physics(id, true, "static", position, glam::Quat::IDENTITY, half);
         self.entity_colision.insert(id, true);
         self.scenario_entities.push(id);
         self.save_registry.register_meta(
@@ -173,9 +173,9 @@ impl State {
             t.position = glam::Vec3::from_array(position);
             t.scale = glam::Vec3::from_array(scale);
         }
-        let half = [scale[0] * 0.5, scale[1] * 0.5, scale[2] * 0.5];
+        let half = scale.map(|value| value.abs() * 0.5);
         self.physics
-            .set_entity_physics(id, true, "static", position, half);
+            .set_entity_physics(id, true, "static", position, glam::Quat::IDENTITY, half);
         self.entity_colision.insert(id, true);
         self.scenario_entities.push(id);
         self.save_registry.register_meta(

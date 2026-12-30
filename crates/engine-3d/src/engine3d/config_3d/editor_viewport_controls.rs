@@ -272,16 +272,20 @@ impl State {
         snapshots: &[crate::engine3d::engine::types::EntityTransformSnapshot],
     ) {
         for &(id, pos, rot, scl) in snapshots {
+            let scale_changed = self
+                .world
+                .get::<crate::engine3d::ecs::Transform>(id)
+                .is_some_and(|t| t.scale != glam::Vec3::from_array(scl));
             if let Some(t) = self.world.get_mut::<crate::engine3d::ecs::Transform>(id) {
                 t.position = glam::Vec3::from_array(pos);
                 t.rotation = glam::Quat::from_xyzw(rot[0], rot[1], rot[2], rot[3]).normalize();
                 t.scale = glam::Vec3::from_array(scl);
             }
             self.sync_box_shape_with_transform(id);
-            if self.is_plane_wall_entity(id) && self.collider_entities.contains(&id) {
-                self.sync_plane_wall_physics(id);
-            } else if self.physics.has_physics(id) {
+            if scale_changed {
                 self.sync_entity_physics_collider(id);
+            } else {
+                self.sync_entity_physics_pose(id);
             }
             if self.sun_entity == Some(id) {
                 self.sync_directional_light_from_sun();

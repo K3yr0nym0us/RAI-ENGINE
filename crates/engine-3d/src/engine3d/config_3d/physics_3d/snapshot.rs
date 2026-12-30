@@ -111,7 +111,14 @@ mod tests {
     fn a_rested_body_keeps_its_pose_without_velocity() {
         let mut physics = PhysicsWorld::new();
         let ball = World::new().spawn(Some("Ball"));
-        physics.set_entity_physics(ball, true, "dynamic", [1.0, 2.0, 3.0], [0.5; 3]);
+        physics.set_entity_physics(
+            ball,
+            true,
+            "dynamic",
+            [1.0, 2.0, 3.0],
+            glam::Quat::IDENTITY,
+            [0.5; 3],
+        );
         let handle = physics.entity_bodies[&ball];
         physics
             .bodies
@@ -134,12 +141,54 @@ mod tests {
         physics.set_entity_static_trimesh(chunk, [0.0, 3.0, 0.0], points, triangles);
         let saved = physics.snapshot_entity_body(chunk).expect("body");
 
-        physics.set_entity_physics(chunk, true, "static", [9.0, 9.0, 9.0], [0.5; 3]);
+        physics.set_entity_physics(
+            chunk,
+            true,
+            "static",
+            [9.0, 9.0, 9.0],
+            glam::Quat::IDENTITY,
+            [0.5; 3],
+        );
         physics.restore_entity_body(chunk, saved);
 
         let handle = physics.collider_handle_for_entity(chunk).expect("collider");
         let collider = &physics.colliders[handle];
         assert!(collider.shape().as_trimesh().is_some());
         assert_eq!(collider.position().translation, Vector::new(0.0, 3.0, 0.0));
+    }
+
+    #[test]
+    fn play_baseline_keeps_a_rotated_collider_orientation() {
+        let mut physics = PhysicsWorld::new();
+        let mut ecs = World::new();
+        let entity = ecs.spawn(Some("Rotated"));
+        let rotation = glam::Quat::from_xyzw(
+            0.0,
+            0.0,
+            std::f32::consts::FRAC_1_SQRT_2,
+            std::f32::consts::FRAC_1_SQRT_2,
+        )
+        .normalize();
+        let half = [0.175, 1.5, 0.175];
+        physics.set_entity_physics(entity, true, "static", [0.0; 3], rotation, half);
+        physics.step(1.0 / 60.0, &mut ecs, &[]);
+        let saved = physics.snapshot_entity_body(entity).expect("body");
+        physics.set_entity_physics(
+            entity,
+            true,
+            "static",
+            [1.0, 2.0, 3.0],
+            glam::Quat::IDENTITY,
+            half,
+        );
+        physics.restore_entity_body(entity, saved);
+        physics.step(1.0 / 60.0, &mut ecs, &[]);
+        let handle = physics
+            .collider_handle_for_entity(entity)
+            .expect("collider");
+        let (center, restored) = physics.collider_world_aabb(handle).expect("aabb");
+        assert!(center.length() < 1e-3, "{center:?}");
+        assert!((restored.x - 1.5).abs() < 1e-3, "{restored:?}");
+        assert!((restored.y - 0.175).abs() < 1e-3, "{restored:?}");
     }
 }

@@ -158,6 +158,29 @@ impl PhysicsWorld {
         (handle, collider_handle)
     }
 
+    fn entity_dynamic_velocity(&self, entity: EntityId) -> Option<(Vector, Vector)> {
+        let handle = *self.entity_bodies.get(&entity)?;
+        let body = self.bodies.get(handle)?;
+        body.is_dynamic().then(|| (body.linvel(), body.angvel()))
+    }
+
+    fn restore_dynamic_velocity(
+        &mut self,
+        handle: RigidBodyHandle,
+        velocity: Option<(Vector, Vector)>,
+    ) {
+        let Some((linvel, angvel)) = velocity else {
+            return;
+        };
+        let Some(body) = self.bodies.get_mut(handle) else {
+            return;
+        };
+        if body.is_dynamic() {
+            body.set_linvel(linvel, false);
+            body.set_angvel(angvel, false);
+        }
+    }
+
     pub fn set_entity_sphere_physics(
         &mut self,
         entity: EntityId,
@@ -166,6 +189,7 @@ impl PhysicsWorld {
         position: [f32; 3],
         radius: f32,
     ) {
+        let velocity = self.entity_dynamic_velocity(entity);
         if let Some(handle) = self.entity_bodies.remove(&entity) {
             self.entity_body_types.remove(&entity);
             self.entity_colliders.remove(&entity);
@@ -181,6 +205,7 @@ impl PhysicsWorld {
             "kinematic" => self.add_kinematic_sphere(position, radius),
             _ => self.add_dynamic_sphere(position, radius),
         };
+        self.restore_dynamic_velocity(handle, velocity);
         self.entity_bodies.insert(entity, handle);
         self.entity_colliders.insert(entity, collider_handle);
         self.entity_body_types.insert(entity, body_type.to_string());
@@ -239,6 +264,24 @@ impl PhysicsWorld {
         vertices: Vec<Vector>,
         indices: Vec<[u32; 3]>,
     ) {
+        self.set_entity_static_trimesh_oriented(
+            entity,
+            position,
+            glam::Quat::IDENTITY,
+            vertices,
+            indices,
+        );
+    }
+
+    /// Static trimesh with the full transform pose of the entity.
+    pub fn set_entity_static_trimesh_oriented(
+        &mut self,
+        entity: EntityId,
+        position: [f32; 3],
+        rotation: glam::Quat,
+        vertices: Vec<Vector>,
+        indices: Vec<[u32; 3]>,
+    ) {
         self.remove_entity_body(entity);
         if vertices.len() < 3 || indices.is_empty() {
             return;
@@ -255,7 +298,7 @@ impl PhysicsWorld {
             }
         };
         let body = RigidBodyBuilder::fixed()
-            .translation(Vector::new(position[0], position[1], position[2]))
+            .pose(pose_from_parts(position, glam_quat_to_rotation(rotation)))
             .build();
         let handle = self.bodies.insert(body);
         let collider_handle = self
@@ -266,25 +309,20 @@ impl PhysicsWorld {
         self.entity_body_types.insert(entity, "static".to_string());
     }
 
+    /// Caja con la pose completa del transform (posición, rotación, escala).
     pub fn set_entity_physics(
         &mut self,
         entity: EntityId,
         enabled: bool,
         body_type: &str,
         position: [f32; 3],
+        rotation: glam::Quat,
         half_ext: [f32; 3],
     ) {
-        self.set_entity_physics_oriented(
-            entity,
-            enabled,
-            body_type,
-            position,
-            glam::Quat::IDENTITY,
-            half_ext,
-        );
+        self.set_entity_physics_oriented(entity, enabled, body_type, position, rotation, half_ext);
     }
 
-    /// Caja con rotación (muros invisibles del editor: alineados al yaw del transform).
+    /// Caja con rotación (cualquier collider de entidad y muros invisibles).
     pub fn set_entity_physics_oriented(
         &mut self,
         entity: EntityId,
@@ -294,6 +332,7 @@ impl PhysicsWorld {
         rotation: glam::Quat,
         half_ext: [f32; 3],
     ) {
+        let velocity = self.entity_dynamic_velocity(entity);
         if let Some(handle) = self.entity_bodies.remove(&entity) {
             self.entity_body_types.remove(&entity);
             self.entity_colliders.remove(&entity);
@@ -339,6 +378,7 @@ impl PhysicsWorld {
                 (handle, collider_handle)
             }
         };
+        self.restore_dynamic_velocity(handle, velocity);
         self.entity_bodies.insert(entity, handle);
         self.entity_colliders.insert(entity, collider_handle);
         self.entity_body_types.insert(entity, body_type.to_string());
@@ -367,6 +407,29 @@ impl PhysicsWorld {
             .propagate_modified_body_positions_to_colliders(&mut self.colliders);
     }
 
+    /// Moves/rotates the existing body without rebuilding its collider. Keeps
+    /// the collider shape, handles and dynamic velocities.
+    pub fn set_entity_body_pose(
+        &mut self,
+        entity: EntityId,
+        position: [f32; 3],
+        rotation: glam::Quat,
+    ) -> bool {
+        let Some(&handle) = self.entity_bodies.get(&entity) else {
+            return false;
+        };
+        let Some(body) = self.bodies.get_mut(handle) else {
+            return false;
+        };
+        body.set_position(
+            pose_from_parts(position, glam_quat_to_rotation(rotation)),
+            true,
+        );
+        self.bodies
+            .propagate_modified_body_positions_to_colliders(&mut self.colliders);
+        true
+    }
+
     pub fn has_physics(&self, entity: EntityId) -> bool {
         self.entity_bodies.contains_key(&entity)
     }
@@ -383,11 +446,12 @@ impl PhysicsWorld {
         self.bodies.get_mut(handle)
     }
 
-    /// Recrea el cuerpo/collider según el transform actual (editor: mover y escalar).
+    /// Recrea el cuerpo/collider según el transform actual (editor: mover, girar y escalar).
     pub fn sync_entity_physics_from_transform(
         &mut self,
         entity: EntityId,
         position: [f32; 3],
+        rotation: glam::Quat,
         half_extents: [f32; 3],
     ) {
         if !self.entity_bodies.contains_key(&entity) {
@@ -398,7 +462,7 @@ impl PhysicsWorld {
             .get(&entity)
             .cloned()
             .unwrap_or_else(|| "static".to_string());
-        self.set_entity_physics(entity, true, &body_type, position, half_extents);
+        self.set_entity_physics(entity, true, &body_type, position, rotation, half_extents);
     }
 
     pub fn remove_body(&mut self, handle: RigidBodyHandle) {
@@ -882,7 +946,11 @@ fn pose_from_parts(position: [f32; 3], rotation: Rotation) -> Pose {
 }
 
 fn glam_quat_to_rotation(q: glam::Quat) -> Rotation {
-    q
+    if q.is_finite() && q.length_squared() > 1e-12 {
+        q.normalize()
+    } else {
+        glam::Quat::IDENTITY
+    }
 }
 
 fn capsule_center_from_feet(feet: Vec3, up: Vec3, radius: f32, half_height: f32) -> Vec3 {
@@ -949,5 +1017,325 @@ mod tests {
             |x| physics.capsule_can_rise(Vec3::new(x, 0.0, 0.0), radius, half_height, rise, &[]);
         assert!(!can_rise(0.0));
         assert!(can_rise(5.0));
+    }
+
+    fn normalized_quat([x, y, z, w]: [f32; 4]) -> glam::Quat {
+        glam::Quat::from_xyzw(x, y, z, w).normalize()
+    }
+
+    fn mesh_world_aabb(
+        kind: crate::engine3d::mesh::BoxShapeKind,
+        rotation: glam::Quat,
+        scale: [f32; 3],
+        position: [f32; 3],
+    ) -> (Vec3, Vec3) {
+        let steps = if kind == crate::engine3d::mesh::BoxShapeKind::Stairs {
+            6
+        } else {
+            1
+        };
+        let (vertices, _, _) = crate::engine3d::mesh::build_shape_cpu(kind, [1.0, 1.0], steps);
+        let position = Vec3::from_array(position);
+        let scale = Vec3::from_array(scale);
+        let mut min = Vec3::splat(f32::INFINITY);
+        let mut max = Vec3::splat(f32::NEG_INFINITY);
+        for vertex in &vertices {
+            let world = position + rotation * (Vec3::from_array(vertex.position) * scale);
+            min = min.min(world);
+            max = max.max(world);
+        }
+        ((min + max) * 0.5, (max - min) * 0.5)
+    }
+
+    #[test]
+    fn rotated_primitive_colliders_match_mesh_world_extents_for_every_shape() {
+        let rotation = normalized_quat([
+            0.0,
+            0.0,
+            std::f32::consts::FRAC_1_SQRT_2,
+            std::f32::consts::FRAC_1_SQRT_2,
+        ]);
+        let scale = [0.35, 3.0, 0.35];
+        let position = [1.5, -0.75, 2.25];
+        let mut physics = PhysicsWorld::new();
+        let mut ecs = World::new();
+        let mut entities = Vec::new();
+        for kind in crate::engine3d::mesh::BoxShapeKind::all().iter().copied() {
+            let (min, max) = crate::engine3d::config_3d::placement_ghost::shape_local_bounds(kind);
+            let local_center = (Vec3::from_array(min) + Vec3::from_array(max)) * 0.5;
+            let scale_vec = Vec3::from_array(scale);
+            let center = Vec3::from_array(position) + rotation * (scale_vec * local_center);
+            let local_half = (Vec3::from_array(max) - Vec3::from_array(min)) * 0.5;
+            let half = (local_half * scale_vec.abs()).to_array();
+            let entity = ecs.spawn(Some(kind.as_str()));
+            physics.set_entity_physics(entity, true, "static", center.to_array(), rotation, half);
+            entities.push((entity, kind));
+        }
+        physics.step(1.0 / 60.0, &mut ecs, &[]);
+        for (entity, kind) in entities {
+            let handle = physics
+                .collider_handle_for_entity(entity)
+                .expect("collider");
+            let (center, collider_half) =
+                physics.collider_world_aabb(handle).expect("collider aabb");
+            let (mesh_center, mesh_half) = mesh_world_aabb(kind, rotation, scale, position);
+            assert!(
+                (center - mesh_center).length() < 1e-3,
+                "{kind:?} center {center:?} != {mesh_center:?}"
+            );
+            assert!(
+                (collider_half - mesh_half).length() < 1e-3,
+                "{kind:?} half {collider_half:?} != {mesh_half:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rotated_primitive_blocks_the_player_along_its_rotated_extent() {
+        let mut physics = PhysicsWorld::new();
+        let mut ecs = World::new();
+        let entity = ecs.spawn(Some("HorizontalLog"));
+        let rotation = normalized_quat([
+            0.0,
+            0.0,
+            std::f32::consts::FRAC_1_SQRT_2,
+            std::f32::consts::FRAC_1_SQRT_2,
+        ]);
+        // scale [0.35, 3, 0.35]: vertical pillar rotated to a bar along X.
+        let half = [0.175, 1.5, 0.175];
+        physics.set_entity_physics(entity, true, "static", [0.0, 0.0, 0.0], rotation, half);
+        physics.step(1.0 / 60.0, &mut ecs, &[]);
+
+        let hit = physics
+            .raycast_first_hit_distance(Vec3::new(-3.0, 0.0, 0.0), Vec3::X, 10.0, &[])
+            .expect("ray hits the bar");
+        assert!((hit - 1.5).abs() < 0.02, "hit distance {hit}");
+
+        let (radius, half_height) = (0.35_f32, 0.55_f32);
+        let feet = Vec3::new(-3.0, -(half_height + radius), 0.0);
+        let (moved, _) = physics.move_character_capsule_at_feet(
+            feet,
+            Vec3::Y,
+            Vec3::new(4.0, 0.0, 0.0),
+            1.0,
+            radius,
+            half_height,
+            0.0,
+            &[],
+        );
+        assert!(moved.x < -1.6, "player crossed the rotated bar: {moved:?}");
+        assert!(moved.x > -2.2, "player stopped too soon: {moved:?}");
+    }
+
+    #[test]
+    fn collider_follows_runtime_rotation_and_saved_transform_round_trip() {
+        let scale: [f32; 3] = [0.35, 3.0, 0.35];
+        let half = scale.map(|value| value.abs() * 0.5_f32);
+        let mut physics = PhysicsWorld::new();
+        let mut ecs = World::new();
+        let entity = ecs.spawn(Some("Door"));
+        physics.set_entity_physics(
+            entity,
+            true,
+            "static",
+            [0.0, 0.0, 0.0],
+            glam::Quat::IDENTITY,
+            half,
+        );
+        physics.step(1.0 / 60.0, &mut ecs, &[]);
+        let handle = physics
+            .collider_handle_for_entity(entity)
+            .expect("collider");
+        let (_, upright) = physics.collider_world_aabb(handle).expect("aabb");
+        assert!((upright.y - 1.5).abs() < 1e-3, "{upright:?}");
+
+        // Runtime rotation: script_set_rotation recreates the oriented collider.
+        let rotated = normalized_quat([
+            0.0,
+            0.0,
+            std::f32::consts::FRAC_1_SQRT_2,
+            std::f32::consts::FRAC_1_SQRT_2,
+        ]);
+        physics.set_entity_physics(entity, true, "static", [0.0, 0.0, 0.0], rotated, half);
+        physics.step(1.0 / 60.0, &mut ecs, &[]);
+        let handle = physics
+            .collider_handle_for_entity(entity)
+            .expect("collider");
+        let (_, runtime) = physics.collider_world_aabb(handle).expect("aabb");
+        assert!((runtime.x - 1.5).abs() < 1e-3, "{runtime:?}");
+        assert!((runtime.y - 0.175).abs() < 1e-3, "{runtime:?}");
+
+        // Reload: the saved entity rotation drives the rebuilt collider.
+        let saved: crate::engine3d::engine::load_proyect::SavedEntity3D =
+            serde_json::from_value(serde_json::json!({
+                "id": 3,
+                "name": "Door",
+                "category": "object",
+                "model": "[Box]",
+                "position": [2.0, 1.0, -4.0],
+                "rotation": [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2],
+                "scale": scale,
+            }))
+            .expect("saved entity");
+        let saved_rotation = normalized_quat(saved.rotation.expect("rotation"));
+        physics.remove_entity_body(entity);
+        physics.set_entity_physics(
+            entity,
+            true,
+            "static",
+            saved.position,
+            saved_rotation,
+            saved.scale.map(|value| value.abs() * 0.5),
+        );
+        physics.step(1.0 / 60.0, &mut ecs, &[]);
+        let handle = physics
+            .collider_handle_for_entity(entity)
+            .expect("collider");
+        let (center, reloaded) = physics.collider_world_aabb(handle).expect("aabb");
+        assert!(
+            (center - Vec3::from_array(saved.position)).length() < 1e-3,
+            "{center:?}"
+        );
+        assert!((reloaded.x - 1.5).abs() < 1e-3, "{reloaded:?}");
+        assert!((reloaded.y - 0.175).abs() < 1e-3, "{reloaded:?}");
+    }
+
+    #[test]
+    fn pose_updates_keep_colliders_handles_and_dynamic_velocity() {
+        let mut physics = PhysicsWorld::new();
+        let mut ecs = World::new();
+        let wall = ecs.spawn(Some("Wall"));
+        let vertices = vec![
+            Vector::new(-1.0, -1.0, 0.0),
+            Vector::new(1.0, -1.0, 0.0),
+            Vector::new(1.0, 1.0, 0.0),
+            Vector::new(-1.0, 1.0, 0.0),
+        ];
+        let indices = vec![[0, 2, 1], [0, 3, 2]];
+        physics.set_entity_static_trimesh_oriented(
+            wall,
+            [0.0; 3],
+            glam::Quat::IDENTITY,
+            vertices,
+            indices,
+        );
+        let wall_body = physics.entity_bodies[&wall];
+        let wall_collider = physics
+            .collider_handle_for_entity(wall)
+            .expect("wall collider");
+
+        let ball = ecs.spawn(Some("Ball"));
+        let half = [0.25_f32; 3];
+        physics.set_entity_physics(ball, true, "dynamic", [0.0; 3], glam::Quat::IDENTITY, half);
+        let ball_body = physics.entity_bodies[&ball];
+        let ball_collider = physics
+            .collider_handle_for_entity(ball)
+            .expect("ball collider");
+        {
+            let body = physics.bodies.get_mut(ball_body).expect("ball body");
+            body.set_linvel(Vector::new(2.0, 3.0, 4.0), true);
+            body.set_angvel(Vector::new(0.0, 1.5, 0.0), true);
+        }
+        let ball_body_ref = physics.bodies.get(ball_body).expect("ball body");
+        let linvel = ball_body_ref.linvel();
+        let angvel = ball_body_ref.angvel();
+
+        let rotation = normalized_quat([
+            0.0,
+            0.0,
+            std::f32::consts::FRAC_1_SQRT_2,
+            std::f32::consts::FRAC_1_SQRT_2,
+        ]);
+        assert!(physics.set_entity_body_pose(wall, [5.0, 0.0, 2.0], rotation));
+        assert_eq!(physics.entity_bodies[&wall], wall_body);
+        assert_eq!(
+            physics.collider_handle_for_entity(wall),
+            Some(wall_collider)
+        );
+        let (center, _) = physics
+            .collider_world_aabb(wall_collider)
+            .expect("wall aabb");
+        assert!(
+            (center - Vec3::new(5.0, 0.0, 2.0)).length() < 1e-3,
+            "{center:?}"
+        );
+
+        assert!(physics.set_entity_body_pose(ball, [7.0, 8.0, 9.0], rotation));
+        assert_eq!(physics.entity_bodies[&ball], ball_body);
+        assert_eq!(
+            physics.collider_handle_for_entity(ball),
+            Some(ball_collider)
+        );
+        let body = physics.bodies.get(ball_body).expect("ball body");
+        assert_eq!(body.linvel(), linvel);
+        assert_eq!(body.angvel(), angvel);
+        let (center, _) = physics
+            .collider_world_aabb(ball_collider)
+            .expect("ball aabb");
+        assert!(
+            (center - Vec3::new(7.0, 8.0, 9.0)).length() < 1e-3,
+            "{center:?}"
+        );
+
+        let kinematic = ecs.spawn(Some("Kinematic"));
+        physics.set_entity_physics(
+            kinematic,
+            true,
+            "kinematic",
+            [0.0; 3],
+            glam::Quat::IDENTITY,
+            half,
+        );
+        let kinematic_body = physics.entity_bodies[&kinematic];
+        let kinematic_collider = physics
+            .collider_handle_for_entity(kinematic)
+            .expect("kinematic collider");
+        assert!(physics.set_entity_body_pose(kinematic, [1.0, 2.0, 3.0], rotation));
+        assert_eq!(physics.entity_bodies[&kinematic], kinematic_body);
+        assert_eq!(
+            physics.collider_handle_for_entity(kinematic),
+            Some(kinematic_collider)
+        );
+        let (center, _) = physics
+            .collider_world_aabb(kinematic_collider)
+            .expect("kinematic aabb");
+        assert!(
+            (center - Vec3::new(1.0, 2.0, 3.0)).length() < 1e-3,
+            "{center:?}"
+        );
+    }
+
+    #[test]
+    fn rebuilding_a_dynamic_body_keeps_its_velocity() {
+        let mut physics = PhysicsWorld::new();
+        let mut ecs = World::new();
+        let entity = ecs.spawn(Some("Box"));
+        let half = [0.5_f32; 3];
+        physics.set_entity_physics(
+            entity,
+            true,
+            "dynamic",
+            [0.0; 3],
+            glam::Quat::IDENTITY,
+            half,
+        );
+        let body = physics.entity_bodies[&entity];
+        physics
+            .bodies
+            .get_mut(body)
+            .expect("body")
+            .set_linvel(Vector::new(3.0, -2.0, 1.0), true);
+        let linvel = physics.bodies.get(body).expect("body").linvel();
+        physics.set_entity_physics(
+            entity,
+            true,
+            "dynamic",
+            [1.0; 3],
+            glam::Quat::IDENTITY,
+            half,
+        );
+        let new_body = physics.entity_bodies[&entity];
+        let linvel_after = physics.bodies.get(new_body).expect("body").linvel();
+        assert_eq!(linvel_after, linvel);
     }
 }

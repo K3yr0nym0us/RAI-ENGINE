@@ -28,27 +28,7 @@ impl State {
                 }
             }
             self.sync_box_shape_with_transform(sel_id);
-            if let Some(t) = self.world.get::<Transform>(sel_id).cloned() {
-                if self.is_plane_wall_entity(sel_id) && self.collider_entities.contains(&sel_id) {
-                    self.sync_plane_wall_physics(sel_id);
-                } else if self.physics.has_physics(sel_id) {
-                    let half = [
-                        (t.scale.x * 0.5).max(0.01),
-                        (t.scale.y * 0.5).max(0.01),
-                        (t.scale.z * 0.5).max(0.01),
-                    ];
-                    let pos = t.position.to_array();
-                    let model_path = self
-                        .save_registry
-                        .meta
-                        .get(&sel_id)
-                        .map(|m| m.path.as_str())
-                        .unwrap_or("");
-                    let body_pos = physics_body_position_for_model_path(model_path, pos, half);
-                    self.physics
-                        .sync_entity_physics_from_transform(sel_id, body_pos, half);
-                }
-            }
+            self.sync_entity_physics_pose(sel_id);
         }
 
         if selected_ids.iter().any(|id| self.sun_entity == Some(*id)) {
@@ -120,11 +100,7 @@ impl State {
                 t.rotation = new_rot;
             }
             self.sync_box_shape_with_transform(id);
-            if self.is_plane_wall_entity(id) && self.collider_entities.contains(&id) {
-                self.sync_plane_wall_physics(id);
-            } else if self.physics.has_physics(id) {
-                self.sync_entity_physics_collider(id);
-            }
+            self.sync_entity_physics_pose(id);
             if self.sun_entity == Some(id) {
                 self.sync_directional_light_from_sun();
             }
@@ -168,6 +144,10 @@ impl State {
             if cell > 0.0 {
                 new_pos = editor_viewport_controls::snap_vec3_to_grid(new_pos, cell);
             }
+            let scale_changed = self
+                .world
+                .get::<Transform>(id)
+                .is_some_and(|t| t.scale != GlamVec3::from_array(start_scl));
             if let Some(t) = self.world.get_mut::<Transform>(id) {
                 t.position = new_pos;
                 t.rotation =
@@ -175,10 +155,10 @@ impl State {
                 t.scale = GlamVec3::from_array(start_scl);
             }
             self.sync_box_shape_with_transform(id);
-            if self.is_plane_wall_entity(id) && self.collider_entities.contains(&id) {
-                self.sync_plane_wall_physics(id);
-            } else if self.physics.has_physics(id) {
+            if scale_changed {
                 self.sync_entity_physics_collider(id);
+            } else {
+                self.sync_entity_physics_pose(id);
             }
             if self.sun_entity == Some(id) {
                 self.sync_directional_light_from_sun();

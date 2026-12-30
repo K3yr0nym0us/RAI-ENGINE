@@ -256,11 +256,12 @@ pub fn ensure_interaction_demo(state: &mut State) {
         } else {
             let model_path = demo_raptor_model_path();
             let id = state.world.spawn(Some(slot.name));
+            let rotation = Quat::from_rotation_y(std::f32::consts::PI);
             if let Some(t) = state.world.get_mut::<Transform>(id) {
                 t.position = Vec3::from_array(position);
                 t.scale = Vec3::new(slot.scale[0], slot.scale[1], slot.scale[2]);
                 // En el otro extremo de la fila mira hacia el lado contrario.
-                t.rotation = Quat::from_rotation_y(std::f32::consts::PI);
+                t.rotation = rotation;
             }
             // Carga la malla skinned y enlaza sus clips; el modelo trae 26 animaciones.
             state.replace_entity_model(id, &model_path);
@@ -282,7 +283,7 @@ pub fn ensure_interaction_demo(state: &mut State) {
             state.scenario_entities.push(id);
             state
                 .physics
-                .set_entity_physics(id, true, "static", position, half);
+                .set_entity_physics(id, true, "static", position, rotation, half);
             (id, Some(model_path))
         };
         state.save_registry.register_meta(

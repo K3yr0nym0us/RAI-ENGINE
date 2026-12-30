@@ -180,6 +180,10 @@ impl State {
     }
 
     pub fn set_entity_physics_from_mesh_aabb(&mut self, id: EntityId, body_type: &str) {
+        if self.is_plane_wall_entity(id) && self.collider_entities.contains(&id) {
+            self.sync_plane_wall_physics(id);
+            return;
+        }
         if self.entity_uses_sphere_physics(id) {
             let Some(t) = self.world.get::<Transform>(id).cloned() else {
                 return;
@@ -203,27 +207,36 @@ impl State {
         let model_path = self.entity_asset_path_for_bounds(id).unwrap_or_default();
         // Estáticos: huella del suelo (tronco). Dinámicos: AABB visual completo,
         // porque la huella de un arma/prop no describe su volumen.
-        let bounds = if body_type == "static" {
+        let bounds = (if body_type == "static" {
             self.entity_collision_local_bounds(id)
         } else {
             self.entity_model_local_bounds(id)
-        };
+        })
+        .or_else(|| self.placeholder_local_bounds(id));
         let half = physics_half_extents_for_model(t.scale.abs().to_array(), bounds);
         let body_pos = physics_body_world_center(&t, bounds, model_path.as_str(), half);
         self.physics
-            .set_entity_physics(id, true, body_type, body_pos, half);
+            .set_entity_physics(id, true, body_type, body_pos, t.rotation, half);
     }
 
-    /// Colisión de placeholders (`[EditorBox]`, cubos FP): caja estática según escala del transform.
+    /// Bounds locales de figuras `[Box]` y mallas `[Merged]`, para que su
+    /// collider coincida con la geometría renderizada.
+    fn placeholder_local_bounds(&self, id: EntityId) -> Option<([f32; 3], [f32; 3])> {
+        let meta = self.save_registry.meta.get(&id)?;
+        super::placement_ghost::figure_or_merged_local_bounds(meta)
+    }
+
+    /// Colisión de placeholders (`[Box]`, `[Merged]`, `[EditorBox]`): caja alineada
+    /// con el transform completo y con los bounds reales de su geometría.
     pub fn set_entity_physics_from_transform_box(&mut self, id: EntityId, body_type: &str) {
         let Some(t) = self.world.get::<Transform>(id).cloned() else {
             return;
         };
-        let scale = t.scale.abs().to_array();
-        let half = [scale[0] * 0.5, scale[1] * 0.5, scale[2] * 0.5];
-        let pos = t.position.to_array();
+        let bounds = self.placeholder_local_bounds(id);
+        let half = physics_half_extents_for_model(t.scale.abs().to_array(), bounds);
+        let pos = physics_body_world_center(&t, bounds, "", half);
         self.physics
-            .set_entity_physics(id, true, body_type, pos, half);
+            .set_entity_physics(id, true, body_type, pos, t.rotation, half);
     }
 
     /// Colisión esférica para marcador `[Ball]`.
@@ -256,6 +269,9 @@ impl State {
 
     /// Recrea el collider Rapier alineado al AABB de la malla (posición + escala actuales).
     pub fn sync_entity_physics_collider(&mut self, id: EntityId) {
+        if self.play_character_entity == Some(id) {
+            return;
+        }
         if !self.physics.has_physics(id) {
             return;
         }
@@ -265,6 +281,46 @@ impl State {
         }
         let body_type = self.physics.get_body_type(id).to_string();
         self.set_entity_physics_from_mesh_aabb(id, &body_type);
+    }
+
+    /// Updates only the pose of an existing collider (translation/rotation
+    /// changes): keeps the body, collider shape, handles and dynamic velocity.
+    pub fn sync_entity_physics_pose(&mut self, id: EntityId) {
+        if self.play_character_entity == Some(id) {
+            return;
+        }
+        if !self.physics.has_physics(id) {
+            return;
+        }
+        let Some(t) = self.world.get::<Transform>(id).cloned() else {
+            return;
+        };
+        let body_type = self.physics.get_body_type(id).to_string();
+        let merged_static = body_type == "static"
+            && self
+                .save_registry
+                .meta
+                .get(&id)
+                .is_some_and(|meta| meta.merged_mesh.is_some());
+        let direct_pose =
+            merged_static || self.is_plane_wall_entity(id) || self.entity_uses_sphere_physics(id);
+        let (position, rotation) = if direct_pose {
+            (t.position.to_array(), t.rotation)
+        } else {
+            let model_path = self.entity_asset_path_for_bounds(id).unwrap_or_default();
+            let bounds = (if body_type == "static" {
+                self.entity_collision_local_bounds(id)
+            } else {
+                self.entity_model_local_bounds(id)
+            })
+            .or_else(|| self.placeholder_local_bounds(id));
+            let half = physics_half_extents_for_model(t.scale.abs().to_array(), bounds);
+            (
+                physics_body_world_center(&t, bounds, model_path.as_str(), half),
+                t.rotation,
+            )
+        };
+        self.physics.set_entity_body_pose(id, position, rotation);
     }
 
     /// Aplica `colision` tras spawn/carga o cambio de modelo según categoría y tipo de mesh.

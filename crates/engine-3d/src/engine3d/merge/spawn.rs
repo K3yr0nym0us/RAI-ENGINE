@@ -157,13 +157,15 @@ impl State {
         let (vertices, indices) = mesh.collision_triangles(t.scale);
         let vertices = vertices
             .into_iter()
-            .map(|v| {
-                let v = t.rotation * v;
-                Vector::new(v.x, v.y, v.z)
-            })
+            .map(|v| Vector::new(v.x, v.y, v.z))
             .collect();
-        self.physics
-            .set_entity_static_trimesh(id, t.position.to_array(), vertices, indices);
+        self.physics.set_entity_static_trimesh_oriented(
+            id,
+            t.position.to_array(),
+            t.rotation,
+            vertices,
+            indices,
+        );
         true
     }
 }

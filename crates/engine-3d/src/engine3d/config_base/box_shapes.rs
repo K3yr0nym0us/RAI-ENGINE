@@ -5,6 +5,15 @@ use super::*;
 
 use crate::engine3d::config_3d::box_shape_sync;
 
+fn normalized_quat(rotation: [f32; 4]) -> glam::Quat {
+    let quat = glam::Quat::from_xyzw(rotation[0], rotation[1], rotation[2], rotation[3]);
+    if quat.is_finite() && quat.length_squared() > 1e-12 {
+        quat.normalize()
+    } else {
+        glam::Quat::IDENTITY
+    }
+}
+
 impl State {
     /// Keeps a figure's persisted shape size, real-size tiling and GPU mesh in
     /// sync with its transform scale after a persistent transform change.
@@ -90,7 +99,16 @@ impl State {
         position: [f32; 3],
         scale: [f32; 3],
     ) -> EntityId {
-        self.spawn_box_entity(name, position, scale, "[EditorBox]", None, None, None)
+        self.spawn_box_entity(
+            name,
+            position,
+            glam::Quat::IDENTITY,
+            scale,
+            "[EditorBox]",
+            None,
+            None,
+            None,
+        )
     }
 
     /// Cubo creado por comando/editor/MCP: contenido de escena persistible (no demo).
@@ -117,12 +135,16 @@ impl State {
             shape.height.abs().max(0.05),
             shape.depth.abs().max(0.05),
         ];
-        let id = self.spawn_box_entity(name, position, scale, "[Box]", None, Some(shape), None);
-        if let Some(t) = self.world.get_mut::<Transform>(id) {
-            t.rotation = glam::Quat::from_xyzw(rotation[0], rotation[1], rotation[2], rotation[3])
-                .normalize();
-        }
-        id
+        self.spawn_box_entity(
+            name,
+            position,
+            normalized_quat(rotation),
+            scale,
+            "[Box]",
+            None,
+            Some(shape),
+            None,
+        )
     }
 
     /// Spawns a figure using GPU assets already built for a blueprint part.
@@ -140,26 +162,23 @@ impl State {
             shape.height.abs().max(0.05),
             shape.depth.abs().max(0.05),
         ];
-        let id = self.spawn_box_entity(
+        self.spawn_box_entity(
             name,
             position,
+            normalized_quat(rotation),
             scale,
             "[Box]",
             entity_category,
             Some(shape),
             Some(assets),
-        );
-        if let Some(t) = self.world.get_mut::<Transform>(id) {
-            t.rotation = glam::Quat::from_xyzw(rotation[0], rotation[1], rotation[2], rotation[3])
-                .normalize();
-        }
-        id
+        )
     }
 
     fn spawn_box_entity(
         &mut self,
         name: &str,
         position: [f32; 3],
+        rotation: glam::Quat,
         scale: [f32; 3],
         path_marker: &str,
         entity_category: Option<String>,
@@ -193,9 +212,9 @@ impl State {
         );
         if let Some(t) = self.world.get_mut::<Transform>(id) {
             t.position = glam::Vec3::from_array(position);
+            t.rotation = rotation;
             t.scale = glam::Vec3::from_array(scale);
         }
-        let half = [scale[0] * 0.5, scale[1] * 0.5, scale[2] * 0.5];
         let requested_collision = box_shape.as_ref().map(|s| s.collision).unwrap_or(true);
         let shape_kind = box_shape
             .as_ref()
@@ -204,21 +223,6 @@ impl State {
             && shape_kind
                 .map(|k| k.uses_simple_box_collider())
                 .unwrap_or(true);
-        if collision {
-            self.physics
-                .set_entity_physics(id, true, "static", position, half);
-        } else {
-            self.physics.remove_entity_body(id);
-        }
-        // Persist requested collision; hollow shapes remain passable through openings.
-        self.entity_colision.insert(
-            id,
-            requested_collision
-                && shape_kind
-                    .map(|k| k.uses_simple_box_collider())
-                    .unwrap_or(true),
-        );
-        self.scenario_entities.push(id);
         let meta = EntitySaveMeta {
             kind: "model".to_string(),
             path: path_marker.to_string(),
@@ -228,6 +232,14 @@ impl State {
             merged_mesh: None,
         };
         self.save_registry.register_meta(id, meta);
+        if collision {
+            self.set_entity_physics_from_transform_box(id, "static");
+        } else {
+            self.physics.remove_entity_body(id);
+        }
+        // Persist requested collision; hollow shapes remain passable through openings.
+        self.entity_colision.insert(id, collision);
+        self.scenario_entities.push(id);
         self.push_remove_entity_undo(id);
         id
     }
@@ -493,22 +505,8 @@ impl State {
             t.scale = glam::Vec3::new(shape.width * sx, shape.height * sy, shape.depth * sz);
         }
 
-        let half = glam::Vec3::new(shape.width * 0.5, shape.height * 0.5, shape.depth * 0.5);
         let shape_kind = crate::engine3d::mesh::BoxShapeKind::parse(&shape.shape);
         let collision = shape.collision && shape_kind.uses_simple_box_collider();
-        let position = self
-            .world
-            .get::<crate::engine3d::ecs::Transform>(id)
-            .map(|t| t.position.to_array())
-            .unwrap_or([0.0, 0.0, 0.0]);
-        if collision {
-            self.physics
-                .set_entity_physics(id, true, "static", position, half.to_array());
-        } else {
-            self.physics.remove_entity_body(id);
-        }
-        self.entity_colision.insert(id, collision);
-
         let marker = "[Box]";
         let marker_path = marker.to_string();
         let mut meta = self.save_registry.meta.get(&id).cloned().unwrap_or(
@@ -527,6 +525,12 @@ impl State {
         }
         meta.box_shape = Some(shape);
         self.save_registry.register_meta(id, meta);
+        if collision {
+            self.set_entity_physics_from_transform_box(id, "static");
+        } else {
+            self.physics.remove_entity_body(id);
+        }
+        self.entity_colision.insert(id, collision);
 
         if emit_selected && self.selected_entity == Some(id) {
             self.send_entity_selected_event(id);

@@ -10,6 +10,7 @@ use crate::engine3d::config_3d::placement_solid::{Obb, Placement};
 use crate::engine3d::config_3d::quick_build::raycast_ground_point;
 use crate::engine3d::ecs::{EntityId, MeshComponent, NonSelectable, Transform};
 use crate::engine3d::engine::State;
+use crate::engine3d::entity_save_meta::EntitySaveMeta;
 use crate::engine3d::mesh::BoxShapeKind;
 
 type Bounds = ([f32; 3], [f32; 3]);
@@ -30,6 +31,16 @@ pub(crate) fn shape_local_bounds(kind: BoxShapeKind) -> Bounds {
         }
         (min.to_array(), max.to_array())
     })
+}
+
+/// Local collision bounds of a `[Box]` figure or `[Merged]` mesh, used so
+/// their collider matches the rendered geometry (torus, arch, tube, sculpt).
+pub(crate) fn figure_or_merged_local_bounds(meta: &EntitySaveMeta) -> Option<Bounds> {
+    if let Some(shape) = &meta.box_shape {
+        return Some(shape_local_bounds(BoxShapeKind::parse(&shape.shape)));
+    }
+    let (min, max) = meta.merged_mesh.as_ref()?.bounds();
+    Some((min.to_array(), max.to_array()))
 }
 
 impl State {

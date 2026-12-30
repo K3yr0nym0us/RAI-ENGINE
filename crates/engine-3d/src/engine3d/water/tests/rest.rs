@@ -27,7 +27,7 @@ impl Scene {
     pub fn boxed(&mut self, center: [f32; 3], half: [f32; 3]) -> u32 {
         let entity = self.ecs.spawn(Some("Box"));
         self.physics
-            .set_entity_physics(entity, true, "static", center, half);
+            .set_entity_physics(entity, true, "static", center, glam::Quat::IDENTITY, half);
         entity
     }
 
@@ -227,9 +227,14 @@ fn objects_wake_and_displace_water_and_far_ones_do_not() {
     scene.settle();
     assert!(!scene.water.surface.contains_key(&(2, 0)));
     scene.assert_volume(1.0);
-    scene
-        .physics
-        .set_entity_physics(block, true, "static", [-1.25, 1.0, 0.25], [0.25, 1.0, 0.25]);
+    scene.physics.set_entity_physics(
+        block,
+        true,
+        "static",
+        [-1.25, 1.0, 0.25],
+        glam::Quat::IDENTITY,
+        [0.25, 1.0, 0.25],
+    );
     scene.settle();
     assert!(scene.water.surface.contains_key(&(2, 0)));
     assert!(!scene.water.surface.contains_key(&(-3, 0)));

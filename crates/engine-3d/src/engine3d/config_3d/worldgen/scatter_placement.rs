@@ -382,7 +382,14 @@ mod tests {
     fn contact_is_the_terrain_mesh_and_ignores_props_above_it() {
         let mut physics = PhysicsWorld::new();
         let terrain = ramp(&mut physics, 1, 0.0);
-        physics.set_entity_physics(2, true, "static", [5.0, 8.0, 0.0], [3.0, 1.0, 3.0]);
+        physics.set_entity_physics(
+            2,
+            true,
+            "static",
+            [5.0, 8.0, 0.0],
+            Quat::IDENTITY,
+            [3.0, 1.0, 3.0],
+        );
         // No physics step: the query must not depend on the broad-phase.
         let y = contact(&physics, &terrain, 5.0, 2.0).expect("terrain below");
         assert!(y.abs() < 1e-3, "{y}");
@@ -452,7 +459,7 @@ mod tests {
     #[test]
     fn the_collider_follows_a_snapped_entity() {
         let mut physics = PhysicsWorld::new();
-        physics.set_entity_physics(7, true, "static", [0.0, 5.0, 0.0], [1.0; 3]);
+        physics.set_entity_physics(7, true, "static", [0.0, 5.0, 0.0], Quat::IDENTITY, [1.0; 3]);
         physics.translate_entity_body(7, Vec3::new(0.0, -3.0, 0.0));
         let handle = physics.collider_handle_for_entity(7).expect("collider");
         let (centre, _) = physics.collider_world_aabb(handle).expect("aabb");

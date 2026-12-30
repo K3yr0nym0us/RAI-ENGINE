@@ -171,7 +171,7 @@ impl State {
         if let Some(saved) = self.anim_saved_transforms.get_mut(&id) {
             saved.0 = position;
         }
-        self.sync_entity_physics_collider(id);
+        self.sync_entity_physics_pose(id);
         self.sync_attached_children_of(id);
     }
 

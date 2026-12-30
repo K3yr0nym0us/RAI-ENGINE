@@ -105,7 +105,7 @@ impl State {
         if let Some(t) = self.world.get_mut::<Transform>(id) {
             t.rotation = rotation;
         }
-        self.sync_entity_physics_collider(id);
+        self.sync_entity_physics_pose(id);
         self.sync_attached_children_of(id);
     }
 

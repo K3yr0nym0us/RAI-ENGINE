@@ -187,7 +187,7 @@ impl State {
                 let half = physics_half_extents_for_model(t.scale.abs().to_array(), Some(bounds));
                 let body_pos = physics_body_world_center(&t, Some(bounds), path, half);
                 self.physics
-                    .set_entity_physics(id, true, physics_type, body_pos, half);
+                    .set_entity_physics(id, true, physics_type, body_pos, t.rotation, half);
             }
             send_event(&EngineEvent::PhysicsChanged {
                 entity_id: id,
