@@ -439,6 +439,7 @@ impl State {
             if let Some(t) = self.world.get_mut::<Transform>(child_id) {
                 *t = world_t;
             }
+            self.sync_box_shape_with_transform(child_id);
             self.sync_entity_physics_collider(child_id);
         }
     }

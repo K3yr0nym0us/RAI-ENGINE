@@ -3,7 +3,64 @@
 
 use super::*;
 
+use crate::engine3d::config_3d::box_shape_sync;
+
 impl State {
+    /// Keeps a figure's persisted shape size, real-size tiling and GPU mesh in
+    /// sync with its transform scale after a persistent transform change.
+    /// Returns `true` when the shape snapshot changed.
+    pub(crate) fn sync_box_shape_with_transform(
+        &mut self,
+        id: crate::engine3d::ecs::EntityId,
+    ) -> bool {
+        if self.preview_playing || self.is_play_controller_active() {
+            return false;
+        }
+        let Some(scale) = self
+            .world
+            .get::<crate::engine3d::ecs::Transform>(id)
+            .map(|t| t.scale.to_array())
+        else {
+            return false;
+        };
+        let Some(mut shape) = self.save_registry.meta.get(&id).and_then(|meta| {
+            if meta.merged_mesh.is_some() {
+                None
+            } else {
+                meta.box_shape.clone()
+            }
+        }) else {
+            return false;
+        };
+        let previous_repeat = shape.texture_repeat;
+        if !box_shape_sync::resize_box_shape_to_scale(&mut shape, scale) {
+            return false;
+        }
+        let Some(meta) = self.save_registry.meta.get_mut(&id) else {
+            return false;
+        };
+        meta.box_shape = Some(shape.clone());
+        if shape.texture_repeat != previous_repeat {
+            let (mesh_idx, tex_idx) = self.ensure_box_shape_gpu_assets(&shape);
+            if let Some(mesh) = self
+                .world
+                .get_mut::<crate::engine3d::ecs::MeshComponent>(id)
+            {
+                mesh.mesh_idx = mesh_idx;
+                mesh.tex_idx = tex_idx;
+            } else {
+                self.world.insert(
+                    id,
+                    crate::engine3d::ecs::MeshComponent { mesh_idx, tex_idx },
+                );
+            }
+        }
+        if self.selected_entity == Some(id) {
+            self.send_entity_selected_event(id);
+        }
+        true
+    }
+
     /// Mesh + textura 1×1 compartidos para cajas del editor (`[EditorBox]`).
     pub fn ensure_editor_box_gpu_assets(&mut self) -> (usize, usize) {
         if let (Some(mesh_idx), Some(tex_idx)) = (self.editor_box_mesh_idx, self.editor_box_tex_idx)
@@ -392,6 +449,14 @@ impl State {
         shape.texture_repeat[1] = shape.texture_repeat[1].abs().max(0.01);
         shape.steps = shape.steps.clamp(1, 64);
         shape.color[3] = crate::engine3d::mesh::figure_glass_alpha(shape.color[3]);
+        if let Some(previous) = self
+            .save_registry
+            .meta
+            .get(&id)
+            .and_then(|meta| meta.box_shape.clone())
+        {
+            box_shape_sync::resize_box_shape_after_snapshot_edit(&mut shape, &previous);
+        }
 
         self.resolve_box_shape_texture(&mut shape);
         let (mesh_idx, tex_idx) = self.ensure_box_shape_gpu_assets(&shape);

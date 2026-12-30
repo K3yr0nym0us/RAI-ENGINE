@@ -121,10 +121,13 @@ impl State {
         }
 
         self.apply_entity_config(snapshot.id, &snapshot.config);
-        if snapshot.physics_enabled
-            && (snapshot.save_meta.box_shape.is_some() || snapshot.save_meta.merged_mesh.is_some())
-        {
-            self.sync_entity_physics_collider(snapshot.id);
+        if snapshot.physics_enabled {
+            if snapshot.save_meta.box_shape.is_some() || snapshot.save_meta.merged_mesh.is_some() {
+                self.sync_box_shape_with_transform(snapshot.id);
+                self.sync_entity_physics_collider(snapshot.id);
+            } else {
+                self.reconcile_entity_physics_with_mesh(snapshot.id);
+            }
         }
 
         self.emit_entity_restored_event(snapshot);

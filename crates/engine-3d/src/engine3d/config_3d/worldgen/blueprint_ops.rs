@@ -178,6 +178,7 @@ impl State {
                         transform.rotation = rotation;
                     }
                 }
+                self.sync_box_shape_with_transform(id);
                 self.sync_entity_physics_collider(id);
             }
             for job in &mut self.worldgen.scatter_jobs {

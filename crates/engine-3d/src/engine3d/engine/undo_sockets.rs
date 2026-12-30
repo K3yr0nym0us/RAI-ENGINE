@@ -99,16 +99,19 @@ impl State {
                     self.sync_socket_attached_children();
                 }
             }
-        } else if let Some(t) = self.world.get_mut::<Transform>(child_id) {
-            t.position = Vec3::from_array(previous_position);
-            t.rotation = Quat::from_xyzw(
-                previous_rotation[0],
-                previous_rotation[1],
-                previous_rotation[2],
-                previous_rotation[3],
-            )
-            .normalize();
-            t.scale = Vec3::from_array(previous_scale);
+        } else {
+            if let Some(t) = self.world.get_mut::<Transform>(child_id) {
+                t.position = Vec3::from_array(previous_position);
+                t.rotation = Quat::from_xyzw(
+                    previous_rotation[0],
+                    previous_rotation[1],
+                    previous_rotation[2],
+                    previous_rotation[3],
+                )
+                .normalize();
+                t.scale = Vec3::from_array(previous_scale);
+            }
+            self.sync_box_shape_with_transform(child_id);
             self.sync_entity_physics_collider(child_id);
         }
         self.emit_child_attachment_state(child_id);

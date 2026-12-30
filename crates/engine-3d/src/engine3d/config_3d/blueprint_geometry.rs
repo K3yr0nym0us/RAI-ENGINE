@@ -52,12 +52,18 @@ impl BlueprintGeometry {
     }
 }
 
-/// Figure shape with the size taken from the entity scale.
+/// Figure shape with the size taken from the entity scale, keeping real-size
+/// texture tiling when the size differs from the captured one.
 pub(crate) fn sized(mut shape: BoxShapeSnapshot, scale: [f32; 3]) -> BoxShapeSnapshot {
-    let [width, height, depth] = scale.map(|v| v.abs().max(0.05));
+    let previous = shape.clone();
+    let [width, height, depth] =
+        crate::engine3d::config_3d::box_shape_sync::figure_size_from_scale(scale);
     shape.width = width;
     shape.height = height;
     shape.depth = depth;
+    crate::engine3d::config_3d::box_shape_sync::resize_box_shape_after_snapshot_edit(
+        &mut shape, &previous,
+    );
     shape
 }
 
@@ -187,6 +193,42 @@ mod tests {
     fn captured_figure_takes_its_size_from_the_entity_scale() {
         let shape = sized(BoxShapeSnapshot::default(), [2.0, -3.0, 0.0]);
         assert_eq!([shape.width, shape.height, shape.depth], [2.0, 3.0, 0.05]);
+    }
+
+    #[test]
+    fn sizing_a_blueprint_figure_keeps_real_tiling() {
+        let material = rai_engine_core::texture_library::materials()
+            .first()
+            .expect("texture library has materials");
+        let mut shape = BoxShapeSnapshot {
+            width: 1.0,
+            height: 1.0,
+            depth: 1.0,
+            texture_path: Some(format!(
+                "{}{}",
+                rai_engine_core::texture_library::REFERENCE_PREFIX,
+                material.id
+            )),
+            ..Default::default()
+        };
+        shape.texture_repeat = rai_engine_core::texture_library::default_repeat(
+            "cube",
+            [1.0, 1.0, 1.0],
+            material.tile_meters,
+        );
+        let resized = sized(shape, [3.0, 2.0, 4.0]);
+        assert_eq!(
+            [resized.width, resized.height, resized.depth],
+            [3.0, 2.0, 4.0]
+        );
+        assert_eq!(
+            resized.texture_repeat,
+            rai_engine_core::texture_library::default_repeat(
+                "cube",
+                [3.0, 2.0, 4.0],
+                material.tile_meters
+            )
+        );
     }
 
     #[test]

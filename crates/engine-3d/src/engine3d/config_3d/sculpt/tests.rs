@@ -70,6 +70,37 @@ fn sculpted_figure_keeps_glass_alpha_and_reset_restores_it() {
 }
 
 #[test]
+fn resetting_a_sculpted_figure_updates_size_and_real_tiling_after_rescale() {
+    let material = rai_engine_core::texture_library::materials()
+        .first()
+        .expect("texture library has materials");
+    let mut shape = figure("cube");
+    shape.texture_path = Some(format!(
+        "{}{}",
+        rai_engine_core::texture_library::REFERENCE_PREFIX,
+        material.id
+    ));
+    shape.texture_repeat = rai_engine_core::texture_library::default_repeat(
+        "cube",
+        [1.0, 1.0, 1.0],
+        material.tile_meters,
+    );
+    let mut mesh = figure_mesh(&shape);
+    run(&mut mesh, &dab(SculptMode::Pull, Vec3::new(0.0, 0.5, 0.0)));
+    let reset = original_state(&mesh, [2.0, 1.0, 3.0]).expect("figures have a reset state");
+    let reset = reset.box_shape.expect("figure shape");
+    assert_eq!([reset.width, reset.height, reset.depth], [2.0, 1.0, 3.0]);
+    assert_eq!(
+        reset.texture_repeat,
+        rai_engine_core::texture_library::default_repeat(
+            "cube",
+            [2.0, 1.0, 3.0],
+            material.tile_meters
+        )
+    );
+}
+
+#[test]
 fn every_figure_converts_to_a_valid_mesh_and_stays_closed_when_sculpted() {
     for kind in BoxShapeKind::all() {
         let mut mesh = figure_mesh(&figure(kind.as_str()));

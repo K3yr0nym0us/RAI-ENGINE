@@ -805,7 +805,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
                         id,
                         &pending,
                         "[ParkourCylinder]",
-                        true,
+                        false,
                         false,
                     );
                 }
@@ -813,17 +813,23 @@ pub fn apply_loaded_proyect_3d_with_scene(
             _ if is_parkour_wall_path(&entity.model) => {
                 state.spawn_parkour_wall(&entity.name, entity.position, entity.scale);
                 if let Some(id) = state.scenario_entities.last().copied() {
-                    apply_full_entity_restore(state, id, &pending, "[ParkourWall]", true, false);
+                    apply_full_entity_restore(state, id, &pending, "[ParkourWall]", false, false);
                 }
             }
             _ if is_editor_box_path(&entity.model) => {
                 state.spawn_editor_box(&entity.name, entity.position, entity.scale);
                 if let Some(id) = state.scenario_entities.last().copied() {
-                    apply_full_entity_restore(state, id, &pending, "[EditorBox]", true, false);
+                    apply_full_entity_restore(state, id, &pending, "[EditorBox]", false, false);
                 }
             }
             _ if is_box_path(&entity.model) => {
                 if let Some(shape) = entity.box_shape.clone() {
+                    // The saved transform scale is authoritative; legacy files
+                    // may still carry an older snapshot size here.
+                    let shape = crate::engine3d::config_3d::box_shape_sync::prepare_box_shape_for_saved_scale(
+                        shape,
+                        entity.scale,
+                    );
                     state.spawn_user_box_with_shape(
                         &entity.name,
                         entity.position,
@@ -835,15 +841,12 @@ pub fn apply_loaded_proyect_3d_with_scene(
                 }
                 if let Some(id) = state.scenario_entities.last().copied() {
                     let shape = entity.box_shape.clone();
-                    apply_full_entity_restore(state, id, &pending, "[Box]", true, false);
-                    if let Some(shape) = shape {
-                        if let Some(m) = state.save_registry.meta.get_mut(&id) {
-                            m.box_shape = Some(shape.clone());
-                        }
-                        if !shape.collision {
-                            state.physics.remove_entity_body(id);
-                            state.entity_colision.insert(id, false);
-                        }
+                    apply_full_entity_restore(state, id, &pending, "[Box]", false, false);
+                    if let Some(shape) = shape
+                        && !shape.collision
+                    {
+                        state.physics.remove_entity_body(id);
+                        state.entity_colision.insert(id, false);
                     }
                 }
             }
@@ -877,7 +880,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
             _ if is_reflection_probe_path(&entity.model) => {
                 let radius = (entity.scale[0].abs() * 0.5).max(0.15);
                 let id = state.spawn_reflection_probe_entity(&entity.name, entity.position, radius);
-                apply_full_entity_restore(state, id, &pending, "[ReflectionProbe]", true, false);
+                apply_full_entity_restore(state, id, &pending, "[ReflectionProbe]", false, false);
             }
             "sun" => {
                 state.spawn_sun(&entity.name, entity.position, entity.scale);
@@ -904,7 +907,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
                     [diameter, diameter, diameter],
                     physics_type,
                 );
-                apply_full_entity_restore(state, id, &pending, "[Ball]", true, false);
+                apply_full_entity_restore(state, id, &pending, "[Ball]", false, false);
             }
             "environment" | "object" | "character" | "weapon" | "projectile" | "animal"
             | "creature"

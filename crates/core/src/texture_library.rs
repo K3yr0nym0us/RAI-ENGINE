@@ -158,30 +158,62 @@ fn find_file(name: &str) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// UV repeat that keeps a material at its real size on a figure of `size`
-/// (width, height, depth) metres.
+/// Real-world metres covered by one `(u, v)` repetition on a figure of
+/// `size` (width, height, depth).
 ///
 /// A figure has one `(u, v)` pair for every face: boxes use the largest face,
 /// so floors and walls are never stretched; round shapes wrap the perimeter.
-pub fn default_repeat(shape: &str, size: [f32; 3], tile_meters: f32) -> [f32; 2] {
+pub fn uv_extents(shape: &str, size: [f32; 3]) -> [f32; 2] {
     let [width, height, depth] = size.map(f32::abs);
     let around = std::f32::consts::PI * width.max(depth);
-    let (u, v) = match shape {
-        "cylinder" | "cone" | "capsule" | "tube" => (around, height),
-        "sphere" | "hemisphere" | "torus" => (around, around * 0.5),
+    match shape {
+        "cylinder" | "cone" | "capsule" | "tube" => [around, height],
+        "sphere" | "hemisphere" | "torus" => [around, around * 0.5],
         _ => {
             let top = width * depth;
             if top >= width * height && top >= depth * height {
-                (width, depth)
+                [width, depth]
             } else if width >= depth {
-                (width, height)
+                [width, height]
             } else {
-                (depth, height)
+                [depth, height]
             }
         }
-    };
+    }
+}
+
+/// UV repeat that keeps a material at its real size on a figure of `size`
+/// (width, height, depth) metres.
+pub fn default_repeat(shape: &str, size: [f32; 3], tile_meters: f32) -> [f32; 2] {
     let tile = tile_meters.max(0.01);
-    [u, v].map(|side| ((side / tile) * 100.0).round().max(1.0) / 100.0)
+    uv_extents(shape, size).map(|side| ((side / tile) * 100.0).round().max(1.0) / 100.0)
+}
+
+/// New repeat for a figure resized from `old_size` to `new_size`: keeps the
+/// tile's real-world size (the same material density) across the size change.
+pub fn resize_repeat(
+    shape: &str,
+    repeat: [f32; 2],
+    old_size: [f32; 3],
+    new_size: [f32; 3],
+) -> [f32; 2] {
+    let before = uv_extents(shape, old_size);
+    let after = uv_extents(shape, new_size);
+    let axis = |value: f32, old: f32, new: f32| {
+        if !value.is_finite() || value <= 0.0 {
+            return 0.01;
+        }
+        let factor = if old.is_finite() && old > 1e-6 && new.is_finite() && new > 0.0 {
+            new / old
+        } else {
+            1.0
+        };
+        (((value * factor).max(0.01) * 10_000.0).round() / 10_000.0).max(0.01)
+    };
+    [
+        axis(repeat[0], before[0], after[0]),
+        axis(repeat[1], before[1], after[1]),
+    ]
 }
 
 #[cfg(test)]
@@ -271,5 +303,29 @@ mod tests {
             default_repeat("cylinder", [3.0, 2.0, 3.0], 1.0),
             [9.42, 2.0]
         );
+    }
+
+    #[test]
+    fn resize_repeat_keeps_the_real_size_of_the_tile() {
+        let before = [2.0, 1.0, 2.0];
+        let after = [4.0, 1.0, 6.0];
+        let old = default_repeat("cube", before, 1.0);
+        let resized = resize_repeat("cube", old, before, after);
+        assert_eq!(resized, default_repeat("cube", after, 1.0));
+        assert_eq!(resize_repeat("cube", resized, after, before), old);
+
+        let wall_before = [4.0, 2.0, 0.2];
+        let wall_after = [8.0, 4.0, 0.2];
+        let wall_old = default_repeat("cube", wall_before, 1.0);
+        assert_eq!(
+            resize_repeat("cube", wall_old, wall_before, wall_after),
+            default_repeat("cube", wall_after, 1.0)
+        );
+
+        let cylinder_old = default_repeat("cylinder", [2.0, 2.0, 2.0], 1.0);
+        let cylinder_new =
+            resize_repeat("cylinder", cylinder_old, [2.0, 2.0, 2.0], [4.0, 2.0, 4.0]);
+        assert!((cylinder_new[0] - 12.57).abs() < 0.02, "{cylinder_new:?}");
+        assert_eq!(cylinder_new[1], 2.0);
     }
 }

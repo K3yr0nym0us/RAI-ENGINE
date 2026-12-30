@@ -1,5 +1,6 @@
 //! Export/import helpers — docs/yaml/gameplay/Entities_Model_3D.yaml
 
+use crate::engine3d::config_3d::box_shape_sync;
 use crate::engine3d::config_3d::directional_light::sun_position_from_bounds;
 use crate::engine3d::ecs::{Interactable, Transform};
 use crate::engine3d::engine::State;
@@ -327,7 +328,14 @@ pub fn build_entity_3d_snapshot(
         bone_physics,
         projectile,
         interactable: state.world.get::<Interactable>(id).cloned(),
-        box_shape: meta.box_shape.clone(),
+        box_shape: if meta.merged_mesh.is_some() {
+            meta.box_shape.clone()
+        } else {
+            meta.box_shape.clone().map(|mut shape| {
+                box_shape_sync::resize_box_shape_to_scale(&mut shape, t.scale.to_array());
+                shape
+            })
+        },
         merged_mesh: meta.merged_mesh.clone(),
         is_npc: state.entity_is_npc_for(id),
         ground_blend: crate::engine3d::config_3d::worldgen::ground_blend::saved_blend_height(

@@ -338,6 +338,7 @@ impl State {
                 if let Some(t) = self.world.get_mut::<Transform>(id) {
                     t.scale = Vec3::from_array(scale);
                 }
+                self.sync_box_shape_with_transform(id);
                 if let Some(meta) = self.save_registry.meta.get_mut(&id) {
                     meta.entity_category = entry.category.clone();
                 }

@@ -4,6 +4,7 @@ pub mod blueprint_geometry;
 pub mod blueprint_group;
 pub mod bone_physics;
 pub mod bone_physics_pick;
+pub(crate) mod box_shape_sync;
 pub mod camera_3d;
 pub mod character_anchor;
 pub mod collision_overlay;

@@ -27,6 +27,7 @@ impl State {
                     t.position = editor_viewport_controls::snap_vec3_to_grid(t.position, cell);
                 }
             }
+            self.sync_box_shape_with_transform(sel_id);
             if let Some(t) = self.world.get::<Transform>(sel_id).cloned() {
                 if self.is_plane_wall_entity(sel_id) && self.collider_entities.contains(&sel_id) {
                     self.sync_plane_wall_physics(sel_id);
@@ -118,6 +119,7 @@ impl State {
                 t.position = new_pos;
                 t.rotation = new_rot;
             }
+            self.sync_box_shape_with_transform(id);
             if self.is_plane_wall_entity(id) && self.collider_entities.contains(&id) {
                 self.sync_plane_wall_physics(id);
             } else if self.physics.has_physics(id) {
@@ -172,6 +174,7 @@ impl State {
                     glam::Quat::from_xyzw(start_rot[0], start_rot[1], start_rot[2], start_rot[3]);
                 t.scale = GlamVec3::from_array(start_scl);
             }
+            self.sync_box_shape_with_transform(id);
             if self.is_plane_wall_entity(id) && self.collider_entities.contains(&id) {
                 self.sync_plane_wall_physics(id);
             } else if self.physics.has_physics(id) {

@@ -8,6 +8,7 @@ pub mod tool;
 
 use glam::Vec3;
 
+use crate::engine3d::config_3d::box_shape_sync;
 use crate::engine3d::config_3d::placement_ghost::shape_local_bounds;
 use crate::engine3d::ipc::BoxShapeSnapshot;
 use crate::engine3d::merge::SharedMergedMesh;
@@ -52,14 +53,16 @@ pub fn figure_mesh(shape: &BoxShapeSnapshot) -> MergedMesh {
 pub fn original_state(mesh: &MergedMesh, scale: [f32; 3]) -> Option<SculptState> {
     Some(match mesh.origin.as_ref()? {
         SculptOrigin::Figure(shape) => {
-            let [width, height, depth] = scale.map(|v| v.abs().max(0.05));
+            let [width, height, depth] = box_shape_sync::figure_size_from_scale(scale);
+            let mut restored = BoxShapeSnapshot {
+                width,
+                height,
+                depth,
+                ..shape.clone()
+            };
+            box_shape_sync::resize_box_shape_after_snapshot_edit(&mut restored, shape);
             SculptState {
-                box_shape: Some(BoxShapeSnapshot {
-                    width,
-                    height,
-                    depth,
-                    ..shape.clone()
-                }),
+                box_shape: Some(restored),
                 mesh: None,
             }
         }

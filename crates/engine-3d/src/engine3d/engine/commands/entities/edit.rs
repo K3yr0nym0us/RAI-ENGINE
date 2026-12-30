@@ -188,6 +188,9 @@ impl State {
                         transform.scale = s;
                     }
                 }
+                // Figures mirror their persisted size/tiling onto the shape
+                // snapshot; play-time transform changes are restored by Stop.
+                self.sync_box_shape_with_transform(id);
 
                 if self.sun_entity == Some(id) {
                     self.sync_directional_light_from_sun();

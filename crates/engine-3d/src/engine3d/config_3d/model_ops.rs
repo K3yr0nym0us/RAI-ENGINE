@@ -180,6 +180,20 @@ impl State {
     }
 
     pub fn set_entity_physics_from_mesh_aabb(&mut self, id: EntityId, body_type: &str) {
+        if self.entity_uses_sphere_physics(id) {
+            let Some(t) = self.world.get::<Transform>(id).cloned() else {
+                return;
+            };
+            let radius = t.scale.x.abs().max(0.01) * 0.5;
+            self.physics.set_entity_sphere_physics(
+                id,
+                true,
+                body_type,
+                t.position.to_array(),
+                radius,
+            );
+            return;
+        }
         if self.sync_merged_collider(id, body_type) {
             return;
         }

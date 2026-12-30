@@ -277,6 +277,7 @@ impl State {
                 t.rotation = glam::Quat::from_xyzw(rot[0], rot[1], rot[2], rot[3]).normalize();
                 t.scale = glam::Vec3::from_array(scl);
             }
+            self.sync_box_shape_with_transform(id);
             if self.is_plane_wall_entity(id) && self.collider_entities.contains(&id) {
                 self.sync_plane_wall_physics(id);
             } else if self.physics.has_physics(id) {
