@@ -260,7 +260,7 @@ pub(super) fn empty_state(ui: &mut egui::Ui, locale: Locale) {
     ui.label(
         RichText::new(tr(
             locale,
-            "Hi! I'm RAI-AGENT, your AI assistant. Feel free to ask me anything about the engine.",
+            "👋 Hi! I'm RAI-AGENT, your AI assistant.\nFeel free to ask me anything about the engine.",
         ))
         .size(13.0)
         .strong()

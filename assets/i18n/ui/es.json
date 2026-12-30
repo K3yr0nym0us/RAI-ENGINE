@@ -7539,11 +7539,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Hi! I'm RAI-AGENT, your AI assistant. Feel free to ask me anything about the engine."
+        "key": "👋 Hi! I'm RAI-AGENT, your AI assistant.\nFeel free to ask me anything about the engine."
       },
-      "source": "Hi! I'm RAI-AGENT, your AI assistant. Feel free to ask me anything about the engine.",
+      "source": "👋 Hi! I'm RAI-AGENT, your AI assistant.\nFeel free to ask me anything about the engine.",
       "template": {
-        "text": "¡Hola! Soy RAI-AGENT, tu asistente de IA. Si necesitas algo, no dudes en preguntarme sobre el motor."
+        "text": "👋 ¡Hola! Soy RAI-AGENT, tu asistente de IA.\nSi necesitas algo, no dudes en preguntarme sobre el motor."
       }
     },
     {
