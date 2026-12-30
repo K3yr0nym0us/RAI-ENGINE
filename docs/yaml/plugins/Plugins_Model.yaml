@@ -32,7 +32,7 @@ catalog:
       No toca el render Vulkan (el pipeline de render sigue siendo 100 % Vulkan nativo).
   - id: world-gen
     name: World Generator
-    version: "0.0.1"
+    version: "0.0.2"
     crate: plugins/worldgen
     docs: plugins/worldgen/README.md
     modal: apps/editor/src/editor/ui/worldgen_modal.rs (ventana nativa)

@@ -3338,7 +3338,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "rai-ai-upscale"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "image",
  "rai-plugin-api",
@@ -3346,7 +3346,7 @@ dependencies = [
 
 [[package]]
 name = "rai-editor"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ash",
  "base64 0.22.1",
@@ -3383,7 +3383,7 @@ dependencies = [
 
 [[package]]
 name = "rai-engine-2d"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ash",
  "bytemuck",
@@ -3409,7 +3409,7 @@ dependencies = [
 
 [[package]]
 name = "rai-engine-3d"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "android-activity",
  "android_logger",
@@ -3456,7 +3456,7 @@ dependencies = [
 
 [[package]]
 name = "rai-engine-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bcdec_rs",
  "bitflags 2.13.2",
@@ -3487,7 +3487,7 @@ dependencies = [
 
 [[package]]
 name = "rai-engine-mcp"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "rai-engine-core",
  "serde",
@@ -3496,7 +3496,7 @@ dependencies = [
 
 [[package]]
 name = "rai-engine-player-ui"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "arboard",
  "ash",
@@ -3510,7 +3510,7 @@ dependencies = [
 
 [[package]]
 name = "rai-engine-ui"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ash",
  "egui",
@@ -3524,7 +3524,7 @@ dependencies = [
 
 [[package]]
 name = "rai-engine-vulkan"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ash",
  "ash-window",
@@ -3537,7 +3537,7 @@ dependencies = [
 
 [[package]]
 name = "rai-launcher"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ash",
  "egui",
@@ -3555,11 +3555,11 @@ dependencies = [
 
 [[package]]
 name = "rai-plugin-api"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "rai-plugin-host"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "hex",
  "libloading",
@@ -3573,7 +3573,7 @@ dependencies = [
 
 [[package]]
 name = "rai-texture-pack"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "image",
  "jpeg-encoder",
@@ -3582,7 +3582,7 @@ dependencies = [
 
 [[package]]
 name = "rai-worldgen"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "fastnoise-lite",
  "glam 0.33.1",

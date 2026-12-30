@@ -12,7 +12,7 @@
 # oficial y este script lo reverifica en cada ensamblado).
 #
 # Uso:
-#   powershell -File scripts\publish-ai-upscale.ps1 [-Version "0.0.1"]
+#   powershell -File scripts\publish-ai-upscale.ps1 [-Version "0.0.2"]
 #
 # Después: subir el ZIP a un release de GitHub (tag `ai-upscale-v<Version>`)
 # y copiar el SHA-256/tamaño que imprime este script a releases.rs
@@ -25,7 +25,7 @@
 # instalación en Linux sigue deshabilitada en releases.rs (sha256 = None).
 
 param(
-    [string]$Version = "0.0.1"
+    [string]$Version = "0.0.2"
 )
 
 $ErrorActionPreference = "Stop"
