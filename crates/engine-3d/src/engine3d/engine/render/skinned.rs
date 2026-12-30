@@ -47,16 +47,17 @@ pub fn collect_skinned_trace_targets(
             continue;
         }
         let model_matrix = transform.to_matrix();
-        let (center, half) = state.entity_world_pick_aabb(id, transform);
-        if !is_aabb_visible_3d(frustum_vp, center, half) {
+        let bounds = state.entity_world_render_bounds(id, transform);
+        if !is_aabb_visible_3d(frustum_vp, bounds.cull_center, bounds.cull_half) {
             continue;
         }
         if !state.model_assets.contains_key(&binding.asset_path) {
             continue;
         }
-        let probe_layer = crate::engine3d::probe_registry::select_probe_slot(probe_fields, center)
-            .map(|slot| slot as i32)
-            .unwrap_or(-1);
+        let probe_layer =
+            crate::engine3d::probe_registry::select_probe_slot(probe_fields, bounds.lod_center)
+                .map(|slot| slot as i32)
+                .unwrap_or(-1);
         for (part_index, &gpu_mesh_idx) in binding.part_gpu_indices.iter().enumerate() {
             if state
                 .skinned_gpu_meshes

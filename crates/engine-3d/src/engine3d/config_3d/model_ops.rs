@@ -46,6 +46,51 @@ fn meta_asset_path(meta: &crate::engine3d::entity_save_meta::EntitySaveMeta) -> 
         .then_some(meta.path.as_str())
 }
 
+/// World bounds of one entity for a render pass.
+///
+/// `cull_*` is a conservative world AABB of everything drawn by the transform
+/// (rotation and mirroring included), for frustum, shadow and world-bounds
+/// culling. `lod_*` keeps the box the physics/picking path has always used:
+/// LOD distance and `lod_policy` bucket decisions must not change with rotation.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EntityWorldBounds {
+    pub cull_center: GlamVec3,
+    pub cull_half: GlamVec3,
+    pub lod_center: GlamVec3,
+    pub lod_half: GlamVec3,
+}
+
+impl EntityWorldBounds {
+    fn same(center: GlamVec3, half: GlamVec3) -> Self {
+        Self {
+            cull_center: center,
+            cull_half: half,
+            lod_center: center,
+            lod_half: half,
+        }
+    }
+}
+
+/// World center and conservative half extents of a local box drawn with
+/// `transform.to_matrix()`. The local center follows the signed scale and the
+/// rotation; extents expand by `|R| * scaled_half` (mirroring included).
+fn rotated_world_aabb(
+    transform: &Transform,
+    bounds: LocalBounds,
+    scaled_half: GlamVec3,
+) -> (GlamVec3, GlamVec3) {
+    let center = match bounds {
+        Some(b) => {
+            let local_center = GlamVec3::from_array(physics_aabb_center_local(b));
+            transform.position + transform.rotation * (transform.scale * local_center)
+        }
+        None => transform.position,
+    };
+    let r = glam::Mat3::from_quat(transform.rotation);
+    let abs_r = glam::Mat3::from_cols(r.x_axis.abs(), r.y_axis.abs(), r.z_axis.abs());
+    (center, abs_r * scaled_half)
+}
+
 impl State {
     /// AABB de **todas** las mallas cacheadas del modelo (no solo la primera).
     ///
@@ -308,6 +353,98 @@ impl State {
         self.reconcile_entity_physics_with_mesh(id);
     }
 
+    fn resolve_entity_world_bounds<'a>(
+        &'a self,
+        id: EntityId,
+        transform: &Transform,
+        memo: &mut ModelBoundsMemo<'a>,
+        local_aabb: Option<
+            &crate::engine3d::ecs::ComponentStorage<crate::engine3d::ecs::MeshLocalAabb>,
+        >,
+    ) -> EntityWorldBounds {
+        // One save-meta lookup serves the probe check and the model path.
+        let meta = self.save_registry.meta.get(&id);
+        if meta.is_some_and(crate::engine3d::probe_registry::is_probe_meta) {
+            // The editor gizmo is a sphere of constant radius, independent of
+            // the entity scale (the influence volume).
+            let (center, half) = self.reflection_probe_pick_aabb(transform);
+            return EntityWorldBounds::same(center, half);
+        }
+        if self.play_character_entity == Some(id)
+            && let Some((center, half)) = self.play_character_world_pick_aabb()
+        {
+            let cull = self
+                .resolve_entity_visual_local_bounds(id)
+                .or_else(|| {
+                    self.play_character_mesh_extents
+                        .map(|ext| (ext.local_min, ext.local_max))
+                })
+                .map(|bounds| {
+                    let scaled_half = GlamVec3::from_array(physics_half_extents_for_model(
+                        transform.scale.abs().to_array(),
+                        Some(bounds),
+                    ));
+                    rotated_world_aabb(transform, Some(bounds), scaled_half)
+                })
+                .unwrap_or_else(|| {
+                    let r = glam::Mat3::from_quat(transform.rotation);
+                    let abs_r =
+                        glam::Mat3::from_cols(r.x_axis.abs(), r.y_axis.abs(), r.z_axis.abs());
+                    (
+                        transform.position,
+                        half.max(abs_r * half) + (center - transform.position).abs(),
+                    )
+                });
+            return EntityWorldBounds {
+                cull_center: cull.0,
+                cull_half: cull.1,
+                lod_center: center,
+                lod_half: half,
+            };
+        }
+        if let Some(aabb) = local_aabb.and_then(|storage| storage.get(id)) {
+            let bounds = Some((aabb.min.to_array(), aabb.max.to_array()));
+            let lod_half = GlamVec3::from_array(physics_half_extents_for_model(
+                transform.scale.abs().to_array(),
+                bounds,
+            ));
+            let (cull_center, cull_half) = rotated_world_aabb(transform, bounds, lod_half);
+            return EntityWorldBounds {
+                cull_center,
+                cull_half,
+                lod_center: cull_center,
+                lod_half,
+            };
+        }
+        let model_path = meta.and_then(meta_asset_path);
+        // Without a `MeshLocalAabb` the bounds depend on the model alone, except for
+        // the player, who has its own mesh extents.
+        let (bounds, fbx) = match model_path {
+            Some(path) if self.play_character_entity != Some(id) => {
+                let cached =
+                    memo.resolve_cached(path, || self.resolve_entity_visual_local_bounds(id));
+                (cached.bounds, cached.fbx)
+            }
+            other => (
+                self.resolve_entity_visual_local_bounds(id),
+                is_fbx_model_path(other.unwrap_or_default()),
+            ),
+        };
+        let lod_half = physics_half_extents_for_model(transform.scale.abs().to_array(), bounds);
+        let (cull_center, cull_half) =
+            rotated_world_aabb(transform, bounds, GlamVec3::from_array(lod_half));
+        // The picking/LOD center keeps the feet convention for FBX.
+        let lod_center = GlamVec3::from_array(physics_body_world_center_with_kind(
+            transform, bounds, fbx, lod_half,
+        ));
+        EntityWorldBounds {
+            cull_center,
+            cull_half,
+            lod_center,
+            lod_half: GlamVec3::from_array(lod_half),
+        }
+    }
+
     /// AABB en mundo para hover/click: misma caja que Rapier (`local_bounds` + transform).
     pub fn entity_world_pick_aabb(
         &self,
@@ -340,39 +477,43 @@ impl State {
             &crate::engine3d::ecs::ComponentStorage<crate::engine3d::ecs::MeshLocalAabb>,
         >,
     ) -> (GlamVec3, GlamVec3) {
-        // One save-meta lookup serves the probe check and the model path.
-        let meta = self.save_registry.meta.get(&id);
-        if meta.is_some_and(crate::engine3d::probe_registry::is_probe_meta) {
-            return self.reflection_probe_pick_aabb(transform);
-        }
-        if self.play_character_entity == Some(id)
-            && let Some((center, half)) = self.play_character_world_pick_aabb()
-        {
-            return (center, half);
-        }
-        if let Some(aabb) = local_aabb.and_then(|storage| storage.get(id)) {
-            let bounds = Some((aabb.min.to_array(), aabb.max.to_array()));
-            let half = physics_half_extents_for_model(transform.scale.abs().to_array(), bounds);
-            let center = physics_body_world_center(transform, bounds, "", half);
-            return (GlamVec3::from_array(center), GlamVec3::from_array(half));
-        }
-        let model_path = meta.and_then(meta_asset_path);
-        // Without a `MeshLocalAabb` the bounds depend on the model alone, except for
-        // the player, who has its own mesh extents.
-        let (bounds, fbx) = match model_path {
-            Some(path) if self.play_character_entity != Some(id) => {
-                let cached =
-                    memo.resolve_cached(path, || self.resolve_entity_visual_local_bounds(id));
-                (cached.bounds, cached.fbx)
-            }
-            other => (
-                self.resolve_entity_visual_local_bounds(id),
-                is_fbx_model_path(other.unwrap_or_default()),
-            ),
-        };
-        let half = physics_half_extents_for_model(transform.scale.abs().to_array(), bounds);
-        let center = physics_body_world_center_with_kind(transform, bounds, fbx, half);
-        (GlamVec3::from_array(center), GlamVec3::from_array(half))
+        let bounds = self.resolve_entity_world_bounds(id, transform, memo, local_aabb);
+        (bounds.lod_center, bounds.lod_half)
+    }
+
+    /// Conservative world AABB for culling plus the unchanged LOD bounds.
+    pub(crate) fn entity_world_render_bounds(
+        &self,
+        id: EntityId,
+        transform: &Transform,
+    ) -> EntityWorldBounds {
+        self.entity_world_render_bounds_with(id, transform, &mut ModelBoundsMemo::default())
+    }
+
+    /// [`Self::entity_world_render_bounds`] for a pass over many entities: the bounds
+    /// of each model are resolved once and reused through `memo`.
+    pub(crate) fn entity_world_render_bounds_with<'a>(
+        &'a self,
+        id: EntityId,
+        transform: &Transform,
+        memo: &mut ModelBoundsMemo<'a>,
+    ) -> EntityWorldBounds {
+        let aabb = self.world.storage::<crate::engine3d::ecs::MeshLocalAabb>();
+        self.entity_world_render_bounds_with_storage(id, transform, memo, aabb)
+    }
+
+    /// [`Self::entity_world_render_bounds_with`] with the `MeshLocalAabb` storage
+    /// resolved once for a pass over many entities.
+    pub(crate) fn entity_world_render_bounds_with_storage<'a>(
+        &'a self,
+        id: EntityId,
+        transform: &Transform,
+        memo: &mut ModelBoundsMemo<'a>,
+        local_aabb: Option<
+            &crate::engine3d::ecs::ComponentStorage<crate::engine3d::ecs::MeshLocalAabb>,
+        >,
+    ) -> EntityWorldBounds {
+        self.resolve_entity_world_bounds(id, transform, memo, local_aabb)
     }
 
     /// Instancia un modelo 3D en la escena (reutiliza caché estática si existe).
@@ -944,5 +1085,88 @@ mod tests {
         assert_eq!(memo.resolve("tree.glb", || panic!("resolved twice")), tree);
         assert_eq!(memo.resolve("rock.glb", || None), None);
         assert_eq!(memo.resolve("rock.glb", || panic!("resolved twice")), None);
+    }
+
+    fn cull_bounds(transform: &Transform, bounds: LocalBounds) -> (GlamVec3, GlamVec3) {
+        let scaled_half = GlamVec3::from_array(physics_half_extents_for_model(
+            transform.scale.abs().to_array(),
+            bounds,
+        ));
+        rotated_world_aabb(transform, bounds, scaled_half)
+    }
+
+    fn assert_box_contains_all_corners(
+        transform: &Transform,
+        bounds: ([f32; 3], [f32; 3]),
+        center: GlamVec3,
+        half: GlamVec3,
+    ) {
+        let (min, max) = bounds;
+        for x in [min[0], max[0]] {
+            for y in [min[1], max[1]] {
+                for z in [min[2], max[2]] {
+                    let p = transform.position
+                        + transform.rotation * (transform.scale * glam::Vec3::new(x, y, z));
+                    let d = (p - center).abs();
+                    assert!(
+                        d.x <= half.x + 1e-4 && d.y <= half.y + 1e-4 && d.z <= half.z + 1e-4,
+                        "corner {p:?} outside {center:?} ± {half:?} (d={d:?})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn long_box_cull_half_follows_rotation() {
+        let bounds = ([-5.0, -0.5, -0.5], [5.0, 0.5, 0.5]);
+        let transform = Transform {
+            position: GlamVec3::new(1.0, 2.0, 3.0),
+            rotation: glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+            scale: GlamVec3::ONE,
+        };
+        let (center, half) = cull_bounds(&transform, Some(bounds));
+        assert!((center - transform.position).length() < 1e-4, "{center:?}");
+        assert!((half.x - 0.5).abs() < 1e-4, "{half:?}");
+        assert!((half.y - 0.5).abs() < 1e-4, "{half:?}");
+        assert!((half.z - 5.0).abs() < 1e-4, "{half:?}");
+        assert_box_contains_all_corners(&transform, bounds, center, half);
+
+        let transform = Transform {
+            position: GlamVec3::new(1.0, 2.0, 3.0),
+            rotation: glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_4),
+            scale: GlamVec3::ONE,
+        };
+        let (center, half) = cull_bounds(&transform, Some(bounds));
+        let expected = (5.0 + 0.5) * std::f32::consts::FRAC_1_SQRT_2;
+        assert!((half.x - expected).abs() < 1e-4, "{half:?}");
+        assert!((half.y - 0.5).abs() < 1e-4, "{half:?}");
+        assert!((half.z - expected).abs() < 1e-4, "{half:?}");
+        assert_box_contains_all_corners(&transform, bounds, center, half);
+    }
+
+    #[test]
+    fn cull_bounds_rotate_local_center_and_mirror_extents() {
+        let bounds = ([1.0, 0.0, 0.0], [3.0, 2.0, 2.0]);
+        let transform = Transform {
+            position: GlamVec3::new(10.0, -1.0, 4.0),
+            rotation: glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+            scale: GlamVec3::new(-2.0, 1.0, 1.0),
+        };
+        let scaled_half = GlamVec3::from_array(physics_half_extents_for_model(
+            transform.scale.abs().to_array(),
+            Some(bounds),
+        ));
+        // LOD half stays the unrotated scaled half.
+        assert!((scaled_half - GlamVec3::new(2.0, 1.0, 1.0)).length() < 1e-5);
+        let (center, half) = rotated_world_aabb(&transform, Some(bounds), scaled_half);
+        // Signed scale keeps the mirrored local center: R_y(90°) * (-4, 1, 1) = (1, 1, 4).
+        let expected_center = transform.position + GlamVec3::new(1.0, 1.0, 4.0);
+        assert!((center - expected_center).length() < 1e-4, "{center:?}");
+        assert!(
+            (half - GlamVec3::new(1.0, 1.0, 2.0)).length() < 1e-4,
+            "{half:?}"
+        );
+        assert_box_contains_all_corners(&transform, bounds, center, half);
     }
 }

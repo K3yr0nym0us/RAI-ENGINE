@@ -32,6 +32,9 @@ const OUT: u8 = 0;
 const CASTER: u8 = 1;
 const FORWARD: u8 = 2;
 
+/// LOD level, ongoing fade (from level, start), and whether it was drawn.
+type LodCarry = (u8, Option<(u8, Instant)>, bool);
+
 /// Which output list an instance belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum DrawClass {
@@ -61,9 +64,12 @@ pub(crate) struct Draw {
 /// Everything that is computed once for a static entity.
 pub(crate) struct Item {
     pub id: EntityId,
-    /// World bounds.
+    /// Conservative world bounds for culling and casting.
     pub center: Vec3,
     pub half: Vec3,
+    /// Bounds used for LOD distance and policy (rotation-independent).
+    pub lod_center: Vec3,
+    pub lod_half: Vec3,
     /// Position of the transform, which picks the reflection probe.
     pub origin: Vec3,
     pub mesh_idx: usize,
@@ -81,7 +87,13 @@ pub(crate) struct Item {
 impl Item {
     fn fingerprint(&self) -> u64 {
         let mut hash = std::collections::hash_map::DefaultHasher::new();
-        for vector in [self.center, self.half, self.origin] {
+        for vector in [
+            self.center,
+            self.half,
+            self.lod_center,
+            self.lod_half,
+            self.origin,
+        ] {
             vector.to_array().map(f32::to_bits).hash(&mut hash);
         }
         (self.mesh_idx, self.tex_idx, self.surface, self.bucket).hash(&mut hash);
@@ -132,6 +144,8 @@ struct Slot {
     id: EntityId,
     center: Vec3,
     half: Vec3,
+    lod_center: Vec3,
+    lod_half: Vec3,
     origin: Vec3,
     mesh_idx: usize,
     tex_idx: usize,
@@ -193,14 +207,14 @@ impl Bounds {
         radius_max: 0.0,
     };
 
-    fn add(&mut self, center: Vec3, half: Vec3) {
-        let radius = half.abs().max_element();
+    fn add(&mut self, center: Vec3, half: Vec3, lod_center: Vec3, lod_half: Vec3) {
         self.min = self.min.min(center - half.abs());
         self.max = self.max.max(center + half.abs());
-        self.center_min = self.center_min.min(center);
-        self.center_max = self.center_max.max(center);
-        self.radius_min = self.radius_min.min(radius);
-        self.radius_max = self.radius_max.max(radius);
+        let lod_radius = lod_half.abs().max_element();
+        self.center_min = self.center_min.min(lod_center);
+        self.center_max = self.center_max.max(lod_center);
+        self.radius_min = self.radius_min.min(lod_radius);
+        self.radius_max = self.radius_max.max(lod_radius);
     }
 
     /// Range of [`lod_distance`] over the entities.
@@ -271,7 +285,8 @@ impl Cell {
         if self.bounds_stale {
             self.bounds = Bounds::EMPTY;
             for slot in &self.slots {
-                self.bounds.add(slot.center, slot.half);
+                self.bounds
+                    .add(slot.center, slot.half, slot.lod_center, slot.lod_half);
             }
             self.bounds_stale = false;
         }
@@ -348,7 +363,7 @@ impl Cell {
                 slot.fade = None;
                 continue;
             }
-            let distance = lod_distance(slot.center, slot.half, view.eye);
+            let distance = lod_distance(slot.lod_center, slot.lod_half, view.eye);
             if slot.drawn {
                 let choice = step_level(&mut slot.level, &mut slot.fade, distance, thresholds, now);
                 if let Some((from, progress)) = choice.fading {
@@ -477,11 +492,14 @@ impl Grid {
             group.instances.push(draw.inst);
             group.radius = group.radius.max(item.half.abs().max_element());
         }
-        cell.bounds.add(item.center, item.half);
+        cell.bounds
+            .add(item.center, item.half, item.lod_center, item.lod_half);
         cell.slots.push(Slot {
             id: item.id,
             center: item.center,
             half: item.half,
+            lod_center: item.lod_center,
+            lod_half: item.lod_half,
             origin: item.origin,
             mesh_idx: item.mesh_idx,
             tex_idx: item.tex_idx,
@@ -501,7 +519,7 @@ impl Grid {
     }
 
     /// Removes an entity and returns its LOD state.
-    fn take(&mut self, id: EntityId) -> Option<(u8, Option<(u8, Instant)>, bool)> {
+    fn take(&mut self, id: EntityId) -> Option<LodCarry> {
         let (cell_index, slot_index) = self.by_id.remove(&id)?;
         let cell = &mut self.cells[cell_index as usize];
         cell.expand();

@@ -318,10 +318,8 @@ impl State {
             &static_scene,
             &partitioned,
             &ghost_instances,
-            super::frame_batches::StaticShadowInputs {
-                shadows: &shadows,
-                point_lights: &point_casters,
-            },
+            &shadows,
+            &point_casters,
         );
         // Sin sombra propia: solo entran en los lotes del pase visible.
         self.worldgen.ground_cover.push_batches(&mut static_batches);
@@ -353,7 +351,8 @@ impl State {
             let (mesh_center, mesh_half) = if is_ground {
                 (transform.position, transform.scale.abs() * 0.5)
             } else {
-                self.entity_world_pick_aabb(id, transform)
+                let bounds = self.entity_world_render_bounds(id, transform);
+                (bounds.cull_center, bounds.cull_half)
             };
             if !is_ground
                 && !self

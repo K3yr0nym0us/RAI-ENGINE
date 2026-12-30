@@ -241,7 +241,7 @@ impl State {
         let source = InstanceSource::new(self);
         let names = self.world.storage::<NameComponent>();
         let local_aabbs = self.world.storage::<MeshLocalAabb>();
-        let mut bounds = Default::default();
+        let mut bounds_memo = Default::default();
         for id in changes {
             let mesh = self.world.get::<MeshComponent>(id);
             let transform = self.world.get::<Transform>(id);
@@ -264,8 +264,13 @@ impl State {
                 continue;
             }
             cache.per_frame.remove(&id);
-            let (center, half) =
-                self.entity_world_pick_aabb_with_storage(id, transform, &mut bounds, local_aabbs);
+            let bounds = self.entity_world_render_bounds_with_storage(
+                id,
+                transform,
+                &mut bounds_memo,
+                local_aabbs,
+            );
+            let (center, half) = (bounds.cull_center, bounds.cull_half);
             if !self.world_bounds_3d.intersects_world_aabb(center, half) {
                 cache.grid.remove(id);
                 continue;
@@ -308,10 +313,12 @@ impl State {
                 id,
                 center,
                 half,
+                lod_center: bounds.lod_center,
+                lod_half: bounds.lod_half,
                 origin: transform.position,
                 mesh_idx: mesh.mesh_idx,
                 tex_idx: mesh.tex_idx,
-                bucket: self.model_lod_bucket(id, mesh.mesh_idx, half),
+                bucket: self.model_lod_bucket(id, mesh.mesh_idx, bounds.lod_half),
                 surface: self.world.get::<SurfacePbr>(id).map_or([0; 4], |pbr| {
                     [pbr.roughness, pbr.metallic, pbr.ior, pbr.opacity].map(f32::to_bits)
                 }),

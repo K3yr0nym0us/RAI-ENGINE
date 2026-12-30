@@ -8,12 +8,6 @@ use crate::engine3d::engine::render::shadow_cull::{
 };
 use crate::engine3d::particles::light::{MAX_SHADOWED_POINT_LIGHTS, POINT_SHADOW_FACES};
 
-/// Shadow culling inputs for the static mesh batches.
-pub(super) struct StaticShadowInputs<'a> {
-    pub shadows: &'a ShadowCulling,
-    pub point_lights: &'a PointLightCulling,
-}
-
 /// Mesh batches of the static entities.
 pub(super) struct StaticMeshBatches<'a> {
     pub forward: Vec<MeshBatch<'a>>,
@@ -26,6 +20,7 @@ pub(super) struct StaticMeshBatches<'a> {
     pub transparent: Vec<MeshBatch<'a>>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_static_mesh_batches<'a>(
     meshes: &'a [crate::engine3d::mesh::Mesh],
     lods: &'a std::collections::HashMap<usize, crate::engine3d::config_3d::runtime_lod::RuntimeLod>,
@@ -37,7 +32,8 @@ pub(super) fn build_static_mesh_batches<'a>(
         crate::engine3d::mesh::InstanceData,
         crate::engine3d::texture::AlbedoArray,
     )],
-    lights: StaticShadowInputs<'a>,
+    shadows: &ShadowCulling,
+    point_lights: &PointLightCulling,
 ) -> StaticMeshBatches<'a> {
     #[cfg(feature = "profiling")]
     puffin::profile_scope!("build_static_mesh_batches");
@@ -69,8 +65,8 @@ pub(super) fn build_static_mesh_batches<'a>(
         }
     }
     let mut shadow_draws: Vec<Vec<ShadowDraw<'a>>> =
-        lights.shadows.cascades.iter().map(|_| Vec::new()).collect();
-    let any_point_shadow = !lights.point_lights.is_empty();
+        shadows.cascades.iter().map(|_| Vec::new()).collect();
+    let any_point_shadow = !point_lights.is_empty();
     let mut point_shadow_draws: Vec<Vec<ShadowDraw<'a>>> = if any_point_shadow {
         (0..MAX_SHADOWED_POINT_LIGHTS * POINT_SHADOW_FACES)
             .map(|_| Vec::new())
@@ -88,7 +84,7 @@ pub(super) fn build_static_mesh_batches<'a>(
                                  index_count: u32,
                                  ranges: &[CasterRange]| {
             for slot in 0..MAX_SHADOWED_POINT_LIGHTS {
-                let Some(light) = lights.point_lights.get(slot) else {
+                let Some(light) = point_lights.get(slot) else {
                     continue;
                 };
                 for face in 0..POINT_SHADOW_FACES {
@@ -112,7 +108,7 @@ pub(super) fn build_static_mesh_batches<'a>(
             };
             let index = shadow_static_batches.len();
             let (vertex, index_buf, index_count) = (batch.vertex, batch.index, batch.index_count);
-            for (cascade, draws) in lights.shadows.cascades.iter().zip(&mut shadow_draws) {
+            for (cascade, draws) in shadows.cascades.iter().zip(&mut shadow_draws) {
                 // Baked variants only: simplified terrain under its full
                 // detail receiver would leak light.
                 let coarser = (b.lod + 1..=cascade.level).rev().find_map(|level| {
@@ -164,7 +160,7 @@ pub(super) fn build_static_mesh_batches<'a>(
             }
             if any_point_shadow {
                 for slot in 0..MAX_SHADOWED_POINT_LIGHTS {
-                    if lights.point_lights.get(slot).is_none() {
+                    if point_lights.get(slot).is_none() {
                         continue;
                     }
                     for face in 0..POINT_SHADOW_FACES {
@@ -260,7 +256,8 @@ impl State {
             .iter()
             .filter_map(|(&id, binding)| {
                 let transform = self.world.get::<crate::engine3d::ecs::Transform>(id)?;
-                let (center, half) = self.entity_world_pick_aabb(id, transform);
+                let bounds = self.entity_world_render_bounds(id, transform);
+                let (center, half) = (bounds.lod_center, bounds.lod_half);
                 let triangles = binding
                     .part_gpu_indices
                     .iter()
@@ -314,7 +311,7 @@ impl State {
         entities.clear();
         far.clear();
         forward_ids.clear();
-        let mut bounds = Default::default();
+        let mut bounds_memo = Default::default();
         // Frustum planes and typed storages are frame
         // invariants: resolve them once instead of per entity.
         let frustum = FrustumPlanes::from_view_proj(frustum_vp);
@@ -344,10 +341,23 @@ impl State {
                 let is_ground = names_storage
                     .and_then(|storage| storage.get(id))
                     .is_some_and(|n| n.name.eq_ignore_ascii_case("ground"));
-                let (mesh_center, mesh_half) = if is_ground {
-                    (t.position, t.scale.abs() * 0.5)
+                let (mesh_center, mesh_half, lod_center, lod_half) = if is_ground {
+                    let center = t.position;
+                    let half = t.scale.abs() * 0.5;
+                    (center, half, center, half)
                 } else {
-                    self.entity_world_pick_aabb_with_storage(id, t, &mut bounds, local_aabb_storage)
+                    let bounds = self.entity_world_render_bounds_with_storage(
+                        id,
+                        t,
+                        &mut bounds_memo,
+                        local_aabb_storage,
+                    );
+                    (
+                        bounds.cull_center,
+                        bounds.cull_half,
+                        bounds.lod_center,
+                        bounds.lod_half,
+                    )
                 };
                 if !is_ground
                     && !self
@@ -365,8 +375,8 @@ impl State {
                 }
                 let distance = (!is_ground).then(|| {
                     (
-                        lod_distance(mesh_center, mesh_half, eye),
-                        self.model_lod_bucket(id, mc.mesh_idx, mesh_half),
+                        lod_distance(lod_center, lod_half, eye),
+                        self.model_lod_bucket(id, mc.mesh_idx, lod_half),
                     )
                 });
                 staged.push((id, mc.mesh_idx, mc.tex_idx, t.to_matrix(), distance, strict));

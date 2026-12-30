@@ -40,6 +40,8 @@ fn item(id: EntityId, position: Vec3) -> Item {
         id,
         center: position,
         half: Vec3::splat(0.5),
+        lod_center: position,
+        lod_half: Vec3::splat(0.5),
         origin: position,
         mesh_idx: 0,
         tex_idx: 0,
@@ -226,6 +228,31 @@ fn only_real_changes_move_the_revision() {
     grid.clear();
     let (assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
     assert!(drawn(&assembly).is_empty());
+}
+
+#[test]
+fn cull_bounds_and_lod_bounds_are_used_for_their_own_decisions() {
+    let mut grid = Grid::default();
+    let position = Vec3::new(0.0, 0.0, -26.0);
+    let mut rotated = item(1, position);
+    // Conservative cull box extends over the LOD 1 threshold (40 m from EYE
+    // at z=-26 is 28 m); the unchanged LOD box stays level 0.
+    rotated.half = Vec3::new(30.0, 30.0, 30.0);
+    grid.upsert(rotated);
+    let (assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
+    assert_eq!(drawn(&assembly), [(1, 0, true)]);
+
+    // LOD uses its own box: at 60 m the small cull box alone would be level 1,
+    // but the wider LOD box brings the nearest point to 30 m (level 0).
+    let mut far_lod = item(2, Vec3::new(0.0, 0.0, -60.0));
+    far_lod.lod_half = Vec3::new(30.0, 30.0, 30.0);
+    grid.upsert(far_lod);
+    let (assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
+    assert!(
+        drawn(&assembly)
+            .iter()
+            .any(|&(id, level, _)| id == 2 && level == 0)
+    );
 }
 
 #[test]
