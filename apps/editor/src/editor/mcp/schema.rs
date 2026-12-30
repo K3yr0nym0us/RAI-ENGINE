@@ -77,8 +77,16 @@ const RANGES: &[(&str, &str, &str)] = &[
         "blueprint.parts.local_position",
         "[x,y,z] relative to the group root, unbounded",
     ),
-    ("*", "blueprint.parts.local_rotation", "unit quaternion [x,y,z,w]"),
-    ("*", "blueprint.parts.local_scale", "per axis multiplier, unbounded"),
+    (
+        "*",
+        "blueprint.parts.local_rotation",
+        "unit quaternion [x,y,z,w]",
+    ),
+    (
+        "*",
+        "blueprint.parts.local_scale",
+        "per axis multiplier, unbounded",
+    ),
     ("*", "blueprint.parts.ground_blend", "0..2 m, 0 = off"),
     ("*", "camera_filters.border_color", "RGBA, each 0..1"),
     (
@@ -222,7 +230,21 @@ const RANGES: &[(&str, &str, &str)] = &[
     ),
     ("add_particle_emitter", "color", "RGB, each 0..1"),
     ("add_particle_emitter", "radius", "metres, unbounded"),
-    ("add_particle_emitter", "size", "metres, unbounded"),
+    (
+        "add_particle_emitter",
+        "size",
+        "metres, unbounded; light: orb radius",
+    ),
+    (
+        "add_particle_emitter",
+        "intensity",
+        "0..20; light: point light intensity",
+    ),
+    (
+        "add_particle_emitter",
+        "range",
+        "0.5..60 m; light: reach where attenuation reaches zero",
+    ),
     (
         "add_particle_emitter",
         "rate",

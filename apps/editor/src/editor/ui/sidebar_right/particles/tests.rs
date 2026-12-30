@@ -206,6 +206,69 @@ fn liquid_cube_command_clamps_cell_size() {
 }
 
 #[test]
+fn light_hides_physics_and_keeps_light_controls() {
+    let mask = field_mask("light");
+    assert!(mask.light && mask.color);
+    assert!(!mask.rate && !mask.gravity && !mask.drag && !mask.turbulence);
+    assert!(!mask.cohesion && !mask.wind && !mask.ground_collision && !mask.splash);
+    let ranges = field_ranges("light");
+    let values = preset_values("light");
+    assert_inside("size", values.size, ranges.size);
+    assert_inside("intensity", values.intensity, ranges.intensity);
+    assert_inside("range", values.range, ranges.range);
+
+    let mut row = EmitterRow::new_draft("light");
+    row.gravity.force(-9.8);
+    row.wind[0].force(9.0);
+    row.ground_collision = true;
+    row.color = [1.0, 0.4, 0.2];
+    row.intensity.force(7.5);
+    row.range.force(22.0);
+    row.cast_shadows = false;
+    row.pin_inapplicable_fields();
+    assert_eq!(row.gravity.parsed(), Some(0.0));
+    assert_eq!(row.wind[0].parsed(), Some(0.0));
+    assert!(!row.ground_collision);
+    assert_eq!(row.color, [1.0, 0.4, 0.2]);
+    assert_eq!(row.intensity.parsed(), Some(7.5));
+
+    let state = super::state::ParticlesUiState::default();
+    let command = state.emitter_command(&row);
+    assert_eq!(command["cmd"], "add_particle_emitter");
+    assert_eq!(command["material"], "light");
+    assert_eq!(command["intensity"], 7.5);
+    assert_eq!(command["range"], 22.0);
+    assert_eq!(command["cast_shadows"].as_bool(), Some(false));
+    assert!(command["color"].is_array());
+    assert_eq!(command["gravity"], 0.0);
+}
+
+#[test]
+fn light_row_round_trips_saved_light_fields() {
+    let mut state = super::state::ParticlesUiState::default();
+    state.apply_snapshot(&serde_json::json!({ "emitters": [{
+        "id": 6917529027641081857u64,
+        "material": "light",
+        "position": [1.0, 2.0, 3.0],
+        "size": 0.75,
+        "color": [1.0, 0.5, 0.25],
+        "intensity": 6.0,
+        "range": 24.0,
+        "cast_shadows": false
+    }] }));
+    assert_eq!(state.emitters.len(), 1);
+    let row = &state.emitters[0];
+    assert_eq!(row.material, "light");
+    assert_eq!(row.size.parsed(), Some(0.75));
+    assert_eq!(row.intensity.parsed(), Some(6.0));
+    assert_eq!(row.range.parsed(), Some(24.0));
+    assert!(!row.cast_shadows);
+    let command = state.emitter_command(row);
+    assert_eq!(command["intensity"], 6.0);
+    assert_eq!(command["cast_shadows"].as_bool(), Some(false));
+}
+
+#[test]
 fn new_ids_stay_above_the_loaded_emitters_and_water() {
     const BASE: u64 = 0x6000_0000_0000_0000;
     let saved = |id: u64, material: &str| serde_json::json!({ "id": id, "material": material });

@@ -33,6 +33,9 @@ pub(crate) struct EmitterRow {
     pub(crate) splash: bool,
     pub(crate) cell_size: NumberDraft,
     pub(crate) color: [f32; 3],
+    pub(crate) intensity: NumberDraft,
+    pub(crate) range: NumberDraft,
+    pub(crate) cast_shadows: bool,
     pub(crate) viscosity: NumberDraft,
     pub(crate) amount: NumberDraft,
     pub(crate) depth: NumberDraft,
@@ -71,6 +74,9 @@ impl EmitterRow {
             splash: values.splash,
             cell_size: NumberDraft::default(),
             color: values.color,
+            intensity: NumberDraft::default(),
+            range: NumberDraft::default(),
+            cast_shadows: values.cast_shadows,
             viscosity: NumberDraft::default(),
             amount: NumberDraft::default(),
             depth: NumberDraft::default(),
@@ -101,6 +107,9 @@ impl EmitterRow {
         self.splash = values.splash;
         self.cell_size.sync(values.cell_size);
         self.color = values.color;
+        self.intensity.sync(values.intensity);
+        self.range.sync(values.range);
+        self.cast_shadows = values.cast_shadows;
         self.viscosity.sync(values.viscosity);
         self.amount.sync(values.amount);
         self.depth.sync(values.depth);
@@ -161,6 +170,11 @@ impl EmitterRow {
         if !mask.color {
             self.color = preset.color;
         }
+        if !mask.light {
+            self.intensity.force(preset.intensity);
+            self.range.force(preset.range);
+            self.cast_shadows = preset.cast_shadows;
+        }
         if !mask.viscosity {
             self.viscosity.force(preset.viscosity);
         }
@@ -197,6 +211,8 @@ impl EmitterRow {
         clamp(&mut self.depth, ranges.depth);
         clamp(&mut self.area[0], ranges.area);
         clamp(&mut self.area[1], ranges.area);
+        clamp(&mut self.intensity, ranges.intensity);
+        clamp(&mut self.range, ranges.range);
     }
 
     /// Valores actuales (lo escrito en los drafts, con respaldo si est�n vac�os),
@@ -233,6 +249,9 @@ impl EmitterRow {
                 self.color[1].clamp(0.0, 1.0),
                 self.color[2].clamp(0.0, 1.0),
             ],
+            intensity: parse(&self.intensity, 4.0, ranges.intensity),
+            range: parse(&self.range, 15.0, ranges.range),
+            cast_shadows: self.cast_shadows,
             viscosity: parse(&self.viscosity, 0.15, ranges.viscosity),
             amount: parse(&self.amount, 1.0, ranges.amount),
             depth: parse(&self.depth, 0.0, ranges.depth),
@@ -321,6 +340,12 @@ fn row_from_saved(saved: &serde_json::Value) -> Option<EmitterRow> {
                 Some([channel(0)?, channel(1)?, channel(2)?])
             })
             .unwrap_or_else(|| preset_values(material).color),
+        intensity: get_f("intensity", preset_values(material).intensity),
+        range: get_f("range", preset_values(material).range),
+        cast_shadows: saved
+            .get("cast_shadows")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or_else(|| preset_values(material).cast_shadows),
         viscosity: get_f("viscosity", preset_values(material).viscosity),
         amount: get_f("amount", 1.0),
         depth: saved

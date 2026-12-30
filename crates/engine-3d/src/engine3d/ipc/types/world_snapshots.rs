@@ -205,7 +205,7 @@ pub struct SaveWeatherSnapshot {
 pub struct SaveParticleEmitterSnapshot {
     /// Id del emisor; la UI usa ids altos (0x6000…) para no chocar con los del motor.
     pub id: u64,
-    /// `fire | smoke | fog | rain | snow | sand | water | liquid_cube |
+    /// `fire | smoke | fog | rain | snow | sand | water | light | liquid_cube |
     /// mass_water`.
     pub material: String,
     pub position: [f32; 3],
@@ -262,6 +262,15 @@ pub struct SaveParticleEmitterSnapshot {
     pub size_end: f32,
     #[serde(default)]
     pub stretch: f32,
+    /// `light`: intensity of the point light (also thickness of scene fog).
+    #[serde(default = "default_particle_intensity")]
+    pub intensity: f32,
+    /// `light`: reach of the point light in metres; 0 = material preset default.
+    #[serde(default)]
+    pub range: f32,
+    /// `light`: render an omnidirectional shadow map.
+    #[serde(default = "default_true")]
+    pub cast_shadows: bool,
     /// Solo `liquid_cube`: número de cubos de agua.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amount: Option<f32>,
@@ -284,6 +293,10 @@ pub struct SaveParticleEmitterSnapshot {
 
 pub(super) fn default_true() -> bool {
     true
+}
+
+fn default_particle_intensity() -> f32 {
+    1.0
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

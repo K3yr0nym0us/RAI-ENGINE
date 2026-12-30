@@ -3645,6 +3645,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Cast shadows"
+      },
+      "source": "Cast shadows",
+      "template": {
+        "text": "Schatten werfen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Light"
+      },
+      "source": "Light",
+      "template": {
+        "text": "Licht"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Light color"
+      },
+      "source": "Light color",
+      "template": {
+        "text": "Lichtfarbe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Light intensity"
       },
       "source": "Light intensity",

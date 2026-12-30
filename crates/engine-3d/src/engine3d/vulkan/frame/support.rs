@@ -1,6 +1,9 @@
 use ash::vk;
 
 use crate::engine3d::config_3d::shadow_cascades::MAX_SHADOW_CASCADES;
+use crate::engine3d::particles::light::{
+    MAX_SHADOWED_POINT_LIGHTS, POINT_SHADOW_FACES, POINT_SHADOW_MAP_SIZE,
+};
 
 pub(crate) const FRAMES: usize = 2;
 /// A cached BLAS is kept alive for this many RT frames after its last TLAS use before
@@ -30,6 +33,13 @@ pub(crate) const DEPTH_READ_ONLY: vk::ImageLayout =
 pub(crate) const SHADOW_MAP_MIN: u32 = 512;
 /// Capas del array de sombras: siempre se asignan todas, el tier solo decide cuántas se dibujan.
 pub(crate) const SHADOW_LAYERS: u32 = MAX_SHADOW_CASCADES as u32;
+/// Depth layers of the point-light shadow array: 6 faces per shadowed light.
+pub(crate) const POINT_SHADOW_LAYERS: u32 = (MAX_SHADOWED_POINT_LIGHTS * POINT_SHADOW_FACES) as u32;
+/// Physical layers allocated for the point-shadow image. One extra layer keeps
+/// `create_image_layers` from choosing a `CUBE_ARRAY` view: the shader samples it
+/// as a plain `sampler2DArray` using its own face basis.
+pub(crate) const POINT_SHADOW_ARRAY_LAYERS: u32 = POINT_SHADOW_LAYERS + 1;
+pub(crate) const POINT_SHADOW_SIZE: u32 = POINT_SHADOW_MAP_SIZE;
 pub(crate) const MRT: [vk::Format; 5] = [COLOR, COLOR, COLOR, WORLD, VELOCITY];
 
 /// Override de cascadas `RAI_SHADOW_CASCADES=1..4` (leído una vez, coste cero si no está).
@@ -78,6 +88,8 @@ pub(crate) fn supersampled_extent(
 pub(crate) fn blas_cache_entry_stale(last_seen: u32, current: u32, max_age: u32) -> bool {
     current.wrapping_sub(last_seen) > max_age
 }
+
+pub(crate) const LIGHT_UBO_BYTES: usize = std::mem::size_of::<super::types::PointLightsUniform>();
 
 pub(crate) fn spv(name: &str) -> &'static [u8] {
     match name {

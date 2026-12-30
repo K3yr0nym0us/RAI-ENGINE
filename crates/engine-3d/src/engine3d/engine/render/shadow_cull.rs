@@ -9,6 +9,9 @@ use glam::{Vec3, Vec4};
 
 use crate::engine3d::config_3d::lod_transition::fresh_level;
 use crate::engine3d::config_3d::shadow_cascades::{CascadeCamera, slice_corners};
+use crate::engine3d::particles::light::{
+    MAX_SHADOWED_POINT_LIGHTS, SelectedPointLight, cube_face_basis,
+};
 
 /// Widens the view frustum: TAA jitter and a margin at the screen edges.
 const FOV_MARGIN: f32 = 1.1;
@@ -216,6 +219,102 @@ impl ShadowCulling {
     }
 }
 
+/// Reach of one shadowed point light: used to collect casters near it and to
+/// reject draw ranges that cannot appear on one of its shadow faces.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PointLightCull {
+    pub position: Vec3,
+    pub range: f32,
+}
+
+impl PointLightCull {
+    pub fn new(position: Vec3, range: f32) -> Self {
+        Self {
+            position,
+            range: range.max(0.0),
+        }
+    }
+
+    /// Whether the light's range sphere intersects the AABB.
+    pub fn intersects_aabb(&self, center: Vec3, half: Vec3) -> bool {
+        if !self.range.is_finite() || self.range <= 0.0 {
+            return false;
+        }
+        let abs_half = half.abs();
+        let closest = self.position.clamp(center - abs_half, center + abs_half);
+        (closest - self.position).length_squared() <= self.range * self.range
+    }
+
+    /// Conservative test of the 90° face frustum of `face` against the AABB.
+    /// Mirrors the shader's dominant-axis face selection.
+    pub fn face_intersects_aabb(&self, face: usize, center: Vec3, half: Vec3) -> bool {
+        if !self.intersects_aabb(center, half) {
+            return false;
+        }
+        let (forward, right, up) = cube_face_basis(face);
+        let abs_half = half.abs();
+        let rel = center - self.position;
+        let z = rel.dot(forward);
+        let ez = forward.dot(abs_half);
+        let z_hi = z + ez;
+        if z_hi <= 0.0 || z - ez >= self.range {
+            return false;
+        }
+        let x = rel.dot(right);
+        let ex = right.dot(abs_half);
+        let y = rel.dot(up);
+        let ey = up.dot(abs_half);
+        x - ex <= z_hi && x + ex >= -z_hi && y - ey <= z_hi && y + ey >= -z_hi
+    }
+}
+
+/// Culling data of the shadowed point lights, indexed by `shadow_slot`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct PointLightCulling {
+    lights: [Option<PointLightCull>; MAX_SHADOWED_POINT_LIGHTS],
+}
+
+impl PointLightCulling {
+    pub fn from_selected(selected: &[SelectedPointLight]) -> Self {
+        let mut culling = Self::default();
+        for light in selected {
+            let Some(slot) = light.shadow_slot else {
+                continue;
+            };
+            if let Some(entry) = culling.lights.get_mut(usize::from(slot)) {
+                *entry = Some(PointLightCull::new(
+                    Vec3::from_array(light.light.position),
+                    light.light.range,
+                ));
+            }
+        }
+        culling
+    }
+
+    #[cfg(test)]
+    pub fn set(&mut self, slot: usize, position: Vec3, range: f32) {
+        if let Some(entry) = self.lights.get_mut(slot) {
+            *entry = Some(PointLightCull::new(position, range));
+        }
+    }
+
+    pub fn get(&self, slot: usize) -> Option<&PointLightCull> {
+        self.lights.get(slot).and_then(Option::as_ref)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.lights.iter().all(Option::is_none)
+    }
+
+    /// Whether any shadowed light range reaches the AABB.
+    pub fn intersects_aabb(&self, center: Vec3, half: Vec3) -> bool {
+        self.lights
+            .iter()
+            .flatten()
+            .any(|light| light.intersects_aabb(center, half))
+    }
+}
+
 /// A run of instances of a caster batch that lie in the same area.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CasterRange {
@@ -242,19 +341,15 @@ pub(crate) fn push_range(ranges: &mut Vec<CasterRange>, range: CasterRange) {
     }
 }
 
-/// Emits `(first, count)` for the instances of a batch `cascade` draws.
-/// `ranges` are in instance order.
-pub(crate) fn caster_spans(
+/// Emits `(first, count)` for the instances of `ranges` accepted by `wanted`,
+/// merging neighbouring runs that are at most `MERGE_GAP` apart.
+pub(crate) fn caster_spans_where(
     ranges: &[CasterRange],
-    cascade: &CascadeCull,
+    wanted: impl Fn(&CasterRange) -> bool,
     mut emit: impl FnMut(u32, u32),
 ) {
     let mut open: Option<(u32, u32)> = None;
-    let wanted = ranges.iter().filter(|range| {
-        range.radius >= cascade.min_radius
-            && cascade.volume.intersects_aabb(range.center, range.half)
-    });
-    for range in wanted {
+    for range in ranges.iter().filter(|range| wanted(range)) {
         let end = range.start + range.count;
         match &mut open {
             Some((_, last)) if range.start <= *last + MERGE_GAP => *last = end,
@@ -267,6 +362,62 @@ pub(crate) fn caster_spans(
     }
     if let Some((first, last)) = open {
         emit(first, last - first);
+    }
+}
+
+/// Emits `(first, count)` for the instances of a batch `cascade` draws.
+/// `ranges` are in instance order.
+pub(crate) fn caster_spans(
+    ranges: &[CasterRange],
+    cascade: &CascadeCull,
+    emit: impl FnMut(u32, u32),
+) {
+    caster_spans_where(
+        ranges,
+        |range| {
+            range.radius >= cascade.min_radius
+                && cascade.volume.intersects_aabb(range.center, range.half)
+        },
+        emit,
+    );
+}
+
+/// Emits `(first, count)` of a caster batch that can project onto `face` of a
+/// shadowed point light.
+pub(crate) fn point_light_spans(
+    ranges: &[CasterRange],
+    light: &PointLightCull,
+    face: usize,
+    emit: impl FnMut(u32, u32),
+) {
+    caster_spans_where(
+        ranges,
+        |range| light.face_intersects_aabb(face, range.center, range.half),
+        emit,
+    );
+}
+
+/// Emits contiguous instance runs `(first, count)` of `bounds` that can
+/// project onto `face` of a shadowed point light (skinned casters).
+pub(crate) fn face_instance_runs(
+    bounds: &[(Vec3, Vec3)],
+    light: &PointLightCull,
+    face: usize,
+    mut emit: impl FnMut(u32, u32),
+) {
+    let mut open: Option<(u32, u32)> = None;
+    for (index, &(center, half)) in bounds.iter().enumerate() {
+        if light.face_intersects_aabb(face, center, half) {
+            match &mut open {
+                Some((_, count)) => *count += 1,
+                None => open = Some((index as u32, 1)),
+            }
+        } else if let Some((first, count)) = open.take() {
+            emit(first, count);
+        }
+    }
+    if let Some((first, count)) = open {
+        emit(first, count);
     }
 }
 

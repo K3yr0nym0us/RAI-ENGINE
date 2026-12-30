@@ -86,6 +86,7 @@ fn config_from_saved(
         MaterialKind::Sand => EmitterConfig::sand(),
         MaterialKind::Water => EmitterConfig::water(),
         MaterialKind::Sun => EmitterConfig::sun([0.0; 3], 0.5),
+        MaterialKind::Light => EmitterConfig::light(saved.position),
     };
     config.follow_camera = false; // lo guardado usa posición fija
     config.origin = saved.position;
@@ -115,6 +116,20 @@ fn config_from_saved(
     config.friction = saved.friction;
     config.size_end = saved.size_end;
     config.stretch = saved.stretch;
+    config.intensity = saved.intensity.max(0.0);
+    if material == MaterialKind::Light {
+        config.light_range = if saved.range > 0.0 {
+            saved.range
+        } else {
+            EmitterConfig::light(saved.position).light_range
+        };
+        if let Some(color) = saved.color {
+            let channel = |value: f32| value.clamp(0.0, 1.0);
+            config.color_start = [channel(color[0]), channel(color[1]), channel(color[2]), 1.0];
+            config.color_end = config.color_start;
+        }
+    }
+    config.cast_shadows = saved.cast_shadows;
     config
 }
 
@@ -356,7 +371,8 @@ impl ParticleSystem {
             | MaterialKind::Smoke
             | MaterialKind::Sand
             | MaterialKind::Water
-            | MaterialKind::Sun => {
+            | MaterialKind::Sun
+            | MaterialKind::Light => {
                 return;
             }
         };
@@ -468,10 +484,19 @@ impl ParticleSystem {
                 friction: config.friction,
                 size_end: config.size_end,
                 stretch: config.stretch,
+                intensity: config.intensity,
+                range: config.light_range,
+                cast_shadows: config.cast_shadows,
                 amount: None,
                 fill_level: None,
                 cell_size: None,
-                color: None,
+                color: (config.material == MaterialKind::Light).then(|| {
+                    [
+                        config.color_start[0],
+                        config.color_start[1],
+                        config.color_start[2],
+                    ]
+                }),
                 viscosity: None,
                 area: None,
             });
@@ -488,6 +513,29 @@ impl ParticleSystem {
     #[allow(dead_code)]
     pub fn is_empty(&self) -> bool {
         self.emitters.is_empty()
+    }
+
+    /// Point lights declared by `MaterialKind::Light` emitters for this frame.
+    pub fn point_light_sources(&self) -> Vec<super::light::PointLightSource> {
+        self.emitters
+            .iter()
+            .filter(|emitter| emitter.config.material == MaterialKind::Light)
+            .map(|emitter| {
+                let config = &emitter.config;
+                super::light::PointLightSource {
+                    id: emitter.id,
+                    position: config.origin,
+                    color: [
+                        config.color_start[0],
+                        config.color_start[1],
+                        config.color_start[2],
+                    ],
+                    intensity: config.intensity,
+                    range: config.light_range,
+                    cast_shadows: config.cast_shadows,
+                }
+            })
+            .collect()
     }
 
     /// (id, origen) de los emisores de escena (sin el clima): los consume el
@@ -533,31 +581,32 @@ impl ParticleSystem {
                 // spawn branch so the sun halo below can look at its real capacity.
                 let max_particles = requested_particles.min(remaining_global);
                 remaining_global = remaining_global.saturating_sub(max_particles);
-                let (spawn, next_spawn, origin) = if config.material == MaterialKind::Sun {
-                    // Un único halo persistente: se emite una vez y nunca se
-                    // recicla. El kernel lo ancla al sol y no lo envejece.
-                    let spawn = if emitter.burst_done { 0 } else { 1 };
-                    // Only latch once the halo really spawned: with the budget
-                    // exhausted spawn is clamped to 0 below, and latching anyway
-                    // would lose the halo forever.
-                    if spawn == 1 && max_particles > 0 {
-                        emitter.burst_done = true;
-                    }
-                    (spawn, 0, config.origin)
-                } else {
-                    // Emisión con acarreo fraccional: rate*dt + resto del frame anterior.
-                    emitter.spawn_carry += rate * dt;
-                    let spawn = emitter.spawn_carry as u32;
-                    emitter.spawn_carry -= spawn as f32;
-                    let next_carry = emitter.spawn_carry + rate * dt;
-                    let next_spawn = next_carry as u32;
-                    let origin = if config.follow_camera {
-                        camera_pos
+                let (spawn, next_spawn, origin) =
+                    if matches!(config.material, MaterialKind::Sun | MaterialKind::Light) {
+                        // Un único halo persistente: se emite una vez y nunca se
+                        // recicla. El kernel lo ancla al sol y no lo envejece.
+                        let spawn = if emitter.burst_done { 0 } else { 1 };
+                        // Only latch once the halo really spawned: with the budget
+                        // exhausted spawn is clamped to 0 below, and latching anyway
+                        // would lose the halo forever.
+                        if spawn == 1 && max_particles > 0 {
+                            emitter.burst_done = true;
+                        }
+                        (spawn, 0, config.origin)
                     } else {
-                        config.origin
+                        // Emisión con acarreo fraccional: rate*dt + resto del frame anterior.
+                        emitter.spawn_carry += rate * dt;
+                        let spawn = emitter.spawn_carry as u32;
+                        emitter.spawn_carry -= spawn as f32;
+                        let next_carry = emitter.spawn_carry + rate * dt;
+                        let next_spawn = next_carry as u32;
+                        let origin = if config.follow_camera {
+                            camera_pos
+                        } else {
+                            config.origin
+                        };
+                        (spawn, next_spawn, origin)
                     };
-                    (spawn, next_spawn, origin)
-                };
 
                 let read_is_a = emitter.sim_step & 1;
                 emitter.sim_step = emitter.sim_step.wrapping_add(1);

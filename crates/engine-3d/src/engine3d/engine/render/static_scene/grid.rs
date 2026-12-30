@@ -18,7 +18,7 @@ use crate::engine3d::config_3d::lod_transition::{fresh_level, hysteresis_level, 
 use crate::engine3d::config_3d::model_lod::{BILLBOARD_LEVEL, lod_distance};
 use crate::engine3d::ecs::{EntityHasher, EntityId, EntityMap};
 use crate::engine3d::engine::render::frustum::FrustumPlanes;
-use crate::engine3d::engine::render::shadow_cull::{CasterRange, CasterVolume};
+use crate::engine3d::engine::render::shadow_cull::{CasterRange, CasterVolume, PointLightCulling};
 use crate::engine3d::mesh::InstanceData;
 use crate::engine3d::texture::AlbedoArray;
 pub(crate) use assembly::Assembly;
@@ -107,8 +107,10 @@ impl Item {
 pub(crate) struct View {
     pub frustum: FrustumPlanes,
     pub eye: Vec3,
-    /// Where off screen casters can be; None without shadows.
+    /// Where off screen sun casters can be; None without sun shadows.
     pub casters: Option<CasterVolume>,
+    /// Shadowed point-light ranges collecting extra casters.
+    pub point_casters: PointLightCulling,
     /// Start distances of levels 1, 2 and billboard.
     pub thresholds: [f32; 3],
     pub levels: usize,
@@ -278,6 +280,7 @@ impl Cell {
         let casts = |center, half| {
             view.casters
                 .is_some_and(|volume| volume.intersects_aabb(center, half))
+                || view.point_casters.intersects_aabb(center, half)
         };
         if !view.frustum.intersects_aabb(center, half) {
             if casts(center, half) {

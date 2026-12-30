@@ -257,6 +257,31 @@ camera_dependent_caster_culling:
     `config_3d/directional_light/tests.rs` cubre el crecimiento con el ángulo rasante, el desactivado/
     override y el tope de 2× extent.
 
+point_light_shadows:
+  status: implementado
+  scope: |
+    `MaterialKind::Light` particles are point lights that can cast omnidirectional
+    shadows. Selection is pure CPU (`particles/light.rs`): at most 8 active lights
+    chosen by relevance to the camera (`distance - range`, then distance, then id)
+    and at most 4 of those shadowed (`cast_shadows`, first four by the same order).
+    The forward shader consumes the same PBR model as the sun (diffuse + GGX/Schlick
+    specular) with smooth attenuation reaching zero at `range`, for opaque,
+    transparent, terrain, water and skinned surfaces.
+  shadows: |
+    Shadowed points render six faces into a 2D depth array (`POINT_SHADOW_LAYERS =
+    4 * 6`, 512 px per face, one scratch layer so the view stays TYPE_2D_ARRAY).
+    `point_shadow.rs` reuses `shadow.vert`/`shadow_skinned.vert` with a back-face
+    culling-free pipeline and the same caster batches as the sun pass (opaque,
+    non-skip casters + skinned; transparent batches never cast). Caster collection
+    adds only entities whose bounds intersect a shadowed light's range to the sun
+    caster volume; each light/face draws only the static ranges and skinned instance
+    runs whose AABB intersects its range sphere and 90° face wedge. With no shadowed
+    light no extra collection, draw lists or pass work is produced.
+  files:
+    - crates/engine-3d/src/engine3d/particles/light.rs
+    - crates/engine-3d/src/engine3d/vulkan/frame/point_shadow.rs
+    - shaders/raster/forward.frag
+
 shadow_stepping:
   status: aceptado-como-compromiso
   resumen: |

@@ -64,6 +64,11 @@ void main() {
         // Grano en el suelo: el tamaño queda fijo (no encoge con size_end).
         size = p.rot_seed.y;
     }
+    if (emitter.misc.x == 9u) {
+        // Luz: `size` guarda el radio de la orbe; la corona del billboard la
+        // extiende 3x alrededor (núcleo ≈ radio de la orbe, halo hasta 3x).
+        size *= 3.0;
+    }
 
     vec3 axis_r = pc.cam_right.xyz;
     vec3 axis_u = pc.cam_up.xyz;

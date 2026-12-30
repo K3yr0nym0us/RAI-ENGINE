@@ -1,7 +1,71 @@
+use bytemuck::{Pod, Zeroable};
+
 use crate::engine3d::config_3d::world_bounds::SkyUniform;
+use crate::engine3d::particles::light::{
+    MAX_ACTIVE_POINT_LIGHTS, POINT_LIGHT_NEAR, POINT_SHADOW_MAP_SIZE, SelectedPointLight,
+};
 use crate::engine3d::vulkan::gpu::{GpuBuffer, GpuImage, SharedGpu};
 
 use super::accel::Accel;
+
+/// One point light in the std140 layout of `forward.frag`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct PointLightGpu {
+    /// xyz = world position, w = range (m).
+    pub position_range: [f32; 4],
+    /// rgb = linear color, w = intensity.
+    pub color_intensity: [f32; 4],
+    /// x = shadow layer slot (`< 0` = no shadow), yzw reserved.
+    pub shadow_info: [f32; 4],
+}
+
+/// Per-frame point-light UBO (binding 5 of the scene set).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct PointLightsUniform {
+    /// x = active count, y = 1 / shadow map size, z = near plane, w reserved.
+    pub header: [f32; 4],
+    pub lights: [PointLightGpu; MAX_ACTIVE_POINT_LIGHTS],
+}
+
+impl PointLightsUniform {
+    pub fn from_selected(selected: &[SelectedPointLight]) -> Self {
+        let mut uniform = Self::zeroed();
+        uniform.header = [
+            selected.len().min(MAX_ACTIVE_POINT_LIGHTS) as f32,
+            1.0 / POINT_SHADOW_MAP_SIZE as f32,
+            POINT_LIGHT_NEAR,
+            0.0,
+        ];
+        for (slot, light) in uniform
+            .lights
+            .iter_mut()
+            .zip(selected.iter().take(MAX_ACTIVE_POINT_LIGHTS))
+        {
+            let source = light.light;
+            slot.position_range = [
+                source.position[0],
+                source.position[1],
+                source.position[2],
+                source.range.max(0.0),
+            ];
+            slot.color_intensity = [
+                source.color[0],
+                source.color[1],
+                source.color[2],
+                source.intensity.max(0.0),
+            ];
+            slot.shadow_info = [
+                light.shadow_slot.map_or(-1.0, |slot| slot as f32),
+                0.0,
+                0.0,
+                0.0,
+            ];
+        }
+        uniform
+    }
+}
 
 pub struct MeshBatch<'a> {
     pub vertex: &'a GpuBuffer,
@@ -21,6 +85,17 @@ pub struct ShadowDraw<'a> {
     pub vertex: &'a GpuBuffer,
     pub index: &'a GpuBuffer,
     pub index_count: u32,
+    pub first: u32,
+    pub count: u32,
+}
+
+/// Instances of a skinned caster batch that project onto one point-light
+/// shadow face.
+#[derive(Clone, Copy, Debug)]
+pub struct SkinnedShadowDraw {
+    /// Index into `FrameInput::shadow_skinned_batches`.
+    pub batch: usize,
+    /// First instance inside that batch.
     pub first: u32,
     pub count: u32,
 }
@@ -165,6 +240,10 @@ pub struct FrameInput<'a> {
     pub shadow_static_batches: &'a [MeshBatch<'a>],
     /// What each cascade draws of them.
     pub shadow_draws: &'a [Vec<ShadowDraw<'a>>],
+    /// Per-point-light-face draws (`slot * 6 + face`) of the static casters.
+    pub point_shadow_static_draws: &'a [Vec<ShadowDraw<'a>>],
+    /// Per-point-light-face draws (`slot * 6 + face`) of the skinned casters.
+    pub point_shadow_skinned_draws: &'a [Vec<SkinnedShadowDraw>],
     /// Casters skinned (frustum ampliado). Reutilizan bytes/paleta del forward
     /// cuando la entidad ya está en ese pase.
     pub shadow_skinned_batches: &'a [SkinnedBatch<'a>],
@@ -203,6 +282,8 @@ pub struct FrameInput<'a> {
     pub bvh_node_count: u32,
     pub bvh_tris: &'a [u8],
     pub bvh_tri_count: u32,
+    /// Active point lights (MaterialKind::Light particles), bounded to 8.
+    pub point_lights: &'a PointLightsUniform,
     /// Lotes de partículas GPU-driven (F1: fuego). El pool GPU crece/recicla por `id`.
     pub particles: &'a [ParticleBatch],
     /// Cámara del pase de billboards (misma `view_proj` con jitter que el forward).
@@ -216,6 +297,11 @@ pub struct FrameInput<'a> {
     pub volumetric_steps: u32,
     pub volumetric_blend: f32,
 }
+
+const _: () = assert!(
+    std::mem::size_of::<PointLightsUniform>() == 16 + 8 * 48,
+    "PointLightsUniform must match the std140 layout in forward.frag"
+);
 
 /// Geometry identity of a cached BLAS. `accel::record_blas`'s internal signature omits
 /// `vertex_count` (its `max_vertex` bound), so a key reused for a different mesh with a

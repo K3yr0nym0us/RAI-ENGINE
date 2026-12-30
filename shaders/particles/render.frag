@@ -149,15 +149,16 @@ void main() {
         float shape = smoothstep(1.0, 0.2, dd);
         rgb = v_color.rgb * shape;
         alpha = v_color.a * shape;
-    } else if (mat == 8u) {
-        // Sol: único halo con núcleo candente y caída suave; se suma al HDR.
+    } else if (mat == 8u || mat == 9u) {
+        // Sol y luz: halo con núcleo candente y caída suave; se suma al HDR.
         float d = length(v_uv);
         if (d > 1.0) {
             discard;
         }
         float glow = pow(max(1.0 - d, 0.0), 2.2);
         float core = pow(max(1.0 - d * 2.2, 0.0), 2.0);
-        rgb = v_color.rgb * (glow * 1.15 + core * 1.45);
+        float boost = mat == 9u ? v_color.a * 4.0 : 1.0;
+        rgb = v_color.rgb * (glow * 1.15 + core * 1.45) * boost;
         alpha = v_color.a * glow;
     } else if (mat == 1u) {
         float shape = volute_shape(v_uv, v_spin_size.x);

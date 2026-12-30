@@ -106,6 +106,18 @@ pub fn create_sets(
                 vk::DescriptorType::UNIFORM_BUFFER,
                 vk::ShaderStageFlags::VERTEX,
             ),
+            // Point lights: bound active list (max 8 light structs) for the forward fragment.
+            binding(
+                5,
+                vk::DescriptorType::UNIFORM_BUFFER,
+                vk::ShaderStageFlags::FRAGMENT,
+            ),
+            // Omnidirectional point shadow depth layers (`slot * 6 + face`).
+            binding(
+                6,
+                vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+                vk::ShaderStageFlags::FRAGMENT,
+            ),
         ],
     )?;
     let albedo = set_layout(
@@ -316,12 +328,12 @@ pub fn create_sets(
                 .pool_sizes(&[
                     vk::DescriptorPoolSize {
                         ty: vk::DescriptorType::UNIFORM_BUFFER,
-                        descriptor_count: 64,
+                        descriptor_count: 72,
                     },
                     vk::DescriptorPoolSize {
                         ty: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
-                        // 126 en uso: los tres arrays del set 4 (`maps`) suman 6.
-                        descriptor_count: 160,
+                        // 126 en uso + puntos de luz (2 sets + miniatura).
+                        descriptor_count: 176,
                     },
                     vk::DescriptorPoolSize {
                         ty: vk::DescriptorType::STORAGE_BUFFER,

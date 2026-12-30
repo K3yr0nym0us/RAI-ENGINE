@@ -239,8 +239,8 @@ vec4 color_over_life(uint mat, float k) {
         float alpha = mix(emitter.color_start.a, emitter.color_end.a, k);
         return vec4(rgb, alpha);
     }
-    if (mat == 8u) {
-        // Sol: blanco cálido → amarillo, con desvanecido suave (más blanco que amarillo).
+    if (mat == 8u || mat == 9u) {
+        // Sol y luz: blanco cálido → amarillo, con desvanecido suave.
         vec3 rgb = mix(emitter.color_start.rgb, emitter.color_end.rgb, k);
         float alpha = mix(emitter.color_start.a, emitter.color_end.a, pow(k, 0.7));
         return vec4(rgb, alpha);
@@ -267,10 +267,9 @@ bool integrate(inout Particle p) {
     float seed = particle_seed(p);
     uint mat = emitter.misc.x;
 
-    if (mat == 8u) {
-        // Halo del sol: la MISMA partícula vive para siempre, pegada al icono.
-        // No integra física, no envejece y mantiene su tamaño y color: así el
-        // sol no "parpadea" por partículas que nacen y mueren.
+    if (mat == 8u || mat == 9u) {
+        // Halo del sol y orbe de luz: la MISMA partícula vive para siempre, pegada
+        // al emisor. No integra física, no envejece y mantiene su tamaño y color.
         p.pos_life = vec4(emitter.origin_radius.xyz, emitter.size_life.z);
         p.vel_age = vec4(0.0, 0.0, 0.0, 0.0);
         p.rot_seed = vec4(0.0, emitter.size_life.x, fract(p.rot_seed.z), 0.0);
@@ -442,9 +441,8 @@ Particle spawn_particle() {
             fall,
             emitter.env.w + (r2 * 2.0 - 1.0) * emitter.velocity_spread.w
         );
-    } else if (emitter.misc.x == 8u) {
-        // Halo del sol: una sola partícula centrada en el icono. El kernel la
-        // ancla al origen cada frame, así que no hace falta moverse ni girar.
+    } else if (emitter.misc.x == 8u || emitter.misc.x == 9u) {
+        // Halo del sol / orbe de luz: una sola partícula centrada en el emisor.
         pos = emitter.origin_radius.xyz;
         vel = vec3(0.0);
     } else {

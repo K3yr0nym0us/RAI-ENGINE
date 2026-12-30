@@ -24,7 +24,7 @@ use crate::engine3d::config_3d::model_lod::BILLBOARD_LEVEL;
 use crate::engine3d::ecs::{
     EntityHasher, EntityId, EntitySet, GroundBlend, Hidden, MeshLocalAabb, NameComponent, Transform,
 };
-use crate::engine3d::engine::render::shadow_cull::CasterVolume;
+use crate::engine3d::engine::render::shadow_cull::{CasterVolume, PointLightCulling};
 use crate::engine3d::probe_registry::ProbeField;
 
 /// State every static instance is derived from.
@@ -48,6 +48,7 @@ struct ViewKey {
     view_proj: Mat4,
     eye: GlamVec3,
     casters: Option<CasterVolume>,
+    point_casters: PointLightCulling,
     thresholds: [f32; 3],
     levels: usize,
 }
@@ -328,6 +329,7 @@ impl State {
         view_proj: &Mat4,
         eye: GlamVec3,
         casters: Option<CasterVolume>,
+        point_casters: PointLightCulling,
         now: Instant,
     ) {
         let (thresholds, levels) = self.model_lod_thresholds();
@@ -335,6 +337,7 @@ impl State {
             view_proj: *view_proj,
             eye,
             casters,
+            point_casters,
             thresholds,
             levels,
         };
@@ -349,6 +352,7 @@ impl State {
                 frustum: FrustumPlanes::from_view_proj(view_proj),
                 eye,
                 casters,
+                point_casters,
                 thresholds,
                 levels,
             };

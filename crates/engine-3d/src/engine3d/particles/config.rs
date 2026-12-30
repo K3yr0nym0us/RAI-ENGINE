@@ -70,6 +70,12 @@ pub struct EmitterConfig {
     pub size_end: f32,
     /// Escala extra del eje de velocidad en billboard estirado (modo 2).
     pub stretch: f32,
+    /// `MaterialKind::Light`: reach of the point light (m); smooth attenuation
+    /// reaches zero here.
+    pub light_range: f32,
+    /// `MaterialKind::Light`: whether this light renders an omnidirectional
+    /// shadow map.
+    pub cast_shadows: bool,
 }
 
 impl EmitterConfig {
@@ -110,6 +116,8 @@ impl EmitterConfig {
             friction: 0.0,
             size_end: 0.12,
             stretch: 0.0,
+            light_range: 0.0,
+            cast_shadows: false,
         }
     }
 
@@ -153,6 +161,51 @@ impl EmitterConfig {
             friction: 0.0,
             size_end: 1.0,
             stretch: 0.0,
+            light_range: 0.0,
+            cast_shadows: false,
+        }
+    }
+
+    /// Preset de luz puntual: una esfera emisiva estacionaria (núcleo + corona)
+    /// que ilumina la escena y proyecta sombras omnidireccionales.
+    pub fn light(position: [f32; 3]) -> Self {
+        Self {
+            material: MaterialKind::Light,
+            origin: position,
+            radius: 0.0,
+            velocity: [0.0, 0.0, 0.0],
+            spread: 0.0,
+            // Radio visible de la orbe (m); el shader lo agranda para la corona.
+            size: 0.5,
+            size_variation: 0.0,
+            life: 1.0e9,
+            life_variation: 0.0,
+            rate: 0.0,
+            max_particles: 8,
+            color_start: [1.0, 0.94, 0.82, 1.0],
+            color_end: [1.0, 0.94, 0.82, 1.0],
+            gravity: 0.0,
+            drag: 0.0,
+            turbulence: 0.0,
+            cohesion: 0.0,
+            ground_y: 0.0,
+            spin: 0.0,
+            wind: [0.0, 0.0],
+            volume: [0.0, 0.0, 0.0],
+            follow_camera: false,
+            billboard_mode: BILLBOARD_CAMERA,
+            intensity: 4.0,
+            soft: false,
+            softness: DEFAULT_SOFTNESS_M,
+            ground_collision: false,
+            accumulate: false,
+            splash: false,
+            bounciness: 0.0,
+            friction: 0.0,
+            size_end: 1.0,
+            stretch: 0.0,
+            light_range: 15.0,
+            cast_shadows: true,
         }
     }
 
@@ -193,6 +246,8 @@ impl EmitterConfig {
             friction: 0.0,
             size_end: 1.9,
             stretch: 0.0,
+            light_range: 0.0,
+            cast_shadows: false,
         }
     }
 
@@ -241,6 +296,8 @@ impl EmitterConfig {
             friction: 0.0,
             size_end: 1.5,
             stretch: 0.0,
+            light_range: 0.0,
+            cast_shadows: false,
         }
     }
 
@@ -307,6 +364,8 @@ impl EmitterConfig {
             friction: 0.0,
             size_end: 1.0,
             stretch: 0.12,
+            light_range: 0.0,
+            cast_shadows: false,
         }
     }
 
@@ -349,6 +408,8 @@ impl EmitterConfig {
             friction: 0.85,
             size_end: 1.0,
             stretch: 0.0,
+            light_range: 0.0,
+            cast_shadows: false,
         }
     }
 
@@ -389,6 +450,8 @@ impl EmitterConfig {
             friction: 0.92,
             size_end: 0.006,
             stretch: 0.0,
+            light_range: 0.0,
+            cast_shadows: false,
         }
     }
 
@@ -430,6 +493,8 @@ impl EmitterConfig {
             friction: 0.0,
             size_end: 2.2,
             stretch: 0.0,
+            light_range: 0.0,
+            cast_shadows: false,
         }
     }
 
@@ -470,6 +535,8 @@ impl EmitterConfig {
             friction: 0.88,
             size_end: 0.02,
             stretch: 0.42,
+            light_range: 0.0,
+            cast_shadows: false,
         }
     }
 

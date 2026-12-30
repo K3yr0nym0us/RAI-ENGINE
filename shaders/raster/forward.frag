@@ -44,6 +44,24 @@ layout(set = 0, binding = 0) uniform Scene {
 
 layout(set = 0, binding = 1) uniform sampler2DArrayShadow shadow_map;
 
+// Point lights from MaterialKind::Light particles: bounded active list chosen
+// by relevance to the camera. Mirrors `particles/light.rs`:
+// MAX_ACTIVE_POINT_LIGHTS = 8, MAX_SHADOWED_POINT_LIGHTS = 4.
+const int MAX_POINT_LIGHTS = 8;
+const int MAX_SHADOWED_LIGHTS = 4;
+// Header: x = active count, y = 1 / shadow map size, z = near plane, w unused.
+struct PointLight {
+    vec4 position_range;   // xyz = light position, w = range
+    vec4 color_intensity;  // rgb = linear color, w = intensity
+    vec4 shadow_info;      // x = shadow slot (< 0 = no shadow)
+};
+layout(set = 0, binding = 5) uniform PointLights {
+    vec4 header;
+    PointLight lights[MAX_POINT_LIGHTS];
+} pl;
+// 6 faces per shadowed light packed as 2D depth layers (`slot * 6 + face`).
+layout(set = 0, binding = 6) uniform sampler2DArrayShadow point_shadow_maps;
+
 // Sombras volumétricas: el humo/niebla se agrupa en una textura 3D de transmitancia,
 // T = exp(-sigma * integral de densidad hacia el sol), calculada en el pase volumétrico.
 // Una lectura por fragmento proyecta la sombra del medio sobre esta superficie.
@@ -149,6 +167,96 @@ float shadow_pcf(vec3 world, vec3 n) {
     // cortes se miden desde el ojo. El salto de densidad entre capas no es visible
     // con el PCF centrado en texel, así que se muestrea la capa elegida tal cual.
     return sum / used;
+}
+
+// Smooth attenuation that reaches exactly zero at `range` (windowed inverse square).
+float point_attenuation(float dist, float range) {
+    if (range <= 1e-5 || dist >= range) {
+        return 0.0;
+    }
+    float x = dist / range;
+    float window = clamp(1.0 - x * x, 0.0, 1.0);
+    window *= window;
+    return window / (1.0 + dist * dist);
+}
+
+// Omnidirectional point shadow: selects one of the six faces by the dominant
+// world axis of the light-to-fragment direction and samples a 2D depth layer.
+// The face basis mirrors `particles/light.rs::cube_face_basis` exactly.
+float point_shadow(vec3 world, vec3 n, vec3 light_pos, float range, int slot) {
+    const float POINT_SHADOW_BIAS = 0.0015;
+    const float POINT_SHADOW_NORMAL_BIAS = 0.03;
+    float near = max(pl.header.z, 0.001);
+    float texel = pl.header.y;
+    vec3 rel = world - light_pos;
+    float dist = length(rel);
+    if (dist <= near || dist >= range) {
+        return 1.0;
+    }
+    vec3 dir = rel / dist;
+    vec3 f;
+    vec3 r;
+    vec3 u;
+    int face;
+    float ax = abs(dir.x);
+    float ay = abs(dir.y);
+    float az = abs(dir.z);
+    if (ax >= ay && ax >= az) {
+        if (dir.x > 0.0) {
+            face = 0;
+            f = vec3(1.0, 0.0, 0.0);
+            r = vec3(0.0, 0.0, 1.0);
+            u = vec3(0.0, 1.0, 0.0);
+        } else {
+            face = 1;
+            f = vec3(-1.0, 0.0, 0.0);
+            r = vec3(0.0, 0.0, -1.0);
+            u = vec3(0.0, 1.0, 0.0);
+        }
+    } else if (ay >= ax && ay >= az) {
+        if (dir.y > 0.0) {
+            face = 2;
+            f = vec3(0.0, 1.0, 0.0);
+            r = vec3(1.0, 0.0, 0.0);
+            u = vec3(0.0, 0.0, -1.0);
+        } else {
+            face = 3;
+            f = vec3(0.0, -1.0, 0.0);
+            r = vec3(1.0, 0.0, 0.0);
+            u = vec3(0.0, 0.0, 1.0);
+        }
+    } else if (dir.z > 0.0) {
+        face = 4;
+        f = vec3(0.0, 0.0, 1.0);
+        r = vec3(-1.0, 0.0, 0.0);
+        u = vec3(0.0, 1.0, 0.0);
+    } else {
+        face = 5;
+        f = vec3(0.0, 0.0, -1.0);
+        r = vec3(1.0, 0.0, 0.0);
+        u = vec3(0.0, 1.0, 0.0);
+    }
+    vec3 p = rel + n * POINT_SHADOW_NORMAL_BIAS;
+    float z = dot(p, f);
+    if (z <= near) {
+        return 1.0;
+    }
+    // Negative viewport height flips NDC Y into image V (top = 0).
+    vec2 ndc = vec2(dot(p, r), dot(p, u)) / z;
+    vec2 uv = vec2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+        return 1.0;
+    }
+    float depth_ref = (range * (z - near)) / ((range - near) * z) - POINT_SHADOW_BIAS;
+    float layer = float(slot % MAX_SHADOWED_LIGHTS * 6 + face);
+    float sum = 0.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            vec2 tap = uv + vec2(float(x), float(y)) * texel;
+            sum += textureLod(point_shadow_maps, vec4(tap, layer, depth_ref), 0.0);
+        }
+    }
+    return sum / 9.0;
 }
 
 // Integer lattice hash. A `sin` hash of large values can give one corner a
@@ -740,6 +848,50 @@ void main() {
     vec3 kS = F;
     vec3 kD = (vec3(1.0) - kS) * (1.0 - metallic);
 
+    // Point lights (MaterialKind::Light): same GGX/Schlick model as the sun,
+    // with smooth range falloff and optional omnidirectional shadows.
+    vec3 point_diffuse = vec3(0.0);
+    vec3 point_spec = vec3(0.0);
+    int point_count = int(clamp(pl.header.x, 0.0, float(MAX_POINT_LIGHTS)));
+    for (int i = 0; i < point_count; i++) {
+        vec3 light_pos = pl.lights[i].position_range.xyz;
+        float range = pl.lights[i].position_range.w;
+        vec3 delta = light_pos - v_world;
+        float dist = length(delta);
+        if (range <= 1e-4 || dist >= range) {
+            continue;
+        }
+        vec3 light_dir = delta / max(dist, 1e-4);
+        float ndotl_p = max(dot(n, light_dir), 0.0);
+        if (ndotl_p <= 0.0) {
+            continue;
+        }
+        float atten = point_attenuation(dist, range);
+        float shadow_p = 1.0;
+        int slot = int(pl.lights[i].shadow_info.x + 0.5);
+        if (slot >= 0) {
+            shadow_p = point_shadow(v_world, shadow_n, light_pos, range, slot);
+        }
+        float weight = atten * shadow_p * ndotl_p;
+        if (weight <= 0.0) {
+            continue;
+        }
+        vec3 radiance_p = pl.lights[i].color_intensity.rgb * pl.lights[i].color_intensity.w;
+        vec3 h_p = normalize(light_dir + v);
+        float ndoth_p = max(dot(n, h_p), 0.0);
+        float vdoth_p = clamp(dot(v, h_p), 0.0, 1.0);
+        float denom_p = (ndoth_p * ndoth_p) * (a2 - 1.0) + 1.0;
+        float Dp = a2 / max(3.14159265 * denom_p * denom_p, 0.0001);
+        float Gl_p = ndotl_p / max(ndotl_p * (1.0 - k) + k, 0.0001);
+        vec3 Fp = f0 + (1.0 - f0) * pow(clamp(1.0 - vdoth_p, 0.0, 1.0), 5.0);
+        vec3 spec_p = (Dp * Gv * Gl_p * Fp) / max(4.0 * ndotv * max(ndotl_p, 0.0001), 0.0001);
+        vec3 kD_p = (vec3(1.0) - Fp) * (1.0 - metallic);
+        point_diffuse += kD_p * albedo * radiance_p * weight;
+        if (!(rt_mode && !terrain)) {
+            point_spec += spec_p * radiance_p * weight * terrain_specular;
+        }
+    }
+
     vec3 radiance = u.light_color.rgb * u.light_params.x;
     // El composite RT no refleja el terreno seco: conserva el brillo del sol.
     vec3 direct_spec = rt_mode && !terrain ? vec3(0.0) : specular * radiance * ndotl * shadow_factor * terrain_specular;
@@ -751,7 +903,7 @@ void main() {
     // deja leer su albedo. Con sonda muestreada el término de abajo manda y esto es 0.
     float metal_ambient_floor = (u.jitter.z > 0.0 && v_tex.z >= 0.0) ? 0.0 : 0.35 * metallic;
     vec3 ambient_lit = albedo * radiance * (ambient * mix(1.0, 0.35, metallic) + metal_ambient_floor) * ao;
-    vec3 lit = ambient_lit + direct_diffuse + direct_spec;
+    vec3 lit = ambient_lit + direct_diffuse + direct_spec + point_diffuse + point_spec;
 
     // IBL especular de sondas: no es una luz. `v_tex.z` es la ranura (-1 = fuera
     // del volumen → no se aplica). El peso va en `jitter.z`.
@@ -845,7 +997,7 @@ void main() {
     // surfaces only (opaque pass and non-glass BLEND materials are unchanged):
     // blended highlight = alpha*H + alpha*H*(1-alpha)/alpha = H.
     if (pc.pass_kind >= 0.5 && !ghost && !plane_wall && alpha_mode < 0.5 && alpha < 0.98) {
-        vec3 glass_spec = direct_spec + probe_spec;
+        vec3 glass_spec = direct_spec + point_spec + probe_spec;
         lit += glass_spec * ((1.0 - alpha) / max(alpha, 0.02));
     }
     out_color = vec4(lit, alpha);

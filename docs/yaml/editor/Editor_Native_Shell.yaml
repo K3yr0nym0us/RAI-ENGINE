@@ -208,6 +208,9 @@ sidebar_native:
       renderizan y se quedan en el valor del preset.
       `EmitterRow::values()` vuelve a acotar al confirmar, así que ni un snapshot
       guardado puede enviar valores fuera de rango.
+      El material `light` (Luz / Light) expone solo tamaño (radio de la orbe),
+      color, intensidad, alcance (`range`) y `cast_shadows`; no muestra campos de
+      física y guarda esos valores con defaults de serde para proyectos antiguos.
     sun_particle_corona: |
       La entidad del sol es solo un `Transform`: mantiene la dirección de la luz
       y el gizmo, pero NO tiene malla 3D. Su imagen es un emisor reservado

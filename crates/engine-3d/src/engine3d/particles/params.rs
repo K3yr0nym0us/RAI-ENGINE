@@ -138,6 +138,9 @@ pub enum MaterialKind {
     /// Corona del sol: chispas blancas cálidas que nacen en toda la esfera y se
     /// expanden hacia fuera. Emisor interno reservado; no aparece en la UI F5.
     Sun,
+    /// Point light: one stationary orb plus corona that also lights the scene
+    /// and can cast omnidirectional shadows.
+    Light,
 }
 
 impl MaterialKind {
@@ -151,6 +154,7 @@ impl MaterialKind {
             Self::Sand => 5,
             Self::Water => 6,
             Self::Sun => 8,
+            Self::Light => 9,
         }
     }
 
@@ -165,6 +169,7 @@ impl MaterialKind {
             Self::Sand => "sand",
             Self::Water => "water",
             Self::Sun => "sun",
+            Self::Light => "light",
         }
     }
 
@@ -178,6 +183,7 @@ impl MaterialKind {
             "sand" => Some(Self::Sand),
             "water" => Some(Self::Water),
             "sun" => Some(Self::Sun),
+            "light" => Some(Self::Light),
             _ => None,
         }
     }
@@ -186,8 +192,8 @@ impl MaterialKind {
     /// fuego (y F4 arena) aditivo.
     pub fn alpha_blend(self) -> u32 {
         match self {
-            // Sol y fuego suman luz: el blanco cálido del sol se compone con HDR.
-            Self::Fire | Self::Sun => 0,
+            // Sol, luz y fuego suman luz: el blanco cálido se compone con HDR.
+            Self::Fire | Self::Sun | Self::Light => 0,
             Self::Smoke | Self::Fog | Self::Rain | Self::Snow | Self::Sand | Self::Water => 1,
         }
     }
@@ -225,8 +231,11 @@ mod tests {
 
     #[test]
     fn material_kind_round_trips_through_wire() {
-        for name in ["fire", "smoke", "fog", "rain", "snow", "sand", "water"] {
+        for name in [
+            "fire", "smoke", "fog", "rain", "snow", "sand", "water", "sun", "light",
+        ] {
             let kind = MaterialKind::from_wire(name).expect("material reconocido");
+            assert_eq!(kind.wire(), name);
             assert_eq!(kind, MaterialKind::from_wire(name).unwrap());
         }
         assert!(MaterialKind::from_wire("plasma").is_none());

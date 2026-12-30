@@ -24,6 +24,9 @@ pub struct Targets {
     pub refl_history: [GpuImage; 2],
     pub history: [GpuImage; 2],
     pub shadow: GpuImage,
+    /// Omnidirectional point-light shadows: 2D depth array, 6 layers per shadowed
+    /// light (up to 4) plus one padding layer so the view stays TYPE_2D_ARRAY.
+    pub point_shadow: GpuImage,
     pub probe: GpuImage,
     /// Una vista 2D por capa del cubemap array (`slot * 6 + cara`): la sonda dibuja
     /// directamente en su capa, sin render target intermedio ni copia.
@@ -167,6 +170,50 @@ fn create_shadow_array(gpu: &SharedGpu, size: u32) -> Result<GpuImage, VulkanErr
     Ok(image)
 }
 
+fn create_point_shadow_array(gpu: &SharedGpu) -> Result<GpuImage, VulkanError> {
+    let mut image = gpu.create_image_layers(
+        vk::Extent2D {
+            width: POINT_SHADOW_SIZE,
+            height: POINT_SHADOW_SIZE,
+        },
+        POINT_SHADOW_ARRAY_LAYERS,
+        1,
+        DEPTH,
+        vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+        vk::ImageAspectFlags::DEPTH,
+        "point-shadow",
+    )?;
+    image.attach_layer_views("sombras puntuales")?;
+    if image.layer_view_count() != POINT_SHADOW_ARRAY_LAYERS as usize {
+        return Err(VulkanError::new(format!(
+            "el array de sombras puntuales quedó con {} vistas por capa en vez de {POINT_SHADOW_ARRAY_LAYERS}",
+            image.layer_view_count()
+        )));
+    }
+    // `create_image_layers` leaves depth images in DEPTH_ATTACHMENT, but the
+    // scene descriptor and thumbnail path sample this array as READ_ONLY (even
+    // before the first main frame). Move it once at creation so its initial
+    // layout is exactly the one the tracker records.
+    let handle = image.image;
+    gpu.one_shot(move |device, cmd| {
+        crate::engine3d::vulkan::gpu::cmd_image_barrier(
+            device,
+            cmd,
+            handle,
+            vk::ImageAspectFlags::DEPTH,
+            1,
+            POINT_SHADOW_ARRAY_LAYERS,
+            DEPTH_ATTACHMENT,
+            DEPTH_READ_ONLY,
+            vk::PipelineStageFlags::ALL_COMMANDS,
+            vk::PipelineStageFlags::ALL_COMMANDS,
+            vk::AccessFlags::MEMORY_READ | vk::AccessFlags::MEMORY_WRITE,
+            vk::AccessFlags::MEMORY_READ | vk::AccessFlags::MEMORY_WRITE,
+        );
+    })?;
+    Ok(image)
+}
+
 impl Targets {
     pub fn color_views(&self) -> [Option<vk::ImageView>; 5] {
         [
@@ -275,6 +322,7 @@ impl Targets {
         )?;
         let particles_out = color("particles-wboit-out")?;
         let shadow = create_shadow_array(gpu, crate::engine3d::engine::SHADOW_MAP_SIZE)?;
+        let point_shadow = create_point_shadow_array(gpu)?;
         // Un cubemap array: 6 caras por ranura. Con un solo cubemap compartido, la última sonda
         // capturada del frame tapaba a las demás y todas las entidades recibían el mismo entorno.
         let probe = gpu.create_image_layers(
@@ -383,6 +431,7 @@ impl Targets {
             refl_history,
             history,
             shadow,
+            point_shadow,
             probe,
             probe_face_views,
             probe_face_depth_views,
@@ -698,6 +747,7 @@ impl FrameRenderer {
         self.targets = Targets::new(&self.gpu, extent, self.gbuffer_mask)?;
         self.depth_layout = DEPTH_ATTACHMENT;
         self.shadow_layout = DEPTH_ATTACHMENT;
+        self.point_shadow_layout = DEPTH_READ_ONLY;
         self.shadow_size = crate::engine3d::engine::SHADOW_MAP_SIZE;
         self.taa_history_valid = false;
         self.history_slot = 0;
@@ -729,6 +779,14 @@ impl FrameRenderer {
                 self.sets.scene[slot],
                 1,
                 self.targets.shadow.view,
+                self.samplers[1],
+                vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+            )?;
+            write_combined(
+                device,
+                self.sets.scene[slot],
+                6,
+                self.targets.point_shadow.view,
                 self.samplers[1],
                 vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL,
             )?;

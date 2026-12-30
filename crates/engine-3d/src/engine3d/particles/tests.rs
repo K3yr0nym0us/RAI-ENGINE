@@ -541,6 +541,147 @@ fn export_keeps_the_original_max_particles_after_a_trimmed_batch() {
 }
 
 #[test]
+fn light_emitter_saves_and_restores_its_light_fields() {
+    let mut system = ParticleSystem::new();
+    let mut config = EmitterConfig::light([1.5, 2.5, -3.5]);
+    config.color_start = [1.0, 0.5, 0.25, 1.0];
+    config.color_end = config.color_start;
+    config.intensity = 6.0;
+    config.light_range = 24.0;
+    config.cast_shadows = false;
+    let id = system.add_or_with_id(Some(0x6000_0000_0000_0001), config);
+    assert_eq!(id, 0x6000_0000_0000_0001);
+
+    let saved = system.export();
+    assert_eq!(saved.emitters.len(), 1);
+    let snapshot = &saved.emitters[0];
+    assert_eq!(snapshot.material, "light");
+    assert_eq!(snapshot.position, [1.5, 2.5, -3.5]);
+    assert_eq!(snapshot.color, Some([1.0, 0.5, 0.25]));
+    assert_eq!(snapshot.intensity, 6.0);
+    assert_eq!(snapshot.range, 24.0);
+    assert!(!snapshot.cast_shadows);
+
+    let mut restored = ParticleSystem::new();
+    restored.restore(&saved);
+    let light = &restored.emitters[0].config;
+    assert_eq!(light.material, MaterialKind::Light);
+    assert_eq!(light.origin, [1.5, 2.5, -3.5]);
+    assert_eq!(light.size, 0.5);
+    assert_eq!(&light.color_start[..3], &[1.0, 0.5, 0.25]);
+    assert_eq!(light.intensity, 6.0);
+    assert_eq!(light.light_range, 24.0);
+    assert!(!light.cast_shadows);
+}
+
+#[test]
+fn old_particle_snapshots_default_the_new_light_fields() {
+    let old = serde_json::json!({
+        "id": 7,
+        "material": "fire",
+        "position": [1.0, 2.0, 3.0],
+        "size": 0.4
+    });
+    let snapshot: crate::engine3d::ipc::SaveParticleEmitterSnapshot =
+        serde_json::from_value(old).expect("old snapshot");
+    assert_eq!(snapshot.intensity, 1.0);
+    assert_eq!(snapshot.range, 0.0);
+    assert!(snapshot.cast_shadows);
+
+    let light_without_new_fields = serde_json::json!({
+        "id": 8,
+        "material": "light",
+        "position": [4.0, 5.0, 6.0],
+        "size": 0.75
+    });
+    let snapshot: crate::engine3d::ipc::SaveParticleEmitterSnapshot =
+        serde_json::from_value(light_without_new_fields).expect("light snapshot");
+    let mut system = ParticleSystem::new();
+    system.restore(&crate::engine3d::ipc::SaveParticlesSnapshot {
+        weather: None,
+        emitters: vec![snapshot],
+    });
+    let light = &system.emitters[0].config;
+    assert_eq!(
+        light.light_range,
+        EmitterConfig::light([0.0; 3]).light_range
+    );
+    assert_eq!(light.intensity, 1.0);
+    assert!(light.cast_shadows);
+}
+
+#[test]
+fn add_particle_emitter_command_parses_light_fields() {
+    use crate::engine3d::ipc::EngineCommand3dOnly;
+    let value = serde_json::json!({
+        "cmd": "add_particle_emitter",
+        "id": 123u64,
+        "material": "light",
+        "position": [1.0, 2.0, 3.0],
+        "color": [1.0, 0.5, 0.25],
+        "size": 0.7,
+        "intensity": 6.0,
+        "range": 24.0,
+        "cast_shadows": false
+    });
+    let command: EngineCommand3dOnly = serde_json::from_value(value).expect("light command");
+    match command {
+        EngineCommand3dOnly::AddParticleEmitter {
+            material,
+            position,
+            size,
+            color,
+            intensity,
+            range,
+            cast_shadows,
+            id,
+            ..
+        } => {
+            assert_eq!(material, "light");
+            assert_eq!(position, [1.0, 2.0, 3.0]);
+            assert_eq!(size, Some(0.7));
+            assert_eq!(color, Some([1.0, 0.5, 0.25]));
+            assert_eq!(intensity, Some(6.0));
+            assert_eq!(range, Some(24.0));
+            assert_eq!(cast_shadows, Some(false));
+            assert_eq!(id, Some(123));
+        }
+        other => panic!("unexpected command: {other:?}"),
+    }
+}
+
+#[test]
+fn light_particle_emitter_collects_as_point_light() {
+    let mut system = ParticleSystem::new();
+    let mut config = EmitterConfig::light([2.0, 3.0, 4.0]);
+    config.intensity = 3.5;
+    config.light_range = 18.0;
+    config.cast_shadows = true;
+    system.add_or_with_id(Some(0x6000_0000_0000_0009), config);
+    system.add(EmitterConfig::fire_demo());
+    let sources = system.point_light_sources();
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].id, 0x6000_0000_0000_0009);
+    assert_eq!(sources[0].position, [2.0, 3.0, 4.0]);
+    assert_eq!(sources[0].intensity, 3.5);
+    assert_eq!(sources[0].range, 18.0);
+    assert!(sources[0].cast_shadows);
+}
+
+#[test]
+fn light_orb_spawns_once_like_the_sun() {
+    let mut system = ParticleSystem::new();
+    system.add(EmitterConfig::light([1.0, 2.0, 3.0]));
+    let first = system.batches(0.016, [0.0; 3]).remove(0);
+    assert_eq!(first.spawn, 1);
+    assert_eq!(first.blend_alpha, 0);
+    assert_eq!(first.wboit, 0);
+    assert_eq!(first.params.misc[0], MaterialKind::Light.as_u32());
+    let later = system.batches(0.016, [0.0; 3]).remove(0);
+    assert_eq!(later.spawn, 0);
+}
+
+#[test]
 fn automatic_ids_never_replace_or_shadow_saved_emitters() {
     let saved = |id| crate::engine3d::ipc::SaveParticleEmitterSnapshot {
         id,

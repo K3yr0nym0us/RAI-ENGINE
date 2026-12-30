@@ -247,7 +247,10 @@ fn specs() -> &'static [CommandSpec] {
             scope: "3d",
             summary: "Instantiate a single or group blueprint at a world position without activating a tool.",
             fields: &[
-                f("blueprint", "Blueprint placement metadata (blueprint_id, model or parts, ...)."),
+                f(
+                    "blueprint",
+                    "Blueprint placement metadata (blueprint_id, model or parts, ...).",
+                ),
                 f("position", "World position of the blueprint root."),
                 f("rotation", "Optional root quaternion override."),
                 f("scale", "Optional root scale override."),
@@ -349,6 +352,43 @@ fn specs() -> &'static [CommandSpec] {
             summary: "Delete an editor scene (3D).",
             fields: &[f("scene_id", "Scene id.")],
             example: || json!({"cmd":"delete_editor_scene","scene_id":1}),
+        },
+        CommandSpec {
+            cmd: "add_particle_emitter",
+            scope: "3d",
+            summary: "Create or replace a particle emitter (preset of the material plus overrides). Material `light` is a stationary glowing orb that also lights the scene and optionally casts omnidirectional shadows.",
+            fields: &[
+                f("id", "UI emitter id (upsert key)."),
+                f(
+                    "material",
+                    "fire|smoke|fog|light|sand|water (rain/snow/fog via set_particle_environment).",
+                ),
+                f("position", "World position."),
+                f("color", "RGB 0..1; light color or liquid tint."),
+                f("size", "Metres; light: orb radius."),
+                f("intensity", "light: point light intensity (0..20)."),
+                f(
+                    "range",
+                    "light: reach in metres (0.5..60); attenuation reaches zero at range.",
+                ),
+                f(
+                    "cast_shadows",
+                    "light: render omnidirectional shadows (max 4 shadowed lights).",
+                ),
+            ],
+            example: || {
+                json!({
+                    "cmd":"add_particle_emitter",
+                    "id":6917529027641081857u64,
+                    "material":"light",
+                    "position":[1.0,2.0,3.0],
+                    "color":[1.0,0.94,0.82],
+                    "size":0.5,
+                    "intensity":4.0,
+                    "range":15.0,
+                    "cast_shadows":true
+                })
+            },
         },
     ];
     SPECS

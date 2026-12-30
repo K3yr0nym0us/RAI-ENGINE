@@ -6,6 +6,8 @@
 //! trabajo de la miniatura nunca comparte estado en vuelo con el frame del
 //! editor y la lectura de la copia se sondea sin bloquear.
 
+use bytemuck::Zeroable;
+
 use super::*;
 
 /// Resultado de una miniatura ya copiada a memoria de CPU.
@@ -31,6 +33,7 @@ pub struct ThumbnailPass {
     color: Vec<GpuImage>,
     depth: GpuImage,
     scene_ubo: GpuBuffer,
+    light_ubo: GpuBuffer,
     pool: vk::DescriptorPool,
     scene_set: vk::DescriptorSet,
     instances: GpuBuffer,
@@ -88,6 +91,8 @@ impl ThumbnailPass {
             "thumbnail-depth",
         )?;
         let scene_ubo = host_buffer(gpu, SCENE_UBO_BYTES as u64, "thumbnail-scene-ubo")?;
+        let mut light_ubo = host_buffer(gpu, LIGHT_UBO_BYTES as u64, "thumbnail-light-ubo")?;
+        light_ubo.write(0, bytemuck::bytes_of(&PointLightsUniform::zeroed()))?;
         let instances = host_buffer(gpu, 4096, "thumbnail-instances")?;
         let readback = gpu.create_buffer(
             u64::from(size) * u64::from(size) * 4,
@@ -148,6 +153,7 @@ impl ThumbnailPass {
             color,
             depth,
             scene_ubo,
+            light_ubo,
             pool: renderer.pool,
             scene_set,
             instances,
@@ -364,7 +370,8 @@ impl FrameRenderer {
         let saved_scene = std::mem::replace(&mut self.sets.scene[0], thumbnail.scene_set);
         std::mem::swap(&mut self.instances[0], &mut thumbnail.instances);
         {
-            let input = thumbnail_frame_input(batches, maps_in_mid, &self.dummy_rgba8);
+            let lights = PointLightsUniform::zeroed();
+            let input = thumbnail_frame_input(batches, maps_in_mid, &self.dummy_rgba8, &lights);
             let pipes = self.pipe_handles();
             self.draw_forward(0, &input, &pipes, &device, cmd, 0.0);
         }
@@ -447,11 +454,20 @@ fn write_thumbnail_scene_set(
     let device = renderer.gpu.device();
     write_uniform(device, thumbnail.scene_set, 0, &thumbnail.scene_ubo)?;
     write_uniform(device, thumbnail.scene_set, 4, &thumbnail.scene_ubo)?;
+    write_uniform(device, thumbnail.scene_set, 5, &thumbnail.light_ubo)?;
     write_combined(
         device,
         thumbnail.scene_set,
         1,
         renderer.targets.shadow.view,
+        renderer.samplers[1],
+        vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+    )?;
+    write_combined(
+        device,
+        thumbnail.scene_set,
+        6,
+        renderer.targets.point_shadow.view,
         renderer.samplers[1],
         vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL,
     )?;
@@ -474,6 +490,7 @@ fn thumbnail_frame_input<'a>(
     batches: &'a [MeshBatch<'a>],
     maps_in_mid: bool,
     dummy: &'a GpuImage,
+    point_lights: &'a PointLightsUniform,
 ) -> FrameInput<'a> {
     FrameInput {
         scene: &[],
@@ -509,6 +526,8 @@ fn thumbnail_frame_input<'a>(
         static_batches: batches,
         shadow_static_batches: &[],
         shadow_draws: &[],
+        point_shadow_static_draws: &[],
+        point_shadow_skinned_draws: &[],
         shadow_skinned_batches: &[],
         static_transparent_batches: &[],
         skinned_batches: &[],
@@ -533,6 +552,7 @@ fn thumbnail_frame_input<'a>(
         bvh_node_count: 0,
         bvh_tris: &[],
         bvh_tri_count: 0,
+        point_lights,
         particles: &[],
         particle_camera: ParticleCamera {
             view_proj: glam::Mat4::IDENTITY.to_cols_array_2d(),

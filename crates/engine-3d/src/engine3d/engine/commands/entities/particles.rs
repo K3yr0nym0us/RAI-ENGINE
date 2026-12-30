@@ -23,6 +23,9 @@ impl State {
                 accumulate,
                 splash,
                 color,
+                intensity,
+                range,
+                cast_shadows,
                 id,
             }) => match crate::engine3d::particles::MaterialKind::from_wire(&material) {
                 Some(material) => {
@@ -47,6 +50,9 @@ impl State {
                         accumulate,
                         splash,
                         color,
+                        intensity,
+                        range,
+                        cast_shadows,
                         id,
                     );
                     if replacing {

@@ -46,7 +46,28 @@ pub(crate) fn particle_properties_fields(
     let mask = field_mask(draft.material);
     let ranges = field_ranges(draft.material);
     // Los campos que el material no usa NO se renderizan: así la UI solo enseña lo que aplica.
-    if draft.material == "mass_water" {
+    if mask.light {
+        slider_row(ui, locale, "Size (m)", &mut draft.size, ranges.size, 0.5);
+        ui.add_space(4.0);
+        ui.label(field_label(locale, "Light color"));
+        ui.add_space(4.0);
+        let mut rgba = [draft.color[0], draft.color[1], draft.color[2], 1.0];
+        if widgets::color_edit_button_rgba(ui, &mut rgba) {
+            draft.color = [rgba[0], rgba[1], rgba[2]];
+        }
+        slider_row(
+            ui,
+            locale,
+            "Intensity",
+            &mut draft.intensity,
+            ranges.intensity,
+            4.0,
+        );
+        slider_row(ui, locale, "Range", &mut draft.range, ranges.range, 15.0);
+        ui.add_space(4.0);
+        ui.label(field_label(locale, "Cast shadows"));
+        widgets::switch_value(ui, &mut draft.cast_shadows, "");
+    } else if draft.material == "mass_water" {
         for (label, at) in [("Width (m)", 0), ("Length (m)", 1)] {
             slider_row(ui, locale, label, &mut draft.area[at], ranges.area, 32.0);
         }
@@ -194,7 +215,7 @@ pub(crate) fn particle_properties_fields(
     }
     // Propiedades compartidas por todos los líquidos, con backend de rejilla
     // (cubo) o GPU (emisor de agua). Va al final, tras los sliders.
-    if mask.color {
+    if mask.color && !mask.light {
         ui.add_space(3.0);
         ui.horizontal(|ui| {
             ui.label(tr(locale, "Liquid color"));

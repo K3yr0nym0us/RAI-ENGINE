@@ -1,6 +1,7 @@
 use super::*;
 use crate::engine3d::config_3d::lod_transition::{fade_casts_shadow, fade_in_code, fade_out_code};
-use crate::engine3d::engine::render::shadow_cull::ShadowCulling;
+use crate::engine3d::engine::render::shadow_cull::{ShadowCulling, face_instance_runs};
+use crate::engine3d::particles::light::{MAX_SHADOWED_POINT_LIGHTS, POINT_SHADOW_FACES};
 
 /// Cierra el scope de puffin anterior y abre el siguiente tramo de
 /// `render_into`; sin la feature `profiling` no genera código.
@@ -105,12 +106,12 @@ impl State {
         let probe_weight = if probes_active { PROBE_IBL_WEIGHT } else { 0.0 };
         // Primera persona: el fragment shader recorta la geometr├¡a dentro de
         // este radio alrededor del ojo (w = 0 en editor => recorte desactivado).
-        let camera_clip_radius = if self.snapshot_camera.is_none() && self.uses_player_fps_viewport()
-        {
-            self.play_camera_clip_radius
-        } else {
-            0.0
-        };
+        let camera_clip_radius =
+            if self.snapshot_camera.is_none() && self.uses_player_fps_viewport() {
+                self.play_camera_clip_radius
+            } else {
+                0.0
+            };
         let scene_uni = SceneUniforms {
             view_proj,
             view_proj_stable: vp_stable,
@@ -184,6 +185,17 @@ impl State {
         };
         let particle_batches = self.collect_particle_batches([eye.x, eye.y, eye.z]);
 
+        // ── Point lights (MaterialKind::Light) ──
+        let light_sources = self.particles.point_light_sources();
+        let selected_lights =
+            crate::engine3d::particles::select_point_lights(&light_sources, [eye.x, eye.y, eye.z]);
+        let point_lights =
+            crate::engine3d::vulkan::PointLightsUniform::from_selected(&selected_lights);
+        let point_casters =
+            crate::engine3d::engine::render::shadow_cull::PointLightCulling::from_selected(
+                &selected_lights,
+            );
+
         // ÔöÇÔöÇ Datos del frame (locales) ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
         phase!(phase, "render/collect_scene");
         let frustum_vp = {
@@ -227,8 +239,14 @@ impl State {
             ShadowCulling::default()
         };
 
-        let (static_scene, partitioned) =
-            self.collect_scene_partitioned(&frustum_vp, eye, shadows.union, &probe_fields);
+        let caster_volume = shadows.union;
+        let (static_scene, partitioned) = self.collect_scene_partitioned(
+            &frustum_vp,
+            eye,
+            caster_volume,
+            point_casters,
+            &probe_fields,
+        );
 
         // ÔöÇÔöÇ Probes: ranuras estables + catch-up / round-robin (una sonda por frame) ÔöÇÔöÇ
         phase!(phase, "render/probe_captures");
@@ -251,25 +269,25 @@ impl State {
             self.rt_skinned_tick = self.rt_skinned_tick.wrapping_add(1);
             self.rt_skinned_rebuild = false;
             if raytracing {
-            let refresh_now = self
-                .rt_skinned_tick
-                .is_multiple_of(SKINNED_TRACE_REFRESH_FRAMES)
-                || (self.vulkan.hw_rt() && self.rt_skinned_materials.is_empty())
-                || (!self.vulkan.hw_rt() && self.rt_skinned_triangles.is_empty());
-            if refresh_now {
-                let targets = collect_skinned_trace_targets(self, &frustum_vp, &probe_fields);
-                if self.vulkan.hw_rt() {
-                    // HW RT usa el BLAS de posiciones poseadas; no deforma tri├íngulos para el BVH.
-                    self.rt_skinned_triangles.clear();
-                    self.rt_skinned_materials = skinned_trace_materials(self, &targets);
-                } else {
-                    let (triangles, materials) = build_skinned_trace(self, &targets);
-                    self.rt_skinned_triangles = triangles;
-                    self.rt_skinned_materials = materials;
+                let refresh_now = self
+                    .rt_skinned_tick
+                    .is_multiple_of(SKINNED_TRACE_REFRESH_FRAMES)
+                    || (self.vulkan.hw_rt() && self.rt_skinned_materials.is_empty())
+                    || (!self.vulkan.hw_rt() && self.rt_skinned_triangles.is_empty());
+                if refresh_now {
+                    let targets = collect_skinned_trace_targets(self, &frustum_vp, &probe_fields);
+                    if self.vulkan.hw_rt() {
+                        // HW RT usa el BLAS de posiciones poseadas; no deforma tri├íngulos para el BVH.
+                        self.rt_skinned_triangles.clear();
+                        self.rt_skinned_materials = skinned_trace_materials(self, &targets);
+                    } else {
+                        let (triangles, materials) = build_skinned_trace(self, &targets);
+                        self.rt_skinned_triangles = triangles;
+                        self.rt_skinned_materials = materials;
+                    }
+                    let rebuilt = refresh_skinned_rt_geometry(self, &targets);
+                    self.rt_skinned_rebuild = rebuilt;
                 }
-                let rebuilt = refresh_skinned_rt_geometry(self, &targets);
-                self.rt_skinned_rebuild = rebuilt;
-            }
             } else {
                 self.rt_skinned_triangles.clear();
                 self.rt_skinned_materials.clear();
@@ -291,6 +309,7 @@ impl State {
             forward: mut static_batches,
             casters: shadow_static_batches,
             shadow_draws,
+            point_shadow_draws: point_shadow_static_draws,
             transparent: static_transparent_batches,
         } = super::frame_batches::build_static_mesh_batches(
             &self.meshes,
@@ -299,7 +318,10 @@ impl State {
             &static_scene,
             &partitioned,
             &ghost_instances,
-            &shadows,
+            super::frame_batches::StaticShadowInputs {
+                shadows: &shadows,
+                point_lights: &point_casters,
+            },
         );
         // Sin sombra propia: solo entran en los lotes del pase visible.
         self.worldgen.ground_cover.push_batches(&mut static_batches);
@@ -342,9 +364,9 @@ impl State {
             }
             let strict = is_ground || skinned_frustum.intersects_aabb(mesh_center, mesh_half);
             let caster = strict
-                || shadows
-                    .union
-                    .is_some_and(|volume| volume.intersects_aabb(mesh_center, mesh_half));
+                || caster_volume
+                    .is_some_and(|volume| volume.intersects_aabb(mesh_center, mesh_half))
+                || point_casters.intersects_aabb(mesh_center, mesh_half);
             if !strict && !caster {
                 continue;
             }
@@ -439,6 +461,8 @@ impl State {
                             / std::mem::size_of::<crate::engine3d::mesh::GpuSkinnedVertex>() as u64,
                         indices: mesh.lod_indices(level).1,
                         level,
+                        cull_center: mesh_center,
+                        cull_half: mesh_half,
                     });
                 }
             }
@@ -455,6 +479,7 @@ impl State {
         let mut fwd_metas: Vec<BatchMeta> = Vec::new();
         let mut trans_metas: Vec<BatchMeta> = Vec::new();
         let mut shadow_metas: Vec<BatchMeta> = Vec::new();
+        let mut shadow_bounds: Vec<Vec<(GlamVec3, GlamVec3)>> = Vec::new();
         let first_person = self.first_person_view_active();
 
         // Forward opaco instanciado: la clave incluye `albedo` porque el set
@@ -547,6 +572,15 @@ impl State {
                 albedo: first.albedo,
                 pal_slot: palettes_store.len() - 1,
             });
+            shadow_bounds.push(
+                group
+                    .iter()
+                    .map(|&g| {
+                        let piece = &pieces[sh_idxs[g]];
+                        (piece.cull_center, piece.cull_half)
+                    })
+                    .collect(),
+            );
         }
 
         let mut skinned_batches: Vec<SkinnedBatch> = Vec::new();
@@ -588,7 +622,16 @@ impl State {
             });
         }
         let mut shadow_skinned_batches: Vec<SkinnedBatch> = Vec::new();
-        for meta in &shadow_metas {
+        let any_point_shadow = !point_casters.is_empty();
+        let mut point_shadow_skinned_draws: Vec<Vec<crate::engine3d::vulkan::SkinnedShadowDraw>> =
+            if any_point_shadow {
+                (0..MAX_SHADOWED_POINT_LIGHTS * POINT_SHADOW_FACES)
+                    .map(|_| Vec::new())
+                    .collect()
+            } else {
+                Vec::new()
+            };
+        for (meta_index, meta) in shadow_metas.iter().enumerate() {
             let Some(entry) = self.skinned_gpu_meshes.get(meta.rep) else {
                 continue;
             };
@@ -596,6 +639,7 @@ impl State {
                 continue;
             };
             let (index, index_count) = mesh.lod_indices(meta.level);
+            let batch_index = shadow_skinned_batches.len();
             shadow_skinned_batches.push(SkinnedBatch {
                 vertex: &mesh.vertex_buffer,
                 index,
@@ -605,6 +649,27 @@ impl State {
                 palettes: &palettes_store[meta.pal_slot],
                 albedo: meta.albedo,
             });
+            if !any_point_shadow {
+                continue;
+            }
+            let Some(bounds) = shadow_bounds.get(meta_index) else {
+                continue;
+            };
+            for slot in 0..MAX_SHADOWED_POINT_LIGHTS {
+                let Some(light) = point_casters.get(slot) else {
+                    continue;
+                };
+                for face in 0..POINT_SHADOW_FACES {
+                    let draws = &mut point_shadow_skinned_draws[slot * POINT_SHADOW_FACES + face];
+                    face_instance_runs(bounds, light, face, |first, count| {
+                        draws.push(crate::engine3d::vulkan::SkinnedShadowDraw {
+                            batch: batch_index,
+                            first,
+                            count,
+                        });
+                    });
+                }
+            }
         }
 
         // ── Overlays gizmo ──
@@ -1017,6 +1082,8 @@ impl State {
             static_batches: &static_batches,
             shadow_static_batches: &shadow_static_batches,
             shadow_draws: &shadow_draws,
+            point_shadow_static_draws: &point_shadow_static_draws,
+            point_shadow_skinned_draws: &point_shadow_skinned_draws,
             underwater: self.underwater_tint(eye),
             static_transparent_batches: &static_transparent_batches,
             skinned_batches: &skinned_batches,
@@ -1042,6 +1109,7 @@ impl State {
             bvh_node_count,
             bvh_tris,
             bvh_tri_count,
+            point_lights: &point_lights,
             particles: &particle_batches,
             particle_camera,
             volumetric_center: [eye.x, eye.y, eye.z],
@@ -1081,6 +1149,8 @@ impl State {
             static_batches,
             shadow_static_batches,
             shadow_draws,
+            point_shadow_static_draws,
+            point_shadow_skinned_draws,
             static_transparent_batches,
             skinned_batches,
             shadow_skinned_batches,

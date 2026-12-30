@@ -27,8 +27,9 @@ pub mod select {
 }
 
 pub use frame::{
-    FrameInput, FrameRenderer, GizmoBatch, MeshBatch, ParticleBatch, ParticleCamera, ProbeCapture,
-    RtBatch, ShadowDraw, SkinnedBatch, ThumbnailOutcome,
+    FrameInput, FrameRenderer, GizmoBatch, MeshBatch, ParticleBatch, ParticleCamera, PointLightGpu,
+    PointLightsUniform, ProbeCapture, RtBatch, ShadowDraw, SkinnedBatch, SkinnedShadowDraw,
+    ThumbnailOutcome,
 };
 
 pub use rai_engine_vulkan::{

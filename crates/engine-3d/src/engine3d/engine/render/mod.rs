@@ -117,6 +117,8 @@ pub(super) struct SkinnedPiece {
     pub(super) verts: u64,
     pub(super) indices: u32,
     pub(super) level: u8,
+    pub(super) cull_center: GlamVec3,
+    pub(super) cull_half: GlamVec3,
 }
 
 pub(super) struct BatchMeta {

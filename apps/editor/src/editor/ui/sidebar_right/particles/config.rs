@@ -19,10 +19,11 @@ pub(crate) fn is_liquid_material(material: &str) -> bool {
 }
 
 /// `mass_water` is not an emitter either: level-defined water in bulk.
-pub(crate) const MATERIAL_OPTIONS: [(&str, &str, &str); 7] = [
+pub(crate) const MATERIAL_OPTIONS: [(&str, &str, &str); 8] = [
     ("fire", "Fuego", "Fire"),
     ("smoke", "Humo", "Smoke"),
     ("fog", "Niebla", "Fog"),
+    ("light", "Luz", "Light"),
     ("sand", "Arena", "Arena"),
     ("water", "Agua", "Water"),
     ("liquid_cube", "Cubo de l�quidos", "Liquid cube"),
@@ -48,8 +49,14 @@ pub(crate) struct EmitterValues {
     pub splash: bool,
     /// Solo cubo de l�quidos: lado de la celda (m).
     pub cell_size: f32,
-    /// Solo cubo de l�quidos: color RGB del charco (0..1).
+    /// Color RGB del l�quido (0..1) o de la luz `light`.
     pub color: [f32; 3],
+    /// Solo `light`: intensidad de la luz puntual.
+    pub intensity: f32,
+    /// Solo `light`: alcance de la luz (m), la atenuaci�n llega a 0 en `range`.
+    pub range: f32,
+    /// Solo `light`: proyectar sombras omnidireccionales.
+    pub cast_shadows: bool,
     /// Solo cubo de l�quidos: viscosidad (0..1), escala la inercia del flujo.
     pub viscosity: f32,
     /// Liquid cube only: water cubes (volume).
@@ -72,6 +79,7 @@ pub(crate) fn preset_values(material: &'static str) -> EmitterValues {
         "water" => ([0.0, 2.0, 0.0], 380.0, 0.06, 3.5, -9.8, 0.35, 0.2, 0.5),
         "liquid_cube" => ([0.0, 0.0, 0.0], 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.35),
         "mass_water" => ([0.0, 0.0, 0.0], 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0),
+        "light" => ([0.0, 2.0, 0.0], 0.0, 0.5, 1.0e9, 0.0, 0.0, 0.0, 0.0),
         // fuego - coincide con `EmitterConfig::fire_demo()` del motor.
         _ => ([0.0, 0.35, 0.0], 120.0, 0.35, 0.50, 7.9, 0.50, 5.1, 0.0),
     };
@@ -103,8 +111,13 @@ pub(crate) fn preset_values(material: &'static str) -> EmitterValues {
             "mass_water" => [0.08, 0.28, 0.42],
             // Azul del preset GPU `EmitterConfig::water()`.
             "water" => [0.62, 0.82, 1.0],
+            // Warm white of `EmitterConfig::light()`.
+            "light" => [1.0, 0.94, 0.82],
             _ => [1.0, 1.0, 1.0],
         },
+        intensity: if material == "light" { 4.0 } else { 1.0 },
+        range: if material == "light" { 15.0 } else { 0.0 },
+        cast_shadows: material == "light",
         viscosity: match material {
             // `drag` del preset `EmitterConfig::water()`.
             "water" => 0.18,
@@ -131,6 +144,8 @@ pub(crate) struct EmitterFieldMask {
     pub cell_size: bool,
     pub color: bool,
     pub viscosity: bool,
+    /// `light`: owns color, size, intensity, range and cast_shadows.
+    pub light: bool,
 }
 
 pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
@@ -149,6 +164,23 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             cell_size: false,
             color: true,
             viscosity: false,
+            light: false,
+        },
+        "light" => EmitterFieldMask {
+            rate: false,
+            gravity: false,
+            drag: false,
+            turbulence: false,
+            cohesion: false,
+            ground_y: false,
+            wind: false,
+            ground_collision: false,
+            accumulate: false,
+            splash: false,
+            cell_size: false,
+            color: true,
+            viscosity: false,
+            light: true,
         },
         "liquid_cube" => EmitterFieldMask {
             rate: false,
@@ -164,6 +196,7 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             cell_size: true,
             color: true,
             viscosity: false,
+            light: false,
         },
         "fog" => EmitterFieldMask {
             rate: true,
@@ -179,6 +212,7 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             cell_size: false,
             color: false,
             viscosity: false,
+            light: false,
         },
         "sand" => EmitterFieldMask {
             rate: true,
@@ -194,6 +228,7 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             cell_size: false,
             color: false,
             viscosity: false,
+            light: false,
         },
         "water" => EmitterFieldMask {
             rate: true,
@@ -210,6 +245,7 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             cell_size: false,
             color: true,
             viscosity: true,
+            light: false,
         },
         // fuego y humo: flotabilidad, drag, curl y viento. Sin suelo ni cohesi�n.
         _ => EmitterFieldMask {
@@ -226,6 +262,7 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             cell_size: false,
             color: false,
             viscosity: false,
+            light: false,
         },
     }
 }
@@ -285,6 +322,8 @@ pub(crate) struct EmitterRanges {
     pub amount: FieldRange,
     pub depth: FieldRange,
     pub area: FieldRange,
+    pub intensity: FieldRange,
+    pub range: FieldRange,
 }
 
 /// Construye el comando de alta/upsert para una fila de emisor.
@@ -339,6 +378,12 @@ pub(crate) fn emitter_command_for(row: &EmitterRow) -> serde_json::Value {
     });
     if liquid {
         command["color"] = json!(values.color);
+    }
+    if row.material == "light" {
+        command["color"] = json!(values.color);
+        command["intensity"] = json!(values.intensity);
+        command["range"] = json!(values.range);
+        command["cast_shadows"] = json!(values.cast_shadows);
     }
     command
 }
@@ -411,6 +456,24 @@ pub(crate) fn field_ranges(material: &str) -> EmitterRanges {
                 min: 0.5,
                 max: 6.0,
                 step: 0.1,
+            },
+        ),
+        // Luz: orbe estacionaria; `size` es el radio de la orbe.
+        "light" => (
+            FieldRange {
+                min: 0.0,
+                max: 0.0,
+                step: 0.0,
+            },
+            FieldRange {
+                min: 0.1,
+                max: 5.0,
+                step: 0.05,
+            },
+            FieldRange {
+                min: 1.0e9,
+                max: 1.0e9,
+                step: 0.0,
             },
         ),
         // Cubo de l�quidos: el aut�mata no tiene emisi�n ni tama�o de part�cula;
@@ -517,6 +580,16 @@ pub(crate) fn field_ranges(material: &str) -> EmitterRanges {
             min: 0.0,
             max: 2048.0,
             step: 1.0,
+        },
+        intensity: FieldRange {
+            min: 0.0,
+            max: 20.0,
+            step: 0.1,
+        },
+        range: FieldRange {
+            min: 0.5,
+            max: 60.0,
+            step: 0.5,
         },
     }
 }

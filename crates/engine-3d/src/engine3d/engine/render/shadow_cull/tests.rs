@@ -104,6 +104,83 @@ fn each_cascade_takes_its_slice_and_detail() {
 }
 
 #[test]
+fn point_light_culling_reaches_only_casters_inside_its_range() {
+    let mut lights = PointLightCulling::default();
+    assert!(lights.is_empty());
+    assert!(!lights.intersects_aabb(Vec3::ZERO, Vec3::ONE));
+
+    lights.set(1, Vec3::new(10.0, 0.0, 0.0), 5.0);
+    assert!(!lights.is_empty());
+    assert!(lights.intersects_aabb(Vec3::new(14.0, 0.0, 0.0), Vec3::splat(1.0)));
+    assert!(!lights.intersects_aabb(Vec3::new(20.0, 0.0, 0.0), Vec3::splat(1.0)));
+    assert!(lights.get(1).is_some());
+    assert!(lights.get(0).is_none());
+}
+
+#[test]
+fn point_light_face_test_matches_the_shader_face_wedge() {
+    let light = PointLightCull::new(Vec3::ZERO, 20.0);
+    // Box on +X: face 0, not face 1/2/4.
+    let plus_x = Vec3::new(6.0, 0.0, 0.0);
+    assert!(light.face_intersects_aabb(0, plus_x, Vec3::splat(1.0)));
+    assert!(!light.face_intersects_aabb(1, plus_x, Vec3::splat(1.0)));
+    assert!(!light.face_intersects_aabb(2, plus_x, Vec3::splat(1.0)));
+    assert!(!light.face_intersects_aabb(4, plus_x, Vec3::splat(1.0)));
+
+    // Beyond range is rejected even on the right face.
+    assert!(!light.face_intersects_aabb(0, Vec3::new(25.0, 0.0, 0.0), Vec3::splat(1.0)));
+    // Behind the +X face (inside -X) is rejected by face 0.
+    assert!(!light.face_intersects_aabb(0, Vec3::new(-6.0, 0.0, 0.0), Vec3::splat(1.0)));
+
+    // AABB crossing face boundaries is accepted by both faces (conservative).
+    let corner = Vec3::new(4.0, 0.0, 6.0);
+    assert!(light.face_intersects_aabb(0, corner, Vec3::splat(4.0)));
+    assert!(light.face_intersects_aabb(4, corner, Vec3::splat(4.0)));
+}
+
+#[test]
+fn point_light_spans_skip_ranges_outside_the_face() {
+    let light = PointLightCull::new(Vec3::ZERO, 20.0);
+    let range = |start, x, z, radius| CasterRange {
+        start,
+        count: 100,
+        center: Vec3::new(x, 0.0, z),
+        half: Vec3::splat(1.0),
+        radius,
+    };
+    let ranges = [
+        range(0, 8.0, 0.0, 1.0),
+        range(100, 10.0, 0.0, 1.0),
+        range(200, -8.0, 0.0, 1.0),
+        range(300, 30.0, 0.0, 1.0),
+    ];
+    let mut plus_x = Vec::new();
+    point_light_spans(&ranges, &light, 0, |first, count| {
+        plus_x.push((first, count))
+    });
+    assert_eq!(plus_x, [(0, 200)], "adjacent runs merge; others are culled");
+    let mut minus_x = Vec::new();
+    point_light_spans(&ranges, &light, 1, |first, count| {
+        minus_x.push((first, count))
+    });
+    assert_eq!(minus_x, [(200, 100)]);
+}
+
+#[test]
+fn skinned_face_runs_keep_only_contiguous_visible_instances() {
+    let light = PointLightCull::new(Vec3::ZERO, 20.0);
+    let bounds = [
+        (Vec3::new(6.0, 0.0, 0.0), Vec3::splat(1.0)),
+        (Vec3::new(-6.0, 0.0, 0.0), Vec3::splat(1.0)),
+        (Vec3::new(8.0, 0.0, 0.0), Vec3::splat(1.0)),
+        (Vec3::new(9.0, 0.0, 0.0), Vec3::splat(1.0)),
+    ];
+    let mut runs = Vec::new();
+    face_instance_runs(&bounds, &light, 0, |first, count| runs.push((first, count)));
+    assert_eq!(runs, [(0, 1), (2, 2)]);
+}
+
+#[test]
 fn spans_skip_what_a_cascade_cannot_see() {
     let shadows = culling(Vec3::Y, 500.0, &[40.0, 100.0]);
     let range = |start, z, radius| CasterRange {

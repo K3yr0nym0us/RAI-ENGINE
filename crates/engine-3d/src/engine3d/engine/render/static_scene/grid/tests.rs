@@ -16,6 +16,7 @@ fn view(eye: Vec3) -> View {
         frustum: FrustumPlanes::from_view_proj(&(projection * camera)),
         eye,
         casters: None,
+        point_casters: PointLightCulling::default(),
         thresholds: THRESHOLDS,
         levels: 3,
     }
@@ -225,6 +226,19 @@ fn only_real_changes_move_the_revision() {
     grid.clear();
     let (assembly, _, _) = run(&mut grid, &view(EYE), Instant::now());
     assert!(drawn(&assembly).is_empty());
+}
+
+#[test]
+fn point_light_ranges_collect_only_nearby_casters() {
+    let mut grid = Grid::default();
+    grid.upsert(item(1, Vec3::new(2.0, 0.0, 60.0)));
+    grid.upsert(item(2, Vec3::new(120.0, 0.0, 60.0)));
+    let mut lit = view(EYE);
+    lit.point_casters.set(0, Vec3::new(0.0, 0.0, 60.0), 5.0);
+    let (assembly, _, _) = run(&mut grid, &lit, Instant::now());
+    let draw = &assembly.batches.opaque[0];
+    assert_eq!(draw.entity_ids, [1], "only the caster inside the range");
+    assert_eq!(draw.forward_count, 0);
 }
 
 #[test]

@@ -36,6 +36,13 @@ pub struct FrameRenderer {
     pub(super) samplers: Vec<vk::Sampler>,
     pub(super) sets: DescriptorSets,
     pub(super) scene_ubo: [GpuBuffer; FRAMES],
+    /// Point-light UBO per frame slot (binding 5 of the scene set).
+    pub(super) light_ubo: [GpuBuffer; FRAMES],
+    /// Real layout of the point-light shadow depth array.
+    pub(super) point_shadow_layout: vk::ImageLayout,
+    /// Shadow pipelines without back-face culling for the cube-face depth passes.
+    pub(super) point_shadow_pipeline: vk::Pipeline,
+    pub(super) point_shadow_skinned_pipeline: vk::Pipeline,
     /// Seis view-proj de sonda (binding 4 del set de escena) para el pase multiview.
     pub(super) probe_faces_ubo: [GpuBuffer; FRAMES],
     /// Forward/skinned con `view_mask` y `PROBE_MULTIVIEW = true` (solo con la feature).

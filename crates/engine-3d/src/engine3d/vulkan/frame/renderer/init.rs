@@ -129,6 +129,10 @@ pub(super) fn build_new(
         host_buffer(gpu, SCENE_UBO_BYTES as u64, "scene-ubo-0")?,
         host_buffer(gpu, SCENE_UBO_BYTES as u64, "scene-ubo-1")?,
     ];
+    let light_ubo = [
+        host_buffer(gpu, LIGHT_UBO_BYTES as u64, "lights-ubo-0")?,
+        host_buffer(gpu, LIGHT_UBO_BYTES as u64, "lights-ubo-1")?,
+    ];
     let probe_faces_ubo = [
         host_buffer(gpu, 6 * 64, "probe-faces-0")?,
         host_buffer(gpu, 6 * 64, "probe-faces-1")?,
@@ -180,6 +184,15 @@ pub(super) fn build_new(
     for slot in 0..FRAMES {
         write_uniform(device, sets.scene[slot], 0, &scene_ubo[slot])?;
         write_uniform(device, sets.scene[slot], 4, &probe_faces_ubo[slot])?;
+        write_uniform(device, sets.scene[slot], 5, &light_ubo[slot])?;
+        write_combined(
+            device,
+            sets.scene[slot],
+            6,
+            targets.point_shadow.view,
+            shadow_sampler,
+            vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+        )?;
         // SSR binding 3: prefijo de cámara del mismo UBO que ya consume el forward.
         write_uniform(device, sets.ssr[slot], 3, &scene_ubo[slot])?;
         write_combined(
@@ -581,6 +594,34 @@ pub(super) fn build_new(
     };
     // Pool GPU de partículas: pipelines y descriptores dedicados, sin tocar el registro
     // indexado de `pipelines` del renderer (el MSAA hace pop de los últimos).
+    // Point-light shadow pipelines: same depth-only shaders and layouts as the
+    // sun pass, without back-face culling (cube faces use our own basis).
+    let point_shadow = graphics(
+        device,
+        gpu.pipeline_cache(),
+        shadow_layout,
+        shadow_vert,
+        None,
+        &shadow_static_vertex(),
+        &[],
+        Some(DEPTH),
+        false,
+        false,
+        &mut pipelines,
+    )?;
+    let point_shadow_skinned = graphics(
+        device,
+        gpu.pipeline_cache(),
+        shadow_skinned_layout,
+        shadow_skinned_vert,
+        None,
+        &skinned_vertex(),
+        &[],
+        Some(DEPTH),
+        false,
+        false,
+        &mut pipelines,
+    )?;
     let volume = VolumetricState::new(gpu, 32, 8, 0.0)?;
     let volume_ubos = [volume.ubo(0).buffer, volume.ubo(1).buffer];
     let atomic_views = [volume.atomic_view(0), volume.atomic_view(1)];
@@ -698,6 +739,10 @@ pub(super) fn build_new(
         samplers,
         sets,
         scene_ubo,
+        light_ubo,
+        point_shadow_layout: DEPTH_READ_ONLY,
+        point_shadow_pipeline: point_shadow,
+        point_shadow_skinned_pipeline: point_shadow_skinned,
         probe_faces_ubo,
         probe_mv_forward,
         probe_mv_skinned,

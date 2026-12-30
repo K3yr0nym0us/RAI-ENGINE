@@ -611,7 +611,7 @@ pub enum EngineCommand3dOnly {
     },
     /// Partículas GPU-driven: alta de un emisor con preset del material + overrides.
     AddParticleEmitter {
-        /// `fire | smoke | fog | rain | snow | sand | water`.
+        /// `fire | smoke | fog | rain | snow | sand | water | light`.
         #[serde(default = "default_particle_material")]
         material: String,
         #[serde(default)]
@@ -652,10 +652,19 @@ pub enum EngineCommand3dOnly {
         accumulate: Option<bool>,
         #[serde(default)]
         splash: Option<bool>,
-        /// Color RGB base de los líquidos (solo `water`); el motor conserva el
-        /// gradiente alfa del preset.
+        /// Color RGB base de los líquidos (`water`) o de la luz (`light`); el
+        /// motor conserva el gradiente alfa del preset.
         #[serde(default)]
         color: Option<[f32; 3]>,
+        /// Light only: point light intensity.
+        #[serde(default)]
+        intensity: Option<f32>,
+        /// Light only: reach of the light in metres (smooth to zero at range).
+        #[serde(default)]
+        range: Option<f32>,
+        /// Light only: render an omnidirectional shadow map.
+        #[serde(default)]
+        cast_shadows: Option<bool>,
         /// F5: id asignado por la UI (ids altos) para poder borrar el emisor después.
         #[serde(default)]
         id: Option<u64>,

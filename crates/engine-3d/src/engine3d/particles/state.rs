@@ -24,6 +24,9 @@ impl crate::engine3d::engine::State {
         accumulate: Option<bool>,
         splash: Option<bool>,
         color: Option<[f32; 3]>,
+        intensity: Option<f32>,
+        range: Option<f32>,
+        cast_shadows: Option<bool>,
         id: Option<u64>,
     ) -> u64 {
         let mut config = match material {
@@ -44,6 +47,7 @@ impl crate::engine3d::engine::State {
             MaterialKind::Sand => EmitterConfig::sand(),
             MaterialKind::Water => EmitterConfig::water(),
             MaterialKind::Sun => EmitterConfig::sun(position, 0.5),
+            MaterialKind::Light => EmitterConfig::light(position),
         };
         config.material = material;
         config.origin = position;
@@ -122,6 +126,15 @@ impl crate::engine3d::engine::State {
         }
         if let Some(value) = splash {
             config.splash = value;
+        }
+        if let Some(value) = intensity {
+            config.intensity = value.max(0.0);
+        }
+        if let Some(value) = range {
+            config.light_range = value.max(0.05);
+        }
+        if let Some(value) = cast_shadows {
+            config.cast_shadows = value;
         }
         self.particles.add_or_with_id(id, config)
     }

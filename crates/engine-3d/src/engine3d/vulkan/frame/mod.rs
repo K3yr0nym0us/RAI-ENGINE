@@ -25,6 +25,7 @@ pub mod gbuffer;
 pub mod layouts;
 pub mod particles;
 pub mod pipelines;
+pub mod point_shadow;
 pub mod present;
 pub mod reflections;
 pub mod rt;
@@ -52,6 +53,6 @@ pub(crate) use self::renderer::{
 pub(super) use self::support::*;
 pub(super) use self::types::{BlasCacheEntry, BlasGeometry};
 pub use self::types::{
-    FrameInput, GizmoBatch, MeshBatch, ParticleBatch, ParticleCamera, ProbeCapture, RtBatch,
-    ShadowDraw, SkinnedBatch,
+    FrameInput, GizmoBatch, MeshBatch, ParticleBatch, ParticleCamera, PointLightGpu,
+    PointLightsUniform, ProbeCapture, RtBatch, ShadowDraw, SkinnedBatch, SkinnedShadowDraw,
 };

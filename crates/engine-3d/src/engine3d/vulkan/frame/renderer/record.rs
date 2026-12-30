@@ -47,6 +47,7 @@ pub(super) fn record_frame(
         // anterior ya no describe la realidad y hay que reiniciarlo.
         renderer.depth_layout = DEPTH_ATTACHMENT;
         renderer.shadow_layout = DEPTH_ATTACHMENT;
+        renderer.point_shadow_layout = DEPTH_READ_ONLY;
         // `recreate` también destruye el G-buffer multisampleado y el shadow map en su tamaño
         // base: hay que volver a crearlos, si no MSAA (ni el tamaño SSAA) se apaga solo tras
         // un resize porque `ensure_msaa` ve el mismo nivel de muestras y sale por su early-return.
@@ -179,6 +180,7 @@ pub(super) fn record_frame(
     phase!(phase, "record/uploads");
     let slot = frame.slot.min(FRAMES - 1);
     renderer.scene_ubo[slot].write(0, input.scene)?;
+    renderer.light_ubo[slot].write(0, bytemuck::bytes_of(input.point_lights))?;
     {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("engine3d/prepare_uploads");
@@ -264,6 +266,9 @@ pub(super) fn record_frame(
         // entero es lo que apunta el descriptor del `sampler2DArrayShadow`.
         renderer.shadow_read_only(&device, cmd);
     }
+    // Point-light shadows are independent of the sun tier: skipped entirely when
+    // no active light requests shadows.
+    renderer.point_shadow_pass(slot, input, &device, cmd)?;
     for capture in input.probe_captures {
         renderer.capture_probe(slot, input, *capture, &pipes, &device, cmd)?;
     }

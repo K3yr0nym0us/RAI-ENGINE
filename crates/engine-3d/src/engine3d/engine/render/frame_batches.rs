@@ -3,7 +3,16 @@ use crate::engine3d::config_3d::lod_policy;
 use crate::engine3d::config_3d::lod_transition::{fade_in_code, fade_out_code};
 use crate::engine3d::config_3d::model_lod::{BILLBOARD_LEVEL, lod_distance};
 use crate::engine3d::config_3d::runtime_lod::lod_indices;
-use crate::engine3d::engine::render::shadow_cull::{CasterVolume, ShadowCulling, caster_spans};
+use crate::engine3d::engine::render::shadow_cull::{
+    CasterRange, CasterVolume, PointLightCulling, ShadowCulling, caster_spans, point_light_spans,
+};
+use crate::engine3d::particles::light::{MAX_SHADOWED_POINT_LIGHTS, POINT_SHADOW_FACES};
+
+/// Shadow culling inputs for the static mesh batches.
+pub(super) struct StaticShadowInputs<'a> {
+    pub shadows: &'a ShadowCulling,
+    pub point_lights: &'a PointLightCulling,
+}
 
 /// Mesh batches of the static entities.
 pub(super) struct StaticMeshBatches<'a> {
@@ -12,6 +21,8 @@ pub(super) struct StaticMeshBatches<'a> {
     pub casters: Vec<MeshBatch<'a>>,
     /// Draws of each cascade.
     pub shadow_draws: Vec<Vec<ShadowDraw<'a>>>,
+    /// Draws per point-light shadow face (`slot * 6 + face`).
+    pub point_shadow_draws: Vec<Vec<ShadowDraw<'a>>>,
     pub transparent: Vec<MeshBatch<'a>>,
 }
 
@@ -26,7 +37,7 @@ pub(super) fn build_static_mesh_batches<'a>(
         crate::engine3d::mesh::InstanceData,
         crate::engine3d::texture::AlbedoArray,
     )],
-    shadows: &ShadowCulling,
+    lights: StaticShadowInputs<'a>,
 ) -> StaticMeshBatches<'a> {
     #[cfg(feature = "profiling")]
     puffin::profile_scope!("build_static_mesh_batches");
@@ -57,17 +68,51 @@ pub(super) fn build_static_mesh_batches<'a>(
             static_batches.extend(batch_of(b, b.instances.len()));
         }
     }
-    let mut shadow_draws: Vec<Vec<ShadowDraw>> =
-        shadows.cascades.iter().map(|_| Vec::new()).collect();
+    let mut shadow_draws: Vec<Vec<ShadowDraw<'a>>> =
+        lights.shadows.cascades.iter().map(|_| Vec::new()).collect();
+    let any_point_shadow = !lights.point_lights.is_empty();
+    let mut point_shadow_draws: Vec<Vec<ShadowDraw<'a>>> = if any_point_shadow {
+        (0..MAX_SHADOWED_POINT_LIGHTS * POINT_SHADOW_FACES)
+            .map(|_| Vec::new())
+            .collect()
+    } else {
+        Vec::new()
+    };
     {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("scene/shadow_draws");
+        let push_point_ranges = |point_shadow_draws: &mut Vec<Vec<ShadowDraw<'a>>>,
+                                 batch: usize,
+                                 vertex: &'a crate::engine3d::vulkan::GpuBuffer,
+                                 index: &'a crate::engine3d::vulkan::GpuBuffer,
+                                 index_count: u32,
+                                 ranges: &[CasterRange]| {
+            for slot in 0..MAX_SHADOWED_POINT_LIGHTS {
+                let Some(light) = lights.point_lights.get(slot) else {
+                    continue;
+                };
+                for face in 0..POINT_SHADOW_FACES {
+                    let draws = &mut point_shadow_draws[slot * POINT_SHADOW_FACES + face];
+                    point_light_spans(ranges, light, face, |first, count| {
+                        draws.push(ShadowDraw {
+                            batch,
+                            vertex,
+                            index,
+                            index_count,
+                            first,
+                            count,
+                        });
+                    });
+                }
+            }
+        };
         for (b, list) in retained.batches.opaque.iter().zip(&retained.casters) {
             let Some(batch) = batch_of(b, b.instances.len()) else {
                 continue;
             };
             let index = shadow_static_batches.len();
-            for (cascade, draws) in shadows.cascades.iter().zip(&mut shadow_draws) {
+            let (vertex, index_buf, index_count) = (batch.vertex, batch.index, batch.index_count);
+            for (cascade, draws) in lights.shadows.cascades.iter().zip(&mut shadow_draws) {
                 // Baked variants only: simplified terrain under its full
                 // detail receiver would leak light.
                 let coarser = (b.lod + 1..=cascade.level).rev().find_map(|level| {
@@ -76,7 +121,7 @@ pub(super) fn build_static_mesh_batches<'a>(
                 });
                 let (vertex, triangles, index_count) = match coarser {
                     Some(mesh) => (&mesh.vertex_buffer, &mesh.index_buffer, mesh.index_count),
-                    None => (batch.vertex, batch.index, batch.index_count),
+                    None => (vertex, index_buf, index_count),
                 };
                 caster_spans(&list.ranges, cascade, |first, count| {
                     draws.push(ShadowDraw {
@@ -89,6 +134,16 @@ pub(super) fn build_static_mesh_batches<'a>(
                     });
                 });
             }
+            if any_point_shadow {
+                push_point_ranges(
+                    &mut point_shadow_draws,
+                    index,
+                    vertex,
+                    index_buf,
+                    index_count,
+                    &list.ranges,
+                );
+            }
             shadow_static_batches.push(batch);
         }
         // Few and short lived: every cascade takes them whole.
@@ -96,15 +151,33 @@ pub(super) fn build_static_mesh_batches<'a>(
             let Some(batch) = batch_of(b, b.instances.len()) else {
                 continue;
             };
+            let index = shadow_static_batches.len();
             for draws in &mut shadow_draws {
                 draws.push(ShadowDraw {
-                    batch: shadow_static_batches.len(),
+                    batch: index,
                     vertex: batch.vertex,
                     index: batch.index,
                     index_count: batch.index_count,
                     first: 0,
                     count: batch.instance_count,
                 });
+            }
+            if any_point_shadow {
+                for slot in 0..MAX_SHADOWED_POINT_LIGHTS {
+                    if lights.point_lights.get(slot).is_none() {
+                        continue;
+                    }
+                    for face in 0..POINT_SHADOW_FACES {
+                        point_shadow_draws[slot * POINT_SHADOW_FACES + face].push(ShadowDraw {
+                            batch: index,
+                            vertex: batch.vertex,
+                            index: batch.index,
+                            index_count: batch.index_count,
+                            first: 0,
+                            count: batch.instance_count,
+                        });
+                    }
+                }
             }
             shadow_static_batches.push(batch);
         }
@@ -135,6 +208,7 @@ pub(super) fn build_static_mesh_batches<'a>(
         forward: static_batches,
         casters: shadow_static_batches,
         shadow_draws,
+        point_shadow_draws,
         transparent: static_transparent_batches,
     }
 }
@@ -219,6 +293,7 @@ impl State {
         frustum_vp: &Mat4,
         eye: GlamVec3,
         casters: Option<CasterVolume>,
+        point_casters: PointLightCulling,
         probe_fields: &[crate::engine3d::probe_registry::ProbeField],
     ) -> (static_scene::Assembly, PartitionedBatches) {
         #[cfg(feature = "profiling")]
@@ -228,7 +303,7 @@ impl State {
         self.lod_transitions.begin_frame();
         let now = std::time::Instant::now();
         self.sync_static_scene(&mut cache, probe_fields);
-        self.cull_static_scene(&mut cache, frustum_vp, eye, casters, now);
+        self.cull_static_scene(&mut cache, frustum_vp, eye, casters, point_casters, now);
 
         let mut scratch = std::mem::take(&mut self.scene_batch_scratch);
         let mut staged = std::mem::take(&mut scratch.staged);
@@ -282,8 +357,9 @@ impl State {
                     continue;
                 }
                 let strict = is_ground || frustum.intersects_aabb(mesh_center, mesh_half);
-                let caster =
-                    casters.is_some_and(|volume| volume.intersects_aabb(mesh_center, mesh_half));
+                let caster = casters
+                    .is_some_and(|volume| volume.intersects_aabb(mesh_center, mesh_half))
+                    || point_casters.intersects_aabb(mesh_center, mesh_half);
                 if !strict && !caster {
                     continue;
                 }
