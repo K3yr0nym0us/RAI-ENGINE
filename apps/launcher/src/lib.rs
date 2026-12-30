@@ -11,6 +11,7 @@ mod gpu;
 mod i18n;
 mod project;
 mod projects;
+mod projects_dialog;
 mod theme;
 mod ui;
 mod updater;

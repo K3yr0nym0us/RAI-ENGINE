@@ -261,10 +261,15 @@ impl ApplicationHandler<UserEvent> for LauncherApplication {
             .as_ref()
             .is_some_and(|window| window.window.id() == window_id);
         if !is_main {
-            if let Some(projects) = self.projects.as_mut()
-                && projects.id() == window_id
-                && let Some(action) = projects.window_event(&event)
-            {
+            let mut action = None;
+            if let Some(projects) = self.projects.as_mut() {
+                if projects.id() == window_id {
+                    action = projects.window_event(event_loop, &event);
+                } else if projects.dialog_id() == Some(window_id) {
+                    projects.dialog_event(&event);
+                }
+            }
+            if let Some(action) = action {
                 self.handle_projects_action(action);
             }
             return;
