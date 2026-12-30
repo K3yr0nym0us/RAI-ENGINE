@@ -120,6 +120,32 @@ pub(super) fn opencode_config(mcp_exe: &Path, discovery: &Path) -> String {
         "update": "disable",
         "snapshots": false,
         "formatter": false,
+        "agents": {
+            "researcher": {
+                "description": "Searches the web for 3D models, textures and asset info in the background; reports findings without editing the project",
+                "mode": "subagent",
+                "system": "You research the web for the user's project. Use playwright_* tools only for what the user asked; every call asks the user for approval. Report source URLs, licenses, sizes and exact findings concisely. Never edit the project or claim to have imported anything.",
+                "permissions": [
+                    { "action": "*", "resource": "*", "effect": "deny" },
+                    { "action": "playwright_*", "resource": "*", "effect": "ask" },
+                    { "action": "read", "resource": "docs/ai/**", "effect": "allow" },
+                    { "action": "glob", "resource": "docs/ai/**", "effect": "allow" },
+                    { "action": "grep", "resource": "docs/ai/**", "effect": "allow" }
+                ]
+            },
+            "builder": {
+                "description": "Builds and edits scenes, entities and UI in the running editor using rai_engine_* tools",
+                "mode": "subagent",
+                "system": "You build and modify scenes and systems in the running RAI-ENGINE editor using rai_engine_* MCP tools. Read docs/ai as needed. Report results and problems concisely; the user tests your builds.",
+                "permissions": [
+                    { "action": "*", "resource": "*", "effect": "deny" },
+                    { "action": "rai_engine_*", "resource": "*", "effect": "allow" },
+                    { "action": "read", "resource": "docs/ai/**", "effect": "allow" },
+                    { "action": "glob", "resource": "docs/ai/**", "effect": "allow" },
+                    { "action": "grep", "resource": "docs/ai/**", "effect": "allow" }
+                ]
+            }
+        },
         "mcp": {
             "servers": {
                 "rai_engine": {
@@ -130,11 +156,20 @@ pub(super) fn opencode_config(mcp_exe: &Path, discovery: &Path) -> String {
                     },
                     "codemode": false,
                     "protocol": "legacy"
+                },
+                "playwright": {
+                    "type": "local",
+                    "command": ["npx", "-y", "@playwright/mcp@latest", "--headless", "--isolated"],
+                    "codemode": false,
+                    "protocol": "legacy"
                 }
             }
         },
         "permissions": [
             { "action": "*", "resource": "*", "effect": "deny" },
+            { "action": "playwright_*", "resource": "*", "effect": "ask" },
+            { "action": "subagent", "resource": "researcher", "effect": "allow" },
+            { "action": "subagent", "resource": "builder", "effect": "allow" },
             { "action": "read", "resource": "docs/ai/**", "effect": "allow" },
             { "action": "glob", "resource": "docs/ai/**", "effect": "allow" },
             { "action": "grep", "resource": "docs/ai/**", "effect": "allow" },

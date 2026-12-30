@@ -73,11 +73,22 @@ impl ChatStatus {
     }
 }
 
+/// Pending user approval requested by the OpenCode server for a tool call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssistantPermission {
+    pub session_id: String,
+    pub request_id: String,
+    pub action: String,
+    pub resources: Vec<String>,
+}
+
 /// Event produced by an [`AssistantBackend`] poll.
 #[derive(Debug, Clone)]
 pub enum AssistantEvent {
     /// Append text to the streaming assistant bubble.
     Delta(String),
+    /// A tool call is waiting for the user's approval.
+    PermissionRequest(AssistantPermission),
     /// The turn ended: `Ok` normally, `Err` with the backend error.
     Finished(Result<(), String>),
 }

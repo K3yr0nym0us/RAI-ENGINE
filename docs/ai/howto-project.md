@@ -19,5 +19,5 @@ Stable channel by default; beta: start the launcher with the environment variabl
 - Click the mascot (bottom right) to open or close the chat; drag it anywhere. Enter sends.
 - Type /models to change model; changing it (or cancelling a reply) restarts the conversation.
 - Drag the bubble edges to resize; its top icons collapse, clear and close.
-- The mascot's gear opens settings: only the OpenCode Go token (Connect/Disconnect) and "Connect OpenCode account". Free models need no account. Nothing to install: it is ready when the editor starts.
-- It can only read docs/ai and act through the editor's MCP tools; no access to your disk or a shell.
+- The mascot's gear opens settings: only the OpenCode Go token (Connect/Disconnect) and "Connect OpenCode account". After the browser login the account row shows Connected on its own. Free models need no account. Nothing to install: it is ready when the editor starts.
+- It can only read docs/ai, act through the editor's MCP tools and browse the web with Playwright when you ask it to. Every browser call asks your permission ("Yes, allow" or "Reject"). It works in the background: you can keep sending messages while it runs, and it can delegate independent tasks to background subagents. No access to your disk or a shell.

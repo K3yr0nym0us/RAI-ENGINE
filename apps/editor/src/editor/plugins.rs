@@ -237,6 +237,35 @@ pub fn action(app: &mut EditorApp, action: &str, args: Value) {
                 runtime::start_login().map(|_| json!({ "ok": true }))
             });
         }
+        "assistant_connection" => {
+            app.assistant.settings_connection_refreshing = true;
+            runtime::run_action_async(app, "assistant_connection", || {
+                Ok(json!({ "ok": true, "settings": runtime::assistant_settings() }))
+            });
+        }
+        "permission_reply" => {
+            let session_id = args
+                .get("session_id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let request_id = args
+                .get("request_id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let decision = args
+                .get("decision")
+                .and_then(Value::as_str)
+                .unwrap_or("reject")
+                .to_string();
+            app.assistant.permission_busy = true;
+            let replied_id = request_id.clone();
+            runtime::run_action_async(app, "permission_reply", move || {
+                runtime::reply_permission(&session_id, &request_id, &decision)
+                    .map(|_| json!({ "ok": true, "request_id": replied_id }))
+            });
+        }
         _ => {}
     }
 }
@@ -248,6 +277,33 @@ pub fn apply_result(app: &mut EditorApp, id: u64, action: &str, result: &Value) 
             app.assistant.apply_settings_bootstrap(result);
             return;
         }
+        "assistant_connection" => {
+            app.assistant.settings_connection_refreshing = false;
+            if let Some(settings) = result.get("settings") {
+                app.assistant.apply_connection_settings(settings);
+            }
+            return;
+        }
+        "permission_reply" => {
+            app.assistant.permission_busy = false;
+            if result.get("ok").and_then(Value::as_bool) == Some(true) {
+                app.assistant.permission_error = None;
+                if let Some(request_id) = result.get("request_id").and_then(Value::as_str) {
+                    app.assistant
+                        .permission_requests
+                        .retain(|request| request.request_id != request_id);
+                }
+            } else {
+                app.assistant.permission_error = Some(
+                    result
+                        .get("error")
+                        .and_then(Value::as_str)
+                        .unwrap_or("Permission reply failed")
+                        .to_string(),
+                );
+            }
+            return;
+        }
         "connect_go" | "disconnect_go" => {
             if app.assistant.finish_settings_action(result) {
                 app.assistant.settings_token.clear();
@@ -256,7 +312,9 @@ pub fn apply_result(app: &mut EditorApp, id: u64, action: &str, result: &Value) 
             return;
         }
         "start_login" => {
-            app.assistant.finish_settings_action(result);
+            if app.assistant.finish_settings_action(result) {
+                app.assistant.settings_connection_checked_at = None;
+            }
             return;
         }
         _ => {}

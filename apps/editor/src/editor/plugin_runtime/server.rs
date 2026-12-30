@@ -310,25 +310,29 @@ pub(crate) fn assistant_selected_model() -> Option<String> {
         .map(str::to_string)
 }
 
-/// Credential id of the opencode-go credential in a GET /api/credential
-/// payload (`{data: Credential.Entry[]}`). With `active_only` only active
-/// credentials count (connected indicator); disconnect lookup may fall
-/// back to any opencode-go entry. Malformed entries are tolerated
-/// (skipped); ids must start alphanumeric and contain only path-safe
-/// characters, so `.`/`..`/unsafe ids never reach the DELETE route.
-pub(super) fn go_credential_id(response: &Value, active_only: bool) -> Option<String> {
+/// Single path-safe id segment (starts alphanumeric; letters, digits, `-`,
+/// `_`, `.` only), so `.`/`..`/unsafe ids never reach a route.
+fn path_safe_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    let leading_ok = chars.next().is_some_and(|c| c.is_ascii_alphanumeric());
+    leading_ok
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+}
+
+/// Credential id of an integration in a GET /api/credential payload
+/// (`{data: Credential.Entry[]}`). With `active_only` only active credentials
+/// count (connected indicator); disconnect lookup may fall back to any entry.
+/// Malformed entries are tolerated (skipped).
+fn credential_id(response: &Value, integration: &str, active_only: bool) -> Option<String> {
     let list = response.get("data")?.as_array()?;
-    let is_go =
-        |entry: &Value| entry.get("integrationID").and_then(Value::as_str) == Some("opencode-go");
+    let is_integration = |entry: &Value| {
+        entry.get("integrationID").and_then(Value::as_str) == Some(integration)
+    };
     let id_of = |entry: &Value| -> Option<String> {
         let id = entry.get("id")?.as_str()?;
-        let mut chars = id.chars();
-        let leading_ok = chars.next().is_some_and(|c| c.is_ascii_alphanumeric());
-        if leading_ok
-            && id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
-        {
+        if path_safe_id(id) {
             Some(id.to_string())
         } else {
             None
@@ -336,34 +340,49 @@ pub(super) fn go_credential_id(response: &Value, active_only: bool) -> Option<St
     };
     let active = list
         .iter()
-        .filter(|entry| is_go(entry) && entry.get("active").and_then(Value::as_bool) == Some(true))
+        .filter(|entry| {
+            is_integration(entry) && entry.get("active").and_then(Value::as_bool) == Some(true)
+        })
         .find_map(id_of);
     if active_only {
         active
     } else {
-        active.or_else(|| list.iter().filter(|entry| is_go(entry)).find_map(id_of))
+        active.or_else(|| list.iter().filter(|entry| is_integration(entry)).find_map(id_of))
     }
 }
 
-/// Persisted assistant settings plus the live OpenCode Go connection
-/// state. Connected is derived live from GET /api/credential on every
-/// bootstrap; the persisted `goConnected` flag is only an offline cache
-/// fallback when the credential fetch fails.
+pub(super) fn go_credential_id(response: &Value, active_only: bool) -> Option<String> {
+    credential_id(response, "opencode-go", active_only)
+}
+
+pub(super) fn opencode_credential_id(response: &Value, active_only: bool) -> Option<String> {
+    credential_id(response, "opencode", active_only)
+}
+
+/// Persisted assistant settings plus the live connection state of OpenCode Go
+/// and the OpenCode account. Connected flags are derived live from
+/// GET /api/credential on every bootstrap/poll; the persisted `goConnected`
+/// flag is only an offline cache fallback when the credential fetch fails.
 pub fn assistant_settings() -> Value {
     let prefs = super::preferences(ASSISTANT_ID);
-    let go_connected = endpoint()
-        .and_then(|endpoint| api(&endpoint, "/api/credential", "GET", None).ok())
-        .map(|value| go_credential_id(&value, true).is_some())
+    let credentials = endpoint()
+        .and_then(|endpoint| api(&endpoint, "/api/credential", "GET", None).ok());
+    let go_connected = credentials
+        .as_ref()
+        .map(|value| go_credential_id(value, true).is_some())
         .unwrap_or_else(|| {
             prefs
                 .get("goConnected")
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
         });
+    let opencode_connected = credentials
+        .as_ref()
+        .is_some_and(|value| opencode_credential_id(value, true).is_some());
     json!({
         "selectedModel": prefs.get("selectedModel").cloned().unwrap_or(Value::Null),
         "goConnected": go_connected,
-        "opencodeConnected": false,
+        "opencodeConnected": opencode_connected,
     })
 }
 
@@ -508,6 +527,30 @@ pub fn disconnect_go() -> Result<(), String> {
     }
     super::update_preferences(ASSISTANT_ID, json!({ "goConnected": false }));
     Ok(())
+}
+
+/// Replies to a pending OpenCode permission request (`once`, `always` or
+/// `reject`). Ids are validated as single path-safe segments before reaching
+/// the reply route.
+pub fn reply_permission(
+    session_id: &str,
+    request_id: &str,
+    decision: &str,
+) -> Result<(), String> {
+    if !path_safe_id(session_id) || !path_safe_id(request_id) {
+        return Err("Invalid permission request".to_string());
+    }
+    if !matches!(decision, "once" | "always" | "reject") {
+        return Err("Invalid permission decision".to_string());
+    }
+    let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;
+    api_expect_empty(
+        &endpoint,
+        &format!("/api/session/{session_id}/permission/{request_id}/reply"),
+        "POST",
+        Some(json!({ "decision": decision })),
+    )
+    .map_err(|_| "Permission reply failed".to_string())
 }
 
 /// Browser URL of an OAuth device attempt (`{location, data:{url,...}}`

@@ -26,8 +26,9 @@ pub use install::{
     apply_finished, apply_progress, cancel_install, install_async, run_action_async,
 };
 pub use server::{
-    assistant_settings, connect_go, disconnect_go, list_models, llm_snapshot_value, server_running,
-    set_model, shutdown_for_exit, start_login, start_server_async,
+    assistant_settings, connect_go, disconnect_go, list_models, llm_snapshot_value,
+    reply_permission, server_running, set_model, shutdown_for_exit, start_login,
+    start_server_async,
 };
 pub use state::{
     assistant_installed, library_path_for, plugin_install_available, read_state,

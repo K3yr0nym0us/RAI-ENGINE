@@ -522,7 +522,7 @@ fn models_suggestion_prefixes_and_dismissal() {
 
 #[test]
 fn chat_bubble_height_compact_growing_and_capped() {
-    let empty_h = chat_bubble_height(&[], false, false, false, false, false, None);
+    let empty_h = chat_bubble_height(&[], false, false, false, false, false, false, None);
     assert!((empty_h - 150.0).abs() < 0.01, "empty height {empty_h}");
 
     let one = [ChatMessage {
@@ -530,14 +530,16 @@ fn chat_bubble_height_compact_growing_and_capped() {
         text: "hi".to_string(),
         streaming: false,
     }];
-    let one_h = chat_bubble_height(&one, false, false, false, false, false, None);
+    let one_h = chat_bubble_height(&one, false, false, false, false, false, false, None);
     assert!(one_h > empty_h, "grows with messages: {one_h} vs {empty_h}");
 
     // Picker / suggestion add their blocks.
-    let picker_h = chat_bubble_height(&[], true, false, false, false, false, None);
+    let picker_h = chat_bubble_height(&[], true, false, false, false, false, false, None);
     assert!((picker_h - empty_h - MODELS_PICKER_RESERVE).abs() < 0.01);
-    let suggestion_h = chat_bubble_height(&[], false, true, false, false, false, None);
+    let suggestion_h = chat_bubble_height(&[], false, true, false, false, false, false, None);
     assert!((suggestion_h - empty_h - MODELS_SUGGESTION_HEIGHT).abs() < 0.01);
+    let permission_h = chat_bubble_height(&[], false, false, false, true, false, false, None);
+    assert!((permission_h - empty_h - PERMISSION_RESERVE).abs() < 0.01);
 
     // Hard cap even with everything present and a long history.
     let many: Vec<ChatMessage> = (0..30)
@@ -547,7 +549,7 @@ fn chat_bubble_height_compact_growing_and_capped() {
             streaming: false,
         })
         .collect();
-    let capped = chat_bubble_height(&many, true, true, true, true, true, None);
+    let capped = chat_bubble_height(&many, true, true, true, true, true, true, None);
     assert!((capped - BUBBLE_MAX_HEIGHT).abs() < 0.01, "cap {capped}");
     assert!(estimated_history_height(&many) > HISTORY_MAX_HEIGHT);
 
@@ -561,13 +563,14 @@ fn chat_bubble_height_compact_growing_and_capped() {
             false,
             false,
             false,
+            false,
             BUBBLE_MAX_HEIGHT,
             false
         ) - 274.0)
             .abs()
             < 0.01
     );
-    let picker_capped = chat_bubble_height(&many, true, false, false, false, false, None);
+    let picker_capped = chat_bubble_height(&many, true, false, false, false, false, false, None);
     assert!(
         (picker_capped - BUBBLE_MAX_HEIGHT).abs() < 0.01,
         "picker cap {picker_capped}"
@@ -691,11 +694,20 @@ fn resized_bubble_size_edges_anchors_and_clamps() {
 
     // User height is a floor over the auto height.
     assert_eq!(
-        chat_bubble_height(&[], false, false, false, false, false, Some(400.0)),
+        chat_bubble_height(&[], false, false, false, false, false, false, Some(400.0)),
         400.0
     );
     assert_eq!(
-        chat_bubble_height(&[], false, false, false, false, false, Some(100.0)),
+        chat_bubble_height(
+            &[],
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            Some(100.0)
+        ),
         BUBBLE_USER_MIN_HEIGHT
     );
 }
@@ -899,4 +911,26 @@ fn mood_follows_busy_and_unread_answer() {
 
     app.assistant.status = ChatStatus::Loading;
     assert_eq!(pet_mood(&app), PetMood::Thinking);
+}
+
+#[test]
+fn connection_refresh_waits_for_interval_and_in_flight_completion() {
+    let start = Instant::now();
+    assert!(connection_refresh_due(None, false, start));
+    assert!(!connection_refresh_due(None, true, start));
+    assert!(!connection_refresh_due(
+        Some(start),
+        false,
+        start + SETTINGS_CONNECTION_REFRESH - Duration::from_millis(1)
+    ));
+    assert!(connection_refresh_due(
+        Some(start),
+        false,
+        start + SETTINGS_CONNECTION_REFRESH
+    ));
+    assert!(!connection_refresh_due(
+        Some(start),
+        true,
+        start + SETTINGS_CONNECTION_REFRESH
+    ));
 }

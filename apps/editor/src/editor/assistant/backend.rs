@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
@@ -10,17 +10,18 @@ use crate::editor::cli::Locale;
 use crate::editor::i18n::tr;
 use crate::editor::plugin_runtime;
 
-use super::{AssistantBackend, AssistantEvent};
+use super::{AssistantBackend, AssistantEvent, AssistantPermission};
 
 const POLL_INTERVAL_MS: u64 = 800;
-/// Finalizes a turn when the reply stopped growing.
+/// Poll cadence while the session is idle but may still receive background
+/// subagent reports.
+const IDLE_POLL_INTERVAL_MS: u64 = 2_000;
+/// Finalizes a reply when the reply stopped growing.
 const STABILITY_MS: u64 = 45_000;
 /// Hard cap for one turn.
 const MAX_TURN_MS: u64 = 240_000;
 /// Granularity used to notice a cancellation while sleeping between polls.
 const CANCEL_CHECK_MS: u64 = 100;
-/// Consecutive message-listing failures tolerated before aborting a turn.
-const MAX_LIST_FAILURES: u32 = 5;
 
 // ---------------------------------------------------------------------------
 // Backend offline (fallback)
@@ -94,20 +95,22 @@ pub(super) struct ChatSession {
 
 /// Real chat over the OpenCode server.
 ///
-/// Protocol (docs/ai + the removed TS client):
-/// - `POST /api/session` `{ location: { directory }, agent, model }` → `data.id`
-/// - `POST /api/session/{id}/prompt` `{ text }`
-/// - `GET  /api/session/{id}/message` → `data[]` (assistant parts: text/tool)
+/// Protocol (docs/ai + OpenAPI):
+/// - `POST /api/session` `{ location, agent, model }` → `data.id`
+/// - `POST /api/session/{id}/prompt` `{ text, delivery }` (returns once queued)
+/// - `GET  /api/session/{id}/message?limit=200` → `data[]` (all types)
+/// - `GET  /api/session/{id}/permission` → pending approvals
+/// - `GET  /api/session?parentID={id}` → subagent child sessions
 /// - `POST /api/session/{id}/interrupt` `{}`
 ///
-/// The HTTP loop runs on a worker thread: `poll` only drains a channel, so the
-/// egui frame never blocks. A turn ends when the last assistant message has a
-/// non-empty `finish` and no pending tools, after [`STABILITY_MS`] without
-/// growth, or at the [`MAX_TURN_MS`] deadline. The real cap is slightly higher
-/// (~270 s): the deadline is checked between polls and one HTTP request may
-/// still be in flight (30 s client timeout).
+/// One persistent worker per backend polls the session in the background and
+/// accepts more user prompts at any time (`delivery: steer` reaches the agent
+/// even mid-work). Completion comes from the server's `idle` message and its
+/// outcome, not only from assistant `finish` flags. Polling also watches child
+/// sessions so subagent permissions surface in the same approval card.
 pub struct OpenCodeBackend {
     pub(super) events: Option<Receiver<AssistantEvent>>,
+    pub(super) prompts: Option<Sender<String>>,
     pub(super) cancel: Arc<AtomicBool>,
     /// Current turn was cancelled: its events are discarded until `Finished`.
     pub(super) cancelled: bool,
@@ -118,6 +121,7 @@ impl Default for OpenCodeBackend {
     fn default() -> Self {
         Self {
             events: None,
+            prompts: None,
             cancel: Arc::new(AtomicBool::new(false)),
             cancelled: false,
             session: Arc::new(Mutex::new(None)),
@@ -127,189 +131,350 @@ impl Default for OpenCodeBackend {
 
 impl AssistantBackend for OpenCodeBackend {
     fn send(&mut self, prompt: &str, _locale: Locale) -> Result<(), String> {
-        if self.events.is_some() {
-            // Also true while a cancelled turn winds down: its receiver is kept
-            // until the worker reports `Finished`, so two workers never overlap.
+        if self.cancelled {
             return Err("The previous turn is still stopping: try again in a moment.".to_string());
         }
+        if let Some(prompts) = &self.prompts
+            && prompts.send(prompt.to_string()).is_ok()
+        {
+            return Ok(());
+        }
+        // No live worker (first send, or it died): start a fresh one. The old
+        // receiver is dropped so a dead channel never blocks sending again.
+        self.prompts = None;
+        self.events = None;
+        let (prompt_tx, prompt_rx) = std::sync::mpsc::channel();
         let (sender, receiver) = std::sync::mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         self.cancel = Arc::clone(&cancel);
         self.cancelled = false;
         self.events = Some(receiver);
+        self.prompts = Some(prompt_tx);
         let session = Arc::clone(&self.session);
         let prompt = prompt.to_string();
         let handle = std::thread::Builder::new()
             .name("rai-assistant-chat".to_string())
-            .spawn(move || run_turn(sender, cancel, session, prompt))
+            .spawn(move || run_worker(sender, prompt_rx, cancel, session, prompt))
             .map_err(|error| format!("Could not start the assistant worker: {error}"))?;
         drop(handle);
         Ok(())
     }
 
     fn poll(&mut self) -> Vec<AssistantEvent> {
-        let Some(receiver) = self.events.take() else {
-            return Vec::new();
-        };
-        let mut events = Vec::new();
-        let mut finished = false;
-        loop {
-            match receiver.try_recv() {
-                Ok(event) => {
-                    if matches!(event, AssistantEvent::Finished(_)) {
-                        finished = true;
-                    }
-                    // A cancelled turn may still emit deltas, commands or its
-                    // final error: they are dropped so they cannot leak into
-                    // the next conversation.
-                    if !self.cancelled {
-                        events.push(event);
-                    }
-                    if finished {
-                        break;
+        let (raw, disconnected) = match self.events.as_ref() {
+            Some(receiver) => {
+                let mut raw = Vec::new();
+                let mut disconnected = false;
+                loop {
+                    match receiver.try_recv() {
+                        Ok(event) => raw.push(event),
+                        Err(TryRecvError::Empty) => break,
+                        Err(TryRecvError::Disconnected) => {
+                            disconnected = true;
+                            break;
+                        }
                     }
                 }
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    finished = true;
-                    break;
-                }
+                (raw, disconnected)
             }
-        }
-        if finished {
+            None => (Vec::new(), false),
+        };
+        if disconnected {
+            self.events = None;
+            self.prompts = None;
             self.cancelled = false;
-        } else {
-            self.events = Some(receiver);
+            return Vec::new();
+        }
+        let mut events = Vec::new();
+        for event in raw {
+            let finished = matches!(event, AssistantEvent::Finished(_));
+            // A cancelled turn may still emit deltas, permissions or its final
+            // error: drop them until the worker's `Finished`.
+            if self.cancelled {
+                if finished {
+                    self.cancelled = false;
+                }
+                continue;
+            }
+            events.push(event);
         }
         events
     }
 
     fn cancel(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
-        // The receiver stays alive until the worker reports `Finished`: `send`
-        // cannot start a second worker in the meantime. The session is
-        // forgotten because the worker interrupts it asynchronously and a new
-        // turn must not reuse an id that may still receive that interrupt; the
-        // next turn opens a fresh session (server context is discarded).
+        // The worker stays alive for future prompts, but the session is
+        // forgotten because it interrupts asynchronously and a new turn must
+        // not reuse an id that may still receive that interrupt.
         self.cancelled = true;
         *self.session.lock().expect("assistant session") = None;
     }
 }
 
-/// Worker entry point: always reports a final event (also on cancellation).
-fn run_turn(
-    sender: Sender<AssistantEvent>,
-    cancel: Arc<AtomicBool>,
-    session: Arc<Mutex<Option<ChatSession>>>,
-    prompt: String,
-) {
-    let result = run_turn_inner(&sender, &cancel, &session, &prompt);
-    let _ = sender.send(AssistantEvent::Finished(result));
+fn send_finished(sender: &Sender<AssistantEvent>, result: Result<(), String>) -> bool {
+    sender.send(AssistantEvent::Finished(result)).is_ok()
 }
 
-fn run_turn_inner(
-    sender: &Sender<AssistantEvent>,
-    cancel: &AtomicBool,
-    session: &Mutex<Option<ChatSession>>,
-    prompt: &str,
-) -> Result<(), String> {
-    // One English guide for every locale. The editor locale is deliberately
-    // not sent as a reply-language instruction (OpenCodeBackend::send
-    // ignores it): the agent prompt tells the model to answer in the
-    // language the user writes in, whatever the editor is configured in.
-    // Quoted UI labels still follow the on-screen UI via the guide lists.
-    let agent = "rai-assistant";
-    let (provider, model_id, model_ref) = resolve_model()?;
-    if cancel.load(Ordering::Relaxed) {
-        return Err("Chat cancelled".to_string());
-    }
-    let chat = acquire_session(session, cancel, agent, &provider, &model_id, &model_ref)?;
-    // A failed baseline must not replay the whole session as deltas.
-    let baseline = assistant_count(&list_session_messages(&chat.id)?);
-    if cancel.load(Ordering::Relaxed) {
-        interrupt_session(&chat.id);
-        return Err("Chat cancelled".to_string());
-    }
-
-    plugin_runtime::assistant_api(
-        &format!("/api/session/{}/prompt", chat.id),
-        "POST",
-        Some(json!({ "text": prompt })),
-    )?;
-
-    let started = Instant::now();
-    let mut last_growth = Instant::now();
+/// Persistent worker: stays alive across turns, steers new prompts into the
+/// active run, polls messages/permissions, and reports completion on `idle`.
+fn run_worker(
+    sender: Sender<AssistantEvent>,
+    prompt_rx: Receiver<String>,
+    cancel: Arc<AtomicBool>,
+    session: Arc<Mutex<Option<ChatSession>>>,
+    first_prompt: String,
+) {
+    let mut pending_prompt = Some(first_prompt);
+    let mut current: Option<ChatSession> = None;
     let mut emitted_text: HashMap<String, usize> = HashMap::new();
-    let mut last_count = 0;
-    let mut failures = 0;
+    let mut reported_idle: Option<String> = None;
+    let mut seen_permissions: HashSet<String> = HashSet::new();
+    let mut active_since: Option<Instant> = None;
+    let mut last_growth = Instant::now();
+    let mut last_message_mark: (usize, String) = (0, String::new());
+    let mut suppress_next_idle = false;
 
-    while started.elapsed() < Duration::from_millis(MAX_TURN_MS) {
+    loop {
         if cancel.load(Ordering::Relaxed) {
-            interrupt_session(&chat.id);
-            return Err("Chat cancelled".to_string());
+            if let Some(chat) = current.as_ref() {
+                interrupt_session(&chat.id);
+            }
+            *session.lock().expect("assistant session") = None;
+            current = None;
+            emitted_text.clear();
+            reported_idle = None;
+            seen_permissions.clear();
+            active_since = None;
+            suppress_next_idle = false;
+            cancel.store(false, Ordering::Relaxed);
+            if !send_finished(&sender, Err("Chat cancelled".to_string())) {
+                return;
+            }
+            pending_prompt = match prompt_rx.recv() {
+                Ok(prompt) => Some(prompt),
+                Err(_) => return,
+            };
         }
-        sleep_until_next_poll(cancel);
+
+        let mut prompts = Vec::new();
+        if let Some(prompt) = pending_prompt.take() {
+            prompts.push(prompt);
+        }
+        while let Ok(prompt) = prompt_rx.try_recv() {
+            prompts.push(prompt);
+        }
+        if !prompts.is_empty() {
+            let acquired = resolve_model().and_then(|(provider, model_id, model_ref)| {
+                acquire_session(
+                    &session,
+                    &cancel,
+                    "rai-assistant",
+                    &provider,
+                    &model_id,
+                    &model_ref,
+                )
+            });
+            match acquired {
+                Ok(chat) => {
+                    let new_session = current
+                        .as_ref()
+                        .is_none_or(|existing| existing.id != chat.id);
+                    if new_session {
+                        match list_session_messages(&chat.id) {
+                            Ok(messages) => {
+                                emitted_text.clear();
+                                for message in chronological_all(&messages) {
+                                    if is_assistant(message)
+                                        && let Some(id) =
+                                            message.get("id").and_then(Value::as_str)
+                                    {
+                                        emitted_text
+                                            .insert(id.to_string(), message_text(message).len());
+                                    }
+                                }
+                                reported_idle = latest_idle(&messages)
+                                    .and_then(|idle| idle.get("id"))
+                                    .and_then(Value::as_str)
+                                    .map(str::to_string);
+                            }
+                            Err(error) => {
+                                let _ = send_finished(&sender, Err(error));
+                                continue;
+                            }
+                        }
+                        current = Some(chat.clone());
+                        suppress_next_idle = false;
+                    }
+                    for prompt in prompts {
+                        match plugin_runtime::assistant_api(
+                            &format!("/api/session/{}/prompt", chat.id),
+                            "POST",
+                            Some(json!({ "text": prompt, "delivery": "steer" })),
+                        ) {
+                            Ok(_) => {
+                                active_since = Some(Instant::now());
+                                last_growth = Instant::now();
+                                suppress_next_idle = false;
+                            }
+                            Err(error) => {
+                                active_since = None;
+                                if !send_finished(&sender, Err(error)) {
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+                Err(error) => {
+                    if !send_finished(&sender, Err(error)) {
+                        return;
+                    }
+                }
+            }
+        }
+
+        let Some(chat) = current.clone() else {
+            pending_prompt = match prompt_rx.recv() {
+                Ok(prompt) => Some(prompt),
+                Err(_) => return,
+            };
+            continue;
+        };
 
         let messages = match list_session_messages(&chat.id) {
-            Ok(messages) => {
-                failures = 0;
-                messages
-            }
-            Err(error) => {
-                failures += 1;
-                if failures >= MAX_LIST_FAILURES {
-                    // The turn is still open server-side: close it too.
-                    interrupt_session(&chat.id);
-                    return Err(error);
+            Ok(messages) => messages,
+            Err(_) => {
+                if active_since.is_some() {
+                    sleep_until_next_poll(&cancel);
+                } else {
+                    match prompt_rx.recv_timeout(Duration::from_millis(IDLE_POLL_INTERVAL_MS)) {
+                        Ok(prompt) => pending_prompt = Some(prompt),
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                    }
                 }
                 continue;
             }
         };
+        let chronological = chronological_all(&messages);
         let assistant = chronological_assistant(&messages);
-        let turn: &[&Value] = if assistant.len() > baseline {
-            &assistant[baseline..]
-        } else {
-            &[]
-        };
-        if turn.len() != last_count {
-            last_count = turn.len();
-            last_growth = Instant::now();
-        }
 
-        for message in turn {
-            if !emit_text(sender, message, &mut emitted_text, &mut last_growth) {
-                return Ok(());
+        let mark = (
+            chronological.len(),
+            chronological
+                .last()
+                .and_then(|message| message.get("id"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+        );
+        if mark != last_message_mark {
+            last_message_mark = mark;
+            last_growth = Instant::now();
+            if active_since.is_some() {
+                active_since = Some(Instant::now());
+            }
+        }
+        let growth_before = last_growth;
+        for message in &assistant {
+            if !emit_text(&sender, message, &mut emitted_text, &mut last_growth) {
+                return;
+            }
+        }
+        if last_growth != growth_before {
+            // Background work (e.g. a subagent report waking the parent)
+            // starts/continues a run; it also extends the idle deadline.
+            active_since = Some(Instant::now());
+        }
+        if assistant
+            .iter()
+            .any(|message| message_has_pending_tools(message))
+        {
+            last_growth = Instant::now();
+            if active_since.is_some() {
+                active_since = Some(Instant::now());
             }
         }
 
-        if let Some(last) = turn.last()
-            && turn_finished(last)
-        {
-            return match finish_error(last) {
-                Some(error) => Err(error),
-                None => Ok(()),
+        let mut permission_pending = false;
+        let mut permission_sessions = vec![chat.id.clone()];
+        permission_sessions.extend(list_child_session_ids(&chat.id));
+        for session_id in permission_sessions {
+            let Ok(requests) = list_session_permissions(&session_id) else {
+                continue;
             };
+            for request in requests {
+                permission_pending = true;
+                let key = format!("{}:{}", request.session_id, request.request_id);
+                if seen_permissions.insert(key)
+                    && sender
+                        .send(AssistantEvent::PermissionRequest(request))
+                        .is_err()
+                {
+                    return;
+                }
+            }
+        }
+        if permission_pending {
+            last_growth = Instant::now();
+            if active_since.is_some() {
+                active_since = Some(Instant::now());
+            }
         }
 
-        let tools_open = turn
-            .iter()
-            .any(|message| message_has_pending_tools(message));
-        if tools_open {
-            // A legitimately running tool renews the no-growth window:
-            // the 45s abort must never kill a turn mid-tool-execution.
-            last_growth = Instant::now();
+        let latest = latest_idle(&chronological);
+        let latest_id = latest
+            .and_then(|message| message.get("id"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        if latest_id.is_some() && latest_id != reported_idle {
+            if suppress_next_idle {
+                suppress_next_idle = false;
+                reported_idle = latest_id;
+            } else if let Some(idle) = latest {
+                reported_idle = latest_id;
+                active_since = None;
+                if !send_finished(&sender, idle_result(idle)) {
+                    return;
+                }
+            }
         }
-        if !turn.is_empty()
-            && !tools_open
-            && last_growth.elapsed() > Duration::from_millis(STABILITY_MS)
-        {
-            return Ok(());
+
+        if active_since.is_some() {
+            if last_growth.elapsed() > Duration::from_millis(MAX_TURN_MS) {
+                interrupt_session(&chat.id);
+                active_since = None;
+                suppress_next_idle = true;
+                if !send_finished(&sender, Err("Assistant response timed out".to_string())) {
+                    return;
+                }
+            } else if !permission_pending
+                && last_growth.elapsed() > Duration::from_millis(STABILITY_MS)
+                && assistant.last().is_some_and(|m| turn_finished(m))
+            {
+                // Fallback only if the server omits the idle marker.
+                let result = assistant
+                    .last()
+                    .and_then(|message| finish_error(message))
+                    .map_or(Ok(()), Err);
+                active_since = None;
+                suppress_next_idle = true;
+                if !send_finished(&sender, result) {
+                    return;
+                }
+            }
+        }
+
+        if active_since.is_some() {
+            sleep_until_next_poll(&cancel);
+        } else {
+            match prompt_rx.recv_timeout(Duration::from_millis(IDLE_POLL_INTERVAL_MS)) {
+                Ok(prompt) => pending_prompt = Some(prompt),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+            }
         }
     }
-    // The deadline is checked between polls and one HTTP request may still be
-    // in flight (30 s client timeout), so the real cap is ~270 s.
-    interrupt_session(&chat.id);
-    Err("Assistant response timed out".to_string())
 }
 
 /// Resolves the user's selected model, or the first free one.
@@ -409,8 +574,13 @@ fn interrupt_session(session_id: &str) {
 }
 
 fn list_session_messages(session_id: &str) -> Result<Vec<Value>, String> {
-    let response =
-        plugin_runtime::assistant_api(&format!("/api/session/{session_id}/message"), "GET", None)?;
+    // The endpoint pages at 50 by default; a long tool-heavy turn can exceed
+    // that and hide the newest reply behind the page boundary.
+    let response = plugin_runtime::assistant_api(
+        &format!("/api/session/{session_id}/message?limit=200"),
+        "GET",
+        None,
+    )?;
     Ok(response
         .get("data")
         .and_then(Value::as_array)
@@ -418,34 +588,128 @@ fn list_session_messages(session_id: &str) -> Result<Vec<Value>, String> {
         .unwrap_or_default())
 }
 
+fn list_child_session_ids(parent_id: &str) -> Vec<String> {
+    plugin_runtime::assistant_api(
+        &format!("/api/session?parentID={parent_id}&limit=200"),
+        "GET",
+        None,
+    )
+    .ok()
+    .map(|response| parse_child_session_ids(&response))
+    .unwrap_or_default()
+}
+
+pub(super) fn parse_child_session_ids(response: &Value) -> Vec<String> {
+    response
+        .get("data")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.get("id").and_then(Value::as_str))
+                .filter(|id| !id.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn list_session_permissions(session_id: &str) -> Result<Vec<AssistantPermission>, String> {
+    let response = plugin_runtime::assistant_api(
+        &format!("/api/session/{session_id}/permission"),
+        "GET",
+        None,
+    )?;
+    Ok(parse_permissions(&response))
+}
+
+pub(super) fn parse_permissions(response: &Value) -> Vec<AssistantPermission> {
+    response
+        .get("data")
+        .and_then(Value::as_array)
+        .map(|entries| {
+            entries
+                .iter()
+                .filter_map(|entry| {
+                    let request_id = entry.get("id").and_then(Value::as_str)?;
+                    let session_id = entry.get("sessionID").and_then(Value::as_str)?;
+                    let action = entry
+                        .get("action")
+                        .and_then(Value::as_str)
+                        .unwrap_or("tool");
+                    let resources = entry
+                        .get("resources")
+                        .and_then(Value::as_array)
+                        .map(|items| {
+                            items
+                                .iter()
+                                .filter_map(Value::as_str)
+                                .map(str::to_string)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    Some(AssistantPermission {
+                        session_id: session_id.to_string(),
+                        request_id: request_id.to_string(),
+                        action: action.to_string(),
+                        resources,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn is_assistant(message: &Value) -> bool {
     message.get("type").and_then(Value::as_str) == Some("assistant")
 }
 
-fn assistant_count(messages: &[Value]) -> usize {
-    messages
-        .iter()
-        .filter(|message| is_assistant(message))
-        .count()
+fn message_sort_key(message: &Value) -> (i64, &str) {
+    let created = message
+        .get("time")
+        .and_then(|time| time.get("created"))
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let id = message.get("id").and_then(Value::as_str).unwrap_or("");
+    (created, id)
 }
 
-/// Assistant messages in chronological order. The 2.5 server returns the
-/// message list NEWEST FIRST (verified live), so baseline slicing and
-/// last-message finish checks must sort by `time.created` (id tiebreak)
-/// instead of trusting wire order.
+/// All messages in chronological order. The server returns the list NEWEST
+/// FIRST (verified live), so streaming and completion checks must sort by
+/// `time.created` (id tiebreak) instead of trusting wire order.
+pub(super) fn chronological_all(messages: &[Value]) -> Vec<&Value> {
+    let mut all: Vec<&Value> = messages.iter().collect();
+    all.sort_by(|a, b| message_sort_key(a).cmp(&message_sort_key(b)));
+    all
+}
+
+/// Assistant messages in chronological order.
 pub(super) fn chronological_assistant(messages: &[Value]) -> Vec<&Value> {
-    fn sort_key(message: &Value) -> (i64, &str) {
-        let created = message
-            .get("time")
-            .and_then(|time| time.get("created"))
-            .and_then(Value::as_i64)
-            .unwrap_or(0);
-        let id = message.get("id").and_then(Value::as_str).unwrap_or("");
-        (created, id)
-    }
     let mut assistant: Vec<&Value> = messages.iter().filter(|m| is_assistant(m)).collect();
-    assistant.sort_by(|a, b| sort_key(a).cmp(&sort_key(b)));
+    assistant.sort_by(|a, b| message_sort_key(a).cmp(&message_sort_key(b)));
     assistant
+}
+
+/// Latest server `idle` message, the authoritative end-of-run marker.
+pub(super) fn latest_idle(messages: &[Value]) -> Option<&Value> {
+    messages
+        .iter()
+        .filter(|message| message.get("type").and_then(Value::as_str) == Some("idle"))
+        .max_by(|a, b| message_sort_key(a).cmp(&message_sort_key(b)))
+}
+
+/// Maps an `idle` marker outcome to the backend result.
+pub(super) fn idle_result(message: &Value) -> Result<(), String> {
+    match message.get("outcome").and_then(Value::as_str) {
+        Some("failed") => Err(message
+            .get("error")
+            .and_then(|error| error.get("message"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| "The assistant reported an error".to_string())),
+        Some("interrupted") => Err("Chat cancelled".to_string()),
+        _ => Ok(()),
+    }
 }
 
 /// Concatenated text parts of one message.

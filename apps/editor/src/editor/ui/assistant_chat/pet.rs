@@ -379,6 +379,23 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         app.assistant.settings_bootstrap_attempted = true;
         plugins::action(app, "assistant_bootstrap", json!({}));
     }
+    // Quiet connection poll while settings is open: an account OAuth login
+    // completes in the browser without any editor event, so the window must
+    // keep asking the server until the credential appears.
+    if app.assistant.settings_open && running_now {
+        let poll_now = Instant::now();
+        if !app.assistant.settings_busy
+            && connection_refresh_due(
+                app.assistant.settings_connection_checked_at,
+                app.assistant.settings_connection_refreshing,
+                poll_now,
+            )
+        {
+            app.assistant.settings_connection_checked_at = Some(poll_now);
+            plugins::action(app, "assistant_connection", json!({}));
+        }
+        ctx.request_repaint_after(SETTINGS_CONNECTION_REFRESH);
+    }
     app.assistant.poll();
     if app.assistant.open {
         app.assistant.unread = false;

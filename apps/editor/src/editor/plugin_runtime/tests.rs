@@ -3,7 +3,8 @@ use super::process::{
     registry_to_json,
 };
 use super::server::{
-    go_credential_id, login_url_from_response, model_is_free, parse_model_options,
+    go_credential_id, login_url_from_response, model_is_free, opencode_credential_id,
+    parse_model_options,
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -157,6 +158,45 @@ fn go_credential_id_prefers_active_and_tolerates_malformed() {
         });
         assert_eq!(go_credential_id(&payload, false), None, "id {bad_id}");
     }
+}
+
+#[test]
+fn permission_reply_rejects_unsafe_ids_and_decisions() {
+    assert!(super::server::reply_permission("..", "per_1", "once").is_err());
+    assert!(super::server::reply_permission("ses_1", "a/b", "once").is_err());
+    assert!(super::server::reply_permission("ses_1", "per_1", "maybe").is_err());
+}
+
+#[test]
+fn opencode_credential_id_detects_active_account_credential() {
+    let connected = json!({
+        "data": [
+            { "id": "cred-go-1", "integrationID": "opencode-go", "active": true },
+            { "id": "cred-account", "integrationID": "opencode", "active": true },
+        ]
+    });
+    assert_eq!(
+        opencode_credential_id(&connected, true).as_deref(),
+        Some("cred-account")
+    );
+    // Inactive account credential: not connected, but lookup can still find it.
+    let inactive = json!({
+        "data": [{ "id": "cred-account", "integrationID": "opencode", "active": false }]
+    });
+    assert_eq!(opencode_credential_id(&inactive, true), None);
+    assert_eq!(
+        opencode_credential_id(&inactive, false).as_deref(),
+        Some("cred-account")
+    );
+    // Only Go credential or malformed payloads: not connected.
+    assert_eq!(
+        opencode_credential_id(
+            &json!({ "data": [{ "id": "cred-go", "integrationID": "opencode-go", "active": true }] }),
+            true
+        ),
+        None
+    );
+    assert_eq!(opencode_credential_id(&json!({}), true), None);
 }
 
 #[test]
@@ -337,6 +377,15 @@ fn opencode_config_emits_mcp_bridge_and_permissions() {
         entry["action"] == "rai_engine_*" && entry["resource"] == "*" && entry["effect"] == "allow"
     }));
     assert!(permissions.iter().any(|entry| {
+        entry["action"] == "playwright_*" && entry["resource"] == "*" && entry["effect"] == "ask"
+    }));
+    assert!(permissions.iter().any(|entry| {
+        entry["action"] == "subagent" && entry["resource"] == "researcher" && entry["effect"] == "allow"
+    }));
+    assert!(permissions.iter().any(|entry| {
+        entry["action"] == "subagent" && entry["resource"] == "builder" && entry["effect"] == "allow"
+    }));
+    assert!(permissions.iter().any(|entry| {
         entry["action"] == "read" && entry["resource"] == "docs/ai/**" && entry["effect"] == "allow"
     }));
     assert!(
@@ -344,6 +393,28 @@ fn opencode_config_emits_mcp_bridge_and_permissions() {
             .iter()
             .any(|entry| entry["action"] == "rai_ui_*")
     );
+    let playwright = &value["mcp"]["servers"]["playwright"];
+    assert_eq!(playwright["type"], "local");
+    assert_eq!(playwright["codemode"], false);
+    assert_eq!(playwright["command"][0], "npx");
+    assert_eq!(playwright["command"][2], "@playwright/mcp@latest");
+    let researcher = &value["agents"]["researcher"];
+    assert_eq!(researcher["mode"], "subagent");
+    assert!(researcher["permissions"].as_array().is_some_and(|rules| {
+        rules
+            .iter()
+            .any(|rule| rule["action"] == "playwright_*" && rule["effect"] == "ask")
+            && rules
+                .iter()
+                .any(|rule| rule["action"] == "*" && rule["effect"] == "deny")
+    }));
+    let builder = &value["agents"]["builder"];
+    assert_eq!(builder["mode"], "subagent");
+    assert!(builder["permissions"].as_array().is_some_and(|rules| {
+        rules
+            .iter()
+            .any(|rule| rule["action"] == "rai_engine_*" && rule["effect"] == "allow")
+    }));
     assert!(value.get("plugins").is_none());
     let serialized = value.to_string();
     assert!(!serialized.contains("rai-ui"));

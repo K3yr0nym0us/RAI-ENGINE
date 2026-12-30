@@ -49,6 +49,8 @@ pub(super) const PET_BOTTOM_MARGIN: f32 = EDGE_MARGIN + 48.0;
 pub(super) const BUBBLE_MARGIN: f32 = 12.0;
 /// Height reserved for a pending command confirmation card.
 pub(super) const PROPOSAL_RESERVE: f32 = 124.0;
+/// Height reserved for a pending permission approval card.
+pub(super) const PERMISSION_RESERVE: f32 = 150.0;
 /// Height reserved for the `/models` picker panel when open.
 pub(super) const MODELS_PICKER_RESERVE: f32 = 196.0;
 /// Height reserved for the error banner.
@@ -100,6 +102,9 @@ pub(super) const PET_FADE_STEP_CAP: Duration = Duration::from_millis(50);
 /// How often the launcher-written OpenCode update-status file may be
 /// re-stat/re-read at most (the file mtime gates the actual read).
 pub(super) const OPENCODE_UPDATE_STATUS_REFRESH: Duration = Duration::from_secs(1);
+/// How often the open settings window polls the live connection state
+/// (account OAuth completion and external OpenCode Go changes).
+pub(super) const SETTINGS_CONNECTION_REFRESH: Duration = Duration::from_secs(2);
 
 pub(super) const IDLE_BYTES: &[u8] = include_bytes!("../../../../../../assets/RAI-AGENT.png");
 pub(super) const THINKING_BYTES: &[u8] =
@@ -125,7 +130,11 @@ pub(super) enum TailSide {
 pub(super) fn pet_mood(app: &EditorApp) -> PetMood {
     if app.assistant.status.is_busy() {
         PetMood::Thinking
-    } else if !app.assistant.open && (app.assistant.unread || !app.assistant.proposals.is_empty()) {
+    } else if !app.assistant.open
+        && (app.assistant.unread
+            || !app.assistant.proposals.is_empty()
+            || !app.assistant.permission_requests.is_empty())
+    {
         PetMood::Pointing
     } else {
         PetMood::Idle
@@ -330,6 +339,7 @@ pub(super) fn bubble_extras_height(
     picker_open: bool,
     suggestion_shown: bool,
     has_proposal: bool,
+    has_permission: bool,
     has_error: bool,
     loading: bool,
 ) -> f32 {
@@ -342,6 +352,9 @@ pub(super) fn bubble_extras_height(
     }
     if has_proposal {
         total += PROPOSAL_RESERVE;
+    }
+    if has_permission {
+        total += PERMISSION_RESERVE;
     }
     if has_error {
         total += ERROR_RESERVE;
@@ -368,6 +381,7 @@ pub(super) fn history_allowance(
     picker_open: bool,
     suggestion_shown: bool,
     has_proposal: bool,
+    has_permission: bool,
     has_error: bool,
     loading: bool,
     effective_height: f32,
@@ -379,6 +393,7 @@ pub(super) fn history_allowance(
             picker_open,
             suggestion_shown,
             has_proposal,
+            has_permission,
             has_error,
             loading,
         );
@@ -401,6 +416,7 @@ pub(super) fn chat_bubble_height(
     picker_open: bool,
     suggestion_shown: bool,
     has_proposal: bool,
+    has_permission: bool,
     has_error: bool,
     loading: bool,
     user_height: Option<f32>,
@@ -410,6 +426,7 @@ pub(super) fn chat_bubble_height(
         picker_open,
         suggestion_shown,
         has_proposal,
+        has_permission,
         has_error,
         loading,
         BUBBLE_MAX_HEIGHT,
@@ -421,6 +438,7 @@ pub(super) fn chat_bubble_height(
             picker_open,
             suggestion_shown,
             has_proposal,
+            has_permission,
             has_error,
             loading,
         );
@@ -620,6 +638,18 @@ pub(super) fn greeting_pos(
         .max(content.top() + EDGE_MARGIN)
         .min(content.bottom() - size.y - EDGE_MARGIN);
     (egui::pos2(pos.x, y), tail)
+}
+
+/// Whether the settings window should dispatch another quiet connection poll.
+pub(super) fn connection_refresh_due(
+    last: Option<Instant>,
+    in_flight: bool,
+    now: Instant,
+) -> bool {
+    !in_flight
+        && last.is_none_or(|checked| {
+            now.saturating_duration_since(checked) >= SETTINGS_CONNECTION_REFRESH
+        })
 }
 
 /// Bootstrap re-arm rule: the false->true server transition within an

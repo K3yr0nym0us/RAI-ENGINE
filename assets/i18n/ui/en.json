@@ -6816,6 +6816,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Yes, allow"
+      },
+      "source": "Yes, allow",
+      "template": {
+        "text": "Yes, allow"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Yes, delete"
       },
       "source": "Yes, delete",
@@ -7174,6 +7184,16 @@
       "source": "You",
       "template": {
         "text": "You"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The assistant needs your permission"
+      },
+      "source": "The assistant needs your permission",
+      "template": {
+        "text": "The assistant needs your permission"
       }
     },
     {

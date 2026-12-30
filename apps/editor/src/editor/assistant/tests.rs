@@ -1,6 +1,7 @@
 use super::backend::{
-    ChatSession, acquire_session, chronological_assistant, finish_error, message_has_pending_tools,
-    message_text, session_matches, turn_finished,
+    ChatSession, acquire_session, chronological_all, chronological_assistant, finish_error,
+    idle_result, latest_idle, message_has_pending_tools, message_text, parse_child_session_ids,
+    parse_permissions, session_matches, turn_finished,
 };
 use super::*;
 use crate::editor::app::EditorApp;
@@ -193,7 +194,7 @@ fn history_is_capped() {
 }
 
 #[test]
-fn poll_drains_the_worker_channel_and_stops_after_finish() {
+fn poll_drains_the_worker_channel_and_keeps_the_background_worker_alive() {
     let (sender, receiver) = std::sync::mpsc::channel();
     sender
         .send(AssistantEvent::Delta("hi".to_string()))
@@ -210,7 +211,29 @@ fn poll_drains_the_worker_channel_and_stops_after_finish() {
 
     assert_eq!(events.len(), 2);
     assert!(matches!(events[1], AssistantEvent::Finished(Ok(()))));
+    // The persistent worker stays available for later prompts/background
+    // reports; only a dropped channel clears it.
+    assert!(backend.events.is_some());
+    drop(sender);
+    assert!(backend.poll().is_empty());
     assert!(backend.events.is_none());
+}
+
+#[test]
+fn send_while_active_hands_the_prompt_to_the_running_worker() {
+    let (_event_sender, event_receiver) = std::sync::mpsc::channel();
+    let (prompt_sender, prompt_receiver) = std::sync::mpsc::channel();
+    let mut backend = OpenCodeBackend {
+        events: Some(event_receiver),
+        prompts: Some(prompt_sender),
+        ..OpenCodeBackend::default()
+    };
+
+    assert!(backend.send("second task", Locale::parse("en")).is_ok());
+    assert_eq!(
+        prompt_receiver.recv_timeout(std::time::Duration::from_millis(100)),
+        Ok("second task".to_string())
+    );
 }
 
 fn chat_session() -> ChatSession {
@@ -284,7 +307,7 @@ fn poll_discards_events_from_a_cancelled_turn_until_finished() {
         .expect("finished");
 
     assert!(backend.poll().is_empty());
-    assert!(backend.events.is_none());
+    assert!(backend.events.is_some());
     assert!(!backend.cancelled);
 }
 
@@ -391,7 +414,11 @@ fn settings_bootstrap_parses_models_and_connection() {
 
     state.apply_settings_bootstrap(&json!({
         "ok": true,
-        "settings": { "selectedModel": "opencode-go/gpt-5", "goConnected": true },
+        "settings": {
+            "selectedModel": "opencode-go/gpt-5",
+            "goConnected": true,
+            "opencodeConnected": true,
+        },
         "models": [
             { "name": "Free One", "ref": "opencode/free-one", "free": true },
             { "name": "Paid One", "ref": "opencode-go/paid-one", "free": false },
@@ -404,6 +431,7 @@ fn settings_bootstrap_parses_models_and_connection() {
         Some("opencode-go/gpt-5")
     );
     assert!(state.settings_go_connected);
+    assert!(state.settings_opencode_connected);
     assert_eq!(state.settings_models.len(), 2);
     assert_eq!(state.settings_models[0].reference, "opencode/free-one");
     assert!(state.settings_models[0].free);
@@ -450,4 +478,104 @@ fn settings_action_finish_records_errors() {
     state.settings_busy = true;
     assert!(state.finish_settings_action(&json!({ "ok": true })));
     assert!(state.settings_error.is_none());
+}
+
+#[test]
+fn idle_messages_close_runs_and_map_their_outcome() {
+    let older_idle = json!({
+        "id": "msg_idle_1", "type": "idle", "time": { "created": 10 },
+        "outcome": "succeeded",
+    });
+    let newer_idle = json!({
+        "id": "msg_idle_2", "type": "idle", "time": { "created": 30 },
+        "outcome": "failed", "error": { "type": "x", "message": "boom" },
+    });
+    let assistant = json!({
+        "id": "msg_a", "type": "assistant", "time": { "created": 20 },
+        "finish": "stop", "content": [],
+    });
+    let messages = vec![newer_idle.clone(), assistant.clone(), older_idle.clone()];
+    assert_eq!(
+        latest_idle(&messages).and_then(|m| m["id"].as_str()),
+        Some("msg_idle_2")
+    );
+    assert_eq!(idle_result(&newer_idle), Err("boom".to_string()));
+    assert_eq!(idle_result(&older_idle), Ok(()));
+    let ordered = chronological_all(&messages);
+    let ids: Vec<&str> = ordered
+        .iter()
+        .map(|m| m["id"].as_str().expect("id"))
+        .collect();
+    assert_eq!(ids, ["msg_idle_1", "msg_a", "msg_idle_2"]);
+}
+
+#[test]
+fn child_session_ids_parse_tolerates_malformed_entries() {
+    let ids = parse_child_session_ids(&json!({
+        "data": [
+            { "id": "ses_child_1" },
+            { "id": "ses_child_2", "parentID": "ses_parent" },
+            { "id": "" },
+            { "parentID": "ses_parent" },
+            "junk",
+        ]
+    }));
+    assert_eq!(ids, ["ses_child_1", "ses_child_2"]);
+    assert!(parse_child_session_ids(&json!({})).is_empty());
+}
+
+#[test]
+fn send_while_busy_keeps_the_composer_useful() {
+    let mut state = AssistantState {
+        input: "first".to_string(),
+        ..AssistantState::default()
+    };
+    state.send(Locale::parse("en"));
+    assert_eq!(state.status, ChatStatus::Loading);
+    state.input = "second".to_string();
+    state.send(Locale::parse("en"));
+    let users: Vec<_> = state
+        .messages
+        .iter()
+        .filter(|message| message.role == Role::User)
+        .map(|message| message.text.as_str())
+        .collect();
+    assert_eq!(users, ["first", "second"]);
+}
+
+#[test]
+fn permission_requests_parse_and_deduplicate_in_chat_events() {
+    let parsed = parse_permissions(&json!({
+        "data": [
+            {
+                "id": "per_1",
+                "sessionID": "ses_1",
+                "action": "playwright_browser_navigate",
+                "resources": ["https://example.com/models"],
+                "metadata": {},
+            },
+            { "id": "per_missing_session", "action": "playwright_browser_navigate" },
+            "junk",
+        ]
+    }));
+    assert_eq!(parsed.len(), 1);
+    assert_eq!(
+        parsed[0],
+        AssistantPermission {
+            session_id: "ses_1".to_string(),
+            request_id: "per_1".to_string(),
+            action: "playwright_browser_navigate".to_string(),
+            resources: vec!["https://example.com/models".to_string()],
+        }
+    );
+
+    let mut state = AssistantState::default();
+    let request = parsed[0].clone();
+    state.apply_events(vec![
+        AssistantEvent::PermissionRequest(request.clone()),
+        AssistantEvent::PermissionRequest(request),
+    ]);
+    assert_eq!(state.permission_requests.len(), 1);
+    state.apply_events(vec![AssistantEvent::Finished(Ok(()))]);
+    assert!(state.permission_requests.is_empty());
 }

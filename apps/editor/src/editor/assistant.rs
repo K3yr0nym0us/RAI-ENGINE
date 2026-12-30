@@ -35,6 +35,6 @@ pub use backend::OpenCodeBackend;
 pub use commands::{CommandKind, panel_title, parse_reply, strip_thinking};
 pub use state::{AssistantModelOption, AssistantState, BackendKind};
 pub use types::{
-    AssistantBackend, AssistantEvent, ChatMessage, ChatStatus, MAX_MESSAGES, MAX_PROMPT_CHARS,
-    PANEL_KEYS, Role,
+    AssistantBackend, AssistantEvent, AssistantPermission, ChatMessage, ChatStatus, MAX_MESSAGES,
+    MAX_PROMPT_CHARS, PANEL_KEYS, Role,
 };

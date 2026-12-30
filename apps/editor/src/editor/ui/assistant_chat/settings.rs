@@ -135,7 +135,24 @@ fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         .color(theme::TEXT_MUTED),
     );
     ui.add_space(6.0);
-    if ui_kit::modal_button(
+    if app.assistant.settings_opencode_connected {
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new("OpenCode account")
+                    .size(12.0)
+                    .color(theme::TEXT_MUTED),
+            );
+            ui.label(
+                RichText::new(format!(
+                    "{} {}",
+                    icons::CHECK_CIRCLE,
+                    tr(locale, "Connected")
+                ))
+                .size(11.0)
+                .color(theme::SUCCESS),
+            );
+        });
+    } else if ui_kit::modal_button(
         ui,
         icons::LINK,
         tr(locale, "Connect OpenCode account"),

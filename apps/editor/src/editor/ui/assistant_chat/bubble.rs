@@ -29,6 +29,7 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
             app.assistant.models_picker_open,
             models_suggestion_shown(&app.assistant),
             !app.assistant.proposals.is_empty(),
+            !app.assistant.permission_requests.is_empty(),
             matches!(app.assistant.status, ChatStatus::Error(_)),
             matches!(app.assistant.status, ChatStatus::Loading),
             user_size.map(|size| size.y),
@@ -141,6 +142,7 @@ pub(super) fn body(
     ui.add_space(4.0);
 
     history(ui, app, locale, effective_height, user_sized);
+    permission_card(ui, app, locale);
     proposal_card(ui, app, locale);
     error_banner(ui, app, locale);
     if matches!(app.assistant.status, ChatStatus::Loading) {
@@ -205,6 +207,7 @@ pub(super) fn history(
             app.assistant.models_picker_open,
             models_suggestion_shown(&app.assistant),
             !app.assistant.proposals.is_empty(),
+            !app.assistant.permission_requests.is_empty(),
             matches!(app.assistant.status, ChatStatus::Error(_)),
             matches!(app.assistant.status, ChatStatus::Loading),
             effective_height,
@@ -286,6 +289,94 @@ pub(super) fn thinking(ui: &mut egui::Ui, locale: Locale) {
             );
         }
     });
+}
+
+pub(super) fn permission_card(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
+    let Some(permission) = app.assistant.permission_requests.first().cloned() else {
+        return;
+    };
+    ui.add_space(4.0);
+    egui::Frame::new()
+        .fill(theme::BUBBLE_WARNING_BG)
+        .stroke(egui::Stroke::new(1.0, theme::WARNING_ON_WHITE))
+        .corner_radius(8)
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(icons::GLOBE)
+                        .size(12.0)
+                        .color(theme::WARNING_ON_WHITE),
+                );
+                ui.label(
+                    RichText::new(tr(locale, "The assistant needs your permission"))
+                        .size(11.0)
+                        .strong()
+                        .color(theme::WARNING_ON_WHITE),
+                );
+            });
+            let detail = if permission.resources.is_empty() {
+                permission.action.clone()
+            } else {
+                format!(
+                    "{} · {}",
+                    permission.action,
+                    permission.resources.join(", ")
+                )
+            };
+            ui.label(
+                RichText::new(detail)
+                    .size(11.0)
+                    .color(theme::TEXT_ON_WHITE),
+            );
+            if let Some(error) = app.assistant.permission_error.clone() {
+                ui.label(
+                    RichText::new(error)
+                        .size(11.0)
+                        .color(theme::DANGER_ON_WHITE),
+                );
+            }
+            ui.add_space(4.0);
+            let enabled = !app.assistant.permission_busy;
+            ui.horizontal(|ui| {
+                if ui_kit::modal_button(
+                    ui,
+                    icons::CHECK,
+                    tr(locale, "Yes, allow"),
+                    ModalButtonStyle::Primary,
+                    130.0,
+                    enabled,
+                ) {
+                    plugins::action(
+                        app,
+                        "permission_reply",
+                        json!({
+                            "session_id": &permission.session_id,
+                            "request_id": &permission.request_id,
+                            "decision": "once",
+                        }),
+                    );
+                }
+                if ui_kit::modal_button(
+                    ui,
+                    icons::X,
+                    tr(locale, "Reject"),
+                    ModalButtonStyle::Secondary,
+                    110.0,
+                    enabled,
+                ) {
+                    plugins::action(
+                        app,
+                        "permission_reply",
+                        json!({
+                            "session_id": &permission.session_id,
+                            "request_id": &permission.request_id,
+                            "decision": "reject",
+                        }),
+                    );
+                }
+            });
+        });
 }
 
 pub(super) fn proposal_card(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
@@ -543,32 +634,30 @@ pub(super) fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         ui.add_space(4.0);
     }
     ui.horizontal(|ui| {
-        let width = (ui.available_width() - 38.0).max(120.0);
-        let field = ui
-            .add_enabled_ui(!busy, |ui| {
-                // White-bubble scope gets a white field with a clearly
-                // visible border: the catalog text_field hardcodes dark
-                // INPUT_BG (dark theme) and its border was near-invisible.
-                egui::Frame::new()
-                    .fill(egui::Color32::WHITE)
-                    .stroke(egui::Stroke::new(1.5, theme::BORDER))
-                    .corner_radius(6)
-                    .inner_margin(egui::Margin::same(0))
-                    .show(ui, |ui| {
-                        ui.add_sized(
-                            [width, 26.0],
-                            egui::TextEdit::singleline(&mut app.assistant.input)
-                                // Stable id: suggestion/picker insertions
-                                // above must never re-id this field (that
-                                // reset its focus state when typing "/").
-                                .id(egui::Id::new("editor_assistant_composer"))
-                                .desired_width(width)
-                                .background_color(egui::Color32::WHITE)
-                                .margin(egui::Margin::symmetric(8, 4))
-                                .hint_text(tr(locale, "Ask RAI-AGENT…")),
-                        )
-                    })
-                    .inner
+        let buttons = if busy { 76.0 } else { 38.0 };
+        let width = (ui.available_width() - buttons).max(120.0);
+        // White-bubble scope gets a white field with a clearly visible
+        // border: the catalog text_field hardcodes dark INPUT_BG (dark theme)
+        // and its border was near-invisible. Kept enabled while busy so the
+        // user can always steer the assistant.
+        let field = egui::Frame::new()
+            .fill(egui::Color32::WHITE)
+            .stroke(egui::Stroke::new(1.5, theme::BORDER))
+            .corner_radius(6)
+            .inner_margin(egui::Margin::same(0))
+            .show(ui, |ui| {
+                ui.add_sized(
+                    [width, 26.0],
+                    egui::TextEdit::singleline(&mut app.assistant.input)
+                        // Stable id: suggestion/picker insertions
+                        // above must never re-id this field (that reset its
+                        // focus state when typing "/").
+                        .id(egui::Id::new("editor_assistant_composer"))
+                        .desired_width(width)
+                        .background_color(egui::Color32::WHITE)
+                        .margin(egui::Margin::symmetric(8, 4))
+                        .hint_text(tr(locale, "Ask RAI-AGENT…")),
+                )
             })
             .inner;
         if field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
@@ -587,17 +676,18 @@ pub(super) fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
                 activate_suggestion = true;
             }
         }
-        if busy {
-            if ui_kit::solid_icon_button_click(
+        if busy
+            && ui_kit::solid_icon_button_click(
                 ui,
                 icons::STOP,
                 tr(locale, "Stop"),
                 theme::DANGER,
                 true,
-            ) {
-                app.assistant.cancel();
-            }
-        } else if ui_kit::solid_icon_button_click(
+            )
+        {
+            app.assistant.cancel();
+        }
+        if ui_kit::solid_icon_button_click(
             ui,
             icons::PAPER_PLANE_TILT,
             tr(locale, "Send"),

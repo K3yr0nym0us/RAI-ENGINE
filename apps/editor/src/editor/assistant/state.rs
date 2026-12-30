@@ -9,8 +9,8 @@ use crate::editor::plugin_runtime;
 
 use super::backend::StubBackend;
 use super::{
-    AssistantBackend, AssistantEvent, ChatMessage, ChatStatus, CommandKind, MAX_MESSAGES,
-    MAX_PROMPT_CHARS, OpenCodeBackend, Role, parse_reply,
+    AssistantBackend, AssistantEvent, AssistantPermission, ChatMessage, ChatStatus, CommandKind,
+    MAX_MESSAGES, MAX_PROMPT_CHARS, OpenCodeBackend, Role, parse_reply,
 };
 
 // ---------------------------------------------------------------------------
@@ -85,6 +85,12 @@ pub struct AssistantState {
     pub status: ChatStatus,
     /// Commands waiting for the user's confirmation, oldest first.
     pub proposals: VecDeque<CommandKind>,
+    /// OpenCode tool permissions waiting for the user's approval.
+    pub permission_requests: Vec<AssistantPermission>,
+    /// A permission reply is in flight.
+    pub permission_busy: bool,
+    /// Last permission reply failure shown in the card.
+    pub permission_error: Option<String>,
     /// RAI-AGENT icon, loaded once per egui context.
     pub icon: Option<egui::TextureHandle>,
     /// RAI-AGENT thinking pose (turn in progress).
@@ -101,6 +107,12 @@ pub struct AssistantState {
     pub settings_selected_model: Option<String>,
     /// Whether an OpenCode Go credential is connected.
     pub settings_go_connected: bool,
+    /// Whether an OpenCode account credential is connected.
+    pub settings_opencode_connected: bool,
+    /// Last settings connection poll dispatch instant.
+    pub settings_connection_checked_at: Option<Instant>,
+    /// A quiet settings connection poll is in flight.
+    pub settings_connection_refreshing: bool,
     /// OpenCode Go token being typed in the settings popup.
     pub settings_token: String,
     /// A settings action (bootstrap/connect/server/…) is running.
@@ -147,6 +159,9 @@ impl Default for AssistantState {
             messages: Vec::new(),
             status: ChatStatus::Idle,
             proposals: VecDeque::new(),
+            permission_requests: Vec::new(),
+            permission_busy: false,
+            permission_error: None,
             icon: None,
             icon_thinking: None,
             icon_pointing: None,
@@ -155,6 +170,9 @@ impl Default for AssistantState {
             settings_models: Vec::new(),
             settings_selected_model: None,
             settings_go_connected: false,
+            settings_opencode_connected: false,
+            settings_connection_checked_at: None,
+            settings_connection_refreshing: false,
             settings_token: String::new(),
             settings_busy: false,
             settings_error: None,
@@ -173,11 +191,10 @@ impl Default for AssistantState {
 }
 
 impl AssistantState {
-    /// Sends the composer contents and moves to the loading state.
+    /// Sends the composer contents. While a turn is already running the
+    /// message is steered into it (the chat never locks the user out), so the
+    /// existing busy state stays until the agent reports idle.
     pub fn send(&mut self, locale: Locale) {
-        if self.status.is_busy() {
-            return;
-        }
         let prompt = self.input.trim().to_string();
         if prompt.is_empty() {
             return;
@@ -188,7 +205,9 @@ impl AssistantState {
             );
             return;
         }
+        let was_busy = self.status.is_busy();
         let kind = BackendKind::for_new_turn();
+        self.permission_error = None;
         let result = match kind {
             BackendKind::Stub => self.stub.send(&prompt, locale),
             BackendKind::OpenCode => self.opencode.send(&prompt, locale),
@@ -203,7 +222,9 @@ impl AssistantState {
                     streaming: false,
                 });
                 self.trim_history();
-                self.status = ChatStatus::Loading;
+                if !was_busy {
+                    self.status = ChatStatus::Loading;
+                }
             }
             Err(error) => self.status = ChatStatus::Error(error),
         }
@@ -227,6 +248,9 @@ impl AssistantState {
         if let Some(message) = self.messages.last_mut().filter(|message| message.streaming) {
             message.streaming = false;
         }
+        self.permission_requests.clear();
+        self.permission_busy = false;
+        self.permission_error = None;
         self.status = ChatStatus::Idle;
     }
 
@@ -246,10 +270,8 @@ impl AssistantState {
             .and_then(Value::as_str)
             .filter(|text| !text.is_empty())
             .map(str::to_string);
-        self.settings_go_connected = settings
-            .get("goConnected")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
+        self.apply_connection_settings(settings);
+        self.settings_connection_checked_at = Some(Instant::now());
         if result.get("ok").and_then(Value::as_bool) == Some(true) {
             self.settings_models = result
                 .get("models")
@@ -287,6 +309,18 @@ impl AssistantState {
         }
     }
 
+    /// Applies the live connection flags from a settings bootstrap or poll.
+    pub fn apply_connection_settings(&mut self, settings: &Value) {
+        self.settings_go_connected = settings
+            .get("goConnected")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        self.settings_opencode_connected = settings
+            .get("opencodeConnected")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+    }
+
     /// Clears the settings busy flag, recording the worker error when present.
     ///
     /// Returns `true` when the action reported success.
@@ -310,7 +344,9 @@ impl AssistantState {
         for event in events {
             match event {
                 AssistantEvent::Delta(delta) => {
-                    if matches!(self.status, ChatStatus::Loading) {
+                    if !self.status.is_busy() {
+                        // Background work (e.g. a subagent report waking the
+                        // parent) can start a new reply while the chat is idle.
                         self.status = ChatStatus::Streaming;
                     }
                     if let Some(message) =
@@ -318,6 +354,11 @@ impl AssistantState {
                     {
                         message.text.push_str(&delta);
                     } else {
+                        // A new assistant message started (the user may have
+                        // steered mid-stream): finish any older spinner.
+                        for message in &mut self.messages {
+                            message.streaming = false;
+                        }
                         self.messages.push(ChatMessage {
                             role: Role::Assistant,
                             text: delta,
@@ -326,8 +367,20 @@ impl AssistantState {
                         self.trim_history();
                     }
                 }
+                AssistantEvent::PermissionRequest(request) => {
+                    self.permission_error = None;
+                    if !self
+                        .permission_requests
+                        .iter()
+                        .any(|pending| pending.request_id == request.request_id)
+                    {
+                        self.permission_requests.push(request);
+                    }
+                }
                 AssistantEvent::Finished(result) => {
                     self.finish_streaming_message();
+                    self.permission_requests.clear();
+                    self.permission_busy = false;
                     let answered = self
                         .messages
                         .last()
@@ -352,17 +405,21 @@ impl AssistantState {
         }
     }
 
-    /// Ends the streaming bubble and extracts command tags from the reply.
+    /// Ends every streaming bubble and extracts command tags from the replies.
     fn finish_streaming_message(&mut self) {
-        let Some(message) = self.messages.last_mut().filter(|message| message.streaming) else {
-            return;
-        };
-        message.streaming = false;
-        if message.role != Role::Assistant {
-            return;
+        let mut commands = Vec::new();
+        for message in &mut self.messages {
+            if !message.streaming {
+                continue;
+            }
+            message.streaming = false;
+            if message.role != Role::Assistant {
+                continue;
+            }
+            let (text, parsed) = parse_reply(&message.text);
+            message.text = text;
+            commands.extend(parsed);
         }
-        let (text, commands) = parse_reply(&message.text);
-        message.text = text;
         self.proposals.extend(commands);
     }
 }
