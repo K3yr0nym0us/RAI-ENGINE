@@ -9,7 +9,7 @@ Tools carry the `rai_engine_` prefix. Arguments are in each tool's schema; this 
 - `describe_command`: only for commands you have not described yet. `required` appears only when true.
 - `logs` and `engine_events`: pass `after_seq` (the last `latestSeq`) and `min_level` / `event`.
 - `export_save_snapshot` answers with the whole project: do not use it to inspect.
-- `screenshot`: only to judge looks or layout. If you cannot read images, rely on list_entities and logs.
+- `screenshot`: only for fine detail when the user's meaning is unclear or to verify a specific visual difference; never for every task. If you cannot read images, rely on list_entities and logs.
 
 ## Sending commands
 - `engine_command {"commands":[{...},{...}]}` runs a batch in order. All are validated first; one invalid command rejects the batch.
