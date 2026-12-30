@@ -45,8 +45,10 @@ pub(super) use self::pipelines::*;
 pub(super) use self::targets::*;
 pub use self::thumbnail::ThumbnailOutcome;
 
-pub(crate) use self::renderer::encode_linear_rgba8_to_srgb_in_place;
 pub use self::renderer::{DescriptorSets, FrameRenderer, Pipes};
+pub(crate) use self::renderer::{
+    encode_linear_rgba8_to_srgb_in_place, encode_linear_rgba8_to_srgb_keep_alpha,
+};
 pub(super) use self::support::*;
 pub(super) use self::types::{BlasCacheEntry, BlasGeometry};
 pub use self::types::{

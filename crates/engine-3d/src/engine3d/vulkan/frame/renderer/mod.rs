@@ -18,7 +18,9 @@ mod capture;
 mod init;
 mod record;
 
-pub(crate) use self::capture::encode_linear_rgba8_to_srgb_in_place;
+pub(crate) use self::capture::{
+    encode_linear_rgba8_to_srgb_in_place, encode_linear_rgba8_to_srgb_keep_alpha,
+};
 
 pub struct FrameRenderer {
     pub(super) gpu: SharedGpu,

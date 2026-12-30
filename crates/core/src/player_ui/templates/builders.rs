@@ -5,7 +5,7 @@ use super::super::config::{
     source_aspect_from_ndc_rect,
 };
 use super::constants::{
-    SLOT_BACKGROUND, SLOT_BORDER, TEMPLATE_TEXT_COLOR, px_to_ndc_x, px_to_ndc_y,
+    SLOT_BACKGROUND, SLOT_BORDER, SLOT_BORDER_WEIGHT, TEMPLATE_TEXT_COLOR, px_to_ndc_x, px_to_ndc_y,
 };
 
 pub(super) fn template_button(
@@ -44,7 +44,7 @@ pub(super) fn template_button(
         padding_x: 8.0,
         padding_y: 8.0,
         border_color: SLOT_BORDER,
-        border_weight: 1.5,
+        border_weight: SLOT_BORDER_WEIGHT,
         center_x,
         center_y,
         width: px_to_ndc_x(width_px),

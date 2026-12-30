@@ -21,11 +21,11 @@ mod template_macro;
 mod tests;
 
 pub use belt::{belt_group_visible, belt_hud_elements, set_belt_group_visible};
-pub(crate) use constants::SLOT_BORDER_SELECTED;
 pub use constants::{
     BELT_SLOT_COUNT, INVENTORY_COLUMNS, INVENTORY_PANEL_PADDING_BOTTOM_PX,
     INVENTORY_PANEL_PADDING_X_PX, INVENTORY_ROWS, INVENTORY_SLOT_GAP_PX, INVENTORY_SLOT_PX,
     TEMPLATE_LABEL_PX, TEMPLATE_SLOT_GAP_PX, TEMPLATE_SLOT_PX,
 };
+pub(crate) use constants::{SLOT_BORDER, SLOT_BORDER_SELECTED, SLOT_BORDER_WEIGHT};
 pub use dispatch::template_elements;
 pub use inventory::inventory_hud_elements;

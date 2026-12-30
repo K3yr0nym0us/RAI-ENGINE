@@ -360,7 +360,15 @@ impl State {
                 } else {
                     self.footsteps.reset_play();
                 }
-                self.script_hud = Default::default();
+                if playing {
+                    self.script_hud.begin_play(
+                        &self.player_ui_buttons,
+                        &self.player_ui_text_boxes,
+                        &self.player_ui_images,
+                    );
+                } else {
+                    self.script_hud = Default::default();
+                }
                 self.script_engine.reset_game_state();
                 self.reset_player_life();
                 if !playing {

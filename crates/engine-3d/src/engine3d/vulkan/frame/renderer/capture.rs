@@ -160,11 +160,19 @@ fn record_presented_copy(
 
 /// Encodes linear UNORM RGBA bytes to sRGB bytes for PNG output. Alpha is forced to 255.
 pub(crate) fn encode_linear_rgba8_to_srgb_in_place(rgba: &mut [u8]) {
+    encode_linear_rgba8_to_srgb_keep_alpha(rgba);
+    for px in rgba.as_chunks_mut::<4>().0 {
+        px[3] = 255;
+    }
+}
+
+/// Encodes linear UNORM RGB bytes to sRGB, keeping alpha (thumbnails and item
+/// icons use it for their transparent background).
+pub(crate) fn encode_linear_rgba8_to_srgb_keep_alpha(rgba: &mut [u8]) {
     for px in rgba.as_chunks_mut::<4>().0 {
         px[0] = linear_to_srgb_u8(px[0]);
         px[1] = linear_to_srgb_u8(px[1]);
         px[2] = linear_to_srgb_u8(px[2]);
-        px[3] = 255;
     }
 }
 
@@ -180,7 +188,10 @@ fn linear_to_srgb_u8(linear: u8) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use super::{encode_linear_rgba8_to_srgb_in_place, linear_to_srgb_u8};
+    use super::{
+        encode_linear_rgba8_to_srgb_in_place, encode_linear_rgba8_to_srgb_keep_alpha,
+        linear_to_srgb_u8,
+    };
 
     #[test]
     fn linear_to_srgb_u8_preserves_endpoints() {
@@ -205,6 +216,18 @@ mod tests {
         assert_eq!(px[3], 255);
         assert_eq!(px[7], 255);
         // also changed second pixel's rgb
+        assert!(px[4] > 64);
+    }
+
+    #[test]
+    fn encode_linear_rgba8_to_srgb_keep_alpha_leaves_alpha_untouched() {
+        let mut px = vec![0u8, 128, 255, 12, 64, 64, 64, 0];
+        encode_linear_rgba8_to_srgb_keep_alpha(&mut px);
+        assert_eq!(px[0], 0);
+        assert!((186..=188).contains(&px[1]));
+        assert_eq!(px[2], 255);
+        assert_eq!(px[3], 12);
+        assert_eq!(px[7], 0);
         assert!(px[4] > 64);
     }
 }

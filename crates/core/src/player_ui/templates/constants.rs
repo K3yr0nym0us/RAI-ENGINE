@@ -36,7 +36,9 @@ pub(super) const INVENTORY_HEADER_GAP_PX: f32 = 16.0;
 /// Fondo de un slot vacío (translúcido para no tapar la escena).
 pub(super) const SLOT_BACKGROUND: [f32; 4] = [0.10, 0.11, 0.14, 0.92];
 /// Borde normal de un slot.
-pub(super) const SLOT_BORDER: [f32; 4] = [0.55, 0.60, 0.68, 1.0];
+pub(crate) const SLOT_BORDER: [f32; 4] = [0.55, 0.60, 0.68, 1.0];
+/// Grosor del borde normal de un slot.
+pub(crate) const SLOT_BORDER_WEIGHT: f32 = 1.5;
 /// Borde/acento del slot seleccionado (el primero del cinturón).
 pub(crate) const SLOT_BORDER_SELECTED: [f32; 4] = [1.0, 0.72, 0.25, 1.0];
 /// Fondo del panel del inventario (semitransparente, como un menú).

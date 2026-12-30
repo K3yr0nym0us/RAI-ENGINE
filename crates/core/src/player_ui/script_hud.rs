@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use super::templates::SLOT_BORDER_SELECTED;
+use super::templates::{SLOT_BORDER, SLOT_BORDER_SELECTED, SLOT_BORDER_WEIGHT};
 use super::{PlayerUiButton, PlayerUiImage, PlayerUiTextBox};
 use crate::i18n::TextValue;
 
@@ -185,9 +185,12 @@ impl ScriptHud {
             // The belt as designed in the HUD editor gives both looks: its
             // first slot is the one in use, its second one any other.
             let border = |role: &str| original(role).map(|b| (b.border_color, b.border_weight));
-            let normal: Option<Border> = border("belt_2");
+            let authored_normal: Option<Border> = border("belt_2");
+            // Without an authored belt the template look still clears the slot
+            // that was selected before.
+            let normal: Border = authored_normal.unwrap_or((SLOT_BORDER, SLOT_BORDER_WEIGHT));
             let highlight: Border = border("belt_1")
-                .filter(|first| Some(*first) != normal)
+                .filter(|first| *first != normal)
                 .unwrap_or((SLOT_BORDER_SELECTED, 3.0));
             for button in list.iter_mut() {
                 let belt = slot_number(&button.role, "belt_");
@@ -205,16 +208,14 @@ impl ScriptHud {
                     button.texture_path = texture;
                 }
                 if let (Some(number), Some(selected)) = (belt, view.selected) {
-                    let look = if number == selected {
-                        Some(highlight)
+                    let (color, weight) = if number == selected {
+                        highlight
                     } else {
                         normal
                     };
-                    if let Some((color, weight)) = look {
-                        changed |= button.border_color != color || button.border_weight != weight;
-                        button.border_color = color;
-                        button.border_weight = weight;
-                    }
+                    changed |= button.border_color != color || button.border_weight != weight;
+                    button.border_color = color;
+                    button.border_weight = weight;
                 }
             }
         }
@@ -307,5 +308,36 @@ mod tests {
         assert!(hud.show_inventory(&mut buttons, &view));
         assert!(looks(&buttons).iter().all(|look| *look == authored[1]));
         assert_eq!(buttons["p"][0].texture_path, None);
+    }
+
+    #[test]
+    fn selecting_another_slot_clears_the_previous_one_without_a_backup() {
+        let (belt, _) = belt_hud_elements(1);
+        let mut buttons = Screens::from([("p".to_string(), belt)]);
+        let looks = |screens: &Screens<PlayerUiButton>| -> Vec<Border> {
+            screens["p"]
+                .iter()
+                .map(|b| (b.border_color, b.border_weight))
+                .collect()
+        };
+        let authored = looks(&buttons);
+        let mut hud = ScriptHud::default();
+        let view = |selected| InventoryView {
+            slots: Vec::new(),
+            selected: Some(selected),
+        };
+        assert!(hud.show_inventory(&mut buttons, &view(2)));
+        assert_eq!(looks(&buttons)[1], authored[0]);
+        assert_eq!(looks(&buttons)[0], authored[1]);
+        assert!(hud.show_inventory(&mut buttons, &view(4)));
+        assert_eq!(looks(&buttons)[3], authored[0]);
+        assert_eq!(
+            looks(&buttons)[1],
+            authored[1],
+            "the previous slot is cleared"
+        );
+        assert_eq!(looks(&buttons)[0], authored[1]);
+        assert!(hud.show_inventory(&mut buttons, &view(0)));
+        assert!(looks(&buttons).iter().all(|look| *look == authored[1]));
     }
 }

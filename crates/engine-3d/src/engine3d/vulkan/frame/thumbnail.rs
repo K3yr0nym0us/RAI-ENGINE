@@ -184,7 +184,7 @@ impl FrameRenderer {
         let job = thumbnail.in_flight.take()?;
         let side = thumbnail.size;
         let needed = (side * side * 4) as usize;
-        let rgba = thumbnail
+        let mut rgba = thumbnail
             .readback
             .mapped_bytes()
             .map(|bytes| bytes.get(..needed).unwrap_or_default().to_vec())
@@ -198,6 +198,9 @@ impl FrameRenderer {
                 error: Some("No se pudo leer la miniatura de la GPU".to_string()),
             });
         }
+        // The pass renders into a UNORM target with linear light, unlike the
+        // sRGB swapchain: encode it for the editor thumbnails and item icons.
+        super::encode_linear_rgba8_to_srgb_keep_alpha(&mut rgba);
         Some(ThumbnailOutcome {
             model_id: job.model_id,
             request_id: job.request_id,
