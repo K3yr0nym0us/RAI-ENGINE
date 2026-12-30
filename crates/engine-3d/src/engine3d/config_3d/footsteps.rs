@@ -8,9 +8,8 @@ use glam::Vec3;
 
 use rai_engine_core::built_in_sounds::{BuiltInAudio, BuiltInSound};
 use rai_engine_core::footsteps::{
-    BIOME_FOOTSTEP_COUNT, DEFAULT_FOOTSTEP, DEFAULT_MUD_FOOTSTEP, FootstepEntityState,
-    FootstepSettings, biome_index, clamp_volume, default_biome_footsteps, footstep_sound_or_default,
-    select_footstep_sound,
+    BIOME_FOOTSTEP_COUNT, DEFAULT_MUD_FOOTSTEP, FootstepEntityState, FootstepSettings, biome_index,
+    clamp_volume, default_biome_footsteps, footstep_sound_or_default, select_footstep_sound,
 };
 use rai_engine_core::player_ui::game_menu::{GameMenuHost, MenuClip};
 
@@ -547,6 +546,7 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rai_engine_core::footsteps::DEFAULT_FOOTSTEP;
 
     fn columns(entries: &[((i32, i32), u8)]) -> HashMap<(i32, i32), u8> {
         entries.iter().copied().collect()

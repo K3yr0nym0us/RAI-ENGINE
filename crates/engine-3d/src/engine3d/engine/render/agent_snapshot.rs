@@ -215,12 +215,12 @@ impl State {
                 self.render_into(&frame)
                     .map_err(|error| format!("could not render the agent snapshot: {error:?}"))
             })
-            .and_then(|()| unsafe {
+            .and_then(|()| {
                 device
                     .end_command_buffer(command)
                     .map_err(|error| format!("could not end the snapshot frame: {error:?}"))
             })
-            .and_then(|()| unsafe {
+            .and_then(|()| {
                 device
                     .reset_fences(&[fence])
                     .map_err(|error| format!("could not reset the snapshot fence: {error:?}"))
@@ -228,10 +228,10 @@ impl State {
             .and_then(|()| {
                 let submit =
                     vk::SubmitInfo::default().command_buffers(std::slice::from_ref(&command));
-                unsafe { gpu.submit(&[submit], fence) }
+                gpu.submit(&[submit], fence)
                     .map_err(|error| format!("could not submit the snapshot frame: {error:?}"))
             })
-            .and_then(|()| unsafe {
+            .and_then(|()| {
                 device
                     .wait_for_fences(&[fence], true, u64::MAX)
                     .map_err(|error| format!("could not wait for the snapshot frame: {error:?}"))
