@@ -2465,6 +2465,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Delete project"
+      },
+      "source": "Delete project",
+      "template": {
+        "text": "删除项目"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete project \"{name}\" and all its files permanently?"
+      },
+      "source": "Delete project \"{name}\" and all its files permanently?",
+      "template": {
+        "text": "永久删除项目“{name}”及其所有文件？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not delete the project:"
+      },
+      "source": "Could not delete the project:",
+      "template": {
+        "text": "无法删除项目："
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Delete scene"
       },
       "source": "Delete scene",

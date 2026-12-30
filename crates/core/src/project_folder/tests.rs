@@ -80,6 +80,20 @@ fn snapshot(root: &Path) -> Vec<(String, Vec<u8>)> {
 }
 
 #[test]
+fn delete_project_removes_only_project_folders() {
+    let temp = Temp::new("delete");
+    let project = temp.0.join("Game");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(MARKER_FILE), "{}").unwrap();
+    let plain = temp.dir("Plain");
+    assert!(delete_project(&plain).is_err());
+    assert!(plain.is_dir());
+    delete_project(&project).unwrap();
+    assert!(!project.exists());
+    assert!(temp.0.is_dir());
+}
+
+#[test]
 fn layout_round_trip_and_deterministic_output() {
     let temp = Temp::new("roundtrip");
     let staging = temp.dir("staging");

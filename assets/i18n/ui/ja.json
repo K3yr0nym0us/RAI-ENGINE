@@ -2465,6 +2465,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Delete project"
+      },
+      "source": "Delete project",
+      "template": {
+        "text": "プロジェクトを削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete project \"{name}\" and all its files permanently?"
+      },
+      "source": "Delete project \"{name}\" and all its files permanently?",
+      "template": {
+        "text": "プロジェクト「{name}」とそのすべてのファイルを完全に削除しますか?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not delete the project:"
+      },
+      "source": "Could not delete the project:",
+      "template": {
+        "text": "プロジェクトを削除できませんでした:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Delete scene"
       },
       "source": "Delete scene",

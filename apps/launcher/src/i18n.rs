@@ -66,8 +66,28 @@ pub fn open_action(locale: Locale) -> &'static str {
     tr(locale, "Open")
 }
 
-pub fn close(locale: Locale) -> &'static str {
-    tr(locale, "Close")
+pub fn cancel(locale: Locale) -> &'static str {
+    tr(locale, "Cancel")
+}
+
+pub fn delete_project(locale: Locale) -> &'static str {
+    tr(locale, "Delete project")
+}
+
+pub fn delete_action(locale: Locale) -> &'static str {
+    tr(locale, "Delete")
+}
+
+pub fn delete_project_confirm(locale: Locale, name: &str) -> String {
+    tr(
+        locale,
+        "Delete project \"{name}\" and all its files permanently?",
+    )
+    .replace("{name}", name)
+}
+
+pub fn delete_failed(locale: Locale, detail: &str) -> String {
+    format!("{} {detail}", tr(locale, "Could not delete the project:"))
 }
 
 pub fn folder_not_changed(locale: Locale, detail: &str) -> String {

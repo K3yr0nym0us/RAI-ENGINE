@@ -57,6 +57,15 @@ pub fn project_root(path: &Path) -> Option<PathBuf> {
         .flatten()
 }
 
+/// Deletes a RAI project folder and all its files from disk.
+pub fn delete_project(path: &Path) -> Result<(), String> {
+    if path.file_name().is_none() || !is_project_dir(path) {
+        return Err(format!("{} no es una carpeta de proyecto", path.display()));
+    }
+    std::fs::remove_dir_all(path)
+        .map_err(|error| format!("no se pudo eliminar {}: {error}", path.display()))
+}
+
 /// Summary of a project folder for pickers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectEntry {

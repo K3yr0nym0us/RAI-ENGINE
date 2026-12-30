@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use egui_phosphor::regular as icons;
 use rai_engine_core::preferences;
-use rai_engine_core::project_folder::{ProjectEntry, list_projects};
+use rai_engine_core::project_folder::{ProjectEntry, delete_project, list_projects};
 use rai_engine_ui::widgets::{self, ModalButtonStyle};
 use rai_engine_vulkan::SharedGpu;
 use winit::dpi::LogicalSize;
@@ -24,12 +24,21 @@ const MIN_WIDTH: f64 = 420.0;
 const MIN_HEIGHT: f64 = 320.0;
 const FOOTER_HEIGHT: f32 = 48.0;
 const ACTION_WIDTH: f32 = 100.0;
+const DELETE_WIDTH: f32 = 150.0;
 const CHANGE_DIR_WIDTH: f32 = 170.0;
 
 pub enum ProjectsAction {
     Open(PathBuf),
     ChangeDirectory,
     Close,
+}
+
+enum ProjectsUiAction {
+    Open(PathBuf),
+    ChangeDirectory,
+    AskDelete(PathBuf),
+    CancelDelete,
+    ConfirmDelete(PathBuf),
 }
 
 pub struct ProjectsWindow {
@@ -40,6 +49,7 @@ pub struct ProjectsWindow {
     directory: PathBuf,
     projects: Vec<ProjectEntry>,
     selected: Option<PathBuf>,
+    confirm_delete: Option<PathBuf>,
     pub error: Option<String>,
     /// Kept last: the native window must outlive `gpu`.
     window: Arc<Window>,
@@ -81,6 +91,7 @@ impl ProjectsWindow {
             directory: PathBuf::new(),
             projects: Vec::new(),
             selected: None,
+            confirm_delete: None,
             error: None,
             window,
         };
@@ -108,6 +119,11 @@ impl ProjectsWindow {
         {
             self.selected = None;
         }
+        if let Some(target) = &self.confirm_delete
+            && !self.projects.iter().any(|project| &project.path == target)
+        {
+            self.confirm_delete = None;
+        }
         self.window.request_redraw();
     }
 
@@ -128,13 +144,22 @@ impl ProjectsWindow {
                 if event.state == ElementState::Pressed
                     && event.logical_key == Key::Named(NamedKey::Escape) =>
             {
-                Some(ProjectsAction::Close)
+                if self.confirm_delete.take().is_some() {
+                    self.window.request_redraw();
+                    None
+                } else {
+                    Some(ProjectsAction::Close)
+                }
             }
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed
                     && event.logical_key == Key::Named(NamedKey::Enter) =>
             {
-                self.selected.clone().map(ProjectsAction::Open)
+                if self.confirm_delete.is_some() {
+                    None
+                } else {
+                    self.selected.clone().map(ProjectsAction::Open)
+                }
             }
             // Projects may have been added or removed meanwhile.
             WindowEvent::Focused(true) => {
@@ -154,30 +179,73 @@ impl ProjectsWindow {
     }
 
     fn render(&mut self) -> Option<ProjectsAction> {
-        let Self {
-            gpu,
-            egui_ctx,
-            egui_state,
-            locale,
-            directory,
-            projects,
-            selected,
-            error,
-            window,
-        } = self;
-        let mut action = None;
-        let rendered = gpu.render(window.as_ref(), egui_ctx, egui_state, |ui| {
-            action = show(ui, *locale, directory, projects, selected, error.as_deref());
-        });
+        let mut ui_action = None;
+        let rendered = {
+            let Self {
+                gpu,
+                egui_ctx,
+                egui_state,
+                locale,
+                directory,
+                projects,
+                selected,
+                confirm_delete,
+                error,
+                window,
+            } = self;
+            gpu.render(window.as_ref(), egui_ctx, egui_state, |ui| {
+                ui_action = show(
+                    ui,
+                    *locale,
+                    directory,
+                    projects,
+                    selected,
+                    confirm_delete.as_deref(),
+                    error.as_deref(),
+                );
+            })
+        };
         match rendered {
-            Ok(repaint) if repaint.is_zero() => window.request_redraw(),
+            Ok(repaint) if repaint.is_zero() => self.window.request_redraw(),
             Ok(_) => {}
             Err(message) => {
                 eprintln!("[launcher] {message}");
                 return Some(ProjectsAction::Close);
             }
         }
-        action
+        match ui_action {
+            Some(ProjectsUiAction::Open(path)) => Some(ProjectsAction::Open(path)),
+            Some(ProjectsUiAction::ChangeDirectory) => Some(ProjectsAction::ChangeDirectory),
+            Some(ProjectsUiAction::AskDelete(path)) => {
+                self.confirm_delete = Some(path);
+                self.window.request_redraw();
+                None
+            }
+            Some(ProjectsUiAction::CancelDelete) => {
+                self.confirm_delete = None;
+                self.window.request_redraw();
+                None
+            }
+            Some(ProjectsUiAction::ConfirmDelete(path)) => {
+                self.delete_confirmed(path);
+                None
+            }
+            None => None,
+        }
+    }
+
+    fn delete_confirmed(&mut self, path: PathBuf) {
+        self.confirm_delete = None;
+        match delete_project(&path) {
+            Ok(()) => {
+                if self.selected.as_ref() == Some(&path) {
+                    self.selected = None;
+                }
+                self.error = None;
+            }
+            Err(error) => self.error = Some(i18n::delete_failed(self.locale, &error)),
+        }
+        self.reload();
     }
 }
 
@@ -187,8 +255,9 @@ fn show(
     directory: &std::path::Path,
     projects: &[ProjectEntry],
     selected: &mut Option<PathBuf>,
+    confirm_delete: Option<&std::path::Path>,
     error: Option<&str>,
-) -> Option<ProjectsAction> {
+) -> Option<ProjectsUiAction> {
     let mut action = None;
     widgets::modal_panel(ui, |ui| {
         ui.set_min_size(ui.available_size());
@@ -216,7 +285,7 @@ fn show(
                 button_width,
                 true,
             ) {
-                action = Some(ProjectsAction::ChangeDirectory);
+                action = Some(ProjectsUiAction::ChangeDirectory);
             }
         });
 
@@ -253,7 +322,7 @@ fn show(
                             );
                             if response.double_clicked() {
                                 *selected = Some(project.path.clone());
-                                action = Some(ProjectsAction::Open(project.path.clone()));
+                                action = Some(ProjectsUiAction::Open(project.path.clone()));
                             } else if response.clicked() {
                                 *selected = Some(project.path.clone());
                             }
@@ -266,31 +335,98 @@ fn show(
         ui.separator();
         ui.add_space(8.0);
         ui.horizontal(|ui| {
+            let delete_enabled = selected.is_some();
+            if widgets::modal_button(
+                ui,
+                icons::TRASH,
+                i18n::delete_project(locale),
+                ModalButtonStyle::Danger,
+                DELETE_WIDTH,
+                delete_enabled,
+            ) && let Some(path) = selected.clone()
+            {
+                action = Some(ProjectsUiAction::AskDelete(path));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let open_enabled = selected.is_some();
                 if widgets::modal_button(
                     ui,
                     icons::ARROW_RIGHT,
                     i18n::open_action(locale),
                     ModalButtonStyle::Primary,
                     ACTION_WIDTH,
-                    open_enabled,
+                    delete_enabled,
                 ) && let Some(path) = selected.clone()
                 {
-                    action = Some(ProjectsAction::Open(path));
-                }
-                if widgets::modal_button(
-                    ui,
-                    icons::X,
-                    i18n::close(locale),
-                    ModalButtonStyle::Secondary,
-                    ACTION_WIDTH,
-                    true,
-                ) {
-                    action = Some(ProjectsAction::Close);
+                    action = Some(ProjectsUiAction::Open(path));
                 }
             });
         });
     });
+    if let Some(path) = confirm_delete {
+        return delete_confirmation(ui.ctx(), locale, path).map(|confirm| {
+            if confirm {
+                ProjectsUiAction::ConfirmDelete(path.to_path_buf())
+            } else {
+                ProjectsUiAction::CancelDelete
+            }
+        });
+    }
     action
+}
+
+fn delete_confirmation(
+    ctx: &egui::Context,
+    locale: Locale,
+    path: &std::path::Path,
+) -> Option<bool> {
+    let mut choice = None;
+    let response = egui::Modal::new(egui::Id::new("projects_delete_confirm"))
+        .frame(egui::Frame::NONE)
+        .show(ctx, |ui| {
+            widgets::modal_panel(ui, |ui| {
+                ui.set_min_width(360.0);
+                ui.set_max_width(420.0);
+                widgets::modal_title(ui, i18n::delete_project(locale));
+                ui.add_space(8.0);
+                let name = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or_default();
+                widgets::body_text(ui, &i18n::delete_project_confirm(locale, name));
+                ui.add_space(4.0);
+                widgets::note(ui, &path.display().to_string());
+                ui.add_space(8.0);
+                ui.separator();
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if widgets::modal_button(
+                            ui,
+                            icons::TRASH,
+                            i18n::delete_action(locale),
+                            ModalButtonStyle::Danger,
+                            ACTION_WIDTH,
+                            true,
+                        ) {
+                            choice = Some(true);
+                        }
+                        if widgets::modal_button(
+                            ui,
+                            icons::X,
+                            i18n::cancel(locale),
+                            ModalButtonStyle::Secondary,
+                            ACTION_WIDTH,
+                            true,
+                        ) {
+                            choice = Some(false);
+                        }
+                    });
+                });
+            });
+        });
+    if choice.is_none() && response.should_close() {
+        Some(false)
+    } else {
+        choice
+    }
 }

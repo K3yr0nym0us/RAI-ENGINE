@@ -2465,6 +2465,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Delete project"
+      },
+      "source": "Delete project",
+      "template": {
+        "text": "Projekt löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete project \"{name}\" and all its files permanently?"
+      },
+      "source": "Delete project \"{name}\" and all its files permanently?",
+      "template": {
+        "text": "Projekt \"{name}\" und alle seine Dateien endgültig löschen?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not delete the project:"
+      },
+      "source": "Could not delete the project:",
+      "template": {
+        "text": "Das Projekt konnte nicht gelöscht werden:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Delete scene"
       },
       "source": "Delete scene",
