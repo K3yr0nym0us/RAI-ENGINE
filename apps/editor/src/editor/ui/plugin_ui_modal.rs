@@ -289,7 +289,7 @@ fn render_node(
                         ui.vertical(|ui| {
                             let _ = render_node(ui, child, &child_path, ctx, nesting + 1);
                         });
-                        if (index + 1) % columns == 0 {
+                        if (index + 1).is_multiple_of(columns) {
                             ui.end_row();
                         }
                     }

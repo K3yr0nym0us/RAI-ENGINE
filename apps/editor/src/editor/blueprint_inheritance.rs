@@ -323,7 +323,7 @@ pub(crate) fn ensure_instance_meta_part(
         &mut entry["physicsEnabled"],
         part.get("physics_enabled")
             .cloned()
-            .unwrap_or_else(|| json!(false)),
+            .unwrap_or(Value::Bool(false)),
     );
     fill_missing(
         &mut entry["physicsType"],

@@ -227,7 +227,8 @@ mod tests {
 
     fn drawn(lod: &CellLod) -> [Vec<InstanceData>; LOD_MESHES] {
         let mut visible = Default::default();
-        lod.append(&cell(), &mut visible, &mut usize::MAX);
+        let mut left = usize::MAX;
+        lod.append(&cell(), &mut visible, &mut left);
         visible
     }
 

@@ -184,9 +184,8 @@ pub fn saved_scene_from_snapshot_payload(
                 .as_ref()
                 .map(serde_json::to_value)
                 .transpose()
-                .map_err(|error| {
+                .inspect_err(|error| {
                     log::warn!("[save] partículas no serializables: {error}");
-                    error
                 })
                 .ok()
                 .flatten(),

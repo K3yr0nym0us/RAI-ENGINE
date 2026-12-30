@@ -27,6 +27,9 @@ pub const AGENT_SNAPSHOT_DEFAULT_HEIGHT: u32 = 540;
 const AGENT_SNAPSHOT_MIN_SIDE: u32 = 160;
 const AGENT_SNAPSHOT_MAX_SIDE: u32 = 1280;
 
+/// Finished (or failed) agent snapshot PNG: saved path and image size/result.
+pub(crate) type AgentCameraPng = (String, Result<(u32, u32), String>);
+
 struct AgentSnapshotJob {
     path: String,
     width: u32,
@@ -418,7 +421,7 @@ impl State {
 
     /// Advances a pending agent-camera screenshot without blocking. Returns the
     /// finished PNG result once the GPU fence signaled and the worker wrote it.
-    pub fn poll_agent_camera_png(&mut self) -> Option<(String, Result<(u32, u32), String>)> {
+    pub fn poll_agent_camera_png(&mut self) -> Option<AgentCameraPng> {
         if self.agent_snapshot.job.is_some() {
             let signaled = self
                 .agent_snapshot

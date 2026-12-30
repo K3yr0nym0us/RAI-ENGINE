@@ -22,7 +22,12 @@ fn sample(count: usize) -> Vec<SkinnedMeshVertex> {
                 position: [a * 37.3, -a * 0.001, 1234.567],
                 normal: direction(i, count),
                 uv: [a, 1.0 - a * 0.5],
-                tangent: [t[0], t[1], t[2], if i % 2 == 0 { 1.0 } else { -1.0 }],
+                tangent: [
+                    t[0],
+                    t[1],
+                    t[2],
+                    if i.is_multiple_of(2) { 1.0 } else { -1.0 },
+                ],
                 joints: [i as u32 % 300, 1, 2, 65_535],
                 weights: [1.0 - a, a * 0.5, a * 0.25, a * 0.25],
             }

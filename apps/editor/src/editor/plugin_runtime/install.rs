@@ -170,7 +170,7 @@ where
                 "plugins",
                 format!("worker {action_name} started"),
             );
-            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| task()));
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(task));
             let result = match outcome {
                 Ok(Ok(value)) => value,
                 Ok(Err(error)) => json!({ "ok": false, "error": error }),

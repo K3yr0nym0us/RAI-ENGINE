@@ -381,11 +381,10 @@ impl State {
                         },
                         parts,
                     )
-                    .map_err(|message| {
+                    .inspect_err(|message| {
                         send_event(&EngineEvent::Error {
                             message: message.clone(),
                         });
-                        message
                     })?;
                 self.register_entity_blueprint_id(id, blueprint_id.clone().unwrap_or_default());
                 id
@@ -404,29 +403,26 @@ impl State {
                         .clone()
                         .unwrap_or_else(|| "static".to_string())
                 };
-                let id = self
-                    .spawn_cached_model_from_save(
-                        &path,
-                        world_position.to_array(),
-                        quat_to_array(world_rotation),
-                        world_scale.to_array(),
-                        Some(&name),
-                        category.clone(),
-                        blueprint_id.clone(),
-                        physics_enabled,
-                        &physics_type,
-                        None,
-                        false,
-                    )
-                    .map_err(|message| {
-                        for &spawned in &created {
-                            self.handle_command(EngineCommand::Common(
-                                EngineCommandCommon::RemoveEntity { id: spawned },
-                            ));
-                        }
-                        message
-                    })?;
-                id
+                self.spawn_cached_model_from_save(
+                    &path,
+                    world_position.to_array(),
+                    quat_to_array(world_rotation),
+                    world_scale.to_array(),
+                    Some(&name),
+                    category.clone(),
+                    blueprint_id.clone(),
+                    physics_enabled,
+                    &physics_type,
+                    None,
+                    false,
+                )
+                .inspect_err(|_| {
+                    for &spawned in &created {
+                        self.handle_command(EngineCommand::Common(
+                            EngineCommandCommon::RemoveEntity { id: spawned },
+                        ));
+                    }
+                })?
             };
             if blueprint_id.is_some() && !geometry_part {
                 // Already registered by the model spawn path; figure/merged need it.

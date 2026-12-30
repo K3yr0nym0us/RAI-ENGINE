@@ -32,7 +32,11 @@ fn downsample_2x_averages_each_2x2_block() {
     let mut rgba = Vec::with_capacity(4 * 4 * 4);
     for y in 0..4u32 {
         for x in 0..4u32 {
-            let value = if (x + y) % 2 == 0 { 0u8 } else { 255u8 };
+            let value = if (x + y).is_multiple_of(2) {
+                0u8
+            } else {
+                255u8
+            };
             rgba.extend_from_slice(&[value, value / 2, value.saturating_add(1), 200]);
         }
     }

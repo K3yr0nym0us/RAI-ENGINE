@@ -321,7 +321,7 @@ mod tests {
                 .collect()
         };
         let authored = looks(&buttons);
-        let mut hud = ScriptHud::default();
+        let hud = ScriptHud::default();
         let view = |selected| InventoryView {
             slots: Vec::new(),
             selected: Some(selected),

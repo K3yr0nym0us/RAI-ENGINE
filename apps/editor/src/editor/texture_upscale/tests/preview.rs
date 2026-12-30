@@ -97,9 +97,13 @@ fn preview_downscale_preserves_detail_difference() {
     let mut after = Vec::with_capacity((w * h * 4) as usize);
     for _y in 0..h {
         for x in 0..w {
-            let base = if (x / 128) % 2 == 0 { 100u8 } else { 160u8 };
+            let base = if (x / 128).is_multiple_of(2) {
+                100u8
+            } else {
+                160u8
+            };
             before.extend_from_slice(&[base, base, base, 255]);
-            let detail = base + u8::from(x % 2 == 1) * 80;
+            let detail = base + u8::from(!x.is_multiple_of(2)) * 80;
             after.extend_from_slice(&[detail, detail, detail, 255]);
         }
     }
@@ -231,7 +235,11 @@ fn crop_pair_preserves_dst_detail_better_than_full_preview() {
     let (_, (dx, dy, dw, dh)) = crop_rects(src_w, src_h, dst_w, dst_h);
     for y in dy..dy + dh {
         for x in dx..dx + dw {
-            let delta: i32 = if ((x - dx) / 2) % 2 == 0 { 40 } else { -40 };
+            let delta: i32 = if ((x - dx) / 2).is_multiple_of(2) {
+                40
+            } else {
+                -40
+            };
             let offset = ((y * dst_w + x) * 4) as usize;
             for channel in 0..3 {
                 let value = i32::from(dst[offset + channel]) + delta;

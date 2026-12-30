@@ -258,7 +258,7 @@ fn noise(p: Vec3, salt: u32) -> f32 {
 /// Icosaedro de 20 caras orientadas hacia fuera o, subdividido una vez, 42
 /// puntos de la esfera unidad y 80 caras.
 fn icosphere(subdivide: bool) -> (Vec<Vec3>, Vec<[usize; 3]>) {
-    const PHI: f32 = 1.618_034;
+    const PHI: f32 = std::f32::consts::GOLDEN_RATIO;
     const FACES: [[usize; 3]; 20] = [
         [0, 11, 5],
         [0, 5, 1],

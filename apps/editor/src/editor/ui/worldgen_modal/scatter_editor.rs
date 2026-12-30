@@ -290,12 +290,11 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
     app.worldgen.commands.extend(ground_blend);
     app.worldgen.commands.extend(collision_command);
     if changed {
-        if !reset_defaults {
-            if let Some(entry) =
+        if !reset_defaults
+            && let Some(entry) =
                 app.worldgen.panel.biome_scatter_entries[biome].get_mut(entry_index)
-            {
-                entry.customized = true;
-            }
+        {
+            entry.customized = true;
         }
         sync_biome_scatter_to_project(app);
     }

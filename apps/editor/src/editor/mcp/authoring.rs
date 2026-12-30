@@ -445,9 +445,9 @@ fn place_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Val
     Ok(json!({ "ok": true, "queued": true, "blueprint_id": id }))
 }
 
-fn blueprint_patch(
-    args: &Map<String, Value>,
-) -> Result<(Map<String, Value>, Option<Vec<Value>>), String> {
+type BlueprintPatch = (Map<String, Value>, Option<Vec<Value>>);
+
+fn blueprint_patch(args: &Map<String, Value>) -> Result<BlueprintPatch, String> {
     let mut patch = Map::new();
     if let Some(name) = optional_str(args, "name")? {
         patch.insert("name".into(), json!(name));

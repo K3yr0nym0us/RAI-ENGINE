@@ -193,7 +193,9 @@ impl App {
     }
 
     /// Advances the pending agent camera screenshot without blocking.
-    pub fn poll_agent_camera_png(&mut self) -> Option<(String, Result<(u32, u32), String>)> {
+    pub fn poll_agent_camera_png(
+        &mut self,
+    ) -> Option<crate::engine3d::engine::render::AgentCameraPng> {
         self.state
             .as_mut()
             .and_then(|state| state.poll_agent_camera_png())

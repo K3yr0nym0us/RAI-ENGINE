@@ -55,6 +55,9 @@ macro_rules! editor_profile_scope {
 /// redraw al instante (`handle_modal_window_event`).
 pub(super) const AUX_WINDOW_FPS: u64 = 30;
 
+/// Finished (or failed) agent snapshot PNG: saved path and image result.
+pub(crate) type AgentCameraPng = (String, Result<(u32, u32), String>);
+
 /// Motor in-process del editor: 3D o 2D según el tipo de proyecto.
 pub(crate) enum InProcessEngine {
     Three(Box<rai_engine_3d::host::App>),
@@ -196,7 +199,7 @@ impl InProcessEngine {
         }
     }
 
-    pub(crate) fn poll_agent_camera_png(&mut self) -> Option<(String, Result<(u32, u32), String>)> {
+    pub(crate) fn poll_agent_camera_png(&mut self) -> Option<AgentCameraPng> {
         match self {
             Self::Three(app) => app.poll_agent_camera_png(),
             Self::Two(_) => None,
@@ -218,9 +221,7 @@ impl InProcessEngine {
         scale: Option<[f32; 3]>,
     ) -> Result<Vec<u32>, String> {
         match self {
-            Self::Three(app) => {
-                app.spawn_blueprint_instance(blueprint, position, rotation, scale)
-            }
+            Self::Three(app) => app.spawn_blueprint_instance(blueprint, position, rotation, scale),
             Self::Two(_) => Err("blueprints are only available for 3D projects".into()),
         }
     }

@@ -71,8 +71,10 @@ pub(super) fn islands(vertices: &[Vertex], indices: &[u32]) -> Vec<Geometry> {
         let (a, b) = (root(&mut parent, i), root(&mut parent, same));
         parent[a] = b;
     }
-    let triangles: Vec<&[u32]> = indices
-        .chunks_exact(3)
+    let triangles: Vec<&[u32; 3]> = indices
+        .as_chunks::<3>()
+        .0
+        .iter()
         .filter(|t| t.iter().all(|&i| (i as usize) < vertices.len()))
         .collect();
     for triangle in &triangles {

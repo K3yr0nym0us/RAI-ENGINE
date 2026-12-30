@@ -27,7 +27,7 @@ pub const DEFAULT_FOOTSTEP: &str = "footstep_default_1";
 /// Resolves an optional surface/biome sound: empty or missing falls back to
 /// [`DEFAULT_FOOTSTEP`] so every surface always plays a step sound.
 #[must_use]
-pub fn footstep_sound_or_default<'a>(assigned: Option<&'a str>) -> &'a str {
+pub fn footstep_sound_or_default(assigned: Option<&str>) -> &str {
     assigned
         .filter(|sound| !sound.is_empty())
         .unwrap_or(DEFAULT_FOOTSTEP)

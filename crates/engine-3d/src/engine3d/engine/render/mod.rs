@@ -64,7 +64,7 @@ pub(super) fn halton(index: u32, base: u32) -> f32 {
 
 mod agent_snapshot;
 
-pub(crate) use self::agent_snapshot::AgentSnapshotState;
+pub(crate) use self::agent_snapshot::{AgentCameraPng, AgentSnapshotState};
 pub mod batches;
 mod frame;
 mod frame_batches;

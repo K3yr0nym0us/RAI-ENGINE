@@ -160,10 +160,11 @@ impl Course<'_> {
                         cost += BLOCKED * (2.0 - near);
                     }
                 }
-                FeatureKind::Lake if target_lake != Some(site.pos) => {
-                    if site.norm_dist(p.x, p.y) < FED_CLEARANCE + FED_MARGIN {
-                        cost += BLOCKED * 2.0;
-                    }
+                FeatureKind::Lake
+                    if target_lake != Some(site.pos)
+                        && site.norm_dist(p.x, p.y) < FED_CLEARANCE + FED_MARGIN =>
+                {
+                    cost += BLOCKED * 2.0;
                 }
                 _ => {}
             }

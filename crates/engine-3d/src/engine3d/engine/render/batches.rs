@@ -116,20 +116,23 @@ pub(super) fn apply_figure_maps(
     }
 }
 
+/// Staged drawable: entity, mesh and texture indices, model matrix, distance
+/// to the camera with its `lod_policy` bucket (none for the ground), and strict.
+pub(super) type StagedDrawable = (
+    crate::engine3d::ecs::EntityId,
+    usize,
+    usize,
+    Mat4,
+    Option<(f32, i8)>,
+    bool,
+);
+
 /// Reusable buffers of the per-frame scene batching pass: staging list,
 /// sorted entries, far LOD list and forward set. Keeps their capacity across
 /// frames instead of allocating every time.
 #[derive(Default)]
 pub(crate) struct SceneBatchScratch {
-    pub(super) staged: Vec<(
-        crate::engine3d::ecs::EntityId,
-        usize,
-        usize,
-        Mat4,
-        // Distance to the camera and `lod_policy` bucket; none for the ground.
-        Option<(f32, i8)>,
-        bool,
-    )>,
+    pub(super) staged: Vec<StagedDrawable>,
     pub(super) entities: Vec<SceneEntry>,
     pub(super) far: Vec<usize>,
     pub(super) forward_ids: crate::engine3d::ecs::EntitySet,
