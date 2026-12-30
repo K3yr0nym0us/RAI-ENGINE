@@ -1,20 +1,10 @@
 use super::state::*;
 use crate::editor::app::{EditorApp, EditorStatus};
 use crate::editor::assistant::{AssistantState, ChatMessage, ChatStatus, Role};
-use rai_engine_core::platform::{OpenCodeUpdatePhase, OpenCodeUpdateStatus};
 use std::time::{Duration, Instant};
 
 fn rect(x: f32, y: f32, w: f32, h: f32) -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h))
-}
-
-fn update_status(phase: OpenCodeUpdatePhase, updated_unix_ms: u64) -> OpenCodeUpdateStatus {
-    OpenCodeUpdateStatus {
-        phase,
-        updated_unix_ms,
-        pid: Some(7),
-        progress_percent: None,
-    }
 }
 
 /// Number of [`PET_FADE_STEP_CAP`] steps that make up `duration`.
@@ -33,55 +23,10 @@ fn advance_spawn_steps(mut elapsed: Option<Duration>, steps: u32) -> (Option<Dur
 }
 
 #[test]
-fn pet_gate_requires_ready_and_no_fresh_opencode_update() {
-    let now = 2_000_000u64;
-    // Engine still loading (or errored): hidden even with no update.
-    assert!(!assistant_pet_visible(EditorStatus::Starting, None, now));
-    assert!(!assistant_pet_visible(EditorStatus::Error, None, now));
-    assert!(!assistant_pet_visible(
-        EditorStatus::Starting,
-        Some(update_status(OpenCodeUpdatePhase::Ready, now)),
-        now
-    ));
-    // Ready and no update signal at all (editor launched directly,
-    // without the launcher): shown as soon as it is ready.
-    assert!(assistant_pet_visible(EditorStatus::Ready, None, now));
-    // Ready but an update heartbeat is fresh: hidden until it ends.
-    for phase in [
-        OpenCodeUpdatePhase::Checking,
-        OpenCodeUpdatePhase::Downloading,
-        OpenCodeUpdatePhase::Applying,
-    ] {
-        assert!(
-            !assistant_pet_visible(EditorStatus::Ready, Some(update_status(phase, now)), now),
-            "{phase:?} must hide the pet"
-        );
-    }
-    // Terminal phases show the pet again.
-    assert!(assistant_pet_visible(
-        EditorStatus::Ready,
-        Some(update_status(OpenCodeUpdatePhase::Ready, now)),
-        now
-    ));
-    assert!(assistant_pet_visible(
-        EditorStatus::Ready,
-        Some(update_status(OpenCodeUpdatePhase::Failed, now)),
-        now
-    ));
-    // A stale heartbeat (dead launcher) must not hide it forever.
-    assert!(assistant_pet_visible(
-        EditorStatus::Ready,
-        Some(update_status(
-            OpenCodeUpdatePhase::Downloading,
-            now - 30_001
-        )),
-        now
-    ));
-    assert!(assistant_pet_visible(
-        EditorStatus::Ready,
-        Some(update_status(OpenCodeUpdatePhase::Downloading, 0)),
-        now
-    ));
+fn pet_gate_requires_ready() {
+    assert!(!assistant_pet_visible(EditorStatus::Starting));
+    assert!(!assistant_pet_visible(EditorStatus::Error));
+    assert!(assistant_pet_visible(EditorStatus::Ready));
 }
 
 #[test]
@@ -203,60 +148,6 @@ fn pet_fade_stall_cannot_skip_the_delay_or_the_fade() {
     assert_eq!(elapsed, Some(PET_SPAWN_DELAY + PET_FADE_IN));
     assert_eq!(alpha, 1.0);
     assert!(pet_spawn_visible(elapsed.unwrap()));
-}
-
-#[test]
-fn update_status_refresh_throttles_and_tracks_the_file() {
-    let dir = std::env::temp_dir().join(format!(
-        "rai-assistant-update-status-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("temp dir");
-    let path = dir.join("opencode-update-status.json");
-    let write = |phase: OpenCodeUpdatePhase| {
-        std::fs::write(
-            &path,
-            OpenCodeUpdateStatus {
-                phase,
-                updated_unix_ms: 1_700_000_000_000,
-                pid: Some(7),
-                progress_percent: None,
-            }
-            .to_json(),
-        )
-        .expect("write status file");
-    };
-
-    let t0 = Instant::now();
-    let mut state = AssistantState::default();
-    // Missing file: no update running.
-    refresh_opencode_update_status_at(&mut state, t0, &path);
-    assert_eq!(state.opencode_update_status, None);
-    // First read picks the fresh heartbeat up.
-    write(OpenCodeUpdatePhase::Downloading);
-    refresh_opencode_update_status_at(&mut state, t0 + Duration::from_secs(2), &path);
-    assert_eq!(
-        state.opencode_update_status.map(|status| status.phase),
-        Some(OpenCodeUpdatePhase::Downloading)
-    );
-    // Inside the 1 s throttle the cache wins even if the file moved on.
-    write(OpenCodeUpdatePhase::Ready);
-    refresh_opencode_update_status_at(
-        &mut state,
-        t0 + Duration::from_secs(2) + Duration::from_millis(500),
-        &path,
-    );
-    assert_eq!(
-        state.opencode_update_status.map(|status| status.phase),
-        Some(OpenCodeUpdatePhase::Downloading)
-    );
-    // Deleting the file clears the cached status on the next refresh.
-    std::fs::remove_file(&path).expect("remove status file");
-    refresh_opencode_update_status_at(&mut state, t0 + Duration::from_secs(4), &path);
-    assert_eq!(state.opencode_update_status, None);
-
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

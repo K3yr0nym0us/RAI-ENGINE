@@ -1,6 +1,8 @@
 use std::{
+    ffi::OsStr,
     fs,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 use super::ASSISTANT_ID;
@@ -32,12 +34,14 @@ pub fn plugin_dir(id: &str) -> PathBuf {
     super::plugins_dir().join(id)
 }
 
+/// Isolated working directory for the OpenCode server process (no binary is
+/// installed here; the CLI comes from the system).
 pub(super) fn assistant_bin_dir() -> PathBuf {
     plugin_dir(ASSISTANT_ID).join("bin")
 }
 
-/// Directory holding the editor executable. In the packaged layout this is
-/// also where `build-dist` places the bundled OpenCode binary and `docs/ai`.
+/// Directory holding the editor executable; packaged builds place `docs/ai`
+/// and the MCP bridge next to it.
 fn exe_dir() -> PathBuf {
     std::env::current_exe()
         .ok()
@@ -45,30 +49,88 @@ fn exe_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Bundled binary shipped next to the editor executable (packaged builds).
-pub(super) fn bundled_opencode_exe() -> PathBuf {
-    exe_dir().join(OPENCODE_EXE_NAME)
-}
-
-/// Per-user copy used by dev builds
-/// (`{userData}/plugins/local-ai-assistant/bin`).
-pub(super) fn user_opencode_exe() -> PathBuf {
-    assistant_bin_dir().join(OPENCODE_EXE_NAME)
-}
-
-/// Resolution order: bundled binary next to the editor, then the per-user
-/// data copy. `None` means no runtime is available (plain dev build).
+/// Resolves the OpenCode CLI installed on the system: first `opencode` on
+/// `PATH` (on Windows also the native binary behind npm's `opencode.cmd`
+/// shim), then the documented default install dir `$HOME/.opencode/bin`.
+/// Cached for the editor session; installing OpenCode later asks for a
+/// restart.
 pub(super) fn resolved_opencode_exe() -> Option<PathBuf> {
-    let bundled = bundled_opencode_exe();
-    if bundled.is_file() {
-        return Some(bundled);
-    }
-    let user = user_opencode_exe();
-    user.is_file().then_some(user)
+    static RESOLVED: OnceLock<Option<PathBuf>> = OnceLock::new();
+    RESOLVED
+        .get_or_init(|| {
+            let path_var = std::env::var_os("PATH");
+            let home = std::env::var_os("HOME")
+                .filter(|value| !value.is_empty())
+                .or_else(|| std::env::var_os("USERPROFILE").filter(|value| !value.is_empty()))
+                .map(PathBuf::from);
+            resolve_opencode_exe(path_var.as_deref(), home.as_deref())
+        })
+        .clone()
 }
 
-pub(super) fn opencode_exe() -> PathBuf {
-    resolved_opencode_exe().unwrap_or_else(user_opencode_exe)
+pub(super) fn resolve_opencode_exe(
+    path_var: Option<&OsStr>,
+    home: Option<&Path>,
+) -> Option<PathBuf> {
+    if let Some(path_var) = path_var {
+        for dir in std::env::split_paths(path_var) {
+            if let Some(exe) = resolve_opencode_in_dir(&dir) {
+                return Some(exe);
+            }
+        }
+    }
+    let home = home?;
+    resolve_opencode_in_dir(&home.join(".opencode").join("bin"))
+}
+
+/// Native npm target next to a global `opencode` shim (for example
+/// `%APPDATA%/npm/node_modules/@opencode/cli/bin/opencode.exe`).
+fn npm_shim_target(dir: &Path) -> Option<PathBuf> {
+    let target = dir
+        .join("node_modules")
+        .join("@opencode")
+        .join("cli")
+        .join("bin")
+        .join(OPENCODE_EXE_NAME);
+    target.is_file().then_some(target)
+}
+
+#[cfg(windows)]
+fn resolve_opencode_in_dir(dir: &Path) -> Option<PathBuf> {
+    let exe = dir.join(OPENCODE_EXE_NAME);
+    if exe.is_file() {
+        return Some(exe);
+    }
+    for shim in ["opencode.cmd", "opencode.bat"] {
+        if dir.join(shim).is_file()
+            && let Some(target) = npm_shim_target(dir)
+        {
+            return Some(target);
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+fn resolve_opencode_in_dir(dir: &Path) -> Option<PathBuf> {
+    let exe = dir.join(OPENCODE_EXE_NAME);
+    let meta = std::fs::metadata(&exe).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    use std::os::unix::fs::PermissionsExt as _;
+    if meta.permissions().mode() & 0o111 == 0 {
+        return None;
+    }
+    // npm installs a small executable shell shim in the global bin dir;
+    // prefer the real native binary it forwards to so process tracking and
+    // cleanup compare the actual running image.
+    if meta.len() <= 4096
+        && let Some(target) = npm_shim_target(dir)
+    {
+        return Some(target);
+    }
+    Some(exe)
 }
 
 /// Bundled MCP bridge shipped next to the editor executable.

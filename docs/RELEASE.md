@@ -59,14 +59,8 @@ Qué hacen, en orden:
 2. Preparan `dist/` (se borra y recrea en cada pasada): ambos ejecutables,
    `assets/Models`, dos texturas base y `docs/ai/` junto al editor (el
    editor empaquetado lee `docs/ai` desde su propio directorio).
-3. Solo Windows: descargan el ZIP de OpenCode «latest» de
-   `https://opencode.ai/update/api/latest/...` (con caché en
-   `target-release/opencode-cache`), validan su **estructura** (ZIP legible
-   con `opencode.exe` en la raíz; sin pin de tamaño, porque upstream publica
-   sin avisar) y lo copian junto al editor con un sidecar
-   `opencode.sha256` (`exe_sha256`/`zip_sha256`/`zip_size`). En Linux
-   OpenCode **no** se empaqueta todavía (hueco documentado en
-   `scripts/build-dist.sh`).
+3. No empaquetan OpenCode: RAI-AGENT usa el CLI de OpenCode instalado en
+   el sistema del usuario.
 4. Salvo `-SkipPack`/`--skip-pack`, ejecutan el CLI `vpk` 1.2.161
    (`dotnet tool install -g vpk --version 1.2.161`) con
    `--packId RAI-ENGINE`, `--mainExe rai_engine_launcher[.exe]` y
@@ -106,8 +100,8 @@ paquete completo `.nupkg` y los delta `.nupkg` entre versiones, y el feed
 público y aplica el límite anónimo de la API de GitHub.
 
 **El binario del launcher es el cliente, no un extra:** editor, launcher,
-assets y (en Windows) `opencode.exe` viajan **dentro** del mismo paquete
-Velopack. No hay artefactos separados por componente.
+assets y docs viajan **dentro** del mismo paquete Velopack. No hay
+artefactos separados por componente; OpenCode no se empaqueta.
 
 ## 4. Canales: estable y beta
 
@@ -177,13 +171,6 @@ scripts) `--signParams "/td sha256 /fd sha256 /f <ruta cert.pfx> /tr
 (`--azureTrustedSignFile metadata.json`). Hasta entonces, la garantía de
 integridad es la del hash del paquete contra el feed publicado en el mismo
 release, no una firma de editor.
-
-**Excepción conocida (aceptada):** `opencode.exe` se empaqueta dentro de
-Velopack, pero el launcher además lo re-comprueba contra upstream en cada
-arranque (Windows) y puede actualizarlo in situ junto al editor; un paquete
-Velopack posterior con un `opencode.exe` más viejo queda corregido en el
-siguiente arranque. Esa actualización in situ se valida con el sidecar
-`opencode.sha256` y comparación SHA-256, al margen del checksum Velopack.
 
 ## 6. Actualización con el editor abierto (nunca perder cambios)
 
@@ -274,8 +261,6 @@ Sin publicar nada desde el repo hasta completar esto en una máquina limpia:
   (§3): un feed correcto en una release más antigua que eso no se encuentra.
 - El workflow publica solo estable; la beta es manual (§4) hasta que el
   workflow gane un input de canal.
-- En Linux OpenCode no viaja empaquetado (§2) y su actualización in situ es
-  solo de Windows.
 - Sin despliegue escalonado por porcentaje: Velopack entrega a todos los
   clientes del canal en el siguiente chequeo (6 h); para contener una
   release mala se actúa en el feed (§7), no en el cliente.

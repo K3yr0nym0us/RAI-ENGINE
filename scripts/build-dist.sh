@@ -85,15 +85,6 @@ cp -R "assets/texture-library" "$dist/texture-library"
 mkdir -p "$dist/docs/ai"
 cp -R "docs/ai/." "$dist/docs/ai/"
 
-# NOTE (Linux gap): the OpenCode binary is NOT bundled on Linux yet. Unlike
-# Windows (see build-dist.ps1, which fetches the "latest" ZIP next to the
-# editor exe and validates it by structure, with no size pin), this script
-# does not fetch opencode-linux-x64.zip and the editor never downloads it
-# at runtime; the launcher update check is Windows-only for now.
-# The runtime resolves a bundled binary next to the editor first, then the
-# user-data copy; with neither present the settings popup shows an
-# explanatory message instead of a download button.
-
 echo "==> dist listo en $dist (version $version)"
 
 if [ "$skip_pack" = "--skip-pack" ]; then

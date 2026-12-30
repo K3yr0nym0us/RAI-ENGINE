@@ -9,7 +9,6 @@ mod cli;
 mod editor;
 mod gpu;
 mod i18n;
-mod opencode_updater;
 mod project;
 mod projects;
 mod theme;
@@ -35,11 +34,6 @@ pub fn run() -> i32 {
         .map(|value| Locale::parse(&value))
         .unwrap_or_default();
     let cli = Cli::parse_from_with_default(std::env::args(), default_locale);
-
-    // Background OpenCode check (Windows): HEAD-probes upstream and updates
-    // the exe next to the editor when a new version exists. Never blocks
-    // startup; failures are logged and the launcher opens anyway.
-    opencode_updater::spawn_background_check();
 
     let event_loop = match EventLoop::<UserEvent>::with_user_event().build() {
         Ok(event_loop) => event_loop,

@@ -16,7 +16,7 @@ use super::ASSISTANT_ID;
 use super::child_guard::{ProcessTreeGuard, spawn_tied};
 use super::child_output;
 use super::install::activate_assistant;
-use super::paths::{assistant_bin_dir, opencode_exe, workspace_dir, xdg_dir};
+use super::paths::{assistant_bin_dir, resolved_opencode_exe, workspace_dir, xdg_dir};
 use super::process::{
     basic_auth, discover_service_pids, free_port, kill_pid, kill_verified_pid, probe,
     read_service_registration, reap_registered_servers, register_server, unregister_servers,
@@ -128,15 +128,14 @@ fn start_server_inner() -> Result<(), String> {
     runtime.session_pids.clear();
     runtime.session_exe = None;
     runtime.endpoint = None;
-    let exe = opencode_exe();
-    if !exe.is_file() {
-        return Err(
-            "OpenCode runtime not found next to the editor or in the user data directory"
-                .to_string(),
-        );
-    }
-    // Fresh packaged installs have no workspace/state yet: prepare them now
-    // (idempotent) instead of requiring a separate install step.
+    let Some(exe) = resolved_opencode_exe() else {
+        let message = "OpenCode is not installed. Install it on your system and reopen the editor."
+            .to_string();
+        runtime.status = "error".to_string();
+        runtime.error = Some(message.clone());
+        return Err(message);
+    };
+    // The workspace/config is prepared on demand (idempotent).
     activate_assistant(&exe)?;
     let port = free_port();
     let mut command = Command::new(&exe);
@@ -222,9 +221,10 @@ pub(super) fn stop_server() -> Result<(), String> {
     // daemon can outlive its launcher, and only the discovery/registry
     // knows its real pid. Each kill is verified against the spawned exe
     // first, so a reused pid is never terminated.
-    let exe = session_exe.unwrap_or_else(opencode_exe);
-    for pid in &session_pids {
-        kill_verified_pid(*pid, &exe);
+    if let Some(exe) = session_exe.as_deref() {
+        for pid in &session_pids {
+            kill_verified_pid(*pid, exe);
+        }
     }
     if let Some(mut child) = child {
         // A handle-owned pid cannot be reused while the handle is open, so
@@ -570,6 +570,39 @@ pub fn reply_permission(
     .map_err(|_| "Permission reply failed".to_string())
 }
 
+/// Opens the official OpenCode website so the user can install the CLI.
+pub fn open_opencode_install_page() -> Result<(), String> {
+    open_url("https://opencode.ai")
+}
+
+fn open_url(url: &str) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("Invalid URL".to_string());
+    }
+    #[cfg(windows)]
+    {
+        let mut opener = Command::new("rundll32");
+        opener
+            .args(["url.dll,FileProtocolHandler", url])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        apply_no_window(&mut opener);
+        opener
+            .spawn()
+            .map_err(|_| "Could not open the web browser".to_string())?;
+    }
+    #[cfg(not(windows))]
+    {
+        Command::new("xdg-open")
+            .arg(url)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| "Could not open the web browser".to_string())?;
+    }
+    Ok(())
+}
+
 /// Browser URL of an OAuth device attempt (`{location, data:{url,...}}`
 /// per the server's Integration.AttemptEncoded schema), validated to
 /// http(s) before it ever reaches a shell opener.
@@ -603,19 +636,6 @@ pub fn start_login() -> Result<(), String> {
     })?;
     let url = login_url_from_response(&response)
         .ok_or_else(|| "Account login is not available in this server build".to_string())?;
-    // No shell: rundll32 receives the validated URL as a single argument
-    // (cmd /C start would re-parse unquoted &/^ in device URLs).
-    #[cfg(windows)]
-    {
-        let mut opener = Command::new("rundll32");
-        opener
-            .args(["url.dll,FileProtocolHandler", &url])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        apply_no_window(&mut opener);
-        let _ = opener.spawn();
-    }
-    #[cfg(not(windows))]
-    let _ = Command::new("xdg-open").arg(&url).spawn();
+    let _ = open_url(&url);
     Ok(())
 }

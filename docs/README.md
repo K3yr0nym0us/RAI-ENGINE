@@ -9,7 +9,7 @@
 - **WSL2/WSLg:** fuera del alcance de rendimiento del motor. Si `vulkaninfo --summary` solo lista `llvmpipe` / `PHYSICAL_DEVICE_TYPE_CPU`, Vulkan renderiza en CPU (varios núcleos/alto uso de CPU y FPS bajos). `nvidia-smi` para CUDA no implica un ICD Vulkan acelerado. Para medir rendimiento real usa Windows o Linux nativo con ICD Vulkan 1.3; no instales el driver NVIDIA de Linux dentro de WSL. El ICD experimental Dozen puede exponer solo Vulkan 1.2. Para ver adaptador y aviso de software en consola: `RAI_LOG_LAYERS=vulkan`.
 - **Métrica GPU % por PID:** solo Windows (PDH). En Linux el editor muestra `N/A`.
 - **Ctrl/Shift globales vía OS (`GetAsyncKeyState`):** solo Windows. En Linux se usa el estado de teclado de la ventana winit (se pierde al perder foco).
-- **Publicación de plugin Linux (worldgen/OpenCode):** artefacto/hash Linux pendiente de publicación; en desarrollo se instala desde build local.
+- **Publicación de plugin Linux (worldgen):** artefacto/hash Linux pendiente de publicación; en desarrollo se instala desde build local.
 
 Historial de revisiones: [CHANGELOG_DOCS.md](./CHANGELOG_DOCS.md).
 

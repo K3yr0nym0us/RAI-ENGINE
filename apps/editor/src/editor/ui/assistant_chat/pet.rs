@@ -347,11 +347,11 @@ pub(super) fn ensure_icon(
 /// Draws the mascot and the chat bubble.
 /// Called every frame: streaming continues even when the bubble is closed,
 /// so reopening it shows the reply. Painting is gated on
-/// [`assistant_pet_visible`] (engine ready, no OpenCode update running);
-/// the auto-start, bootstrap and `poll()` above the gate always run, so
-/// a hidden mascot never interrupts an in-flight turn.
-/// Startup auto-start kick, fired once on the first frame (the binary is
-/// placed next to the editor at build time by run.mjs/build-dist).
+/// [`assistant_pet_visible`] (engine ready); the auto-start, bootstrap and
+/// `poll()` above the gate always run, so a hidden mascot never interrupts
+/// an in-flight turn.
+/// Startup auto-start kick, fired once on the first frame when the system
+/// OpenCode CLI is installed.
 static SERVER_AUTO_STARTED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
@@ -415,20 +415,9 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         // Streaming is driven by backend polls: keep frames coming while busy.
         ctx.request_repaint();
     }
-    // Visibility gate (painting only): hidden until the engine is Ready
-    // and no OpenCode update is running. Everything above (auto-start,
-    // bootstrap, poll) already ran ungated this frame.
-    let now = Instant::now();
-    refresh_opencode_update_status_at(
-        &mut app.assistant,
-        now,
-        &rai_engine_core::platform::opencode_update_status_path(),
-    );
-    let gate_open = assistant_pet_visible(
-        app.status,
-        app.assistant.opencode_update_status,
-        rai_engine_core::platform::now_unix_ms(),
-    );
+    // Visibility gate (painting only): hidden until the engine is Ready.
+    // Everything above (auto-start, bootstrap, poll) already ran ungated.
+    let gate_open = assistant_pet_visible(app.status);
     if gate_open {
         // Decode the current pose before the spawn sequence advances
         // below, so the PNG decode/resize cost is absorbed by the spawn

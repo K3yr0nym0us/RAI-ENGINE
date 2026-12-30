@@ -351,6 +351,80 @@ fn service_port_detection_requires_serve_service_and_exact_port() {
 }
 
 #[test]
+fn system_opencode_resolution_prefers_path_and_falls_back_to_default_install() {
+    let root = std::env::temp_dir().join(format!("rai-opencode-resolve-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let empty_dir = root.join("empty");
+    let path_dir = root.join("path-bin");
+    let home = root.join("home");
+    let default_dir = home.join(".opencode").join("bin");
+    for dir in [&empty_dir, &path_dir, &default_dir] {
+        std::fs::create_dir_all(dir).expect("temp dir");
+    }
+    let exe_name = if cfg!(windows) {
+        "opencode.exe"
+    } else {
+        "opencode"
+    };
+    let empty_path = std::env::join_paths([empty_dir.as_os_str()]).expect("empty PATH");
+    assert_eq!(
+        super::paths::resolve_opencode_exe(Some(empty_path.as_os_str()), Some(&home)),
+        None
+    );
+
+    let home_exe = default_dir.join(exe_name);
+    std::fs::write(&home_exe, b"exe").expect("default exe");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&home_exe, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod default exe");
+    }
+    assert_eq!(
+        super::paths::resolve_opencode_exe(Some(empty_path.as_os_str()), Some(&home)),
+        Some(home_exe)
+    );
+
+    let path_exe = path_dir.join(exe_name);
+    std::fs::write(&path_exe, b"exe").expect("path exe");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&path_exe, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod path exe");
+    }
+    let path_var = std::env::join_paths([path_dir.as_os_str()]).expect("PATH");
+    assert_eq!(
+        super::paths::resolve_opencode_exe(Some(path_var.as_os_str()), Some(&home)),
+        Some(path_exe)
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(windows)]
+#[test]
+fn system_opencode_resolution_follows_npm_cmd_shim() {
+    let root = std::env::temp_dir().join(format!("rai-opencode-npm-shim-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bin_dir = root.join("npm-bin");
+    let target_dir = bin_dir
+        .join("node_modules")
+        .join("@opencode")
+        .join("cli")
+        .join("bin");
+    std::fs::create_dir_all(&target_dir).expect("target dir");
+    let target = target_dir.join("opencode.exe");
+    std::fs::write(&target, b"exe").expect("target exe");
+    std::fs::write(bin_dir.join("opencode.cmd"), b"@echo off\n").expect("cmd shim");
+    let path_var = std::env::join_paths([bin_dir.as_os_str()]).expect("PATH");
+    assert_eq!(
+        super::paths::resolve_opencode_exe(Some(path_var.as_os_str()), None),
+        Some(target)
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn opencode_config_emits_mcp_bridge_and_permissions() {
     let mcp_exe = Path::new("C:/tools/rai_engine_mcp.exe");
     let discovery =

@@ -1,7 +1,7 @@
 /**
- * Stops OpenCode servers orphaned by a dead editor, which keep their exe
- * locked and make `cargo clean` fail. Only processes whose executable lives in
- * this repo's target-* folders and whose parent is gone are touched.
+ * Stops stale OpenCode dev servers left under this repo's target-* folders.
+ * Only processes whose executable lives there and whose parent is gone are
+ * touched; the system OpenCode install is never targeted.
  */
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, readlinkSync } from 'node:fs'

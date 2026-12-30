@@ -7469,6 +7469,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "OpenCode is not installed"
+      },
+      "source": "OpenCode is not installed",
+      "template": {
+        "text": "未安装 OpenCode"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install OpenCode on your system, then reopen the editor to use RAI-AGENT."
+      },
+      "source": "Install OpenCode on your system, then reopen the editor to use RAI-AGENT.",
+      "template": {
+        "text": "请在系统中安装 OpenCode，然后重新打开编辑器以使用 RAI-AGENT。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install OpenCode"
+      },
+      "source": "Install OpenCode",
+      "template": {
+        "text": "安装 OpenCode"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "OpenCode server is not running."
       },
       "source": "OpenCode server is not running.",

@@ -46,11 +46,15 @@ impl AssistantBackend for StubBackend {
         // Typed slash commands are not handled here (/models is intercepted by
         // the composer UI); the stub only answers with this offline note.
         // Model-proposed commands still arrive via parse_reply tags.
-        let reply = tr(
-            locale,
-            "OpenCode is not connected in this build, so I cannot answer with a model yet.",
-        )
-        .to_string();
+        let reply = if plugin_runtime::assistant_installed() {
+            tr(locale, "OpenCode server is not running.").to_string()
+        } else {
+            tr(
+                locale,
+                "Install OpenCode on your system, then reopen the editor to use RAI-AGENT.",
+            )
+            .to_string()
+        };
         self.deltas = reply.split_inclusive(' ').map(str::to_string).collect();
         self.active = true;
         Ok(())

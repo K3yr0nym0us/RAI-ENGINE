@@ -11,10 +11,7 @@ use serde_json::{Value, json};
 
 use super::super::user_event::UserEvent;
 use super::ASSISTANT_ID;
-use super::paths::{
-    assistant_bin_dir, bundled_opencode_exe, prepare_workspace, resolved_opencode_exe,
-    workspace_dir,
-};
+use super::paths::{assistant_bin_dir, prepare_workspace, resolved_opencode_exe, workspace_dir};
 use super::server::{RUNTIME, llm_snapshot_value};
 use super::state::{host, read_state, write_state};
 use rai_plugin_host::{TEXTURE_UPSCALE_ID, WORLDGEN_ID};
@@ -98,20 +95,19 @@ fn install_texture_upscale(
     .map(|_| ())
 }
 
-/// Prepares the assistant workspace and records the resolved runtime in
-/// state.json. There is no download here (or anywhere at runtime): the
-/// binary is either bundled next to the editor or the per-user data copy.
-/// Errors when neither exists.
+/// Prepares the assistant workspace and records the system OpenCode path in
+/// state.json. There is no download or install here: the system CLI must
+/// already exist.
 fn install_assistant() -> Result<(), String> {
     let exe = resolved_opencode_exe().ok_or_else(|| {
-        "OpenCode runtime not found next to the editor or in the user data directory".to_string()
+        "OpenCode is not installed. Install it on your system and reopen the editor.".to_string()
     })?;
     activate_assistant(&exe)
 }
 
-/// Shared by install_assistant and start_server: creates the bin dir
-/// (spawn working directory), prepares the workspace and writes the state
-/// record (bundled=true marks the packaged copy, never uninstallable).
+/// Shared by install_assistant and start_server: creates the isolated
+/// working directory, prepares the workspace/config and writes the state
+/// record pointing at the system OpenCode executable.
 pub(super) fn activate_assistant(exe: &Path) -> Result<(), String> {
     fs::create_dir_all(assistant_bin_dir()).map_err(|error| error.to_string())?;
     prepare_workspace()?;
@@ -126,7 +122,6 @@ pub(super) fn activate_assistant(exe: &Path) -> Result<(), String> {
         super::update_preferences(ASSISTANT_ID, json!({ "selectedModel": null }));
     }
 
-    let bundled = exe == bundled_opencode_exe();
     let mut state = read_state();
     let installed = state
         .as_object_mut()
@@ -143,7 +138,6 @@ pub(super) fn activate_assistant(exe: &Path) -> Result<(), String> {
                 "opencodePath": exe.to_string_lossy(),
                 "workspaceDir": workspace_dir().to_string_lossy(),
                 "installedAt": rai_plugin_host::state::now_epoch(),
-                "bundled": bundled,
             }),
         );
     let enabled = state
@@ -240,10 +234,11 @@ pub fn install_async(app: &mut super::super::app::EditorApp, plugin_id: &str, un
 }
 
 fn uninstall_plugin(id: &str) -> Result<(), String> {
-    // The bundled copy ships with the editor and must never be deleted;
-    // only the per-user data copy can be uninstalled.
-    if id == ASSISTANT_ID && super::assistant_bundled() {
-        return Err("OpenCode is bundled with the editor and cannot be uninstalled".to_string());
+    if id == ASSISTANT_ID {
+        return Err(
+            "OpenCode is installed on the system and cannot be uninstalled from RAI-ENGINE"
+                .to_string(),
+        );
     }
     host().uninstall(id)
 }

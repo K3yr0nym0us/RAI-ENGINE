@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::ASSISTANT_ID;
-use super::paths::{bundled_opencode_exe, resolved_opencode_exe};
+use super::paths::resolved_opencode_exe;
 use rai_plugin_host::{TEXTURE_UPSCALE_ID, WORLDGEN_ID};
 
 // ---------------------------------------------------------------------------
@@ -47,8 +47,8 @@ pub fn texture_upscale_ready() -> bool {
 }
 
 /// Indica si el catálogo puede ofrecer instalación on-demand en esta plataforma.
-/// El asistente no es entrada del catálogo: el binario se instala junto al
-/// editor en tiempo de build (build-dist / run.mjs); el runtime no descarga.
+/// El asistente no es entrada del catálogo: usa el CLI de OpenCode instalado
+/// en el sistema y nunca descarga ni instala un ejecutable propio.
 pub fn plugin_install_available(plugin_id: &str) -> bool {
     match plugin_id {
         WORLDGEN_ID => rai_plugin_host::worldgen_release().is_available(),
@@ -66,8 +66,8 @@ pub fn update_preferences(plugin_id: &str, patch: Value) {
 }
 
 pub(super) fn is_installed(id: &str) -> bool {
-    // The assistant counts as installed whenever a runtime resolves, even
-    // before any state record exists (fresh packaged install).
+    // The assistant is available whenever a system OpenCode CLI resolves,
+    // independent of the editor's own plugin state record.
     if id == ASSISTANT_ID {
         return resolved_opencode_exe().is_some();
     }
@@ -95,8 +95,8 @@ pub(super) fn is_installed(id: &str) -> bool {
 }
 
 pub(super) fn is_enabled(id: &str) -> bool {
-    // Bundled/user runtime presence alone enables the assistant; the
-    // persisted enabled list only gates catalog plugins.
+    // System OpenCode presence alone enables the assistant; the persisted
+    // enabled list only gates catalog plugins.
     if id == ASSISTANT_ID {
         return is_installed(id);
     }
@@ -108,17 +108,10 @@ pub(super) fn is_enabled(id: &str) -> bool {
                 .is_some_and(|list| list.iter().any(|value| value.as_str() == Some(id))))
 }
 
-/// Whether an OpenCode runtime resolves (bundled next to the editor first,
-/// then the per-user data copy). This is the settings popup's
-/// "runtime available" signal; there is no install step.
+/// Whether the system OpenCode CLI resolves. This is the settings popup's
+/// "runtime available" signal; RAI-ENGINE never downloads or installs it.
 pub fn assistant_installed() -> bool {
     is_installed(ASSISTANT_ID)
-}
-
-/// Whether the resolved runtime is the copy bundled with the packaged
-/// editor. Bundled copies are never uninstalled from the editor.
-pub fn assistant_bundled() -> bool {
-    bundled_opencode_exe().is_file()
 }
 
 /// Returns the installed library path for a plugin id, if present.

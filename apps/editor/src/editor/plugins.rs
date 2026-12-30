@@ -257,6 +257,11 @@ fn action_inner(app: &mut EditorApp, action: &str, args: Value) {
                 Ok(json!({ "ok": true, "settings": runtime::assistant_settings() }))
             });
         }
+        "open_opencode_install" => {
+            if let Err(error) = runtime::open_opencode_install_page() {
+                app.push_log(format!("[RAI-AGENT] {error}"), true);
+            }
+        }
         "permission_reply" => {
             let session_id = args
                 .get("session_id")

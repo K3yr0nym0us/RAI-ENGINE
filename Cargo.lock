@@ -3544,17 +3544,13 @@ dependencies = [
  "egui-phosphor",
  "egui-winit",
  "glam 0.33.1",
- "hex",
  "image",
  "rai-engine-core",
  "rai-engine-ui",
  "rai-engine-vulkan",
  "rfd",
- "sha2 0.10.9",
- "ureq 2.12.1",
  "velopack",
  "winit",
- "zip",
 ]
 
 [[package]]

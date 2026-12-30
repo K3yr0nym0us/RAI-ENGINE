@@ -21,11 +21,17 @@ pub(crate) fn close_settings(app: &mut EditorApp) {
 }
 
 /// Body of the native settings window. Opening it never downloads or installs
-/// anything: the binary ships next to the editor (build time) and the server
-/// auto-starts at editor startup.
+/// anything: the assistant uses the OpenCode CLI installed on the system and
+/// asks the user to install it when missing.
 pub(crate) fn show_settings_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
     ui_kit::modal_panel(ui, |ui| {
+        if !plugin_runtime::assistant_installed() {
+            missing_opencode_section(ui, app, locale);
+            ui.add_space(8.0);
+            ui.separator();
+            ui.add_space(8.0);
+        }
         connection_section(ui, app, locale);
         if app.assistant.settings_busy {
             ui.add_space(6.0);
@@ -51,6 +57,39 @@ pub(crate) fn show_settings_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             }
         });
     });
+}
+
+fn missing_opencode_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
+    ui.label(
+        RichText::new(format!(
+            "{} {}",
+            icons::WARNING,
+            tr(locale, "OpenCode is not installed")
+        ))
+        .size(12.0)
+        .strong()
+        .color(theme::WARNING),
+    );
+    ui.add_space(4.0);
+    ui.label(
+        RichText::new(tr(
+            locale,
+            "Install OpenCode on your system, then reopen the editor to use RAI-AGENT.",
+        ))
+        .size(11.0)
+        .color(theme::TEXT_MUTED),
+    );
+    ui.add_space(6.0);
+    if ui_kit::modal_button(
+        ui,
+        icons::GLOBE,
+        tr(locale, "Install OpenCode"),
+        ModalButtonStyle::Primary,
+        ui.available_width(),
+        true,
+    ) {
+        plugins::action(app, "open_opencode_install", json!({}));
+    }
 }
 
 fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {

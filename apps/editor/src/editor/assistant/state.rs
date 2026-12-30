@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -58,7 +58,7 @@ pub struct AssistantState {
     /// instead of following the window corner.
     pub pet_pinned_pos: Option<egui::Pos2>,
     /// Presented-frame time accumulated since the mascot visibility gate
-    /// opened (engine `Ready` with no fresh OpenCode update running).
+    /// opened (engine `Ready`).
     /// The pet stays hidden for the 2 s spawn delay over this
     /// accumulation, then fades in over 1.2 s. Accumulated from capped
     /// per-frame deltas, never a wall-clock origin, so a stall between
@@ -66,15 +66,6 @@ pub struct AssistantState {
     /// delay + fade). `None` while the gate is closed, so a reopen
     /// restarts the full delay.
     pub pet_fade_elapsed: Option<Duration>,
-    /// Last read of the launcher-written OpenCode update-status signal
-    /// (`opencode-update-status.json` in the user data dir), cached by
-    /// `assistant_chat`; `None` means absent/unreadable (no update).
-    pub opencode_update_status: Option<rai_engine_core::platform::OpenCodeUpdateStatus>,
-    /// Mtime of the update-status file at its last read, so an unchanged
-    /// file is not re-read inside the 1 s refresh throttle.
-    pub opencode_update_status_mtime: Option<SystemTime>,
-    /// Last update-status check instant (the 1 s refresh throttle).
-    pub opencode_update_status_checked_at: Option<Instant>,
     /// Spawn greeting dismissed (first mascot click, greeting click, or
     /// chat/settings opened): never shown again this session.
     pub greeting_dismissed: bool,
@@ -160,9 +151,6 @@ impl Default for AssistantState {
             unread: false,
             pet_pinned_pos: None,
             pet_fade_elapsed: None,
-            opencode_update_status: None,
-            opencode_update_status_mtime: None,
-            opencode_update_status_checked_at: None,
             greeting_dismissed: false,
             input: String::new(),
             messages: Vec::new(),

@@ -22,11 +22,10 @@ catalog:
     version: "2.0.0"
     manifest_code: crates/plugin-api/src/catalog.rs; estado en apps/editor/src/editor/plugins.rs
     system_requirements:
-      - Windows x64 (artefacto validado)
-      - Linux x64 (soporte del editor; publicación del artefacto/hash pendiente)
-      - Windows: Microsoft Visual C++ 2015–2022 Redistributable (x64); requisito del runtime Rust del motor, no se instala desde el plugin
+      - OpenCode CLI instalado en el sistema y disponible en PATH (o en ~/.opencode/bin)
+      - Windows y Linux
     notes: |
-      Runtime OpenCode como binario autocontenido (Windows x64 validado; artefacto Linux planificado/no empaquetado).
+      Usa la instalación de OpenCode del sistema; no descarga ni empaqueta un ejecutable propio. Si falta, el editor pide instalarlo.
       Se ejecuta en 127.0.0.1 con autenticación Basic y perfil XDG aislado.
       Sandbox con copia de docs/ai y permisos restringidos (sin acceso externo: solo lectura de docs, glob/grep) mas servidor MCP `rai_engine_*` para control total del editor/motor por MCP.
       Catálogo de modelos gratuitos o de pago seleccionable desde la modal de plugins.

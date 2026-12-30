@@ -19,12 +19,10 @@ import {
   renameSync,
   readdirSync,
   createWriteStream,
-  createReadStream,
   readFileSync,
   writeFileSync,
 } from 'node:fs'
 import os from 'node:os'
-import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import path from 'node:path'
@@ -160,147 +158,6 @@ const mcpExe = path.join(
   process.platform === 'win32' ? 'rai_engine_mcp.exe' : 'rai_engine_mcp',
 )
 
-// OpenCode se instala JUNTO al editor en tiempo de build (nunca en runtime):
-// el ZIP de "latest" se cachea en target-<profile>/opencode-cache/ (gitignored)
-// y solo opencode.exe queda junto a rai_engine_editor.exe. Si ya existe, no hay red.
-// Sin pin de tamaño: upstream publica versiones nuevas sin avisar en el endpoint
-// "latest"; la integridad se valida por ESTRUCTURA del ZIP (zip válido que
-// contiene opencode.exe en la raíz), igual que build-dist.ps1.
-// Este paso NUNCA hace fallar `yarn dev`: si el exe no está y la descarga falla,
-// se avisa con un warning y el editor arranca igual sin asistente IA (al abrir
-// el launcher, su chequeo en segundo plano instalará/actualizará OpenCode).
-const OPENCODE_URL = 'https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-x64.zip'
-const OPENCODE_EXE_NAME = 'opencode.exe'
-const OPENCODE_SIDECAR_NAME = 'opencode.sha256'
-
-async function sha256File(filePath) {
-  const hash = createHash('sha256')
-  for await (const chunk of createReadStream(filePath)) hash.update(chunk)
-  return hash.digest('hex')
-}
-
-// Devuelve las entradas del ZIP o null si no es un zip legible (corrupto).
-function listZipEntries(zipPath) {
-  try {
-    const listing = execFileSync('tar', ['-tf', zipPath], { encoding: 'utf8' })
-    return listing.split(/\r?\n/).filter((line) => line.trim() !== '')
-  } catch {
-    return null
-  }
-}
-
-function zipEntriesAreSafe(entries) {
-  return entries.every(
-    (entry) => !path.isAbsolute(entry) && !entry.split(/[\\/]/).includes('..'),
-  )
-}
-
-// Sidecar junto al exe (mismo formato que escribe el launcher): permite al
-// launcher reutilizar el ZIP cacheado sin re-descargarlo cuando coincide.
-function readSidecarFields(sidecarPath) {
-  const fields = {}
-  try {
-    for (const line of readFileSync(sidecarPath, 'utf8').split(/\r?\n/)) {
-      const eq = line.indexOf('=')
-      if (eq > 0) fields[line.slice(0, eq).trim()] = line.slice(eq + 1).trim()
-    }
-  } catch {
-    // Sin sidecar previo: sin campos.
-  }
-  return fields
-}
-
-async function ensureOpenCodeNextToEditor() {
-  const siblingExe = path.join(
-    path.dirname(editorExe),
-    process.platform === 'win32' ? OPENCODE_EXE_NAME : 'opencode',
-  )
-  if (existsSync(siblingExe)) {
-    console.log('==> OpenCode ya está junto al editor, sin descarga')
-    return
-  }
-  if (process.platform !== 'win32') {
-    console.warn(
-      '[run] OpenCode no se instala en automático en Linux (sin artefacto todavía); ' +
-        'el runtime lo resuelve si colocas el binario junto al editor.',
-    )
-    return
-  }
-
-  const cacheDir = path.join(targetDir, 'opencode-cache')
-  const zipPath = path.join(cacheDir, 'opencode-windows-x64.zip')
-  let downloadHeaders = {}
-  try {
-    mkdirSync(cacheDir, { recursive: true })
-    // Reutiliza el ZIP cacheado solo si su estructura es válida; si no, re-descarga.
-    let entries = existsSync(zipPath) ? listZipEntries(zipPath) : null
-    const cacheUsable =
-      entries !== null &&
-      zipEntriesAreSafe(entries) &&
-      entries.some((entry) => entry.replaceAll('\\', '/') === OPENCODE_EXE_NAME)
-    if (!cacheUsable) {
-      if (existsSync(zipPath)) rmSync(zipPath, { force: true })
-      console.log(`==> descargando OpenCode (${OPENCODE_URL})`)
-      const response = await fetch(OPENCODE_URL)
-      if (!response.ok || !response.body) {
-        throw new Error(`HTTP ${response.status}`)
-      }
-      downloadHeaders = {
-        etag: response.headers.get('etag'),
-        lastModified: response.headers.get('last-modified'),
-      }
-      await pipeline(Readable.fromWeb(response.body), createWriteStream(zipPath))
-      entries = listZipEntries(zipPath)
-      if (entries === null) throw new Error('el ZIP descargado no es un ZIP válido')
-      if (!zipEntriesAreSafe(entries)) throw new Error('entrada ZIP insegura en el artefacto')
-      if (!entries.some((entry) => entry.replaceAll('\\', '/') === OPENCODE_EXE_NAME)) {
-        throw new Error('el ZIP descargado no contiene opencode.exe en la raíz')
-      }
-    }
-
-    const extractDir = path.join(cacheDir, 'extracted')
-    rmSync(extractDir, { recursive: true, force: true })
-    mkdirSync(extractDir, { recursive: true })
-    execFileSync('tar', ['-xf', zipPath, '-C', extractDir])
-    const extractedExe = path.join(extractDir, OPENCODE_EXE_NAME)
-    if (!existsSync(extractedExe)) throw new Error('la extracción no produjo opencode.exe')
-    copyFileSync(extractedExe, siblingExe)
-    console.log(`==> OpenCode instalado junto al editor: ${siblingExe}`)
-
-    // Sidecar best-effort para el chequeo del launcher (nunca debe romper el dev).
-    try {
-      const zipSha256 = await sha256File(zipPath)
-      const exeSha256 = await sha256File(siblingExe)
-      const sidecarPath = path.join(path.dirname(siblingExe), OPENCODE_SIDECAR_NAME)
-      const previous = readSidecarFields(sidecarPath)
-      const keepValidators = previous.zip_sha256 === zipSha256
-      const lines = [
-        `exe_sha256=${exeSha256}`,
-        `zip_sha256=${zipSha256}`,
-        `zip_size=${statSync(zipPath).size}`,
-      ]
-      const etag = downloadHeaders.etag ?? (keepValidators ? previous.etag : null)
-      const lastModified =
-        downloadHeaders.lastModified ?? (keepValidators ? previous.last_modified : null)
-      if (etag) lines.push(`etag=${etag}`)
-      if (lastModified) lines.push(`last_modified=${lastModified}`)
-      writeFileSync(sidecarPath, `${lines.join('\n')}\n`)
-    } catch {
-      // El launcher recreará el sidecar en su chequeo al abrir.
-    }
-  } catch (error) {
-    // Un ZIP inválido no debe quedar como caché reutilizable. Y `yarn dev` sigue:
-    // sin OpenCode local el asistente IA no estará disponible en esta sesión.
-    try {
-      rmSync(zipPath, { force: true })
-    } catch {}
-    console.warn(
-      `[run] OpenCode no disponible (${error instanceof Error ? error.message : String(error)}). ` +
-        'Sin OpenCode local el asistente IA no estará disponible; el editor continúa.',
-    )
-  }
-}
-
 // World Generator se siembra como instalación local de dev en cada arranque:
 // compila `rai-worldgen`, copia la biblioteca a `{userData}/plugins/world-gen/` y deja
 // `state.json` con installed+enabled, igual que `install_archive`. Así la
@@ -379,7 +236,7 @@ function seedWorldgenDevInstall() {
   const librarySrc = path.join(targetDir, profile, WORLDGEN_LIBRARY_NAME)
   if (!existsSync(librarySrc)) {
     // Con build la biblioteca debe existir (cargo ya fallaría antes si no);
-    // sin build (`--no-build`) se avisa y se continúa, como OpenCode.
+    // sin build (`--no-build`) se avisa y se continúa.
     if (!skipBuild) fail(`no se encontró la biblioteca de world-gen: ${librarySrc}`)
     console.warn(
       `[run] world-gen no sembrado: falta ${librarySrc}. Compila primero con \`yarn dev\` o \`yarn start\`.`,
@@ -498,7 +355,7 @@ function seedTextureUpscaleDevInstall() {
 // `real-esrgan-ncnn-vulkan` por subprocess, así que la siembra debe copiar
 // también exe + modelos a `{userData}/plugins/texture-upscale/real-esrgan/`.
 // Sin descarga: la primera vez baja el portable upstream pinneado por
-// URL + SHA-256 a una caché local (mismo patrón que OpenCode); sin red y
+// URL + SHA-256 a una caché local; sin red y
 // sin caché se avisa y `yarn dev` continúa (los jobs fallarán con el
 // mensaje claro del plugin). Upstream no publica checksums: el SHA se
 // calculó sobre la descarga oficial de GitHub (xinntao/Real-ESRGAN
@@ -614,7 +471,6 @@ seedTextureUpscaleDevInstall()
 await seedRealEsrganBundle()
 if (seedOnly) process.exit(0)
 
-await ensureOpenCodeNextToEditor()
 
 console.log(`==> ${exe}\n`)
 const child = spawn(exe, [], {

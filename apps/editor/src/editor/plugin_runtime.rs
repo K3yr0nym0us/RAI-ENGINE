@@ -27,8 +27,8 @@ pub use install::{
 };
 pub use server::{
     assistant_settings, connect_go, disconnect_go, list_models, llm_snapshot_value,
-    reply_permission, server_running, set_model, shutdown_for_exit, start_login,
-    start_server_async,
+    open_opencode_install_page, reply_permission, server_running, set_model, shutdown_for_exit,
+    start_login, start_server_async,
 };
 pub use state::{
     assistant_installed, library_path_for, plugin_install_available, read_state,
@@ -53,10 +53,6 @@ pub fn start_server() -> Result<(), String> {
 
 pub fn stop_server() -> Result<(), String> {
     server::stop_server()
-}
-
-pub fn assistant_bundled() -> bool {
-    state::assistant_bundled()
 }
 
 pub fn preferences(plugin_id: &str) -> serde_json::Value {

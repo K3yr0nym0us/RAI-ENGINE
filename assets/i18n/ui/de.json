@@ -7469,6 +7469,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "OpenCode is not installed"
+      },
+      "source": "OpenCode is not installed",
+      "template": {
+        "text": "OpenCode ist nicht installiert"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install OpenCode on your system, then reopen the editor to use RAI-AGENT."
+      },
+      "source": "Install OpenCode on your system, then reopen the editor to use RAI-AGENT.",
+      "template": {
+        "text": "Installiere OpenCode auf deinem System und öffne den Editor erneut, um RAI-AGENT zu verwenden."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install OpenCode"
+      },
+      "source": "Install OpenCode",
+      "template": {
+        "text": "OpenCode installieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "OpenCode server is not running."
       },
       "source": "OpenCode server is not running.",

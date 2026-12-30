@@ -1,7 +1,4 @@
-use std::path::Path;
 use std::time::{Duration, Instant};
-
-use rai_engine_core::platform::OpenCodeUpdateStatus;
 
 use crate::editor::app::{EditorApp, EditorStatus};
 use crate::editor::assistant::{AssistantState, ChatMessage};
@@ -84,10 +81,9 @@ pub(super) const VISUAL_MASCOT_LEFT: f32 = 0.2041;
 pub(super) const VISUAL_MASCOT_TOP: f32 = 0.2051;
 pub(super) const VISUAL_MASCOT_RIGHT: f32 = 0.8115;
 pub(super) const VISUAL_MASCOT_BOTTOM: f32 = 0.7539;
-/// Delay after the visibility gate opens (engine `Ready` with no
-/// OpenCode update running) before the mascot spawns at all: it is not
-/// drawn (nor hit-tested) while the accumulated presented-frame time
-/// stays below this.
+/// Delay after the visibility gate opens (engine `Ready`) before the
+/// mascot spawns at all: it is not drawn (nor hit-tested) while the
+/// accumulated presented-frame time stays below this.
 pub(super) const PET_SPAWN_DELAY: Duration = Duration::from_millis(2_000);
 /// Mascot fade-in duration once the spawn delay has elapsed.
 pub(super) const PET_FADE_IN: Duration = Duration::from_millis(1_200);
@@ -99,9 +95,6 @@ pub(super) const PET_FADE_IN: Duration = Duration::from_millis(1_200);
 /// `stable_dt`, and leaves the 1.2 s fade at least twenty-four visible
 /// steps even after an arbitrarily long freeze.
 pub(super) const PET_FADE_STEP_CAP: Duration = Duration::from_millis(50);
-/// How often the launcher-written OpenCode update-status file may be
-/// re-stat/re-read at most (the file mtime gates the actual read).
-pub(super) const OPENCODE_UPDATE_STATUS_REFRESH: Duration = Duration::from_secs(1);
 /// How often the open settings window polls the live connection state
 /// (account OAuth completion and external OpenCode Go changes).
 pub(super) const SETTINGS_CONNECTION_REFRESH: Duration = Duration::from_secs(2);
@@ -150,18 +143,9 @@ pub(super) fn mood_texture(state: &AssistantState, mood: PetMood) -> Option<&egu
 }
 
 /// Mascot visibility gate: the floating assistant (mascot, greeting,
-/// bubble and settings) is painted only once the editor is `Ready` and
-/// no OpenCode update is running per the launcher's status signal (a
-/// fresh in-progress heartbeat). Absent, terminal (`ready`/`failed`) or
-/// stale statuses all count as "no update running", so launching the
-/// editor without the launcher shows the mascot as soon as it is ready.
-pub(super) fn assistant_pet_visible(
-    status: EditorStatus,
-    update: Option<OpenCodeUpdateStatus>,
-    now_unix_ms: u64,
-) -> bool {
+/// bubble and settings) is painted only once the editor is `Ready`.
+pub(super) fn assistant_pet_visible(status: EditorStatus) -> bool {
     status == EditorStatus::Ready
-        && !update.is_some_and(|status| status.is_fresh_in_progress(now_unix_ms))
 }
 
 /// Whether the mascot should be drawn at all for this accumulated
@@ -210,37 +194,6 @@ pub(super) fn pet_fade_state(
         }
         None => (Some(Duration::ZERO), 0.0),
     }
-}
-
-/// Refreshes the cached OpenCode update status at most once per
-/// [`OPENCODE_UPDATE_STATUS_REFRESH`], and only re-reads the file when
-/// its mtime changed since the last read (a deleted file re-reads as
-/// "no update"). Never touches the file on throttled frames.
-pub(super) fn refresh_opencode_update_status_at(
-    state: &mut AssistantState,
-    now: Instant,
-    path: &Path,
-) {
-    if state
-        .opencode_update_status_checked_at
-        .is_some_and(|checked| {
-            now.saturating_duration_since(checked) < OPENCODE_UPDATE_STATUS_REFRESH
-        })
-    {
-        return;
-    }
-    let already_checked = state.opencode_update_status_checked_at.is_some();
-    state.opencode_update_status_checked_at = Some(now);
-    let mtime = std::fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok();
-    if already_checked && mtime == state.opencode_update_status_mtime {
-        return;
-    }
-    state.opencode_update_status_mtime = mtime;
-    state.opencode_update_status = std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| OpenCodeUpdateStatus::from_json(&text));
 }
 
 /// The painted mascot artwork inside the allocation square (see the
