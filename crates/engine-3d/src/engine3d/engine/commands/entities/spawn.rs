@@ -51,6 +51,24 @@ impl State {
             }) => {
                 let _ = self.spawn_quick_build_instance_at(position, rotation, scale);
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::SpawnBlueprintInstance {
+                blueprint,
+                position,
+                rotation,
+                scale,
+            }) => {
+                let meta = *blueprint;
+                let preview_path = meta.model.clone().unwrap_or_default();
+                let bp = crate::engine3d::config_3d::quick_build::QuickBuildBlueprint::from_placement_meta(
+                    &meta,
+                    &preview_path,
+                );
+                if let Err(message) =
+                    self.place_blueprint_instance(&bp, position, rotation, scale)
+                {
+                    send_event(&EngineEvent::Error { message });
+                }
+            }
             EngineCommand::Only3d(EngineCommand3dOnly::PlaceQuickBuildAtCursor {
                 pixel_x,
                 pixel_y,
@@ -212,9 +230,7 @@ impl State {
                     preview_blueprint.and_then(|v| serde_json::from_value(v).ok());
                 if tool.is_empty() {
                     let was_active = !matches!(self.active_tool, ActiveTool::None);
-                    if let Some(ghost_id) = self.quick_build_ghost_id.take() {
-                        self.world.despawn(ghost_id);
-                    }
+                    self.clear_quick_build_ghosts();
                     self.deactivate_plane_tool();
                     self.deactivate_terraform();
                     self.deactivate_sculpt();
@@ -238,9 +254,7 @@ impl State {
                         log::info!("Herramienta cancelada");
                     }
                 } else {
-                    if let Some(ghost_id) = self.quick_build_ghost_id.take() {
-                        self.world.despawn(ghost_id);
-                    }
+                    self.clear_quick_build_ghosts();
                     let plane_tool_cmd =
                         matches!(tool.as_str(), "draw_collider" | "draw_execution_area");
                     if !plane_tool_cmd {
@@ -309,9 +323,7 @@ impl State {
                             self.active_tool = ActiveTool::QuickBuildPlace { cursor_world: None };
                             self.tool_overlay_buffer =
                                 crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &[]);
-                            if let Some(ghost_id) = self.quick_build_ghost_id.take() {
-                                self.world.despawn(ghost_id);
-                            }
+                            self.clear_quick_build_ghosts();
                             let (mesh_idx, tex_idx) = self.ensure_box_shape_gpu_assets(&shape);
                             let ghost = self.world.spawn(Some("__box_shape_ghost__"));
                             self.world.insert(
@@ -338,91 +350,99 @@ impl State {
                             self.active_tool = ActiveTool::QuickBuildPlace { cursor_world: None };
                             self.tool_overlay_buffer =
                                 crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &[]);
-                            if let (Some(path), Some(kind)) =
-                                (preview_path.as_deref(), preview_kind.as_deref())
+                            let path = preview_path.clone().unwrap_or_default();
+                            let kind = preview_kind.clone().unwrap_or_else(|| "model".to_string());
+                            let mut placement_meta =
+                                preview_blueprint.clone().unwrap_or_else(|| {
+                                    crate::engine3d::ipc::BlueprintPlacementMeta {
+                                        box_shape: None,
+                                        merged_mesh: None,
+                                        parts: Vec::new(),
+                                        category: preview_entity_category.clone(),
+                                        model: Some(path.clone()),
+                                        colision: None,
+                                        physics_type: preview_physics_type.clone(),
+                                        physics_enabled: preview_physics_enabled,
+                                        rotation: preview_rotation,
+                                        scale: preview_scale,
+                                        blueprint_id: preview_blueprint_id.clone(),
+                                        template_name: preview_name.clone(),
+                                        scripts: None,
+                                        animations: None,
+                                        default_animation: None,
+                                        root_motion_animations: None,
+                                        retarget_clips: Vec::new(),
+                                        ground_blend: None,
+                                    }
+                                });
+                            let scale = preview_scale
+                                .or(placement_meta.scale)
+                                .unwrap_or([1.0, 1.0, 1.0]);
+                            placement_meta.scale = Some(scale);
+                            if placement_meta.blueprint_id.is_none() {
+                                placement_meta.blueprint_id = preview_blueprint_id.clone();
+                            }
+                            if placement_meta
+                                .model
+                                .as_deref()
+                                .map(str::trim)
+                                .unwrap_or("")
+                                .is_empty()
                             {
-                                let mut placement_meta =
-                                    preview_blueprint.clone().unwrap_or_else(|| {
-                                        crate::engine3d::ipc::BlueprintPlacementMeta {
-                                            box_shape: None,
-                                            merged_mesh: None,
-                                            category: preview_entity_category.clone(),
-                                            model: Some(path.to_string()),
-                                            colision: None,
-                                            physics_type: preview_physics_type.clone(),
-                                            physics_enabled: preview_physics_enabled,
-                                            rotation: preview_rotation,
-                                            scale: preview_scale,
-                                            blueprint_id: preview_blueprint_id.clone(),
-                                            template_name: preview_name.clone(),
-                                            scripts: None,
-                                            animations: None,
-                                            default_animation: None,
-                                            root_motion_animations: None,
-                                            retarget_clips: Vec::new(),
-                                            ground_blend: None,
-                                        }
-                                    });
-                                let scale = preview_scale
-                                    .or(placement_meta.scale)
-                                    .unwrap_or([1.0, 1.0, 1.0]);
-                                placement_meta.scale = Some(scale);
-                                if placement_meta.blueprint_id.is_none() {
-                                    placement_meta.blueprint_id = preview_blueprint_id.clone();
-                                }
-                                if placement_meta
-                                    .model
-                                    .as_deref()
-                                    .map(str::trim)
-                                    .unwrap_or("")
-                                    .is_empty()
-                                {
-                                    placement_meta.model = Some(path.to_string());
-                                }
-                                if placement_meta.category.is_none() {
-                                    placement_meta.category = preview_entity_category.clone();
-                                }
-                                crate::engine3d::ipc::enrich_blueprint_placement_meta(
-                                    &self.blueprint_registry,
-                                    &self.model_store,
-                                    &|p| self.model_path_key(p),
-                                    &mut placement_meta,
-                                    path,
+                                placement_meta.model = Some(path.clone());
+                            }
+                            if placement_meta.category.is_none() {
+                                placement_meta.category = preview_entity_category.clone();
+                            }
+                            crate::engine3d::ipc::enrich_blueprint_placement_meta(
+                                &self.blueprint_registry,
+                                &self.model_store,
+                                &|p| self.model_path_key(p),
+                                &mut placement_meta,
+                                &path,
+                            );
+                            let bp =
+                                crate::engine3d::config_3d::quick_build::QuickBuildBlueprint::from_placement_meta(
+                                    &placement_meta,
+                                    &path,
                                 );
-                                self.quick_build_blueprint = Some(
-                                    crate::engine3d::config_3d::quick_build::QuickBuildBlueprint::from_placement_meta(
-                                        &placement_meta,
-                                        path,
-                                    ),
-                                );
-                                self.quick_build_preview_path = Some(path.to_owned());
-                                self.quick_build_preview_kind = Some(kind.to_owned());
-                                self.quick_build_preview_scale = Some(scale);
-                                let geometry = self
-                                    .quick_build_blueprint
-                                    .as_ref()
-                                    .and_then(|b| b.geometry.clone());
+                            let group = !bp.parts.is_empty();
+                            if group {
+                                self.spawn_missing_group_ghosts(&bp);
+                            }
+                            self.quick_build_preview_path = Some(path.clone());
+                            self.quick_build_preview_kind = Some(kind);
+                            self.quick_build_preview_scale = Some(scale);
+                            let geometry = bp.geometry.clone();
+                            self.quick_build_blueprint = Some(bp);
+                            if group {
+                                if self.quick_build_group_ghosts.is_empty() {
+                                    log::warn!(
+                                        "[quick_build] no se pudo crear ghost de grupo para preview: {path}"
+                                    );
+                                }
+                            } else {
                                 self.quick_build_ghost_id = match geometry {
                                     Some(geometry) => {
                                         Some(self.spawn_geometry_ghost(&geometry, scale))
                                     }
-                                    None => self.load_quick_build_ghost_3d(path, scale),
+                                    None => self.load_quick_build_ghost_3d(&path, scale),
                                 };
                                 if self.quick_build_ghost_id.is_none() {
                                     log::warn!(
                                         "[quick_build] no se pudo crear ghost para preview: {path}"
                                     );
                                 }
-                                {
-                                    let ghost_name = self
-                                        .quick_build_blueprint
-                                        .as_ref()
-                                        .map(|b| b.template_name.clone());
-                                    send_event(&EngineEvent::QuickBuildGhostReady {
-                                        path: path.to_owned(),
-                                        name: ghost_name,
-                                    });
-                                }
+                            }
+                            {
+                                let ghost_name = self
+                                    .quick_build_blueprint
+                                    .as_ref()
+                                    .map(|b| b.template_name.clone());
+                                send_event(&EngineEvent::QuickBuildGhostReady {
+                                    path,
+                                    name: ghost_name,
+                                });
                             }
                         }
                         "place_particle_emitter" => {

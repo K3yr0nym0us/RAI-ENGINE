@@ -201,12 +201,15 @@ pub(super) fn model_actions(
                 // El inspector se cierra mientras está abierta y se reabre al
                 // confirmar o cancelar.
                 state.convert_blueprint = Some(ConvertBlueprintDraft {
-                    entity_id: id,
-                    entity_name: state
-                        .entity
-                        .as_ref()
-                        .map(|e| e.name.clone())
-                        .unwrap_or_default(),
+                    entity_ids: vec![id],
+                    entity_names: vec![
+                        state
+                            .entity
+                            .as_ref()
+                            .map(|e| e.name.clone())
+                            .unwrap_or_default(),
+                    ],
+                    from_inspector: true,
                 });
                 state.open = false;
             }

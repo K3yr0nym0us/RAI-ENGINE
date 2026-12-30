@@ -165,6 +165,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     let mut command = None;
     let mut delete = false;
     let mut properties = None;
+    let mut convert_group: Option<(Vec<u64>, Vec<String>)> = None;
     let mut close = false;
     let can_copy = menu.targets.iter().any(|t| t.can_copy);
     let can_delete = menu.targets.iter().any(|t| t.entity.blocked.is_none());
@@ -186,6 +187,24 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                 ui.set_width(MENU_WIDTH);
                 ui.spacing_mut().item_spacing.y = 2.0;
                 if menu.targets.len() >= 2 {
+                    if widgets::menu_row(
+                        ui,
+                        icons::BLUEPRINT,
+                        tr(locale, "Convert to Blueprint"),
+                        theme::ACCENT,
+                        true,
+                    )
+                    .clicked()
+                    {
+                        convert_group = Some((
+                            ids.clone(),
+                            menu.targets
+                                .iter()
+                                .map(|target| target.entity.name.clone())
+                                .collect(),
+                        ));
+                    }
+                    widgets::menu_divider(ui);
                     let can_fuse = menu.targets.iter().all(|t| t.can_fuse);
                     let row = widgets::menu_row(
                         ui,
@@ -267,6 +286,16 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     }
     if let Some(id) = properties {
         app.open_entity_properties(id);
+        close = true;
+    }
+    if let Some((entity_ids, entity_names)) = convert_group {
+        app.entity_properties.convert_blueprint = Some(
+            crate::editor::entity_properties::ConvertBlueprintDraft {
+                entity_ids,
+                entity_names,
+                from_inspector: false,
+            },
+        );
         close = true;
     }
     if let Some(command) = command {

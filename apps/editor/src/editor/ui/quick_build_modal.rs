@@ -37,11 +37,17 @@ fn card_data(blueprint: &Value) -> Value {
     let Some(object) = blueprint.as_object() else {
         return blueprint.clone();
     };
-    object
+    let mut out: serde_json::Map<String, Value> = object
         .iter()
         .filter(|(key, _)| key.as_str() != "merged_mesh")
         .map(|(key, value)| (key.clone(), value.clone()))
-        .collect()
+        .collect();
+    if let Some(parts) = out.get_mut("parts").and_then(Value::as_array_mut) {
+        for part in parts.iter_mut().filter_map(Value::as_object_mut) {
+            part.remove("merged_mesh");
+        }
+    }
+    Value::Object(out)
 }
 
 /// Modelo de la biblioteca al que apunta un blueprint, por `model_id` o por la
@@ -271,45 +277,14 @@ fn array4(value: Option<&Value>, default: [f32; 4]) -> [f32; 4] {
         .unwrap_or(default)
 }
 
-/// Comando de colocación. El motor completa el resto del metadata desde su
-/// registro por `preview_blueprint_id`.
-fn placement_command(app: &EditorApp, blueprint: &Value) -> Value {
-    let id = value_id(blueprint.get("id")).unwrap_or_default();
-    let name = text_field(blueprint, "name");
+/// Blueprint metadata understood by the engine when placing one instance.
+pub(crate) fn placement_blueprint_meta(blueprint: &Value) -> Value {
     let model_id = text_field(blueprint, "model_id");
     let model = if model_id.is_empty() {
         text_field(blueprint, "model")
     } else {
         model_id
     };
-    let path = if model.is_empty() {
-        text_field(blueprint, "path")
-    } else {
-        model.clone()
-    };
-    let first_frame = blueprint
-        .get("animations")
-        .and_then(Value::as_array)
-        .and_then(|animations| animations.first())
-        .and_then(|animation| animation.get("frames"))
-        .and_then(Value::as_array)
-        .and_then(|frames| frames.first())
-        .and_then(|frame| frame.get("path"))
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let is_3d = app.cli.context.is_3d();
-    let preview_path = if is_3d {
-        if path.is_empty() {
-            first_frame.to_string()
-        } else {
-            path.clone()
-        }
-    } else if first_frame.is_empty() {
-        path.clone()
-    } else {
-        first_frame.to_string()
-    };
-    let kind = text_field(blueprint, "kind");
     let category = text_field(blueprint, "entity_category");
     let category = if category.is_empty() {
         text_field(blueprint, "category")
@@ -324,6 +299,24 @@ fn placement_command(app: &EditorApp, blueprint: &Value) -> Value {
     let scale = array3(blueprint.get("scale"), [1.0, 1.0, 1.0]);
     let rotation = array4(blueprint.get("rotation"), [0.0, 0.0, 0.0, 1.0]);
     let blueprint_id = value_id(blueprint.get("id"));
+    let parts = blueprint
+        .get("parts")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if !parts.is_empty() {
+        return json!({
+            "category": category,
+            "colision": blueprint.get("colision").or_else(|| blueprint.get("physics_enabled")).cloned().unwrap_or(json!(category == "environment")),
+            "physics_type": blueprint.get("physics_type").cloned().unwrap_or(Value::Null),
+            "physics_enabled": blueprint.get("physics_enabled").cloned().unwrap_or(Value::Null),
+            "rotation": rotation,
+            "scale": scale,
+            "blueprint_id": blueprint_id,
+            "template_name": text_field(blueprint, "name"),
+            "parts": parts,
+        });
+    }
     let mut preview_blueprint = json!({
         "category": category,
         "model": model,
@@ -371,6 +364,68 @@ fn placement_command(app: &EditorApp, blueprint: &Value) -> Value {
     // Preserve retarget transfers of the template; the engine applies them
     // to the newly placed entity when it builds the instance.
     crate::editor::retarget::copy_retarget_keys(blueprint, &mut preview_blueprint);
+    preview_blueprint
+}
+
+/// Comando de colocación. El motor completa el resto del metadata desde su
+/// registro por `preview_blueprint_id`.
+fn placement_command(app: &EditorApp, blueprint: &Value) -> Value {
+    let id = value_id(blueprint.get("id")).unwrap_or_default();
+    let name = text_field(blueprint, "name");
+    let model_id = text_field(blueprint, "model_id");
+    let model = if model_id.is_empty() {
+        text_field(blueprint, "model")
+    } else {
+        model_id
+    };
+    let path = if model.is_empty() {
+        text_field(blueprint, "path")
+    } else {
+        model.clone()
+    };
+    let first_frame = blueprint
+        .get("animations")
+        .and_then(Value::as_array)
+        .and_then(|animations| animations.first())
+        .and_then(|animation| animation.get("frames"))
+        .and_then(Value::as_array)
+        .and_then(|frames| frames.first())
+        .and_then(|frame| frame.get("path"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let is_3d = app.cli.context.is_3d();
+    let preview_blueprint = placement_blueprint_meta(blueprint);
+    let is_group = preview_blueprint
+        .get("parts")
+        .and_then(Value::as_array)
+        .is_some_and(|parts| !parts.is_empty());
+    let preview_path = if is_group {
+        String::new()
+    } else if is_3d {
+        if path.is_empty() {
+            first_frame.to_string()
+        } else {
+            path.clone()
+        }
+    } else if first_frame.is_empty() {
+        path.clone()
+    } else {
+        first_frame.to_string()
+    };
+    let kind = text_field(blueprint, "kind");
+    let category = text_field(blueprint, "entity_category");
+    let category = if category.is_empty() {
+        text_field(blueprint, "category")
+    } else {
+        category
+    };
+    let category = if category.is_empty() {
+        "character".to_string()
+    } else {
+        category
+    };
+    let scale = array3(blueprint.get("scale"), [1.0, 1.0, 1.0]);
+    let rotation = array4(blueprint.get("rotation"), [0.0, 0.0, 0.0, 1.0]);
     let mut command = json!({
         "cmd": "set_active_tool",
         "tool": "quick_build_place",
@@ -406,6 +461,10 @@ fn blueprint_item(app: &EditorApp, value: &Value, generated: bool) -> BlueprintI
     let is_3d = generated
         || value.get("box_shape").is_some()
         || value.get("merged_mesh").is_some()
+        || value
+            .get("parts")
+            .and_then(Value::as_array)
+            .is_some_and(|parts| !parts.is_empty())
         || value.get("model_id").is_some()
         || ["model", "visualModelPath"]
             .iter()
@@ -628,24 +687,28 @@ pub(crate) fn delete_blueprint(
             app.send_engine(json!({ "cmd": "remove_entity", "id": id }));
         }
     } else {
+        let is_group = crate::editor::blueprint_inheritance::is_group_blueprint(bp);
         for meta in app.project_state.entity_meta.values_mut() {
             if value_id(meta.get("blueprintId")) != Some(bp_id.clone()) {
                 continue;
             }
-            for (source, target) in [
-                ("physics_enabled", "physicsEnabled"),
-                ("physics_type", "physicsType"),
-                ("animations", "animations"),
-                ("scripts", "scripts"),
-                ("control_bindings", "controlBindings"),
-            ] {
-                if let Some(value) = bp.get(source) {
-                    meta[target] = value.clone();
+            if !is_group {
+                for (source, target) in [
+                    ("physics_enabled", "physicsEnabled"),
+                    ("physics_type", "physicsType"),
+                    ("animations", "animations"),
+                    ("scripts", "scripts"),
+                    ("control_bindings", "controlBindings"),
+                ] {
+                    if let Some(value) = bp.get(source) {
+                        meta[target] = value.clone();
+                    }
                 }
+                crate::editor::retarget::copy_retarget_keys(bp, meta);
             }
-            crate::editor::retarget::copy_retarget_keys(bp, meta);
             if let Some(object) = meta.as_object_mut() {
                 object.remove("blueprintId");
+                object.remove("blueprintPart");
                 object.remove("blueprintOverrides");
                 object.remove("blueprintSource");
             }

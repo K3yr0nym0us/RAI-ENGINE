@@ -319,7 +319,7 @@ impl State {
                 continue;
             };
             if self.sun_entity == Some(id)
-                || self.quick_build_ghost_id == Some(id)
+                || self.is_quick_build_ghost(id)
                 || self.world.get::<crate::engine3d::ecs::Hidden>(id).is_some()
             {
                 continue;

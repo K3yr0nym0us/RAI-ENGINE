@@ -52,8 +52,10 @@ pub(crate) enum ConfirmAction {
 /// así que se guardan el id y el nombre.
 #[derive(Debug, Clone)]
 pub(crate) struct ConvertBlueprintDraft {
-    pub entity_id: u64,
-    pub entity_name: String,
+    pub entity_ids: Vec<u64>,
+    pub entity_names: Vec<String>,
+    /// Opened from the inspector: closing/cancelling returns to it.
+    pub from_inspector: bool,
 }
 
 /// Entidad personaje destino elegible para recibir una animación enviada

@@ -173,6 +173,8 @@ pub struct State {
     pub shift_held: bool,
     pub active_tool: ActiveTool,
     pub quick_build_ghost_id: Option<EntityId>,
+    /// Group blueprint ghost entities with their part index.
+    pub quick_build_group_ghosts: Vec<(usize, EntityId)>,
     pub plane_tool_ghost_id: Option<EntityId>,
     pub plane_tool_preview_scale: Option<[f32; 3]>,
     pub plane_tool_tex_cache: std::collections::HashMap<[u8; 4], usize>,
@@ -208,6 +210,11 @@ pub struct State {
     /// Registro IPC de blueprints (`register_blueprint`) por id.
     pub blueprint_registry:
         std::collections::HashMap<String, crate::engine3d::ipc::BlueprintPlacementMeta>,
+    /// Shared GPU geometry per group blueprint part (`(blueprint id, part)`).
+    pub blueprint_part_assets: std::collections::HashMap<
+        (String, u32),
+        crate::engine3d::config_3d::blueprint_group::BlueprintPartAssets,
+    >,
     /// Blueprint de origen por entidad (construcción rápida u otras vías del motor).
     pub entity_blueprint_ids: std::collections::HashMap<EntityId, String>,
     /// Colisión de malla Rapier on/off por entidad (`docs/yaml/gameplay/Entities_Model_3D.yaml`).

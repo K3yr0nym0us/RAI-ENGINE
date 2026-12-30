@@ -196,6 +196,28 @@ impl InProcessEngine {
         }
     }
 
+    pub(crate) fn capture_blueprint_group(&self, ids: &[u32]) -> Result<Value, String> {
+        match self {
+            Self::Three(app) => app.capture_blueprint_group(ids),
+            Self::Two(_) => Err("group blueprints are only available for 3D projects".into()),
+        }
+    }
+
+    pub(crate) fn spawn_blueprint_instance(
+        &mut self,
+        blueprint: &Value,
+        position: [f32; 3],
+        rotation: Option<[f32; 4]>,
+        scale: Option<[f32; 3]>,
+    ) -> Result<Vec<u32>, String> {
+        match self {
+            Self::Three(app) => {
+                app.spawn_blueprint_instance(blueprint, position, rotation, scale)
+            }
+            Self::Two(_) => Err("blueprints are only available for 3D projects".into()),
+        }
+    }
+
     /// Cursor de resize si el puntero está sobre una esquina del elemento HUD
     /// seleccionado (el motor resuelve el hit-test; aquí solo se mapea).
     pub(crate) fn hud_resize_cursor(&self) -> Option<egui::CursorIcon> {

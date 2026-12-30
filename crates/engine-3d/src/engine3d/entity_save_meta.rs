@@ -357,7 +357,7 @@ impl State {
         if self.background_entity == Some(id) {
             return None;
         }
-        if self.quick_build_ghost_id == Some(id) {
+        if self.is_quick_build_ghost(id) {
             return None;
         }
         self.world.get::<Transform>(id)?;

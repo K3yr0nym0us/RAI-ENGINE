@@ -79,7 +79,19 @@ impl State {
     pub fn spawn_merged_entity(&mut self, spawn: MergedSpawn) -> Result<EntityId, String> {
         spawn.mesh.validate()?;
         let parts = self.upload_merged_mesh(&spawn.mesh);
-        let first = parts[0];
+        self.spawn_merged_entity_with_parts(spawn, parts)
+    }
+
+    /// Instances a merged mesh whose GPU parts are shared between instances.
+    pub(crate) fn spawn_merged_entity_with_parts(
+        &mut self,
+        spawn: MergedSpawn,
+        parts: Vec<StaticModelPart>,
+    ) -> Result<EntityId, String> {
+        spawn.mesh.validate()?;
+        let Some(first) = parts.first().copied() else {
+            return Err("merged mesh: no submeshes".to_string());
+        };
         let id = match spawn.id.filter(|&id| id != 0) {
             Some(id) if self.world.spawn_with_id(id, Some(&spawn.name)) => id,
             _ => self.world.spawn(Some(&spawn.name)),

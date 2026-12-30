@@ -329,6 +329,62 @@ pub fn normalize_model_library_category(raw: Option<&str>) -> Option<String> {
 }
 
 /// Manifest de blueprint activa en construcción rápida (`docs/yaml/gameplay/Blueprints_Model_3D.yaml`).
+fn default_part_rotation() -> [f32; 4] {
+    [0.0, 0.0, 0.0, 1.0]
+}
+
+fn default_part_scale() -> [f32; 3] {
+    [1.0, 1.0, 1.0]
+}
+
+/// One entity of a group blueprint: visual, physics, logic and its transform
+/// relative to the group root.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlueprintPartMeta {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub model_id: Option<String>,
+    #[serde(default)]
+    pub local_position: [f32; 3],
+    #[serde(default = "default_part_rotation")]
+    pub local_rotation: [f32; 4],
+    #[serde(default = "default_part_scale")]
+    pub local_scale: [f32; 3],
+    #[serde(default)]
+    pub box_shape: Option<crate::engine3d::ipc::BoxShapeSnapshot>,
+    #[serde(default)]
+    pub merged_mesh: Option<crate::engine3d::merge::SharedMergedMesh>,
+    #[serde(default)]
+    pub colision: Option<bool>,
+    #[serde(default)]
+    pub physics_enabled: Option<bool>,
+    #[serde(default)]
+    pub physics_type: Option<String>,
+    #[serde(default)]
+    pub scripts: Option<Vec<SaveScriptSnapshot>>,
+    #[serde(default)]
+    pub animations: Option<Vec<SaveAnimationSnapshot>>,
+    #[serde(default)]
+    pub default_animation: Option<String>,
+    #[serde(default)]
+    pub root_motion_animations: Option<Vec<String>>,
+    #[serde(default)]
+    pub retarget_clips: Vec<RetargetClipSource>,
+    #[serde(default)]
+    pub control_bindings: Option<rai_engine_core::ipc::ControlBindingsData>,
+    #[serde(default)]
+    pub interactable: Option<crate::engine3d::ecs::Interactable>,
+    #[serde(default)]
+    pub ground_blend: Option<f32>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct BlueprintPlacementMeta {
     /// Figure blueprints.
@@ -337,6 +393,9 @@ pub struct BlueprintPlacementMeta {
     /// Merged entity blueprints. Untrusted: validated before use.
     #[serde(default)]
     pub merged_mesh: Option<crate::engine3d::merge::SharedMergedMesh>,
+    /// Group blueprint parts. Empty for single-entity blueprints.
+    #[serde(default)]
+    pub parts: Vec<BlueprintPartMeta>,
     #[serde(default)]
     pub category: Option<String>,
     #[serde(default)]

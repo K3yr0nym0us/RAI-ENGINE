@@ -113,6 +113,9 @@ pub enum EngineEvent {
         id: u32,
         #[serde(skip_serializing_if = "Option::is_none")]
         blueprint_id: Option<String>,
+        /// Part index inside a group blueprint instance.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        blueprint_part: Option<u32>,
     },
     /// The sun was hidden or restored.
     SunVisibility {
@@ -131,6 +134,13 @@ pub enum EngineEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         merged_mesh: Option<crate::engine3d::merge::SharedMergedMesh>,
         colision: bool,
+    },
+    /// Layout, parts and metadata of several entities turned into one blueprint.
+    BlueprintGroupGeometry {
+        blueprint_id: String,
+        rotation: [f32; 4],
+        scale: [f32; 3],
+        parts: Vec<crate::engine3d::ipc::BlueprintPartMeta>,
     },
     /// Right click that opens the viewport context menu.
     ViewportContextMenu {

@@ -11,7 +11,7 @@ use super::types::EntityUndoSnapshot;
 impl State {
     pub fn capture_entity_undo_snapshot(&self, id: u32) -> Option<EntityUndoSnapshot> {
         if self.background_entity == Some(id)
-            || self.quick_build_ghost_id == Some(id)
+            || self.is_quick_build_ghost(id)
             || Some(id) == self.sun_entity
             || Some(id) == self.play_character_entity
             || self.world.get::<NonSelectable>(id).is_some()

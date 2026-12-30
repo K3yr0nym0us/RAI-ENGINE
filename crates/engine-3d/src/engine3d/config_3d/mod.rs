@@ -1,6 +1,7 @@
 pub mod agent_camera;
 pub mod billboard;
 pub mod blueprint_geometry;
+pub mod blueprint_group;
 pub mod bone_physics;
 pub mod bone_physics_pick;
 pub mod camera_3d;

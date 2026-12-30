@@ -263,7 +263,7 @@ impl State {
                 }
                 // Los fantasmas de colocación los dibuja su overlay translúcido: si
                 // entraran aquí saldrían también opacos (sólido + semitransparente).
-                if self.quick_build_ghost_id == Some(id) || self.plane_tool_ghost_id == Some(id) {
+                if self.is_quick_build_ghost(id) || self.plane_tool_ghost_id == Some(id) {
                     continue;
                 }
                 let is_ground = names_storage

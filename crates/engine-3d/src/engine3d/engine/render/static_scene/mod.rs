@@ -159,6 +159,7 @@ impl State {
         set.extend(self.hovered_entity);
         set.extend(self.interaction_highlight_target);
         set.extend(self.quick_build_ghost_id);
+        set.extend(self.quick_build_group_ghosts.iter().map(|(_, id)| *id));
         set.extend(self.plane_tool_ghost_id);
         set.extend(self.play_character_entity);
         // Moves with the day cycle; in the grid it would reassemble every frame.

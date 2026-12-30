@@ -79,7 +79,8 @@ pub fn build_generic_pending_restore(
     let bp = entity
         .blueprint_id
         .as_deref()
-        .and_then(|id| find_blueprint(id, blueprints));
+        .and_then(|id| find_blueprint(id, blueprints))
+        .filter(|blueprint| !blueprint.group);
     let physics_type = bp
         .and_then(|b| b.physics_type.clone())
         .or_else(|| entity.physics_type.clone())

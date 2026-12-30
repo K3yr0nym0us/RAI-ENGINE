@@ -35,7 +35,8 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
         "delete_screen" | "duplicate_screen" | "edit_screen" | "delete_blueprint"
         | "delete_tooltip" => &["id"],
         "set_screen_scope" => &["id", "global"],
-        "create_blueprint" => &["entity_id"],
+        "create_blueprint" => &["entity_id", "entity_ids", "name"],
+        "place_blueprint" => &["id", "position", "rotation", "scale"],
         "update_blueprint" => &[
             "id",
             "name",
@@ -119,6 +120,11 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
             let mut blueprints = app.project_state.blueprints.clone();
             for blueprint in blueprints.iter_mut().filter_map(Value::as_object_mut) {
                 blueprint.remove("merged_mesh");
+                if let Some(parts) = blueprint.get_mut("parts").and_then(Value::as_array_mut) {
+                    for part in parts.iter_mut().filter_map(Value::as_object_mut) {
+                        part.remove("merged_mesh");
+                    }
+                }
             }
             for generated in &app.worldgen.engine_blueprints {
                 let id = generated.get("id").and_then(Value::as_str).unwrap_or("");
@@ -138,6 +144,7 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
             Ok(json!({ "blueprints": blueprints }))
         }
         "create_blueprint" => create_blueprint(app, args),
+        "place_blueprint" => place_blueprint(app, args),
         "update_blueprint" => update_blueprint(app, args),
         "delete_blueprint" => delete_blueprint(app, args),
         "list_tooltips" => Ok(json!({ "tooltips": app.project_state.interaction_tooltips })),
@@ -316,10 +323,51 @@ fn blueprint_index(app: &EditorApp, args: &Map<String, Value>) -> Result<usize, 
 }
 
 fn create_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value, String> {
+    if let Some(value) = args.get("entity_ids") {
+        let list = value
+            .as_array()
+            .ok_or_else(|| "args.entity_ids must be an array of entity ids".to_string())?;
+        let mut ids = Vec::with_capacity(list.len());
+        for item in list {
+            let id = item
+                .as_u64()
+                .ok_or_else(|| "args.entity_ids must contain entity ids".to_string())?;
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        if ids.is_empty() {
+            return Err("args.entity_ids must not be empty".into());
+        }
+        if ids.len() > 1 {
+            let entity_names: Vec<String> = ids
+                .iter()
+                .map(|&id| {
+                    entity_name_for(app, id).unwrap_or_else(|| format!("Entity_{id}"))
+                })
+                .collect();
+            let name = optional_str(args, "name")?.map(str::trim).filter(|s| !s.is_empty());
+            let id = crate::editor::ui::convert_blueprint_modal::convert_group_to_blueprint(
+                app,
+                &ids,
+                &entity_names,
+                name,
+                None,
+                true,
+            );
+            return Ok(json!({ "ok": true, "id": id, "group": true }));
+        }
+    }
     let entity_id = args
         .get("entity_id")
         .and_then(Value::as_u64)
-        .ok_or_else(|| "args.entity_id is required".to_string())?;
+        .or_else(|| {
+            args.get("entity_ids")
+                .and_then(Value::as_array)
+                .and_then(|list| list.first())
+                .and_then(Value::as_u64)
+        })
+        .ok_or_else(|| "args.entity_id or args.entity_ids is required".to_string())?;
     let entity = app
         .selected_entity
         .as_ref()
@@ -329,11 +377,72 @@ fn create_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Va
                 .to_string()
         })?;
     let draft = ConvertBlueprintDraft {
-        entity_id,
-        entity_name: entity.name.clone(),
+        entity_ids: vec![entity_id],
+        entity_names: vec![entity.name.clone()],
+        from_inspector: false,
     };
     let id = convert_to_blueprint(app, &draft);
+    if let Some(name) = optional_str(args, "name")?.map(str::trim).filter(|s| !s.is_empty())
+        && let Some(blueprint) = app
+            .project_state
+            .blueprints
+            .iter_mut()
+            .find(|blueprint| blueprint.get("id").and_then(Value::as_str) == Some(id.as_str()))
+    {
+        blueprint["name"] = json!(name);
+    }
     Ok(json!({ "ok": true, "id": id }))
+}
+
+fn entity_name_for(app: &EditorApp, id: u64) -> Option<String> {
+    app.project_state
+        .entity_meta_for(id)
+        .and_then(|meta| meta.get("name"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+}
+
+fn place_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value, String> {
+    let id = required_str(args, "id")?.to_string();
+    let blueprint = app
+        .project_state
+        .blueprints
+        .iter()
+        .find(|blueprint| blueprint.get("id").and_then(Value::as_str) == Some(id.as_str()))
+        .cloned()
+        .or_else(|| app.worldgen.find_engine_blueprint(&id).cloned())
+        .ok_or_else(|| format!("unknown blueprint id: {id}"))?;
+    if crate::editor::blueprint_inheritance::is_group_blueprint(&blueprint)
+        && blueprint
+            .get("parts")
+            .and_then(Value::as_array)
+            .is_none_or(|parts| parts.is_empty())
+    {
+        return Err(
+            "blueprint parts are not captured yet; wait for blueprint_group_geometry and retry"
+                .into(),
+        );
+    }
+    let position = numbers::<3>(args, "position")?
+        .ok_or_else(|| "args.position [x,y,z] is required".to_string())?;
+    let rotation = numbers::<4>(args, "rotation")?;
+    let scale = numbers::<3>(args, "scale")?;
+    let meta = crate::editor::ui::quick_build_modal::placement_blueprint_meta(&blueprint);
+    let mut command = json!({
+        "cmd": "spawn_blueprint_instance",
+        "blueprint": meta,
+        "position": position,
+    });
+    if let Some(rotation) = rotation {
+        command["rotation"] = json!(rotation);
+    }
+    if let Some(scale) = scale {
+        command["scale"] = json!(scale);
+    }
+    app.send_engine(command);
+    Ok(json!({ "ok": true, "queued": true, "blueprint_id": id }))
 }
 
 fn blueprint_patch(
@@ -463,6 +572,7 @@ fn delete_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Va
     {
         if meta.get("blueprintId") == Some(&id) {
             meta.remove("blueprintId");
+            meta.remove("blueprintPart");
             meta.remove("blueprintSource");
         }
     }

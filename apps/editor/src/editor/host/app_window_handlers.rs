@@ -119,9 +119,18 @@ impl EditorApplication {
                 editor.app.left_sidebar.sculpt.picker_open = false;
             }
             Some(NativeModal::ConvertToBlueprint) => {
-                // Cerrar con la X equivale a cancelar: vuelve al inspector.
+                // Cerrar con la X equivale a cancelar: vuelve al inspector si
+                // la conversión se abrió desde él.
+                let from_inspector = editor
+                    .app
+                    .entity_properties
+                    .convert_blueprint
+                    .as_ref()
+                    .is_some_and(|draft| draft.from_inspector);
                 editor.app.entity_properties.convert_blueprint = None;
-                editor.app.entity_properties.open = true;
+                if from_inspector {
+                    editor.app.entity_properties.open = true;
+                }
             }
             Some(NativeModal::AnimationSend) => {
                 // Cerrar con la X equivale a cancelar: vuelve al inspector

@@ -211,8 +211,22 @@ pub(super) fn tooltips_tab(
     }
 
     // Asignación fuera de la lista propia (definición borrada o adoptada por
-    // otra entidad): se limpia con su commit, sin dejar ids colgantes.
-    let own_ids = own_tooltip_ids(tooltips, id, state.interaction_tooltip_id_draft.as_deref());
+    // otra entidad): se limpia con su commit, sin dejar ids colgantes. Las
+    // instancias de blueprint conservan el tooltip de su parte aunque la
+    // definición pertenezca a la entidad original.
+    let own_ids = own_tooltip_ids(
+        tooltips,
+        id,
+        state.interaction_tooltip_id_draft.as_deref(),
+    );
+    let mut own_ids = own_ids;
+    if state.is_from_blueprint
+        && let Some(assigned) = state.interaction_tooltip_id_draft.as_deref()
+        && tooltip_exists(tooltips, assigned)
+        && !own_ids.iter().any(|own| own == assigned)
+    {
+        own_ids.push(assigned.to_string());
+    }
     if assignment_is_stale(state.interaction_tooltip_id_draft.as_deref(), &own_ids) {
         state.interaction_tooltip_id_draft = None;
         commit_interaction(state, id, commands);
@@ -260,7 +274,18 @@ pub(super) fn tooltips_tab(
     // Sus tooltips (propios + asignado sin propietario): check de activar
     // (la única marcada es la activa), lápiz y papelera.
     // Recalcular tras el check: su asignación puede haber cambiado la lista.
-    let own_ids = own_tooltip_ids(tooltips, id, state.interaction_tooltip_id_draft.as_deref());
+    let mut own_ids = own_tooltip_ids(
+        tooltips,
+        id,
+        state.interaction_tooltip_id_draft.as_deref(),
+    );
+    if state.is_from_blueprint
+        && let Some(assigned) = state.interaction_tooltip_id_draft.as_deref()
+        && tooltip_exists(tooltips, assigned)
+        && !own_ids.iter().any(|own| own == assigned)
+    {
+        own_ids.push(assigned.to_string());
+    }
     for tid in own_ids {
         let Some(definition) = tooltips
             .iter()

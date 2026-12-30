@@ -72,6 +72,14 @@ const RANGES: &[(&str, &str, &str)] = &[
     ("*", "box_color", "RGBA, each 0..1"),
     ("*", "shape.color", "RGBA, each 0..1"),
     ("*", "blueprint.box_shape.color", "RGBA, each 0..1"),
+    (
+        "*",
+        "blueprint.parts.local_position",
+        "[x,y,z] relative to the group root, unbounded",
+    ),
+    ("*", "blueprint.parts.local_rotation", "unit quaternion [x,y,z,w]"),
+    ("*", "blueprint.parts.local_scale", "per axis multiplier, unbounded"),
+    ("*", "blueprint.parts.ground_blend", "0..2 m, 0 = off"),
     ("*", "camera_filters.border_color", "RGBA, each 0..1"),
     (
         "*",

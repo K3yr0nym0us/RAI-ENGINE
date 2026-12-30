@@ -396,6 +396,10 @@ pub struct SavedBlueprint {
     pub animations: Option<Vec<SavedAnimation>>,
     #[serde(default)]
     pub scripts: Option<Vec<SavedScript>>,
+    /// Group blueprints carry per-part data in each saved entity; do not
+    /// override a part with the group's top-level fields on load.
+    #[serde(default)]
+    pub group: bool,
 }
 
 #[allow(non_snake_case)]

@@ -165,6 +165,7 @@ impl State {
         self.ctrl_held = false;
         self.active_tool = ActiveTool::None;
         self.quick_build_ghost_id = None;
+        self.quick_build_group_ghosts.clear();
         self.plane_tool_ghost_id = None;
         self.plane_tool_preview_scale = None;
         self.quick_build_preview_path = None;
@@ -181,6 +182,7 @@ impl State {
         self.quick_build_spawn_kind = None;
         self.quick_build_blueprint = None;
         self.blueprint_registry.clear();
+        self.blueprint_part_assets.clear();
         self.entity_blueprint_ids.clear();
         self.entity_colision.clear();
         self.entity_hardness.clear();
@@ -755,6 +757,7 @@ impl State {
         self.ctrl_held = false;
         self.active_tool = ActiveTool::None;
         self.quick_build_ghost_id = None;
+        self.quick_build_group_ghosts.clear();
         self.plane_tool_ghost_id = None;
         self.plane_tool_preview_scale = None;
         self.quick_build_preview_path = None;
@@ -770,6 +773,7 @@ impl State {
         self.quick_build_spawn_kind = None;
         self.quick_build_blueprint = None;
         self.blueprint_registry.clear();
+        self.blueprint_part_assets.clear();
         self.entity_blueprint_ids.clear();
         self.entity_colision.clear();
         self.entity_hardness.clear();
@@ -1043,7 +1047,7 @@ impl State {
         position: [f32; 3],
         scale: [f32; 3],
     ) -> EntityId {
-        self.spawn_box_entity(name, position, scale, "[EditorBox]", None, None)
+        self.spawn_box_entity(name, position, scale, "[EditorBox]", None, None, None)
     }
 
     /// Cubo creado por comando/editor/MCP: contenido de escena persistible (no demo).
@@ -1070,10 +1074,42 @@ impl State {
             shape.height.abs().max(0.05),
             shape.depth.abs().max(0.05),
         ];
-        let id = self.spawn_box_entity(name, position, scale, "[Box]", None, Some(shape));
+        let id = self.spawn_box_entity(name, position, scale, "[Box]", None, Some(shape), None);
         if let Some(t) = self.world.get_mut::<Transform>(id) {
             t.rotation = glam::Quat::from_xyzw(rotation[0], rotation[1], rotation[2], rotation[3])
                 .normalize();
+        }
+        id
+    }
+
+    /// Spawns a figure using GPU assets already built for a blueprint part.
+    pub(crate) fn spawn_cached_box_shape(
+        &mut self,
+        name: &str,
+        position: [f32; 3],
+        rotation: [f32; 4],
+        shape: crate::engine3d::ipc::BoxShapeSnapshot,
+        entity_category: Option<String>,
+        assets: (usize, usize),
+    ) -> EntityId {
+        let scale = [
+            shape.width.abs().max(0.05),
+            shape.height.abs().max(0.05),
+            shape.depth.abs().max(0.05),
+        ];
+        let id = self.spawn_box_entity(
+            name,
+            position,
+            scale,
+            "[Box]",
+            entity_category,
+            Some(shape),
+            Some(assets),
+        );
+        if let Some(t) = self.world.get_mut::<Transform>(id) {
+            t.rotation =
+                glam::Quat::from_xyzw(rotation[0], rotation[1], rotation[2], rotation[3])
+                    .normalize();
         }
         id
     }
@@ -1086,6 +1122,7 @@ impl State {
         path_marker: &str,
         entity_category: Option<String>,
         box_shape: Option<crate::engine3d::ipc::BoxShapeSnapshot>,
+        prebuilt_assets: Option<(usize, usize)>,
     ) -> EntityId {
         let label = self
             .resolve_entity_display_name(name, rai_engine_core::editor_defaults::entity_label::BOX);
@@ -1095,7 +1132,9 @@ impl State {
         } else {
             None
         };
-        let (block_mesh_idx, block_tex_idx) = if let Some(shape) = box_shape.as_ref() {
+        let (block_mesh_idx, block_tex_idx) = if let Some(assets) = prebuilt_assets {
+            assets
+        } else if let Some(shape) = box_shape.as_ref() {
             self.ensure_box_shape_gpu_assets(shape)
         } else {
             self.ensure_editor_box_gpu_assets()

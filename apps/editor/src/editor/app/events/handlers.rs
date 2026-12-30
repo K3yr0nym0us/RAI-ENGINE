@@ -242,11 +242,20 @@ impl EditorApp {
                     return;
                 };
                 if let Some(blueprint_id) = event.get("blueprint_id").and_then(Value::as_str) {
-                    crate::editor::blueprint_inheritance::ensure_instance_meta(
-                        self,
-                        id,
-                        blueprint_id,
-                    );
+                    if let Some(part) = event.get("blueprint_part").and_then(Value::as_u64) {
+                        crate::editor::blueprint_inheritance::ensure_instance_meta_part(
+                            self,
+                            id,
+                            blueprint_id,
+                            part as usize,
+                        );
+                    } else {
+                        crate::editor::blueprint_inheritance::ensure_instance_meta(
+                            self,
+                            id,
+                            blueprint_id,
+                        );
+                    }
                 }
                 // Refresca el espejo de entidades del snapshot ya existente:
                 // la entidad nueva puede bloquear el borrado de su asset.
@@ -284,6 +293,15 @@ impl EditorApp {
             }
             "blueprint_geometry" => {
                 crate::editor::blueprint_inheritance::apply_geometry(self, event);
+            }
+            "blueprint_group_geometry" => {
+                if let Some(blueprint_id) = event.get("blueprint_id").and_then(Value::as_str) {
+                    crate::editor::blueprint_inheritance::apply_group_capture(
+                        self,
+                        blueprint_id,
+                        event,
+                    );
+                }
             }
             "entities_copied" => {
                 crate::editor::ui::viewport_menu::on_entities_copied(self, event);

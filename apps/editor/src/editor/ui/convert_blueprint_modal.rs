@@ -31,18 +31,50 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     // Sin título interior: el marco de la ventana ya muestra
     // «Convert to Blueprint» (título de `NativeModal::ConvertToBlueprint`).
     ui_kit::modal_panel(ui, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui_kit::body_text(
-                ui,
-                tr(locale, "Convert this entity into a reusable blueprint?"),
-            );
+        if draft.entity_ids.len() > 1 {
+            ui_kit::body_text(ui, tr(locale, "Convert to Blueprint"));
             ui.label(
-                RichText::new(&draft.entity_name)
-                    .size(13.0)
-                    .strong()
-                    .color(theme::TEXT),
+                RichText::new(format!(
+                    "{} {}",
+                    draft.entity_ids.len(),
+                    tr(locale, "entities selected")
+                ))
+                .size(13.0)
+                .strong()
+                .color(theme::TEXT),
             );
-        });
+            let shown: Vec<&str> = draft
+                .entity_names
+                .iter()
+                .take(4)
+                .map(String::as_str)
+                .collect();
+            let suffix = if draft.entity_names.len() > 4 {
+                "…"
+            } else {
+                ""
+            };
+            if !shown.is_empty() {
+                ui.label(
+                    RichText::new(format!("{}{}", shown.join(", "), suffix))
+                        .size(12.0)
+                        .color(theme::TEXT_MUTED),
+                );
+            }
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui_kit::body_text(
+                    ui,
+                    tr(locale, "Convert this entity into a reusable blueprint?"),
+                );
+                ui.label(
+                    RichText::new(draft.entity_names.first().cloned().unwrap_or_default())
+                        .size(13.0)
+                        .strong()
+                        .color(theme::TEXT),
+                );
+            });
+        }
         ui.add_space(10.0);
         ui.separator();
         ui.add_space(8.0);
@@ -65,13 +97,30 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         convert_to_blueprint(app, &draft);
         // Vuelve al inspector, que ya refleja el nuevo `blueprintId`.
         app.entity_properties.convert_blueprint = None;
-        app.entity_properties.open = true;
+        if draft.from_inspector {
+            app.entity_properties.open = true;
+        }
     }
 }
 
 /// Crea el blueprint a partir del meta guardado de la entidad y la enlaza.
 pub(crate) fn convert_to_blueprint(app: &mut EditorApp, draft: &ConvertBlueprintDraft) -> String {
-    let id = draft.entity_id;
+    if draft.entity_ids.len() > 1 {
+        return convert_group_to_blueprint(
+            app,
+            &draft.entity_ids,
+            &draft.entity_names,
+            None,
+            None,
+            true,
+        );
+    }
+    let id = draft.entity_ids.first().copied().unwrap_or(0);
+    let name = draft.entity_names.first().cloned().unwrap_or_default();
+    convert_single_to_blueprint(app, id, &name)
+}
+
+fn convert_single_to_blueprint(app: &mut EditorApp, id: u64, entity_name: &str) -> String {
     let meta = app
         .project_state
         .entity_meta_for(id)
@@ -119,10 +168,10 @@ pub(crate) fn convert_to_blueprint(app: &mut EditorApp, draft: &ConvertBlueprint
         .map(str::to_string)
         .or_else(|| selected.map(|entity| entity.physics_type.clone()));
     let (scale, rotation) = entity_transform(app, id);
-    let blueprint_id = format!("bp_{}", now_millis());
+    let blueprint_id = next_blueprint_id(app);
     let name = format!(
         "{}_blueprint",
-        draft.entity_name.replace([' ', '/', '\\'], "_")
+        entity_name.replace([' ', '/', '\\'], "_")
     );
     let mut blueprint = json!({
         "id": blueprint_id.clone(),
@@ -182,15 +231,130 @@ pub(crate) fn convert_to_blueprint(app: &mut EditorApp, draft: &ConvertBlueprint
             json!({
                 "kind": meta_kind,
                 "path": path,
-                "name": draft.entity_name.clone(),
+                "name": entity_name,
             })
         });
     entry["blueprintId"] = json!(blueprint_id);
     entry["blueprintSource"] = json!(true);
     app.push_log(
+        format!("[Blueprints] «{}» convertido en blueprint", entity_name),
+        false,
+    );
+    blueprint_id
+}
+
+fn next_blueprint_id(app: &EditorApp) -> String {
+    let base = now_millis();
+    (0..)
+        .map(|offset| format!("bp_{}", base + offset))
+        .find(|id| {
+            app.project_state
+                .blueprints
+                .iter()
+                .all(|blueprint| blueprint.get("id").and_then(Value::as_str) != Some(id.as_str()))
+        })
+        .unwrap_or_else(|| format!("bp_{base}"))
+}
+
+/// Turns several selected entities into one reusable group blueprint. When
+/// `capture` is given (MCP host path) parts are ready immediately; otherwise
+/// the engine answers asynchronously with `blueprint_group_geometry`.
+pub(crate) fn convert_group_to_blueprint(
+    app: &mut EditorApp,
+    entity_ids: &[u64],
+    entity_names: &[String],
+    explicit_name: Option<&str>,
+    capture: Option<&Value>,
+    capture_on_engine: bool,
+) -> String {
+    let mut ids = Vec::new();
+    for &id in entity_ids {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    if ids.is_empty() {
+        return String::new();
+    }
+    let root_id = ids[0];
+    let root_meta = app
+        .project_state
+        .entity_meta_for(root_id)
+        .cloned()
+        .unwrap_or_default();
+    let original_category = original_entity_category(app, root_id, &root_meta);
+    let (mut entity_category, category) = blueprint_category(&original_category);
+    if entity_category.is_empty() || entity_category == "model" {
+        entity_category = "object".to_string();
+    }
+    let blueprint_id = next_blueprint_id(app);
+    let default_name = {
+        let base = entity_names
+            .first()
+            .map(|name| name.trim())
+            .filter(|name| !name.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                root_meta
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            })
+            .unwrap_or_else(|| "Group".to_string());
+        format!("{}_blueprint", base.replace([' ', '/', '\\'], "_"))
+    };
+    let name = explicit_name
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+        .unwrap_or(default_name);
+    let blueprint = json!({
+        "id": blueprint_id,
+        "name": name,
+        "group": true,
+        "kind": "group",
+        "sourceEntityId": root_id,
+        "sourceEntityIds": ids,
+        "category": category,
+        "entity_category": entity_category,
+        "scale": [1.0, 1.0, 1.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "parts": [],
+    });
+    app.project_state.blueprints.push(blueprint);
+    for (index, &id) in ids.iter().enumerate() {
+        let fallback_name = entity_names.get(index).cloned();
+        let entry = app
+            .project_state
+            .entity_meta
+            .entry(id.to_string())
+            .or_insert_with(|| {
+                let mut meta = json!({ "kind": "model", "path": "" });
+                if let Some(name) = &fallback_name {
+                    meta["name"] = json!(name);
+                }
+                meta
+            });
+        if !entry.is_object() {
+            *entry = json!({});
+        }
+        entry["blueprintId"] = json!(blueprint_id);
+        entry["blueprintPart"] = json!(index);
+        entry["blueprintSource"] = json!(true);
+    }
+    if let Some(capture) = capture {
+        crate::editor::blueprint_inheritance::apply_group_capture(app, &blueprint_id, capture);
+    } else if capture_on_engine {
+        app.send_engine(json!({
+            "cmd": "capture_blueprint_group",
+            "blueprint_id": blueprint_id,
+            "ids": ids,
+        }));
+    }
+    app.push_log(
         format!(
-            "[Blueprints] «{}» convertido en blueprint",
-            draft.entity_name
+            "[Blueprints] grupo de {} entidades convertido en blueprint",
+            ids.len()
         ),
         false,
     );
@@ -320,8 +484,9 @@ mod tests {
         let mut app = EditorApp::new(Cli::default());
         app.entity_properties.is_character = true;
         let draft = ConvertBlueprintDraft {
-            entity_id: 42,
-            entity_name: "Hero Test".to_string(),
+            entity_ids: vec![42],
+            entity_names: vec!["Hero Test".to_string()],
+            from_inspector: true,
         };
 
         convert_to_blueprint(&mut app, &draft);
@@ -360,8 +525,9 @@ mod tests {
             interactable_enabled: false,
         });
         let draft = ConvertBlueprintDraft {
-            entity_id: 7,
-            entity_name: "Hero".to_string(),
+            entity_ids: vec![7],
+            entity_names: vec!["Hero".to_string()],
+            from_inspector: true,
         };
 
         convert_to_blueprint(&mut app, &draft);
@@ -394,8 +560,9 @@ mod tests {
             interactable_enabled: false,
         });
         let draft = ConvertBlueprintDraft {
-            entity_id: 9,
-            entity_name: "Environment_01".to_string(),
+            entity_ids: vec![9],
+            entity_names: vec!["Environment_01".to_string()],
+            from_inspector: true,
         };
 
         convert_to_blueprint(&mut app, &draft);
@@ -435,8 +602,9 @@ mod tests {
             "1.00".to_string(),
         ];
         let draft = ConvertBlueprintDraft {
-            entity_id: 5,
-            entity_name: "Tree".to_string(),
+            entity_ids: vec![5],
+            entity_names: vec!["Tree".to_string()],
+            from_inspector: true,
         };
 
         convert_to_blueprint(&mut app, &draft);
@@ -462,8 +630,9 @@ mod tests {
             }),
         );
         let draft = ConvertBlueprintDraft {
-            entity_id: 42,
-            entity_name: "Hero".to_string(),
+            entity_ids: vec![42],
+            entity_names: vec!["Hero".to_string()],
+            from_inspector: true,
         };
 
         convert_to_blueprint(&mut app, &draft);

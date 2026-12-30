@@ -172,6 +172,11 @@ fn blueprints_without_geometry(blueprints: &[Value]) -> Vec<Value> {
     let mut blueprints = blueprints.to_vec();
     for blueprint in blueprints.iter_mut().filter_map(Value::as_object_mut) {
         blueprint.remove("merged_mesh");
+        if let Some(parts) = blueprint.get_mut("parts").and_then(Value::as_array_mut) {
+            for part in parts.iter_mut().filter_map(Value::as_object_mut) {
+                part.remove("merged_mesh");
+            }
+        }
     }
     blueprints
 }

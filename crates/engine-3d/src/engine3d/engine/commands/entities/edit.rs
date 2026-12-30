@@ -448,6 +448,18 @@ impl State {
             }) => {
                 self.capture_blueprint_geometry(id, blueprint_id);
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::CaptureBlueprintGroup {
+                blueprint_id,
+                ids,
+            }) => match self.capture_blueprint_group(&ids) {
+                Ok(capture) => send_event(&EngineEvent::BlueprintGroupGeometry {
+                    blueprint_id,
+                    rotation: capture.rotation,
+                    scale: capture.scale,
+                    parts: capture.parts,
+                }),
+                Err(message) => send_event(&EngineEvent::Error { message }),
+            },
             EngineCommand::Only3d(EngineCommand3dOnly::DeleteEntities { ids }) => {
                 self.delete_entities(&ids);
             }

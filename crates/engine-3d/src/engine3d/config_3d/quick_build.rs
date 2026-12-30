@@ -46,6 +46,8 @@ pub struct QuickBuildBlueprint {
     pub retarget_clips: Vec<crate::engine3d::ipc::RetargetClipSource>,
     /// Set when the blueprint is a figure or a merged entity.
     pub geometry: Option<BlueprintGeometry>,
+    /// Non-empty when the blueprint groups several entities.
+    pub parts: Vec<crate::engine3d::ipc::BlueprintPartMeta>,
 }
 
 impl QuickBuildBlueprint {
@@ -84,6 +86,7 @@ impl QuickBuildBlueprint {
                 meta.box_shape.as_ref(),
                 meta.merged_mesh.as_ref(),
             ),
+            parts: meta.parts.clone(),
         };
         if bp.entity_category.is_none() {
             bp.entity_category =
@@ -122,7 +125,7 @@ fn is_model_file_path(path: &str) -> bool {
 }
 
 /// Categoría IPC para nombrado/físicas (manifest `environment` | `object` | `character`).
-fn resolve_quick_build_entity_category(bp: &QuickBuildBlueprint) -> Option<String> {
+pub(crate) fn resolve_quick_build_entity_category(bp: &QuickBuildBlueprint) -> Option<String> {
     bp.entity_category
         .clone()
         .or_else(|| infer_category_from_template(&bp.template_name, bp.category.as_deref()))
@@ -314,9 +317,22 @@ impl State {
     /// Si Quick Build pidió el ghost mientras la malla se precargaba, lo crea en
     /// cuanto está en caché, sin bloquear.
     pub fn try_spawn_deferred_quick_build_ghost(&mut self) {
-        if !matches!(self.active_tool, ActiveTool::QuickBuildPlace { .. })
-            || self.quick_build_ghost_id.is_some()
-        {
+        if !matches!(self.active_tool, ActiveTool::QuickBuildPlace { .. }) {
+            return;
+        }
+        let Some(bp) = self.quick_build_blueprint.clone() else {
+            return;
+        };
+        if !bp.parts.is_empty() {
+            if self.quick_build_group_ghosts.len() < bp.parts.len() {
+                self.spawn_missing_group_ghosts(&bp);
+                if self.tool_cursor_pixels.is_some() {
+                    self.refresh_tool_ghost();
+                }
+            }
+            return;
+        }
+        if self.quick_build_ghost_id.is_some() {
             return;
         }
         let Some(path) = self.quick_build_preview_path.clone() else {
@@ -367,6 +383,21 @@ impl State {
         }
         let rotation = self.quick_build_ghost_rotation();
         let scale = self.quick_build_effective_scale_3d();
+        let grouped = self
+            .quick_build_blueprint
+            .as_ref()
+            .is_some_and(|bp| !bp.parts.is_empty());
+        if grouped {
+            let root_scale = scale
+                .or_else(|| {
+                    self.quick_build_blueprint
+                        .as_ref()
+                        .and_then(|bp| bp.scale)
+                })
+                .unwrap_or([1.0, 1.0, 1.0]);
+            self.sync_group_ghost_transforms(spot, rotation, root_scale);
+            return;
+        }
         if let Some(ghost_id) = self.quick_build_ghost_id
             && let Some(t) = self.world.get_mut::<Transform>(ghost_id)
         {
@@ -406,15 +437,26 @@ impl State {
                 let scale = self
                     .quick_build_effective_scale_3d()
                     .unwrap_or([1.0, 1.0, 1.0]);
-                let bounds = match (&self.pending_box_shape, &self.quick_build_preview_path) {
-                    (Some(shape), _) => Some(shape_local_bounds(BoxShapeKind::parse(&shape.shape))),
-                    (None, Some(path)) => self
-                        .quick_build_blueprint
-                        .as_ref()
-                        .and_then(|b| b.geometry.as_ref())
-                        .map(BlueprintGeometry::local_bounds)
-                        .or_else(|| self.cached_model_bounds(path)),
-                    (None, None) => None,
+                let grouped_bounds = self
+                    .quick_build_blueprint
+                    .as_ref()
+                    .filter(|bp| !bp.parts.is_empty())
+                    .and_then(|bp| self.group_local_bounds(bp));
+                let bounds = if grouped_bounds.is_some() {
+                    grouped_bounds
+                } else {
+                    match (&self.pending_box_shape, &self.quick_build_preview_path) {
+                        (Some(shape), _) => {
+                            Some(shape_local_bounds(BoxShapeKind::parse(&shape.shape)))
+                        }
+                        (None, Some(path)) => self
+                            .quick_build_blueprint
+                            .as_ref()
+                            .and_then(|b| b.geometry.as_ref())
+                            .map(BlueprintGeometry::local_bounds)
+                            .or_else(|| self.cached_model_bounds(path)),
+                        (None, None) => None,
+                    }
                 };
                 (bounds, Vec3::from_array(scale))
             }
@@ -539,6 +581,38 @@ impl State {
         if !matches!(self.active_tool, ActiveTool::QuickBuildPlace { .. }) {
             return Vec::new();
         }
+        if !self.quick_build_group_ghosts.is_empty() {
+            let mut overlay = Vec::new();
+            for &(_, ghost_id) in &self.quick_build_group_ghosts {
+                let Some(t) = self.world.get::<Transform>(ghost_id) else {
+                    continue;
+                };
+                if t.position.x < GHOST_OFFSCREEN + 1.0 {
+                    continue;
+                }
+                let model = t.to_matrix();
+                if let Some(parts) = self.world.get::<StaticModelParts>(ghost_id) {
+                    for part in &parts.parts {
+                        let layer = self.texture_layer_for(part.tex_idx);
+                        let albedo = self.albedo_array_for(part.tex_idx);
+                        let mut inst =
+                            crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
+                        inst.flag_pad[1] = GHOST_ALPHA;
+                        inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_GHOST;
+                        overlay.push((part.mesh_idx, inst, albedo));
+                    }
+                } else if let Some(mc) = self.world.get::<MeshComponent>(ghost_id) {
+                    let layer = self.texture_layer_for(mc.tex_idx);
+                    let albedo = self.albedo_array_for(mc.tex_idx);
+                    let mut inst =
+                        crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
+                    inst.flag_pad[1] = GHOST_ALPHA;
+                    inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_GHOST;
+                    overlay.push((mc.mesh_idx, inst, albedo));
+                }
+            }
+            return overlay;
+        }
         let Some(ghost_id) = self.quick_build_ghost_id else {
             return Vec::new();
         };
@@ -622,8 +696,37 @@ impl State {
         if let Some(bp) = self
             .quick_build_blueprint
             .clone()
-            .filter(|b| b.geometry.is_some())
+            .filter(|b| b.geometry.is_some() || !b.parts.is_empty())
         {
+            if !bp.parts.is_empty() {
+                let rotation = glam::Quat::from_xyzw(
+                    bp.rotation[0],
+                    bp.rotation[1],
+                    bp.rotation[2],
+                    bp.rotation[3],
+                )
+                .normalize();
+                match self.place_blueprint_group(
+                    &bp,
+                    position,
+                    rotation,
+                    scale,
+                    true,
+                ) {
+                    Ok(ids) => {
+                        let primary = ids.first().copied();
+                        self.finish_place_once_if_needed();
+                        if self.quick_build_blueprint.is_some() {
+                            self.refresh_tool_ghost();
+                        }
+                        return primary;
+                    }
+                    Err(message) => {
+                        send_event(&EngineEvent::Error { message });
+                        return None;
+                    }
+                }
+            }
             let id = self.place_geometry_blueprint(&bp, position, scale)?;
             self.finish_place_once_if_needed();
             self.refresh_tool_ghost();
@@ -697,6 +800,7 @@ impl State {
             blueprint_id: bp
                 .as_ref()
                 .and_then(|blueprint| blueprint.blueprint_id.clone()),
+            blueprint_part: None,
         });
         Some(id)
     }
@@ -839,9 +943,7 @@ impl State {
             return;
         }
         self.quick_build_place_once = false;
-        if let Some(ghost_id) = self.quick_build_ghost_id.take() {
-            self.world.despawn(ghost_id);
-        }
+        self.clear_quick_build_ghosts();
         self.quick_build_preview_path = None;
         self.quick_build_preview_kind = None;
         self.quick_build_preview_scale = None;
@@ -863,9 +965,7 @@ impl State {
         if !was_active {
             return;
         }
-        if let Some(ghost_id) = self.quick_build_ghost_id.take() {
-            self.world.despawn(ghost_id);
-        }
+        self.clear_quick_build_ghosts();
         self.deactivate_plane_tool();
         self.deactivate_terraform();
         self.deactivate_sculpt();
@@ -990,6 +1090,7 @@ mod tests {
             BlueprintPlacementMeta {
                 box_shape: None,
                 merged_mesh: None,
+                parts: Vec::new(),
                 category: Some("character".to_string()),
                 model: None,
                 colision: None,
@@ -1013,6 +1114,7 @@ mod tests {
         let mut meta = BlueprintPlacementMeta {
             box_shape: None,
             merged_mesh: None,
+            parts: Vec::new(),
             category: Some("character".to_string()),
             model: Some("model_player".to_string()),
             colision: None,

@@ -37,6 +37,95 @@ impl Field {
     }
 }
 
+pub(crate) fn is_group_blueprint(blueprint: &Value) -> bool {
+    blueprint.get("group").and_then(Value::as_bool) == Some(true)
+        || blueprint
+            .get("parts")
+            .and_then(Value::as_array)
+            .is_some_and(|parts| !parts.is_empty())
+}
+
+/// Stores in a group blueprint the layout and parts the engine captured.
+pub(crate) fn apply_group_capture(app: &mut EditorApp, blueprint_id: &str, capture: &Value) {
+    let Some(blueprint) = find_blueprint(app, blueprint_id) else {
+        return;
+    };
+    let source_ids: Vec<u64> = blueprint
+        .get("sourceEntityIds")
+        .and_then(Value::as_array)
+        .map(|ids| ids.iter().filter_map(Value::as_u64).collect())
+        .unwrap_or_default();
+    let raw_parts = capture
+        .get("parts")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut parts = Vec::with_capacity(raw_parts.len());
+    for (index, raw) in raw_parts.iter().enumerate() {
+        let mut part = raw.clone();
+        if !part.is_object() {
+            continue;
+        }
+        if let Some(source_id) = source_ids.get(index).copied()
+            && let Some(meta) = app.project_state.entity_meta_for(source_id).cloned()
+        {
+            if part.get("interactable").is_none_or(Value::is_null)
+                && let Some(interactable) = meta.get("interactable").filter(|v| v.is_object())
+            {
+                part["interactable"] = interactable.clone();
+            }
+            if part.get("control_bindings").is_none_or(Value::is_null)
+                && let Some(controls) = meta
+                    .get("controlBindings")
+                    .or_else(|| meta.get("controls"))
+                    .filter(|v| !v.is_null())
+            {
+                part["control_bindings"] = controls.clone();
+            }
+        }
+        let model_ref = part
+            .get("model")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let has_model_id = part
+            .get("model_id")
+            .and_then(Value::as_str)
+            .is_some_and(|id| !id.trim().is_empty());
+        if !has_model_id && !model_ref.is_empty() && !model_ref.starts_with('[') {
+            let resolved = app
+                .assets
+                .models
+                .iter()
+                .filter_map(|model| Some((model, model.model_id.as_deref()?)))
+                .find(|(model, model_id)| *model_id == model_ref || model.path == model_ref)
+                .map(|(_, model_id)| model_id.to_string());
+            if let Some(model_id) = resolved {
+                part["model_id"] = json!(model_id);
+                part["model"] = json!(model_id);
+            }
+        } else if let Some(model_id) = part
+            .get("model_id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.trim().is_empty())
+            && !model_ref.starts_with('[')
+        {
+            part["model"] = json!(model_id);
+        }
+        parts.push(part);
+    }
+    let Some(blueprint) = find_blueprint_mut(app, blueprint_id) else {
+        return;
+    };
+    if let Some(rotation) = array4(capture.get("rotation")) {
+        blueprint["rotation"] = json!(rotation);
+    }
+    if let Some(scale) = array3(capture.get("scale")) {
+        blueprint["scale"] = json!(scale);
+    }
+    blueprint["parts"] = Value::Array(parts);
+}
+
 /// Stores in a blueprint the geometry the engine captured from its source.
 pub(crate) fn apply_geometry(app: &mut EditorApp, event: &Value) {
     let Some(id) = event.get("blueprint_id").and_then(Value::as_str) else {
@@ -65,6 +154,20 @@ pub(crate) fn ensure_instance_meta(app: &mut EditorApp, id: u64, blueprint_id: &
     let Some(blueprint) = find_blueprint(app, blueprint_id).cloned() else {
         return;
     };
+    if is_group_blueprint(&blueprint) {
+        let part_index = app
+            .project_state
+            .entity_meta_for(id)
+            .and_then(|meta| meta.get("blueprintPart"))
+            .and_then(Value::as_u64)
+            .map(|index| index as usize);
+        if let Some(index) = part_index {
+            ensure_instance_meta_part(app, id, blueprint_id, index);
+        } else {
+            ensure_group_link(app, id, blueprint_id, None);
+        }
+        return;
+    }
     let key = id.to_string();
     let entry = app
         .project_state
@@ -132,6 +235,155 @@ pub(crate) fn ensure_instance_meta(app: &mut EditorApp, id: u64, blueprint_id: &
     copy_retarget_keys_if_missing(&blueprint, entry);
 }
 
+fn ensure_group_link(
+    app: &mut EditorApp,
+    id: u64,
+    blueprint_id: &str,
+    part_index: Option<usize>,
+) {
+    let entry = app
+        .project_state
+        .entity_meta
+        .entry(id.to_string())
+        .or_insert_with(|| json!({}));
+    if !entry.is_object() {
+        *entry = json!({});
+    }
+    entry["blueprintId"] = json!(blueprint_id);
+    if let Some(index) = part_index {
+        entry["blueprintPart"] = json!(index);
+    }
+    if !entry.get(OVERRIDES).is_some_and(Value::is_object) {
+        entry[OVERRIDES] = json!({});
+    }
+}
+
+/// Registers an instance meta for the matching part of a group blueprint.
+pub(crate) fn ensure_instance_meta_part(
+    app: &mut EditorApp,
+    id: u64,
+    blueprint_id: &str,
+    part_index: usize,
+) {
+    let Some(blueprint) = find_blueprint(app, blueprint_id).cloned() else {
+        return;
+    };
+    if !is_group_blueprint(&blueprint) {
+        ensure_instance_meta(app, id, blueprint_id);
+        return;
+    }
+    let Some(part) = blueprint
+        .get("parts")
+        .and_then(Value::as_array)
+        .and_then(|parts| parts.get(part_index))
+        .cloned()
+    else {
+        ensure_group_link(app, id, blueprint_id, Some(part_index));
+        return;
+    };
+    ensure_group_link(app, id, blueprint_id, Some(part_index));
+    let entry = app
+        .project_state
+        .entity_meta
+        .entry(id.to_string())
+        .or_insert_with(|| json!({}));
+    if !entry.is_object() {
+        *entry = json!({});
+    }
+    let model = part
+        .get("model_id")
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| {
+            part.get("model")
+                .and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+        })
+        .unwrap_or_default()
+        .to_string();
+    let category = part
+        .get("category")
+        .and_then(Value::as_str)
+        .unwrap_or("object");
+    let kind = match category {
+        "character" | "player" => "character",
+        "environment" | "scenario" | "ground" => "scenario",
+        _ => part
+            .get("kind")
+            .and_then(Value::as_str)
+            .unwrap_or("model"),
+    };
+    fill_missing(&mut entry["kind"], json!(kind));
+    fill_missing(&mut entry["path"], json!(model));
+    if !model.starts_with('[') && !model.is_empty() {
+        fill_missing(&mut entry["visualModelPath"], json!(model));
+    }
+    fill_missing(&mut entry["entity3dCategory"], json!(category));
+    fill_missing(
+        &mut entry["physicsEnabled"],
+        part.get("physics_enabled")
+            .cloned()
+            .unwrap_or_else(|| json!(false)),
+    );
+    fill_missing(
+        &mut entry["physicsType"],
+        part.get("physics_type")
+            .cloned()
+            .unwrap_or_else(|| json!("static")),
+    );
+    fill_missing(
+        &mut entry["scripts"],
+        part.get("scripts")
+            .cloned()
+            .unwrap_or_else(|| json!([])),
+    );
+    fill_missing(
+        &mut entry["animations"],
+        part.get("animations")
+            .cloned()
+            .unwrap_or_else(|| json!([])),
+    );
+    if let Some(controls) = part
+        .get("control_bindings")
+        .filter(|value| !value.is_null())
+    {
+        fill_missing(&mut entry["controlBindings"], controls.clone());
+    }
+    if let Some(interactable) = part.get("interactable").filter(|value| value.is_object()) {
+        fill_missing(&mut entry["interactable"], interactable.clone());
+    }
+    if let Some(retarget) = part.get("retarget_clips").filter(|value| {
+        value
+            .as_array()
+            .is_some_and(|list| !list.is_empty())
+    }) {
+        let key = crate::editor::retarget::RETARGET_CLIPS_KEY;
+        if !entry.get(key).is_some_and(|value| !value.is_null()) {
+            entry[key] = retarget.clone();
+        }
+    }
+}
+
+/// Registers editor metadata for every entity of a placed blueprint instance.
+pub(crate) fn register_blueprint_instance_meta(
+    app: &mut EditorApp,
+    blueprint: &Value,
+    ids: &[u64],
+) {
+    let Some(blueprint_id) = value_id(blueprint.get("id")) else {
+        return;
+    };
+    if is_group_blueprint(blueprint) {
+        for (index, &id) in ids.iter().enumerate() {
+            ensure_instance_meta_part(app, id, &blueprint_id, index);
+        }
+    } else {
+        for &id in ids {
+            ensure_instance_meta(app, id, &blueprint_id);
+        }
+    }
+}
+
 /// Copies retarget keys from a blueprint into an instance meta when the
 /// instance does not already have them (new quick-build instance).
 fn copy_retarget_keys_if_missing(blueprint: &Value, entry: &mut Value) {
@@ -171,6 +423,9 @@ pub(crate) fn on_entity_selected(app: &mut EditorApp) {
     let Some(blueprint) = find_blueprint(app, &blueprint_id).cloned() else {
         return;
     };
+    if is_group_blueprint(&blueprint) {
+        return;
+    }
     let scale_ref = array3(blueprint.get("scale"));
     let rotation_ref = array4(blueprint.get("rotation"));
     let mut fields = Vec::new();
@@ -230,6 +485,7 @@ pub(crate) fn process_commands(app: &mut EditorApp, commands: &mut Vec<Value>) {
             && let Some(id) = command.get("id").and_then(Value::as_u64)
             && is_source(app, id)
             && let Some(blueprint_id) = linked_blueprint(app, id)
+            && !find_blueprint(app, &blueprint_id).is_some_and(is_group_blueprint)
         {
             extra.push(json!({
                 "cmd": "capture_blueprint_geometry",
@@ -242,6 +498,9 @@ pub(crate) fn process_commands(app: &mut EditorApp, commands: &mut Vec<Value>) {
         let Some(blueprint_id) = linked_blueprint(app, id) else {
             continue;
         };
+        if find_blueprint(app, &blueprint_id).is_some_and(is_group_blueprint) {
+            continue;
+        }
         if is_source(app, id) {
             update_blueprint_from_commands(app, &blueprint_id, id, &fields, commands);
             extra.extend(propagation(app, &blueprint_id, &fields));
@@ -596,6 +855,11 @@ pub(crate) fn set_blueprint_scripts(app: &mut EditorApp, blueprint_id: &str, scr
         return;
     };
     blueprint["scripts"] = json!(scripts);
+    if is_group_blueprint(blueprint) {
+        // Group parts keep their own scripts; the group-level list is only a
+        // shared fallback and is not propagated over every part.
+        return;
+    }
     let source = source_entity_id(blueprint)
         .filter(|id| linked_blueprint(app, *id).as_deref() == Some(blueprint_id));
     let mut commands = propagation(app, blueprint_id, &[Field::Scripts]);

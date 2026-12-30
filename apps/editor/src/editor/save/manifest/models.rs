@@ -141,11 +141,28 @@ fn collect_scene_model_usage(scenes: &[Value]) -> HashMap<String, Vec<u64>> {
 
 /// Las blueprints son plantillas globales: si usan un modelo, vive en la
 /// biblioteca global aunque solo lo referencie una escena.
-fn blueprints_use_model(state: &ProjectState, model_id: &str) -> bool {
-    state.blueprints.iter().any(|bp| {
-        bp.get("model_id")
+fn value_uses_model(value: &Value, model_id: &str) -> bool {
+    value
+        .get("model_id")
+        .and_then(Value::as_str)
+        .is_some_and(|id| id == model_id)
+        || value
+            .get("model")
             .and_then(Value::as_str)
             .is_some_and(|id| id == model_id)
+}
+
+fn blueprints_use_model(state: &ProjectState, model_id: &str) -> bool {
+    state.blueprints.iter().any(|bp| {
+        value_uses_model(bp, model_id)
+            || bp
+                .get("parts")
+                .and_then(Value::as_array)
+                .is_some_and(|parts| {
+                    parts
+                        .iter()
+                        .any(|part| value_uses_model(part, model_id))
+                })
     })
 }
 
@@ -362,16 +379,29 @@ pub(super) fn attach_model_ids(entities: &mut [Value], models: &[Value]) {
         let Some(obj) = entity.as_object_mut() else {
             continue;
         };
-        if obj.get("model_id").is_some_and(|value| !value.is_null()) {
-            continue;
+        attach_model_id_to_object(obj, &by_path, &by_id);
+        if let Some(parts) = obj.get_mut("parts").and_then(Value::as_array_mut) {
+            for part in parts.iter_mut().filter_map(Value::as_object_mut) {
+                attach_model_id_to_object(part, &by_path, &by_id);
+            }
         }
-        let Some(model) = obj.get("model").and_then(Value::as_str) else {
-            continue;
-        };
-        let resolved = by_id.get(model).or_else(|| by_path.get(model));
-        if let Some(model_id) = resolved {
-            obj.insert("model_id".into(), Value::String(model_id.clone()));
-        }
+    }
+}
+
+fn attach_model_id_to_object(
+    obj: &mut serde_json::Map<String, Value>,
+    by_path: &HashMap<String, String>,
+    by_id: &HashMap<String, String>,
+) {
+    if obj.get("model_id").is_some_and(|value| !value.is_null()) {
+        return;
+    }
+    let Some(model) = obj.get("model").and_then(Value::as_str) else {
+        return;
+    };
+    let resolved = by_id.get(model).or_else(|| by_path.get(model));
+    if let Some(model_id) = resolved {
+        obj.insert("model_id".into(), Value::String(model_id.clone()));
     }
 }
 
@@ -380,20 +410,29 @@ pub(super) fn rewrite_imported_paths(entities: &mut [Value]) {
         let Some(obj) = entity.as_object_mut() else {
             continue;
         };
-        let model_id = obj
-            .get("model_id")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .unwrap_or("");
-        if model_id.is_empty() {
-            continue;
+        rewrite_imported_path_object(obj);
+        if let Some(parts) = obj.get_mut("parts").and_then(Value::as_array_mut) {
+            for part in parts.iter_mut().filter_map(Value::as_object_mut) {
+                rewrite_imported_path_object(part);
+            }
         }
-        let model = obj.get("model").and_then(Value::as_str).unwrap_or("");
-        if is_entity_marker(model) {
-            continue;
-        }
-        obj.insert("model".into(), Value::String(model_id.to_string()));
     }
+}
+
+fn rewrite_imported_path_object(obj: &mut serde_json::Map<String, Value>) {
+    let model_id = obj
+        .get("model_id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    if model_id.is_empty() {
+        return;
+    }
+    let model = obj.get("model").and_then(Value::as_str).unwrap_or("");
+    if is_entity_marker(model) {
+        return;
+    }
+    obj.insert("model".into(), Value::String(model_id.to_string()));
 }
 
 fn is_entity_marker(path: &str) -> bool {

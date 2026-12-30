@@ -7,19 +7,26 @@ use super::EditorWindow;
 use crate::editor::mcp::UiResult;
 
 fn parse_vec3_arg(value: Option<&Value>, name: &str) -> Result<[f32; 3], String> {
+    parse_float_array::<3>(value, name)
+}
+
+fn parse_float_array<const N: usize>(
+    value: Option<&Value>,
+    name: &str,
+) -> Result<[f32; N], String> {
     let array = value
         .and_then(Value::as_array)
-        .ok_or_else(|| format!("agent camera '{name}' must be [x,y,z]"))?;
-    if array.len() != 3 {
-        return Err(format!("agent camera '{name}' must have 3 numbers"));
+        .ok_or_else(|| format!("'{name}' must be an array of {N} numbers"))?;
+    if array.len() != N {
+        return Err(format!("'{name}' must have {N} numbers"));
     }
-    let mut out = [0.0_f32; 3];
+    let mut out = [0.0_f32; N];
     for (slot, item) in out.iter_mut().zip(array) {
         let number = item
             .as_f64()
-            .ok_or_else(|| format!("agent camera '{name}' must contain numbers"))?;
+            .ok_or_else(|| format!("'{name}' must contain numbers"))?;
         if !number.is_finite() {
-            return Err(format!("agent camera '{name}' must be finite"));
+            return Err(format!("'{name}' must be finite"));
         }
         *slot = number as f32;
     }
@@ -344,6 +351,25 @@ impl EditorWindow {
                 })
             }
             _ => {
+                if action == "create_blueprint"
+                    && action_args
+                        .get("entity_ids")
+                        .and_then(Value::as_array)
+                        .is_some_and(|ids| ids.len() > 1)
+                {
+                    let value = self.create_blueprint_group_action(&action_args)?;
+                    return Ok(UiResult {
+                        value,
+                        baseline_seq,
+                    });
+                }
+                if action == "place_blueprint" {
+                    let value = self.place_blueprint_action(&action_args)?;
+                    return Ok(UiResult {
+                        value,
+                        baseline_seq,
+                    });
+                }
                 let value =
                     crate::editor::mcp::authoring::run(&mut self.app, action, &action_args)?;
                 Ok(UiResult {
@@ -352,6 +378,140 @@ impl EditorWindow {
                 })
             }
         }
+    }
+
+    fn create_blueprint_group_action(&mut self, args: &Value) -> Result<Value, String> {
+        let object = args
+            .as_object()
+            .ok_or_else(|| "create_blueprint args must be an object".to_string())?;
+        if let Some(key) = object
+            .keys()
+            .find(|key| !matches!(key.as_str(), "entity_ids" | "name"))
+        {
+            return Err(format!(
+                "unknown argument '{key}' for create_blueprint; expected: entity_ids, name"
+            ));
+        }
+        let list = object
+            .get("entity_ids")
+            .and_then(Value::as_array)
+            .ok_or_else(|| "args.entity_ids must be an array of entity ids".to_string())?;
+        let mut ids = Vec::new();
+        for item in list {
+            let id = item
+                .as_u64()
+                .and_then(|id| u32::try_from(id).ok())
+                .ok_or_else(|| "args.entity_ids must contain entity ids".to_string())?;
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        if ids.len() < 2 {
+            return Err("args.entity_ids needs at least two entities".into());
+        }
+        let name = object
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_string);
+        let editor_ids: Vec<u64> = ids.iter().map(|id| u64::from(*id)).collect();
+        let names: Vec<String> = editor_ids
+            .iter()
+            .map(|id| {
+                self.app
+                    .project_state
+                    .entity_meta_for(*id)
+                    .and_then(|meta| meta.get("name"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("Entity_{id}"))
+            })
+            .collect();
+        let capture = self
+            .engine
+            .as_ref()
+            .ok_or_else(|| "engine is not ready yet".to_string())?
+            .capture_blueprint_group(&ids)?;
+        let blueprint_id = crate::editor::ui::convert_blueprint_modal::convert_group_to_blueprint(
+            &mut self.app,
+            &editor_ids,
+            &names,
+            name.as_deref(),
+            Some(&capture),
+            false,
+        );
+        Ok(json!({ "ok": true, "id": blueprint_id, "group": true }))
+    }
+
+    fn place_blueprint_action(&mut self, args: &Value) -> Result<Value, String> {
+        let object = args
+            .as_object()
+            .ok_or_else(|| "place_blueprint args must be an object".to_string())?;
+        if let Some(key) = object
+            .keys()
+            .find(|key| !matches!(key.as_str(), "id" | "position" | "rotation" | "scale"))
+        {
+            return Err(format!(
+                "unknown argument '{key}' for place_blueprint; expected: id, position, rotation, scale"
+            ));
+        }
+        let id = object
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| "args.id (blueprint id) is required".to_string())?
+            .to_string();
+        let position = parse_float_array::<3>(object.get("position"), "position")?;
+        let rotation = object
+            .get("rotation")
+            .map(|value| parse_float_array::<4>(Some(value), "rotation"))
+            .transpose()?;
+        let scale = object
+            .get("scale")
+            .map(|value| parse_float_array::<3>(Some(value), "scale"))
+            .transpose()?;
+        let blueprint = self
+            .app
+            .project_state
+            .blueprints
+            .iter()
+            .find(|blueprint| blueprint.get("id").and_then(Value::as_str) == Some(id.as_str()))
+            .cloned()
+            .or_else(|| self.app.worldgen.find_engine_blueprint(&id).cloned())
+            .ok_or_else(|| format!("unknown blueprint id: {id}"))?;
+        if crate::editor::blueprint_inheritance::is_group_blueprint(&blueprint)
+            && blueprint
+                .get("parts")
+                .and_then(Value::as_array)
+                .is_none_or(|parts| parts.is_empty())
+        {
+            return Err(
+                "blueprint parts are not captured yet; call create_blueprint and wait for the group to finish, then retry"
+                    .into(),
+            );
+        }
+        let meta = crate::editor::ui::quick_build_modal::placement_blueprint_meta(&blueprint);
+        let ids = self
+            .engine
+            .as_mut()
+            .ok_or_else(|| "engine is not ready yet".to_string())?
+            .spawn_blueprint_instance(&meta, position, rotation, scale)?;
+        let editor_ids: Vec<u64> = ids.iter().map(|id| u64::from(*id)).collect();
+        crate::editor::blueprint_inheritance::register_blueprint_instance_meta(
+            &mut self.app,
+            &blueprint,
+            &editor_ids,
+        );
+        Ok(json!({
+            "ok": true,
+            "blueprint_id": id,
+            "ids": ids,
+            "root_id": ids.first(),
+        }))
     }
 }
 

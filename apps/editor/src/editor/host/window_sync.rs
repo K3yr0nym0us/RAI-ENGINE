@@ -764,9 +764,16 @@ impl EditorWindow {
                         self.app.left_sidebar.sculpt.picker_open = false;
                     }
                     NativeModal::ConvertToBlueprint => {
-                        // La conversi├│n se cancela y se vuelve al inspector.
+                        let from_inspector = self
+                            .app
+                            .entity_properties
+                            .convert_blueprint
+                            .as_ref()
+                            .is_some_and(|draft| draft.from_inspector);
                         self.app.entity_properties.convert_blueprint = None;
-                        self.app.entity_properties.open = true;
+                        if from_inspector {
+                            self.app.entity_properties.open = true;
+                        }
                     }
                     NativeModal::AnimationSend => {
                         // No se pudo abrir: el env├¡o se cancela y se vuelve

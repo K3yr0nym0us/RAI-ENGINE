@@ -17,7 +17,8 @@
 
 ## Blueprints
 - Create: right-click the entity → "Entity properties" → "Convert to Blueprint" → confirm.
-- Use: "Tools" accordion → "Quick Build" → pick category and blueprint → click in the world to place copies.
+- Group: Ctrl+click several entities (for example a house with doors and windows) → right-click → "Convert to Blueprint" → confirm. The blueprint stores every part with its relative position, geometry, scripts, tooltips and interactions; each placed copy creates independent entities, so interacting with one door does not affect the others.
+- Use: "Tools" accordion → "Quick Build" → pick category and blueprint → click in the world to place copies. Deleting a blueprint asks whether to delete its instances or keep them as standalone entities.
 
 ## Terrain and sculpting (3D, "Tools" accordion)
 - "Terraforming tool": brush Circle/Square/Triangle; left click raises, right lowers, wheel resizes, Q/E rotate, Esc exits.

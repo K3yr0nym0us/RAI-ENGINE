@@ -420,6 +420,22 @@ pub enum EngineCommand3dOnly {
         id: u32,
         blueprint_id: String,
     },
+    /// Captures the relative layout, geometry and metadata of several entities
+    /// for a group blueprint.
+    CaptureBlueprintGroup {
+        blueprint_id: String,
+        ids: Vec<u32>,
+    },
+    /// Instantiates a single or group blueprint at the given world position
+    /// without activating the quick build tool.
+    SpawnBlueprintInstance {
+        blueprint: Box<BlueprintPlacementMeta>,
+        position: [f32; 3],
+        #[serde(default)]
+        rotation: Option<[f32; 4]>,
+        #[serde(default)]
+        scale: Option<[f32; 3]>,
+    },
     /// Removes several entities as one undo step.
     DeleteEntities {
         ids: Vec<u32>,

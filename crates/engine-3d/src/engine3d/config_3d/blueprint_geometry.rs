@@ -53,7 +53,7 @@ impl BlueprintGeometry {
 }
 
 /// Figure shape with the size taken from the entity scale.
-fn sized(mut shape: BoxShapeSnapshot, scale: [f32; 3]) -> BoxShapeSnapshot {
+pub(crate) fn sized(mut shape: BoxShapeSnapshot, scale: [f32; 3]) -> BoxShapeSnapshot {
     let [width, height, depth] = scale.map(|v| v.abs().max(0.05));
     shape.width = width;
     shape.height = height;
@@ -173,6 +173,7 @@ impl State {
         send_event(&EngineEvent::EntityCreated {
             id,
             blueprint_id: bp.blueprint_id.clone(),
+            blueprint_part: None,
         });
         Some(id)
     }

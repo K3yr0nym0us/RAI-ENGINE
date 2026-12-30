@@ -226,6 +226,28 @@ fn specs() -> &'static [CommandSpec] {
             example: || json!({"cmd":"capture_blueprint_geometry","id":1,"blueprint_id":"bp_1"}),
         },
         CommandSpec {
+            cmd: "capture_blueprint_group",
+            scope: "3d",
+            summary: "Emit the relative layout, parts and metadata of several entities for a group blueprint (answers blueprint_group_geometry).",
+            fields: &[
+                f("blueprint_id", "Blueprint that stores it."),
+                f("ids", "Source entity ids; the first one is the root."),
+            ],
+            example: || json!({"cmd":"capture_blueprint_group","blueprint_id":"bp_1","ids":[1,2]}),
+        },
+        CommandSpec {
+            cmd: "spawn_blueprint_instance",
+            scope: "3d",
+            summary: "Instantiate a single or group blueprint at a world position without activating a tool.",
+            fields: &[
+                f("blueprint", "Blueprint placement metadata (blueprint_id, model or parts, ...)."),
+                f("position", "World position of the blueprint root."),
+                f("rotation", "Optional root quaternion override."),
+                f("scale", "Optional root scale override."),
+            ],
+            example: || json!({"cmd":"spawn_blueprint_instance","blueprint":{"blueprint_id":"bp_1","model":"model_box"},"position":[0.0,0.0,0.0]}),
+        },
+        CommandSpec {
             cmd: "sculpt_object",
             scope: "3d",
             summary: "Deform a figure or merged entity with brush strokes (world space); one call is one undo step. Imported models and characters are excluded. Answers object_sculpted; check the result with the screenshot tool.",

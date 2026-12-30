@@ -29,7 +29,7 @@ Tools carry the `rai_engine_` prefix. Arguments are in each tool's schema; this 
 - `save_project`: path only for a first save (new or empty absolute folder). Wait for `editor_save_finished`.
 - `list_screens`, `create_screen`, `update_screen`, `delete_screen`, `duplicate_screen`, `set_screen_scope`: HUD (player), menu, belt and life bar screens.
 - `edit_screen`, `end_edit_screen`: open a screen before adding or moving HUD elements, close it after.
-- `list_blueprints`, `create_blueprint`, `update_blueprint`, `delete_blueprint`: create needs the entity selected first.
+- `list_blueprints`, `create_blueprint`, `update_blueprint`, `delete_blueprint`, `place_blueprint`: `create_blueprint` takes a selected `entity_id` or an `entity_ids` group (one reusable blueprint made of parts); `place_blueprint {id, position, rotation?, scale?}` spawns an instance without changing the active tool and returns its entity ids. Group parts keep their own scripts, tooltips and interactions, and every instance gets independent state (opening one door does not open the others).
 - `list_tooltips`, `create_tooltip`, `update_tooltip`, `delete_tooltip`: create needs entity_id; then set_interactable with tooltip_id.
 - `list_project_textures`, `import_texture`, `remove_texture`: images loaded into a texture category; use their path as texture_path.
 - `simulate_input`: game input while playing.

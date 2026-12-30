@@ -144,6 +144,40 @@ impl App {
         }
     }
 
+    /// Captures a group of entities synchronously into blueprint placement data.
+    pub fn capture_blueprint_group(&self, ids: &[u32]) -> Result<serde_json::Value, String> {
+        let state = self
+            .state
+            .as_ref()
+            .ok_or_else(|| "engine is not ready yet".to_string())?;
+        let capture = state.capture_blueprint_group(ids)?;
+        serde_json::to_value(capture)
+            .map_err(|error| format!("could not serialize blueprint group: {error}"))
+    }
+
+    /// Instantiates a blueprint from its placement JSON at the given transform.
+    pub fn spawn_blueprint_instance(
+        &mut self,
+        blueprint: &serde_json::Value,
+        position: [f32; 3],
+        rotation: Option<[f32; 4]>,
+        scale: Option<[f32; 3]>,
+    ) -> Result<Vec<u32>, String> {
+        let meta: crate::engine3d::ipc::BlueprintPlacementMeta =
+            serde_json::from_value(blueprint.clone())
+                .map_err(|error| format!("invalid blueprint metadata: {error}"))?;
+        let preview_path = meta.model.clone().unwrap_or_default();
+        let bp = crate::engine3d::config_3d::quick_build::QuickBuildBlueprint::from_placement_meta(
+            &meta,
+            &preview_path,
+        );
+        let state = self
+            .state
+            .as_mut()
+            .ok_or_else(|| "engine is not ready yet".to_string())?;
+        state.place_blueprint_instance(&bp, position, rotation, scale)
+    }
+
     /// Offscreen PNG from the independent agent camera; never moves the user's
     /// editor or player camera.
     pub fn capture_agent_camera_png(

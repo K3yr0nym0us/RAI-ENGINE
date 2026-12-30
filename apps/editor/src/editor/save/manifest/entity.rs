@@ -117,6 +117,9 @@ pub(super) fn map_engine_entity(raw: &Value, state: &ProjectState, is_3d: bool) 
     if meta.get("blueprintSource").and_then(Value::as_bool) == Some(true) {
         obj.insert("blueprintSource".into(), Value::Bool(true));
     }
+    if let Some(part) = meta.get("blueprintPart").and_then(Value::as_u64) {
+        obj.insert("blueprintPart".into(), json!(part));
+    }
 
     normalize_retarget_keys(&mut entity, is_3d);
     entity
