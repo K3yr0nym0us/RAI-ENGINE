@@ -103,7 +103,7 @@ const RANGES: &[(&str, &str, &str)] = &[
     (
         "set_biome_footsteps",
         "sounds",
-        "four built-in/project sound ids in BIOME_IDS order (grassland, forest, snow, desert); empty = silent",
+        "four built-in/project sound ids in BIOME_IDS order (grassland, forest, snow, desert); empty = default footstep",
     ),
     (
         "set_blueprint_collision",

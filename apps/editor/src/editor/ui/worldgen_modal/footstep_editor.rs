@@ -28,7 +28,7 @@ pub(crate) fn footstep_editor_title(app: &EditorApp) -> String {
 
 fn footstep_sound_options(locale: Locale, sounds: &[AssetEntry]) -> Vec<(String, String)> {
     let built_in = tr(locale, "Built-in");
-    let mut options = vec![(String::new(), tr(locale, "No sound").to_string())];
+    let mut options = vec![(String::new(), tr(locale, "Default sound").to_string())];
     for sound in BuiltInSound::ALL {
         if sound.id().starts_with("footstep_") {
             options.push((

@@ -210,11 +210,11 @@ pub enum EngineCommand3dOnly {
         enabled: bool,
         intensity: f32,
     },
-    /// Footsteps: sound id per biome, in `BIOME_IDS` order (empty = silent).
+    /// Footsteps: sound id per biome, in `BIOME_IDS` order (empty = default).
     SetBiomeFootsteps {
         sounds: [String; 4],
     },
-    /// Footsteps on the mud of rivers and lakes (empty = silent).
+    /// Footsteps on the mud of rivers and lakes (empty = default).
     SetMudFootstep {
         sound: String,
     },

@@ -489,9 +489,10 @@ engine_3d_only:
         (3D) Reproduce un sonido integrado o del proyecto por su id en la
         posición `(x, y, z)`. El motor aplica el volumen maestro, una variación
         de tono aleatoria dentro de `pitch_variation` y la distancia máxima de
-        audición de los ajustes de pasos. Los pasos normales son automáticos:
-        el motor usa el sonido asignado al bioma bajo cada pie en el mundo
-        generado (World Generator > Biomas > Footsteps).
+        audición de los ajustes de pasos. Los pasos normales son automáticos en
+        toda superficie: suena el paso por defecto salvo que el bioma o la
+        superficie bajo cada pie tenga un sonido asignado (World Generator >
+        Biomas > Footsteps). Un sonido vacío usa el paso por defecto.
         Ejemplo: `engine.play_footstep("footstep_mud_1", x, y, z, 1.0);`
     - function: engine.footstep_settings()
       description: |

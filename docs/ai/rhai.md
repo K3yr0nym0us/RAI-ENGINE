@@ -31,7 +31,7 @@ ById. engine.ui_slot(id) slot number. engine.ui_show_menu(id),engine.ui_hide_men
 - engine.play_sound(id) at UI volume;engine.play_sound_at(id,x,y,z,volume,pitch): sound id at a 3D point (2D ignores position).
 
 ## Footsteps (3D)
-- Steps are automatic: the engine plays the sound assigned to the generated biome column under each foot (World Generator > Biomes > Footsteps). No biome = no sound. Sound ids: built-in/project, empty=silent.
+- Steps are automatic on every surface: the default sound plays unless the biome/surface under the foot has a specific assigned sound (World Generator > Biomes > Footsteps). Sound ids: built-in/project; empty = default.
 - engine.play_footstep(sound,x,y,z,volume): built-in/project sound id at a point;applies master volume,random pitch spread,max distance.
 - engine.footstep_settings(): #{master_volume,pitch_variation,stride,max_distance,run_intensity,crouch_intensity}.
 - engine.set_footstep_setting(key,value): keys: above (master_volume 0..2,pitch_variation 0..0.5,stride 0.2..3,max_distance 2..200,run_intensity 0.5..2,crouch_intensity 0..1.5).

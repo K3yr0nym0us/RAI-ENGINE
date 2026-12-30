@@ -45,7 +45,7 @@ pub struct PanelState {
     pub biome_texture_overrides: [Option<String>; 4],
     /// Own photo of the mud of rivers and lakes; `None` = library texture.
     pub mud_texture_override: Option<String>,
-    /// Sound of the steps on that mud; empty = silent.
+    /// Sound of the steps on that mud; empty = default footstep.
     pub mud_footstep_sound: String,
     /// Entradas de scatter por bioma (modelo del plugin + reglas configurables).
     pub biome_scatter_entries: [Vec<BiomeScatterEntry>; 4],

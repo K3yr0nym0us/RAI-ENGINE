@@ -23,7 +23,7 @@ pub struct ProjectSaveData {
     pub blueprints: Vec<SavedBlueprint>,
     #[serde(default)]
     pub footstepSettings: rai_engine_core::footsteps::FootstepSettings,
-    /// Sound id per biome, in `BIOME_IDS` order (empty = silent).
+    /// Sound id per biome, in `BIOME_IDS` order (empty = default footstep).
     #[serde(default, rename = "worldGenBiomeFootsteps")]
     pub world_gen_biome_footsteps: Option<[String; 4]>,
     #[serde(default, rename = "worldGenMudFootstep")]

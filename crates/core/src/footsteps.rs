@@ -21,6 +21,18 @@ pub const DEFAULT_BIOME_FOOTSTEPS: [&str; BIOME_FOOTSTEP_COUNT] = [
 /// biome.
 pub const DEFAULT_MUD_FOOTSTEP: &str = "footstep_mud_1";
 
+/// Built-in sound played on any surface without a specific footstep assigned.
+pub const DEFAULT_FOOTSTEP: &str = "footstep_default_1";
+
+/// Resolves an optional surface/biome sound: empty or missing falls back to
+/// [`DEFAULT_FOOTSTEP`] so every surface always plays a step sound.
+#[must_use]
+pub fn footstep_sound_or_default<'a>(assigned: Option<&'a str>) -> &'a str {
+    assigned
+        .filter(|sound| !sound.is_empty())
+        .unwrap_or(DEFAULT_FOOTSTEP)
+}
+
 /// Default footstep sound of every biome, in [`BIOME_IDS`] order.
 #[must_use]
 pub fn default_biome_footsteps() -> [String; BIOME_FOOTSTEP_COUNT] {
@@ -287,6 +299,19 @@ mod tests {
                 "{biome}: {sound}"
             );
         }
+    }
+
+    #[test]
+    fn default_footstep_fills_missing_or_empty_assignments() {
+        assert_eq!(footstep_sound_or_default(None), DEFAULT_FOOTSTEP);
+        assert_eq!(footstep_sound_or_default(Some("")), DEFAULT_FOOTSTEP);
+        assert_eq!(footstep_sound_or_default(Some("snd_sand")), "snd_sand");
+        assert!(
+            crate::built_in_sounds::BuiltInSound::from_id(DEFAULT_FOOTSTEP).is_some(),
+            "{DEFAULT_FOOTSTEP}"
+        );
+        let family = builtin_footstep_variants(DEFAULT_FOOTSTEP).expect("default family");
+        assert!(family.len() > 1);
     }
 
     #[test]

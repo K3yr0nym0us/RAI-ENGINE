@@ -45,7 +45,7 @@ pub struct ProjectState {
     pub worldgen_biome_footsteps: Option<[String; 4]>,
     /// Own photo of the mud surface; `None` = library texture.
     pub worldgen_mud_texture: Option<String>,
-    /// Footstep sound of the mud surface; `None` = default, empty = silent.
+    /// Footstep sound of the mud surface; `None`/empty = default footstep.
     pub worldgen_mud_footstep: Option<String>,
     /// Adjustable terrain footstep mix and detection.
     pub footsteps: rai_engine_core::footsteps::FootstepSettings,
@@ -121,7 +121,7 @@ impl ProjectState {
             worldgen_biome_footsteps: worldgen_biome_footsteps_field(value),
             worldgen_mud_texture: string_field(value, "worldGenMudTexture")
                 .filter(|path| !path.trim().is_empty()),
-            // Empty is a choice (silent), not a missing value.
+            // Empty means the default footstep, not a missing value.
             worldgen_mud_footstep: value
                 .get("worldGenMudFootstep")
                 .and_then(Value::as_str)

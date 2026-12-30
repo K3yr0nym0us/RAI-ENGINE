@@ -11712,6 +11712,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Default sound"
+      },
+      "source": "Default sound",
+      "template": {
+        "text": "Som padrão"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Default step 1"
       },
       "source": "Default step 1",

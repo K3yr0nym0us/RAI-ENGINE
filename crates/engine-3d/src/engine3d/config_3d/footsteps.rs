@@ -8,8 +8,9 @@ use glam::Vec3;
 
 use rai_engine_core::built_in_sounds::{BuiltInAudio, BuiltInSound};
 use rai_engine_core::footsteps::{
-    BIOME_FOOTSTEP_COUNT, DEFAULT_MUD_FOOTSTEP, FootstepEntityState, FootstepSettings, biome_index,
-    clamp_volume, default_biome_footsteps, select_footstep_sound,
+    BIOME_FOOTSTEP_COUNT, DEFAULT_FOOTSTEP, DEFAULT_MUD_FOOTSTEP, FootstepEntityState,
+    FootstepSettings, biome_index, clamp_volume, default_biome_footsteps, footstep_sound_or_default,
+    select_footstep_sound,
 };
 use rai_engine_core::player_ui::game_menu::{GameMenuHost, MenuClip};
 
@@ -108,9 +109,9 @@ fn is_walker(
 pub struct FootstepsRuntime {
     pub settings: FootstepSettings,
     /// Sound id per biome, in `rai_engine_core::ground_blend::BIOME_IDS`
-    /// order (grassland, forest, snow, desert); empty = silent.
+    /// order (grassland, forest, snow, desert); empty = default footstep.
     pub biome_sounds: [String; BIOME_FOOTSTEP_COUNT],
-    /// Sound id of the mud of rivers and lakes; empty = silent.
+    /// Sound id of the mud of rivers and lakes; empty = default footstep.
     pub mud_sound: String,
     /// Stride tracking of the current play run.
     pub entities: HashMap<u32, FootstepEntityState>,
@@ -269,7 +270,8 @@ pub fn surface_at(
         .at(inside(rel.x, column.0), inside(rel.z, column.1))
 }
 
-/// Sound id assigned to the biome under `foot`; empty or missing biome = none.
+/// Sound id for the biome under `foot`; empty or missing biome/sound falls
+/// back to the default footstep sound.
 #[must_use]
 pub fn sound_at<'a>(
     columns: &HashMap<(i32, i32), u8>,
@@ -277,10 +279,12 @@ pub fn sound_at<'a>(
     cell: f32,
     scene_offset: Vec3,
     foot: Vec3,
-) -> Option<&'a str> {
-    let biome = biome_at(columns, cell, scene_offset, foot)?;
-    let sound = sounds.get(biome_index(biome)?)?.as_str();
-    (!sound.is_empty()).then_some(sound)
+) -> &'a str {
+    let assigned = biome_at(columns, cell, scene_offset, foot)
+        .and_then(biome_index)
+        .and_then(|index| sounds.get(index))
+        .map(String::as_str);
+    footstep_sound_or_default(assigned)
 }
 
 impl State {
@@ -378,27 +382,28 @@ impl State {
         )
     }
 
-    /// Sound id of the surface or else the biome under `foot`; `None` without
-    /// generated ground or when it is silent.
+    /// Sound id of the surface or else the biome under `foot`; always has the
+    /// default footstep sound when no specific sound is assigned.
     #[must_use]
-    pub fn footstep_sound_at(&self, foot: Vec3) -> Option<&str> {
-        let surface = match self.footstep_surface_at(foot) {
-            Some(Surface::Mud) => Some(self.footsteps.mud_sound.as_str()),
-            Some(Surface::Snow) => biome_index("snow")
-                .and_then(|index| self.footsteps.biome_sounds.get(index))
-                .map(String::as_str),
-            None => None,
-        };
-        if let Some(sound) = surface {
-            return (!sound.is_empty()).then_some(sound);
+    pub fn footstep_sound_at(&self, foot: Vec3) -> &str {
+        match self.footstep_surface_at(foot) {
+            Some(Surface::Mud) => {
+                footstep_sound_or_default(Some(self.footsteps.mud_sound.as_str()))
+            }
+            Some(Surface::Snow) => {
+                let assigned = biome_index("snow")
+                    .and_then(|index| self.footsteps.biome_sounds.get(index))
+                    .map(String::as_str);
+                footstep_sound_or_default(assigned)
+            }
+            None => sound_at(
+                &self.worldgen.biome_columns,
+                &self.footsteps.biome_sounds,
+                self.worldgen.chunk_cell,
+                self.worldgen.scene_offset,
+                foot,
+            ),
         }
-        sound_at(
-            &self.worldgen.biome_columns,
-            &self.footsteps.biome_sounds,
-            self.worldgen.chunk_cell,
-            self.worldgen.scene_offset,
-            foot,
-        )
     }
 
     /// Every entity [`is_walker`] may accept, without walking the whole scene.
@@ -528,9 +533,7 @@ impl State {
                 let contact = previous + delta * along;
                 let side = if *left { -1.0 } else { 1.0 } * FOOT_LATERAL_OFFSET;
                 let foot = Vec3::new(contact.x - dz * side, contact.y, contact.z + dx * side);
-                let Some(assigned) = self.footstep_sound_at(foot).map(str::to_string) else {
-                    continue;
-                };
+                let assigned = self.footstep_sound_at(foot).to_string();
                 let sound = self.footsteps.next_footstep_sound(&assigned);
                 steps.push((sound, foot.to_array(), entity_intensity * gait));
             }
@@ -563,29 +566,33 @@ mod tests {
         assert_eq!(biome_at(&map, cell, offset, foot), Some("desert"));
         let mut assigned = sounds();
         assigned[biome_index("desert").unwrap()] = "snd_sand".to_string();
-        assert_eq!(
-            sound_at(&map, &assigned, cell, offset, foot),
-            Some("snd_sand")
-        );
+        assert_eq!(sound_at(&map, &assigned, cell, offset, foot), "snd_sand");
     }
 
     #[test]
-    fn footstep_lookup_is_silent_without_biome_or_sound() {
+    fn footstep_lookup_falls_back_to_default_without_biome_or_sound() {
         let map = columns(&[((0, 0), 3)]);
         let foot = Vec3::new(4.0, 0.0, 4.0);
         assert_eq!(biome_at(&map, 32.0, Vec3::ZERO, foot), Some("snow"));
         let mut assigned = sounds();
         assigned[biome_index("snow").unwrap()].clear();
-        assert_eq!(sound_at(&map, &assigned, 32.0, Vec3::ZERO, foot), None);
+        assert_eq!(
+            sound_at(&map, &assigned, 32.0, Vec3::ZERO, foot),
+            DEFAULT_FOOTSTEP
+        );
         // No generated world (editor or non-generated scene) and no column.
         assert_eq!(biome_at(&map, 0.0, Vec3::ZERO, foot), None);
         assert_eq!(
             sound_at(&map, &assigned, 32.0, Vec3::ZERO, Vec3::new(40.0, 0.0, 4.0)),
-            None
+            DEFAULT_FOOTSTEP
         );
         // Out-of-range biome byte from a plugin is ignored.
         let bad = columns(&[((0, 0), 9)]);
         assert_eq!(biome_at(&bad, 32.0, Vec3::ZERO, foot), None);
+        assert_eq!(
+            sound_at(&bad, &assigned, 32.0, Vec3::ZERO, foot),
+            DEFAULT_FOOTSTEP
+        );
     }
 
     #[test]

@@ -12,7 +12,7 @@ Select the figure → properties window → "Shape" tab → "Texture library" �
 Right sidebar → "Texture quality" → Low / Medium / High / Ultra. Applies to everything; locked while applying or while models bake.
 
 ## Sounds and footsteps
-"Resources" > "Sounds" lists the engine built-ins (copy icon copies their id, play icon previews them, they cannot be deleted) and the project sounds. The "Footsteps" block sets master volume, pitch variation, step stride, max hearing distance and run/crouch intensity; changes apply live and are saved in the project. In 3D, footsteps play automatically in generated worlds: each biome in World Generator > "Biomes" has its own footstep sound button (built-in or project sound, default grass/forest/snow/sand). Non-generated scenes stay silent.
+"Resources" > "Sounds" lists the engine built-ins (copy icon copies their id, play icon previews them, they cannot be deleted) and the project sounds. The "Footsteps" block sets master volume, pitch variation, step stride, max hearing distance and run/crouch intensity; changes apply live and are saved in the project. In 3D, footsteps play automatically on every surface with a default step sound; each biome (and snow/mud) in World Generator > "Biomes" can override it with its own footstep sound button (built-in or project sound; empty uses the default).
 
 ## Plugins
 "Plugins" button at the bottom of the left sidebar → "Install" on a card (World Generator; AI Texture Upscale, ~42 MB).
