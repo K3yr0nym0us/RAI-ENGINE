@@ -175,9 +175,16 @@ fn specs() -> &'static [CommandSpec] {
             example: || json!({"cmd":"set_box_shape","id":1,"shape":{"shape":"cube","width":1.0,"height":1.0,"depth":1.0,"color":[0.8,0.8,0.8,1.0],"texture_path":null,"texture_repeat":[1.0,1.0],"steps":6,"collision":true}}),
         },
         CommandSpec {
+            cmd: "merge_entities",
+            scope: "3d",
+            summary: "Merge entities (the first keeps name; attached or fused). Mandatory: back up all ids underground first as described in docs/ai/mcp.md.",
+            fields: &[f("ids", "Entity ids to merge.")],
+            example: || json!({"cmd":"merge_entities","ids":[1,2]}),
+        },
+        CommandSpec {
             cmd: "fuse_entities",
             scope: "3d",
-            summary: "Boolean union of two or more figures (or merged entities) into one entity.",
+            summary: "Boolean union of two or more figures (or merged entities) into one entity. Mandatory: back up all ids underground first as described in docs/ai/mcp.md.",
             fields: &[f(
                 "ids",
                 "Entity ids; the first one keeps name and scripts.",

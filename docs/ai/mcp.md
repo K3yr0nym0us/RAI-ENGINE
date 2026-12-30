@@ -18,6 +18,13 @@ Tools carry the `rai_engine_` prefix. Arguments are in each tool's schema; this 
 - With `wait_for` (plus optional `match`, `timeout_ms`): `entity_selected` (select_entity), `preview_playing_changed` (set_preview_playing), `object_sculpted`, `editor_scenes_updated` (scene create/switch/delete), `editor_save_finished` (save_project). A timeout sets `timedOut`: check logs before retrying.
 - Spawn commands return no id: give the entity a unique name, then `list_entities {"name":...}`. Ids are saved with the project.
 
+## Merge backups (mandatory)
+Before `merge_entities` or `fuse_entities`, back up every entity in `ids` while still separate; never batch the backup and the merge:
+1. Copy/paste them (`copy_entities`, `paste_entities`) with `wait_for: "entities_pasted"`; take the new ids from `event.pairs`.
+2. Move each new id underground: `set_transform` with the original x/z and `y - 1000`, `set_entity_colision` false and `set_entity_name` `"backup <name>"` (`force: true`).
+3. Verify with `list_entities` (`name: "backup"`), then merge the originals.
+Keep the backups: when the user changes their mind, restore or reuse them instead of rebuilding. Never delete them unless asked; if a copy fails, do not merge.
+
 ## What is saved
 - Saved and listed in the editor: scripts from load_script, set_control_bindings, load_scene_visual_script, and from editor actions (screen, blueprint, tooltip).
 - Never saved: eval_rhai, run_control_script, and anything a running game changes.
