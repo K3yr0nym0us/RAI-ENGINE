@@ -8,6 +8,7 @@ pub mod bvh;
 pub mod ecs;
 pub mod engine_command;
 pub mod entity_save_meta;
+pub mod export;
 pub mod gizmo;
 pub mod hud_image_asset;
 pub mod ipc;

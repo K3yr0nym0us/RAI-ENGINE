@@ -586,6 +586,8 @@ impl EditorApp {
             // Bloqueo por cambios sin guardar: lo muestra la modal de escenas
             // (`switch_blocked_notice`), no una línea de consola.
             "editor_scene_switch_blocked" => {}
+            // Export result is logged by `glb_export::on_event`.
+            "glb_exported" => {}
             // Listas internas y análisis de variantes: la UI ya las consume y
             // volcar su JSON duplicaba en la consola lo mismo que muestran la
             // barra lateral y la modal de importación.

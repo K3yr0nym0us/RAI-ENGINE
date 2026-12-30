@@ -12638,6 +12638,86 @@
       "template": {
         "text": "透明度"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Export as .glb"
+      },
+      "source": "Export as .glb",
+      "template": {
+        "text": "导出为 .glb"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "glTF 2.0 (.glb)"
+      },
+      "source": "glTF 2.0 (.glb)",
+      "template": {
+        "text": "glTF 2.0 (.glb)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Exporting .glb…"
+      },
+      "source": "Exporting .glb…",
+      "template": {
+        "text": "正在导出 .glb…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "GLB exported"
+      },
+      "source": "GLB exported",
+      "template": {
+        "text": "GLB 已导出"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "GLB export failed"
+      },
+      "source": "GLB export failed",
+      "template": {
+        "text": "GLB 导出失败"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Warning"
+      },
+      "source": "Warning",
+      "template": {
+        "text": "警告"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "warnings"
+      },
+      "source": "warnings",
+      "template": {
+        "text": "警告"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "materials"
+      },
+      "source": "materials",
+      "template": {
+        "text": "材质"
+      }
     }
   ]
 }

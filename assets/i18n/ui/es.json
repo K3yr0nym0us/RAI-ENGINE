@@ -12638,6 +12638,86 @@
       "template": {
         "text": "Transparencia"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Export as .glb"
+      },
+      "source": "Export as .glb",
+      "template": {
+        "text": "Exportar como .glb"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "glTF 2.0 (.glb)"
+      },
+      "source": "glTF 2.0 (.glb)",
+      "template": {
+        "text": "glTF 2.0 (.glb)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Exporting .glb…"
+      },
+      "source": "Exporting .glb…",
+      "template": {
+        "text": "Exportando .glb…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "GLB exported"
+      },
+      "source": "GLB exported",
+      "template": {
+        "text": "GLB exportado"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "GLB export failed"
+      },
+      "source": "GLB export failed",
+      "template": {
+        "text": "No se pudo exportar el GLB"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Warning"
+      },
+      "source": "Warning",
+      "template": {
+        "text": "Aviso"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "warnings"
+      },
+      "source": "warnings",
+      "template": {
+        "text": "avisos"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "materials"
+      },
+      "source": "materials",
+      "template": {
+        "text": "materiales"
+      }
     }
   ]
 }

@@ -12638,6 +12638,86 @@
       "template": {
         "text": "Transparency"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Export as .glb"
+      },
+      "source": "Export as .glb",
+      "template": {
+        "text": "Export as .glb"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "glTF 2.0 (.glb)"
+      },
+      "source": "glTF 2.0 (.glb)",
+      "template": {
+        "text": "glTF 2.0 (.glb)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Exporting .glb…"
+      },
+      "source": "Exporting .glb…",
+      "template": {
+        "text": "Exporting .glb…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "GLB exported"
+      },
+      "source": "GLB exported",
+      "template": {
+        "text": "GLB exported"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "GLB export failed"
+      },
+      "source": "GLB export failed",
+      "template": {
+        "text": "GLB export failed"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Warning"
+      },
+      "source": "Warning",
+      "template": {
+        "text": "Warning"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "warnings"
+      },
+      "source": "warnings",
+      "template": {
+        "text": "warnings"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "materials"
+      },
+      "source": "materials",
+      "template": {
+        "text": "materials"
+      }
     }
   ]
 }

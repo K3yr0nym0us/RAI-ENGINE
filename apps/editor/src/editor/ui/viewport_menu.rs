@@ -179,9 +179,11 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     let locale = app.cli.locale;
     let scale = ctx.pixels_per_point();
     let ids: Vec<u64> = menu.targets.iter().map(|t| t.entity.id).collect();
+    let names: Vec<String> = menu.targets.iter().map(|t| t.entity.name.clone()).collect();
     let mut command = None;
     let mut delete = false;
     let mut properties = None;
+    let mut export_glb = false;
     let mut convert_group: Option<(Vec<u64>, Vec<String>)> = None;
     let mut close = false;
     let can_copy = menu.targets.iter().any(|t| t.can_copy);
@@ -252,6 +254,20 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                 {
                     properties = Some(target.entity.id);
                 }
+                if app.cli.context.is_3d()
+                    && !menu.targets.is_empty()
+                    && widgets::menu_row(
+                        ui,
+                        icons::DOWNLOAD_SIMPLE,
+                        tr(locale, "Export as .glb"),
+                        theme::INFO,
+                        true,
+                    )
+                    .clicked()
+                {
+                    export_glb = true;
+                    close = true;
+                }
                 if !menu.targets.is_empty() && (can_copy || menu.can_paste) {
                     widgets::menu_divider(ui);
                 }
@@ -306,13 +322,12 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         close = true;
     }
     if let Some((entity_ids, entity_names)) = convert_group {
-        app.entity_properties.convert_blueprint = Some(
-            crate::editor::entity_properties::ConvertBlueprintDraft {
+        app.entity_properties.convert_blueprint =
+            Some(crate::editor::entity_properties::ConvertBlueprintDraft {
                 entity_ids,
                 entity_names,
                 from_inspector: false,
-            },
-        );
+            });
         close = true;
     }
     if let Some(command) = command {
@@ -321,5 +336,8 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     }
     if close {
         app.viewport_menu.open = None;
+    }
+    if export_glb {
+        crate::editor::glb_export::export_selection(app, &ids, &names);
     }
 }

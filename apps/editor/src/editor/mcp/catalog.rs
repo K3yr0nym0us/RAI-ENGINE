@@ -365,6 +365,7 @@ fn only3d_commands() -> &'static [&'static str] {
         "get_models_list",
         "render_model_thumbnail",
         "globalize_model",
+        "export_glb",
         "clear_scene_content",
         "set_world_bounds",
         "spawn_editor_box",

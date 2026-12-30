@@ -15,6 +15,7 @@ pub(crate) mod control_bindings;
 pub(crate) mod diagnostics;
 mod entity_properties;
 mod git;
+pub(crate) mod glb_export;
 pub(crate) mod hud_editor;
 mod i18n;
 mod library_import;

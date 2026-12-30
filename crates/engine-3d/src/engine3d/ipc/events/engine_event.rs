@@ -919,6 +919,16 @@ pub enum EngineEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
+    /// Result of `export_glb`: written file or error, plus skipped warnings.
+    GlbExported {
+        path: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+        entities: usize,
+        materials: usize,
+        textures: usize,
+        warnings: Vec<String>,
+    },
     /// Emitido cada 15 minutos cuando el autosave está activo.
     AutosaveTick,
     /// Respuesta a `export_save_snapshot`: escena activa lista para el manifiesto.
@@ -1032,5 +1042,25 @@ mod tests {
         let json = serde_json::to_value(&event).expect("serialize viewport_captured error");
         assert_eq!(json["event"], "viewport_captured");
         assert_eq!(json["error"], "boom");
+    }
+
+    #[test]
+    fn glb_exported_event_serializes_result_and_warnings() {
+        let event = EngineEvent::GlbExported {
+            path: "C:/tmp/model.glb".to_string(),
+            error: None,
+            entities: 2,
+            materials: 1,
+            textures: 3,
+            warnings: vec!["Entity \"Robot\" (4) skipped".to_string()],
+        };
+        let json = serde_json::to_value(&event).expect("serialize glb_exported");
+        assert_eq!(json["event"], "glb_exported");
+        assert_eq!(json["path"], "C:/tmp/model.glb");
+        assert_eq!(json["entities"], 2);
+        assert_eq!(json["materials"], 1);
+        assert_eq!(json["textures"], 3);
+        assert_eq!(json["warnings"][0], "Entity \"Robot\" (4) skipped");
+        assert!(json.get("error").is_none());
     }
 }

@@ -8,7 +8,7 @@ Names only; fields, ranges and an example come from describe_command. (3D) / (2D
 Merging automatically creates hidden underground backups; see docs/ai/mcp.md.
 
 ## Figures, models and ground (3D)
-`spawn_editor_box`, `set_box_shape`, `spawn_plane_area`, `spawn_ground`, `spawn_sun`, `set_sun_hidden`, `spawn_cached_model`, `load_model_asset`, `analyze_model_asset`, `remove_model_asset`, `get_models_list`, `render_model_thumbnail`, `globalize_model`, `register_blueprint`, `spawn_quick_build_instance`, `place_quick_build_at_cursor`, `capture_blueprint_geometry`, `capture_blueprint_group`, `spawn_blueprint_instance`, `terraform_ground`, `sculpt_object`, `reset_sculpt`, `set_sculpt_tool`
+`spawn_editor_box`, `set_box_shape`, `spawn_plane_area`, `spawn_ground`, `spawn_sun`, `set_sun_hidden`, `spawn_cached_model`, `load_model_asset`, `analyze_model_asset`, `remove_model_asset`, `get_models_list`, `render_model_thumbnail`, `globalize_model`, `export_glb`, `register_blueprint`, `spawn_quick_build_instance`, `place_quick_build_at_cursor`, `capture_blueprint_geometry`, `capture_blueprint_group`, `spawn_blueprint_instance`, `terraform_ground`, `sculpt_object`, `reset_sculpt`, `set_sculpt_tool`
 Library models are named by model_id (see get_models_list), never by name or file.
 Both engines: `load_model`, `replace_entity_model`, `load_character`, `reload_asset`
 

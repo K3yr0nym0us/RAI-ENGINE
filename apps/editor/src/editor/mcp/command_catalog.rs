@@ -125,6 +125,22 @@ fn specs() -> &'static [CommandSpec] {
             example: || json!({"cmd":"capture_viewport","path":"C:/tmp/viewport.png"}),
         },
         CommandSpec {
+            cmd: "export_glb",
+            scope: "3d",
+            summary: "Export figures and merged/sculpted meshes to one .glb file (engine responds with glb_exported, including warnings for skipped entities). Imported/skinned models are skipped.",
+            fields: &[
+                f(
+                    "ids",
+                    "Entity ids to export together (relative placement preserved).",
+                ),
+                f(
+                    "path",
+                    "Absolute output .glb path; source assets are never overwritten.",
+                ),
+            ],
+            example: || json!({"cmd":"export_glb","ids":[1,2],"path":"C:/tmp/model.glb"}),
+        },
+        CommandSpec {
             cmd: "spawn_editor_box",
             scope: "3d",
             summary: "Spawn a user primitive shape (cube/cylinder/sphere/ramp/stairs). Backward compatible with cube spawn.",

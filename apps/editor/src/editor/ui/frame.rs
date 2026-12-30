@@ -288,6 +288,18 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                 );
             }
 
+            // Result of the last .glb export (the water notice uses the same toast).
+            let mut export_toast_expired = false;
+            if app.water_notice.is_none()
+                && let Some(notice) = app.glb_export_notice.as_mut()
+            {
+                export_toast_expired =
+                    !widgets::floating_toast(ui, notice.kind, &notice.text, &mut notice.start_time);
+            }
+            if export_toast_expired {
+                app.glb_export_notice = None;
+            }
+
             // Métricas en la esquina superior derecha del viewport, como un HUD
             // de juego. El check de la consola controla su visibilidad.
             if app.show_metrics && !app.engine_loading && app.engine_error.is_none() {

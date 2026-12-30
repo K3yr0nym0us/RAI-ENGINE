@@ -291,6 +291,9 @@ impl EditorApp {
             "viewport_context_menu" => {
                 crate::editor::ui::viewport_menu::on_context_menu(self, event);
             }
+            "glb_exported" => {
+                crate::editor::glb_export::on_event(self, event);
+            }
             "blueprint_geometry" => {
                 crate::editor::blueprint_inheritance::apply_geometry(self, event);
             }

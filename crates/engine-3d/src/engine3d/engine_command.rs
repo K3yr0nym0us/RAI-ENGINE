@@ -788,6 +788,12 @@ pub enum EngineCommand3dOnly {
         #[serde(default)]
         include_ui: bool,
     },
+    /// Exports figures and merged/sculpted meshes to one `.glb` file
+    /// (answer: `glb_exported`, with warnings for skipped entities).
+    ExportGlb {
+        ids: Vec<u32>,
+        path: String,
+    },
 }
 
 fn default_particle_material() -> String {
@@ -1000,6 +1006,19 @@ mod tests {
                 assert_eq!(path, "C:\\tmp\\shot.png");
             }
             other => panic!("expected Only3d CaptureViewport, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn deserialize_export_glb_command() {
+        let json = r#"{"cmd":"export_glb","ids":[1,2],"path":"C:\\tmp\\model.glb"}"#;
+        let cmd: EngineCommand = serde_json::from_str(json).expect("export_glb IPC");
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::ExportGlb { ids, path }) => {
+                assert_eq!(ids, vec![1, 2]);
+                assert_eq!(path, "C:\\tmp\\model.glb");
+            }
+            other => panic!("expected Only3d ExportGlb, got {other:?}"),
         }
     }
 
