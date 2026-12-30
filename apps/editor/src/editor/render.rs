@@ -89,8 +89,6 @@ impl EditorGpu {
         let mut built_viewport: Option<egui::Rect> = None;
         let mut full_output = {
             crate::editor_profile_scope!("egui/run_ui");
-            let _timing =
-                rai_engine_3d::frame_timing::Span::new(rai_engine_3d::frame_timing::Stage::Ui);
             egui_ctx.run_ui(raw_input, |ui| {
                 built_viewport = build(ui);
             })
@@ -109,8 +107,6 @@ impl EditorGpu {
 
         let mut primitives = {
             crate::editor_profile_scope!("egui/tessellate");
-            let _timing =
-                rai_engine_3d::frame_timing::Span::new(rai_engine_3d::frame_timing::Stage::Egui);
             egui_ctx.tessellate(full_output.shapes, full_output.pixels_per_point)
         };
         let repaint_delay = full_output
@@ -121,8 +117,6 @@ impl EditorGpu {
 
         let frame = {
             crate::editor_profile_scope!("editor/begin_frame");
-            let _timing =
-                rai_engine_3d::frame_timing::Span::new(rai_engine_3d::frame_timing::Stage::GpuWait);
             match self.gpu.begin_frame() {
                 Ok(frame) => frame,
                 // `Skip` = sin imagen esta vez (acquire vencido, p. ej. surface
@@ -161,7 +155,6 @@ impl EditorGpu {
             .into_iter()
             .map(|(id, deltas)| (id, deltas.into_iter().collect()))
             .collect::<Vec<_>>();
-        let textures_started = std::time::Instant::now();
         {
             crate::editor_profile_scope!("editor/egui_textures");
             self.textures
@@ -175,10 +168,6 @@ impl EditorGpu {
                 .map_err(|error| format!("No se pudieron subir texturas egui: {error}"))?;
             self.textures.remap(&mut primitives);
         }
-        rai_engine_3d::frame_timing::add_since(
-            rai_engine_3d::frame_timing::Stage::Egui,
-            textures_started,
-        );
 
         let command = frame.command;
         let extent = frame.extent;
@@ -231,7 +220,6 @@ impl EditorGpu {
             },
             pixels_per_point: full_output.pixels_per_point,
         };
-        let record_started = std::time::Instant::now();
         {
             crate::editor_profile_scope!("editor/egui_record");
             unsafe {
@@ -246,15 +234,9 @@ impl EditorGpu {
             }
             .map_err(|error| format!("No se pudo grabar egui: {error}"))?;
         }
-        rai_engine_3d::frame_timing::add_since(
-            rai_engine_3d::frame_timing::Stage::Egui,
-            record_started,
-        );
 
         let presented = {
             crate::editor_profile_scope!("editor/present");
-            let _timing =
-                rai_engine_3d::frame_timing::Span::new(rai_engine_3d::frame_timing::Stage::Present);
             self.gpu.submit_and_present(&frame)
         };
         match presented {

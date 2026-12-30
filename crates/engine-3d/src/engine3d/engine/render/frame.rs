@@ -24,7 +24,6 @@ impl State {
         puffin::profile_scope!("engine3d/render");
         #[cfg(feature = "profiling")]
         let mut phase: Option<puffin::ProfilerScope> = None;
-        let scene_started = std::time::Instant::now();
         phase!(phase, "render/finish_ui_capture");
         self.finish_ui_capture();
         phase!(phase, "render/model_thumbnail");
@@ -1015,13 +1014,7 @@ impl State {
         // antes de grabarlo.
         phase!(phase, "render/count_load");
         self.last_draw_calls = count_frame_draws(&input);
-        let load = crate::engine3d::frame_timing::FrameLoad {
-            draw_calls: self.last_draw_calls,
-            triangles: count_triangles(input.static_batches),
-            shadow_triangles: count_shadow_triangles(&input),
-        };
         phase!(phase, "render/record");
-        let commands_started = std::time::Instant::now();
 
         self.frame_renderer
             .as_mut()
@@ -1031,10 +1024,6 @@ impl State {
                 log::error!("no se pudo grabar el frame: {}", first_line(&error.message));
                 Validation
             })?;
-        crate::engine3d::frame_timing::add_since(
-            crate::engine3d::frame_timing::Stage::Commands,
-            commands_started,
-        );
         phase!(phase, "render/drop_batches");
         // End `input` borrow before dropping the backing buffers it references.
         let _ = input;
@@ -1060,12 +1049,6 @@ impl State {
         self.render_egui_hud(frame);
         phase!(phase, "render/ui_capture");
         self.record_ui_capture(frame);
-        phase!(phase, "render/frame_timing");
-        crate::engine3d::frame_timing::add_since(
-            crate::engine3d::frame_timing::Stage::Scene,
-            scene_started,
-        );
-        crate::engine3d::frame_timing::end_frame(load);
         #[cfg(feature = "profiling")]
         drop(phase);
         Ok(())

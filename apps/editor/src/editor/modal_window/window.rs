@@ -473,8 +473,6 @@ impl ModalWindow {
             return Ok(());
         }
         crate::editor_profile_scope!("editor/aux_window");
-        let _timing =
-            rai_engine_3d::frame_timing::Span::new(rai_engine_3d::frame_timing::Stage::AuxWindows);
         let render_started = std::time::Instant::now();
         self.last_render = Some(render_started);
         let kind = self.kind;

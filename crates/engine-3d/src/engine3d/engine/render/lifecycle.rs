@@ -78,9 +78,6 @@ impl State {
         let frame = {
             #[cfg(feature = "profiling")]
             puffin::profile_scope!("engine3d/begin_frame");
-            let _timing = crate::engine3d::frame_timing::Span::new(
-                crate::engine3d::frame_timing::Stage::GpuWait,
-            );
             match self.vulkan.begin_frame() {
                 Ok(frame) => frame,
                 Err(FrameAcquire::Outdated) => return Err(Reconfigure),

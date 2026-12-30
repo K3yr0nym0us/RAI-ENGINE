@@ -1,7 +1,6 @@
 use std::time::Instant;
 
 use crate::engine3d::ecs::Transform;
-use crate::engine3d::frame_timing::{Span, Stage};
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
 use super::{AUTOSAVE_INTERVAL, ActiveAnimation, AnimationState, State};
@@ -248,7 +247,6 @@ impl State {
     pub fn update(&mut self) {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("engine3d/tick");
-        let _timing = Span::new(Stage::Update);
         let now = Instant::now();
         self.delta_time = now.duration_since(self.last_frame).as_secs_f32();
         self.last_frame = now;
@@ -261,10 +259,7 @@ impl State {
             self.live_fps * 0.9 + instant_fps * 0.1
         };
         // Plugin worldgen: avanza la cola de chunks con presupuesto por frame.
-        {
-            let _timing = Span::new(Stage::Worldgen);
-            self.worldgen_tick();
-        }
+        self.worldgen_tick();
         self.advance_scene_stream();
         // Cubo de líquidos: autómata celular a 5 Hz (independiente de worldgen).
         self.water_tick(self.delta_time);
@@ -330,7 +325,6 @@ impl State {
                 .play_character_entity
                 .map(|id| vec![id])
                 .unwrap_or_default();
-            let _timing = Span::new(Stage::Physics);
             self.physics
                 .step(self.delta_time, &mut self.world, &skip_sync);
             self.update_execution_areas_3d();

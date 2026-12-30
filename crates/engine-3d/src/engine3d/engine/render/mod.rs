@@ -198,36 +198,5 @@ fn count_frame_draws(input: &crate::engine3d::vulkan::FrameInput<'_>) -> u32 {
     calls
 }
 
-/// Triángulos de los lotes de mallas estáticas (terreno y modelos colocados).
-fn count_triangles(batches: &[crate::engine3d::vulkan::MeshBatch<'_>]) -> u64 {
-    batches
-        .iter()
-        .map(|batch| u64::from(batch.index_count / 3) * u64::from(batch.instance_count))
-        .sum()
-}
-
-/// Triangles submitted to the shadow pass, over all cascades.
-fn count_shadow_triangles(input: &crate::engine3d::vulkan::FrameInput<'_>) -> u64 {
-    if !(input.shadows && input.sun_above_horizon) {
-        return 0;
-    }
-    let skinned: u64 = input
-        .shadow_skinned_batches
-        .iter()
-        .map(|batch| u64::from(batch.index_count / 3) * u64::from(batch.instance_count))
-        .sum();
-    input
-        .shadow_draws
-        .iter()
-        .map(|draws| {
-            let fixed: u64 = draws
-                .iter()
-                .map(|draw| u64::from(draw.index_count / 3) * u64::from(draw.count))
-                .sum();
-            fixed + skinned
-        })
-        .sum()
-}
-
 #[cfg(test)]
 mod tests;

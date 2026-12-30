@@ -479,8 +479,6 @@ pub(super) struct EditorApplication {
     next_frame_at: Instant,
     /// Próximo present de modal / model picker (`AUX_WINDOW_FPS`).
     next_aux_frame_at: Instant,
-    /// When the event loop finished its work and went to sleep.
-    idle_since: Option<Instant>,
     target_fps: u64,
     /// Monitor refresh rates cached once per second: querying them every
     /// frame enumerates the displays through winit/Win32.
@@ -619,7 +617,6 @@ pub fn run() {
         editor: None,
         next_frame_at: Instant::now(),
         next_aux_frame_at: Instant::now(),
-        idle_since: None,
         target_fps: 0,
         monitor_hz: 60,
         monitor_max_hz: 60,
