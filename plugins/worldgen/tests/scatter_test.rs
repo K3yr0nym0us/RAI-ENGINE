@@ -5,6 +5,7 @@ use glam::Vec2;
 
 use rai_worldgen::config::WorldGenConfig;
 use rai_worldgen::field::DensityField;
+use rai_worldgen::planner::FeatureKind;
 use rai_worldgen::scatter::{
     ScatterCluster, ScatterRules, biome_name, blueprint_hash, is_tree_blueprint, scatter,
     summit_weight, thin_summit_trees,
@@ -324,7 +325,27 @@ fn land_models_stay_out_of_water_and_still_fill_their_quota() {
         ..base_rules()
     };
     let hash = blueprint_hash("bp");
-    let wet = |p: &rai_worldgen::scatter::Placement| water.is_wet(p.position[0], p.position[2]);
+    let plan = field.plan();
+    // Surface water only: cave pools are underground, so the surface above
+    // them is land (`ScatterContext::ground` allows it unless there is a lake).
+    let under_cave_pool = |x: f32, z: f32| {
+        let p = Vec2::new(x, z);
+        plan.caves.iter().any(|cave| {
+            cave.walk
+                .pools
+                .iter()
+                .any(|pool| p.distance(Vec2::new(pool.center.x, pool.center.z)) < pool.radius + 1.0)
+        })
+    };
+    let in_lake = |x: f32, z: f32| {
+        plan.sites
+            .iter()
+            .any(|site| site.kind == FeatureKind::Lake && site.norm_dist(x, z) < 1.0)
+    };
+    let wet = |p: &rai_worldgen::scatter::Placement| {
+        let (x, z) = (p.position[0], p.position[2]);
+        water.is_wet(x, z) && (!under_cave_pool(x, z) || in_lake(x, z))
+    };
 
     let ignoring = scatter(&field, &config, &rules, hash, None);
     assert!(
@@ -335,9 +356,11 @@ fn land_models_stay_out_of_water_and_still_fill_their_quota() {
     assert!(!dry.iter().any(wet));
 
     rules.aquatic = true;
-    assert_eq!(
-        scatter(&field, &config, &rules, hash, Some(&water)),
-        ignoring
+    let aquatic = scatter(&field, &config, &rules, hash, Some(&water));
+    assert_eq!(aquatic, scatter(&field, &config, &rules, hash, None));
+    assert!(
+        aquatic.iter().any(wet),
+        "aquatic models may stand under surface water"
     );
 
     rules.aquatic = false;

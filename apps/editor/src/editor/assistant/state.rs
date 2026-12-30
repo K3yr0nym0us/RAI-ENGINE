@@ -82,11 +82,11 @@ pub struct AssistantState {
     /// OpenCode tool permissions waiting for the user's approval.
     pub permission_requests: Vec<AssistantPermission>,
     /// Permission scopes the user allowed for the rest of the current task.
-    permission_grants: Vec<&'static str>,
+    pub(super) permission_grants: Vec<&'static str>,
     /// Granted permissions waiting for their automatic `once` reply.
-    permission_auto_replies: VecDeque<AssistantPermission>,
+    pub(super) permission_auto_replies: VecDeque<AssistantPermission>,
     /// Auto-approved permission whose reply is currently in flight.
-    permission_auto_in_flight: Option<AssistantPermission>,
+    pub(super) permission_auto_in_flight: Option<AssistantPermission>,
     /// A permission reply is in flight.
     pub permission_busy: bool,
     /// Last permission reply failure shown in the card.
@@ -313,15 +313,14 @@ impl AssistantState {
             .is_some_and(|pending| request_id.is_empty() || pending.request_id == request_id);
         if let Some(error) = error {
             self.permission_error = Some(error);
-            if auto_in_flight {
-                if let Some(pending) = self.permission_auto_in_flight.take()
-                    && !self
-                        .permission_requests
-                        .iter()
-                        .any(|request| request.request_id == pending.request_id)
-                {
-                    self.permission_requests.insert(0, pending);
-                }
+            if auto_in_flight
+                && let Some(pending) = self.permission_auto_in_flight.take()
+                && !self
+                    .permission_requests
+                    .iter()
+                    .any(|request| request.request_id == pending.request_id)
+            {
+                self.permission_requests.insert(0, pending);
             }
             return;
         }

@@ -484,14 +484,16 @@ mod tests {
     }
 
     #[test]
-    fn mountains_are_about_045_of_their_base() {
+    fn mountains_follow_the_rule_two_proportions() {
         for side in [64.0, 256.0, 500.0, 1000.0, 2000.0] {
             let mut config = WorldGenConfig::default();
             config.bounds.width = side;
             config.bounds.length = side;
             config.bounds.height = 128.0;
             fit_config_to_world(&mut config);
-            let want = side * 0.6 * 0.45;
+            // Rule 2: height is about 0.34 x the maximum base width
+            // (0.60 x the world side); this is about 0.20 x the side.
+            let want = side * MOUNTAIN_BASE_SHARE * MOUNTAIN_HEIGHT_PER_BASE;
             assert!(
                 (config.mountains.max_height - want).abs() < 0.5,
                 "montaña {} m, objetivo {want} m (lado {side})",
@@ -501,14 +503,33 @@ mod tests {
     }
 
     #[test]
-    fn the_height_ceiling_clamps_the_volume_but_not_the_mountain() {
+    fn the_height_ceiling_does_not_clamp_the_mountain() {
+        let side = 2000.0;
         let mut config = WorldGenConfig::default();
-        config.bounds.width = 2000.0;
-        config.bounds.length = 2000.0;
+        config.bounds.width = side;
+        config.bounds.length = side;
         config.bounds.height = 128.0;
         fit_config_to_world(&mut config);
-        assert_eq!(config.bounds.height, MAX_WORLDGEN_HEIGHT);
-        assert!((config.mountains.max_height - 540.0).abs() < 0.5);
+        let want = side * MOUNTAIN_BASE_SHARE * MOUNTAIN_HEIGHT_PER_BASE;
+        // Same volume formula as `fit_config_to_world`: it raises the volume
+        // enough for two mountain skirts and still fits under the hard ceiling.
+        let need =
+            crate::config::plains_height() + land_grade_amplitude(side * 0.5) + want * 1.1 + 18.0;
+        let expected = need.clamp(MIN_WORLDGEN_HEIGHT, MAX_WORLDGEN_HEIGHT);
+        assert!(
+            (config.bounds.height - expected).abs() < 0.1,
+            "volumen {} m, esperado {expected} m",
+            config.bounds.height
+        );
+        assert!(
+            config.bounds.height < MAX_WORLDGEN_HEIGHT,
+            "el volumen de 2000 m debe caber bajo el tope"
+        );
+        assert!(
+            (config.mountains.max_height - want).abs() < 0.5,
+            "la montaña {} m no debe quedar recortada por el tope (objetivo {want} m)",
+            config.mountains.max_height
+        );
     }
 
     #[test]

@@ -157,7 +157,14 @@ fn mountain_defaults_follow_the_wide_proportions() {
     let config: Value = serde_json::from_str(&panel.config_json()).unwrap();
     assert_eq!(config["mountains"]["minSize"], json!(125));
     assert_eq!(config["mountains"]["maxSize"], json!(150));
-    assert_eq!(config["mountains"]["maxHeight"], json!(135));
+    // Rule 2: height is about 0.34 x the maximum base width (0.60 x the side),
+    // which is about 0.20 x the world side (~100 m at 500 m).
+    let expected_height = 0.34 * 0.60 * f64::from(panel.size);
+    let max_height = config["mountains"]["maxHeight"].as_f64().unwrap();
+    assert!(
+        (max_height - expected_height).abs() <= 2.0,
+        "maxHeight {max_height}, esperado ~{expected_height}"
+    );
 }
 
 const MODEL: &str = "grass_vegitation_mix";
@@ -230,14 +237,26 @@ impl Drop for PluginDir {
 }
 
 #[test]
-fn default_entries_are_allowed_in_their_biome_and_stay_light() {
+fn default_entries_are_allowed_in_their_biome_and_follow_the_density_rules() {
     let entries = default_biome_scatter_entries();
+    let count = |list: &[BiomeScatterEntry], model: &str| {
+        list.iter()
+            .find(|entry| entry.model_id == model)
+            .map_or(0, |entry| entry.rules.max_instances)
+    };
     for (biome, list) in entries.iter().enumerate() {
         assert!(!list.is_empty());
         let allowed = worldgen_env_models_for_biome(biome);
         assert!(list.iter().all(|e| allowed.contains(&e.model_id.as_str())));
         let total: u32 = list.iter().map(|e| e.rules.max_instances).sum();
-        assert!(total <= 450, "biome {biome}: {total} instances");
+        assert!(total > 0, "biome {biome}: sin cupo");
+    }
+    // Rule 14: grassland grass is 2400 each at the 256 m reference side and
+    // stops growing at 40 000 each on the largest worlds.
+    for model in ["grass_medium_01", "grass_medium_02"] {
+        assert_eq!(count(&entries[0], model), 2400, "{model} a 256 m");
+        let largest = default_biome_scatter_entries_at_size(SIZE_MAX);
+        assert_eq!(count(&largest[0], model), 40_000, "{model} al tamaño máximo");
     }
 }
 
@@ -271,11 +290,8 @@ fn empty_saved_biome_lists_get_defaults_and_existing_entries_are_kept() {
     assert_eq!(normalized[0].len(), 1);
     assert_eq!(normalized[0][0].id, "custom");
     assert_eq!(normalized[0][0].model_id, MODEL);
-    for biome in 1..4 {
-        let actual: Vec<&str> = normalized[biome]
-            .iter()
-            .map(|e| e.model_id.as_str())
-            .collect();
+    for (biome, list) in normalized.iter().enumerate().skip(1) {
+        let actual: Vec<&str> = list.iter().map(|e| e.model_id.as_str()).collect();
         assert_eq!(
             actual,
             default_worldgen_env_models_for_biome(biome),

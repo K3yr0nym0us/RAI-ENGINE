@@ -193,7 +193,12 @@ fn typed_slash_open_is_not_intercepted() {
 
     assert!(state.proposals.is_empty());
     let last = state.messages.last().expect("assistant reply");
-    assert!(last.text.contains("not connected"));
+    assert!(
+        last.text.contains("OpenCode server is not running.")
+            || last.text.contains("Install OpenCode on your system"),
+        "{}",
+        last.text
+    );
 }
 
 #[test]

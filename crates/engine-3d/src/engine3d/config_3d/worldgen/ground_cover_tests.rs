@@ -218,7 +218,10 @@ fn dry_branches_are_far_rarer_on_grass_than_in_forest_and_keep_off_the_desert() 
     };
     assert!(count(FOREST, false).abs_diff(2_700) <= 2);
     assert!(count(GRASS, false).abs_diff(500) <= 2);
-    assert_eq!(count(GRASS, true), 0);
+    // El desierto lo decide el peso de arena del punto (más del 25% entre
+    // pradera, arena y bosque), no el bioma de la columna.
+    assert_eq!(count([0, 0, 255, 0, 0], false), 0);
+    assert_eq!(count([166, 0, 89, 0, 0], false), 0);
 }
 
 #[test]

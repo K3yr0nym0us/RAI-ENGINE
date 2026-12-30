@@ -3,10 +3,10 @@
 use glam::Vec2;
 
 use rai_worldgen::biomes::{Biome, BiomeMap};
-use rai_worldgen::config::{BiomeShares, WorldGenConfig};
+use rai_worldgen::config::{BiomeShares, WorldGenConfig, plains_height};
 use rai_worldgen::field::{DensityField, HeightField};
-use rai_worldgen::planner::{FeatureKind, FeaturePlan, Site};
-use rai_worldgen::scale::fit_config_to_world;
+use rai_worldgen::planner::{FeatureKind, FeaturePlan, RiverPath, Site};
+use rai_worldgen::scale::{desert_limited, fit_config_to_world, world_radius};
 use rai_worldgen::splat::SplatContext;
 use rai_worldgen::water::generate_water;
 
@@ -51,6 +51,87 @@ fn of_kind(plan: &FeaturePlan, kind: FeatureKind) -> Vec<Site> {
         .filter(|site| site.kind == kind)
         .copied()
         .collect()
+}
+
+/// Ancho del agua de un río en anchos de río: `RIVER_WATER_BAND` in `biomes.rs`.
+const RIVER_WATER_BAND: f32 = 1.3;
+
+fn river_distance(river: &RiverPath, point: Vec2) -> f32 {
+    let mut best = f32::MAX;
+    for pair in river.points.windows(2) {
+        let a = pair[0].0;
+        let ab = pair[1].0 - a;
+        let len2 = ab.length_squared();
+        let t = if len2 <= f32::EPSILON {
+            0.0
+        } else {
+            ((point - a).dot(ab) / len2).clamp(0.0, 1.0)
+        };
+        best = best.min((a + ab * t - point).length());
+    }
+    best
+}
+
+/// `is_usable_ground` in `biomes.rs`: visible disk minus mountain footprints
+/// and water (lakes, rivers and cave pools), as rule 11 defines it.
+fn usable_ground(config: &WorldGenConfig, field: &DensityField, x: f32, z: f32) -> bool {
+    let radius = world_radius(&config.bounds);
+    let (cx, cz) = (config.bounds.width * 0.5, config.bounds.length * 0.5);
+    if (x - cx).hypot(z - cz) > radius {
+        return false;
+    }
+    let plan = field.plan();
+    if plan
+        .sites
+        .iter()
+        .any(|site| site.kind == FeatureKind::Mountain && site.norm_dist(x, z) < 1.0)
+    {
+        return false;
+    }
+    if plan
+        .sites
+        .iter()
+        .any(|site| site.kind == FeatureKind::Lake && site.norm_dist(x, z) < 1.0)
+    {
+        return false;
+    }
+    let point = Vec2::new(x, z);
+    if plan
+        .rivers
+        .iter()
+        .any(|river| river_distance(river, point) < river.width * RIVER_WATER_BAND)
+    {
+        return false;
+    }
+    !plan
+        .caves
+        .iter()
+        .flat_map(|cave| &cave.walk.pools)
+        .any(|pool| point.distance(Vec2::new(pool.center.x, pool.center.z)) < pool.radius)
+}
+
+/// Desert share of usable ground, on the same 96x96 grid as
+/// `BiomeMap::measure_desert`.
+fn usable_desert_share(config: &WorldGenConfig, field: &DensityField, map: &BiomeMap) -> f32 {
+    const SAMPLES: u32 = 96;
+    let radius = world_radius(&config.bounds);
+    let (cx, cz) = (config.bounds.width * 0.5, config.bounds.length * 0.5);
+    let step = radius * 2.0 / SAMPLES as f32;
+    let (mut total, mut desert) = (0u32, 0u32);
+    for iz in 0..SAMPLES {
+        for ix in 0..SAMPLES {
+            let x = cx - radius + (ix as f32 + 0.5) * step;
+            let z = cz - radius + (iz as f32 + 0.5) * step;
+            if !usable_ground(config, field, x, z) {
+                continue;
+            }
+            total += 1;
+            if map.biome_at(x, z, plains_height()) == Biome::Desert {
+                desert += 1;
+            }
+        }
+    }
+    desert as f32 / total.max(1) as f32
 }
 
 #[test]
@@ -363,20 +444,23 @@ fn a_dry_map_holds_the_full_half_of_desert() {
                 desert: 50,
                 snow: 0,
             });
-            let map = BiomeMap::for_field(&config, &DensityField::new(&config));
+            let field = DensityField::new(&config);
+            let map = BiomeMap::for_field(&config, &field);
             let (mut desert, mut total) = (0u32, 0u32);
             for i in 0..96 * 96 {
                 let p = Vec2::new((i % 96) as f32 + 0.5, (i / 96) as f32 + 0.5) * side / 96.0;
-                if p.distance(Vec2::splat(side * 0.5)) > side * 0.5 {
+                if !usable_ground(&config, &field, p.x, p.y) {
                     continue;
                 }
                 total += 1;
-                desert += u32::from(map.biome_at(p.x, p.y, 0.0) == Biome::Desert);
+                desert += u32::from(map.biome_at(p.x, p.y, plains_height()) == Biome::Desert);
             }
+            assert!(total > 0, "lado {side}, semilla {seed}: sin suelo útil");
             let share = desert as f32 / total as f32;
             assert!(
                 share >= 0.46,
-                "lado {side}, semilla {seed}: desierto {share}"
+                "lado {side}, semilla {seed}: desierto {:.1} % del suelo útil",
+                share * 100.0
             );
         }
     }
@@ -395,17 +479,39 @@ fn deserts_stay_low_and_report_the_cut() {
                 snow: 0,
             });
             let field = DensityField::new(&config);
-            // Sin agua en la configuración no hay tope: se pide la mitad del
-            // mapa y el agua del campo sigue ocupando parte de ella.
+            // Sin agua en la configuración no hay tope de agua, pero el campo
+            // conserva sus lagos y ríos: se descuentan del suelo útil (regla 11).
             config.rivers.enabled = false;
             config.lakes.base.enabled = false;
             let map = BiomeMap::for_field(&config, &field);
-            let grade = field.base_heightfield().land_grade();
-            // En 30 m puede no haber agua que estorbe.
-            assert!(
-                side < 100.0 || map.desert_shortfall().is_some(),
-                "lado {side}, semilla {seed}: recorte sin avisar"
+            let share = usable_desert_share(&config, &field, &map);
+            let shares = desert_limited(&config).shares.expect("porcentajes");
+            let ground =
+                u32::from(shares.grassland) + u32::from(shares.forest) + u32::from(shares.desert);
+            let requested = f32::from(shares.desert) / ground.max(1) as f32;
+            // `DESERT_SHORTFALL_TOLERANCE` in `biomes.rs`.
+            let tolerance = 0.03;
+            let expected = share + tolerance < requested;
+            assert_eq!(
+                map.desert_shortfall().is_some(),
+                expected,
+                "lado {side}, semilla {seed}: desierto {:.1} % del suelo útil, pedido {:.1} %",
+                share * 100.0,
+                requested * 100.0
             );
+            if let Some(shortfall) = map.desert_shortfall() {
+                assert!(
+                    (shortfall.requested - requested).abs() < 1.0e-3,
+                    "lado {side}, semilla {seed}: pedido informado {} vs {requested}",
+                    shortfall.requested
+                );
+                assert!(
+                    (shortfall.actual - share).abs() < 1.0e-4,
+                    "lado {side}, semilla {seed}: real informado {} vs {share}",
+                    shortfall.actual
+                );
+            }
+            let grade = field.base_heightfield().land_grade();
             for i in 0..80 * 80 {
                 let p = Vec2::new((i % 80) as f32 + 0.5, (i / 80) as f32 + 0.5) * side / 80.0;
                 if map.biome_at(p.x, p.y, field.height_at(p.x, p.y)) != Biome::Desert {

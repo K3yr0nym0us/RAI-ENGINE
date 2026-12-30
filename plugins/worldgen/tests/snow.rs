@@ -85,10 +85,7 @@ fn smaller_worlds_have_no_snow_at_the_foot() {
             let map = BiomeMap::for_field(&config, &field);
             let peaks = mountains(&field);
             for site in &peaks {
-                let others: Vec<_> = peaks
-                    .iter()
-                    .filter(|other| other.pos != site.pos)
-                    .collect();
+                let others: Vec<_> = peaks.iter().filter(|other| other.pos != site.pos).collect();
                 for k in 0..32 {
                     for out in [foot(site, ray(k)) * 0.97, site.radius * 1.2] {
                         let p = site.pos + ray(k) * out;
@@ -115,7 +112,10 @@ fn giant_worlds_surround_mountains_with_irregular_snow() {
     for side in [1000.0, 2000.0] {
         let apron = snow_apron_m(side);
         for seed in SEEDS {
-            let config = config(seed, side);
+            let mut config = config(seed, side);
+            // One mountain: with six wide overlapping bases the snow of a
+            // neighbour covers the whole ray and hides this mountain's edge.
+            config.mountains.base.max_count = 1;
             let field = DensityField::new(&config);
             let map = BiomeMap::for_field(&config, &field);
             let grade = field.base_heightfield().land_grade();

@@ -3,6 +3,7 @@
 
 use glam::Vec2;
 
+use rai_plugin_api::worldgen_limits::{WorldFeature, feature_cap};
 use rai_worldgen::config::WorldGenConfig;
 use rai_worldgen::field::DensityField;
 use rai_worldgen::planner::{FeatureKind, Site};
@@ -82,14 +83,21 @@ fn every_requested_lake_is_inside_the_visible_world() {
 #[test]
 fn each_river_ends_in_its_own_lake() {
     for side in SIDES {
+        let rivers = 2u32.min(feature_cap(WorldFeature::Rivers, side)) as usize;
         for seed in SEEDS {
             let field = DensityField::new(&config(seed, side, 2, 2));
             let mouths = mouths(&field, &lakes(&field));
-            assert_eq!(mouths.len(), 2, "lado {side}, semilla {seed}");
+            assert_eq!(mouths.len(), rivers, "lado {side}, semilla {seed}");
             assert!(
-                mouths[0].is_some() && mouths[1].is_some() && mouths[0] != mouths[1],
-                "lado {side}, semilla {seed}: desembocaduras {mouths:?}"
+                mouths.iter().all(Option::is_some),
+                "lado {side}, semilla {seed}: río fuera de lago {mouths:?}"
             );
+            for (i, mouth) in mouths.iter().enumerate() {
+                assert!(
+                    mouths[i + 1..].iter().all(|other| other != mouth),
+                    "lado {side}, semilla {seed}: dos ríos en el mismo lago {mouths:?}"
+                );
+            }
         }
     }
 }

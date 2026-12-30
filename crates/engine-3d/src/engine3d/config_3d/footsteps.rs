@@ -407,7 +407,13 @@ impl State {
 
     /// Every entity [`is_walker`] may accept, without walking the whole scene.
     fn footstep_candidates(&self) -> HashSet<u32> {
-        let mut ids: HashSet<u32> = self.save_registry.meta.walker_ids().iter().copied().collect();
+        let mut ids: HashSet<u32> = self
+            .save_registry
+            .meta
+            .walker_ids()
+            .iter()
+            .copied()
+            .collect();
         ids.extend(self.play_character_entity);
         ids.extend(self.character_entities.iter().copied());
         ids.extend(self.entity_is_npc.keys().copied());
@@ -670,11 +676,12 @@ mod tests {
         assert!((interval - 0.4).abs() < 1e-6);
         let mut state = FootstepEntityState::default();
         let mut contacts = Vec::new();
-        // Several frames adding up to three full strides: six contacts in order.
+        // Several frames just past three full strides: six contacts in order.
+        // The extra frame avoids depending on the rounding of 30 x 0.08.
         let mut distances = Vec::new();
         let frame = 0.08;
         let mut travelled = 0.0;
-        for _ in 0..30 {
+        for _ in 0..31 {
             advance_footsteps(&mut state, frame, stride, &mut contacts);
             for (offset, left) in contacts.drain(..) {
                 distances.push((travelled + offset, left));
@@ -685,7 +692,7 @@ mod tests {
         for (index, (distance, left)) in distances.iter().enumerate() {
             let expected = interval * (index + 1) as f32;
             assert!((distance - expected).abs() < 1e-4, "contact {index}");
-            assert_eq!(*left, index % 2 == 0, "foot at contact {index}");
+            assert_eq!(*left, index.is_multiple_of(2), "foot at contact {index}");
         }
         // A single long frame still catches every contact and keeps its leftover.
         let mut state = FootstepEntityState::default();

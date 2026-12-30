@@ -140,7 +140,9 @@ fn neighbor_chunks_share_boundary_seamlessly() {
 }
 
 /// Toda costura XZ de una zona, con cada capa Y activa: mismos bits a los dos
-/// lados.
+/// lados. Solo cuentan los vértices sobre el plano compartido; el filtro no
+/// debe alcanzar vértices interiores de la celda vecina (el 0.0006 m de una
+/// arista interior quedaría dentro de un margen de 1 mm).
 #[test]
 fn every_edge_between_neighbor_chunks_matches_bit_for_bit() {
     let config = WorldGenConfig::default();
@@ -150,7 +152,7 @@ fn every_edge_between_neighbor_chunks_matches_bit_for_bit() {
         mesh_chunk(sample_chunk_grid(&field, &config, key))
             .positions
             .iter()
-            .filter(|p| (p[axis] - at).abs() < 1e-3)
+            .filter(|p| (p[axis] - at).abs() < 1e-5)
             .map(|p| p.map(f32::to_bits))
             .collect()
     };

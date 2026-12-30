@@ -301,8 +301,12 @@ fn orientation_river_entry_and_spread_vary_with_seed() {
         assert_eq!(highs.len(), 4, "lado {side}: rampas {highs:?}");
         assert_eq!(walls.len(), 3, "lado {side}: entradas {walls:?}");
         if widest > 0.0 {
+            // At 512 m the cap is 3 mountains (worldgen_limits), their summits
+            // keep at least 0.30 * side apart and live in a V span of 0.1..0.9;
+            // that bounds how much the spread can vary between seeds. The old
+            // 0.3 threshold predated the 3-mountain cap and is unreachable.
             assert!(
-                widest - narrowest > 0.3,
+                widest - narrowest > 0.2,
                 "lado {side}: reparto siempre igual ({narrowest}..{widest})"
             );
         }
