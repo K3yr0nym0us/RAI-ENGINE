@@ -104,6 +104,23 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     // Flotante sobre todos los paneles: el chat sigue disponible sobre la
     // escena y las sidebars.
     let ctx = ui.ctx().clone();
-    assistant_chat::show(&ctx, app);
+    if !crate::editor::diagnostics::assistant_ui_disabled() {
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            assistant_chat::show(&ctx, app);
+        }));
+        if outcome.is_err() {
+            crate::editor::diagnostics::disable_assistant_ui();
+            crate::editor::diagnostics::breadcrumb(
+                "assistant",
+                "UI panic caught; assistant disabled for this session",
+            );
+            app.assistant.open = false;
+            app.push_log(
+                "[RAI-AGENT] internal UI error caught; assistant disabled for this session (see crash log)"
+                    .to_string(),
+                true,
+            );
+        }
+    }
     viewport_menu::show(&ctx, app);
 }

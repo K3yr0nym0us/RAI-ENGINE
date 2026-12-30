@@ -651,17 +651,18 @@ pub(super) fn install_log_sink(proxy: EventLoopProxy<UserEvent>) {
     })));
 }
 
-/// Writes panic details and a forced backtrace to the editor crash log, since
-/// release builds run without a console and an abort inside a window callback
-/// would otherwise leave no trace.
+/// Writes panic details, recent RAI-AGENT/OpenCode breadcrumbs and a forced
+/// backtrace to the editor crash log, since release builds run without a
+/// console and an abort inside a window callback would otherwise leave no trace.
 fn install_panic_log() {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        default_hook(info);
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_secs())
             .unwrap_or(0);
+        let thread = std::thread::current();
+        let thread_name = thread.name().unwrap_or("unnamed").to_string();
         let location = info
             .location()
             .map(|location| {
@@ -673,23 +674,13 @@ fn install_panic_log() {
                 )
             })
             .unwrap_or_else(|| "unknown".to_string());
+        let breadcrumbs = crate::editor::diagnostics::history().join("\n");
         let text = format!(
-            "\n--- panic {stamp} at {location} ---\n{info}\n{}\n",
+            "\n=== panic {stamp} thread={thread_name} at {location} ===\n{info}\n--- recent editor / RAI-AGENT / OpenCode activity ---\n{breadcrumbs}\n--- backtrace ---\n{}\n",
             std::backtrace::Backtrace::force_capture()
         );
-        let path = rai_engine_core::platform::user_data_dir()
-            .join("logs")
-            .join("editor-crash.log");
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Ok(mut file) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-        {
-            let _ = file.write_all(text.as_bytes());
-        }
+        crate::editor::diagnostics::append_crash_log(&text);
+        default_hook(info);
     }));
 }
 

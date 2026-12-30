@@ -22,6 +22,7 @@ use super::process::{
     read_service_registration, reap_registered_servers, register_server, unregister_servers,
 };
 use super::state::{is_enabled, is_installed};
+use crate::editor::diagnostics;
 
 #[derive(Default)]
 pub(super) struct RuntimeState {
@@ -75,7 +76,11 @@ pub(super) fn start_server() -> Result<(), String> {
     if SERVER_START_IN_FLIGHT.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
+    diagnostics::breadcrumb("opencode", "server start requested");
     let result = start_server_inner();
+    if let Err(error) = &result {
+        diagnostics::breadcrumb("opencode", format!("server start failed: {error}"));
+    }
     SERVER_START_IN_FLIGHT.store(false, Ordering::SeqCst);
     result
 }
@@ -86,7 +91,12 @@ pub fn start_server_async() {
     if let Ok(handle) = std::thread::Builder::new()
         .name("rai-opencode-start".to_string())
         .spawn(|| {
-            let _ = super::start_server();
+            let result = std::panic::catch_unwind(|| {
+                let _ = super::start_server();
+            });
+            if result.is_err() {
+                diagnostics::breadcrumb("opencode", "server start thread panic caught");
+            }
         })
     {
         drop(handle);
@@ -185,6 +195,7 @@ fn start_server_inner() -> Result<(), String> {
             runtime.endpoint = Some(registration);
             runtime.status = "running".to_string();
             runtime.error = None;
+            diagnostics::breadcrumb("opencode", "server ready");
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(500));
@@ -197,6 +208,7 @@ fn start_server_inner() -> Result<(), String> {
 }
 
 pub(super) fn stop_server() -> Result<(), String> {
+    diagnostics::breadcrumb("opencode", "server stop");
     let (child, guard, session_pids, session_exe) = {
         let mut runtime = RUNTIME.lock().expect("runtime");
         (
@@ -292,8 +304,13 @@ pub(crate) fn assistant_api(
     method: &str,
     body: Option<Value>,
 ) -> Result<Value, String> {
+    diagnostics::breadcrumb("opencode", format!("api {method} {path}"));
     let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;
-    api(&endpoint, path, method, body)
+    let result = api(&endpoint, path, method, body);
+    if let Err(error) = &result {
+        diagnostics::breadcrumb("opencode", format!("api {method} {path} failed: {error}"));
+    }
+    result
 }
 
 /// Directorio sandbox del asistente: `location.directory` de las sesiones.

@@ -42,7 +42,12 @@ fn spawn_drain(stream: &'static str, pipe: impl Read + Send + 'static) {
             for_each_line(BufReader::new(pipe), |line| {
                 if logged < MAX_LOGGED_LINES {
                     logged += 1;
-                    log::info!("[opencode] {stream}: {}", redact(line));
+                    let redacted = redact(line);
+                    crate::editor::diagnostics::breadcrumb(
+                        "opencode",
+                        format!("{stream}: {redacted}"),
+                    );
+                    log::info!("[opencode] {stream}: {redacted}");
                     if logged == MAX_LOGGED_LINES {
                         log::info!("[opencode] {stream}: se omite el resto de la salida");
                     }

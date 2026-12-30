@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::editor::cli::Locale;
+use crate::editor::diagnostics;
 use crate::editor::i18n::tr;
 use crate::editor::plugin_runtime;
 
@@ -131,6 +132,10 @@ impl Default for OpenCodeBackend {
 
 impl AssistantBackend for OpenCodeBackend {
     fn send(&mut self, prompt: &str, _locale: Locale) -> Result<(), String> {
+        diagnostics::breadcrumb(
+            "assistant",
+            format!("send prompt chars={}", prompt.chars().count()),
+        );
         if self.cancelled {
             return Err("The previous turn is still stopping: try again in a moment.".to_string());
         }
@@ -152,9 +157,20 @@ impl AssistantBackend for OpenCodeBackend {
         self.prompts = Some(prompt_tx);
         let session = Arc::clone(&self.session);
         let prompt = prompt.to_string();
+        let panic_sender = sender.clone();
         let handle = std::thread::Builder::new()
             .name("rai-assistant-chat".to_string())
-            .spawn(move || run_worker(sender, prompt_rx, cancel, session, prompt))
+            .spawn(move || {
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+                    run_worker(sender, prompt_rx, cancel, session, prompt);
+                }));
+                if result.is_err() {
+                    diagnostics::breadcrumb("assistant", "worker panic caught");
+                    let _ = panic_sender.send(AssistantEvent::Finished(Err(
+                        "The assistant worker stopped unexpectedly; see the crash log.".to_string(),
+                    )));
+                }
+            })
             .map_err(|error| format!("Could not start the assistant worker: {error}"))?;
         drop(handle);
         Ok(())
@@ -264,6 +280,7 @@ fn run_worker(
             prompts.push(prompt);
         }
         if !prompts.is_empty() {
+            diagnostics::breadcrumb("assistant", format!("worker prompts={}", prompts.len()));
             let acquired = resolve_model().and_then(|(provider, model_id, model_ref)| {
                 acquire_session(
                     &session,
@@ -312,11 +329,16 @@ fn run_worker(
                             Some(json!({ "text": prompt, "delivery": "steer" })),
                         ) {
                             Ok(_) => {
+                                diagnostics::breadcrumb("assistant", "prompt posted");
                                 active_since = Some(Instant::now());
                                 last_growth = Instant::now();
                                 suppress_next_idle = false;
                             }
                             Err(error) => {
+                                diagnostics::breadcrumb(
+                                    "assistant",
+                                    format!("prompt post failed: {error}"),
+                                );
                                 active_since = None;
                                 if !send_finished(&sender, Err(error)) {
                                     return;
@@ -432,6 +454,7 @@ fn run_worker(
                 suppress_next_idle = false;
                 reported_idle = latest_id;
             } else if let Some(idle) = latest {
+                diagnostics::breadcrumb("assistant", "turn idle");
                 reported_idle = latest_id;
                 active_since = None;
                 if !send_finished(&sender, idle_result(idle)) {
@@ -793,6 +816,11 @@ fn emit_text(
     if delta.trim().is_empty() {
         return true;
     }
+    let preview: String = delta.chars().take(80).collect();
+    diagnostics::breadcrumb(
+        "assistant",
+        format!("delta id={id} bytes={} text={preview:?}", delta.len()),
+    );
     sender
         .send(AssistantEvent::MessageDelta {
             message_id: id.to_string(),

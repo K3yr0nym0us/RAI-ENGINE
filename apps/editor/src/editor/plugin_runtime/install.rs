@@ -169,16 +169,36 @@ where
         return;
     };
     let action_name = action.to_string();
-    std::thread::Builder::new()
+    let spawned = std::thread::Builder::new()
         .name(format!("plugin-{action_name}"))
         .spawn(move || {
-            let result = match task() {
-                Ok(value) => value,
-                Err(error) => json!({ "ok": false, "error": error }),
+            crate::editor::diagnostics::breadcrumb(
+                "plugins",
+                format!("worker {action_name} started"),
+            );
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| task()));
+            let result = match outcome {
+                Ok(Ok(value)) => value,
+                Ok(Err(error)) => json!({ "ok": false, "error": error }),
+                Err(_) => {
+                    crate::editor::diagnostics::breadcrumb(
+                        "plugins",
+                        format!("worker {action_name} panic caught"),
+                    );
+                    json!({
+                        "ok": false,
+                        "error": format!("Action {action_name} failed internally; see the crash log"),
+                    })
+                }
             };
             finish(&proxy, &action_name, result);
-        })
-        .expect("hilo de acción de plugin");
+        });
+    if let Err(error) = spawned {
+        crate::editor::diagnostics::breadcrumb(
+            "plugins",
+            format!("worker {action_name} spawn failed: {error}"),
+        );
+    }
 }
 
 /// Instala o desinstala un plugin en un hilo, publicando progreso y resultado.

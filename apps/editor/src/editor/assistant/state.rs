@@ -4,6 +4,7 @@ use std::time::{Duration, Instant, SystemTime};
 use serde_json::Value;
 
 use crate::editor::cli::Locale;
+use crate::editor::diagnostics;
 use crate::editor::i18n::tr;
 use crate::editor::plugin_runtime;
 
@@ -371,6 +372,10 @@ impl AssistantState {
                     }
                 }
                 AssistantEvent::MessageDelta { message_id, text } => {
+                    diagnostics::breadcrumb(
+                        "assistant",
+                        format!("event message_delta id={message_id} bytes={}", text.len()),
+                    );
                     if !self.status.is_busy() {
                         self.status = ChatStatus::Streaming;
                     }
@@ -397,6 +402,10 @@ impl AssistantState {
                     }
                 }
                 AssistantEvent::PermissionRequest(request) => {
+                    diagnostics::breadcrumb(
+                        "assistant",
+                        format!("event permission action={}", request.action),
+                    );
                     self.permission_error = None;
                     if !self
                         .permission_requests
@@ -407,6 +416,13 @@ impl AssistantState {
                     }
                 }
                 AssistantEvent::Finished(result) => {
+                    diagnostics::breadcrumb(
+                        "assistant",
+                        match &result {
+                            Ok(()) => "event finished ok".to_string(),
+                            Err(error) => format!("event finished error={error}"),
+                        },
+                    );
                     self.finish_streaming_message();
                     self.permission_requests.clear();
                     self.permission_busy = false;

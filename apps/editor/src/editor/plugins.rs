@@ -132,6 +132,20 @@ pub fn request_snapshot(app: &mut EditorApp) {
 
 /// Ejecuta una acción del modal 100 % en Rust (o en hilos propios del editor).
 pub fn action(app: &mut EditorApp, action: &str, args: Value) {
+    crate::editor::diagnostics::breadcrumb("plugins", format!("action {action}"));
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        action_inner(app, action, args);
+    }));
+    if outcome.is_err() {
+        crate::editor::diagnostics::breadcrumb("plugins", format!("action {action} panic caught"));
+        app.push_log(
+            format!("[Plugins] internal error in action {action}; see the crash log"),
+            true,
+        );
+    }
+}
+
+fn action_inner(app: &mut EditorApp, action: &str, args: Value) {
     app.push_log(format!("[Plugins] acción {action}"), false);
     match action {
         "snapshot" => request_snapshot(app),
@@ -272,6 +286,23 @@ pub fn action(app: &mut EditorApp, action: &str, args: Value) {
 
 /// Aplica un resultado de una operación de plugins a la UI.
 pub fn apply_result(app: &mut EditorApp, id: u64, action: &str, result: &Value) {
+    crate::editor::diagnostics::breadcrumb("plugins", format!("result {action}"));
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        apply_result_inner(app, id, action, result);
+    }));
+    if outcome.is_err() {
+        crate::editor::diagnostics::breadcrumb("plugins", format!("result {action} panic caught"));
+        app.assistant.permission_busy = false;
+        app.assistant.settings_busy = false;
+        app.assistant.settings_connection_refreshing = false;
+        app.push_log(
+            format!("[Plugins] internal error applying {action}; see the crash log"),
+            true,
+        );
+    }
+}
+
+fn apply_result_inner(app: &mut EditorApp, id: u64, action: &str, result: &Value) {
     match action {
         "assistant_bootstrap" => {
             app.assistant.apply_settings_bootstrap(result);
