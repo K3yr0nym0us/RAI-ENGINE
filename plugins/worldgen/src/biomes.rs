@@ -16,7 +16,7 @@ use crate::seed::domain_seed;
 
 mod regions;
 
-use regions::{GRID, RegionGrid};
+use regions::{GRID, RegionGrid, RegionOrder};
 
 /// Biomas soportados. El orden es parte del contrato (prioridad de huecos);
 /// no reordenar sin romper mundos ya generados.
@@ -112,6 +112,16 @@ const DESERT_SHORTFALL_TOLERANCE: f32 = 0.03;
 pub struct DesertShortfall {
     pub requested: f32,
     pub actual: f32,
+}
+
+/// Punto de muestreo de suelo útil con lo que no depende del `RegionGrid`
+/// precalculado (malla deformada, agua, zona y reglas de bosque).
+struct ShareSample {
+    gx: f32,
+    gz: f32,
+    desert_keep: f32,
+    forest_allowed: bool,
+    desert_ok: bool,
 }
 
 /// Río del mapa de biomas: polilínea XZ y semiancho del cauce.
@@ -371,63 +381,131 @@ impl BiomeMap {
         }
         let mut bands = active.clone();
         let total: f32 = bands.iter().map(|(_, share)| *share).sum();
-        let desert_band = bands
-            .iter()
-            .position(|(biome, _)| *biome == Biome::Desert);
+        let desert_band = bands.iter().position(|(biome, _)| *biome == Biome::Desert);
         let target_desert = desert_band.map_or(0.0, |index| bands[index].1 / total.max(1.0));
         let others_total: f32 = bands
             .iter()
             .filter(|(biome, _)| *biome != Biome::Desert)
             .map(|(_, share)| *share)
             .sum();
-        let mut grid = RegionGrid::build(
-            &values,
-            &usable,
-            &bands,
-            &desert_blocked,
-            &forest_blocked,
-        )?;
+        let order = RegionOrder::new(&values, &usable, &desert_blocked, &forest_blocked);
+        let mut grid =
+            RegionGrid::build(&usable, &bands, &desert_blocked, &forest_blocked, &order)?;
         if let (Some(index), true) = (desert_band, others_total > 0.0 && target_desert > 0.0) {
-            for _ in 0..4 {
-                let actual = self.sampled_desert_share(&grid);
-                if (actual - target_desert).abs() <= 0.004 {
+            // El objetivo nunca se supera: el reparto final es el mejor medido
+            // por debajo de `target_desert` (medido en suelo útil, igual que
+            // `measure_desert`). Bracketed secant con margen bajo el tope: 8
+            // evaluaciones como mucho, reutilizando el orden de celdas y los
+            // puntos de muestreo entre builds.
+            const TARGET_ERROR: f32 = 0.008;
+            const EVALUATIONS: usize = 8;
+            let goal = (target_desert - 0.006).max(0.0);
+            let (samples, sample_total) = self.share_samples();
+            let mut low = (0.0f32, 0.0f32);
+            let mut high: Option<(f32, f32)> = None;
+            let mut best: Option<(RegionGrid, f32)> = None;
+            let mut candidate = target_desert;
+            let mut scaled_tried = false;
+            for step in 0..EVALUATIONS {
+                let actual = self.sampled_desert_share(&grid, &samples, sample_total);
+                if actual <= target_desert {
+                    if actual >= low.1 {
+                        low = (candidate, actual);
+                        if best
+                            .as_ref()
+                            .is_none_or(|(_, best_actual)| actual >= *best_actual)
+                        {
+                            best = Some((grid.clone(), actual));
+                        }
+                    }
+                    if target_desert - actual <= TARGET_ERROR {
+                        break;
+                    }
+                } else if high.is_none_or(|(_, most)| actual < most) {
+                    high = Some((candidate, actual));
+                }
+                if step + 1 == EVALUATIONS {
                     break;
                 }
-                if actual <= 0.0 {
+                let next = if let Some((x_high, y_high)) = high {
+                    if low.0 <= 1.0e-6 {
+                        if !scaled_tried {
+                            scaled_tried = true;
+                            let scaled = x_high * goal / y_high.max(1.0e-6);
+                            if (1.0e-4..x_high).contains(&scaled) {
+                                scaled
+                            } else {
+                                0.5 * x_high
+                            }
+                        } else {
+                            0.5 * x_high
+                        }
+                    } else if y_high > low.1 + 1.0e-4 && x_high > low.0 + 1.0e-4 {
+                        let mut x = low.0 + (goal - low.1) * (x_high - low.0) / (y_high - low.1);
+                        let lo = low.0 + 1.0e-4;
+                        let hi = x_high - 1.0e-4;
+                        if lo < hi {
+                            x = x.clamp(lo, hi);
+                        }
+                        let width = x_high - low.0;
+                        if !x.is_finite() || (x - low.0).abs() < 0.02 * width {
+                            // Evita quedarse pegado al extremo bajo.
+                            0.5 * (low.0 + x_high)
+                        } else {
+                            x
+                        }
+                    } else {
+                        0.5 * (low.0 + x_high)
+                    }
+                } else if low.1 > 1.0e-4 {
+                    low.0 * goal / low.1
+                } else {
+                    low.0 + 0.25
+                };
+                let lower = (low.0 + 1.0e-4).max(1.0e-4);
+                if lower >= 0.98 {
                     break;
                 }
-                let requested = bands[index].1 / (bands[index].1 + others_total).max(1.0e-6);
-                let clip = (actual / requested.max(1.0e-6)).clamp(0.05, 1.0);
-                let wanted = (target_desert / clip).clamp(0.0, 0.98);
-                let new_share = others_total * wanted / (1.0 - wanted);
-                if (new_share - bands[index].1).abs() < 0.05 {
+                let next = next.clamp(lower, 0.98);
+                if (next - candidate).abs() < 1.0e-4 {
                     break;
                 }
-                bands[index].1 = new_share.max(0.01);
-                grid = RegionGrid::build(
-                    &values,
-                    &usable,
-                    &bands,
-                    &desert_blocked,
-                    &forest_blocked,
-                )?;
+                candidate = next;
+                bands[index].1 = (others_total * candidate / (1.0 - candidate)).max(0.01);
+                grid =
+                    RegionGrid::build(&usable, &bands, &desert_blocked, &forest_blocked, &order)?;
+            }
+            match best {
+                Some((best_grid, _)) => grid = best_grid,
+                None => {
+                    // Ninguna banda probada quedó por debajo: sin desierto es
+                    // el único valor que no supera el límite.
+                    bands[index].1 = 0.0;
+                    grid = RegionGrid::build(
+                        &usable,
+                        &bands,
+                        &desert_blocked,
+                        &forest_blocked,
+                        &order,
+                    )?;
+                }
             }
         }
         let _ = (cx, cz);
         Some(grid)
     }
 
-    /// Fracción de desierto que queda de verdad sobre el suelo útil tras el
-    /// desplazamiento de fronteras y el recorte junto al agua.
-    fn sampled_desert_share(&self, regions: &RegionGrid) -> f32 {
-        const SAMPLES: u32 = 64;
-        let (cx, cz) = self.center;
-        let step = (self.radius * 2.0) / SAMPLES as f32;
-        let (mut total, mut desert) = (0u32, 0u32);
-        for iz in 0..SAMPLES {
-            for ix in 0..SAMPLES {
-                let x = cx - self.radius + (ix as f32 + 0.5) * step;
-                let z = cz - self.radius + (iz as f32 + 0.5) * step;
+    /// Puntos de la rejilla de `measure_desert` que son suelo útil y no nieve,
+    /// con lo que no depende del reparto ya calculado.
+    fn share_samples(&self) -> (Vec<ShareSample>, u32) {
+        let (ox, oz, cell) = self.grid_frame();
+        let warp = SHARE_WARP_CELLS * cell;
+        let step = (self.radius * 2.0) / DESERT_SAMPLES as f32;
+        let (mut total, mut samples) = (0u32, Vec::new());
+        for iz in 0..DESERT_SAMPLES {
+            for ix in 0..DESERT_SAMPLES {
+                let x = self.center.0 - self.radius + (ix as f32 + 0.5) * step;
+                let z = self.center.1 - self.radius + (iz as f32 + 0.5) * step;
                 if !self.is_usable_ground(x, z) {
                     continue;
                 }
@@ -435,19 +513,77 @@ impl BiomeMap {
                 if self.snow_weight(x, z) > 0.5 {
                     continue;
                 }
-                let mut weights = self.region_weights(regions, x, z);
-                self.keep_desert_away_from_water(&mut weights, x, z);
-                self.keep_forest_near_water(&mut weights, x, z);
-                let picked = SHARE_BAND_ORDER
-                    .into_iter()
-                    .max_by(|a, b| weights[a.index()].total_cmp(&weights[b.index()]))
-                    .unwrap_or(Biome::Grassland);
-                if picked == Biome::Desert {
-                    desert += 1;
-                }
+                let (sx, sz) = (x * SHARE_WARP_SCALE, z * SHARE_WARP_SCALE);
+                let wx = x + self.regions.get2(sx + 113.0, sz) * warp;
+                let wz = z + self.regions.get2(sx, sz - 271.0) * warp;
+                samples.push(ShareSample {
+                    gx: (wx - ox) / cell - 0.5,
+                    gz: (wz - oz) / cell - 0.5,
+                    desert_keep: if self.near_surface_water(x, z) || self.near_pool(x, z) {
+                        0.0
+                    } else {
+                        self.desert_zone(x, z)
+                    },
+                    forest_allowed: self.forest_allowed(x, z),
+                    desert_ok: self.enabled[Biome::Desert.index()] && !self.desert_blocked(x, z),
+                });
             }
         }
-        desert as f32 / total.max(1) as f32
+        (samples, total)
+    }
+
+    /// Fracción de desierto que queda de verdad sobre el suelo útil tras el
+    /// desplazamiento de fronteras y el recorte junto al agua. Usa la misma
+    /// rejilla que `measure_desert` para que el límite se cumpla en esa medida.
+    fn sampled_desert_share(
+        &self,
+        regions: &RegionGrid,
+        samples: &[ShareSample],
+        total: u32,
+    ) -> f32 {
+        let grass = self.enabled[Biome::Grassland.index()];
+        let forest_enabled = self.enabled[Biome::Forest.index()];
+        let desert = Biome::Desert.index();
+        let forest = Biome::Forest.index();
+        let grass_index = Biome::Grassland.index();
+        let mut count = 0u32;
+        for sample in samples {
+            let mut weights = regions.sample(sample.gx, sample.gz);
+            let desert_weight = weights[desert];
+            if desert_weight > 0.0 {
+                let moved = desert_weight * (1.0 - sample.desert_keep);
+                weights[desert] -= moved;
+                let forest_ok = forest_enabled && sample.forest_allowed;
+                if !grass && forest_ok {
+                    weights[forest] += moved;
+                } else if grass {
+                    weights[grass_index] += moved;
+                } else if forest_ok {
+                    weights[forest] += moved;
+                } else {
+                    weights[grass_index] += moved;
+                }
+            }
+            let forest_weight = weights[forest];
+            if forest_weight > 0.0 && !sample.forest_allowed {
+                weights[forest] = 0.0;
+                if grass {
+                    weights[grass_index] += forest_weight;
+                } else if sample.desert_ok {
+                    weights[desert] += forest_weight;
+                } else {
+                    weights[grass_index] += forest_weight;
+                }
+            }
+            let picked = SHARE_BAND_ORDER
+                .into_iter()
+                .max_by(|a, b| weights[a.index()].total_cmp(&weights[b.index()]))
+                .unwrap_or(Biome::Grassland);
+            if picked == Biome::Desert {
+                count += 1;
+            }
+        }
+        count as f32 / total.max(1) as f32
     }
 
     /// Esquina mínima y tamaño de celda de la rejilla de regiones.
@@ -619,20 +755,17 @@ impl BiomeMap {
 
     /// `true` en el pie de una montaña (roca/nieve, no es suelo útil).
     fn in_mountain(&self, x: f32, z: f32) -> bool {
-        self.summits
-            .iter()
-            .any(|site| site.dome_dist(x, z) < 1.0)
+        self.summits.iter().any(|site| site.dome_dist(x, z) < 1.0)
     }
 
     /// `true` sobre el agua visible de lagos, ríos o pozas de cueva.
     fn in_water(&self, x: f32, z: f32) -> bool {
         let point = Vec2::new(x, z);
-        self.lakes
-            .iter()
-            .any(|lake| lake.norm_dist(x, z) < 1.0)
-            || self.rivers.iter().any(|river| {
-                polyline_distance(&river.path, point) < river.width * RIVER_WATER_BAND
-            })
+        self.lakes.iter().any(|lake| lake.norm_dist(x, z) < 1.0)
+            || self
+                .rivers
+                .iter()
+                .any(|river| polyline_distance(&river.path, point) < river.width * RIVER_WATER_BAND)
             || self
                 .pools
                 .iter()
@@ -668,9 +801,7 @@ impl BiomeMap {
     /// de agua: única zona donde puede spawnear bosque.
     fn forest_allowed(&self, x: f32, z: f32) -> bool {
         let along = self.grade.along(Vec2::new(x, z));
-        along >= 0.5
-            && self.desert_zone(x, z) < 0.5
-            && self.near_forest_water(x, z)
+        along >= 0.5 && self.desert_zone(x, z) < 0.5 && self.near_forest_water(x, z)
     }
 
     fn near_pool(&self, x: f32, z: f32) -> bool {

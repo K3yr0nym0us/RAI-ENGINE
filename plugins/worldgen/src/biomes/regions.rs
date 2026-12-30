@@ -25,24 +25,53 @@ struct Component {
     cells: Vec<usize>,
 }
 
-impl RegionGrid {
-    /// `values`: campo de regiones por celda (fila a fila en z); `inside`:
-    /// celda de suelo útil (disco visible sin montañas ni agua); `bands`: biomas
-    /// de suelo con su porcentaje; `desert_blocked`: celdas donde el desierto
-    /// está prohibido (fuera de la zona baja, agua, pozas y márgenes). El
-    /// desierto que no quepa en las libres se encoge y los demás biomas se
-    /// reparten el resto en su proporción.
-    pub(super) fn build(
+/// Celdas de la rejilla ordenadas una vez por el campo de regiones, para no
+/// repetir filtros y ordenaciones en cada construcción de `RegionGrid`.
+pub(super) struct RegionOrder {
+    desert: Vec<usize>,
+    forest: Vec<usize>,
+    inside: Vec<usize>,
+}
+
+impl RegionOrder {
+    pub(super) fn new(
         values: &[f32],
+        inside: &[bool],
+        desert_blocked: &[bool],
+        forest_blocked: &[bool],
+    ) -> Self {
+        let sorted = |mask: Option<&[bool]>| {
+            let mut cells: Vec<usize> = (0..values.len())
+                .filter(|&cell| inside[cell] && mask.is_none_or(|blocked| !blocked[cell]))
+                .collect();
+            cells.sort_by(|&a, &b| values[a].total_cmp(&values[b]));
+            cells
+        };
+        Self {
+            desert: sorted(Some(desert_blocked)),
+            forest: sorted(Some(forest_blocked)),
+            inside: sorted(None),
+        }
+    }
+}
+
+impl RegionGrid {
+    /// `inside`: celda de suelo útil (disco visible sin montañas ni agua);
+    /// `bands`: biomas de suelo con su porcentaje; `desert_blocked`: celdas
+    /// donde el desierto está prohibido (fuera de la zona baja, agua, pozas y
+    /// márgenes). El desierto que no quepa en las libres se encoge y los demás
+    /// biomas se reparten el resto en su proporción.
+    pub(super) fn build(
         inside: &[bool],
         bands: &[(Biome, f32)],
         desert_blocked: &[bool],
         forest_blocked: &[bool],
+        order: &RegionOrder,
     ) -> Option<Self> {
         if bands.is_empty() {
             return None;
         }
-        let inside_count = inside.iter().filter(|inside| **inside).count();
+        let inside_count = order.inside.len();
         if inside_count == 0 {
             return None;
         }
@@ -58,16 +87,12 @@ impl RegionGrid {
         let desert_band = band_at(Biome::Desert);
         let forest_band = band_at(Biome::Forest);
         let cap_desert = if desert_band.is_some() {
-            (0..values.len())
-                .filter(|&cell| inside[cell] && !blocked(desert_blocked, cell))
-                .count() as f32
+            order.desert.len() as f32
         } else {
             0.0
         };
         let cap_forest = if forest_band.is_some() {
-            (0..values.len())
-                .filter(|&cell| inside[cell] && !blocked(forest_blocked, cell))
-                .count() as f32
+            order.forest.len() as f32
         } else {
             0.0
         };
@@ -120,13 +145,13 @@ impl RegionGrid {
         }
         let min_cells = (MIN_FRAGMENT * inside_count as f32) as usize;
         let mut quota = desired.clone();
-        let mut labels = vec![fallback; values.len()];
+        let mut labels = vec![fallback; inside.len()];
         for _ in 0..BALANCE_ITERS {
             labels.fill(fallback);
-            let mut taken = vec![false; values.len()];
-            for (biome, mask) in [
-                (Biome::Desert, desert_blocked),
-                (Biome::Forest, forest_blocked),
+            let mut taken = vec![false; inside.len()];
+            for (biome, cells) in [
+                (Biome::Desert, &order.desert),
+                (Biome::Forest, &order.forest),
             ] {
                 let Some(index) = band_at(biome) else {
                     continue;
@@ -135,13 +160,17 @@ impl RegionGrid {
                 if take == 0 {
                     continue;
                 }
-                let mut cells: Vec<usize> = (0..values.len())
-                    .filter(|&cell| inside[cell] && !taken[cell] && !blocked(mask, cell))
-                    .collect();
-                cells.sort_by(|&a, &b| values[a].total_cmp(&values[b]));
-                for &cell in cells.iter().take(take) {
+                let mut left = take;
+                for &cell in cells {
+                    if left == 0 {
+                        break;
+                    }
+                    if taken[cell] {
+                        continue;
+                    }
                     labels[cell] = biome.index();
                     taken[cell] = true;
+                    left -= 1;
                 }
             }
             let rest_bands: Vec<(Biome, f32)> = bands
@@ -149,17 +178,14 @@ impl RegionGrid {
                 .copied()
                 .filter(|(biome, _)| !matches!(biome, Biome::Desert | Biome::Forest))
                 .collect();
-            let mut rest_cells: Vec<usize> = (0..values.len())
-                .filter(|&cell| inside[cell] && !taken[cell])
-                .collect();
-            rest_cells.sort_by(|&a, &b| values[a].total_cmp(&values[b]));
+            let mut rest_cells = order.inside.iter().copied().filter(|&cell| !taken[cell]);
             if rest_bands.is_empty() {
-                for &cell in &rest_cells {
+                for cell in rest_cells {
                     labels[cell] = fallback;
                 }
             } else {
                 let sum: f32 = rest_bands.iter().map(|(_, share)| *share).sum();
-                let count = rest_cells.len();
+                let count = order.inside.iter().filter(|&&cell| !taken[cell]).count();
                 let mut start = 0usize;
                 for (k, (biome, share)) in rest_bands.iter().enumerate() {
                     let end = if k + 1 == rest_bands.len() || sum <= 0.0 {
@@ -167,10 +193,17 @@ impl RegionGrid {
                     } else {
                         (start + ((*share / sum * count as f32).round() as usize)).min(count)
                     };
-                    for &cell in &rest_cells[start..end] {
-                        labels[cell] = biome.index();
+                    for _ in start..end {
+                        if let Some(cell) = rest_cells.next() {
+                            labels[cell] = biome.index();
+                        }
                     }
                     start = end;
+                }
+                for cell in rest_cells {
+                    if let Some((biome, _)) = rest_bands.last() {
+                        labels[cell] = biome.index();
+                    }
                 }
             }
             merge_fragments(&mut labels, inside, min_cells);
