@@ -91,6 +91,8 @@ pub struct AssistantState {
     pub permission_busy: bool,
     /// Last permission reply failure shown in the card.
     pub permission_error: Option<String>,
+    /// Colored waving-hand image for the empty-chat greeting.
+    pub greeting_wave: Option<egui::TextureHandle>,
     /// RAI-AGENT icon, loaded once per egui context.
     pub icon: Option<egui::TextureHandle>,
     /// RAI-AGENT thinking pose (turn in progress).
@@ -163,6 +165,7 @@ impl Default for AssistantState {
             permission_auto_in_flight: None,
             permission_busy: false,
             permission_error: None,
+            greeting_wave: None,
             icon: None,
             icon_thinking: None,
             icon_pointing: None,

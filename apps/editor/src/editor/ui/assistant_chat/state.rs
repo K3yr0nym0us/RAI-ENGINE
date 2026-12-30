@@ -99,6 +99,7 @@ pub(super) const PET_FADE_STEP_CAP: Duration = Duration::from_millis(50);
 /// (account OAuth completion and external OpenCode Go changes).
 pub(super) const SETTINGS_CONNECTION_REFRESH: Duration = Duration::from_secs(2);
 
+pub(super) const WAVE_BYTES: &[u8] = include_bytes!("../../../../../../assets/greeting-wave.png");
 pub(super) const IDLE_BYTES: &[u8] = include_bytes!("../../../../../../assets/RAI-AGENT.png");
 pub(super) const THINKING_BYTES: &[u8] =
     include_bytes!("../../../../../../assets/RAI-AGENT-THINKING.png");

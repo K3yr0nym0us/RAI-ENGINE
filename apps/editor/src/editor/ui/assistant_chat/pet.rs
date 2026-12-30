@@ -430,6 +430,12 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         // unseen images on the gate-open frame.
         let mood = pet_mood(app);
         ensure_mood_icon(ctx, &mut app.assistant, mood);
+        ensure_icon(
+            ctx,
+            &mut app.assistant.greeting_wave,
+            "rai_agent_greeting_wave",
+            WAVE_BYTES,
+        );
     }
     // Presented-frame delta for the spawn+fade: egui's smoothed frame
     // time (`stable_dt` handles the first frame after a reactive-mode

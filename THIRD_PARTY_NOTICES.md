@@ -282,3 +282,13 @@ Las ecuaciones del solver de fluidos
     https://opengameart.org/content/40-cc0-water-splash-slime-sfx
 - **Licencia:** CC0 1.0 Universal (dominio público),
   https://creativecommons.org/publicdomain/zero/1.0/
+
+---
+
+## Emoji de saludo (Twemoji)
+
+- **Uso en RAI-ENGINE:** `assets/greeting-wave.png` es el glifo Twemoji
+  `1f44b` (72x72), incrustado con `include_bytes!` para el saludo de RAI-AGENT.
+- **Autor:** Twitter, Inc. y contribuidores de Twemoji (repo `jdecked/twemoji`).
+- **Licencia:** CC-BY 4.0, https://creativecommons.org/licenses/by/4.0/
+- **Fuente:** https://github.com/jdecked/twemoji

@@ -246,7 +246,7 @@ pub(super) fn history(
         .stick_to_bottom(true)
         .show(ui, |ui| {
             if app.assistant.messages.is_empty() {
-                empty_state(ui, locale);
+                empty_state(ui, app, locale);
                 return;
             }
             for message in &app.assistant.messages {
@@ -255,17 +255,36 @@ pub(super) fn history(
         });
 }
 
-pub(super) fn empty_state(ui: &mut egui::Ui, locale: Locale) {
+pub(super) fn empty_state(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     ui.add_space(8.0);
-    ui.label(
-        RichText::new(tr(
-            locale,
-            "👋 Hi! I'm RAI-AGENT, your AI assistant.\nFeel free to ask me anything about the engine.",
-        ))
-        .size(13.0)
-        .strong()
-        .color(theme::TEXT_ON_WHITE),
+    let text = tr(
+        locale,
+        "Hi! I'm RAI-AGENT, your AI assistant.\nFeel free to ask me anything about the engine.",
     );
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        if let Some(texture) = &app.assistant.greeting_wave {
+            ui.add(egui::Image::from_texture(egui::load::SizedTexture::new(
+                texture.id(),
+                egui::vec2(15.0, 15.0),
+            )));
+        }
+        ui.label(
+            RichText::new(first)
+                .size(13.0)
+                .strong()
+                .color(theme::TEXT_ON_WHITE),
+        );
+    });
+    if !rest.is_empty() {
+        ui.label(
+            RichText::new(rest)
+                .size(13.0)
+                .strong()
+                .color(theme::TEXT_ON_WHITE),
+        );
+    }
 }
 
 pub(super) fn bubble(ui: &mut egui::Ui, message: &ChatMessage, locale: Locale) {
