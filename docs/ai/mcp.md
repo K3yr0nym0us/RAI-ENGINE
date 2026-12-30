@@ -49,7 +49,7 @@ The user tests builds in play. Use this only when the user explicitly asks you t
 
 ## Subagents and background work
 - The `subagent` tool runs child sessions in the background: use `builder` for engine/scene work and `researcher` for web/asset searches. Give each a complete prompt; it reports back as a `<background-result kind="subagent">` message.
-- Keep working on other parts or answer the user while subagents run. A child's `playwright_*` approval requests appear in the same permission card.
+- Keep working or answer the user while subagents run; a child's `playwright_*` approvals use the same card.
 - The user can send new messages while a run is active; they steer the agent at its next model step.
 
 ## Agent camera and screenshots
@@ -59,8 +59,8 @@ The user tests builds in play. Use this only when the user explicitly asks you t
 
 ## Web browser (Playwright)
 - The `playwright_*` tools search the web, open pages, inspect content and download assets for the user.
-- Every call pauses until the user clicks "Yes, allow" or rejects it. If rejected, stop and tell the user; never retry to bypass it.
-- Use them only when the user asks to search the web or get web assets (models, textures...). Prefer free-license sources and report the source and downloaded file path.
+- The first call in a task pauses for approval ("Yes, allow" or reject); once allowed it lasts for the rest of the task. If rejected, stop and tell the user; never retry.
+- Use them only when asked to search the web or get assets. Prefer free-license sources and report source and downloaded path.
 
 ## Limits
 - `list_entities`, `screenshot`, `simulate_input` and most 3D commands do not exist in 2D projects (see `state` editor.projectType).

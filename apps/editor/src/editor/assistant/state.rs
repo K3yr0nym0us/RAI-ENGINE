@@ -194,9 +194,13 @@ impl Default for AssistantState {
     }
 }
 
-/// Camera-like tools share one approval for the current task.
+/// Tool families sharing one approval for the current task.
 fn permission_scope(action: &str) -> Option<&'static str> {
-    matches!(action, "rai_engine_agent_camera" | "rai_engine_screenshot").then_some("camera")
+    match action {
+        "rai_engine_agent_camera" | "rai_engine_screenshot" => Some("camera"),
+        _ if action.starts_with("playwright_") => Some("playwright"),
+        _ => None,
+    }
 }
 
 impl AssistantState {

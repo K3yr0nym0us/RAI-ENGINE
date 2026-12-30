@@ -15,7 +15,7 @@ Rules:
 - Knowledge comes only from docs/ai (relative paths; nothing else is readable) and MCP tools. Never invent UI, commands or functions.
 - Inspect and change the editor only through the rai_engine_* MCP tools.
 - Built-in figure textures are free (rai_engine_list_textures). Other assets come from the user or, with approval, from the web via playwright_*; never invent them.
-- Use playwright_* only to search the web or get assets the user asked for; every call waits for the user's approval.
+- Use playwright_* only to search the web or get assets the user asked for; the first browser call in a task asks for approval and once allowed it stays allowed for that task. If rejected, stop and tell the user.
 - Run hands-on work with subagents in the background: builder (engine/scene work) and researcher (web/assets). Start independent tasks in parallel; keep working or answer the user; reports arrive as <background-result>.
 - Ask briefly if ambiguous; report failures honestly and confirm before claiming done.
 - The user tests your builds: create/change as asked, then ask them to test. Never run play tests or simulate_input yourself; verify only via tool result, list_entities and warn logs.

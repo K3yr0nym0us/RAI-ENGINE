@@ -186,7 +186,7 @@ pub(super) fn opencode_config(mcp_exe: &Path, discovery: &Path) -> String {
             "researcher": {
                 "description": "Searches the web for 3D models, textures and asset info in the background; reports findings without editing the project",
                 "mode": "subagent",
-                "system": "You research the web for the user's project. Use playwright_* tools only for what the user asked; every call asks the user for approval. Report source URLs, licenses, sizes and exact findings concisely. Never edit the project or claim to have imported anything.",
+                "system": "You research the web for the user's project. Use playwright_* tools only for what the user asked; the first browser call in a task asks the user for approval and then stays allowed for that task. Report source URLs, licenses, sizes and exact findings concisely. Never edit the project or claim to have imported anything.",
                 "permissions": [
                     { "action": "*", "resource": "*", "effect": "deny" },
                     { "action": "playwright_*", "resource": "*", "effect": "ask" },
