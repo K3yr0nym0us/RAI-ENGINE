@@ -273,11 +273,26 @@ fn action_inner(app: &mut EditorApp, action: &str, args: Value) {
                 .and_then(Value::as_str)
                 .unwrap_or("reject")
                 .to_string();
+            let grant = args
+                .get("grant")
+                .and_then(Value::as_str)
+                .map(str::to_string);
             app.assistant.permission_busy = true;
             let replied_id = request_id.clone();
             runtime::run_action_async(app, "permission_reply", move || {
-                runtime::reply_permission(&session_id, &request_id, &decision)
-                    .map(|_| json!({ "ok": true, "request_id": replied_id }))
+                match runtime::reply_permission(&session_id, &request_id, &decision) {
+                    Ok(()) => Ok(json!({
+                        "ok": true,
+                        "request_id": replied_id,
+                        "grant": grant,
+                    })),
+                    Err(error) => Ok(json!({
+                        "ok": false,
+                        "request_id": replied_id,
+                        "error": error,
+                        "grant": grant,
+                    })),
+                }
             });
         }
         _ => {}
@@ -316,22 +331,23 @@ fn apply_result_inner(app: &mut EditorApp, id: u64, action: &str, result: &Value
             return;
         }
         "permission_reply" => {
-            app.assistant.permission_busy = false;
+            let request_id = result
+                .get("request_id")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             if result.get("ok").and_then(Value::as_bool) == Some(true) {
-                app.assistant.permission_error = None;
-                if let Some(request_id) = result.get("request_id").and_then(Value::as_str) {
-                    app.assistant
-                        .permission_requests
-                        .retain(|request| request.request_id != request_id);
+                app.assistant.finish_permission_reply(request_id, None);
+                if let Some(action) = result.get("grant").and_then(Value::as_str) {
+                    app.assistant.grant_permission_for_task(action);
                 }
             } else {
-                app.assistant.permission_error = Some(
-                    result
-                        .get("error")
-                        .and_then(Value::as_str)
-                        .unwrap_or("Permission reply failed")
-                        .to_string(),
-                );
+                let error = result
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Permission reply failed")
+                    .to_string();
+                app.assistant
+                    .finish_permission_reply(request_id, Some(error));
             }
             return;
         }

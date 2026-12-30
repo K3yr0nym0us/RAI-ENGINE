@@ -384,6 +384,7 @@ pub(super) fn permission_card(ui: &mut egui::Ui, app: &mut EditorApp, locale: Lo
                             "session_id": &permission.session_id,
                             "request_id": &permission.request_id,
                             "decision": "once",
+                            "grant": &permission.action,
                         }),
                     );
                 }

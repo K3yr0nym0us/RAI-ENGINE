@@ -397,6 +397,17 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         ctx.request_repaint_after(SETTINGS_CONNECTION_REFRESH);
     }
     app.assistant.poll();
+    if let Some(permission) = app.assistant.take_auto_permission_reply() {
+        plugins::action(
+            app,
+            "permission_reply",
+            json!({
+                "session_id": &permission.session_id,
+                "request_id": &permission.request_id,
+                "decision": "once",
+            }),
+        );
+    }
     if app.assistant.open {
         app.assistant.unread = false;
     }

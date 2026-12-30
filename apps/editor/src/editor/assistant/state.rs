@@ -90,6 +90,12 @@ pub struct AssistantState {
     pub proposals: VecDeque<CommandKind>,
     /// OpenCode tool permissions waiting for the user's approval.
     pub permission_requests: Vec<AssistantPermission>,
+    /// Permission scopes the user allowed for the rest of the current task.
+    permission_grants: Vec<&'static str>,
+    /// Granted permissions waiting for their automatic `once` reply.
+    permission_auto_replies: VecDeque<AssistantPermission>,
+    /// Auto-approved permission whose reply is currently in flight.
+    permission_auto_in_flight: Option<AssistantPermission>,
     /// A permission reply is in flight.
     pub permission_busy: bool,
     /// Last permission reply failure shown in the card.
@@ -164,6 +170,9 @@ impl Default for AssistantState {
             status: ChatStatus::Idle,
             proposals: VecDeque::new(),
             permission_requests: Vec::new(),
+            permission_grants: Vec::new(),
+            permission_auto_replies: VecDeque::new(),
+            permission_auto_in_flight: None,
             permission_busy: false,
             permission_error: None,
             icon: None,
@@ -194,6 +203,11 @@ impl Default for AssistantState {
     }
 }
 
+/// Camera-like tools share one approval for the current task.
+fn permission_scope(action: &str) -> Option<&'static str> {
+    matches!(action, "rai_engine_agent_camera" | "rai_engine_screenshot").then_some("camera")
+}
+
 impl AssistantState {
     /// Sends the composer contents. While a turn is already running the
     /// message is steered into it (the chat never locks the user out), so the
@@ -210,6 +224,9 @@ impl AssistantState {
             return;
         }
         let was_busy = self.status.is_busy();
+        if !was_busy {
+            self.clear_task_permission_grants();
+        }
         let kind = BackendKind::for_new_turn();
         self.permission_error = None;
         let result = match kind {
@@ -253,10 +270,74 @@ impl AssistantState {
             message.streaming = false;
         }
         self.streaming_message_id = None;
-        self.permission_requests.clear();
-        self.permission_busy = false;
-        self.permission_error = None;
+        self.clear_task_permissions();
         self.status = ChatStatus::Idle;
+    }
+
+    /// Allows a permission action that grants a scope until the task ends.
+    /// Pending requests covered by the grant are auto-answered too.
+    pub fn grant_permission_for_task(&mut self, action: &str) {
+        let Some(scope) = permission_scope(action) else {
+            return;
+        };
+        if !self.permission_grants.contains(&scope) {
+            self.permission_grants.push(scope);
+        }
+        let mut queued = VecDeque::new();
+        self.permission_requests.retain(|pending| {
+            if permission_scope(&pending.action) == Some(scope) {
+                queued.push_back(pending.clone());
+                false
+            } else {
+                true
+            }
+        });
+        for pending in queued {
+            if !self.permission_pending_or_queued(&pending.request_id) {
+                self.permission_auto_replies.push_back(pending);
+            }
+        }
+    }
+
+    /// Takes the next granted permission to auto-reply, one at a time.
+    pub fn take_auto_permission_reply(&mut self) -> Option<AssistantPermission> {
+        if self.permission_busy {
+            return None;
+        }
+        let permission = self.permission_auto_replies.pop_front()?;
+        self.permission_auto_in_flight = Some(permission.clone());
+        Some(permission)
+    }
+
+    /// Applies a finished `permission_reply` worker result.
+    pub fn finish_permission_reply(&mut self, request_id: &str, error: Option<String>) {
+        self.permission_busy = false;
+        let auto_in_flight = self
+            .permission_auto_in_flight
+            .as_ref()
+            .is_some_and(|pending| request_id.is_empty() || pending.request_id == request_id);
+        if let Some(error) = error {
+            self.permission_error = Some(error);
+            if auto_in_flight {
+                if let Some(pending) = self.permission_auto_in_flight.take()
+                    && !self
+                        .permission_requests
+                        .iter()
+                        .any(|request| request.request_id == pending.request_id)
+                {
+                    self.permission_requests.insert(0, pending);
+                }
+            }
+            return;
+        }
+        self.permission_error = None;
+        if !request_id.is_empty() {
+            self.permission_requests
+                .retain(|pending| pending.request_id != request_id);
+        }
+        if auto_in_flight {
+            self.permission_auto_in_flight = None;
+        }
     }
 
     /// Closes the error banner without touching the history.
@@ -407,7 +488,15 @@ impl AssistantState {
                         format!("event permission action={}", request.action),
                     );
                     self.permission_error = None;
-                    if !self
+                    if self.permission_granted(&request.action) {
+                        diagnostics::breadcrumb(
+                            "assistant",
+                            format!("event permission auto-allow action={}", request.action),
+                        );
+                        if !self.permission_pending_or_queued(&request.request_id) {
+                            self.permission_auto_replies.push_back(request);
+                        }
+                    } else if !self
                         .permission_requests
                         .iter()
                         .any(|pending| pending.request_id == request.request_id)
@@ -424,8 +513,7 @@ impl AssistantState {
                         },
                     );
                     self.finish_streaming_message();
-                    self.permission_requests.clear();
-                    self.permission_busy = false;
+                    self.clear_task_permissions();
                     let answered = self
                         .messages
                         .last()
@@ -440,6 +528,31 @@ impl AssistantState {
                 }
             }
         }
+    }
+
+    fn permission_granted(&self, action: &str) -> bool {
+        permission_scope(action).is_some_and(|scope| self.permission_grants.contains(&scope))
+    }
+
+    fn permission_pending_or_queued(&self, request_id: &str) -> bool {
+        self.permission_requests
+            .iter()
+            .chain(self.permission_auto_replies.iter())
+            .chain(self.permission_auto_in_flight.iter())
+            .any(|pending| pending.request_id == request_id)
+    }
+
+    fn clear_task_permission_grants(&mut self) {
+        self.permission_grants.clear();
+        self.permission_auto_replies.clear();
+        self.permission_auto_in_flight = None;
+    }
+
+    fn clear_task_permissions(&mut self) {
+        self.permission_requests.clear();
+        self.clear_task_permission_grants();
+        self.permission_busy = false;
+        self.permission_error = None;
     }
 
     /// Removes the oldest bubbles beyond [`MAX_MESSAGES`].

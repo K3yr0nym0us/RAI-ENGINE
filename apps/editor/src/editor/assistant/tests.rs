@@ -620,3 +620,78 @@ fn permission_requests_parse_and_deduplicate_in_chat_events() {
     state.apply_events(vec![AssistantEvent::Finished(Ok(()))]);
     assert!(state.permission_requests.is_empty());
 }
+
+#[test]
+fn camera_approval_lasts_for_the_rest_of_the_task() {
+    let mut state = AssistantState::default();
+    let camera = AssistantPermission {
+        session_id: "ses_1".to_string(),
+        request_id: "per_1".to_string(),
+        action: "rai_engine_agent_camera".to_string(),
+        resources: Vec::new(),
+    };
+    state.apply_events(vec![AssistantEvent::PermissionRequest(camera.clone())]);
+    assert_eq!(state.permission_requests.len(), 1);
+
+    // The first approval succeeds and grants camera access for this task.
+    state.finish_permission_reply("per_1", None);
+    state.grant_permission_for_task(&camera.action);
+    assert!(state.permission_requests.is_empty());
+
+    // Later camera or screenshot requests are answered without a new card.
+    let screenshot = AssistantPermission {
+        request_id: "per_2".to_string(),
+        action: "rai_engine_screenshot".to_string(),
+        ..camera.clone()
+    };
+    state.apply_events(vec![AssistantEvent::PermissionRequest(screenshot.clone())]);
+    assert!(state.permission_requests.is_empty());
+    assert_eq!(state.take_auto_permission_reply(), Some(screenshot));
+    state.finish_permission_reply("per_2", None);
+
+    // Other tools still ask for permission.
+    let browser = AssistantPermission {
+        request_id: "per_3".to_string(),
+        action: "playwright_browser_navigate".to_string(),
+        ..camera.clone()
+    };
+    state.apply_events(vec![AssistantEvent::PermissionRequest(browser)]);
+    assert_eq!(state.permission_requests.len(), 1);
+
+    // The grant expires when the task ends.
+    state.apply_events(vec![AssistantEvent::Finished(Ok(()))]);
+    let next_task = AssistantPermission {
+        request_id: "per_4".to_string(),
+        ..camera
+    };
+    state.apply_events(vec![AssistantEvent::PermissionRequest(next_task)]);
+    assert_eq!(state.permission_requests.len(), 1);
+    assert!(state.take_auto_permission_reply().is_none());
+}
+
+#[test]
+fn camera_grant_auto_answers_other_pending_camera_requests() {
+    let mut state = AssistantState::default();
+    let first = AssistantPermission {
+        session_id: "ses_1".to_string(),
+        request_id: "per_1".to_string(),
+        action: "rai_engine_agent_camera".to_string(),
+        resources: Vec::new(),
+    };
+    let second = AssistantPermission {
+        request_id: "per_2".to_string(),
+        action: "rai_engine_screenshot".to_string(),
+        ..first.clone()
+    };
+    state.apply_events(vec![
+        AssistantEvent::PermissionRequest(first),
+        AssistantEvent::PermissionRequest(second.clone()),
+    ]);
+
+    state.finish_permission_reply("per_1", None);
+    state.grant_permission_for_task("rai_engine_agent_camera");
+    assert!(state.permission_requests.is_empty());
+    assert_eq!(state.take_auto_permission_reply(), Some(second));
+    state.finish_permission_reply("per_2", None);
+    assert!(state.take_auto_permission_reply().is_none());
+}

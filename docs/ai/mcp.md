@@ -52,7 +52,7 @@ The user tests builds in play. Use this only when the user explicitly asks you t
 - The user can send new messages while a run is active; they steer the agent at its next model step.
 
 ## Agent camera and screenshots
-- `agent_camera` and `screenshot` require the user's explicit approval: every call waits for the permission card ("Yes, allow" or reject). If rejected, stop and tell the user; never retry to bypass it. Use them only for fine detail or a specific visual check.
+- `agent_camera` and `screenshot` require the user's explicit approval: the first call in a task waits for the permission card ("Yes, allow" or reject). Once allowed, that permission lasts for the rest of the task, so later camera or screenshot calls do not ask again. If rejected, stop and tell the user; never retry to bypass it. Use them only for fine detail or a specific visual check.
 - `agent_camera` sets or clears an independent 3D camera (`position`/`target` in world `[x,y,z]`, optional `fov_degrees`). It never moves the editor or player camera; in edit mode its cyan frustum shows where you are looking.
 - `screenshot` with `camera: "agent"` renders offscreen from that camera (pass `position`/`target`/`fov_degrees` to set it first; `width`/`height` up to 1280) without depending on the user's camera, viewport size or editor UI/HUD. Default `camera: "editor"` captures the visible viewport with the game HUD (`include_ui: false` leaves it out).
 
