@@ -16,5 +16,5 @@ pub mod select;
 pub use error::VulkanError;
 pub use gpu::{
     FRAMES_IN_FLIGHT, FrameAcquire, FrameTarget, GpuBuffer, GpuImage, MemoryLocation,
-    PresentTarget, RtProperties, SharedGpu, VulkanOptions,
+    PresentTarget, RtProperties, SharedGpu, VulkanOptions, WorkStream,
 };

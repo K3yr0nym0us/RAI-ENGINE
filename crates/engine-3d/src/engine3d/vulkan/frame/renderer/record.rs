@@ -199,12 +199,16 @@ pub(super) fn record_frame(
     // después de `cmd_bind_descriptor_sets`, el CB queda inválido el resto del frame.
     phase!(phase, "record/volumetric_and_particles");
     let volume_wanted = input.volumetric_resolution > 0 && input.shadows && input.sun_above_horizon;
-    if let Some(retired_volume) = renderer.volumetric.ensure(
-        &renderer.gpu,
-        input.volumetric_resolution.max(8),
-        input.volumetric_steps,
-        input.volumetric_blend,
-    )? {
+    // Snapshots disable the volumetric pass; leaving the shared volume at its
+    // current resolution avoids a device wait on the first snapshot.
+    if input.volumetric_resolution > 0
+        && let Some(retired_volume) = renderer.volumetric.ensure(
+            &renderer.gpu,
+            input.volumetric_resolution.max(8),
+            input.volumetric_steps,
+            input.volumetric_blend,
+        )?
+    {
         renderer
             .particle_pool
             .rewrite_volumetric_views(&renderer.volumetric)?;

@@ -689,15 +689,37 @@ impl Targets {
 }
 
 impl FrameRenderer {
+    /// Resizes an offscreen renderer's targets without waiting on the device.
+    /// The caller must guarantee this renderer has no submission in flight.
+    pub fn set_offscreen_extent(&mut self, extent: vk::Extent2D) -> Result<(), VulkanError> {
+        if self.targets.extent == extent {
+            return Ok(());
+        }
+        self.targets = Targets::new(&self.gpu, extent, self.gbuffer_mask)?;
+        self.depth_layout = DEPTH_ATTACHMENT;
+        self.shadow_layout = DEPTH_ATTACHMENT;
+        self.shadow_size = crate::engine3d::engine::SHADOW_MAP_SIZE;
+        self.taa_history_valid = false;
+        self.history_slot = 0;
+        self.last_presented = None;
+        self.rewrite_target_descriptors_inner(false)
+    }
+
     pub fn rewrite_target_descriptors(&mut self) -> Result<(), VulkanError> {
+        self.rewrite_target_descriptors_inner(true)
+    }
+
+    fn rewrite_target_descriptors_inner(&mut self, wait_idle: bool) -> Result<(), VulkanError> {
         // Rewrites descriptor sets of ALL slots (scene, probe, sky, volume and particles):
         // no pending command buffer (other slot or a thumbnail) may still be using them.
-        self.gpu.wait_idle().map_err(|error| {
-            vk_error(
-                "esperar a la GPU antes de reescribir los descriptores de targets",
-                error,
-            )
-        })?;
+        if wait_idle {
+            self.gpu.wait_idle().map_err(|error| {
+                vk_error(
+                    "esperar a la GPU antes de reescribir los descriptores de targets",
+                    error,
+                )
+            })?;
+        }
         let device = self.gpu.device();
         for slot in 0..FRAMES {
             // binding 1 = `sampler2DArrayShadow`: la vista del array (TYPE_2D_ARRAY, 4 capas)

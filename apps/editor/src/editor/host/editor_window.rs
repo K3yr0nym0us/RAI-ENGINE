@@ -39,6 +39,7 @@ impl EditorWindow {
             paused: false,
             occluded: false,
             engine_held_buttons: Default::default(),
+            pending_agent_screenshot: None,
             modal_window: None,
             dialog_window: None,
             model_picker_window: None,
@@ -130,6 +131,7 @@ impl EditorWindow {
                         } else {
                             state.setup_default_3d_scene();
                         }
+                        state.warm_agent_snapshot();
                         let _ = proxy.send_event(UserEvent::EngineReady(Box::new(state)));
                     }
                     Err(error) => {
@@ -586,6 +588,7 @@ impl EditorWindow {
             particle_placement_active: _,
             play_ui_menu_open: _,
             engine_held_buttons: _,
+            pending_agent_screenshot: _,
             window,
         } = self;
 

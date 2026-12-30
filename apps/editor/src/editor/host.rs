@@ -184,15 +184,22 @@ impl InProcessEngine {
         }
     }
 
-    pub(crate) fn capture_agent_camera_png(
+    pub(crate) fn begin_agent_camera_png(
         &mut self,
         path: &str,
         width: u32,
         height: u32,
-    ) -> Result<(u32, u32), String> {
+    ) -> Result<(), String> {
         match self {
-            Self::Three(app) => app.capture_agent_camera_png(path, width, height),
+            Self::Three(app) => app.begin_agent_camera_png(path, width, height),
             Self::Two(_) => Err("agent camera is only available for 3D projects".into()),
+        }
+    }
+
+    pub(crate) fn poll_agent_camera_png(&mut self) -> Option<(String, Result<(u32, u32), String>)> {
+        match self {
+            Self::Three(app) => app.poll_agent_camera_png(),
+            Self::Two(_) => None,
         }
     }
 
@@ -345,6 +352,8 @@ pub(super) struct EditorWindow {
     play_ui_menu_open: bool,
     /// Mouse buttons whose press reached the engine: their release must too.
     engine_held_buttons: std::collections::HashSet<winit::event::MouseButton>,
+    /// MCP call parked while the offscreen agent screenshot completes.
+    pending_agent_screenshot: Option<mcp::PendingAgentScreenshot>,
     /// Kept last: fields drop in declaration order, so the native window must
     /// outlive the embedded engine `State` and its GPU/surface teardown.
     window: Arc<Window>,

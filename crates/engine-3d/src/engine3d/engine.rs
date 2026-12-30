@@ -47,6 +47,8 @@ pub struct State {
     /// Separate offscreen renderer for the agent camera, created on demand so
     /// snapshots never disturb the editor/player render state.
     pub agent_snapshot_renderer: Option<crate::engine3d::vulkan::FrameRenderer>,
+    /// Deferred offscreen capture pipeline for the agent camera.
+    pub(crate) agent_snapshot: crate::engine3d::engine::render::AgentSnapshotState,
     /// BVH software memoizado: `(hash de escena, blob con nodos/triángulos/materiales)`.
     pub rt_scene_cache: Option<(u64, std::sync::Arc<crate::engine3d::bvh::RtSceneBlob>)>,
     pub size: PhysicalSize<u32>,

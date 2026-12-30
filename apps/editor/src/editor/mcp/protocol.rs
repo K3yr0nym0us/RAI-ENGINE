@@ -217,8 +217,8 @@ fn apply_wait(
     ui: UiResult,
     log: &EventLog,
 ) -> Result<Value, JsonRpcError> {
-    // Agent-camera screenshots render synchronously offscreen; the result
-    // already carries the PNG path, with no viewport_captured event to wait for.
+    // Agent-camera screenshots render offscreen and answer once the PNG is
+    // written; the result carries the path, with no viewport_captured event to wait for.
     if name == "screenshot"
         && ui
             .value

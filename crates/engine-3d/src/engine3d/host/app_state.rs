@@ -178,18 +178,25 @@ impl App {
         state.place_blueprint_instance(&bp, position, rotation, scale)
     }
 
-    /// Offscreen PNG from the independent agent camera; never moves the user's
-    /// editor or player camera.
-    pub fn capture_agent_camera_png(
+    /// Starts an offscreen PNG from the independent agent camera; never moves the
+    /// user's editor or player camera and never blocks on the GPU.
+    pub fn begin_agent_camera_png(
         &mut self,
         path: &str,
         width: u32,
         height: u32,
-    ) -> Result<(u32, u32), String> {
+    ) -> Result<(), String> {
         self.state
             .as_mut()
             .ok_or_else(|| "engine is not ready yet".to_string())?
-            .capture_agent_camera_png(path, width, height)
+            .begin_agent_camera_png(path, width, height)
+    }
+
+    /// Advances the pending agent camera screenshot without blocking.
+    pub fn poll_agent_camera_png(&mut self) -> Option<(String, Result<(u32, u32), String>)> {
+        self.state
+            .as_mut()
+            .and_then(|state| state.poll_agent_camera_png())
     }
 
     pub fn is_preview_playing(&self) -> bool {

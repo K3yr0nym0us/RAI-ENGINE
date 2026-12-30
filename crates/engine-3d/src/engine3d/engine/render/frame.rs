@@ -980,6 +980,15 @@ impl State {
             .as_ref()
             .map(|array| array.image());
 
+        let (rtx, ssr_preset) = if snapshot {
+            let mut rtx = self.rtx_preset();
+            rtx.resolution_scale = 1.0;
+            let mut ssr_preset = self.ssr_preset();
+            ssr_preset.resolution_scale = 1.0;
+            (rtx, ssr_preset)
+        } else {
+            (self.rtx_preset(), self.ssr_preset())
+        };
         let input = crate::engine3d::vulkan::FrameInput {
             scene: scene_bytes,
             sky: self.sky_uniform_for_frame(),
@@ -1002,8 +1011,8 @@ impl State {
             reflections,
             ssr,
             raytracing,
-            rtx: self.rtx_preset(),
-            ssr_preset: self.ssr_preset(),
+            rtx,
+            ssr_preset,
             probe_captures: &probe_captures,
             static_batches: &static_batches,
             shadow_static_batches: &shadow_static_batches,

@@ -735,6 +735,7 @@ pub(super) fn build_new(
         taa_frame: 0,
         taa_history_valid: false,
         last_reflection_mode: 0,
+        offscreen: false,
         last_presented: None,
         rt_scale: 1.0,
         ssr_scale: 1.0,

@@ -147,6 +147,7 @@ impl State {
             clear_color: [0.72, 0.86, 0.98, 1.0],
             frame_renderer,
             agent_snapshot_renderer: None,
+            agent_snapshot: Default::default(),
             rt_scene_cache: None,
             vsync_enabled: false,
             prev_view_proj: identity_vp,

@@ -4,7 +4,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 
 use super::EditorWindow;
-use crate::editor::mcp::UiResult;
+use crate::editor::mcp::{UiCall, UiResult};
+
+pub(super) struct PendingAgentScreenshot {
+    tool: String,
+    arguments: Value,
+    reply: std::sync::mpsc::SyncSender<Result<UiResult, String>>,
+    baseline_seq: u64,
+    path: String,
+}
 
 fn parse_vec3_arg(value: Option<&Value>, name: &str) -> Result<[f32; 3], String> {
     parse_float_array::<3>(value, name)
@@ -37,6 +45,149 @@ use crate::editor::mcp::state;
 use crate::editor::mcp::validate::{reject_hidden_authoring, validate_engine_command};
 
 impl EditorWindow {
+    /// Entry point for MCP calls from the server thread. Normal tools answer
+    /// immediately; an agent-camera screenshot is parked until its offscreen
+    /// capture finishes and answered on a later frame.
+    pub(super) fn handle_mcp_call(&mut self, call: UiCall) {
+        let UiCall {
+            tool,
+            arguments,
+            reply,
+        } = call;
+        if tool == "screenshot" && arguments.get("camera").and_then(Value::as_str) == Some("agent")
+        {
+            if self.pending_agent_screenshot.is_some() {
+                let error = "another agent screenshot is still in progress".to_string();
+                if let Some(line) =
+                    crate::editor::mcp::activity::console_line(&tool, &arguments, Some(&error))
+                {
+                    self.app.push_log(line, true);
+                }
+                let _ = reply.send(Err(error));
+                self.window.request_redraw();
+                return;
+            }
+            match self.start_agent_screenshot(&arguments) {
+                Ok((baseline_seq, path)) => {
+                    self.pending_agent_screenshot = Some(PendingAgentScreenshot {
+                        tool,
+                        arguments,
+                        reply,
+                        baseline_seq,
+                        path,
+                    });
+                    self.window.request_redraw();
+                }
+                Err(error) => {
+                    if let Some(line) =
+                        crate::editor::mcp::activity::console_line(&tool, &arguments, Some(&error))
+                    {
+                        self.app.push_log(line, true);
+                    }
+                    let _ = reply.send(Err(error));
+                    self.window.request_redraw();
+                }
+            }
+            return;
+        }
+        let result = self.execute_mcp_call(&tool, &arguments);
+        let _ = reply.send(result);
+        self.window.request_redraw();
+    }
+
+    /// Polls the pending agent screenshot. Returns `true` while it is still in
+    /// flight; when finished, sends the MCP reply and returns `false`.
+    pub(super) fn poll_pending_agent_screenshot(&mut self) -> bool {
+        let Some(pending_path) = self
+            .pending_agent_screenshot
+            .as_ref()
+            .map(|pending| pending.path.clone())
+        else {
+            return false;
+        };
+        let outcome = match self.engine.as_mut() {
+            Some(engine) => engine.poll_agent_camera_png(),
+            None => Some((pending_path, Err("engine is not ready yet".to_string()))),
+        };
+        let Some((out_path, result)) = outcome else {
+            return true;
+        };
+        let pending = self
+            .pending_agent_screenshot
+            .take()
+            .expect("pending agent screenshot was checked");
+        let path = if out_path.is_empty() {
+            pending.path
+        } else {
+            out_path
+        };
+        let result = match result {
+            Ok((width, height)) => Ok(UiResult {
+                value: json!({
+                    "ok": true,
+                    "path": path,
+                    "width": width,
+                    "height": height,
+                    "camera": "agent",
+                    "immediate": true,
+                }),
+                baseline_seq: pending.baseline_seq,
+            }),
+            Err(error) => {
+                let _ = std::fs::remove_file(&path);
+                Err(error)
+            }
+        };
+        let error = result.as_ref().err().map(String::as_str);
+        if let Some(line) =
+            crate::editor::mcp::activity::console_line(&pending.tool, &pending.arguments, error)
+        {
+            self.app.push_log(line, error.is_some());
+        }
+        let _ = pending.reply.send(result);
+        self.window.request_redraw();
+        false
+    }
+
+    fn start_agent_screenshot(&mut self, args: &Value) -> Result<(u64, String), String> {
+        if !self.app.cli.context.is_3d() {
+            return Err("screenshot is only available for 3D projects".into());
+        }
+        if self.engine.is_none() {
+            return Err("engine is not ready yet".into());
+        }
+        if args.get("position").is_some() || args.get("target").is_some() {
+            let eye = parse_vec3_arg(args.get("position"), "position")?;
+            let target = parse_vec3_arg(args.get("target"), "target")?;
+            let fov_degrees = args
+                .get("fov_degrees")
+                .and_then(Value::as_f64)
+                .unwrap_or(55.0) as f32;
+            self.engine
+                .as_mut()
+                .ok_or_else(|| "engine is not ready yet".to_string())?
+                .set_agent_camera(eye, target, fov_degrees)?;
+        }
+        let width = args.get("width").and_then(Value::as_u64).unwrap_or(0) as u32;
+        let height = args.get("height").and_then(Value::as_u64).unwrap_or(0) as u32;
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "rai-editor-agent-view-{}-{}.png",
+            std::process::id(),
+            nanos
+        ));
+        let path_str = path.to_string_lossy().to_string();
+        let baseline_seq = events::current_seq();
+        self.engine
+            .as_mut()
+            .ok_or_else(|| "engine is not ready yet".to_string())?
+            .begin_agent_camera_png(&path_str, width, height)?;
+        Ok((baseline_seq, path_str))
+    }
+
     pub(super) fn execute_mcp_call(
         &mut self,
         tool: &str,
@@ -228,47 +379,7 @@ impl EditorWindow {
             .and_then(Value::as_str)
             .unwrap_or("editor");
         if camera == "agent" {
-            let baseline_seq = events::current_seq();
-            if args.get("position").is_some() || args.get("target").is_some() {
-                let eye = parse_vec3_arg(args.get("position"), "position")?;
-                let target = parse_vec3_arg(args.get("target"), "target")?;
-                let fov_degrees = args
-                    .get("fov_degrees")
-                    .and_then(Value::as_f64)
-                    .unwrap_or(55.0) as f32;
-                self.engine
-                    .as_mut()
-                    .ok_or_else(|| "engine is not ready yet".to_string())?
-                    .set_agent_camera(eye, target, fov_degrees)?;
-            }
-            let width = args.get("width").and_then(Value::as_u64).unwrap_or(0) as u32;
-            let height = args.get("height").and_then(Value::as_u64).unwrap_or(0) as u32;
-            let nanos = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_nanos();
-            let path = std::env::temp_dir().join(format!(
-                "rai-editor-agent-view-{}-{}.png",
-                std::process::id(),
-                nanos
-            ));
-            let path_str = path.to_string_lossy().to_string();
-            let (out_width, out_height) = self
-                .engine
-                .as_mut()
-                .ok_or_else(|| "engine is not ready yet".to_string())?
-                .capture_agent_camera_png(&path_str, width, height)?;
-            return Ok(UiResult {
-                value: json!({
-                    "ok": true,
-                    "path": path_str,
-                    "width": out_width,
-                    "height": out_height,
-                    "camera": "agent",
-                    "immediate": true,
-                }),
-                baseline_seq,
-            });
+            return Err("agent camera screenshots are handled asynchronously".into());
         }
         if camera != "editor" {
             return Err("screenshot.camera must be 'editor' or 'agent'".into());

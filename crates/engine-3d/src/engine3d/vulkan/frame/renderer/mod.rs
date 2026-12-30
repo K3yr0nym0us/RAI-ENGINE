@@ -18,6 +18,8 @@ mod capture;
 mod init;
 mod record;
 
+pub(crate) use self::capture::encode_linear_rgba8_to_srgb_in_place;
+
 pub struct FrameRenderer {
     pub(super) gpu: SharedGpu,
     pub(super) targets: Targets,
@@ -95,6 +97,9 @@ pub struct FrameRenderer {
     pub(super) taa_history_valid: bool,
     /// Última combinación SSR/RT (bit 0 = SSR, bit 1 = RT) para invalidar el historial TAA.
     pub(super) last_reflection_mode: u8,
+    /// Offscreen-only renderer (agent snapshots): its caller guarantees no work
+    /// is in flight when targets/descriptors are rewritten, so it skips device waits.
+    pub(super) offscreen: bool,
     /// Última imagen realmente presentada al swapchain (tras TAA/debug). `None` si aún no
     /// se ha renderizado ningún frame o si los targets se recrearon.
     pub(super) last_presented: Option<PresentedImage>,
@@ -276,7 +281,9 @@ impl FrameRenderer {
         albedo: &GpuImage,
         extent: vk::Extent2D,
     ) -> Result<Self, VulkanError> {
-        init::build_new(gpu, albedo, extent)
+        let mut renderer = init::build_new(gpu, albedo, extent)?;
+        renderer.offscreen = true;
+        Ok(renderer)
     }
 
     /// El fondo (raygen/mode 0) SIEMPRE se traza al extent completo: el preset RTX solo
@@ -436,13 +443,16 @@ impl FrameRenderer {
         );
         let device = self.gpu.device();
         // Descriptor sets of ALL slots are rewritten: wait for in-flight frames to finish
-        // (and any pending thumbnail, which uses slot 0's sets).
-        self.gpu.wait_idle().map_err(|error| {
-            vk_error(
-                "esperar a la GPU antes de reenlazar los arrays de texturas",
-                error,
-            )
-        })?;
+        // (and any pending thumbnail, which uses slot 0's sets). The offscreen renderer
+        // has no work in flight when its caller starts a capture.
+        if !self.offscreen {
+            self.gpu.wait_idle().map_err(|error| {
+                vk_error(
+                    "esperar a la GPU antes de reenlazar los arrays de texturas",
+                    error,
+                )
+            })?;
+        }
         for slot in 0..FRAMES {
             // b0 del set de albedo: array estándar.
             write_combined(

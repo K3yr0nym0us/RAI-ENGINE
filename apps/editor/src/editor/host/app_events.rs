@@ -77,9 +77,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         match event {
             UserEvent::Mcp(call) => {
                 if let Some(editor) = self.editor.as_mut() {
-                    let result = editor.execute_mcp_call(&call.tool, &call.arguments);
-                    let _ = call.reply.send(result);
-                    editor.window.request_redraw();
+                    editor.handle_mcp_call(call);
                 } else {
                     let _ = call.reply.send(Err("editor window is not ready".into()));
                 }
@@ -569,8 +567,17 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 exit_editor_now(self.cli.temp_extract_dir.as_deref());
             }
         }
+        let capture_pending = self
+            .editor
+            .as_mut()
+            .is_some_and(|editor| editor.poll_pending_agent_screenshot());
+        let capture_wake = || Instant::now() + Duration::from_millis(8);
         if self.editor.as_ref().is_some_and(|editor| editor.paused) {
-            event_loop.set_control_flow(ControlFlow::Wait);
+            event_loop.set_control_flow(if capture_pending {
+                ControlFlow::WaitUntil(capture_wake())
+            } else {
+                ControlFlow::Wait
+            });
             return;
         }
         // Minimizada/oculta y sin aux abiertas: dormir hasta el próximo evento
@@ -583,7 +590,11 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             .as_ref()
             .is_some_and(|editor| !editor.can_present() && !editor.has_aux_window())
         {
-            event_loop.set_control_flow(ControlFlow::Wait);
+            event_loop.set_control_flow(if capture_pending {
+                ControlFlow::WaitUntil(capture_wake())
+            } else {
+                ControlFlow::Wait
+            });
             return;
         }
         let now = Instant::now();
@@ -630,6 +641,11 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 self.next_frame_at = now + frame_duration;
             }
         }
-        event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_frame_at));
+        let wake = if capture_pending {
+            self.next_frame_at.min(capture_wake())
+        } else {
+            self.next_frame_at
+        };
+        event_loop.set_control_flow(ControlFlow::WaitUntil(wake));
     }
 }

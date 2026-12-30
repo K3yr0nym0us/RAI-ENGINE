@@ -262,6 +262,7 @@ mod queue;
 mod retire;
 mod swapchain;
 mod sync;
+mod work_stream;
 
 pub use self::frame::{FrameAcquire, FrameTarget};
 use self::frame_driver::FrameDriver;
@@ -281,6 +282,7 @@ pub use self::sync::{
     BarrierScope, access_flags2, buffer_memory_barrier2, image_memory_barrier2,
     pipeline_stage_flags2,
 };
+pub use self::work_stream::WorkStream;
 
 impl SharedGpu {
     pub fn hw_rt(&self) -> bool {
