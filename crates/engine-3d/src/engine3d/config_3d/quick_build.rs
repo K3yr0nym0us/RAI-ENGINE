@@ -48,6 +48,8 @@ pub struct QuickBuildBlueprint {
     pub geometry: Option<BlueprintGeometry>,
     /// Non-empty when the blueprint groups several entities.
     pub parts: Vec<crate::engine3d::ipc::BlueprintPartMeta>,
+    /// Root scale stored by the blueprint manifest, when present.
+    pub scale: Option<[f32; 3]>,
 }
 
 impl QuickBuildBlueprint {
@@ -87,6 +89,7 @@ impl QuickBuildBlueprint {
                 meta.merged_mesh.as_ref(),
             ),
             parts: meta.parts.clone(),
+            scale: meta.scale,
         };
         if bp.entity_category.is_none() {
             bp.entity_category =

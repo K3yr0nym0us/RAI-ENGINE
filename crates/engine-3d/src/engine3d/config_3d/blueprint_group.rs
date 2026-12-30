@@ -253,12 +253,10 @@ impl State {
         };
         let label = entity_label_for_category(category.as_deref());
         let name = self.next_numbered_entity_name(label);
-        let path = bp
-            .model
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .ok_or_else(|| "blueprint has neither geometry nor a model".to_string())?;
+        let path = bp.model.trim();
+        if path.is_empty() {
+            return Err("blueprint has neither geometry nor a model".to_string());
+        }
         let id = self.spawn_cached_model_from_save(
             path,
             position,
