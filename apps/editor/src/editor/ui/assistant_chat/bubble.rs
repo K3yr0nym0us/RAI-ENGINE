@@ -676,50 +676,50 @@ pub(super) fn composer(
     ui.horizontal(|ui| {
         let buttons = if busy { 76.0 } else { 38.0 };
         let width = (ui.available_width() - buttons).max(120.0);
-        // White-bubble scope gets a white field with a clearly visible
-        // border: the catalog text_field hardcodes dark INPUT_BG (dark theme)
-        // and its border was near-invisible. Kept enabled while busy so the
-        // user can always steer the assistant.
-        let field = egui::Frame::new()
-            .fill(egui::Color32::WHITE)
-            .stroke(egui::Stroke::new(1.5, theme::BORDER))
-            .corner_radius(6)
-            .inner_margin(egui::Margin::same(0))
-            .show(ui, |ui| {
-                ui.set_width(width);
-                egui::ScrollArea::vertical()
-                    .id_salt("editor_assistant_composer_scroll")
-                    .max_height(layout.field_height)
-                    .min_scrolled_height(0.0)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        let field_width = ui.available_width();
-                        ui.add(
-                            egui::TextEdit::multiline(&mut app.assistant.input)
-                                // Stable id: suggestion/picker insertions
-                                // above must never re-id this field (that reset its
-                                // focus state when typing "/").
-                                .id(egui::Id::new("editor_assistant_composer"))
-                                .desired_width(field_width)
-                                .desired_rows(1)
-                                .vertical_align(egui::Align::Center)
-                                .min_size(egui::vec2(0.0, layout.field_height))
-                                // Shift+Enter inserts a newline; plain Enter submits below.
-                                .return_key(egui::KeyboardShortcut::new(
-                                    egui::Modifiers::SHIFT,
-                                    egui::Key::Enter,
-                                ))
-                                // The outer frame draws the single border; the inner
-                                // TextEdit only contributes its padding and text.
-                                .frame(
-                                    egui::Frame::NONE
-                                        .inner_margin(egui::Margin::symmetric(8, 4)),
-                                )
-                                .hint_text(tr(locale, "Ask RAI-AGENT…")),
-                        )
-                    })
-                    .inner
-            })
+        // The TextEdit owns its white fill and border directly; no extra
+        // wrapper frame that could steal height or clip the input.
+        let field = ui
+            .allocate_ui_with_layout(
+                egui::vec2(width, layout.field_height),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_width(width);
+                    egui::ScrollArea::vertical()
+                        .id_salt("editor_assistant_composer_scroll")
+                        .max_height(layout.field_height)
+                        .min_scrolled_height(0.0)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            let field_width = ui.available_width();
+                            ui.add(
+                                egui::TextEdit::multiline(&mut app.assistant.input)
+                                    // Stable id: suggestion/picker insertions
+                                    // above must never re-id this field (that reset its
+                                    // focus state when typing "/").
+                                    .id(egui::Id::new("editor_assistant_composer"))
+                                    .desired_width(field_width)
+                                    .desired_rows(1)
+                                    .vertical_align(egui::Align::Center)
+                                    .min_size(egui::vec2(0.0, layout.field_height))
+                                    // Shift+Enter inserts a newline; plain Enter submits below.
+                                    .return_key(egui::KeyboardShortcut::new(
+                                        egui::Modifiers::SHIFT,
+                                        egui::Key::Enter,
+                                    ))
+                                    // The TextEdit itself paints the single border and fill.
+                                    .frame(
+                                        egui::Frame::new()
+                                            .fill(egui::Color32::WHITE)
+                                            .stroke(egui::Stroke::new(1.5, theme::BORDER))
+                                            .corner_radius(6)
+                                            .inner_margin(egui::Margin::symmetric(8, 4)),
+                                    )
+                                    .hint_text(tr(locale, "Ask RAI-AGENT.")),
+                            )
+                        })
+                        .inner
+                },
+            )
             .inner;
         if field.has_focus() && ui.input(|input| plain_enter_pressed(&input.events)) {
             submitted = true;

@@ -326,10 +326,10 @@ pub(super) const COMPOSER_TOP_GAP: f32 = 10.0;
 pub(super) const COMPOSER_MAX_LINES: usize = 6;
 /// Minimum height of the multiline composer text field.
 pub(super) const COMPOSER_FIELD_MIN_HEIGHT: f32 = 34.0;
-/// Vertical inner margin of the composer `TextEdit` (4 top + 4 bottom).
-pub(super) const COMPOSER_FIELD_MARGIN_Y: f32 = 8.0;
-/// Horizontal inner margin of the composer `TextEdit` (8 left + 8 right).
-pub(super) const COMPOSER_FIELD_MARGIN_X: f32 = 16.0;
+/// Vertical frame margin of the composer `TextEdit` (4 top/bottom + 1.5 stroke each).
+pub(super) const COMPOSER_FIELD_MARGIN_Y: f32 = 11.0;
+/// Horizontal frame margin of the composer `TextEdit` (8 left/right + 1.5 stroke each).
+pub(super) const COMPOSER_FIELD_MARGIN_X: f32 = 19.0;
 /// Horizontal space reserved for the composer send/stop buttons.
 const COMPOSER_BUTTONS_IDLE: f32 = 38.0;
 const COMPOSER_BUTTONS_BUSY: f32 = 76.0;
