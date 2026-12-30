@@ -142,9 +142,6 @@ pub struct AssistantState {
     /// Manual chat-bubble size from edge dragging this session (kept
     /// across close/reopen; never cleared by picker/chat close paths).
     pub bubble_user_size: Option<egui::Vec2>,
-    /// Last rendered bubble height, used to keep the bubble bottom-anchored
-    /// while its auto height changes.
-    pub(crate) bubble_rendered_height: Option<f32>,
     /// Composer text for which the `/models` autocomplete suggestion was
     /// dismissed with Esc (reappears only when the input changes).
     pub models_suggestion_dismissed_for: Option<String>,
@@ -197,7 +194,6 @@ impl Default for AssistantState {
             server_was_running: false,
             models_picker_open: false,
             bubble_user_size: None,
-            bubble_rendered_height: None,
             models_suggestion_dismissed_for: None,
             composer_refocus: false,
             stub: StubBackend::default(),

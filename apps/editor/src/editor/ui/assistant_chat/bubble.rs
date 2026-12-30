@@ -45,15 +45,8 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
         )
     };
     let size = effective_bubble_size(height, user_size, content);
-    let max_height = (content.height() - EDGE_MARGIN * 2.0).max(1.0);
-    let placement_height = app
-        .assistant
-        .bubble_rendered_height
-        .unwrap_or(size.y)
-        .min(max_height);
-    let (pos, tail) = bubble_placement(pet, egui::vec2(size.x, placement_height), content);
+    let (pos, tail) = bubble_placement(pet, size, content);
 
-    let mut rendered_height = placement_height;
     egui::Area::new(egui::Id::new("editor_assistant_bubble"))
         .order(egui::Order::Foreground)
         .fixed_pos(pos)
@@ -66,11 +59,7 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
                 .inner_margin(egui::Margin::same(BUBBLE_MARGIN as i8))
                 .show(ui, |ui| {
                     ui.set_width(size.x - BUBBLE_MARGIN * 2.0);
-                    if collapsed {
-                        ui.set_height(BUBBLE_COLLAPSED_HEIGHT - BUBBLE_MARGIN * 2.0);
-                    } else if user_size.is_some() {
-                        ui.set_min_height(size.y - BUBBLE_MARGIN * 2.0);
-                    }
+                    ui.set_height(size.y - BUBBLE_MARGIN * 2.0);
                     // White-bubble scope: light visuals so default widget
                     // text, inputs and scrollbars read dark-on-white. The
                     // settings popup keeps the dark theme (own scope).
@@ -89,7 +78,6 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
                     });
                 });
             let rect = frame.response.rect;
-            rendered_height = rect.height();
             let tip_y = pet
                 .center()
                 .y
@@ -119,7 +107,7 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
                 }
                 if response.dragged() {
                     app.assistant.bubble_user_size = Some(resized_bubble_size(
-                        egui::vec2(size.x, rendered_height),
+                        size,
                         edge,
                         response.drag_delta(),
                         tail,
@@ -128,10 +116,6 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
                 }
             }
         });
-    if (rendered_height - placement_height).abs() > 0.5 {
-        ctx.request_repaint();
-    }
-    app.assistant.bubble_rendered_height = Some(rendered_height);
 }
 
 /// Rounded tail joining the bubble with the mascot, like the CSS overlay's
