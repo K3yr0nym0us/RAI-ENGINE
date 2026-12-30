@@ -315,7 +315,12 @@ pub(super) fn permission_card(ui: &mut egui::Ui, app: &mut EditorApp, locale: Lo
                         .color(theme::WARNING_ON_WHITE),
                 );
             });
-            let detail = if permission.resources.is_empty() {
+            let detail = if matches!(
+                permission.action.as_str(),
+                "rai_engine_agent_camera" | "rai_engine_screenshot"
+            ) {
+                tr(locale, "Camera").to_string()
+            } else if permission.resources.is_empty() {
                 permission.action.clone()
             } else {
                 format!(

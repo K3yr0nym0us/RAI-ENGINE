@@ -379,6 +379,23 @@ fn opencode_config_emits_mcp_bridge_and_permissions() {
     assert!(permissions.iter().any(|entry| {
         entry["action"] == "playwright_*" && entry["resource"] == "*" && entry["effect"] == "ask"
     }));
+    for action in ["rai_engine_agent_camera", "rai_engine_screenshot"] {
+        let ask = permissions
+            .iter()
+            .position(|entry| {
+                entry["action"] == action && entry["resource"] == "*" && entry["effect"] == "ask"
+            })
+            .expect("camera permission must ask");
+        let allow = permissions
+            .iter()
+            .position(|entry| {
+                entry["action"] == "rai_engine_*"
+                    && entry["resource"] == "*"
+                    && entry["effect"] == "allow"
+            })
+            .expect("engine wildcard allow");
+        assert!(ask > allow, "{action} ask must override rai_engine_* allow");
+    }
     assert!(permissions.iter().any(|entry| {
         entry["action"] == "subagent" && entry["resource"] == "researcher" && entry["effect"] == "allow"
     }));
@@ -414,6 +431,12 @@ fn opencode_config_emits_mcp_bridge_and_permissions() {
         rules
             .iter()
             .any(|rule| rule["action"] == "rai_engine_*" && rule["effect"] == "allow")
+            && rules
+                .iter()
+                .any(|rule| rule["action"] == "rai_engine_agent_camera" && rule["effect"] == "ask")
+            && rules
+                .iter()
+                .any(|rule| rule["action"] == "rai_engine_screenshot" && rule["effect"] == "ask")
     }));
     assert!(value.get("plugins").is_none());
     let serialized = value.to_string();

@@ -140,6 +140,8 @@ pub(super) fn opencode_config(mcp_exe: &Path, discovery: &Path) -> String {
                 "permissions": [
                     { "action": "*", "resource": "*", "effect": "deny" },
                     { "action": "rai_engine_*", "resource": "*", "effect": "allow" },
+                    { "action": "rai_engine_agent_camera", "resource": "*", "effect": "ask" },
+                    { "action": "rai_engine_screenshot", "resource": "*", "effect": "ask" },
                     { "action": "read", "resource": "docs/ai/**", "effect": "allow" },
                     { "action": "glob", "resource": "docs/ai/**", "effect": "allow" },
                     { "action": "grep", "resource": "docs/ai/**", "effect": "allow" }
@@ -173,7 +175,9 @@ pub(super) fn opencode_config(mcp_exe: &Path, discovery: &Path) -> String {
             { "action": "read", "resource": "docs/ai/**", "effect": "allow" },
             { "action": "glob", "resource": "docs/ai/**", "effect": "allow" },
             { "action": "grep", "resource": "docs/ai/**", "effect": "allow" },
-            { "action": "rai_engine_*", "resource": "*", "effect": "allow" }
+            { "action": "rai_engine_*", "resource": "*", "effect": "allow" },
+            { "action": "rai_engine_agent_camera", "resource": "*", "effect": "ask" },
+            { "action": "rai_engine_screenshot", "resource": "*", "effect": "ask" }
         ]
     });
     serde_json::to_string_pretty(&config).unwrap_or_else(|_| "{}".to_string())
