@@ -19,16 +19,12 @@ use crate::engine3d::engine::State;
 /// Radián por píxel. Igual que `orbit_editor_viewport` para que la sensibilidad no cambie de un
 /// gesto a otro.
 pub const FLY_LOOK_SENSITIVITY: f32 = 0.005;
-/// Velocidad (m/s) en la distancia orbital de referencia.
+/// Velocidad de vuelo (m/s), constante e independiente del zoom orbital.
 pub const FLY_BASE_SPEED: f32 = 7.0;
-pub const FLY_SPEED_REFERENCE: f32 = 8.0;
 /// Teclas de vuelo se aceleran con Shift (sprint), como en un editor típico.
 pub const FLY_SPRINT_FACTOR: f32 = 3.0;
 /// Tope de cabeceo: deja 0.05 rad para que el `look_at` nunca quede degenerado.
 pub const FLY_PITCH_LIMIT: f32 = std::f32::consts::FRAC_PI_2 - 0.05;
-/// Rango útil de velocidad: cerca se navega fino, lejos rápido, sin volverse inutilizable.
-pub const FLY_SPEED_MIN: f32 = 1.5;
-pub const FLY_SPEED_MAX: f32 = 60.0;
 
 /// Dirección de visionado para ángulos orbitales del editor.
 ///
@@ -61,12 +57,6 @@ pub fn orbit_right(yaw: f32, pitch: f32) -> Vec3 {
     let flat = orbit_flat_forward(yaw, pitch);
     let right = flat.cross(Vec3::Y);
     right.normalize_or_zero()
-}
-
-/// Velocidad de vuelo según la distancia orbital actual.
-pub fn fly_speed_for_distance(distance: f32) -> f32 {
-    let distance = distance.max(0.5);
-    (FLY_BASE_SPEED * (distance / FLY_SPEED_REFERENCE)).clamp(FLY_SPEED_MIN, FLY_SPEED_MAX)
 }
 
 /// Ejes de vuelo pedidos por teclado: `(adelante, derecha, arriba, sprint)`, cada eje en `-1..=1`.
@@ -111,15 +101,14 @@ impl State {
         if forward == 0.0 && right == 0.0 && up == 0.0 {
             return;
         }
-        let (yaw, pitch, distance) = self.viewport_orbit_angles();
+        let (yaw, pitch, _) = self.viewport_orbit_angles();
         let step = orbit_flat_forward(yaw, pitch) * forward
             + orbit_right(yaw, pitch) * right
             + Vec3::Y * up;
         if step.length_squared() < 1e-8 {
             return;
         }
-        let speed = fly_speed_for_distance(distance);
-        self.editor_orbit_target += step.normalize() * speed * dt.max(0.0);
+        self.editor_orbit_target += step.normalize() * FLY_BASE_SPEED * dt.max(0.0);
         self.sync_editor_camera_entity_from_viewport();
     }
 
@@ -188,10 +177,11 @@ mod tests {
     }
 
     #[test]
-    fn speed_grows_with_distance_and_stays_bounded() {
-        assert!(fly_speed_for_distance(40.0) > fly_speed_for_distance(4.0));
-        assert!(fly_speed_for_distance(0.1) >= FLY_SPEED_MIN - 1e-5);
-        assert!(fly_speed_for_distance(9999.0) <= FLY_SPEED_MAX + 1e-5);
+    fn speed_is_constant_and_independent_of_distance() {
+        // El vuelo usa FLY_BASE_SPEED fijo: el zoom orbital ya no escala la velocidad.
+        assert!((FLY_BASE_SPEED - 7.0).abs() < 1e-5);
+        assert!(FLY_BASE_SPEED > 0.0);
+        assert!((FLY_SPRINT_FACTOR - 3.0).abs() < 1e-5);
     }
 
     #[test]
