@@ -365,10 +365,77 @@ pub(super) fn bubble_extras_height(
     total
 }
 
+/// Single-line composer block height (4px gap + one-line field row).
+pub(super) const COMPOSER_MIN_HEIGHT: f32 = 40.0;
+/// Extra composer block height per visible line above the first.
+pub(super) const COMPOSER_LINE_HEIGHT: f32 = 18.0;
+/// Maximum visible composer lines before the field scrolls internally.
+pub(super) const COMPOSER_MAX_LINES: usize = 6;
+/// Minimum height of the multiline composer text field.
+pub(super) const COMPOSER_FIELD_MIN_HEIGHT: f32 = 26.0;
+/// Horizontal space reserved for the composer send/stop buttons.
+const COMPOSER_BUTTONS_IDLE: f32 = 38.0;
+const COMPOSER_BUTTONS_BUSY: f32 = 76.0;
+/// Approximate advance of one ASCII character in the composer font.
+const COMPOSER_CHAR_WIDTH: f32 = 7.5;
+/// Inner text-field space taken by margins and a possible scrollbar.
+const COMPOSER_TEXT_INSET: f32 = 24.0;
+
+/// Number of visual lines needed for `input` in a composer of `bubble_width`.
+pub(super) fn composer_lines(input: &str, bubble_width: f32, busy: bool) -> usize {
+    let content_width = (bubble_width - BUBBLE_MARGIN * 2.0).max(120.0);
+    let buttons = if busy {
+        COMPOSER_BUTTONS_BUSY
+    } else {
+        COMPOSER_BUTTONS_IDLE
+    };
+    let field_width = (content_width - buttons).max(120.0);
+    let text_width = (field_width - COMPOSER_TEXT_INSET).max(40.0);
+    let chars_per_line = (text_width / COMPOSER_CHAR_WIDTH).max(8.0);
+    let mut lines = 0usize;
+    for line in input.split('\n') {
+        // Wide (CJK and other non-ASCII) glyphs take about twice the space.
+        let units: f32 = line
+            .chars()
+            .map(|ch| if ch.is_ascii() { 1.0 } else { 2.0 })
+            .sum();
+        lines += ((units / chars_per_line).ceil() as usize).max(1);
+    }
+    lines.max(1)
+}
+
+/// Height of the whole composer block for the current input.
+pub(super) fn composer_block_height(input: &str, bubble_width: f32, busy: bool) -> f32 {
+    let lines = composer_lines(input, bubble_width, busy).min(COMPOSER_MAX_LINES);
+    COMPOSER_MIN_HEIGHT + (lines.saturating_sub(1) as f32) * COMPOSER_LINE_HEIGHT
+}
+
+/// Maximum height of the multiline field before it scrolls internally.
+pub(super) fn composer_field_max_height() -> f32 {
+    COMPOSER_FIELD_MIN_HEIGHT + (COMPOSER_MAX_LINES - 1) as f32 * COMPOSER_LINE_HEIGHT
+}
+
+/// True when `events` contains a plain Enter press (Shift+Enter inserts a
+/// newline instead).
+pub(super) fn plain_enter_pressed(events: &[egui::Event]) -> bool {
+    events.iter().any(|event| {
+        matches!(
+            event,
+            egui::Event::Key {
+                key: egui::Key::Enter,
+                pressed: true,
+                repeat: false,
+                modifiers,
+                ..
+            } if *modifiers == egui::Modifiers::NONE
+        )
+    })
+}
+
 /// Fixed (non-history, non-extras) height inside the bubble frame:
 /// margins + header row + 4px space + composer block.
-pub(super) fn bubble_fixed_height() -> f32 {
-    BUBBLE_MARGIN * 2.0 + BUBBLE_HEADER_HEIGHT + 4.0 + 40.0
+pub(super) fn bubble_fixed_height(composer_height: f32) -> f32 {
+    BUBBLE_MARGIN * 2.0 + BUBBLE_HEADER_HEIGHT + 4.0 + composer_height
 }
 
 /// History height allowed under an effective total height: the estimated
@@ -384,11 +451,12 @@ pub(super) fn history_allowance(
     has_permission: bool,
     has_error: bool,
     loading: bool,
+    composer_height: f32,
     effective_height: f32,
     user_sized: bool,
 ) -> f32 {
     let room = effective_height
-        - bubble_fixed_height()
+        - bubble_fixed_height(composer_height)
         - bubble_extras_height(
             picker_open,
             suggestion_shown,
@@ -419,6 +487,7 @@ pub(super) fn chat_bubble_height(
     has_permission: bool,
     has_error: bool,
     loading: bool,
+    composer_height: f32,
     user_height: Option<f32>,
 ) -> f32 {
     let allowance = history_allowance(
@@ -429,10 +498,11 @@ pub(super) fn chat_bubble_height(
         has_permission,
         has_error,
         loading,
+        composer_height,
         BUBBLE_MAX_HEIGHT,
         false,
     );
-    let auto = bubble_fixed_height()
+    let auto = bubble_fixed_height(composer_height)
         + allowance
         + bubble_extras_height(
             picker_open,

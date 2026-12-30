@@ -21,6 +21,12 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
     let collapsed = app.assistant.collapsed;
     let content = ctx.content_rect();
     let user_size = app.assistant.bubble_user_size;
+    let bubble_width = effective_bubble_size(0.0, user_size, content).x;
+    let composer_height = composer_block_height(
+        &app.assistant.input,
+        bubble_width,
+        app.assistant.status.is_busy(),
+    );
     let height = if collapsed {
         BUBBLE_COLLAPSED_HEIGHT
     } else {
@@ -32,6 +38,7 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
             !app.assistant.permission_requests.is_empty(),
             matches!(app.assistant.status, ChatStatus::Error(_)),
             matches!(app.assistant.status, ChatStatus::Loading),
+            composer_height,
             user_size.map(|size| size.y),
         )
     };
@@ -56,7 +63,15 @@ pub(super) fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::R
                     // settings popup keeps the dark theme (own scope).
                     ui.scope(|ui| {
                         ui.style_mut().visuals = egui::Visuals::light();
-                        body(ui, app, locale, collapsed, size.y, user_size.is_some());
+                        body(
+                            ui,
+                            app,
+                            locale,
+                            collapsed,
+                            size.y,
+                            user_size.is_some(),
+                            composer_height,
+                        );
                     });
                 });
             let rect = frame.response.rect;
@@ -134,6 +149,7 @@ pub(super) fn body(
     collapsed: bool,
     effective_height: f32,
     user_sized: bool,
+    composer_height: f32,
 ) {
     header(ui, app, locale, collapsed);
     if collapsed {
@@ -141,7 +157,14 @@ pub(super) fn body(
     }
     ui.add_space(4.0);
 
-    history(ui, app, locale, effective_height, user_sized);
+    history(
+        ui,
+        app,
+        locale,
+        effective_height,
+        user_sized,
+        composer_height,
+    );
     permission_card(ui, app, locale);
     proposal_card(ui, app, locale);
     error_banner(ui, app, locale);
@@ -199,6 +222,7 @@ pub(super) fn history(
     locale: Locale,
     effective_height: f32,
     user_sized: bool,
+    composer_height: f32,
 ) {
     egui::ScrollArea::vertical()
         .id_salt("editor_assistant_history")
@@ -210,6 +234,7 @@ pub(super) fn history(
             !app.assistant.permission_requests.is_empty(),
             matches!(app.assistant.status, ChatStatus::Error(_)),
             matches!(app.assistant.status, ChatStatus::Loading),
+            composer_height,
             effective_height,
             user_sized,
         ))
@@ -651,21 +676,36 @@ pub(super) fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
             .corner_radius(6)
             .inner_margin(egui::Margin::same(0))
             .show(ui, |ui| {
-                ui.add_sized(
-                    [width, 26.0],
-                    egui::TextEdit::singleline(&mut app.assistant.input)
-                        // Stable id: suggestion/picker insertions
-                        // above must never re-id this field (that reset its
-                        // focus state when typing "/").
-                        .id(egui::Id::new("editor_assistant_composer"))
-                        .desired_width(width)
-                        .background_color(egui::Color32::WHITE)
-                        .margin(egui::Margin::symmetric(8, 4))
-                        .hint_text(tr(locale, "Ask RAI-AGENT…")),
-                )
+                ui.set_width(width);
+                egui::ScrollArea::vertical()
+                    .id_salt("editor_assistant_composer_scroll")
+                    .max_height(composer_field_max_height())
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        let field_width = ui.available_width();
+                        ui.add(
+                            egui::TextEdit::multiline(&mut app.assistant.input)
+                                // Stable id: suggestion/picker insertions
+                                // above must never re-id this field (that reset its
+                                // focus state when typing "/").
+                                .id(egui::Id::new("editor_assistant_composer"))
+                                .desired_width(field_width)
+                                .desired_rows(1)
+                                .min_size(egui::vec2(0.0, COMPOSER_FIELD_MIN_HEIGHT))
+                                // Shift+Enter inserts a newline; plain Enter submits below.
+                                .return_key(egui::KeyboardShortcut::new(
+                                    egui::Modifiers::SHIFT,
+                                    egui::Key::Enter,
+                                ))
+                                .background_color(egui::Color32::WHITE)
+                                .margin(egui::Margin::symmetric(8, 4))
+                                .hint_text(tr(locale, "Ask RAI-AGENT…")),
+                        )
+                    })
+                    .inner
             })
             .inner;
-        if field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+        if field.has_focus() && ui.input(|input| plain_enter_pressed(&input.events)) {
             submitted = true;
         }
         if app.assistant.composer_refocus {

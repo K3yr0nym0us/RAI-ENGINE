@@ -522,7 +522,17 @@ fn models_suggestion_prefixes_and_dismissal() {
 
 #[test]
 fn chat_bubble_height_compact_growing_and_capped() {
-    let empty_h = chat_bubble_height(&[], false, false, false, false, false, false, None);
+    let empty_h = chat_bubble_height(
+        &[],
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        COMPOSER_MIN_HEIGHT,
+        None,
+    );
     assert!((empty_h - 150.0).abs() < 0.01, "empty height {empty_h}");
 
     let one = [ChatMessage {
@@ -530,15 +540,55 @@ fn chat_bubble_height_compact_growing_and_capped() {
         text: "hi".to_string(),
         streaming: false,
     }];
-    let one_h = chat_bubble_height(&one, false, false, false, false, false, false, None);
+    let one_h = chat_bubble_height(
+        &one,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        COMPOSER_MIN_HEIGHT,
+        None,
+    );
     assert!(one_h > empty_h, "grows with messages: {one_h} vs {empty_h}");
 
     // Picker / suggestion add their blocks.
-    let picker_h = chat_bubble_height(&[], true, false, false, false, false, false, None);
+    let picker_h = chat_bubble_height(
+        &[],
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        COMPOSER_MIN_HEIGHT,
+        None,
+    );
     assert!((picker_h - empty_h - MODELS_PICKER_RESERVE).abs() < 0.01);
-    let suggestion_h = chat_bubble_height(&[], false, true, false, false, false, false, None);
+    let suggestion_h = chat_bubble_height(
+        &[],
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        COMPOSER_MIN_HEIGHT,
+        None,
+    );
     assert!((suggestion_h - empty_h - MODELS_SUGGESTION_HEIGHT).abs() < 0.01);
-    let permission_h = chat_bubble_height(&[], false, false, false, true, false, false, None);
+    let permission_h = chat_bubble_height(
+        &[],
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        COMPOSER_MIN_HEIGHT,
+        None,
+    );
     assert!((permission_h - empty_h - PERMISSION_RESERVE).abs() < 0.01);
 
     // Hard cap even with everything present and a long history.
@@ -549,7 +599,17 @@ fn chat_bubble_height_compact_growing_and_capped() {
             streaming: false,
         })
         .collect();
-    let capped = chat_bubble_height(&many, true, true, true, true, true, true, None);
+    let capped = chat_bubble_height(
+        &many,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        COMPOSER_MIN_HEIGHT,
+        None,
+    );
     assert!((capped - BUBBLE_MAX_HEIGHT).abs() < 0.01, "cap {capped}");
     assert!(estimated_history_height(&many) > HISTORY_MAX_HEIGHT);
 
@@ -564,13 +624,24 @@ fn chat_bubble_height_compact_growing_and_capped() {
             false,
             false,
             false,
+            COMPOSER_MIN_HEIGHT,
             BUBBLE_MAX_HEIGHT,
             false
         ) - 274.0)
             .abs()
             < 0.01
     );
-    let picker_capped = chat_bubble_height(&many, true, false, false, false, false, false, None);
+    let picker_capped = chat_bubble_height(
+        &many,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        COMPOSER_MIN_HEIGHT,
+        None,
+    );
     assert!(
         (picker_capped - BUBBLE_MAX_HEIGHT).abs() < 0.01,
         "picker cap {picker_capped}"
@@ -694,7 +765,17 @@ fn resized_bubble_size_edges_anchors_and_clamps() {
 
     // User height is a floor over the auto height.
     assert_eq!(
-        chat_bubble_height(&[], false, false, false, false, false, false, Some(400.0)),
+        chat_bubble_height(
+            &[],
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            COMPOSER_MIN_HEIGHT,
+            Some(400.0)
+        ),
         400.0
     );
     assert_eq!(
@@ -706,10 +787,49 @@ fn resized_bubble_size_edges_anchors_and_clamps() {
             false,
             false,
             false,
+            COMPOSER_MIN_HEIGHT,
             Some(100.0)
         ),
         BUBBLE_USER_MIN_HEIGHT
     );
+}
+
+#[test]
+fn composer_grows_with_multiline_input_up_to_the_scroll_cap() {
+    let base = composer_block_height("", BUBBLE_WIDTH, false);
+    assert!((base - COMPOSER_MIN_HEIGHT).abs() < 0.01);
+    assert!((composer_block_height("hello", BUBBLE_WIDTH, false) - base).abs() < 0.01);
+
+    let two_lines = composer_block_height("hello\nworld", BUBBLE_WIDTH, false);
+    assert!((two_lines - base - COMPOSER_LINE_HEIGHT).abs() < 0.01);
+
+    let many_lines = "line\n".repeat(20);
+    let capped = composer_block_height(&many_lines, BUBBLE_WIDTH, false);
+    assert!(
+        (capped - (base + (COMPOSER_MAX_LINES - 1) as f32 * COMPOSER_LINE_HEIGHT)).abs() < 0.01
+    );
+
+    // A narrower (busy) composer wraps text sooner than the idle one.
+    let long_line = "word ".repeat(40);
+    assert!(
+        composer_lines(&long_line, BUBBLE_WIDTH, true)
+            > composer_lines(&long_line, BUBBLE_WIDTH, false)
+    );
+    assert!(composer_field_max_height() > COMPOSER_FIELD_MIN_HEIGHT);
+}
+
+#[test]
+fn plain_enter_submits_but_shift_enter_does_not() {
+    let key = |modifiers| egui::Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    };
+    assert!(plain_enter_pressed(&[key(egui::Modifiers::NONE)]));
+    assert!(!plain_enter_pressed(&[key(egui::Modifiers::SHIFT)]));
+    assert!(!plain_enter_pressed(&[]));
 }
 
 #[test]
