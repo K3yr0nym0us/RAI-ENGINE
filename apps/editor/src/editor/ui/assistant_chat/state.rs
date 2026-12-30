@@ -318,14 +318,14 @@ pub(super) fn bubble_extras_height(
     total
 }
 
-/// Single-line composer block height (gap + 30px button row).
-pub(super) const COMPOSER_MIN_HEIGHT: f32 = 40.0;
+/// Single-line composer block height (gap + comfortable input row).
+pub(super) const COMPOSER_MIN_HEIGHT: f32 = 44.0;
 /// Gap before the composer row: 6px item spacing + 4px top space.
 pub(super) const COMPOSER_TOP_GAP: f32 = 10.0;
 /// Maximum visible composer lines before the field scrolls internally.
 pub(super) const COMPOSER_MAX_LINES: usize = 6;
 /// Minimum height of the multiline composer text field.
-pub(super) const COMPOSER_FIELD_MIN_HEIGHT: f32 = 26.0;
+pub(super) const COMPOSER_FIELD_MIN_HEIGHT: f32 = 34.0;
 /// Vertical inner margin of the composer `TextEdit` (4 top + 4 bottom).
 pub(super) const COMPOSER_FIELD_MARGIN_Y: f32 = 8.0;
 /// Horizontal inner margin of the composer `TextEdit` (8 left + 8 right).

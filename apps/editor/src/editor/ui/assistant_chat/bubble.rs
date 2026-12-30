@@ -702,6 +702,7 @@ pub(super) fn composer(
                                 .id(egui::Id::new("editor_assistant_composer"))
                                 .desired_width(field_width)
                                 .desired_rows(1)
+                                .vertical_align(egui::Align::Center)
                                 .min_size(egui::vec2(0.0, layout.field_height))
                                 // Shift+Enter inserts a newline; plain Enter submits below.
                                 .return_key(egui::KeyboardShortcut::new(
