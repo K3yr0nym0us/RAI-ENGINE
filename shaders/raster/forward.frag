@@ -296,7 +296,7 @@ float patch_noise(vec2 p) {
 // (primera foto, junto al checker) se mezcla con la capa 0 y se ve a cuadros.
 // Layers in the order of `TERRAIN_LAYERS`. Each one repeats at the real size of
 // its library material (`tileMeters`).
-const float TERRAIN_TILE[8] = float[8](1.4, 2.5, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0);
+const float TERRAIN_TILE[8] = float[8](1.4, 2.5, 2.0, 2.0, 2.0, 2.0, 1.3, 2.3);
 const vec3 TERRAIN_TINT[8] = vec3[8](
     vec3(0.31, 0.52, 0.24),  // grass
     vec3(0.47, 0.33, 0.18),  // dirt
