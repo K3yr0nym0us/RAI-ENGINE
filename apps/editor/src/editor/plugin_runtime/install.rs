@@ -196,7 +196,7 @@ where
     if let Err(error) = spawned {
         crate::editor::diagnostics::breadcrumb(
             "plugins",
-            format!("worker {action_name} spawn failed: {error}"),
+            format!("worker {action} spawn failed: {error}"),
         );
     }
 }
