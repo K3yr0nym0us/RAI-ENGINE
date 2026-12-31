@@ -107,6 +107,12 @@ pub struct EditorApp {
     pub water_notice: Option<(String, Option<f64>)>,
     /// Last `.glb` export result shown as a floating toast.
     pub glb_export_notice: Option<crate::editor::glb_export::ExportNotice>,
+    /// Background action progress shown as toasts in the right sidebar.
+    pub background_tasks: crate::editor::background_tasks::BackgroundTaskStore,
+    /// Right sidebar panel rect (points) from the last frame, for toast placement.
+    pub(crate) right_sidebar_rect: Option<egui::Rect>,
+    /// Footer bar rect of the right sidebar (holds the Build game button).
+    pub(crate) right_sidebar_footer_rect: Option<egui::Rect>,
     /// Estado de la ventana nativa del catálogo de plugins.
     pub plugins_modal: crate::editor::plugins::PluginsModalState,
     /// Estado de la ventana nativa del plugin Texture Upscale (lista de
@@ -408,6 +414,9 @@ impl EditorApp {
             worldgen: crate::editor::worldgen::WorldGenState::default(),
             water_notice: None,
             glb_export_notice: None,
+            background_tasks: Default::default(),
+            right_sidebar_rect: None,
+            right_sidebar_footer_rect: None,
             plugins_modal: crate::editor::plugins::PluginsModalState::default(),
             texture_upscale: crate::editor::texture_upscale::TextureUpscaleState::default(),
             plugin_ui_modal: crate::editor::plugin_ui_modal::PluginUiModalState::default(),

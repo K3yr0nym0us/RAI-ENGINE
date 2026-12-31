@@ -588,6 +588,8 @@ impl EditorApp {
             "editor_scene_switch_blocked" => {}
             // Export result is logged by `glb_export::on_event`.
             "glb_exported" => {}
+            // Background task progress is shown by the sidebar task toasts.
+            "background_task" => {}
             // Listas internas y análisis de variantes: la UI ya las consume y
             // volcar su JSON duplicaba en la consola lo mismo que muestran la
             // barra lateral y la modal de importación.

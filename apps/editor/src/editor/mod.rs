@@ -6,6 +6,7 @@
 mod app;
 mod assets;
 pub(crate) mod assistant;
+pub(crate) mod background_tasks;
 pub(crate) mod blueprint_inheritance;
 mod cli;
 #[cfg(test)]

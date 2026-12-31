@@ -73,6 +73,8 @@ pub(crate) mod sidebar_left;
 pub(crate) mod sidebar_right;
 /// Cuerpo de la ventana nativa de configuración de sockets.
 pub(crate) mod socket_config_modal;
+/// Toasts de progreso de tareas en segundo plano sobre la sidebar derecha.
+pub(crate) mod task_toasts;
 pub(crate) mod terraform_modal;
 pub(crate) mod texture_library_modal;
 pub(crate) mod texture_upscale_modal;
@@ -122,5 +124,6 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
             );
         }
     }
+    task_toasts::show(&ctx, app);
     viewport_menu::show(&ctx, app);
 }

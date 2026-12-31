@@ -250,18 +250,34 @@ pub(super) fn gear_rect(pet: egui::Rect) -> egui::Rect {
 /// position already inside is returned unchanged (it does not follow the
 /// corner on resize). The clamp's top edge wins on tiny windows, so the
 /// raised spawn never leaves the square above the content rect.
-pub(super) fn pet_anchor(content: egui::Rect, pinned_pos: Option<egui::Pos2>) -> egui::Pos2 {
+pub(super) fn pet_anchor(
+    content: egui::Rect,
+    pinned_pos: Option<egui::Pos2>,
+    bottom_lift: f32,
+) -> egui::Pos2 {
+    let bottom_lift = bottom_lift.max(0.0);
     let corner = egui::pos2(
         content.right() - PET_SIZE - EDGE_MARGIN,
         content.bottom() - PET_SIZE - EDGE_MARGIN,
     );
     // Unpinned spawn: same right margin, but PET_BOTTOM_MARGIN from the
-    // bottom edge. Through clamp_inside, tiny heights keep the top margin.
-    let spawn = egui::pos2(corner.x, content.bottom() - PET_SIZE - PET_BOTTOM_MARGIN);
+    // bottom edge, raised by `bottom_lift` when task toasts are visible so the
+    // pet/chat stays above them. Through clamp_inside, tiny heights keep the
+    // top margin.
+    let spawn = egui::pos2(
+        corner.x,
+        content.bottom() - PET_SIZE - PET_BOTTOM_MARGIN - bottom_lift,
+    );
+    // A visible toast stack also caps a pinned pet so the two never overlap.
+    let max_y = if bottom_lift > 0.0 {
+        spawn.y.min(corner.y)
+    } else {
+        corner.y
+    };
     let clamp_inside = |pos: egui::Pos2| {
         egui::pos2(
             pos.x.min(corner.x).max(content.left() + EDGE_MARGIN),
-            pos.y.min(corner.y).max(content.top() + EDGE_MARGIN),
+            pos.y.min(max_y).max(content.top() + EDGE_MARGIN),
         )
     };
     match pinned_pos {

@@ -96,7 +96,15 @@ pub(super) fn pet_area(ctx: &egui::Context, app: &mut EditorApp, fade_alpha: f32
     // stick to the pre-maximize restore-size rect of the first frames).
     // movable(true) must follow fixed_pos (fixed_pos clears movable in
     // egui 0.36) or the drag would never register its movement.
-    let anchor = pet_anchor(ctx.content_rect(), app.assistant.pet_pinned_pos);
+    let content = ctx.content_rect();
+    let toast_lift = crate::editor::ui::task_toasts::agent_bottom_lift(
+        content,
+        app.right_sidebar_rect,
+        app.right_sidebar_footer_rect,
+        app.background_tasks.tasks().len(),
+        PET_BOTTOM_MARGIN,
+    );
+    let anchor = pet_anchor(content, app.assistant.pet_pinned_pos, toast_lift);
     let area = egui::Area::new(egui::Id::new("editor_assistant_pet"))
         .order(egui::Order::Foreground)
         .fixed_pos(anchor)

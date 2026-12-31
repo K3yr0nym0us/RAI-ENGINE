@@ -47,6 +47,7 @@
 //! | Aviso sobre el viewport | [`viewport_notification`] | una ventana flotante de egui |
 //! | Carga del motor (logo giratorio + texto en ola) | [`loading_indicator`] | `egui::Spinner` + texto |
 //! | Aviso flotante animado | [`floating_toast`] + [`ToastKind`] | `ui.label` de estado |
+//! | Toast de tarea en segundo plano (cabecera, mensaje y barra de progreso) | [`task_toast`] + [`TaskToast`] / [`TaskToastStatus`] | tarjeta o barra pintada a mano en la vista |
 //! | Idioma | [`language_combo`] | botón o `ComboBox` genérico |
 //! | Miniatura de textura seleccionable | [`texture_tile`] | `ImageButton` |
 //! | Tarjeta de biblioteca (modelos, texturas) | [`asset_card`] | tarjeta pintada en la vista |

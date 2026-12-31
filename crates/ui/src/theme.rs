@@ -33,6 +33,8 @@ pub const ACCORDION_HEADER_BG: Color32 = Color32::from_rgb(0x12, 0x16, 0x2b);
 pub const ACCORDION_HEADER_HOVER: Color32 = Color32::from_rgb(0x1a, 0x1f, 0x3a);
 pub const ACCORDION_OPEN_BG: Color32 = Color32::from_rgb(0x16, 0x1b, 0x34);
 pub const BORDER: Color32 = Color32::from_rgb(0x2c, 0x31, 0x52);
+/// Soft drop shadow behind floating cards (task toasts): translucent black.
+pub const SHADOW: Color32 = Color32::from_rgba_unmultiplied_const(0, 0, 0, 110);
 /// Neutral bars around the phone screen preview of the editor viewport.
 /// Backing of text and controls laid over an image, legible on any texture.
 pub const IMAGE_SCRIM: Color32 = Color32::from_rgba_unmultiplied_const(0, 0, 0, 175);

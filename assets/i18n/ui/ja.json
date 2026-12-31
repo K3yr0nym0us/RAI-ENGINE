@@ -12728,6 +12728,46 @@
       "template": {
         "text": "マテリアル"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Export GLB"
+      },
+      "source": "Export GLB",
+      "template": {
+        "text": "GLB をエクスポート"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Merging entities…"
+      },
+      "source": "Merging entities…",
+      "template": {
+        "text": "エンティティを結合中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Completed"
+      },
+      "source": "Completed",
+      "template": {
+        "text": "完了"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The task could not be completed"
+      },
+      "source": "The task could not be completed",
+      "template": {
+        "text": "タスクを完了できませんでした"
+      }
     }
   ]
 }

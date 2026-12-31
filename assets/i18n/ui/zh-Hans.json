@@ -12728,6 +12728,46 @@
       "template": {
         "text": "材质"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Export GLB"
+      },
+      "source": "Export GLB",
+      "template": {
+        "text": "导出 GLB"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Merging entities…"
+      },
+      "source": "Merging entities…",
+      "template": {
+        "text": "正在合并实体…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Completed"
+      },
+      "source": "Completed",
+      "template": {
+        "text": "已完成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The task could not be completed"
+      },
+      "source": "The task could not be completed",
+      "template": {
+        "text": "无法完成任务"
+      }
     }
   ]
 }

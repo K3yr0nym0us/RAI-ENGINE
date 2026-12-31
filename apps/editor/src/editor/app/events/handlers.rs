@@ -300,6 +300,10 @@ impl EditorApp {
             "glb_exported" => {
                 crate::editor::glb_export::on_event(self, event);
             }
+            "background_task" => {
+                self.background_tasks
+                    .apply_event(event, std::time::Instant::now());
+            }
             "blueprint_geometry" => {
                 crate::editor::blueprint_inheritance::apply_geometry(self, event);
             }

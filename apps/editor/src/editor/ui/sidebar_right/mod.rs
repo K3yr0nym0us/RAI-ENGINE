@@ -154,6 +154,7 @@ use self::tiers::*;
 use self::workspace::*;
 
 pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
+    app.right_sidebar_rect = Some(ui.max_rect());
     if let Some((text, start)) = app.water_notice.as_mut()
         && !crate::editor::ui::components::floating_toast(
             ui,
@@ -187,7 +188,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         text.save_unavailable
     };
     let mut build_clicked = false;
-    egui::Panel::bottom("editor_right_sidebar_footer")
+    let footer = egui::Panel::bottom("editor_right_sidebar_footer")
         // Una sola fila de botón común (30 px) + márgenes verticales del frame (8+8).
         .exact_size(widgets::SMALL_ICON_BUTTON_SIZE + 16.0)
         .show_separator_line(true)
@@ -199,6 +200,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         .show(ui, |ui| {
             build_clicked = build_button(ui, can_build, build_disabled_reason, text.build_game);
         });
+    app.right_sidebar_footer_rect = Some(footer.response.rect);
     if build_clicked {
         app.open_build_modal();
     }

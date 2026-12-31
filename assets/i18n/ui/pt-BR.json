@@ -12728,6 +12728,46 @@
       "template": {
         "text": "materiais"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Export GLB"
+      },
+      "source": "Export GLB",
+      "template": {
+        "text": "Exportar GLB"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Merging entities…"
+      },
+      "source": "Merging entities…",
+      "template": {
+        "text": "Mesclando entidades…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Completed"
+      },
+      "source": "Completed",
+      "template": {
+        "text": "Concluído"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The task could not be completed"
+      },
+      "source": "The task could not be completed",
+      "template": {
+        "text": "Não foi possível concluir a tarefa"
+      }
     }
   ]
 }
