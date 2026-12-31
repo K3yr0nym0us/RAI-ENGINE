@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use super::images::GlbImage;
+
 pub(crate) struct GlbNode {
     pub name: String,
     pub translation: [f32; 3],
@@ -39,7 +41,7 @@ const COMPONENT_UNSIGNED_INT: u32 = 5125;
 pub(crate) fn encode_glb(
     nodes: &[GlbNode],
     materials: &[GlbMaterial],
-    images: &[Vec<u8>],
+    images: &[GlbImage],
 ) -> Result<Vec<u8>, String> {
     if nodes.is_empty() {
         return Err("nothing to export".to_string());
@@ -100,12 +102,12 @@ pub(crate) fn encode_glb(
 
     let mut json_images = Vec::with_capacity(images.len());
     let mut json_textures = Vec::with_capacity(images.len());
-    for (index, png) in images.iter().enumerate() {
-        let view = bin.view(png, None);
+    for (index, image) in images.iter().enumerate() {
+        let view = bin.view(&image.bytes, None);
         json_images.push(ImageJson {
-            name: format!("texture_{index}.png"),
+            name: format!("texture_{index}.{}", image.extension),
             buffer_view: view,
-            mime_type: "image/png",
+            mime_type: image.mime,
         });
         json_textures.push(TextureJson {
             sampler: 0,

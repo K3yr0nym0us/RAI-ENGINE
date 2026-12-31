@@ -947,6 +947,9 @@ pub enum EngineCommand3dOnly {
     ExportGlb {
         ids: Vec<u32>,
         path: String,
+        /// Longest texture side in pixels: 512, 1024 (default), 2048 or 4096.
+        #[serde(default)]
+        max_texture_side: Option<u32>,
     },
 }
 
@@ -1312,9 +1315,29 @@ mod tests {
         let json = r#"{"cmd":"export_glb","ids":[1,2],"path":"C:\\tmp\\model.glb"}"#;
         let cmd: EngineCommand = serde_json::from_str(json).expect("export_glb IPC");
         match cmd {
-            EngineCommand::Only3d(EngineCommand3dOnly::ExportGlb { ids, path }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::ExportGlb {
+                ids,
+                path,
+                max_texture_side,
+            }) => {
                 assert_eq!(ids, vec![1, 2]);
                 assert_eq!(path, "C:\\tmp\\model.glb");
+                assert_eq!(max_texture_side, None);
+            }
+            other => panic!("expected Only3d ExportGlb, got {other:?}"),
+        }
+
+        let json =
+            r#"{"cmd":"export_glb","ids":[3],"path":"C:\\tmp\\model.glb","max_texture_side":2048}"#;
+        let cmd: EngineCommand = serde_json::from_str(json).expect("export_glb IPC side");
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::ExportGlb {
+                ids,
+                max_texture_side,
+                ..
+            }) => {
+                assert_eq!(ids, vec![3]);
+                assert_eq!(max_texture_side, Some(2048));
             }
             other => panic!("expected Only3d ExportGlb, got {other:?}"),
         }

@@ -1,4 +1,5 @@
-//! Resolves figure/merged textures to real RGBA pixels and embeds them as PNG.
+//! Resolves figure/merged textures to real RGBA pixels, downscales them to the
+//! export limit and encodes them (JPEG for opaque colour, PNG otherwise).
 //!
 //! Figure textures live as `.raiasset` files (usually BC7/BC5 baked chunks:
 //! colour, then optional normal and metallic-roughness maps) or as loose
@@ -7,17 +8,21 @@
 //! Library materials may only have the baked chunks, which are decoded here.
 //!
 //! Colour space and normal convention follow `shaders/raster/forward.frag` and
-//! the engine import path: albedo bytes stay sRGB (the PNG is declared as the
-//! glTF sRGB base colour map), metallic-roughness bytes are linear (G =
+//! the engine import path: albedo bytes stay sRGB (declared as the glTF sRGB
+//! base colour map), metallic-roughness bytes are linear (G =
 //! roughness, B = metallic), and normals are linear +Y up (OpenGL, as glTF)
 //! with BC5 z reconstructed from the linear-quantized x/y bytes.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rai_engine_core::assets::image_decode;
 use rai_engine_core::assets::{ChunkType, decode_bc_level, read_raiasset, read_rtex};
 use rai_engine_core::texture_library::{self, Sources};
+
+use super::images::{GlbImage, ImageRgba, TextureRole, process_texture};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct TextureRefs {
@@ -27,33 +32,34 @@ pub(crate) struct TextureRefs {
 }
 
 pub(crate) struct TextureStore {
-    images: Vec<Vec<u8>>,
-    by_png: HashMap<u64, Vec<u32>>,
+    images: Vec<GlbImage>,
+    by_bytes: HashMap<u64, Vec<u32>>,
     by_path: HashMap<String, Option<TextureRefs>>,
+    max_side: u32,
+    cancel: Arc<AtomicBool>,
     pub warnings: Vec<String>,
 }
 
-impl Default for TextureStore {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl TextureStore {
-    pub fn new() -> Self {
+    pub fn new(max_side: u32, cancel: Arc<AtomicBool>) -> Self {
         Self {
             images: Vec::new(),
-            by_png: HashMap::new(),
+            by_bytes: HashMap::new(),
             by_path: HashMap::new(),
+            max_side,
+            cancel,
             warnings: Vec::new(),
         }
     }
 
-    pub fn images(&self) -> &[Vec<u8>] {
+    pub fn images(&self) -> &[GlbImage] {
         &self.images
     }
 
     pub fn resolve(&mut self, raw: &str, extract_dir: Option<&Path>) -> Option<TextureRefs> {
+        if self.cancel.load(Ordering::Relaxed) {
+            return None;
+        }
         let key = raw.trim().replace('\\', "/");
         if key.is_empty() {
             return None;
@@ -63,15 +69,18 @@ impl TextureStore {
         }
         let result = match load_textures(&key, extract_dir) {
             Ok(maps) => {
+                if self.cancel.load(Ordering::Relaxed) {
+                    return None;
+                }
                 self.warnings.extend(maps.warnings);
                 // The engine only installs normal/MR maps as a pair.
                 let (normal, mr) = match (maps.normal, maps.mr) {
                     (Some(normal), Some(mr)) => (Some(normal), Some(mr)),
                     _ => (None, None),
                 };
-                let color = self.intern(maps.color);
-                let normal = normal.and_then(|img| self.intern(img));
-                let mr = mr.and_then(|img| self.intern(img));
+                let color = self.intern(maps.color, TextureRole::Srgb);
+                let normal = normal.and_then(|img| self.intern(img, TextureRole::Normal));
+                let mr = mr.and_then(|img| self.intern(img, TextureRole::Linear));
                 if color.is_none() && normal.is_none() && mr.is_none() {
                     None
                 } else {
@@ -89,34 +98,35 @@ impl TextureStore {
         result
     }
 
-    fn intern(&mut self, image: ImageRgba) -> Option<u32> {
-        let png = match encode_png(image) {
-            Ok(png) => png,
+    fn intern(&mut self, image: ImageRgba, role: TextureRole) -> Option<u32> {
+        if self.cancel.load(Ordering::Relaxed) {
+            return None;
+        }
+        let encoded = match process_texture(image, role, self.max_side) {
+            Ok(encoded) => encoded,
             Err(error) => {
                 self.warnings
-                    .push(format!("Texture could not be encoded as PNG: {error}"));
+                    .push(format!("Texture could not be encoded: {error}"));
                 return None;
             }
         };
-        let hash = hash_bytes(&png);
-        if let Some(bucket) = self.by_png.get(&hash) {
+        if self.cancel.load(Ordering::Relaxed) {
+            return None;
+        }
+        let hash = hash_bytes(&encoded.bytes);
+        if let Some(bucket) = self.by_bytes.get(&hash) {
             for &index in bucket {
-                if self.images[index as usize] == png {
+                let existing = &self.images[index as usize];
+                if existing.mime == encoded.mime && existing.bytes == encoded.bytes {
                     return Some(index);
                 }
             }
         }
         let index = self.images.len() as u32;
-        self.images.push(png);
-        self.by_png.entry(hash).or_default().push(index);
+        self.images.push(encoded);
+        self.by_bytes.entry(hash).or_default().push(index);
         Some(index)
     }
-}
-
-struct ImageRgba {
-    width: u32,
-    height: u32,
-    rgba: Vec<u8>,
 }
 
 struct RawMaps {
@@ -368,16 +378,6 @@ fn decode_image_file(path: &Path) -> Result<ImageRgba, String> {
         height,
         rgba: decoded.into_raw(),
     })
-}
-
-fn encode_png(image: ImageRgba) -> Result<Vec<u8>, String> {
-    let buffer = image::RgbaImage::from_raw(image.width, image.height, image.rgba)
-        .ok_or_else(|| "invalid RGBA buffer".to_string())?;
-    let mut out = Vec::new();
-    buffer
-        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
-        .map_err(|error| error.to_string())?;
-    Ok(out)
 }
 
 fn hash_bytes(bytes: &[u8]) -> u64 {

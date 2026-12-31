@@ -46,6 +46,7 @@ pub use self::snapshot::{
 impl State {
     /// Carga proyecto 3D desde la carpeta ya extraída por el editor (manifest + assets).
     pub fn load_proyect_from_dir(&mut self, extract_path: &str) {
+        self.cancel_glb_export();
         self.template_content = Default::default();
         let path = if extract_path.trim().is_empty() {
             rai_engine_core::startup_config::extract_dir().unwrap_or_default()

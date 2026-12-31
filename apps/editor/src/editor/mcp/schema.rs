@@ -712,6 +712,11 @@ const RANGES: &[(&str, &str, &str)] = &[
     ("set_ssaa_tier", "tier", "low|medium|high|ultra"),
     ("set_graphics_texture_tier", "tier", "low|medium|high|ultra"),
     ("set_reflection_mode", "mode", "off|ssr|rt"),
+    (
+        "export_glb",
+        "max_texture_side",
+        "512, 1024 (default), 2048 or 4096 px",
+    ),
 ];
 
 #[derive(Debug, Clone, Default)]

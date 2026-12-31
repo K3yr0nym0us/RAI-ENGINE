@@ -8,6 +8,7 @@
 //! normal/MR maps and glass alpha (`alphaMode: BLEND` below 0.98).
 
 mod geometry;
+mod images;
 #[cfg(test)]
 mod tests;
 mod textures;
@@ -15,6 +16,8 @@ mod writer;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use glam::Vec3;
 
@@ -22,13 +25,19 @@ use crate::engine3d::config_3d::pbr_presets::instance_visual_alpha;
 use crate::engine3d::ecs::{EntityId, World};
 use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::EntitySaveRegistry;
+use crate::engine3d::ipc::{EngineEvent, send_event};
 use crate::engine3d::mesh::{
     GLASS_ROUGHNESS, OPAQUE_ALPHA_THRESHOLD, figure_glass_alpha, figure_is_glass,
 };
 
-use geometry::MaterialSource;
+use geometry::{EntityGeometry, MaterialSource};
 use textures::{TextureRefs, TextureStore};
 use writer::{GlbMaterial, GlbNode, GlbPrimitive, encode_glb};
+
+/// Default longest side of exported textures.
+pub const DEFAULT_MAX_TEXTURE_SIDE: u32 = 1024;
+/// Texture limits accepted by `export_glb`.
+pub const ALLOWED_MAX_TEXTURE_SIDES: [u32; 4] = [512, 1024, 2048, 4096];
 
 /// Outcome of a successful `.glb` export.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,30 +49,197 @@ pub struct ExportReport {
     pub warnings: Vec<String>,
 }
 
+/// Owned engine snapshot handed to the background export thread.
+pub(crate) struct ExportSnapshot {
+    path: PathBuf,
+    extract_dir: Option<PathBuf>,
+    max_texture_side: u32,
+    warnings: Vec<String>,
+    entities: Vec<EntityGeometry>,
+    pivot: [f32; 3],
+}
+
+/// Handle of the single running `.glb` export. Cancelled and joined on scene
+/// change and when the engine state is dropped.
+#[derive(Default)]
+pub(crate) struct ExportJob {
+    handle: Option<std::thread::JoinHandle<()>>,
+    cancel: Option<Arc<AtomicBool>>,
+}
+
+impl ExportJob {
+    fn reap_finished(&mut self) {
+        if self
+            .handle
+            .as_ref()
+            .is_some_and(|handle| handle.is_finished())
+        {
+            if let Some(handle) = self.handle.take() {
+                let _ = handle.join();
+            }
+            self.cancel = None;
+        }
+    }
+
+    fn is_busy(&mut self) -> bool {
+        self.reap_finished();
+        self.handle.is_some()
+    }
+
+    fn start(&mut self, handle: std::thread::JoinHandle<()>, cancel: Arc<AtomicBool>) {
+        self.handle = Some(handle);
+        self.cancel = Some(cancel);
+    }
+
+    fn cancel_and_join(&mut self) {
+        if let Some(cancel) = self.cancel.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for ExportJob {
+    fn drop(&mut self) {
+        self.cancel_and_join();
+    }
+}
+
 impl State {
     /// Exports `entity_ids` (figures, merged and sculpted meshes) to `path` as
     /// a `.glb` file. Imported/skinned models in the selection are skipped with
     /// a warning. The file is written atomically and source assets are never
     /// overwritten.
     pub fn export_glb(&self, entity_ids: &[EntityId], path: &Path) -> Result<ExportReport, String> {
+        self.export_glb_with_max_side(entity_ids, path, None)
+    }
+
+    /// Synchronous export with an explicit maximum texture side (`None` uses
+    /// the default 1024 px).
+    pub fn export_glb_with_max_side(
+        &self,
+        entity_ids: &[EntityId],
+        path: &Path,
+        max_texture_side: Option<u32>,
+    ) -> Result<ExportReport, String> {
         let extract_dir = rai_engine_core::startup_config::extract_dir().map(PathBuf::from);
-        export_world_glb(
+        export_world_glb_with_side(
             &self.world,
             &self.save_registry,
             entity_ids,
             path,
             extract_dir.as_deref(),
+            max_texture_side,
         )
+    }
+
+    /// Snapshots the scene on the engine thread and runs decode/encode/write on
+    /// a background thread, answering with `glb_exported`.
+    pub(crate) fn start_export_glb(
+        &mut self,
+        entity_ids: &[EntityId],
+        path: &str,
+        max_texture_side: Option<u32>,
+    ) {
+        if self.glb_export.is_busy() {
+            emit_glb_export(
+                path,
+                Err("another .glb export is already running".to_string()),
+            );
+            return;
+        }
+        let extract_dir = rai_engine_core::startup_config::extract_dir().map(PathBuf::from);
+        let snapshot = match prepare_world_export(
+            &self.world,
+            &self.save_registry,
+            entity_ids,
+            Path::new(path.trim()),
+            extract_dir.as_deref(),
+            max_texture_side,
+        ) {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                emit_glb_export(path, Err(error));
+                return;
+            }
+        };
+        let event_path = path.to_string();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel_worker = Arc::clone(&cancel);
+        let spawned = std::thread::Builder::new()
+            .name("glb-export".to_string())
+            .spawn(move || {
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    execute_export(snapshot, cancel_worker)
+                }))
+                .unwrap_or_else(|_| Err("GLB export failed unexpectedly".to_string()));
+                emit_glb_export(&event_path, result);
+            });
+        match spawned {
+            Ok(handle) => self.glb_export.start(handle, cancel),
+            Err(error) => {
+                emit_glb_export(path, Err(format!("cannot start export thread: {error}")))
+            }
+        }
+    }
+
+    /// Joins a finished export thread so handles do not pile up.
+    pub(crate) fn poll_glb_export(&mut self) {
+        self.glb_export.reap_finished();
+    }
+
+    /// Cancels and joins the export thread (scene changes / shutdown).
+    pub(crate) fn cancel_glb_export(&mut self) {
+        self.glb_export.cancel_and_join();
     }
 }
 
-pub(crate) fn export_world_glb(
+fn emit_glb_export(path: &str, result: Result<ExportReport, String>) {
+    let (entities, materials, textures, warnings, error) = match result {
+        Ok(report) => (
+            report.exported_entities,
+            report.exported_materials,
+            report.exported_textures,
+            report.warnings,
+            None,
+        ),
+        Err(error) => {
+            log::error!("[3D] no se pudo exportar el .glb '{path}': {error}");
+            (0, 0, 0, Vec::new(), Some(error))
+        }
+    };
+    send_event(&EngineEvent::GlbExported {
+        path: path.to_string(),
+        error,
+        entities,
+        materials,
+        textures,
+        warnings,
+    });
+}
+
+pub(crate) fn validate_max_texture_side(value: Option<u32>) -> Result<u32, String> {
+    match value {
+        None => Ok(DEFAULT_MAX_TEXTURE_SIDE),
+        Some(side) if ALLOWED_MAX_TEXTURE_SIDES.contains(&side) => Ok(side),
+        Some(side) => Err(format!(
+            "max_texture_side must be 512, 1024, 2048 or 4096 (got {side})"
+        )),
+    }
+}
+
+/// Collects the engine-side snapshot. Must stay cheap: no texture decode,
+/// encode or file write happens here.
+pub(crate) fn prepare_world_export(
     world: &World,
     save_registry: &EntitySaveRegistry,
     entity_ids: &[EntityId],
     path: &Path,
     extract_dir: Option<&Path>,
-) -> Result<ExportReport, String> {
+    max_texture_side: Option<u32>,
+) -> Result<ExportSnapshot, String> {
     if entity_ids.is_empty() {
         return Err("no entities selected to export".to_string());
     }
@@ -76,6 +252,7 @@ pub(crate) fn export_world_glb(
     if path.is_dir() {
         return Err(format!("export path is a directory: {}", path.display()));
     }
+    let max_texture_side = validate_max_texture_side(max_texture_side)?;
     refuse_source_asset(path, save_registry, extract_dir)?;
 
     let scene = geometry::collect_scene(world, save_registry, entity_ids);
@@ -83,7 +260,7 @@ pub(crate) fn export_world_glb(
         entities,
         bounds_min,
         bounds_max,
-        mut warnings,
+        warnings,
     } = scene;
     if entities.is_empty() {
         return Err("no exportable geometry in the selection".to_string());
@@ -93,22 +270,61 @@ pub(crate) fn export_world_glb(
         bounds_min.y,
         (bounds_min.z + bounds_max.z) * 0.5,
     );
+    Ok(ExportSnapshot {
+        path: path.to_path_buf(),
+        extract_dir: extract_dir.map(Path::to_path_buf),
+        max_texture_side,
+        warnings,
+        entities,
+        pivot: pivot.to_array(),
+    })
+}
 
-    let mut texture_store = TextureStore::new();
+fn is_cancelled(cancel: &AtomicBool) -> bool {
+    cancel.load(Ordering::Relaxed)
+}
+
+/// Full export work: texture decode/downscale/encode, GLB build and atomic write.
+pub(crate) fn execute_export(
+    snapshot: ExportSnapshot,
+    cancel: Arc<AtomicBool>,
+) -> Result<ExportReport, String> {
+    let ExportSnapshot {
+        path,
+        extract_dir,
+        max_texture_side,
+        mut warnings,
+        entities,
+        pivot,
+    } = snapshot;
+    if is_cancelled(&cancel) {
+        return Err("export cancelled".to_string());
+    }
+    let pivot = Vec3::from_array(pivot);
+    let mut texture_store = TextureStore::new(max_texture_side, Arc::clone(&cancel));
     let mut materials: Vec<GlbMaterial> = Vec::new();
     let mut material_indices: HashMap<MaterialKey, usize> = HashMap::new();
     let mut nodes = Vec::with_capacity(entities.len());
 
     for entity in entities {
+        if is_cancelled(&cancel) {
+            return Err("export cancelled".to_string());
+        }
         let translation = (entity.position - pivot).to_array();
         let rotation = canonical_rotation(entity.rotation);
         let mut primitives = Vec::with_capacity(entity.primitives.len());
         for (part_index, primitive) in entity.primitives.into_iter().enumerate() {
+            if is_cancelled(&cancel) {
+                return Err("export cancelled".to_string());
+            }
             let refs = primitive
                 .material
                 .texture_path
                 .as_deref()
-                .and_then(|raw| texture_store.resolve(raw, extract_dir));
+                .and_then(|raw| texture_store.resolve(raw, extract_dir.as_deref()));
+            if is_cancelled(&cancel) {
+                return Err("export cancelled".to_string());
+            }
             let (material, key) = resolve_material(&primitive.material, refs.as_ref());
             let material_index = match material_indices.get(&key) {
                 Some(&index) => index,
@@ -139,14 +355,50 @@ pub(crate) fn export_world_glb(
     }
 
     warnings.extend(std::mem::take(&mut texture_store.warnings));
+    if is_cancelled(&cancel) {
+        return Err("export cancelled".to_string());
+    }
     let bytes = encode_glb(&nodes, &materials, texture_store.images())?;
-    write_atomic(path, &bytes)?;
+    if is_cancelled(&cancel) {
+        return Err("export cancelled".to_string());
+    }
+    write_atomic(&path, &bytes)?;
     Ok(ExportReport {
         exported_entities: nodes.len(),
         exported_materials: materials.len(),
         exported_textures: texture_store.images().len(),
         warnings,
     })
+}
+
+#[cfg(test)]
+pub(crate) fn export_world_glb(
+    world: &World,
+    save_registry: &EntitySaveRegistry,
+    entity_ids: &[EntityId],
+    path: &Path,
+    extract_dir: Option<&Path>,
+) -> Result<ExportReport, String> {
+    export_world_glb_with_side(world, save_registry, entity_ids, path, extract_dir, None)
+}
+
+pub(crate) fn export_world_glb_with_side(
+    world: &World,
+    save_registry: &EntitySaveRegistry,
+    entity_ids: &[EntityId],
+    path: &Path,
+    extract_dir: Option<&Path>,
+    max_texture_side: Option<u32>,
+) -> Result<ExportReport, String> {
+    let snapshot = prepare_world_export(
+        world,
+        save_registry,
+        entity_ids,
+        path,
+        extract_dir,
+        max_texture_side,
+    )?;
+    execute_export(snapshot, Arc::new(AtomicBool::new(false)))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]

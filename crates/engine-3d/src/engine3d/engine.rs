@@ -777,6 +777,8 @@ pub struct State {
     /// Entidades con la pose bind ya subida a `skinned_gpu_meshes`. Evita recalcular
     /// toda la paleta de joints cada frame cuando no hay clip ni física de huesos.
     pub bind_pose_uploaded: std::collections::HashSet<u32>,
+    /// Background `.glb` export (one at a time; joined on scene change/shutdown).
+    pub(crate) glb_export: crate::engine3d::export::ExportJob,
     /// Kept last: fields drop in declaration order, so the native window must
     /// outlive every Vulkan object that may touch its surface/device.
     pub window: Arc<Window>,

@@ -168,10 +168,18 @@ fn write_texture_asset(
 }
 
 fn write_png(path: &Path, side: u32, pixel: [u8; 4]) {
+    write_png_dims(path, side, side, pixel);
+}
+
+fn write_png_dims(path: &Path, width: u32, height: u32, pixel: [u8; 4]) {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).expect("image dir");
     }
-    let image = image::RgbaImage::from_raw(side, side, solid(side, pixel)).expect("image buffer");
+    let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+    for _ in 0..width * height {
+        rgba.extend_from_slice(&pixel);
+    }
+    let image = image::RgbaImage::from_raw(width, height, rgba).expect("image buffer");
     image
         .write_to(
             &mut std::fs::File::create(path).expect("create png"),
@@ -264,9 +272,9 @@ fn parse_nodes(file: &GltfFile) -> Vec<ParsedNode> {
     out
 }
 
-fn image_rgba(file: &GltfFile, index: usize) -> (u32, u32, Vec<u8>) {
+fn image_bytes(file: &GltfFile, index: usize) -> Vec<u8> {
     let image = file.doc.images().nth(index).expect("image");
-    let bytes = match image.source() {
+    match image.source() {
         gltf::image::Source::View { view, .. } => {
             let buffer = &file.buffers[view.buffer().index()].0;
             let start = view.offset();
@@ -274,9 +282,13 @@ fn image_rgba(file: &GltfFile, index: usize) -> (u32, u32, Vec<u8>) {
             buffer[start..end].to_vec()
         }
         _ => panic!("expected an embedded image"),
-    };
+    }
+}
+
+fn image_rgba(file: &GltfFile, index: usize) -> (u32, u32, Vec<u8>) {
+    let bytes = image_bytes(file, index);
     let decoded = image_decode::decode_image_bytes(&bytes)
-        .expect("decode embedded PNG")
+        .expect("decode embedded image")
         .to_rgba8();
     let (width, height) = decoded.dimensions();
     (width, height, decoded.into_raw())
@@ -583,6 +595,9 @@ fn exports_merged_figures_with_embedded_maps_uvs_and_dedup() {
     assert_ne!(color_tex, normal_tex);
     assert_ne!(normal_tex, mr_tex);
     assert_ne!(color_tex, mr_tex);
+    assert_eq!(&image_bytes(&file, color_tex)[..3], &[0xFF, 0xD8, 0xFF]);
+    assert_eq!(&image_bytes(&file, normal_tex)[..4], b"\x89PNG");
+    assert_eq!(&image_bytes(&file, mr_tex)[..4], b"\x89PNG");
 
     let (width, height, color) = image_rgba(&file, color_tex);
     assert_eq!((width, height), (8, 8));
@@ -680,7 +695,10 @@ fn exports_sculpted_merged_mesh_with_glass_and_source_texture() {
         .index();
     let (width, height, rgba) = image_rgba(&file, image);
     assert_eq!((width, height), (4, 4));
-    assert_eq!(rgba[..4], [200, 100, 50, 255]);
+    assert!(rgba[0].abs_diff(200) <= 12, "r {}", rgba[0]);
+    assert!(rgba[1].abs_diff(100) <= 12, "g {}", rgba[1]);
+    assert!(rgba[2].abs_diff(50) <= 12, "b {}", rgba[2]);
+    assert_eq!(rgba[3], 255);
 }
 
 #[test]
@@ -767,7 +785,10 @@ fn missing_texture_warns_and_falls_back_to_colour_while_loose_png_embeds() {
         .source()
         .index();
     let (_, _, rgba) = image_rgba(&file, image);
-    assert_eq!(rgba[..4], [10, 200, 30, 255]);
+    assert!(rgba[0].abs_diff(10) <= 12, "r {}", rgba[0]);
+    assert!(rgba[1].abs_diff(200) <= 12, "g {}", rgba[1]);
+    assert!(rgba[2].abs_diff(30) <= 12, "b {}", rgba[2]);
+    assert_eq!(rgba[3], 255);
 }
 
 #[test]
@@ -940,4 +961,128 @@ fn skips_imported_models_with_warnings_and_rejects_empty_selections() {
         .filter(|name| name.ends_with(".tmp"))
         .collect();
     assert!(leftovers.is_empty(), "{leftovers:?}");
+}
+
+#[test]
+fn validates_max_texture_side_values() {
+    assert_eq!(validate_max_texture_side(None).expect("default"), 1024);
+    for side in ALLOWED_MAX_TEXTURE_SIDES {
+        assert_eq!(
+            validate_max_texture_side(Some(side)).expect("allowed"),
+            side
+        );
+    }
+    let error = validate_max_texture_side(Some(1000)).expect_err("unsupported");
+    assert!(error.contains("max_texture_side"));
+    assert!(error.contains("4096"));
+}
+
+#[test]
+fn downscales_textures_and_encodes_by_role() {
+    let dir = TempDir::new("downscale");
+    let big = dir.path.join("big.png");
+    write_png_dims(&big, 600, 300, [200, 100, 50, 255]);
+    let alpha = dir.path.join("alpha.png");
+    write_png(&alpha, 8, [200, 100, 50, 128]);
+
+    let mut world = World::new();
+    let mut registry = EntitySaveRegistry::new();
+    let big_id = spawn_figure(
+        &mut world,
+        &mut registry,
+        "Big",
+        BoxShapeSnapshot {
+            texture_path: Some(big.to_string_lossy().into_owned()),
+            ..Default::default()
+        },
+        Transform::default(),
+    );
+    let alpha_id = spawn_figure(
+        &mut world,
+        &mut registry,
+        "Alpha",
+        BoxShapeSnapshot {
+            texture_path: Some(alpha.to_string_lossy().into_owned()),
+            ..Default::default()
+        },
+        Transform {
+            position: Vec3::new(3.0, 0.0, 0.0),
+            ..Default::default()
+        },
+    );
+
+    let path = dir.path.join("downscaled.glb");
+    export_world_glb_with_side(
+        &world,
+        &registry,
+        &[big_id, alpha_id],
+        &path,
+        Some(&dir.path),
+        Some(512),
+    )
+    .expect("export");
+    let file = import_gltf(&path).expect("engine loader");
+    let nodes = parse_nodes(&file);
+
+    let big_node = nodes.iter().find(|n| n.name == "Big").expect("big node");
+    let big_material = file
+        .doc
+        .materials()
+        .nth(big_node.primitives[0].material)
+        .expect("big material");
+    let big_image = big_material
+        .pbr_metallic_roughness()
+        .base_color_texture()
+        .expect("big texture")
+        .texture()
+        .source()
+        .index();
+    assert_eq!(&image_bytes(&file, big_image)[..3], &[0xFF, 0xD8, 0xFF]);
+    let (width, height, rgba) = image_rgba(&file, big_image);
+    assert_eq!((width, height), (512, 256));
+    assert!(rgba[0].abs_diff(200) <= 12, "r {}", rgba[0]);
+    assert!(rgba[1].abs_diff(100) <= 12, "g {}", rgba[1]);
+    assert!(rgba[2].abs_diff(50) <= 12, "b {}", rgba[2]);
+
+    let alpha_node = nodes
+        .iter()
+        .find(|n| n.name == "Alpha")
+        .expect("alpha node");
+    let alpha_material = file
+        .doc
+        .materials()
+        .nth(alpha_node.primitives[0].material)
+        .expect("alpha material");
+    let alpha_image = alpha_material
+        .pbr_metallic_roughness()
+        .base_color_texture()
+        .expect("alpha texture")
+        .texture()
+        .source()
+        .index();
+    assert_eq!(&image_bytes(&file, alpha_image)[..4], b"\x89PNG");
+    let (width, height, rgba) = image_rgba(&file, alpha_image);
+    assert_eq!((width, height), (8, 8));
+    assert_eq!(rgba[..4], [200, 100, 50, 128]);
+}
+
+#[test]
+fn cancelled_export_writes_nothing() {
+    let dir = TempDir::new("cancelled");
+    let mut world = World::new();
+    let mut registry = EntitySaveRegistry::new();
+    let figure = spawn_figure(
+        &mut world,
+        &mut registry,
+        "Figure",
+        BoxShapeSnapshot::default(),
+        Transform::default(),
+    );
+    let path = dir.path.join("cancelled.glb");
+    let snapshot = prepare_world_export(&world, &registry, &[figure], &path, Some(&dir.path), None)
+        .expect("snapshot");
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let error = execute_export(snapshot, cancel).expect_err("cancelled");
+    assert!(error.contains("cancelled"));
+    assert!(!path.exists());
 }

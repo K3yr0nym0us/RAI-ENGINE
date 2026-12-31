@@ -90,7 +90,9 @@ impl State {
             EngineCommand::Common(EngineCommandCommon::ResendAllModelClips) => {
                 self.resend_all_model_clips_ready();
             }
-            EngineCommand::Common(EngineCommandCommon::Shutdown) => {}
+            EngineCommand::Common(EngineCommandCommon::Shutdown) => {
+                self.cancel_glb_export();
+            }
             EngineCommand::Only3d(EngineCommand3dOnly::CaptureViewport { path, include_ui }) => {
                 if include_ui {
                     if let Err(error) = validate_capture_png_path(&path)
@@ -103,29 +105,12 @@ impl State {
                     self.report_capture(&path, result);
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::ExportGlb { ids, path }) => {
-                let result = self.export_glb(&ids, std::path::Path::new(path.trim()));
-                let (entities, materials, textures, warnings, error) = match result {
-                    Ok(report) => (
-                        report.exported_entities,
-                        report.exported_materials,
-                        report.exported_textures,
-                        report.warnings,
-                        None,
-                    ),
-                    Err(error) => {
-                        log::error!("[3D] no se pudo exportar el .glb '{path}': {error}");
-                        (0, 0, 0, Vec::new(), Some(error))
-                    }
-                };
-                send_event(&EngineEvent::GlbExported {
-                    path,
-                    error,
-                    entities,
-                    materials,
-                    textures,
-                    warnings,
-                });
+            EngineCommand::Only3d(EngineCommand3dOnly::ExportGlb {
+                ids,
+                path,
+                max_texture_side,
+            }) => {
+                self.start_export_glb(&ids, &path, max_texture_side);
             }
             other => return Some(other),
         }

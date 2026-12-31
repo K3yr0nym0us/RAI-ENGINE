@@ -545,6 +545,7 @@ impl State {
     /// letreros). Conserva suelo, sol, jugador y cámaras. Cada entidad pasa por
     /// el borrado normal (eventos, meta, física) y deja undo.
     pub fn clear_scene_content(&mut self) {
+        self.cancel_glb_export();
         let demo_ids: Vec<u32> = self
             .save_registry
             .meta

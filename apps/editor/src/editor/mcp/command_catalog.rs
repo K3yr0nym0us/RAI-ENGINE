@@ -134,7 +134,7 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "export_glb",
             scope: "3d",
-            summary: "Export figures and merged/sculpted meshes to one .glb file (engine responds with glb_exported, including warnings for skipped entities). Imported/skinned models are skipped.",
+            summary: "Export figures and merged/sculpted meshes to one .glb file in the background (engine responds with glb_exported, including warnings for skipped entities). Imported/skinned models are skipped.",
             fields: &[
                 f(
                     "ids",
@@ -143,6 +143,10 @@ fn specs() -> &'static [CommandSpec] {
                 f(
                     "path",
                     "Absolute output .glb path; source assets are never overwritten.",
+                ),
+                f(
+                    "max_texture_side",
+                    "Longest texture side in px: 512, 1024 (default), 2048 or 4096.",
                 ),
             ],
             example: || json!({"cmd":"export_glb","ids":[1,2],"path":"C:/tmp/model.glb"}),

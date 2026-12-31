@@ -4,6 +4,7 @@ impl State {
     pub fn cmd_scenes(&mut self, cmd: EngineCommand) -> Option<EngineCommand> {
         match cmd {
             EngineCommand::Common(EngineCommandCommon::SetScene { scene, save_path }) => {
+                self.cancel_glb_export();
                 match scene.as_str() {
                     "3D" | "first-person" | "second-person" | "third-person" => {
                         if let Some(path) = save_path.filter(|p| !p.trim().is_empty()) {
