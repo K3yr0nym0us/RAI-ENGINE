@@ -35,10 +35,10 @@ Tools use the `rai_engine_` prefix. Arguments are in each tool's schema; this pa
 `editor_action {"action":..., "args":{...}}`:
 - `open_panel`: show a sidebar section to the user.
 - `save_project`: path only on first save; play/saving queues one (`queued:true`, after Stop); then `editor_save_finished`.
-- `list_screens`, `create_screen`, `update_screen`, `delete_screen`, `duplicate_screen`, `set_screen_scope`: HUD (player), menu, belt and life bar screens.
-- `edit_screen`, `end_edit_screen`: open a screen before adding/moving HUD elements, close it after.
-- `list_blueprints`, `create_blueprint`, `update_blueprint`, `delete_blueprint`, `place_blueprint`: `create_blueprint` takes a selected `entity_id` or `entity_ids` group (one reusable blueprint of parts); `place_blueprint {id, position, rotation?, scale?}` spawns an instance without changing the active tool and returns entity ids. Group parts keep own scripts, tooltips and interactions; instances get independent state (opening one door does not open others).
-- `list_tooltips`, `create_tooltip`, `update_tooltip`, `delete_tooltip`: create needs entity_id; then set_interactable with tooltip_id.
+- `list_screens`, `create_screen`, `update_screen`, `delete_screen`, `duplicate_screen`, `set_screen_scope`: HUD, menu, belt and life screens.
+- `edit_screen`, `end_edit_screen`: open a screen before adding/moving HUD elements; close after.
+- `list_blueprints`, `create_blueprint`, `update_blueprint`, `delete_blueprint`, `place_blueprint`: `create_blueprint` takes a selected `entity_id` or `entity_ids` group (one reusable blueprint of parts); `place_blueprint {id, position?, rotation?, scale?, name?, collision?, physics_enabled?, physics_type?, interactable?}` spawns a configured instance without switching tool, returns ids. Group parts keep own scripts, tooltips and interactions; instances are independent.
+- `list_tooltips`, `create_tooltip`, `update_tooltip`, `delete_tooltip`: list_tooltips takes optional owner_entity_id/entity_id (compact ignored) and returns that entity's tooltips (id, owner, name, action/script/animation, distance, active); create needs entity_id; then set_interactable with tooltip_id.
 - `list_project_textures`, `import_texture`, `remove_texture`: images loaded into a texture category; use their path as texture_path.
 - `simulate_input`: game input while playing.
 - `lease`: entity/area/resource leases; see Coordination.

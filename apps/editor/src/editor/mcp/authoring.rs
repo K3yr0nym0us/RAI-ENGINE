@@ -15,11 +15,8 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
         .as_object()
         .ok_or_else(|| "editor_action args must be an object".to_string())?;
     let allowed: &[&str] = match action {
-        "list_screens"
-        | "end_edit_screen"
-        | "list_blueprints"
-        | "list_tooltips"
-        | "list_project_textures" => &[],
+        "list_screens" | "end_edit_screen" | "list_blueprints" | "list_project_textures" => &[],
+        "list_tooltips" => &["owner_entity_id", "entity_id", "compact"],
         "import_texture" => &["path", "category"],
         "remove_texture" => &["id"],
         "create_screen" => &["scope", "name"],
@@ -62,6 +59,11 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
         "list_project_textures" => Ok(Value::Array(
             user_textures::list(&app.project_state)
                 .iter()
+        if allowed.is_empty() {
+            return Err(format!(
+                "unknown argument '{key}' for {action}; {action} takes no arguments"
+            ));
+        }
                 .map(|t| {
                     json!({ "id": t.id, "name": t.name, "path": t.path, "category": t.category })
                 })
@@ -147,7 +149,7 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
         "place_blueprint" => place_blueprint(app, args),
         "update_blueprint" => update_blueprint(app, args),
         "delete_blueprint" => delete_blueprint(app, args),
-        "list_tooltips" => Ok(json!({ "tooltips": app.project_state.interaction_tooltips })),
+        "list_tooltips" => list_tooltips(app, args),
         // Tooltips are listed under their entity: one without it would be in no window.
         "create_tooltip" if args.get("entity_id").is_none() => {
             Err("args.entity_id is required".into())
@@ -182,6 +184,107 @@ fn required_str<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, 
 
 fn optional_str<'a>(args: &'a Map<String, Value>, key: &str) -> Result<Option<&'a str>, String> {
     match args.get(key) {
+pub(crate) fn is_editor_action(action: &str) -> bool {
+    matches!(
+        action,
+        "open_panel"
+            | "save_project"
+            | "list_screens"
+            | "create_screen"
+            | "update_screen"
+            | "delete_screen"
+            | "duplicate_screen"
+            | "set_screen_scope"
+            | "edit_screen"
+            | "end_edit_screen"
+            | "list_blueprints"
+            | "create_blueprint"
+            | "place_blueprint"
+            | "update_blueprint"
+            | "delete_blueprint"
+            | "list_project_textures"
+            | "import_texture"
+            | "remove_texture"
+            | "list_tooltips"
+            | "create_tooltip"
+            | "update_tooltip"
+            | "delete_tooltip"
+            | "simulate_input"
+            | "lease"
+    )
+}
+
+fn list_tooltips(app: &EditorApp, args: &Map<String, Value>) -> Result<Value, String> {
+    let owner = match (args.get("owner_entity_id"), args.get("entity_id")) {
+        (Some(value), _) | (None, Some(value)) => Some(
+            value
+                .as_u64()
+                .ok_or_else(|| "args.owner_entity_id must be an entity id".to_string())?,
+        ),
+        _ => None,
+    };
+    let Some(owner_id) = owner else {
+        return Ok(json!({ "tooltips": app.project_state.interaction_tooltips }));
+    };
+    let (assigned, enabled) = interactable_of(app, owner_id);
+    let tooltips: Vec<Value> = app
+        .project_state
+        .interaction_tooltips
+        .iter()
+        .filter(|tooltip| {
+            let def_owner = tooltip.get("owner_entity_id").and_then(Value::as_u64);
+            let id = tooltip.get("id").and_then(Value::as_str);
+            def_owner == Some(owner_id)
+                || (def_owner.is_none()
+                    && assigned
+                        .as_deref()
+                        .is_some_and(|assigned| Some(assigned) == id))
+        })
+        .map(|tooltip| {
+            let id = tooltip.get("id").and_then(Value::as_str);
+            let active = enabled
+                && assigned
+                    .as_deref()
+                    .is_some_and(|assigned| Some(assigned) == id);
+            let mut value = tooltip.clone();
+            if let Some(object) = value.as_object_mut() {
+                object.insert("active".into(), json!(active));
+                object
+                    .entry("owner_entity_id".to_string())
+                    .or_insert_with(|| json!(owner_id));
+            }
+            value
+        })
+        .collect();
+    Ok(json!({ "tooltips": tooltips }))
+}
+
+/// Assigned tooltip and whether the entity is interactable; the engine wins
+/// while the entity is selected, otherwise the saved editor metadata is used.
+fn interactable_of(app: &EditorApp, entity_id: u64) -> (Option<String>, bool) {
+    if let Some(selected) = app
+        .selected_entity
+        .as_ref()
+        .filter(|entity| entity.id == entity_id)
+    {
+        return (selected.tooltip_id.clone(), selected.interactable_enabled);
+    }
+    let interactable = app
+        .project_state
+        .entity_meta_for(entity_id)
+        .and_then(|meta| meta.get("interactable"));
+    let tooltip_id = interactable
+        .and_then(|value| value.get("tooltip_id"))
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string);
+    let enabled = interactable
+        .and_then(|value| value.get("enabled"))
+        .and_then(Value::as_bool)
+        .unwrap_or(tooltip_id.is_some());
+    (tooltip_id, enabled)
+}
+
         None => Ok(None),
         Some(Value::String(value)) => Ok(Some(value)),
         Some(_) => Err(format!("args.{key} must be a string")),
@@ -788,6 +891,75 @@ mod tests {
             app.project_state.entity_meta["4"]
                 .get("blueprintId")
                 .is_none()
+    #[test]
+    fn list_tooltips_filters_owner_and_reports_active_state() {
+        let mut app = app();
+        let before = app.project_state.interaction_tooltips.len();
+        let door = run(
+            &mut app,
+            "create_tooltip",
+            &json!({
+                "name": "Door",
+                "entity_id": 4,
+                "action": "animation",
+                "animation_id": "open",
+                "max_distance": 2.5,
+            }),
+        )
+        .unwrap();
+        let _key = run(
+            &mut app,
+            "create_tooltip",
+            &json!({"name": "Key", "entity_id": 5}),
+        )
+        .unwrap();
+        app.project_state.entity_meta.insert(
+            "4".into(),
+            json!({"interactable": {"enabled": true, "tooltip_id": door["id"]}}),
+        );
+
+        let listed = run(&mut app, "list_tooltips", &json!({"owner_entity_id": 4})).unwrap();
+        let tooltips = listed["tooltips"].as_array().unwrap();
+        assert_eq!(tooltips.len(), 1);
+        let tooltip = &tooltips[0];
+        assert_eq!(tooltip["id"], door["id"]);
+        assert_eq!(tooltip["owner_entity_id"], 4);
+        assert_eq!(tooltip["name"], "Door");
+        assert_eq!(tooltip["action"], "animation");
+        assert_eq!(tooltip["animation_id"], "open");
+        assert_eq!(tooltip["max_distance"], "2.5");
+        assert_eq!(tooltip["active"], true);
+
+        let alias = run(
+            &mut app,
+            "list_tooltips",
+            &json!({"entity_id": 4, "compact": true}),
+        )
+        .unwrap();
+        assert_eq!(alias["tooltips"], listed["tooltips"]);
+        let other = run(&mut app, "list_tooltips", &json!({"owner_entity_id": 5})).unwrap();
+        assert_eq!(other["tooltips"].as_array().unwrap().len(), 1);
+        assert_eq!(other["tooltips"][0]["active"], false);
+
+        app.project_state
+            .entity_meta
+            .get_mut("4")
+            .expect("entity 4")["interactable"]["enabled"] = json!(false);
+        let inactive = run(&mut app, "list_tooltips", &json!({"owner_entity_id": 4})).unwrap();
+        assert_eq!(inactive["tooltips"][0]["active"], false);
+
+        let all = run(&mut app, "list_tooltips", &json!({})).unwrap();
+        assert_eq!(all["tooltips"].as_array().unwrap().len(), before + 2);
+    }
+
+    #[test]
+    fn actions_without_args_say_so() {
+        let mut app = app();
+        let err = run(&mut app, "list_screens", &json!({"compact": true})).unwrap_err();
+        assert!(err.contains("list_screens takes no arguments"), "{err}");
+        assert!(!err.contains("expected:"), "{err}");
+    }
+
         );
     }
 

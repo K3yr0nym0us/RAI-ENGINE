@@ -31,10 +31,18 @@ pub(crate) fn validate_engine_command(is_3d: bool, command: &Value) -> Result<()
         Err(specific_err) => {
             let common_msg = common_err.to_string();
             let specific_msg = specific_err.to_string();
-            let chosen = if is_unknown_variant(&common_msg) {
+            let unknown_common = is_unknown_variant(&common_msg);
+            let unknown_specific = is_unknown_variant(&specific_msg);
+            if unknown_common
+                && unknown_specific
+                && crate::editor::mcp::authoring::is_editor_action(cmd)
+            {
+                return Err(format!("{cmd} is an editor_action, not an engine command"));
+            }
+            let chosen = if unknown_common {
                 // Not a shared command; prefer the active-engine specific error.
                 // If both are unknown-variant, the specific error is still useful.
-                if is_unknown_variant(&specific_msg) {
+                if unknown_specific {
                     format!(
                         "unknown command for {} engine: {specific_msg}",
                         if is_3d { "3D" } else { "2D" }
@@ -188,6 +196,20 @@ mod tests {
         let err = validate_engine_command(false, &json!({"cmd":"spawn_editor_box","position":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0]})).unwrap_err();
         assert!(err.contains("invalid 2D engine command"));
         assert!(
+    #[test]
+    fn editor_action_sent_as_engine_command_gets_brief_hint() {
+        let err = validate_engine_command(true, &json!({"cmd":"list_tooltips"})).unwrap_err();
+        assert_eq!(
+            err,
+            "list_tooltips is an editor_action, not an engine command"
+        );
+        let err = validate_engine_command(false, &json!({"cmd":"create_tooltip"})).unwrap_err();
+        assert_eq!(
+            err,
+            "create_tooltip is an editor_action, not an engine command"
+        );
+    }
+
             err.to_ascii_lowercase().contains("unknown variant") || err.contains("unknown command")
         );
     }
