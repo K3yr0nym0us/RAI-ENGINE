@@ -439,8 +439,11 @@ impl AssistantState {
         self.apply_events(events);
     }
 
-    /// Interrupts the current turn and keeps whatever was streamed.
+    /// Interrupts the main session's current turn and keeps whatever was
+    /// streamed plus the session itself (next message continues the chat).
+    /// Subagents keep running, so their pending permission cards are retained.
     pub fn cancel(&mut self) {
+        let main_session = self.opencode.current_session().map(|chat| chat.id);
         match self.active {
             BackendKind::Stub => self.stub.cancel(),
             BackendKind::OpenCode => self.opencode.cancel(),
@@ -449,7 +452,13 @@ impl AssistantState {
             message.streaming = false;
         }
         self.streaming_message_id = None;
-        self.clear_task_permissions();
+        if let Some(main_session) = main_session {
+            self.permission_requests
+                .retain(|request| request.session_id != main_session);
+        }
+        self.clear_task_permission_grants();
+        self.permission_busy = false;
+        self.permission_error = None;
         self.status = ChatStatus::Idle;
     }
 

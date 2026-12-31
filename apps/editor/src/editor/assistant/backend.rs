@@ -122,6 +122,7 @@ pub struct OpenCodeBackend {
     pub(super) prompts: Option<Sender<String>>,
     pub(super) cancel: Arc<AtomicBool>,
     /// Current turn was cancelled: its events are discarded until `Finished`.
+    /// The session itself is kept so the next prompt continues the conversation.
     pub(super) cancelled: bool,
     /// Clears the server-side conversation on the worker's next iteration
     /// (new chat) without interrupting or creating a new worker thread.
@@ -228,9 +229,8 @@ impl AssistantBackend for OpenCodeBackend {
             "assistant",
             format!("send prompt chars={}", prompt.chars().count()),
         );
-        if self.cancelled {
-            return Err("The previous turn is still stopping: try again in a moment.".to_string());
-        }
+        // A prompt sent right after Stop stays queued: the worker interrupts
+        // the current turn first and then processes it on the same session.
         if let Some(prompts) = &self.prompts
             && prompts.send(prompt.to_string()).is_ok()
         {
@@ -321,11 +321,11 @@ impl AssistantBackend for OpenCodeBackend {
 
     fn cancel(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
-        // The worker stays alive for future prompts, but the session is
-        // forgotten because it interrupts asynchronously and a new turn must
-        // not reuse an id that may still receive that interrupt.
+        // Stop only interrupts the main session's current turn: the worker
+        // stays alive and the session slot (and its persisted handle) is kept
+        // so the next prompt continues the same conversation. Only `new_chat`
+        // discards the session.
         self.cancelled = true;
-        *self.session.lock().expect("assistant session") = None;
     }
 }
 
@@ -424,25 +424,27 @@ fn run_worker(
             suppress_next_idle = false;
             last_message_mark = (0, String::new());
         }
-        if cancel.load(Ordering::Relaxed) {
+        if cancel.swap(false, Ordering::Relaxed) {
             if let Some(chat) = current.as_ref() {
+                // Main session only: subagents keep running and report back
+                // (with their permission cards) to the same session.
                 interrupt_session(&chat.id);
+                align_after_interrupt(&chat.id, &mut emitted_text, &mut reported_idle);
             }
-            *session.lock().expect("assistant session") = None;
-            current = None;
-            emitted_text.clear();
-            reported_idle = None;
-            seen_permissions.clear();
+            // Keep `current`, the session slot and `emitted_text`: the same
+            // conversation continues and the partial answer stays visible.
+            // `seen_permissions` is kept too so a dismissed main permission
+            // card is not re-emitted; new subagent ones still pass through.
             active_since = None;
             suppress_next_idle = false;
-            cancel.store(false, Ordering::Relaxed);
             if !send_finished(&sender, Err("Chat cancelled".to_string())) {
                 return;
             }
-            pending_prompt = match prompt_rx.recv() {
-                Ok(prompt) => Some(prompt),
-                Err(_) => return,
-            };
+            // Do not block here: a prompt sent right after Stop must be
+            // handled on the next iteration on the same session.
+            if pending_prompt.is_none() {
+                pending_prompt = prompt_rx.try_recv().ok();
+            }
         }
 
         let mut prompts = Vec::new();
@@ -522,6 +524,11 @@ fn run_worker(
                     }
                 }
                 Err(error) => {
+                    // A cancel raised during session creation is finalized by
+                    // the cancel branch at the top of the loop, exactly once.
+                    if error == "Chat cancelled" || cancel.load(Ordering::Relaxed) {
+                        continue;
+                    }
                     if !send_finished(&sender, Err(error)) {
                         return;
                     }
@@ -624,7 +631,10 @@ fn run_worker(
             .and_then(Value::as_str)
             .map(str::to_string);
         if latest_id.is_some() && latest_id != reported_idle {
-            if suppress_next_idle {
+            let stale = latest.is_some_and(|idle| {
+                idle_is_interrupted(idle) || idle_precedes_latest_user(&messages, idle)
+            });
+            if suppress_next_idle || stale {
                 suppress_next_idle = false;
                 reported_idle = latest_id;
             } else if let Some(idle) = latest {
@@ -775,6 +785,29 @@ fn acquire_session_with_project(
 /// A stored session is only reusable for the same agent and model.
 pub(super) fn session_matches(session: &ChatSession, agent: &str, model_ref: &str) -> bool {
     session.agent == agent && session.model == model_ref
+}
+
+/// Baseline after Stop: the interrupted run's partial text and its
+/// `interrupted` idle marker are already accounted for, so polling does not
+/// re-emit late chunks or end a turn sent right after Stop.
+fn align_after_interrupt(
+    session_id: &str,
+    emitted_text: &mut HashMap<String, usize>,
+    reported_idle: &mut Option<String>,
+) {
+    let Ok(messages) = list_session_messages(session_id) else {
+        return;
+    };
+    for message in chronological_assistant(&messages) {
+        if let Some(id) = message.get("id").and_then(Value::as_str) {
+            emitted_text.insert(id.to_string(), message_text(message).len());
+        }
+    }
+    if let Some(idle) = latest_idle(&messages)
+        && let Some(id) = idle.get("id").and_then(Value::as_str)
+    {
+        *reported_idle = Some(id.to_string());
+    }
 }
 
 /// Best-effort interrupt; failures are ignored because the turn is ending.
@@ -1041,6 +1074,23 @@ pub(super) fn latest_idle(messages: &[Value]) -> Option<&Value> {
         .iter()
         .filter(|message| message.get("type").and_then(Value::as_str) == Some("idle"))
         .max_by(|a, b| message_sort_key(a).cmp(&message_sort_key(b)))
+}
+
+/// Whether an `idle` marker was produced by interrupting the session.
+pub(super) fn idle_is_interrupted(message: &Value) -> bool {
+    message.get("outcome").and_then(Value::as_str) == Some("interrupted")
+}
+
+/// An idle older than the latest user prompt belongs to a previous turn
+/// (e.g. the interrupt marker of a stopped run caught after the next prompt
+/// was already posted) and must not end the current one.
+pub(super) fn idle_precedes_latest_user(messages: &[Value], idle: &Value) -> bool {
+    let latest_user = messages
+        .iter()
+        .filter(|message| message.get("type").and_then(Value::as_str) == Some("user"))
+        .map(message_sort_key)
+        .max();
+    latest_user.is_some_and(|user| message_sort_key(idle) < user)
 }
 
 /// Maps an `idle` marker outcome to the backend result.
