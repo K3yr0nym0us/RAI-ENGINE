@@ -240,6 +240,7 @@ impl EditorWindow {
             "describe_command" => self.execute_describe_command(args),
             "list_entities" => self.execute_list_entities(),
             "get_entity" => self.execute_get_entity(args),
+            "list_particle_emitters" => self.execute_list_particle_emitters(),
             "screenshot" => self.execute_screenshot(args),
             "agent_camera" => self.execute_agent_camera(args),
             _ => Err(format!("unknown MCP tool: {tool}")),
@@ -288,8 +289,8 @@ impl EditorWindow {
         let scene_id = coordination::parse_scene_id_arg(args, self.app.active_scene_id())?;
         let expected = coordination::parse_expected_versions_arg(args)?;
         let alive_ids = self.alive_entity_ids();
-        self.app.coordination.check_commands(
         let now_ms = rai_engine_core::platform::now_unix_ms();
+        self.app.coordination.check_commands(
             agent.as_ref(),
             scene_id,
             &commands,
@@ -297,10 +298,10 @@ impl EditorWindow {
             &alive_ids,
             now_ms,
         )?;
-
         if let Some(agent) = agent.as_ref() {
             self.app.coordination.renew_holder_leases(agent, now_ms);
         }
+
         let baseline_seq = events::current_seq();
         self.app.accept_agent_commands(&mut commands);
         let mut created_all: Vec<u32> = Vec::new();
@@ -400,6 +401,24 @@ impl EditorWindow {
         })
     }
 
+    fn execute_list_particle_emitters(&mut self) -> Result<UiResult, String> {
+        if !self.app.cli.context.is_3d() {
+            return Err("list_particle_emitters is only available for 3D projects".into());
+        }
+        if self.engine.is_none() {
+            return Err("engine is not ready yet".into());
+        }
+        let command = json!({"cmd":"list_particle_emitters"});
+        validate_engine_command(true, &command)?;
+        let baseline_seq = events::current_seq();
+        self.app.apply_engine_command(&command);
+        self.handle_engine_command(&command);
+        Ok(UiResult {
+            value: json!({"ok": true, "requested": "list_particle_emitters"}),
+            baseline_seq,
+        })
+    }
+
     fn execute_get_entity(&mut self, args: &Value) -> Result<UiResult, String> {
         if !self.app.cli.context.is_3d() {
             return Err("get_entity is only available for 3D projects".into());
@@ -431,10 +450,14 @@ impl EditorWindow {
         }
         let agent = coordination::parse_agent_id_arg(args)?;
         let _ = coordination::parse_scene_id_arg(args, self.app.active_scene_id())?;
+        let now_ms = rai_engine_core::platform::now_unix_ms();
         self.app
             .coordination
             .check_resource_as(agent.as_ref(), GlobalResource::AgentCamera, now_ms)
             .map_err(|error| error.to_string())?;
+        if let Some(agent) = agent.as_ref() {
+            self.app.coordination.renew_holder_leases(agent, now_ms);
+        }
         let baseline_seq = events::current_seq();
         let action = args.get("action").and_then(Value::as_str).unwrap_or("set");
         match action {
@@ -446,7 +469,6 @@ impl EditorWindow {
                 Ok(UiResult {
                     value: json!({"ok": true, "action": "clear"}),
                     baseline_seq,
-        let now_ms = rai_engine_core::platform::now_unix_ms();
                 })
             }
             "set" => {
@@ -455,9 +477,6 @@ impl EditorWindow {
                 let fov_degrees = args
                     .get("fov_degrees")
                     .and_then(Value::as_f64)
-        if let Some(agent) = agent.as_ref() {
-            self.app.coordination.renew_holder_leases(agent, now_ms);
-        }
                     .unwrap_or(55.0) as f32;
                 self.engine
                     .as_mut()
@@ -547,6 +566,7 @@ impl EditorWindow {
         let expected = coordination::parse_expected_versions_arg(args)?;
         let effect = coordination::editor_action_effect(action, &action_args);
         let alive_ids = self.alive_entity_ids();
+        let now_ms = rai_engine_core::platform::now_unix_ms();
         self.app.coordination.check_effect(
             agent.as_ref(),
             scene_id,
@@ -555,6 +575,9 @@ impl EditorWindow {
             &alive_ids,
             now_ms,
         )?;
+        if let Some(agent) = agent.as_ref() {
+            self.app.coordination.renew_holder_leases(agent, now_ms);
+        }
         let mut value = self.dispatch_editor_action(action, &action_args)?;
         let mut bump_ids = effect.touched_ids(&alive_ids);
         if action == "place_blueprint"
@@ -566,7 +589,6 @@ impl EditorWindow {
                 }
             }
         }
-        let now_ms = rai_engine_core::platform::now_unix_ms();
         if !bump_ids.is_empty() {
             self.app.coordination.bump_entities(scene_id, &bump_ids);
             let reported = effect.touched_ids(&alive_ids);
@@ -575,9 +597,6 @@ impl EditorWindow {
                 if let Some(object) = value.as_object_mut() {
                     object.insert("versions".into(), versions);
                 }
-        if let Some(agent) = agent.as_ref() {
-            self.app.coordination.renew_holder_leases(agent, now_ms);
-        }
             }
         }
         Ok(UiResult {
@@ -761,7 +780,10 @@ impl EditorWindow {
             .filter(|id| !id.is_empty())
             .ok_or_else(|| "args.id (blueprint id) is required".to_string())?
             .to_string();
-        let position = parse_float_array::<3>(object.get("position"), "position")?;
+        let position = match object.get("position") {
+            Some(_) => parse_float_array::<3>(object.get("position"), "position")?,
+            None => [0.0_f32; 3],
+        };
         let rotation = object
             .get("rotation")
             .map(|value| parse_float_array::<4>(Some(value), "rotation"))
@@ -791,28 +813,6 @@ impl EditorWindow {
             );
         }
         let meta = crate::editor::ui::quick_build_modal::placement_blueprint_meta(&blueprint);
-        let ids = self
-            .engine
-            .as_mut()
-            .ok_or_else(|| "engine is not ready yet".to_string())?
-            .spawn_blueprint_instance(&meta, position, rotation, scale)?;
-        let editor_ids: Vec<u64> = ids.iter().map(|id| u64::from(*id)).collect();
-        crate::editor::blueprint_inheritance::register_blueprint_instance_meta(
-            &mut self.app,
-            &blueprint,
-            &editor_ids,
-        );
-        Ok(json!({
-            "ok": true,
-            "blueprint_id": id,
-            "ids": ids,
-            "root_id": ids.first(),
-        }))
-    }
-}
-
-/// Name and target of a dispatched command; the rest may be whole scripts.
-fn command_summary(command: &Value) -> Value {
         let mut command = json!({
             "cmd": "spawn_blueprint_instance",
             "blueprint": meta.clone(),
@@ -836,25 +836,25 @@ fn command_summary(command: &Value) -> Value {
             }
         }
         validate_engine_command(true, &command)?;
-    let mut summary = command.clone();
-    if let Some(fields) = summary.as_object_mut() {
-        fields.retain(|key, _| key == "cmd" || key == "id");
+        let ids = self
+            .engine
+            .as_mut()
+            .ok_or_else(|| "engine is not ready yet".to_string())?
+            .spawn_blueprint_instance(&meta, position, rotation, scale)?;
+        self.apply_blueprint_instance_overrides(&ids, &command);
+        let editor_ids: Vec<u64> = ids.iter().map(|id| u64::from(*id)).collect();
+        crate::editor::blueprint_inheritance::register_blueprint_instance_meta(
+            &mut self.app,
+            &blueprint,
+            &editor_ids,
+        );
+        Ok(json!({
+            "ok": true,
+            "blueprint_id": id,
+            "ids": ids,
+            "root_id": ids.first(),
+        }))
     }
-    summary
-}
-
-/// Ids alive after a command that were not alive before it.
-fn created_ids(before: &[u32], after: &[u32]) -> Vec<u32> {
-    after
-        .iter()
-        .copied()
-        .filter(|id| !before.contains(id))
-        .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::created_ids;
 
     fn apply_blueprint_instance_overrides(&mut self, ids: &[u32], command: &Value) {
         let Some(&root) = ids.first() else {
@@ -904,6 +904,29 @@ mod tests {
             self.handle_engine_command(&interactable);
         }
     }
+}
+
+/// Name and target of a dispatched command; the rest may be whole scripts.
+fn command_summary(command: &Value) -> Value {
+    let mut summary = command.clone();
+    if let Some(fields) = summary.as_object_mut() {
+        fields.retain(|key, _| key == "cmd" || key == "id");
+    }
+    summary
+}
+
+/// Ids alive after a command that were not alive before it.
+fn created_ids(before: &[u32], after: &[u32]) -> Vec<u32> {
+    after
+        .iter()
+        .copied()
+        .filter(|id| !before.contains(id))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::created_ids;
 
     #[test]
     fn created_ids_are_the_new_alive_ids_in_order() {

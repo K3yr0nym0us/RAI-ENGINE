@@ -23,6 +23,7 @@ macro_rules! impl_scene_scripts {
                 use $ipc::{EngineEvent, send_event};
 
                 // Readback fresco para `engine.life(key)` en esta misma l√≠nea.
+                self.sync_script_particles_readback();
                 self.sync_player_life_readback();
                 self.sync_script_world();
                 let (value, error) = match self.script_engine.eval_console_snippet(source) {
@@ -42,6 +43,7 @@ macro_rules! impl_scene_scripts {
             }
 
             pub fn run_scene_script_on_play_start(&mut self) {
+                self.sync_script_particles_readback();
                 self.sync_script_world();
                 let cmds = self.script_engine.on_scene_play_start();
                 if !cmds.is_empty() {

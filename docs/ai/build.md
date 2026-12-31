@@ -17,6 +17,7 @@ Field details: describe_command. Command names: commands.md. Plan small steps an
 - Entity: `load_script` {id (entity), script_id, name (display), source}. Same `script_id` replaces it; rename keeps the id.
 - Controls: `set_control_bindings` on the player. Scene: `load_scene_visual_script`.
 - Trigger logic: script on a trigger area with on_trigger_enter.
+- Particle/light emitters: create once with the full cfg map (or full `add_particle_emitter` payload). Keys: enabled, color [r,g,b], intensity, range, size, cast_shadows, position, rate, life, gravity, drag, turbulence, cohesion, wind, billboard. Turn off/on or edit with `set_particle_emitter` (only given keys change); never remove and recreate. Toggle: `let p = engine.get_particle_emitter(id); engine.set_particle_emitter(id, #{enabled: !p.enabled});`
 - Interaction: editor action create_tooltip (entity_id, action script or animation), then `set_interactable` {id, enabled, tooltip_id}.
 - Menu screen script and open key: update_screen. Button and life bar scripts: set_player_ui_button_script, set_player_ui_life_bar_script.
 - Test a snippet with eval_rhai (not saved).

@@ -1,12 +1,15 @@
 use super::{
     BILLBOARD_CAMERA, BILLBOARD_STRETCHED, BILLBOARD_VELOCITY, DEFAULT_SOFTNESS_M, FOG_SOFTNESS_M,
-    MaterialKind,
+    MIN_PARTICLES, MaterialKind,
 };
+use rai_engine_core::scripting::ParticleEmitterPatch;
 
 /// Configuración completa de un emisor. La UI del editor (F5) genera esto por comando.
 #[derive(Debug, Clone)]
 pub struct EmitterConfig {
     pub material: MaterialKind,
+    /// `false`: no orb, particles, light or shadows; settings are kept.
+    pub enabled: bool,
     pub origin: [f32; 3],
     /// Radio de emisión alrededor del origen (m) — emisores puntuales (fuego).
     pub radius: f32,
@@ -83,6 +86,7 @@ impl EmitterConfig {
     pub fn fire_demo() -> Self {
         Self {
             material: MaterialKind::Fire,
+            enabled: true,
             origin: [0.0, 0.35, 0.0],
             radius: 0.18,
             velocity: [0.0, 2.4, 0.0],
@@ -128,6 +132,7 @@ impl EmitterConfig {
     pub fn sun(origin: [f32; 3], radius: f32) -> Self {
         Self {
             material: MaterialKind::Sun,
+            enabled: true,
             origin,
             radius,
             velocity: [0.0, 0.0, 0.0],
@@ -171,6 +176,7 @@ impl EmitterConfig {
     pub fn light(position: [f32; 3]) -> Self {
         Self {
             material: MaterialKind::Light,
+            enabled: true,
             origin: position,
             radius: 0.0,
             velocity: [0.0, 0.0, 0.0],
@@ -214,6 +220,7 @@ impl EmitterConfig {
     pub fn smoke() -> Self {
         Self {
             material: MaterialKind::Smoke,
+            enabled: true,
             origin: [0.0, 0.3, 0.0],
             radius: 0.3,
             velocity: [0.0, 1.15, 0.0],
@@ -259,6 +266,7 @@ impl EmitterConfig {
         let intensity = intensity.clamp(1.0, 10.0);
         Self {
             material: MaterialKind::Fog,
+            enabled: true,
             origin: [0.0, 0.0, 0.0],
             radius: 0.0,
             velocity: [0.35, 0.0, 0.25],
@@ -332,6 +340,7 @@ impl EmitterConfig {
         let intensity = intensity.clamp(1.0, 10.0);
         Self {
             material: MaterialKind::Rain,
+            enabled: true,
             origin: [0.0, 0.0, 0.0],
             radius: 0.0,
             velocity: [0.0, -18.0 * fall_multiplier, 0.0], // velocidad terminal de la gota
@@ -376,6 +385,7 @@ impl EmitterConfig {
         let intensity = intensity.clamp(1.0, 10.0);
         Self {
             material: MaterialKind::Snow,
+            enabled: true,
             origin: [0.0, 0.0, 0.0],
             radius: 0.0,
             velocity: [0.0, -1.6 * fall_multiplier, 0.0],
@@ -418,6 +428,7 @@ impl EmitterConfig {
     pub fn sand() -> Self {
         Self {
             material: MaterialKind::Sand,
+            enabled: true,
             origin: [0.0, 2.0, 0.0],
             radius: 0.45,
             velocity: [0.8, 0.4, 0.0],
@@ -461,6 +472,7 @@ impl EmitterConfig {
     pub fn sand_dust() -> Self {
         Self {
             material: MaterialKind::Sand,
+            enabled: true,
             origin: [0.0, 1.4, 0.0],
             radius: 0.7,
             velocity: [0.2, 0.35, 0.1],
@@ -503,6 +515,7 @@ impl EmitterConfig {
     pub fn water() -> Self {
         Self {
             material: MaterialKind::Water,
+            enabled: true,
             origin: [0.0, 2.2, 0.0],
             radius: 0.12,
             velocity: [0.0, -7.5, 0.0],
@@ -538,6 +551,171 @@ impl EmitterConfig {
             light_range: 0.0,
             cast_shadows: false,
         }
+    }
+
+    /// Applies only the given keys, sanitizing untrusted values.
+    pub fn apply_patch(&mut self, patch: &ParticleEmitterPatch) {
+        if let Some(enabled) = patch.enabled {
+            self.enabled = enabled;
+        }
+        if let Some(position) = patch.position.filter(|v| v.iter().all(|x| x.is_finite())) {
+            self.origin = position;
+        }
+        if let Some(value) = patch.radius.filter(|v| v.is_finite()) {
+            self.radius = value.max(0.0);
+        }
+        if let Some(value) = patch.rate.filter(|v| v.is_finite()) {
+            self.rate = value.max(0.0);
+        }
+        if let Some(value) = patch.max_particles {
+            self.max_particles = value.max(MIN_PARTICLES);
+        }
+        if let Some(velocity) = patch.velocity.filter(|v| v.iter().all(|x| x.is_finite())) {
+            self.velocity = velocity;
+        }
+        if let Some(value) = patch.spread.filter(|v| v.is_finite()) {
+            self.spread = value.max(0.0);
+        }
+        if let Some(value) = patch.size.filter(|v| v.is_finite()) {
+            self.size = value.max(0.0);
+        }
+        if let Some(value) = patch.size_variation.filter(|v| v.is_finite()) {
+            self.size_variation = value.max(0.0);
+        }
+        if let Some(value) = patch.life.filter(|v| v.is_finite()) {
+            self.life = value.max(0.05);
+        }
+        if let Some(value) = patch.life_variation.filter(|v| v.is_finite()) {
+            self.life_variation = value.max(0.0);
+        }
+        if let Some(value) = patch.gravity.filter(|v| v.is_finite()) {
+            self.gravity = value;
+        }
+        if let Some(value) = patch.drag.filter(|v| v.is_finite()) {
+            self.drag = value.max(0.0);
+        }
+        if let Some(value) = patch.turbulence.filter(|v| v.is_finite()) {
+            self.turbulence = value;
+        }
+        if let Some(value) = patch.cohesion.filter(|v| v.is_finite()) {
+            self.cohesion = value.clamp(0.0, 1.0);
+        }
+        if let Some(value) = patch.ground_y.filter(|v| v.is_finite()) {
+            self.ground_y = value;
+        }
+        if let Some(value) = patch.spin.filter(|v| v.is_finite()) {
+            self.spin = value;
+        }
+        if let Some(wind) = patch.wind.filter(|v| v.iter().all(|x| x.is_finite())) {
+            self.wind = wind;
+        }
+        if let Some(value) = patch.billboard {
+            self.billboard_mode = value.min(2);
+        }
+        if let Some(value) = patch.intensity.filter(|v| v.is_finite()) {
+            self.intensity = value.clamp(0.0, 20.0);
+        }
+        if let Some(soft) = patch.soft {
+            self.soft = soft;
+        }
+        if let Some(value) = patch.softness.filter(|v| v.is_finite()) {
+            self.softness = value.max(0.0);
+        }
+        if let Some(value) = patch.ground_collision {
+            self.ground_collision = value;
+        }
+        if let Some(value) = patch.accumulate {
+            self.accumulate = value;
+        }
+        if let Some(value) = patch.splash {
+            self.splash = value;
+        }
+        if let Some(value) = patch.bounciness.filter(|v| v.is_finite()) {
+            self.bounciness = value.max(0.0);
+        }
+        if let Some(value) = patch.friction.filter(|v| v.is_finite()) {
+            self.friction = value.clamp(0.0, 1.0);
+        }
+        if let Some(value) = patch.size_end.filter(|v| v.is_finite()) {
+            self.size_end = value.max(0.0);
+        }
+        if let Some(value) = patch.stretch.filter(|v| v.is_finite()) {
+            self.stretch = value.max(0.0);
+        }
+        if let Some(color) = patch.color.filter(|c| c.iter().all(|v| v.is_finite())) {
+            self.apply_color(color);
+        }
+        if let Some(value) = patch.range.filter(|v| v.is_finite()) {
+            self.light_range = value.clamp(0.5, 60.0);
+        }
+        if let Some(value) = patch.cast_shadows {
+            self.cast_shadows = value;
+        }
+    }
+
+    fn apply_color(&mut self, color: [f32; 3]) {
+        let start_alpha = self.color_start[3];
+        let end_alpha = self.color_end[3];
+        let old_end = self.color_end;
+        let channel = |value: f32| value.clamp(0.0, 1.0);
+        let rgb = [channel(color[0]), channel(color[1]), channel(color[2])];
+        self.color_start = [rgb[0], rgb[1], rgb[2], start_alpha];
+        let ratio = |index: usize| {
+            if rgb[index].abs() > 1.0e-4 {
+                old_end[index] / rgb[index]
+            } else {
+                0.65
+            }
+        };
+        self.color_end = [
+            rgb[0] * ratio(0),
+            rgb[1] * ratio(1),
+            rgb[2] * ratio(2),
+            end_alpha,
+        ];
+    }
+
+    /// Parameter map returned by `engine.get_particle_emitter(id)`.
+    pub fn script_map(&self) -> serde_json::Value {
+        serde_json::json!({
+            "enabled": self.enabled,
+            "material": self.material.wire(),
+            "position": self.origin,
+            "radius": self.radius,
+            "rate": self.rate,
+            "max_particles": self.max_particles,
+            "velocity": self.velocity,
+            "spread": self.spread,
+            "size": self.size,
+            "size_variation": self.size_variation,
+            "life": self.life,
+            "life_variation": self.life_variation,
+            "gravity": self.gravity,
+            "drag": self.drag,
+            "turbulence": self.turbulence,
+            "cohesion": self.cohesion,
+            "ground_y": self.ground_y,
+            "spin": self.spin,
+            "wind": self.wind,
+            "billboard": self.billboard_mode,
+            "intensity": self.intensity,
+            "soft": self.soft,
+            "softness": self.softness,
+            "ground_collision": self.ground_collision,
+            "accumulate": self.accumulate,
+            "splash": self.splash,
+            "bounciness": self.bounciness,
+            "friction": self.friction,
+            "size_end": self.size_end,
+            "stretch": self.stretch,
+            "color": [
+                self.color_start[0],
+                self.color_start[1],
+                self.color_start[2],
+            ],
+            "range": self.light_range,
+            "cast_shadows": self.cast_shadows,
+        })
     }
 
     // (fin de presets)

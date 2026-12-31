@@ -13,6 +13,13 @@ use crate::engine3d::scripting::{EntitySnapshot, PlayScriptInput, ScriptCmd, cac
 use super::State;
 
 impl State {
+    /// Publishes the live emitter ids/parameters for `engine.has_particle_emitter`
+    /// and `engine.get_particle_emitter` before running scripts.
+    pub fn sync_script_particles_readback(&self) {
+        self.script_engine
+            .set_particle_emitters(self.particles.script_params());
+    }
+
     pub fn sync_script_i18n(&self) {
         let snapshot = self.i18n.snapshot();
         self.script_engine.set_i18n(
@@ -167,11 +174,10 @@ impl State {
             }
         }
 
-        // Estado de emisores para `engine.has_particle_emitter(id)`: corre antes
-        // del tick, así los hooks de interacción (que van después) leen la lista
-        // de este frame.
-        self.script_engine
-            .set_particle_emitter_ids(self.particles.ids());
+        // Estado de emisores para `engine.has_particle_emitter(id)` y
+        // `engine.get_particle_emitter(id)`: corre antes del tick, así los hooks
+        // de interacción (que van después) leen los datos de este frame.
+        self.sync_script_particles_readback();
 
         self.prepare_control_script_input();
         let active_ui = self.player_ui_active_player_screen_id.clone();
@@ -821,33 +827,11 @@ impl State {
                     id,
                     material,
                     position,
+                    config,
                 } => match crate::engine3d::particles::MaterialKind::from_wire(&material) {
                     Some(material) => {
-                        self.add_particle_emitter(
-                            material,
-                            position,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            Some(id),
-                        );
+                        let patch = config.unwrap_or_default();
+                        self.add_particle_emitter(material, position, &patch, Some(id));
                         log::info!(
                             "[partículas] emisor {material:?} creado desde script (id {id})"
                         );
@@ -856,6 +840,13 @@ impl State {
                         log::warn!("[script] material de partículas no reconocido: {material}");
                     }
                 },
+                ScriptCmd::SetParticleEmitter { id, patch } => {
+                    if self.set_particle_emitter(id, &patch) {
+                        log::info!("[partículas] emisor {id} actualizado desde script");
+                    } else {
+                        log::warn!("[script] emisor de partículas {id} no existe");
+                    }
+                }
                 ScriptCmd::RemoveParticleEmitter { id } => {
                     if self.particles.remove(id) {
                         if self.hovered_emitter == Some(id) {

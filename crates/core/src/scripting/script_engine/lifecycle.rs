@@ -327,6 +327,29 @@ impl ScriptEngine {
         }
     }
 
+    /// Publica ids y parámetros de los emisores vivos (3D).
+    pub fn set_particle_emitters(&self, emitters: Vec<(u64, serde_json::Value)>) {
+        let mut ids = Vec::with_capacity(emitters.len());
+        let mut params = std::collections::HashMap::with_capacity(emitters.len());
+        for (id, value) in emitters {
+            ids.push(id);
+            params.insert(id, value);
+        }
+        self.set_particle_emitter_ids(ids);
+        if let Ok(mut guard) = self.api_ctx.particle_emitter_params.lock() {
+            *guard = params;
+        }
+    }
+
+    /// Publishes each material's default emitter parameters once (or after a
+    /// script engine reset) for `get_particle_emitter` right after an add.
+    pub fn set_particle_emitter_defaults(&self, defaults: Vec<(String, serde_json::Value)>) {
+        if let Ok(mut guard) = self.api_ctx.particle_emitter_defaults.lock() {
+            guard.clear();
+            guard.extend(defaults);
+        }
+    }
+
     /// Publica la mezcla de pasos para `engine.footstep_settings()`.
     pub fn set_footstep_settings(&self, settings: crate::footsteps::FootstepSettings) {
         *self

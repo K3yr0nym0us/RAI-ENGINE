@@ -669,6 +669,51 @@ fn light_particle_emitter_collects_as_point_light() {
 }
 
 #[test]
+fn point_light_ubo_marks_unshadowed_lights_with_a_negative_slot() {
+    use crate::engine3d::vulkan::PointLightsUniform;
+    let mut unshadowed = EmitterConfig::light([1.0, 2.0, 3.0]);
+    unshadowed.cast_shadows = false;
+    let mut shadowed = EmitterConfig::light([4.0, 5.0, 6.0]);
+    shadowed.cast_shadows = true;
+    let mut system = ParticleSystem::new();
+    system.add(unshadowed);
+    system.add(shadowed);
+    let selected = select_point_lights(&system.point_light_sources(), [0.0; 3]);
+    let uniform = PointLightsUniform::from_selected(&selected);
+    assert_eq!(uniform.header[0], 2.0);
+    let mut slots = [
+        uniform.lights[0].shadow_info[0],
+        uniform.lights[1].shadow_info[0],
+    ];
+    slots.sort_by(f32::total_cmp);
+    assert_eq!(slots, [-1.0, 0.0]);
+}
+
+#[test]
+fn script_presets_include_the_light_defaults() {
+    let presets = ParticleSystem::script_presets();
+    let light = presets
+        .iter()
+        .find(|(material, _)| material.as_str() == "light")
+        .map(|(_, value)| value)
+        .expect("light preset");
+    assert_eq!(light["material"], "light");
+    assert_eq!(light["intensity"], 4.0);
+    assert_eq!(light["range"], 15.0);
+    assert_eq!(light["cast_shadows"], true);
+    assert_eq!(light["enabled"], true);
+}
+
+#[test]
+fn list_particle_emitters_command_parses() {
+    use crate::engine3d::ipc::EngineCommand3dOnly;
+    let command: EngineCommand3dOnly =
+        serde_json::from_value(serde_json::json!({"cmd": "list_particle_emitters"}))
+            .expect("list command");
+    assert!(matches!(command, EngineCommand3dOnly::ListParticleEmitters));
+}
+
+#[test]
 fn light_orb_spawns_once_like_the_sun() {
     let mut system = ParticleSystem::new();
     system.add(EmitterConfig::light([1.0, 2.0, 3.0]));
@@ -679,6 +724,153 @@ fn light_orb_spawns_once_like_the_sun() {
     assert_eq!(first.params.misc[0], MaterialKind::Light.as_u32());
     let later = system.batches(0.016, [0.0; 3]).remove(0);
     assert_eq!(later.spawn, 0);
+}
+
+#[test]
+fn disabled_emitter_hides_orb_light_and_particles_until_reenabled() {
+    use rai_engine_core::scripting::ParticleEmitterPatch;
+    let mut system = ParticleSystem::new();
+    let mut config = EmitterConfig::light([2.0, 3.0, 4.0]);
+    config.enabled = false;
+    config.intensity = 7.0;
+    config.light_range = 22.0;
+    config.cast_shadows = true;
+    let id = system.add_or_with_id(Some(0x6000_0000_0000_0010), config);
+
+    assert!(system.batches(0.016, [0.0; 3]).is_empty());
+    assert!(system.point_light_sources().is_empty());
+    assert_eq!(system.pickable().count(), 0);
+
+    assert!(system.patch_emitter(
+        id,
+        &ParticleEmitterPatch {
+            enabled: Some(true),
+            ..Default::default()
+        }
+    ));
+    let source = &system.emitters[0].config;
+    assert_eq!(source.origin, [2.0, 3.0, 4.0]);
+    assert_eq!(source.intensity, 7.0);
+    assert_eq!(source.light_range, 22.0);
+    assert!(source.cast_shadows);
+
+    let batch = system.batches(0.016, [0.0; 3]).remove(0);
+    assert_eq!(batch.spawn, 1);
+    let lights = system.point_light_sources();
+    assert_eq!(lights.len(), 1);
+    assert_eq!(lights[0].intensity, 7.0);
+    assert_eq!(lights[0].range, 22.0);
+
+    assert!(system.patch_emitter(
+        id,
+        &ParticleEmitterPatch {
+            enabled: Some(false),
+            ..Default::default()
+        }
+    ));
+    assert!(system.batches(0.016, [0.0; 3]).is_empty());
+    assert!(system.point_light_sources().is_empty());
+}
+
+#[test]
+fn emitter_patch_changes_only_given_keys_and_clamps_values() {
+    use rai_engine_core::scripting::ParticleEmitterPatch;
+    let mut system = ParticleSystem::new();
+    let id = system.add_or_with_id(Some(7), EmitterConfig::light([1.0, 2.0, 3.0]));
+    assert!(system.patch_emitter(
+        id,
+        &ParticleEmitterPatch {
+            intensity: Some(99.0),
+            range: Some(0.01),
+            color: Some([2.0, -1.0, 0.5]),
+            cast_shadows: Some(false),
+            ..Default::default()
+        }
+    ));
+    let config = &system.emitters[0].config;
+    assert_eq!(config.origin, [1.0, 2.0, 3.0]);
+    assert_eq!(config.size, EmitterConfig::light([0.0; 3]).size);
+    assert_eq!(config.intensity, 20.0);
+    assert_eq!(config.light_range, 0.5);
+    assert_eq!(config.color_start[0], 1.0);
+    assert_eq!(config.color_start[1], 0.0);
+    assert_eq!(config.color_start[2], 0.5);
+    assert!(!config.cast_shadows);
+    assert!(!system.patch_emitter(999, &ParticleEmitterPatch::default()));
+}
+
+#[test]
+fn emitter_enabled_persists_and_old_snapshots_default_true() {
+    let mut system = ParticleSystem::new();
+    let mut config = EmitterConfig::light([1.0, 2.0, 3.0]);
+    config.enabled = false;
+    system.add_or_with_id(Some(5), config);
+    let saved = system.export();
+    assert!(!saved.emitters[0].enabled);
+    let mut restored = ParticleSystem::new();
+    restored.restore(&saved);
+    assert!(!restored.emitters[0].config.enabled);
+
+    let old = serde_json::json!({
+        "id": 9,
+        "material": "light",
+        "position": [1.0, 2.0, 3.0],
+        "size": 0.5
+    });
+    let snapshot: crate::engine3d::ipc::SaveParticleEmitterSnapshot =
+        serde_json::from_value(old).expect("old snapshot");
+    assert!(snapshot.enabled);
+}
+
+#[test]
+fn set_particle_emitter_command_parses_partial_fields() {
+    use crate::engine3d::ipc::EngineCommand3dOnly;
+    let value = serde_json::json!({
+        "cmd": "set_particle_emitter",
+        "id": 123u64,
+        "enabled": false,
+        "intensity": 6.0,
+        "color": [1.0, 0.5, 0.25]
+    });
+    let command: EngineCommand3dOnly = serde_json::from_value(value).expect("set command");
+    match command {
+        EngineCommand3dOnly::SetParticleEmitter {
+            id,
+            enabled,
+            intensity,
+            color,
+            position,
+            ..
+        } => {
+            assert_eq!(id, 123);
+            assert_eq!(enabled, Some(false));
+            assert_eq!(intensity, Some(6.0));
+            assert_eq!(color, Some([1.0, 0.5, 0.25]));
+            assert_eq!(position, None);
+        }
+        other => panic!("unexpected command: {other:?}"),
+    }
+}
+
+#[test]
+fn play_baseline_restores_enabled_and_patched_settings() {
+    use rai_engine_core::scripting::ParticleEmitterPatch;
+    let mut system = ParticleSystem::new();
+    let id = system.add_or_with_id(Some(5), EmitterConfig::light([1.0, 2.0, 3.0]));
+    let baseline = system.emitter_configs();
+    assert!(system.patch_emitter(
+        id,
+        &ParticleEmitterPatch {
+            enabled: Some(false),
+            intensity: Some(9.0),
+            ..Default::default()
+        }
+    ));
+    assert!(!system.emitters[0].config.enabled);
+    assert_eq!(system.emitters[0].config.intensity, 9.0);
+    system.restore_emitter_configs(&baseline);
+    assert!(system.emitters[0].config.enabled);
+    assert_eq!(system.emitters[0].config.intensity, 4.0);
 }
 
 #[test]

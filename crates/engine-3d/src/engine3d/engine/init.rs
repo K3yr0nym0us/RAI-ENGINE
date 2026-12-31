@@ -134,6 +134,9 @@ impl State {
         let i18n = I18nRuntime::new();
         let script_engine = ScriptEngine::new(ScriptEngineProfile::Engine3d)
             .expect("Error al inicializar el motor de scripting Rhai");
+        script_engine.set_particle_emitter_defaults(
+            crate::engine3d::particles::ParticleSystem::script_presets(),
+        );
         let i18n_snapshot = i18n.snapshot();
         script_engine.set_i18n(
             i18n_snapshot.catalogs,

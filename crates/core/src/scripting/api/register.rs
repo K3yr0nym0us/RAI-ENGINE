@@ -8,6 +8,7 @@ use crate::scripting::script_world::register_world_api;
 use super::context::{ScriptApiContext, ScriptEngineProfile, control_key_move_dir};
 use super::entity_api::{register_entity_api, register_input_api};
 use super::i18n::register_i18n_api;
+use super::particle_api::register_particle_api;
 
 macro_rules! register_num_fn1 {
     ($engine:expr, $ctx:expr, $name:expr, |$p:ident| $cmd:expr) => {{
@@ -73,34 +74,6 @@ macro_rules! register_id_num3 {
         reg3!(f64, INT, INT);
         reg3!(f64, INT, f64);
         reg3!(f64, f64, INT);
-    }};
-}
-
-macro_rules! register_particle_emitter_fn {
-    ($engine:expr, $ctx:expr, $name:expr) => {{
-        macro_rules! reg_emit {
-            ($t1:ty, $t2:ty, $t3:ty) => {{
-                let c = $ctx.clone();
-                $engine.register_fn(
-                    $name,
-                    move |id: i64, material: String, x: $t1, y: $t2, z: $t3| {
-                        c.clone().push(ScriptCmd::AddParticleEmitter {
-                            id: id as u64,
-                            material,
-                            position: [x as f32, y as f32, z as f32],
-                        });
-                    },
-                );
-            }};
-        }
-        reg_emit!(f64, f64, f64);
-        reg_emit!(INT, INT, INT);
-        reg_emit!(INT, INT, f64);
-        reg_emit!(INT, f64, INT);
-        reg_emit!(INT, f64, f64);
-        reg_emit!(f64, INT, INT);
-        reg_emit!(f64, INT, f64);
-        reg_emit!(f64, f64, INT);
     }};
 }
 
@@ -948,18 +921,7 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
             c.push(ScriptCmd::DespawnEntity { id: id as u32 });
         });
 
-        let c = ctx.clone();
-        engine.register_fn("__engine_remove_particle_emitter", move |id: i64| {
-            c.push(ScriptCmd::RemoveParticleEmitter { id: id as u64 });
-        });
-        let emitter_ctx = ctx.particle_emitters.clone();
-        engine.register_fn("__engine_has_particle_emitter", move |id: i64| {
-            emitter_ctx
-                .lock()
-                .map(|ids| ids.contains(&(id as u64)))
-                .unwrap_or(false)
-        });
-        register_particle_emitter_fn!(engine, ctx, "__engine_add_particle_emitter");
+        register_particle_api(engine, ctx);
 
         register_projectile_fn!(engine, ctx, "__engine_fire_projectile");
         register_level_api(engine, ctx);

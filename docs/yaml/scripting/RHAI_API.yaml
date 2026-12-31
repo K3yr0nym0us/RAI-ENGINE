@@ -659,11 +659,19 @@ engine_3d_only:
         3D: al detener Play queda eliminada; transformaciones y enganches se conservan y HUD,
         partículas, gráficos y estado de scripts vuelven atrás. Reiniciar o cambiar de nivel
         desde un script lo restaura todo.
-    - function: engine.add_particle_emitter(id, material, x, y, z)
+    - function: engine.add_particle_emitter(id, material, x, y, z[, config])
       description: |
         Crea o reemplaza un emisor de partículas con el preset del material.
-        `material`: fire | smoke | fog | rain | snow | sand | water.
+        `material`: fire | smoke | fog | rain | snow | sand | water | light.
         `id`: identificador propio (u64) para consultarlo o eliminarlo después.
+        `config` opcional: mapa con enabled, color, intensity, range, size, cast_shadows,
+        position y demás parámetros del preset.
+    - function: engine.set_particle_emitter(id, config)
+      description: |
+        Cambia solo las claves dadas de un emisor existente (enabled, position, color,
+        intensity, range, size, cast_shadows y parámetros del preset).
+    - function: engine.get_particle_emitter(id)
+      description: Mapa de parámetros del emisor vivo con ese id, o () si no existe.
     - function: engine.remove_particle_emitter(id)
       description: Elimina el emisor de partículas con ese id (no hace nada si no existe).
     - function: engine.has_particle_emitter(id)

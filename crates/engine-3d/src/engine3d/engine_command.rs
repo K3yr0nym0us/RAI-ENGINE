@@ -675,6 +675,9 @@ pub enum EngineCommand3dOnly {
         material: String,
         #[serde(default)]
         position: [f32; 3],
+        /// `false` hides the orb, particles, light and shadows but keeps settings.
+        #[serde(default)]
+        enabled: Option<bool>,
         #[serde(default)]
         radius: Option<f32>,
         #[serde(default)]
@@ -684,28 +687,28 @@ pub enum EngineCommand3dOnly {
         #[serde(default)]
         velocity: Option<[f32; 3]>,
         #[serde(default)]
-        size: Option<f32>,
-        #[serde(default)]
-        life: Option<f32>,
         spread: Option<f32>,
         #[serde(default)]
+        size: Option<f32>,
         #[serde(default)]
-        gravity: Option<f32>,
         size_variation: Option<f32>,
         #[serde(default)]
+        life: Option<f32>,
         #[serde(default)]
-        drag: Option<f32>,
         life_variation: Option<f32>,
         #[serde(default)]
+        gravity: Option<f32>,
+        #[serde(default)]
+        drag: Option<f32>,
         #[serde(default)]
         turbulence: Option<f32>,
         #[serde(default)]
         ground_y: Option<f32>,
+        #[serde(default)]
+        spin: Option<f32>,
         /// 0 = billboard a cámara, 1 = orientado a velocidad.
         #[serde(default)]
         billboard: Option<u32>,
-        #[serde(default)]
-        spin: Option<f32>,
         /// F4: cohesión de flujo (0–1).
         #[serde(default)]
         cohesion: Option<f32>,
@@ -719,6 +722,14 @@ pub enum EngineCommand3dOnly {
         accumulate: Option<bool>,
         #[serde(default)]
         splash: Option<bool>,
+        #[serde(default)]
+        bounciness: Option<f32>,
+        #[serde(default)]
+        friction: Option<f32>,
+        #[serde(default)]
+        size_end: Option<f32>,
+        #[serde(default)]
+        stretch: Option<f32>,
         /// Color RGB base de los líquidos (`water`) o de la luz (`light`); el
         /// motor conserva el gradiente alfa del preset.
         #[serde(default)]
@@ -732,9 +743,82 @@ pub enum EngineCommand3dOnly {
         /// Light only: render an omnidirectional shadow map.
         #[serde(default)]
         cast_shadows: Option<bool>,
+        /// Soft particles and their fade band.
+        #[serde(default)]
+        soft: Option<bool>,
+        #[serde(default)]
+        softness: Option<f32>,
         /// F5: id asignado por la UI (ids altos) para poder borrar el emisor después.
         #[serde(default)]
         id: Option<u64>,
+    },
+    /// Updates only the given keys of an existing emitter (by id).
+    SetParticleEmitter {
+        id: u64,
+        #[serde(default)]
+        enabled: Option<bool>,
+        #[serde(default)]
+        position: Option<[f32; 3]>,
+        #[serde(default)]
+        radius: Option<f32>,
+        #[serde(default)]
+        rate: Option<f32>,
+        #[serde(default)]
+        max_particles: Option<u32>,
+        #[serde(default)]
+        velocity: Option<[f32; 3]>,
+        #[serde(default)]
+        spread: Option<f32>,
+        #[serde(default)]
+        size: Option<f32>,
+        #[serde(default)]
+        size_variation: Option<f32>,
+        #[serde(default)]
+        life: Option<f32>,
+        #[serde(default)]
+        life_variation: Option<f32>,
+        #[serde(default)]
+        gravity: Option<f32>,
+        #[serde(default)]
+        drag: Option<f32>,
+        #[serde(default)]
+        turbulence: Option<f32>,
+        #[serde(default)]
+        ground_y: Option<f32>,
+        #[serde(default)]
+        spin: Option<f32>,
+        #[serde(default)]
+        billboard: Option<u32>,
+        #[serde(default)]
+        cohesion: Option<f32>,
+        #[serde(default)]
+        wind: Option<[f32; 2]>,
+        #[serde(default)]
+        ground_collision: Option<bool>,
+        #[serde(default)]
+        accumulate: Option<bool>,
+        #[serde(default)]
+        splash: Option<bool>,
+        #[serde(default)]
+        bounciness: Option<f32>,
+        #[serde(default)]
+        friction: Option<f32>,
+        #[serde(default)]
+        size_end: Option<f32>,
+        #[serde(default)]
+        stretch: Option<f32>,
+        #[serde(default)]
+        color: Option<[f32; 3]>,
+        #[serde(default)]
+        intensity: Option<f32>,
+        #[serde(default)]
+        range: Option<f32>,
+        #[serde(default)]
+        cast_shadows: Option<bool>,
+        #[serde(default)]
+        soft: Option<bool>,
+        #[serde(default)]
+        softness: Option<f32>,
     },
     RemoveParticleEmitter {
         id: u64,
@@ -848,6 +932,9 @@ pub enum EngineCommand3dOnly {
     },
     /// Lista entidades de la escena activa (respuesta: `entity_list`).
     ListEntities,
+    /// Lista los emisores de particulas de la escena activa (respuesta:
+    /// `particle_emitter_list`).
+    ListParticleEmitters,
     /// Captura el último viewport 3D renderizado a PNG (respuesta: `viewport_captured`).
     CaptureViewport {
         path: String,
@@ -903,6 +990,7 @@ mod tests {
                 yaw_degrees,
                 rotation,
                 name,
+                ..
             }) => {
                 assert_eq!(kind, "trigger");
                 assert_eq!(position, [1.0, 2.0, 3.0]);
@@ -912,6 +1000,149 @@ mod tests {
                 assert_eq!(name.as_deref(), Some("Exit"));
             }
             other => panic!("expected Only3d SpawnPlaneArea, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn spawn_editor_box_accepts_full_configuration_and_minimal_defaults() {
+        let full = r#"{"cmd":"spawn_editor_box","name":"Crate","position":[1.0,2.0,3.0],"rotation":[0.0,0.70710677,0.0,0.70710677],"scale":[2.0,1.0,3.0],"shape":"stairs","color":[1.0,0.0,0.0,0.4],"texture_path":"library:metal","texture_repeat":[2.0,3.0],"steps":8,"collision":false,"physics_enabled":true,"physics_type":"dynamic","interactable":{"enabled":true,"key":"F","once":true,"max_distance":5.0,"tooltip_id":"tip_1","tooltip_distance":7.0,"trigger":"hold","action":"animation","action_name":"open","highlight":true,"highlight_color":[1,2,3]}}"#;
+        let cmd: EngineCommand = serde_json::from_str(full).expect("spawn_editor_box full IPC");
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::SpawnEditorBox {
+                name,
+                position,
+                rotation,
+                scale,
+                shape,
+                color,
+                texture_path,
+                texture_repeat,
+                steps,
+                collision,
+                physics_enabled,
+                physics_type,
+                interactable,
+            }) => {
+                assert_eq!(name, "Crate");
+                assert_eq!(position, [1.0, 2.0, 3.0]);
+                assert_eq!(rotation, Some([0.0, 0.70710677, 0.0, 0.70710677]));
+                assert_eq!(scale, [2.0, 1.0, 3.0]);
+                assert_eq!(shape.as_deref(), Some("stairs"));
+                assert_eq!(color, Some([1.0, 0.0, 0.0, 0.4]));
+                assert_eq!(texture_path.as_deref(), Some("library:metal"));
+                assert_eq!(texture_repeat, Some([2.0, 3.0]));
+                assert_eq!(steps, Some(8));
+                assert_eq!(collision, Some(false));
+                assert_eq!(physics_enabled, Some(true));
+                assert_eq!(physics_type.as_deref(), Some("dynamic"));
+                let interactable = interactable.expect("interactable");
+                assert_eq!(interactable.key.as_deref(), Some("F"));
+                assert_eq!(interactable.once, Some(true));
+                assert_eq!(interactable.max_distance, Some(5.0));
+                assert_eq!(interactable.tooltip_id.as_deref(), Some("tip_1"));
+                assert_eq!(interactable.tooltip_distance, Some(7.0));
+                assert_eq!(interactable.trigger.as_deref(), Some("hold"));
+                assert_eq!(interactable.action.as_deref(), Some("animation"));
+                assert_eq!(interactable.action_name.as_deref(), Some("open"));
+                assert_eq!(interactable.highlight, Some(true));
+                assert_eq!(interactable.highlight_color, Some([1, 2, 3]));
+            }
+            other => panic!("expected Only3d SpawnEditorBox, got {other:?}"),
+        }
+
+        let minimal: EngineCommand =
+            serde_json::from_str(r#"{"cmd":"spawn_editor_box"}"#).expect("minimal box");
+        match minimal {
+            EngineCommand::Only3d(EngineCommand3dOnly::SpawnEditorBox {
+                name,
+                position,
+                scale,
+                shape,
+                rotation,
+                physics_enabled,
+                interactable,
+                ..
+            }) => {
+                assert!(name.is_empty());
+                assert_eq!(position, [0.0; 3]);
+                assert_eq!(scale, [1.0; 3]);
+                assert_eq!(shape, None);
+                assert_eq!(rotation, None);
+                assert_eq!(physics_enabled, None);
+                assert_eq!(interactable, None);
+            }
+            other => panic!("expected Only3d SpawnEditorBox, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn other_spawn_commands_accept_optional_final_configuration() {
+        let model = r#"{"cmd":"spawn_cached_model","model_id":"model_box","name":"Crate","position":[1.0,0.0,2.0],"scale":[2.0,2.0,2.0],"physics_enabled":true,"physics_type":"dynamic","collision":false,"interactable":{"enabled":true}}"#;
+        let cmd: EngineCommand = serde_json::from_str(model).expect("spawn_cached_model IPC");
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::SpawnCachedModel {
+                model_id,
+                position,
+                scale,
+                physics_enabled,
+                physics_type,
+                collision,
+                interactable,
+                ..
+            }) => {
+                assert_eq!(model_id, "model_box");
+                assert_eq!(position, [1.0, 0.0, 2.0]);
+                assert_eq!(scale, [2.0, 2.0, 2.0]);
+                assert_eq!(physics_enabled, Some(true));
+                assert_eq!(physics_type.as_deref(), Some("dynamic"));
+                assert_eq!(collision, Some(false));
+                assert_eq!(interactable.and_then(|cfg| cfg.enabled), Some(true));
+            }
+            other => panic!("expected Only3d SpawnCachedModel, got {other:?}"),
+        }
+
+        let plan = r#"{"cmd":"spawn_plane_area","kind":"wall","interactable":{"key":"G"}}"#;
+        let cmd: EngineCommand = serde_json::from_str(plan).expect("spawn_plane_area IPC");
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::SpawnPlaneArea {
+                kind,
+                position,
+                size,
+                interactable,
+                ..
+            }) => {
+                assert_eq!(kind, "wall");
+                assert_eq!(position, [0.0; 3]);
+                assert_eq!(size, [4.0, 3.0]);
+                assert_eq!(interactable.and_then(|cfg| cfg.key).as_deref(), Some("G"));
+            }
+            other => panic!("expected Only3d SpawnPlaneArea, got {other:?}"),
+        }
+
+        let blueprint = r#"{"cmd":"spawn_blueprint_instance","blueprint":{"blueprint_id":"bp_1","model":"model_box"},"name":"House","collision":false,"physics_enabled":true,"physics_type":"static","interactable":{"tooltip_id":"tip_1"}}"#;
+        let cmd: EngineCommand =
+            serde_json::from_str(blueprint).expect("spawn_blueprint_instance IPC");
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::SpawnBlueprintInstance {
+                position,
+                name,
+                collision,
+                physics_enabled,
+                physics_type,
+                interactable,
+                ..
+            }) => {
+                assert_eq!(position, [0.0; 3]);
+                assert_eq!(name.as_deref(), Some("House"));
+                assert_eq!(collision, Some(false));
+                assert_eq!(physics_enabled, Some(true));
+                assert_eq!(physics_type.as_deref(), Some("static"));
+                assert_eq!(
+                    interactable.and_then(|cfg| cfg.tooltip_id).as_deref(),
+                    Some("tip_1")
+                );
+            }
+            other => panic!("expected Only3d SpawnBlueprintInstance, got {other:?}"),
         }
     }
 
@@ -990,7 +1221,6 @@ mod tests {
                 assert_eq!(source_model_id, "model_hero");
                 assert_eq!(clip_id, "wave");
                 assert_eq!(clip_root_motion, Some(true));
-                ..
             }
             other => panic!("expected Only3d SetRetargetSource, got {other:?}"),
         }

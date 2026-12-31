@@ -1198,7 +1198,7 @@ fn command_area(cmd: &str, command: &Value) -> Option<Area> {
         let half = command.get("size")?.as_f64()?.max(0.0) / 2.0;
         return Area::from_center(center_x, center_z, half, half).ok();
     }
-    if cmd == "add_particle_emitter" {
+    if cmd == "add_particle_emitter" || cmd == "set_particle_emitter" {
         let position = command.get("position")?.as_array()?;
         let center_x = position.first()?.as_f64()?;
         let center_z = position.get(2)?.as_f64()?;

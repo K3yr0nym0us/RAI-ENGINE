@@ -34,6 +34,8 @@ pub(crate) const MATERIAL_OPTIONS: [(&str, &str, &str); 8] = [
 /// sincronizan desde aqu� y al confirmar se vuelven a leer de los drafts.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct EmitterValues {
+    /// Off hides the orb, particles, light and shadows; settings are kept.
+    pub enabled: bool,
     pub position: [f32; 3],
     pub rate: f32,
     pub size: f32,
@@ -84,6 +86,7 @@ pub(crate) fn preset_values(material: &'static str) -> EmitterValues {
         _ => ([0.0, 0.35, 0.0], 120.0, 0.35, 0.50, 7.9, 0.50, 5.1, 0.0),
     };
     EmitterValues {
+        enabled: true,
         position,
         rate,
         size,
@@ -361,6 +364,7 @@ pub(crate) fn emitter_command_for(row: &EmitterRow) -> serde_json::Value {
         "cmd": "add_particle_emitter",
         "id": row.id,
         "material": row.material,
+        "enabled": values.enabled,
         "position": values.position,
         "rate": values.rate,
         "size": values.size,

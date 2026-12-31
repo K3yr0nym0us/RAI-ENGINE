@@ -2855,6 +2855,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Emitter enabled"
+      },
+      "source": "Emitter enabled",
+      "template": {
+        "text": "发射器已启用"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Enabled"
       },
       "source": "Enabled",

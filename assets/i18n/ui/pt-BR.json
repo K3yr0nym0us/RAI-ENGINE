@@ -2855,6 +2855,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Emitter enabled"
+      },
+      "source": "Emitter enabled",
+      "template": {
+        "text": "Emissor ativado"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Enabled"
       },
       "source": "Enabled",

@@ -790,6 +790,7 @@ impl State {
                 ScriptCmd::SetInteractable { .. }
                 | ScriptCmd::DespawnEntity { .. }
                 | ScriptCmd::AddParticleEmitter { .. }
+                | ScriptCmd::SetParticleEmitter { .. }
                 | ScriptCmd::RemoveParticleEmitter { .. } => {}
                 ScriptCmd::FireProjectile {
                     template_id,

@@ -195,8 +195,16 @@ where
                 Err(err) => Ok(tool_error(err)),
             }
         }
-        "state" | "engine_command" | "eval_rhai" | "editor_action" | "describe_command"
-        | "list_entities" | "get_entity" | "screenshot" | "agent_camera" => {
+        "state"
+        | "engine_command"
+        | "eval_rhai"
+        | "editor_action"
+        | "describe_command"
+        | "list_entities"
+        | "get_entity"
+        | "list_particle_emitters"
+        | "screenshot"
+        | "agent_camera" => {
             let ui = match call_ui(name, &args) {
                 Ok(v) => v,
                 Err(err) => return Ok(tool_error(err)),
@@ -233,6 +241,13 @@ fn apply_wait(
         ),
         "list_entities" | "get_entity" => (
             Some("entity_list".to_string()),
+            args.get("timeout_ms")
+                .and_then(Value::as_u64)
+                .unwrap_or(5000),
+            false,
+        ),
+        "list_particle_emitters" => (
+            Some("particle_emitter_list".to_string()),
             args.get("timeout_ms")
                 .and_then(Value::as_u64)
                 .unwrap_or(5000),
@@ -820,6 +835,7 @@ mod tests {
         assert!(tools.iter().any(|t| t["name"] == "logs"));
         assert!(tools.iter().any(|t| t["name"] == "describe_command"));
         assert!(tools.iter().any(|t| t["name"] == "list_entities"));
+        assert!(tools.iter().any(|t| t["name"] == "list_particle_emitters"));
         assert!(tools.iter().any(|t| t["name"] == "get_entity"));
         assert!(tools.iter().any(|t| t["name"] == "screenshot"));
         assert!(tools.iter().any(|t| t["name"] == "agent_camera"));

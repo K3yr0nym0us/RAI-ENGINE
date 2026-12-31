@@ -2,6 +2,7 @@ mod completion;
 mod context;
 mod entity_api;
 mod i18n;
+mod particle_api;
 mod preamble;
 mod register;
 

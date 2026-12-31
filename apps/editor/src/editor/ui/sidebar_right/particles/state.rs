@@ -18,6 +18,7 @@ const UI_ID_SPAN: u64 = 0x1000_0000_0000_0000;
 pub(crate) struct EmitterRow {
     pub(crate) id: u64,
     pub(crate) material: &'static str,
+    pub(crate) enabled: bool,
     pub(crate) position: [NumberDraft; 3],
     pub(crate) rate: NumberDraft,
     pub(crate) size: NumberDraft,
@@ -55,6 +56,7 @@ impl EmitterRow {
         let mut row = Self {
             id: 0,
             material: "fire",
+            enabled: values.enabled,
             position: [
                 NumberDraft::default(),
                 NumberDraft::default(),
@@ -89,6 +91,7 @@ impl EmitterRow {
     /// Sincroniza los drafts con valores externos (preset o snapshot) sin borrar el
     /// texto que el usuario est� editando.
     pub(crate) fn apply_values(&mut self, values: &EmitterValues) {
+        self.enabled = values.enabled;
         for (index, value) in values.position.iter().enumerate() {
             self.position[index].sync(*value);
         }
@@ -223,6 +226,7 @@ impl EmitterRow {
             range.clamp(draft.parsed().unwrap_or(fallback))
         };
         EmitterValues {
+            enabled: self.enabled,
             position: [
                 parse(&self.position[0], 0.0, UNBOUNDED),
                 parse(&self.position[1], 0.0, UNBOUNDED),
@@ -314,6 +318,10 @@ fn row_from_saved(saved: &serde_json::Value) -> Option<EmitterRow> {
         })
         .unwrap_or([0.0, 0.0]);
     let mut row = EmitterRow::from_values(&EmitterValues {
+        enabled: saved
+            .get("enabled")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true),
         position,
         rate: get_f("rate", 100.0),
         size: get_f("size", 0.3),

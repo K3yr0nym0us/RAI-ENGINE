@@ -911,6 +911,10 @@ pub enum EngineEvent {
     EntityList {
         entities: Vec<EntityListItem>,
     },
+    /// Answer to `list_particle_emitters` (excludes the sun halo and weather).
+    ParticleEmitterList {
+        emitters: Vec<crate::engine3d::ipc::SaveParticleEmitterSnapshot>,
+    },
     /// Resultado de capturar el viewport 3D a PNG.
     ViewportCaptured {
         path: String,
@@ -1026,6 +1030,30 @@ mod tests {
         assert_eq!(json["entities"][0]["interactable"], false);
         assert_eq!(json["entities"][0]["box_shape"]["shape"], "cube");
         assert_eq!(json["entities"][0]["box_shape"]["texture"], "library:stone");
+    }
+
+    #[test]
+    fn particle_emitter_list_event_serializes_light_fields() {
+        let snapshot = serde_json::from_value::<crate::engine3d::ipc::SaveParticleEmitterSnapshot>(
+            serde_json::json!({
+                "id": 9021,
+                "material": "light",
+                "position": [-13.0, 2.45, -12.48],
+                "intensity": 4.0,
+                "range": 12.0,
+                "cast_shadows": false
+            }),
+        )
+        .expect("emitter snapshot");
+        let event = EngineEvent::ParticleEmitterList {
+            emitters: vec![snapshot],
+        };
+        let json = serde_json::to_value(&event).expect("serialize particle_emitter_list");
+        assert_eq!(json["event"], "particle_emitter_list");
+        assert_eq!(json["emitters"][0]["id"], 9021);
+        assert_eq!(json["emitters"][0]["material"], "light");
+        assert_eq!(json["emitters"][0]["cast_shadows"], false);
+        assert_eq!(json["emitters"][0]["range"], 12.0);
     }
 
     #[test]

@@ -50,6 +50,11 @@ pub struct ScriptApiContext {
     pub interaction: Arc<Mutex<InteractionState>>,
     /// Ids vivos de emisores de partículas, writable por el motor (solo 3D).
     pub particle_emitters: Arc<Mutex<Vec<u64>>>,
+    /// Parameter map of each live emitter, published for `engine.get_particle_emitter`.
+    pub particle_emitter_params: Arc<Mutex<std::collections::HashMap<u64, serde_json::Value>>>,
+    /// Default parameter map per material wire name, published by the engine so
+    /// an emitter added earlier in the same script can already be queried.
+    pub particle_emitter_defaults: Arc<Mutex<std::collections::HashMap<String, serde_json::Value>>>,
     /// Catálogos y selección de idioma compartidos por todas las funciones Rhai.
     pub i18n: Arc<Mutex<ScriptI18nState>>,
     /// Footstep mix published by the 3D engine for `engine.footstep_settings`.
@@ -82,6 +87,8 @@ impl ScriptApiContext {
             play_input: Arc::new(Mutex::new(PlayScriptInput::default())),
             interaction: Arc::new(Mutex::new(InteractionState::default())),
             particle_emitters: Arc::new(Mutex::new(Vec::new())),
+            particle_emitter_params: Arc::new(Mutex::new(std::collections::HashMap::new())),
+            particle_emitter_defaults: Arc::new(Mutex::new(std::collections::HashMap::new())),
             i18n: Arc::new(Mutex::new(ScriptI18nState::default())),
             footstep_settings: Arc::new(Mutex::new(crate::footsteps::FootstepSettings::default())),
             world: Arc::new(Mutex::new(ScriptWorld::default())),

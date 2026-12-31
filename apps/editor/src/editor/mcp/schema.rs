@@ -234,6 +234,11 @@ const RANGES: &[(&str, &str, &str)] = &[
         "world Y of the surface, unbounded; never simulated, terrain above it stays dry",
     ),
     ("add_particle_emitter", "color", "RGB, each 0..1"),
+    (
+        "add_particle_emitter",
+        "enabled",
+        "true = visible/active; false hides orb, particles, light and shadows but keeps settings",
+    ),
     ("add_particle_emitter", "radius", "metres, unbounded"),
     (
         "add_particle_emitter",
@@ -273,6 +278,15 @@ const RANGES: &[(&str, &str, &str)] = &[
         "0=camera, 1=velocity, 2=stretched",
     ),
     ("add_particle_emitter", "cohesion", "0..1"),
+    ("add_particle_emitter", "bounciness", ">= 0, unbounded"),
+    ("add_particle_emitter", "friction", "0..1"),
+    ("add_particle_emitter", "size_end", ">= 0, unbounded"),
+    ("add_particle_emitter", "stretch", ">= 0, unbounded"),
+    ("add_particle_emitter", "spread", "m/s, unbounded"),
+    ("add_particle_emitter", "size_variation", ">= 0, unbounded"),
+    ("add_particle_emitter", "life_variation", ">= 0, unbounded"),
+    ("add_particle_emitter", "spin", "rad/s, unbounded"),
+    ("add_particle_emitter", "softness", "metres, unbounded"),
     ("set_particle_environment", "intensity", "1..10"),
     (
         "set_particle_environment",
@@ -807,6 +821,15 @@ fn describe_nested(cmd: &str, path: &str, field: &Field, depth: u8) -> Value {
     let range = RANGES
         .iter()
         .find(|(c, f, _)| *c == cmd && *f == path)
+        .or_else(|| {
+            (cmd == "set_particle_emitter")
+                .then(|| {
+                    RANGES
+                        .iter()
+                        .find(|(c, f, _)| *c == "add_particle_emitter" && *f == path)
+                })
+                .flatten()
+        })
         .or_else(|| RANGES.iter().find(|(c, f, _)| *c == "*" && *f == path));
     if let Some((_, _, range)) = range {
         out.insert("range".into(), json!(range));

@@ -19,7 +19,7 @@ pub use fp_intent::script_declares_movement;
 pub use i18n::{I18nChange, ScriptI18nSnapshot, ScriptI18nState};
 pub use interaction::{InteractionState, ProjectileImpact};
 pub use play_script_input::{PlayCharacterMotion, PlayScriptInput, pressed_key_name};
-pub use script_cmd::ScriptCmd;
+pub use script_cmd::{ParticleEmitterPatch, ScriptCmd};
 pub use script_engine::{ScriptEngine, ScriptResult, check_script_syntax};
 pub use script_state::GameState;
 pub use script_world::ScriptWorld;

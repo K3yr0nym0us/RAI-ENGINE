@@ -269,6 +269,34 @@ fn light_row_round_trips_saved_light_fields() {
 }
 
 #[test]
+fn emitter_enabled_round_trips_and_old_snapshots_default_true() {
+    let mut state = super::state::ParticlesUiState::default();
+    state.apply_snapshot(&serde_json::json!({ "emitters": [{
+        "id": 6917529027641081857u64,
+        "material": "light",
+        "position": [1.0, 2.0, 3.0]
+    }] }));
+    assert!(state.emitters[0].enabled);
+
+    let mut row = EmitterRow::new_draft("light");
+    row.enabled = false;
+    let command = state.emitter_command(&row);
+    assert_eq!(command["enabled"].as_bool(), Some(false));
+
+    state.emitters[0].enabled = false;
+    let command = state.emitter_command(&state.emitters[0]);
+    assert_eq!(command["enabled"].as_bool(), Some(false));
+    let saved = serde_json::json!({
+        "id": 6917529027641081857u64,
+        "material": "light",
+        "position": [1.0, 2.0, 3.0],
+        "enabled": false
+    });
+    state.apply_restored(6917529027641081857u64, Some(&saved));
+    assert!(!state.emitters[0].enabled);
+}
+
+#[test]
 fn new_ids_stay_above_the_loaded_emitters_and_water() {
     const BASE: u64 = 0x6000_0000_0000_0000;
     let saved = |id: u64, material: &str| serde_json::json!({ "id": id, "material": material });

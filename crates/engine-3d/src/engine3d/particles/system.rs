@@ -4,6 +4,7 @@ use super::config::{
 use crate::engine3d::config_3d::lod_transition::hysteresis_level;
 
 use super::{EmitterConfig, EmitterParams, MIN_PARTICLES, MaterialKind};
+use rai_engine_core::scripting::ParticleEmitterPatch;
 /// Fracción de la emisión en LOD 0, 1 y 2.
 const LOD_RATE: [f32; 3] = [1.0, 0.5, 0.25];
 
@@ -89,6 +90,7 @@ fn config_from_saved(
         MaterialKind::Light => EmitterConfig::light(saved.position),
     };
     config.follow_camera = false; // lo guardado usa posición fija
+    config.enabled = saved.enabled;
     config.origin = saved.position;
     config.radius = saved.radius;
     config.rate = saved.rate;
@@ -316,6 +318,53 @@ impl ParticleSystem {
         }
     }
 
+    /// Applies only the given keys to an existing emitter. Toggling `enabled`
+    /// resets its pool/orb so it comes back clean when re-enabled.
+    pub fn patch_emitter(&mut self, id: u64, patch: &ParticleEmitterPatch) -> bool {
+        let Some(emitter) = self.emitters.iter_mut().find(|emitter| emitter.id == id) else {
+            return false;
+        };
+        let was_enabled = emitter.config.enabled;
+        emitter.config.apply_patch(patch);
+        if patch.enabled.is_some() && was_enabled != emitter.config.enabled {
+            emitter.reset = true;
+            emitter.burst_done = false;
+            emitter.spawn_carry = 0.0;
+        }
+        true
+    }
+
+    /// Parameter maps published to Rhai for `engine.get_particle_emitter(id)`.
+    pub fn script_params(&self) -> Vec<(u64, serde_json::Value)> {
+        self.emitters
+            .iter()
+            .map(|emitter| (emitter.id, emitter.config.script_map()))
+            .collect()
+    }
+
+    /// Default parameter maps per material for `engine.get_particle_emitter`
+    /// while an emitter added in the same script has not reached the engine yet.
+    pub fn script_presets() -> Vec<(String, serde_json::Value)> {
+        use MaterialKind::*;
+        [Fire, Smoke, Fog, Rain, Snow, Sand, Water, Sun, Light]
+            .into_iter()
+            .map(|material| {
+                let config = match material {
+                    Fire => EmitterConfig::fire_demo(),
+                    Smoke => EmitterConfig::smoke(),
+                    Fog => EmitterConfig::scene_fog(),
+                    Rain => EmitterConfig::rain(1.0, 1.0, 0.0),
+                    Snow => EmitterConfig::snow(1.0, 1.0, 0.0),
+                    Sand => EmitterConfig::sand(),
+                    Water => EmitterConfig::water(),
+                    Sun => EmitterConfig::sun([0.0; 3], 0.5),
+                    Light => EmitterConfig::light([0.0; 3]),
+                };
+                (material.wire().to_string(), config.script_map())
+            })
+            .collect()
+    }
+
     pub fn contains(&self, id: u64) -> bool {
         self.emitters.iter().any(|emitter| emitter.id == id)
     }
@@ -457,6 +506,7 @@ impl ParticleSystem {
             emitters.push(SaveParticleEmitterSnapshot {
                 id: emitter.id,
                 material: config.material.wire().to_string(),
+                enabled: config.enabled,
                 position: config.origin,
                 radius: config.radius,
                 rate: config.rate,
@@ -519,7 +569,9 @@ impl ParticleSystem {
     pub fn point_light_sources(&self) -> Vec<super::light::PointLightSource> {
         self.emitters
             .iter()
-            .filter(|emitter| emitter.config.material == MaterialKind::Light)
+            .filter(|emitter| {
+                emitter.config.enabled && emitter.config.material == MaterialKind::Light
+            })
             .map(|emitter| {
                 let config = &emitter.config;
                 super::light::PointLightSource {
@@ -543,7 +595,9 @@ impl ParticleSystem {
     pub fn pickable(&self) -> impl Iterator<Item = (u64, [f32; 3])> + '_ {
         self.emitters
             .iter()
-            .filter(|emitter| emitter.id != WEATHER_ID && emitter.id != SUN_EMITTER_ID)
+            .filter(|emitter| {
+                emitter.config.enabled && emitter.id != WEATHER_ID && emitter.id != SUN_EMITTER_ID
+            })
             .map(|emitter| (emitter.id, emitter.config.origin))
     }
 
@@ -561,6 +615,7 @@ impl ParticleSystem {
         let thresholds = &self.lod_thresholds;
         self.emitters
             .iter_mut()
+            .filter(|emitter| emitter.config.enabled)
             .map(|emitter| {
                 let config = &emitter.config;
                 // El clima sigue a la cámara: su distancia es cero.

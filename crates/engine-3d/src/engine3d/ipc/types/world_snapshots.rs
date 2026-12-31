@@ -208,6 +208,9 @@ pub struct SaveParticleEmitterSnapshot {
     /// `fire | smoke | fog | rain | snow | sand | water | light | liquid_cube |
     /// mass_water`.
     pub material: String,
+    /// Off keeps every setting but draws nothing and emits no light.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
     pub position: [f32; 3],
     #[serde(default)]
     pub radius: f32,

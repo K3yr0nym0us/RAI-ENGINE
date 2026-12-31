@@ -45,6 +45,12 @@ pub(crate) fn particle_properties_fields(
     draft.pin_inapplicable_fields();
     let mask = field_mask(draft.material);
     let ranges = field_ranges(draft.material);
+    if !matches!(draft.material, "mass_water" | "liquid_cube") {
+        ui.label(field_label(locale, "Emitter enabled"));
+        ui.add_space(4.0);
+        widgets::switch_value(ui, &mut draft.enabled, "");
+        ui.add_space(6.0);
+    }
     // Los campos que el material no usa NO se renderizan: así la UI solo enseña lo que aplica.
     if mask.light {
         slider_row(ui, locale, "Size (m)", &mut draft.size, ranges.size, 0.5);

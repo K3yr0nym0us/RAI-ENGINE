@@ -500,10 +500,12 @@ fn on_interact(target, actor) {
         id,
         material,
         position,
+        config,
     }) = created.first()
     else {
         panic!("expected AddParticleEmitter, got {created:?}");
     };
+    assert!(config.is_none());
     assert_eq!(*id, 58828270132527105);
     assert_eq!(material, "fire");
     assert!((position[0] - -14.5).abs() < 1.0e-5);

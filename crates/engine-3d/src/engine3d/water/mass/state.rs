@@ -31,6 +31,7 @@ fn snapshot_of(water: &MassWater) -> SaveParticleEmitterSnapshot {
         fill_level: Some(water.level),
         area: Some(water.size),
         color: Some(water.color),
+        enabled: true,
         soft: true,
         ..Default::default()
     }

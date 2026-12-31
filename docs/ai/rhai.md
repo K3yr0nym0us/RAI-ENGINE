@@ -1,6 +1,6 @@
 # Rhai scripting
 
-Sandboxed: engine.*,tr and plain Rhai. IDs stable;names shown only. Numbers: int/decimal.
+Sandboxed: engine.*,tr,plain Rhai. IDs stable;names shown only. Numbers: int/decimal.
 
 ## Callbacks (all optional)
 - Entity: on_start(entity),update(entity,dt),on_stop(entity). entity: id,x,y,z,scale_x,scale_y,animations.
@@ -31,7 +31,7 @@ ById. engine.ui_slot(id) slot number. engine.ui_show_menu(id),engine.ui_hide_men
 - engine.play_sound(id) at UI volume;engine.play_sound_at(id,x,y,z,volume,pitch): sound id at a 3D point (2D ignores position).
 
 ## Footsteps (3D)
-- Steps are automatic on every surface: the default sound plays unless the biome/surface under the foot has a specific assigned sound (World Generator > Biomes > Footsteps). Sound ids: built-in/project; empty = default.
+- Steps: default sound unless the biome/surface has an assigned sound (World Generator > Biomes > Footsteps). Ids: built-in/project; empty = default.
 - engine.play_footstep(sound,x,y,z,volume): built-in/project sound id at a point;applies master volume,random pitch spread,max distance.
 - engine.footstep_settings(): #{master_volume,pitch_variation,stride,max_distance,run_intensity,crouch_intensity}.
 - engine.set_footstep_setting(key,value): keys: above (master_volume 0..2,pitch_variation 0..0.5,stride 0.2..3,max_distance 2..200,run_intensity 0.5..2,crouch_intensity 0..1.5).
@@ -56,7 +56,7 @@ Mix: Resources > Sounds > Footsteps;biome sounds: World Generator panel;both sav
 ## Projectiles and particles
 - engine.fire_projectile(template_id,from_id,dir_x,dir_y,dir_z): from_id only excluded from hits (0 none);3D zero dir = socket id or -Z;2D ignores dir_z
 - 3D: engine.fire_projectile_at(template_id,from_id,x,y,z,dir_x,dir_y,dir_z);template nose = -Z;engine.set_projectile(id,#{speed:0..500,lifetime:0.05..60})
-- 3D: engine.add_particle_emitter(id,material,x,y,z) fire,smoke,fog,rain,snow,sand,water;engine.remove_particle_emitter(id),engine.has_particle_emitter(id)
+- 3D: engine.add_particle_emitter(id,material,x,y,z[,cfg]) fire,smoke,fog,rain,snow,sand,water,light;engine.set_particle_emitter(id,cfg) patch(build.md);engine.get_particle_emitter(id) map;engine.remove_particle_emitter(id),engine.has_particle_emitter(id)
 
 ## Levels and play state
 engine.is_play_mode();3D: engine.load_scene(scene_id) keeps life,variables,inventory;engine.restart_level() resets them to entry

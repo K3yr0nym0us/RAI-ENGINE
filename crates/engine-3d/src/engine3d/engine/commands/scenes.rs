@@ -63,6 +63,11 @@ impl State {
             EngineCommand::Only3d(EngineCommand3dOnly::ListEntities) => {
                 self.send_entity_list();
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::ListParticleEmitters) => {
+                send_event(&EngineEvent::ParticleEmitterList {
+                    emitters: self.particles.export().emitters,
+                });
+            }
             other => return Some(other),
         }
         None

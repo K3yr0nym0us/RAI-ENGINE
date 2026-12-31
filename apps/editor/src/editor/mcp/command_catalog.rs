@@ -118,6 +118,13 @@ fn specs() -> &'static [CommandSpec] {
             example: || json!({"cmd":"list_entities"}),
         },
         CommandSpec {
+            cmd: "list_particle_emitters",
+            scope: "3d",
+            summary: "Request the live particle emitter list (engine responds with particle_emitter_list event). Prefer the list_particle_emitters MCP tool.",
+            fields: &[],
+            example: || json!({"cmd":"list_particle_emitters"}),
+        },
+        CommandSpec {
             cmd: "capture_viewport",
             scope: "3d",
             summary: "Capture viewport to a PNG path (engine responds with viewport_captured). Prefer the screenshot MCP tool; raw engine_command rejects this.",
@@ -161,13 +168,6 @@ fn specs() -> &'static [CommandSpec] {
                 f("texture_repeat", "UV tiling/repeat [u,v]."),
                 f("steps", "Stairs step count."),
                 f("collision", "Collision enabled (default true)."),
-            ],
-            example: || json!({"cmd":"spawn_editor_box","name":"Box","position":[0.0,0.0,0.0],"scale":[2.0,1.0,2.0],"shape":"cube","collision":true}),
-        },
-        CommandSpec {
-            cmd: "set_npc_ai",
-            scope: "3d",
-            summary: "Set how an NPC behaves in play mode: stand still, patrol or chase the player and hurt them on contact. Marks the entity as NPC.",
                 f(
                     "physics_enabled",
                     "Physics body on/off (default follows collision).",
@@ -177,6 +177,13 @@ fn specs() -> &'static [CommandSpec] {
                     "interactable",
                     "{enabled, key, once, max_distance, tooltip_id, tooltip_distance, trigger, action, action_name, highlight, highlight_color}; same fields as set_interactable.",
                 ),
+            ],
+            example: || json!({"cmd":"spawn_editor_box","name":"Box","position":[0.0,0.0,0.0],"scale":[2.0,1.0,2.0],"shape":"cube","collision":true}),
+        },
+        CommandSpec {
+            cmd: "set_npc_ai",
+            scope: "3d",
+            summary: "Set how an NPC behaves in play mode: stand still, patrol or chase the player and hurt them on contact. Marks the entity as NPC.",
             fields: &[
                 f("id", "Entity id."),
                 f(
@@ -279,13 +286,6 @@ fn specs() -> &'static [CommandSpec] {
                 f("position", "World position of the blueprint root."),
                 f("rotation", "Optional root quaternion override."),
                 f("scale", "Optional root scale override."),
-            ],
-            example: || json!({"cmd":"spawn_blueprint_instance","blueprint":{"blueprint_id":"bp_1","model":"model_box"},"position":[0.0,0.0,0.0]}),
-        },
-        CommandSpec {
-            cmd: "sculpt_object",
-            scope: "3d",
-            summary: "Deform a figure or merged entity with brush strokes (world space); one call is one undo step. Imported models and characters are excluded. Answers object_sculpted; check the result with the screenshot tool.",
                 f("name", "Optional root entity name."),
                 f("collision", "Optional collision override for every part."),
                 f(
@@ -297,6 +297,13 @@ fn specs() -> &'static [CommandSpec] {
                     "interactable",
                     "Optional interaction setup on the root (same fields as set_interactable).",
                 ),
+            ],
+            example: || json!({"cmd":"spawn_blueprint_instance","blueprint":{"blueprint_id":"bp_1","model":"model_box"},"position":[0.0,0.0,0.0]}),
+        },
+        CommandSpec {
+            cmd: "sculpt_object",
+            scope: "3d",
+            summary: "Deform a figure or merged entity with brush strokes (world space); one call is one undo step. Imported models and characters are excluded. Answers object_sculpted; check the result with the screenshot tool.",
             fields: &[
                 f("id", "Entity id."),
                 f(
@@ -392,7 +399,7 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "add_particle_emitter",
             scope: "3d",
-            summary: "Create or replace a particle emitter (preset of the material plus overrides). Material `light` is a stationary glowing orb that also lights the scene and optionally casts omnidirectional shadows.",
+            summary: "Create or replace a particle emitter (preset of the material plus overrides). Material `light` is a stationary glowing orb that also lights the scene and optionally casts omnidirectional shadows. Use set_particle_emitter to patch an existing one.",
             fields: &[
                 f("id", "UI emitter id (upsert key)."),
                 f(
@@ -400,6 +407,10 @@ fn specs() -> &'static [CommandSpec] {
                     "fire|smoke|fog|light|sand|water (rain/snow/fog via set_particle_environment).",
                 ),
                 f("position", "World position."),
+                f(
+                    "enabled",
+                    "false hides orb, particles, light and shadows; keeps settings.",
+                ),
                 f("color", "RGB 0..1; light color or liquid tint."),
                 f("size", "Metres; light: orb radius."),
                 f("intensity", "light: point light intensity (0..20)."),
@@ -418,11 +429,37 @@ fn specs() -> &'static [CommandSpec] {
                     "id":6917529027641081857u64,
                     "material":"light",
                     "position":[1.0,2.0,3.0],
+                    "enabled":true,
                     "color":[1.0,0.94,0.82],
                     "size":0.5,
                     "intensity":4.0,
                     "range":15.0,
                     "cast_shadows":true
+                })
+            },
+        },
+        CommandSpec {
+            cmd: "set_particle_emitter",
+            scope: "3d",
+            summary: "Update only the given keys of an existing emitter by id (enabled, position, color, size, intensity, range, cast_shadows and preset parameters). Settings not named are kept.",
+            fields: &[
+                f("id", "Existing emitter id."),
+                f(
+                    "enabled",
+                    "false hides orb, particles, light and shadows; keeps settings.",
+                ),
+                f("position", "World position."),
+                f("color", "RGB 0..1; light color or liquid tint."),
+                f("size", "Metres; light: orb radius."),
+                f("intensity", "light: point light intensity (0..20)."),
+                f("range", "light: reach in metres (0.5..60)."),
+                f("cast_shadows", "light: render omnidirectional shadows."),
+            ],
+            example: || {
+                json!({
+                    "cmd":"set_particle_emitter",
+                    "id":6917529027641081857u64,
+                    "enabled":false
                 })
             },
         },

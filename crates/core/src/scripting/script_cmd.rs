@@ -1,5 +1,42 @@
 use crate::player_ui::script_hud::InventoryView;
 
+/// Partial particle emitter configuration. `None` keeps the current value.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ParticleEmitterPatch {
+    pub enabled: Option<bool>,
+    pub position: Option<[f32; 3]>,
+    pub radius: Option<f32>,
+    pub rate: Option<f32>,
+    pub max_particles: Option<u32>,
+    pub velocity: Option<[f32; 3]>,
+    pub spread: Option<f32>,
+    pub size: Option<f32>,
+    pub size_variation: Option<f32>,
+    pub life: Option<f32>,
+    pub life_variation: Option<f32>,
+    pub gravity: Option<f32>,
+    pub drag: Option<f32>,
+    pub turbulence: Option<f32>,
+    pub cohesion: Option<f32>,
+    pub ground_y: Option<f32>,
+    pub spin: Option<f32>,
+    pub wind: Option<[f32; 2]>,
+    pub billboard: Option<u32>,
+    pub intensity: Option<f32>,
+    pub soft: Option<bool>,
+    pub softness: Option<f32>,
+    pub ground_collision: Option<bool>,
+    pub accumulate: Option<bool>,
+    pub splash: Option<bool>,
+    pub bounciness: Option<f32>,
+    pub friction: Option<f32>,
+    pub size_end: Option<f32>,
+    pub stretch: Option<f32>,
+    pub color: Option<[f32; 3]>,
+    pub range: Option<f32>,
+    pub cast_shadows: Option<bool>,
+}
+
 /// Comandos que los scripts Rhai pueden solicitar al motor host.
 #[derive(Debug, Clone)]
 pub enum ScriptCmd {
@@ -301,6 +338,12 @@ pub enum ScriptCmd {
         id: u64,
         material: String,
         position: [f32; 3],
+        config: Option<ParticleEmitterPatch>,
+    },
+    /// Updates only the given keys of an existing particle emitter (3D).
+    SetParticleEmitter {
+        id: u64,
+        patch: ParticleEmitterPatch,
     },
     /// Tilts an attached entity up or down on top of its socket (3D).
     SetAttachTilt {

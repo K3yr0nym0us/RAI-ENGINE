@@ -41,7 +41,7 @@ Entity scripts have a stable id (`load_script` takes the script id, display name
 (3D) `set_animation_root_motion`, `set_retarget_source`, `remove_retarget_source`, `list_entity_bones`, `list_entity_sockets`, `upsert_entity_socket`, `remove_entity_socket`, `attach_to_socket`, `detach_from_socket`, `set_socket_bone_pick_mode`, `set_bone_physics_editor_entity`, `set_bone_physics_pick_mode`, `set_bone_physics`, `remove_bone_physics`, `list_entity_bone_physics`
 
 ## Particles and water (3D)
-`add_particle_emitter`, `remove_particle_emitter`, `clear_particle_emitters`, `set_particle_environment`, `add_water_source`, `remove_water_source`, `add_mass_water`, `remove_mass_water`, `clear_water`, `query_water`
+`add_particle_emitter`, `set_particle_emitter`, `remove_particle_emitter`, `clear_particle_emitters`, `list_particle_emitters`, `set_particle_environment`, `add_water_source`, `remove_water_source`, `add_mass_water`, `remove_mass_water`, `clear_water`, `query_water`
 
 ## HUD and menus (open the screen with edit_screen first)
 `set_player_ui_edit_mode`, `add_player_ui_button`, `remove_player_ui_button`, `add_player_ui_text_box`, `remove_player_ui_text_box`, `add_player_ui_text_input`, `remove_player_ui_text_input`, `add_player_ui_range`, `remove_player_ui_range`, `add_player_ui_select`, `remove_player_ui_select`, `add_player_ui_radio_group`, `remove_player_ui_radio_group`, `add_player_ui_life_bar`, `remove_player_ui_life_bar`, `add_player_ui_image`, `remove_player_ui_image`, `add_player_ui_template`, `set_player_ui_object_draw`, `remove_player_ui_object`, `set_player_ui_object_style`, `set_player_ui_hud_element_props`, `set_player_ui_button_script`, `set_player_ui_life_bar_script`, `list_player_ui_elements`, `sync_ui_selection`

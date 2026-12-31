@@ -380,6 +380,7 @@ impl WaterSystem {
                 color: Some(self.color),
                 viscosity: Some(self.viscosity),
                 cohesion: self.cohesion,
+                enabled: true,
                 soft: true,
                 ..Default::default()
             });

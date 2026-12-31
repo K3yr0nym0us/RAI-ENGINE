@@ -151,6 +151,27 @@ mod tests {
     }
 
     #[test]
+    fn spawn_object_accepts_final_configuration_and_rejects_unknown_interactable_fields() {
+        let mut cmd = json!({
+            "cmd": "spawn_editor_box",
+            "shape": "cylinder",
+            "rotation": [0.0, 0.0, 0.0, 1.0],
+            "color": [1.0, 0.0, 0.0, 0.5],
+            "texture_path": "library:metal",
+            "physics_enabled": true,
+            "physics_type": "dynamic",
+            "interactable": {"enabled": true, "key": "F", "tooltip_id": "tip_1"}
+        });
+        assert!(validate_engine_command(true, &cmd).is_ok());
+        cmd["interactable"]["keyy"] = json!("G");
+        assert!(
+            validate_engine_command(true, &cmd)
+                .unwrap_err()
+                .contains("interactable.keyy")
+        );
+    }
+
+    #[test]
     fn accepts_plane_area_and_rejects_misspelled_field() {
         let mut cmd = json!({"cmd":"spawn_plane_area","kind":"wall","position":[0.0,0.0,0.0],"size":[2.0,3.0],"yaw_degrees":45.0});
         assert!(validate_engine_command(true, &cmd).is_ok());
@@ -176,6 +197,20 @@ mod tests {
     }
 
     #[test]
+    fn editor_action_sent_as_engine_command_gets_brief_hint() {
+        let err = validate_engine_command(true, &json!({"cmd":"list_tooltips"})).unwrap_err();
+        assert_eq!(
+            err,
+            "list_tooltips is an editor_action, not an engine command"
+        );
+        let err = validate_engine_command(false, &json!({"cmd":"create_tooltip"})).unwrap_err();
+        assert_eq!(
+            err,
+            "create_tooltip is an editor_action, not an engine command"
+        );
+    }
+
+    #[test]
     fn rejects_unknown_3d_command_with_useful_message() {
         let err = validate_engine_command(true, &json!({"cmd":"definitely_not_real"})).unwrap_err();
         assert!(err.contains("invalid 3D engine command"));
@@ -196,20 +231,6 @@ mod tests {
         let err = validate_engine_command(false, &json!({"cmd":"spawn_editor_box","position":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0]})).unwrap_err();
         assert!(err.contains("invalid 2D engine command"));
         assert!(
-    #[test]
-    fn editor_action_sent_as_engine_command_gets_brief_hint() {
-        let err = validate_engine_command(true, &json!({"cmd":"list_tooltips"})).unwrap_err();
-        assert_eq!(
-            err,
-            "list_tooltips is an editor_action, not an engine command"
-        );
-        let err = validate_engine_command(false, &json!({"cmd":"create_tooltip"})).unwrap_err();
-        assert_eq!(
-            err,
-            "create_tooltip is an editor_action, not an engine command"
-        );
-    }
-
             err.to_ascii_lowercase().contains("unknown variant") || err.contains("unknown command")
         );
     }

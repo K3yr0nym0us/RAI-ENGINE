@@ -91,7 +91,12 @@ pub fn console_completion_candidates(
         }
     }
     if profile == ScriptEngineProfile::Engine3d {
-        for member in ["teleport", "restart_level", "load_scene"] {
+        for member in [
+            "teleport",
+            "restart_level",
+            "load_scene",
+            "add_particle_emitter",
+        ] {
             out.push(ConsoleCompletionCandidate {
                 label: format!("engine.{member}"),
                 name: member.to_string(),
@@ -242,7 +247,7 @@ mod completion_catalog_tests {
     fn catalog_matches_preamble_members_without_invented_names() {
         for (profile, expected_members) in [
             (ScriptEngineProfile::Engine2d, 65usize),
-            (ScriptEngineProfile::Engine3d, 125usize),
+            (ScriptEngineProfile::Engine3d, 127usize),
         ] {
             let catalog = console_completion_candidates(profile);
             // Namespace `engine` primero y sin paréntesis.

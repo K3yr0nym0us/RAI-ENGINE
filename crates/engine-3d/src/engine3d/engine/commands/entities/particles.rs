@@ -1,4 +1,5 @@
 use super::super::*;
+use rai_engine_core::scripting::ParticleEmitterPatch;
 
 impl State {
     pub(super) fn cmd_entities_particles(&mut self, cmd: EngineCommand) -> Option<EngineCommand> {
@@ -6,55 +7,76 @@ impl State {
             EngineCommand::Only3d(EngineCommand3dOnly::AddParticleEmitter {
                 material,
                 position,
+                enabled,
                 radius,
                 rate,
                 max_particles,
                 velocity,
+                spread,
                 size,
+                size_variation,
                 life,
+                life_variation,
                 gravity,
                 drag,
                 turbulence,
                 ground_y,
+                spin,
                 billboard,
                 cohesion,
                 wind,
                 ground_collision,
                 accumulate,
                 splash,
+                bounciness,
+                friction,
+                size_end,
+                stretch,
                 color,
                 intensity,
                 range,
                 cast_shadows,
+                soft,
+                softness,
                 id,
             }) => match crate::engine3d::particles::MaterialKind::from_wire(&material) {
                 Some(material) => {
-                    let replacing = id.is_some_and(|id| self.particles.contains(id));
-                    let new_id = self.add_particle_emitter(
-                        material,
-                        position,
+                    let patch = ParticleEmitterPatch {
+                        enabled,
+                        position: None,
                         radius,
                         rate,
                         max_particles,
                         velocity,
+                        spread,
                         size,
+                        size_variation,
                         life,
+                        life_variation,
                         gravity,
                         drag,
                         turbulence,
-                        ground_y,
-                        billboard,
                         cohesion,
+                        ground_y,
+                        spin,
                         wind,
+                        billboard,
+                        intensity,
+                        soft,
+                        softness,
                         ground_collision,
                         accumulate,
                         splash,
+                        bounciness,
+                        friction,
+                        size_end,
+                        stretch,
                         color,
-                        intensity,
                         range,
                         cast_shadows,
-                        id,
-                    );
+                    };
+                    let replacing = id.is_some_and(|id| self.particles.contains(id));
+                    let new_id = self.add_particle_emitter(material, position, &patch, id);
                     if replacing {
                         log::info!("[partículas] emisor {material:?} actualizado (id {new_id})");
                     } else {
@@ -65,6 +87,81 @@ impl State {
                     log::warn!("[partículas] material IPC no reconocido: {material}");
                 }
             },
+            EngineCommand::Only3d(EngineCommand3dOnly::SetParticleEmitter {
+                id,
+                enabled,
+                position,
+                radius,
+                rate,
+                max_particles,
+                velocity,
+                spread,
+                size,
+                size_variation,
+                life,
+                life_variation,
+                gravity,
+                drag,
+                turbulence,
+                ground_y,
+                spin,
+                billboard,
+                cohesion,
+                wind,
+                ground_collision,
+                accumulate,
+                splash,
+                bounciness,
+                friction,
+                size_end,
+                stretch,
+                color,
+                intensity,
+                range,
+                cast_shadows,
+                soft,
+                softness,
+            }) => {
+                let patch = ParticleEmitterPatch {
+                    enabled,
+                    position,
+                    radius,
+                    rate,
+                    max_particles,
+                    velocity,
+                    spread,
+                    size,
+                    size_variation,
+                    life,
+                    life_variation,
+                    gravity,
+                    drag,
+                    turbulence,
+                    cohesion,
+                    ground_y,
+                    spin,
+                    wind,
+                    billboard,
+                    intensity,
+                    soft,
+                    softness,
+                    ground_collision,
+                    accumulate,
+                    splash,
+                    bounciness,
+                    friction,
+                    size_end,
+                    stretch,
+                    color,
+                    range,
+                    cast_shadows,
+                };
+                if self.set_particle_emitter(id, &patch) {
+                    log::info!("[partículas] emisor {id} actualizado");
+                } else {
+                    log::warn!("[partículas] emisor {id} no encontrado");
+                }
+            }
             EngineCommand::Only3d(EngineCommand3dOnly::RemoveParticleEmitter { id }) => {
                 if self.particles.remove(id) {
                     if self.hovered_emitter == Some(id) {
