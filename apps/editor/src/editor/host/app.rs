@@ -208,6 +208,8 @@ impl EditorApplication {
     pub(super) fn handle_engine_save_event(&mut self, value: &Value) {
         match value.get("event").and_then(Value::as_str).unwrap_or("") {
             "save_snapshot_ready" => {
+                let _save_apply =
+                    super::frame_timing::gap_detail_span(super::frame_timing::GapDetail::SaveApply);
                 let scene = value.get("scene").cloned().unwrap_or(Value::Null);
                 if let Some(editor) = self.editor.as_mut() {
                     editor.app.apply_world_snapshot(&scene);

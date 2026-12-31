@@ -182,6 +182,13 @@ impl InProcessEngine {
         }
     }
 
+    pub(crate) fn is_editor_camera_flying(&self) -> bool {
+        match self {
+            Self::Three(app) => app.editor_camera_flying(),
+            Self::Two(_) => false,
+        }
+    }
+
     pub(crate) fn set_agent_camera(
         &mut self,
         eye: [f32; 3],

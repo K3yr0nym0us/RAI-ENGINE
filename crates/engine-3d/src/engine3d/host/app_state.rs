@@ -123,6 +123,20 @@ impl App {
             .map(|state| state.camera_world_position().to_array())
     }
 
+    /// `true` mientras el usuario vuela la cámara del editor (look con RMB,
+    /// órbita con MMB o traslación con WASD/Espacio/C).
+    pub fn editor_camera_flying(&self) -> bool {
+        let Some(state) = self.state.as_ref() else {
+            return false;
+        };
+        if !state.editor_fly_active() {
+            return false;
+        }
+        let (forward, right, up, _) =
+            crate::engine3d::config_3d::editor_fly::fly_axes_from_keys(&self.editor_keys);
+        self.mouse_right || self.mouse_middle || forward != 0.0 || right != 0.0 || up != 0.0
+    }
+
     /// Sets the independent inspection camera of the AI agent.
     pub fn set_agent_camera(
         &mut self,

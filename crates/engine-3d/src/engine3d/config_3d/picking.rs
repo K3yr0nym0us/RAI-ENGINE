@@ -325,6 +325,8 @@ impl State {
         let ray_origin = self.camera_world_position();
 
         let mut closest: Option<(f32, EntityId)> = None;
+        let mut memo = crate::engine3d::config_3d::model_ops::ModelBoundsMemo::default();
+        let local_aabb = self.world.storage::<MeshLocalAabb>();
         for &entity in self.world.entities() {
             if self.world.get::<NonSelectable>(entity).is_some() {
                 continue;
@@ -337,8 +339,14 @@ impl State {
             } else if self.world.get::<MeshComponent>(entity).is_none() {
                 continue;
             } else {
-                self.entity_world_pick_aabb(entity, transform)
+                self.entity_world_pick_aabb_with_storage(entity, transform, &mut memo, local_aabb)
             };
+            if closest.is_some_and(|(ct, _)| {
+                Self::ray_intersects_aabb(ray_origin, world_dir, center, half)
+                    .is_none_or(|broad| broad >= ct)
+            }) {
+                continue;
+            }
             if let Some(t) =
                 self.entity_ray_distance(entity, transform, center, half, ray_origin, world_dir)
                 && closest.is_none_or(|(ct, _)| t < ct)

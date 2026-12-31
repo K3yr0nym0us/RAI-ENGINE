@@ -172,6 +172,9 @@ impl EditorApp {
         silent: bool,
         build_target: bool,
     ) -> Option<u64> {
+        let _prep = crate::editor::host::frame_timing::span(
+            crate::editor::host::frame_timing::Stage::UiSavePrep,
+        );
         self.request_seq = self.request_seq.wrapping_add(1);
         let id = self.request_seq;
         self.saving = true;

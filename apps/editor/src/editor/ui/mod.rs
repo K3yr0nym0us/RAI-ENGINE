@@ -109,6 +109,9 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     // escena y las sidebars.
     let ctx = ui.ctx().clone();
     if !crate::editor::diagnostics::assistant_ui_disabled() {
+        let _assistant = crate::editor::host::frame_timing::span(
+            crate::editor::host::frame_timing::Stage::UiAssistant,
+        );
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             assistant_chat::show(&ctx, app);
         }));
@@ -126,6 +129,11 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
             );
         }
     }
-    task_toasts::show(&ctx, app);
-    viewport_menu::show(&ctx, app);
+    {
+        let _overlays = crate::editor::host::frame_timing::span(
+            crate::editor::host::frame_timing::Stage::UiOverlays,
+        );
+        task_toasts::show(&ctx, app);
+        viewport_menu::show(&ctx, app);
+    }
 }

@@ -385,6 +385,8 @@ impl EditorWindow {
         egui_consumed: bool,
         block_play_menu_key: bool,
     ) {
+        let _input =
+            super::frame_timing::gap_detail_span(super::frame_timing::GapDetail::EngineInput);
         // `response.consumed` es global: tambi├®n es true sobre el viewport vac├¡o. Solo
         // se bloquea si egui est├í usando el puntero o hay una capa flotante (modal,
         // popup, men├║) encima; si no, el motor debe recibir el input del viewport.
@@ -542,6 +544,8 @@ impl EditorWindow {
     }
 
     pub(super) fn device_motion(&mut self, delta_x: f64, delta_y: f64) {
+        let _input =
+            super::frame_timing::gap_detail_span(super::frame_timing::GapDetail::EngineInput);
         if let Some(engine) = self.engine.as_mut() {
             engine.handle_device_motion(delta_x as f32, delta_y as f32);
         }
@@ -595,6 +599,15 @@ impl EditorWindow {
             return Ok(());
         }
         super::frame_timing::begin_frame();
+        let camera_flying = self
+            .engine
+            .as_ref()
+            .is_some_and(InProcessEngine::is_editor_camera_flying);
+        let quiet = self.app.engine_loading
+            || self.app.scene_loading
+            || self.app.status == EditorStatus::Starting
+            || self.occluded
+            || !self.window.has_focus();
         let EditorWindow {
             engine,
             gpu,
@@ -638,19 +651,38 @@ impl EditorWindow {
             // Los comandos de la UI se aplican siempre, incluso pausado, para que
             // los botones sigan respondiendo (play, debug, guardar, etc.).
             {
+                use super::frame_timing::{Stage, span};
                 crate::editor_profile_scope!("editor/host_commands");
                 let mut pending: Vec<Value> = app.pending_engine.borrow_mut().drain(..).collect();
-                crate::editor::blueprint_inheritance::process_commands(app, &mut pending);
+                {
+                    let _commands = span(Stage::LogicCommands);
+                    crate::editor::blueprint_inheritance::process_commands(app, &mut pending);
+                }
                 let inherited = std::mem::take(&mut app.blueprint_sync_commands);
                 for mut command in inherited.into_iter().chain(pending) {
-                    crate::editor::library_import::adopt(app.extract_dir.as_deref(), &mut command);
-                    let alive_before =
+                    {
+                        let _commands = span(Stage::LogicCommands);
+                        crate::editor::library_import::adopt(
+                            app.extract_dir.as_deref(),
+                            &mut command,
+                        );
+                    }
+                    let alive_before = {
+                        let _commands = span(Stage::LogicCommands);
                         if crate::editor::mcp::coordination::command_effect(&command).scene_wide {
                             engine.entity_ids()
                         } else {
                             Vec::new()
-                        };
-                    engine.handle_command(&command);
+                        }
+                    };
+                    if command.get("cmd").and_then(Value::as_str) == Some("export_save_snapshot") {
+                        let _save = span(Stage::LogicSaveSnapshot);
+                        engine.handle_command(&command);
+                    } else {
+                        let _engine_command = span(Stage::LogicEngineCommands);
+                        engine.handle_command(&command);
+                    }
+                    let _commands = span(Stage::LogicCommands);
                     app.note_engine_command(&command, &alive_before);
                 }
             }
@@ -666,6 +698,8 @@ impl EditorWindow {
             }
 
             {
+                let _update =
+                    super::frame_timing::span(super::frame_timing::Stage::LogicEngineUpdate);
                 crate::editor_profile_scope!("editor/tick");
                 engine.tick();
                 engine.frame_update();
@@ -674,6 +708,7 @@ impl EditorWindow {
             // `debug_metrics` (1 Hz). CPU sigue viniendo de ese evento porque
             // muestrearlo con sysinfo en cada frame es demasiado costoso.
             crate::editor_profile_scope!("editor/host_metrics");
+            let _metrics = super::frame_timing::span(super::frame_timing::Stage::LogicMetrics);
             if let Some((fps, frame_ms, draws, bodies, gpu_percent, water)) =
                 engine.live_frame_metrics()
             {
@@ -736,7 +771,7 @@ impl EditorWindow {
                 engine.as_mut(),
                 viewport,
             );
-            super::frame_timing::end_frame();
+            super::frame_timing::end_frame(camera_flying, quiet);
             result?;
         }
         Ok(())

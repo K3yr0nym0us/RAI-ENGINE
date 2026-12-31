@@ -77,6 +77,13 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
     }
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
+        super::frame_timing::note_loop_activity();
+        let class = match &event {
+            UserEvent::Mcp(_) => super::frame_timing::EventClass::Mcp,
+            UserEvent::EngineEvent(_) => super::frame_timing::EventClass::Engine,
+            _ => super::frame_timing::EventClass::OtherUser,
+        };
+        let _event = super::frame_timing::event_span(class);
         match event {
             UserEvent::Mcp(call) => {
                 if let Some(editor) = self.editor.as_mut() {
@@ -250,6 +257,8 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         _device_id: winit::event::DeviceId,
         event: winit::event::DeviceEvent,
     ) {
+        super::frame_timing::note_loop_activity();
+        let _event = super::frame_timing::event_span(super::frame_timing::EventClass::Device);
         if let winit::event::DeviceEvent::MouseMotion { delta } = event
             && let Some(editor) = self.editor.as_mut()
         {
@@ -263,6 +272,10 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         window_id: WindowId,
         event: WindowEvent,
     ) {
+        super::frame_timing::note_loop_activity();
+        let mut event_span = Some(super::frame_timing::event_span(
+            super::frame_timing::EventClass::Window,
+        ));
         if self.block_for_confirmation(window_id, &event) {
             return;
         }
@@ -546,9 +559,12 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 editor.window.request_redraw();
             }
             WindowEvent::RedrawRequested => {
+                let _ = event_span.take();
                 if let Err(error) = editor.render() {
                     log::error!("[editor] {error}");
                 }
+                let _sync =
+                    super::frame_timing::event_span(super::frame_timing::EventClass::Window);
                 editor.sync_particle_window(event_loop);
                 editor.sync_modal_window(event_loop);
                 editor.sync_dialog_window(event_loop);
@@ -568,6 +584,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
     /// Mantiene el editor al FPS configurado por el proyecto: el motor en proceso
     /// necesita frames continuos y egui solo pide repintar cuando hay animaciones/cambios.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        super::frame_timing::note_loop_activity();
         // La modal nativa de salida deja la acción aquí; el host la aplica una vez
         // por frame (mismo camino que los mensajes `exit_*`).
         if let Some(editor) = self.editor.as_mut()
@@ -593,6 +610,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             .is_some_and(|editor| editor.poll_pending_agent_screenshot());
         let capture_wake = || Instant::now() + Duration::from_millis(8);
         if self.editor.as_ref().is_some_and(|editor| editor.paused) {
+            super::frame_timing::note_idle();
             event_loop.set_control_flow(if capture_pending {
                 ControlFlow::WaitUntil(capture_wake())
             } else {
@@ -610,12 +628,20 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             .as_ref()
             .is_some_and(|editor| !editor.can_present() && !editor.has_aux_window())
         {
+            super::frame_timing::note_idle();
             event_loop.set_control_flow(if capture_pending {
                 ControlFlow::WaitUntil(capture_wake())
             } else {
                 ControlFlow::Wait
             });
             return;
+        }
+        if self
+            .editor
+            .as_ref()
+            .is_some_and(|editor| !editor.can_present())
+        {
+            super::frame_timing::note_idle();
         }
         let now = Instant::now();
         if self.monitor_hz_checked_at.is_none() {
@@ -665,5 +691,6 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             self.next_frame_at
         };
         event_loop.set_control_flow(ControlFlow::WaitUntil(wake));
+        super::frame_timing::note_wait_scheduled(wake);
     }
 }

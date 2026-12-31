@@ -19,6 +19,9 @@ impl EditorApp {
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        let _preamble = crate::editor::host::frame_timing::span(
+            crate::editor::host::frame_timing::Stage::UiPreamble,
+        );
         // Texture-upscale jobs finish in the background even with their
         // window closed: drain completions every frame so the independent
         // review window can open on its own.
@@ -57,6 +60,7 @@ impl EditorApp {
         }
         self.poll_build_events();
         self.poll_android_preflight();
+        drop(_preamble);
         crate::editor::ui::show(ui, self);
     }
 
