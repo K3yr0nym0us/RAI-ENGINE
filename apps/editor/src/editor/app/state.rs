@@ -19,6 +19,8 @@ pub struct EditorApp {
     pub debug_mode: bool,
     pub saving: bool,
     pub has_saved_once: bool,
+    /// Last successful normal save, cleared on any new save attempt.
+    pub(crate) recent_save: Option<RecentSave>,
     pub auto_save_enabled: bool,
     pub project_dir: Option<PathBuf>,
     /// Ventana que pide el nombre antes del primer guardado.
@@ -373,6 +375,7 @@ impl EditorApp {
             footstep_settings: project_state.footsteps.clone(),
             debug_mode: false,
             saving: false,
+            recent_save: None,
             auto_save_enabled: false,
             save_error: None,
             log: Vec::new(),

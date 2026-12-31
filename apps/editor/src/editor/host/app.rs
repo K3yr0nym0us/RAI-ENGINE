@@ -103,7 +103,18 @@ impl EditorApplication {
             editor.window.request_redraw();
             return;
         }
-        if editor.app.request_close(confirm) {
+        let snapshot = if confirm && editor.app.fast_exit_eligible() {
+            editor
+                .engine
+                .as_ref()
+                .and_then(InProcessEngine::save_snapshot_value)
+        } else {
+            None
+        };
+        if editor
+            .app
+            .request_close_with_snapshot(confirm, snapshot.as_ref())
+        {
             exit_editor_now(self.cli.temp_extract_dir.as_deref());
         }
         self.exit_request_pending = true;

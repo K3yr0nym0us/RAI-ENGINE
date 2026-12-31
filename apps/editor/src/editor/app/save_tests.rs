@@ -147,6 +147,7 @@ fn normal_save_logs_only_the_summary_and_hides_progress_at_debug() {
             scripts: 1,
             ..SaveCounts::default()
         },
+        fingerprint: 0,
     };
     app.complete_save(Ok(success));
     let last = app.log.last().expect("resumen de guardado");

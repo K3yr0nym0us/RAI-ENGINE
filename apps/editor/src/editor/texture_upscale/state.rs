@@ -217,6 +217,13 @@ impl TextureUpscaleState {
         })
     }
 
+    /// Whether a background pack or a queued accepted-model reimport can still
+    /// change the project.
+    #[must_use]
+    pub fn has_pending_work(&self) -> bool {
+        self.active_pack().is_some() || !self.pending_reimports.is_empty()
+    }
+
     /// Enqueues a whole-pack generation: one sequential sub-job per
     /// upgradable embedded texture (each doubled to its own next tier);
     /// parts already at 4096 are skipped and counted as done from the

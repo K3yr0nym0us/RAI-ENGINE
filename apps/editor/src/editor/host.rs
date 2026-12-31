@@ -111,6 +111,14 @@ impl InProcessEngine {
         }
     }
 
+    /// Current save snapshot, same payload `export_save_snapshot` emits.
+    pub(crate) fn save_snapshot_value(&self) -> Option<Value> {
+        match self {
+            Self::Three(app) => app.save_snapshot_value(),
+            Self::Two(app) => app.save_snapshot_value(),
+        }
+    }
+
     /// Métricas instantáneas del motor (fps, frame ms, draws, bodies, GPU%, agua).
     /// El editor las lee cada frame para el overlay dentro del viewport.
     /// El agua es solo 3D: la rama 2D adapta su tupla de 5 sin tocar `engine-2d`.

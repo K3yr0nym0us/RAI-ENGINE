@@ -12,6 +12,15 @@ use rai_engine_core::surface::SurfacePresentError;
 
 use super::input::{gamepad_menu_key, map_gamepad_control_key, monitor_refresh_hz};
 
+impl super::App {
+    /// Current save snapshot serialized as the editor's `save_snapshot_ready`
+    /// scene payload.
+    pub fn save_snapshot_value(&self) -> Option<serde_json::Value> {
+        let state = self.state.as_ref()?;
+        serde_json::to_value(state.save_snapshot_payload()).ok()
+    }
+}
+
 impl ApplicationHandler<EngineCommand> for super::App {
     /// Llamado al iniciar (y al volver de suspensión en móvil).
     /// Aquí creamos la ventana y el estado Vulkan.

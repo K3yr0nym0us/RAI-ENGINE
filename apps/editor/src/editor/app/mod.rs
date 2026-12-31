@@ -20,7 +20,7 @@ pub use self::logs::LogEntry;
 pub use self::logs::format_log_entries;
 pub use self::save::PendingSave;
 pub use self::state::EditorApp;
-pub(crate) use self::types::ExitAction;
+pub(crate) use self::types::{ExitAction, RecentSave};
 mod exit;
 pub use self::types::{EditorStatus, MAX_LOG_ENTRIES, MAX_LOG_HISTORY};
 

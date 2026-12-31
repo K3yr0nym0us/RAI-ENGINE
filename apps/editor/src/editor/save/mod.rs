@@ -1,8 +1,10 @@
 //! Guardado del proyecto en Rust: ensamblado del manifiesto y escritura de la
 //! carpeta del proyecto (o del payload de un build).
 
+mod fingerprint;
 pub mod manifest;
 pub mod pack;
+pub use fingerprint::{document_fingerprint, manifest_fingerprint};
 #[cfg(test)]
 mod round_trip_tests;
 
@@ -120,6 +122,8 @@ pub struct SaveSuccess {
     pub files: usize,
     pub bytes: u64,
     pub counts: SaveCounts,
+    /// Fingerprint of the logical manifest before packing rewrote paths.
+    pub fingerprint: u64,
 }
 
 impl SaveSuccess {
@@ -196,6 +200,7 @@ pub fn write_save(
         project_type,
         game_style,
     });
+    let fingerprint = document_fingerprint(&document);
     // A save that cannot be reopened must fail instead of replacing a good one.
     let validation = if project_type == "3D" {
         rai_engine_3d::engine::load_proyect::manifest::validate_manifest(&document)
@@ -223,6 +228,7 @@ pub fn write_save(
         files: report.files,
         bytes: report.bytes,
         counts,
+        fingerprint,
     })
 }
 /// Archivos y bytes de un directorio ya escrito (payload temporal de build).
@@ -497,6 +503,7 @@ mod tests {
             files: 12,
             bytes: 1536,
             counts,
+            fingerprint: 0,
         };
         assert_eq!(
             success.summary(),

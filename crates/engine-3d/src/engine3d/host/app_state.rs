@@ -240,4 +240,11 @@ impl App {
             .as_ref()
             .map(|state| state.world_bounds_3d.radius())
     }
+
+    /// Current save snapshot serialized as the editor's `save_snapshot_ready`
+    /// scene payload.
+    pub fn save_snapshot_value(&self) -> Option<serde_json::Value> {
+        let state = self.state.as_ref()?;
+        serde_json::to_value(state.save_snapshot_payload()).ok()
+    }
 }

@@ -12,11 +12,16 @@ use crate::engine3d::save_entity_3d::{
 };
 
 impl State {
-    pub fn export_save_snapshot(&self) {
+    /// Scene payload the manifest save receives (active scene + others).
+    pub fn save_snapshot_payload(&self) -> SaveSceneSnapshotPayload {
         let mut scene = self.build_save_scene_snapshot();
         scene.other_scenes = self.editor_scenes.other_scenes_for_save();
+        scene
+    }
+
+    pub fn export_save_snapshot(&self) {
         send_event(&EngineEvent::SaveSnapshotReady {
-            scene: Box::new(scene),
+            scene: Box::new(self.save_snapshot_payload()),
         });
     }
 

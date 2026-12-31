@@ -177,6 +177,9 @@ impl EditorApp {
         self.saving = true;
         self.save_error = None;
         if !build_target {
+            // A new normal save invalidates the previous successful one until
+            // it finishes; a failed or in-progress save must never count.
+            self.recent_save = None;
             // This save already carries what a queued one would.
             self.save_queued = false;
             self.agent_save_queued = false;
@@ -196,57 +199,8 @@ impl EditorApp {
         }
         // El editor posee el estado del proyecto (cargado del manifest o
         // actualizado por sus propias ventanas).
-        // Sincroniza overrides de biomas: si el panel fue hidratado/editado en esta sesión,
-        // el panel es la fuente de verdad; si no, conserva lo cargado del proyecto.
-        if self.worldgen.biome_textures_synced {
-            self.project_state.worldgen_biome_textures =
-                self.worldgen.panel.biome_texture_overrides.clone();
-            self.project_state.worldgen_biome_footsteps =
-                Some(self.worldgen.panel.biome_footstep_sounds.clone());
-            self.project_state.worldgen_mud_texture = self
-                .worldgen
-                .panel
-                .mud_texture_override
-                .clone()
-                .filter(|path| !path.is_empty());
-            self.project_state.worldgen_mud_footstep =
-                Some(self.worldgen.panel.mud_footstep_sound.clone());
-            self.project_state.worldgen_biome_scatter = Some(
-                self.worldgen
-                    .panel
-                    .biome_scatter_entries
-                    .iter()
-                    .map(|entries| {
-                        entries
-                            .iter()
-                            .map(
-                                |entry| crate::editor::project_state::WorldgenScatterEntryConfig {
-                                    model_id: entry.model_id.clone(),
-                                    customized: entry.customized,
-                                    max_instances: entry.rules.max_instances,
-                                    density: entry.rules.density,
-                                    min_distance: entry.rules.min_distance,
-                                    altitude_min: entry.rules.altitude_min,
-                                    altitude_max: entry.rules.altitude_max,
-                                    max_slope_deg: entry.rules.max_slope_deg,
-                                    scale_min: entry.rules.scale_min,
-                                    scale_max: entry.rules.scale_max,
-                                    random_rotation: entry.rules.random_rotation,
-                                    cluster_enabled: entry.rules.cluster_enabled,
-                                    cluster_size: entry.rules.cluster_size,
-                                    blend_ground: entry.rules.blend_ground,
-                                    blend_height: entry.rules.blend_height,
-                                    collision: entry.rules.collision,
-                                },
-                            )
-                            .collect::<Vec<_>>()
-                    })
-                    .collect::<Vec<_>>()
-                    .try_into()
-                    .unwrap_or_else(|_| std::array::from_fn(|_| Vec::new())),
-            );
-        }
-        let state = self.project_state.clone();
+        let state = self.effective_save_state();
+        self.project_state = state.clone();
         self.pending_save = Some(PendingSave {
             id,
             project_dir,
@@ -258,6 +212,65 @@ impl EditorApp {
         self.send_engine(json!({ "cmd": "export_save_snapshot" }));
         self.spawn_save_timeout(id);
         Some(id)
+    }
+
+    /// Project state with the worldgen panel overrides the save would persist.
+    fn effective_save_state(&self) -> ProjectState {
+        let mut state = self.project_state.clone();
+        if !self.worldgen.biome_textures_synced {
+            return state;
+        }
+        state.worldgen_biome_textures = self.worldgen.panel.biome_texture_overrides.clone();
+        state.worldgen_biome_footsteps = Some(self.worldgen.panel.biome_footstep_sounds.clone());
+        state.worldgen_mud_texture = self
+            .worldgen
+            .panel
+            .mud_texture_override
+            .clone()
+            .filter(|path| !path.is_empty());
+        state.worldgen_mud_footstep = Some(self.worldgen.panel.mud_footstep_sound.clone());
+        state.worldgen_biome_scatter = Some(
+            self.worldgen
+                .panel
+                .biome_scatter_entries
+                .iter()
+                .map(|entries| {
+                    entries
+                        .iter()
+                        .map(
+                            |entry| crate::editor::project_state::WorldgenScatterEntryConfig {
+                                model_id: entry.model_id.clone(),
+                                customized: entry.customized,
+                                max_instances: entry.rules.max_instances,
+                                density: entry.rules.density,
+                                min_distance: entry.rules.min_distance,
+                                altitude_min: entry.rules.altitude_min,
+                                altitude_max: entry.rules.altitude_max,
+                                max_slope_deg: entry.rules.max_slope_deg,
+                                scale_min: entry.rules.scale_min,
+                                scale_max: entry.rules.scale_max,
+                                random_rotation: entry.rules.random_rotation,
+                                cluster_enabled: entry.rules.cluster_enabled,
+                                cluster_size: entry.rules.cluster_size,
+                                blend_ground: entry.rules.blend_ground,
+                                blend_height: entry.rules.blend_height,
+                                collision: entry.rules.collision,
+                            },
+                        )
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+                .try_into()
+                .unwrap_or_else(|_| std::array::from_fn(|_| Vec::new())),
+        );
+        state
+    }
+
+    /// Effective state with the native editor fields the save writer adds.
+    pub(crate) fn current_save_state(&self) -> ProjectState {
+        let mut state = self.effective_save_state();
+        self.collect_editor_state(&mut state);
+        state
     }
 
     /// Extrae el estado pendiente cuando llega el snapshot del motor.
@@ -323,6 +336,10 @@ impl EditorApp {
                 self.project_dir = Some(success.project_dir.clone());
                 self.has_saved_once = true;
                 self.save_error = None;
+                self.recent_save = Some(RecentSave {
+                    completed_at: std::time::Instant::now(),
+                    fingerprint: success.fingerprint,
+                });
                 let prefix = if pending.silent {
                     "[Autoguardado]"
                 } else {
@@ -345,6 +362,7 @@ impl EditorApp {
                         true,
                     );
                 } else {
+                    self.recent_save = None;
                     self.save_error = Some(message.clone());
                     self.push_log(
                         format!(
@@ -379,6 +397,8 @@ impl EditorApp {
         self.pending_save = None;
         if was_build {
             self.pending_build = None;
+        } else {
+            self.recent_save = None;
         }
         self.saving = false;
         let message = self.text().save_timeout.to_string();
