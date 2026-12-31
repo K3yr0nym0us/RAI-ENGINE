@@ -687,6 +687,21 @@ void main() {
             n = -n;
         }
     }
+    vec3 v = normalize(u.cam_pos.xyz - v_world);
+    bool water = v_flag.z > 5.5 && v_flag.z < 6.5;
+    // Glass figures (opaque-alphaMode figures painted by the blend pass) draw with
+    // cull NONE and depth writes. Only the viewer-facing side may contribute: back
+    // faces have dot(n, v) < 0, which drives Fresnel to 1 and turned the far side
+    // opaque/tinted according to triangle order. Mesh normals are outward (the
+    // vertex shaders use the inverse transpose, also under negative scale), so the
+    // test works for hollow, merged and skinned shapes without relying on winding.
+    // Two-sided materials keep both faces: glTF BLEND (hair), water, ghosts and
+    // plane walls/triggers.
+    bool glass = pc.pass_kind >= 0.5 && !ghost && !plane_wall && !terrain && !water
+        && v_alpha_params.y < 0.5;
+    if (glass && dot(n, v) <= 0.0) {
+        discard;
+    }
     // depth_plane.z: 0 = Off, 1 = SSR, 2 = RT. RT sigue siendo "reflejos activos" con >= 0.5,
     // pero SSR se distingue con ~= 1.0 para conservar el especular directo y las sondas como
     // fallback (el composite SSR no deja misses negros). El camino RT no cambia.
@@ -769,7 +784,7 @@ void main() {
         }
     }
     // Water: two crossing ripples tilt the normal; no vertex work, also at rest.
-    if (v_flag.z > 5.5 && v_flag.z < 6.5) {
+    if (water) {
         float t = u.aura_color.w;
         vec2 p = v_world.xz;
         float a = dot(p, vec2(2.1, 1.3)) + t * 1.6;
@@ -809,7 +824,6 @@ void main() {
         terrain_specular = mix(1.0, ground.specular, ground_k);
     }
     vec3 l = normalize(u.light_dir.xyz);
-    vec3 v = normalize(u.cam_pos.xyz - v_world);
     vec3 h = normalize(l + v);
     float ndotl = max(dot(n, l), 0.0);
     float ndotv = max(dot(n, v), 0.001);

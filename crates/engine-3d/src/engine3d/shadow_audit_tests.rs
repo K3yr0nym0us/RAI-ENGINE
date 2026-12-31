@@ -146,6 +146,41 @@ fn point_shadow_pass_clears_layers_when_no_light_casts_shadows() {
 }
 
 #[test]
+fn forward_frag_discards_back_faces_only_for_glass_in_the_blend_pass() {
+    let f = require("shaders/raster/forward.frag");
+    let glass = f
+        .find(
+            "bool glass = pc.pass_kind >= 0.5 && !ghost && !plane_wall && !terrain && !water \
+             && v_alpha_params.y < 0.5;",
+        )
+        .expect(
+            "forward.frag: glass must be the blend-pass opaque-alphaMode path, preserving \
+             glTF BLEND (hair), water, ghosts and plane walls/triggers as two-sided",
+        );
+    let discard = f
+        .find("if (glass && dot(n, v) <= 0.0) { discard; }")
+        .expect("forward.frag: glass back faces (dot(n,v) <= 0) must be discarded");
+    let fresnel = f
+        .find("float fresnel = pow")
+        .expect("forward.frag: missing glass Fresnel");
+    assert!(
+        discard < fresnel,
+        "glass back-face discard must run before Fresnel turns the far side opaque"
+    );
+    let normal_map = f
+        .find("sample_normal_map(v_material_maps.w")
+        .expect("forward.frag: missing normal map sampling");
+    assert!(
+        discard < normal_map,
+        "glass facing must use the geometry normal, not the perturbed normal-map normal"
+    );
+    assert!(
+        glass < discard,
+        "glass predicate must precede the back-face discard"
+    );
+}
+
+#[test]
 fn forward_frag_does_not_bleach_cascade_seams() {
     let f = require("shaders/raster/forward.frag");
     assert!(

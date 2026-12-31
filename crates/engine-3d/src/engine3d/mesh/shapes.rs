@@ -1115,4 +1115,126 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn nearest_surface_faces_the_viewer_for_every_shape_and_mirrored_scale() {
+        fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+            [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+        }
+        fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+            [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            ]
+        }
+        fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+            a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+        }
+        fn normalize(a: [f32; 3]) -> [f32; 3] {
+            let len = dot(a, a).sqrt().max(1e-6);
+            [a[0] / len, a[1] / len, a[2] / len]
+        }
+        // Möller–Trumbore, both windings.
+        fn ray_hit(
+            origin: [f32; 3],
+            dir: [f32; 3],
+            a: [f32; 3],
+            b: [f32; 3],
+            c: [f32; 3],
+        ) -> Option<(f32, f32, f32)> {
+            let e1 = sub(b, a);
+            let e2 = sub(c, a);
+            let p = cross(dir, e2);
+            let det = dot(e1, p);
+            if det.abs() < 1e-8 {
+                return None;
+            }
+            let inv = 1.0 / det;
+            let s = sub(origin, a);
+            let u = dot(s, p) * inv;
+            if !(-1e-5..=1.0 + 1e-5).contains(&u) {
+                return None;
+            }
+            let q = cross(s, e1);
+            let v = dot(dir, q) * inv;
+            if v < -1e-5 || u + v > 1.0 + 1e-5 {
+                return None;
+            }
+            let t = dot(e2, q) * inv;
+            (t > 1e-5).then_some((t, u, v))
+        }
+
+        for kind in BoxShapeKind::all().iter().copied() {
+            let steps = if kind == BoxShapeKind::Stairs { 6 } else { 1 };
+            let (verts, idx, _) = build_shape_cpu(kind, [1.0, 1.0], steps);
+            for mirrored in [false, true] {
+                // Negative scale mirrors positions; the inverse-transpose normal
+                // flips on the mirrored axis (what the vertex shaders compute).
+                let (positions, normals): (Vec<_>, Vec<_>) = verts
+                    .iter()
+                    .map(|vert| {
+                        if mirrored {
+                            (
+                                [-vert.position[0], vert.position[1], vert.position[2]],
+                                normalize([-vert.normal[0], vert.normal[1], vert.normal[2]]),
+                            )
+                        } else {
+                            (vert.position, normalize(vert.normal))
+                        }
+                    })
+                    .unzip();
+                let mut hits = 0usize;
+                const SAMPLES: usize = 96;
+                for sample in 0..SAMPLES {
+                    let z = 1.0 - 2.0 * (sample as f32 + 0.5) / SAMPLES as f32;
+                    let r = (1.0 - z * z).max(0.0).sqrt();
+                    let phi = sample as f32 * 2.399_963_2;
+                    let dir = [r * phi.cos(), z, r * phi.sin()];
+                    let origin = [dir[0] * 3.0, dir[1] * 3.0, dir[2] * 3.0];
+                    let ray_dir = [-dir[0], -dir[1], -dir[2]];
+                    let mut nearest: Option<(f32, [usize; 3], f32, f32)> = None;
+                    for tri in idx.as_chunks::<3>().0 {
+                        let corners = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
+                        if let Some((t, u, v)) = ray_hit(
+                            origin,
+                            ray_dir,
+                            positions[corners[0]],
+                            positions[corners[1]],
+                            positions[corners[2]],
+                        ) && nearest.map_or(true, |(best, _, _, _)| t < best)
+                        {
+                            nearest = Some((t, corners, u, v));
+                        }
+                    }
+                    let Some((t, [ia, ib, ic], u, v)) = nearest else {
+                        continue;
+                    };
+                    let w = 1.0 - u - v;
+                    let n = normalize([
+                        normals[ia][0] * w + normals[ib][0] * u + normals[ic][0] * v,
+                        normals[ia][1] * w + normals[ib][1] * u + normals[ic][1] * v,
+                        normals[ia][2] * w + normals[ib][2] * u + normals[ic][2] * v,
+                    ]);
+                    let hit = [
+                        origin[0] + ray_dir[0] * t,
+                        origin[1] + ray_dir[1] * t,
+                        origin[2] + ray_dir[2] * t,
+                    ];
+                    let to_eye = normalize(sub(origin, hit));
+                    assert!(
+                        dot(n, to_eye) > 0.0,
+                        "{kind:?} mirrored={mirrored}: nearest face has dot(n,v)={} \
+                         (back face would leave only back faces visible)",
+                        dot(n, to_eye)
+                    );
+                    hits += 1;
+                }
+                assert!(
+                    hits > 0,
+                    "{kind:?} mirrored={mirrored}: no front-facing geometry seen"
+                );
+            }
+        }
+    }
 }
