@@ -1,4 +1,5 @@
 use std::{
+    fs,
     path::PathBuf,
     process::{Child, Command, Stdio},
     sync::{
@@ -16,11 +17,16 @@ use super::ASSISTANT_ID;
 use super::child_guard::{ProcessTreeGuard, spawn_tied};
 use super::child_output;
 use super::install::activate_assistant;
-use super::paths::{assistant_bin_dir, resolved_opencode_exe, workspace_dir, xdg_dir};
+use super::paths::{
+    active_discovery_path, assistant_bin_dir, resolved_opencode_exe, service_project_file,
+    workspace_dir, workspace_dir_for, xdg_dir,
+};
 use super::process::{
     basic_auth, discover_service_pids, free_port, kill_pid, kill_verified_pid, probe,
-    read_service_registration, reap_registered_servers, register_server, unregister_servers,
+    read_registry_entries, read_service_registration, reap_registered_servers, register_server,
+    unregister_servers,
 };
+use super::project_scope::ProjectScope;
 use super::state::{is_enabled, is_installed};
 use crate::editor::diagnostics;
 
@@ -117,6 +123,33 @@ fn start_server_inner() -> Result<(), String> {
             .clone()
             .unwrap_or_else(|| "OpenCode server did not exit in time".to_string()));
     }
+    let active = super::project_scope::active_scope();
+    // A server left alive by a crashed editor for the SAME project is adopted
+    // so its running subagents keep reporting to the reattached main session.
+    // A server from another project is reaped below and its sessions stay
+    // suspended on disk until that project is reopened.
+    if read_service_project().as_deref() == Some(active.key.as_str())
+        && let Some(registration) = read_service_registration()
+        && probe(&registration)
+    {
+        let port = registration
+            .0
+            .trim_end_matches('/')
+            .rsplit(':')
+            .next()
+            .and_then(|value| value.parse::<u16>().ok());
+        let adopted: Vec<_> = read_registry_entries()
+            .into_iter()
+            .filter(|entry| Some(entry.port) == port)
+            .collect();
+        runtime.endpoint = Some(registration);
+        runtime.status = "running".to_string();
+        runtime.error = None;
+        runtime.session_pids = adopted.iter().map(|entry| entry.pid).collect();
+        runtime.session_exe = adopted.first().map(|entry| PathBuf::from(&entry.exe));
+        diagnostics::breadcrumb("opencode", "server reused for same project");
+        return Ok(());
+    }
     drop(runtime);
     // Kill any server a previous editor run left registered (including
     // orphans of a forced exit) before spawning our own: never stack two.
@@ -194,6 +227,8 @@ fn start_server_inner() -> Result<(), String> {
             runtime.endpoint = Some(registration);
             runtime.status = "running".to_string();
             runtime.error = None;
+            drop(runtime);
+            write_service_project(&active.key);
             diagnostics::breadcrumb("opencode", "server ready");
             return Ok(());
         }
@@ -241,11 +276,52 @@ pub(super) fn stop_server() -> Result<(), String> {
     // Whatever the pid kills missed goes with the guard.
     drop(guard);
     unregister_servers(&session_pids);
+    clear_service_project();
     let mut runtime = RUNTIME.lock().expect("runtime");
     runtime.endpoint = None;
     runtime.status = "idle".to_string();
     runtime.error = None;
     Ok(())
+}
+
+fn read_service_project() -> Option<String> {
+    let text = fs::read_to_string(service_project_file()).ok()?;
+    let value: Value = serde_json::from_str(&text).ok()?;
+    value
+        .get("project")
+        .and_then(Value::as_str)
+        .filter(|key| !key.is_empty())
+        .map(str::to_string)
+}
+
+fn write_service_project(key: &str) {
+    let path = service_project_file();
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    let _ = fs::create_dir_all(parent);
+    let body = json!({ "project": key }).to_string();
+    let tmp = path.with_file_name(format!(
+        "opencode-service-project.json.tmp-{}",
+        std::process::id()
+    ));
+    if fs::write(&tmp, body).is_err() {
+        let _ = fs::remove_file(&tmp);
+        return;
+    }
+    if fs::rename(&tmp, &path).is_err() {
+        if path.exists() {
+            let _ = fs::remove_file(&path);
+            if fs::rename(&tmp, &path).is_ok() {
+                return;
+            }
+        }
+        let _ = fs::remove_file(&tmp);
+    }
+}
+
+fn clear_service_project() {
+    let _ = fs::remove_file(service_project_file());
 }
 
 /// Normal-exit hook: stops this session's server before the editor process
@@ -263,6 +339,15 @@ pub fn server_running() -> bool {
         .unwrap_or(false)
 }
 
+/// True once the endpoint is actually usable (not just spawning): session
+/// reattachment must not race the startup probe and discard valid state.
+pub fn server_ready() -> bool {
+    RUNTIME
+        .lock()
+        .map(|runtime| runtime.status == "running" && runtime.endpoint.is_some())
+        .unwrap_or(false)
+}
+
 fn api(
     endpoint: &(String, String),
     path: &str,
@@ -272,6 +357,8 @@ fn api(
     let url = format!("{}{path}", endpoint.0.trim_end_matches('/'));
     let mut request = match method {
         "POST" => ureq::post(&url),
+        "PATCH" => ureq::patch(&url),
+        "DELETE" => ureq::delete(&url),
         _ => ureq::get(&url),
     };
     request = request
@@ -284,6 +371,9 @@ fn api(
     }
     .map_err(|error| format!("HTTP error: {error}"))?;
     let text = response.into_string().map_err(|error| error.to_string())?;
+    if text.trim().is_empty() {
+        return Ok(Value::Null);
+    }
     serde_json::from_str(&text).map_err(|_| "Invalid JSON response".to_string())
 }
 
@@ -316,6 +406,18 @@ pub(crate) fn assistant_api(
 /// Directorio sandbox del asistente: `location.directory` de las sesiones.
 pub(crate) fn assistant_workspace_dir() -> PathBuf {
     workspace_dir()
+}
+
+pub(crate) fn workspace_dir_for_scope(scope: &ProjectScope) -> PathBuf {
+    workspace_dir_for(scope)
+}
+
+pub(crate) fn assistant_discovery_path() -> PathBuf {
+    active_discovery_path()
+}
+
+pub(crate) fn prepare_active_workspace() -> Result<(), String> {
+    super::paths::prepare_workspace()
 }
 
 /// Model chosen in the assistant settings popup, if any.

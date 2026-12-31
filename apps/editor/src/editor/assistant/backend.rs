@@ -9,9 +9,13 @@ use serde_json::{Value, json};
 use crate::editor::cli::Locale;
 use crate::editor::diagnostics;
 use crate::editor::i18n::tr;
-use crate::editor::plugin_runtime;
+use crate::editor::plugin_runtime::{self, ProjectScope};
 
-use super::{AssistantBackend, AssistantEvent, AssistantPermission};
+use super::persistence::{self, PersistedSession};
+use super::{
+    AssistantBackend, AssistantEvent, AssistantPermission, ChatMessage, MAX_MESSAGES, Role,
+    parse_reply,
+};
 
 const POLL_INTERVAL_MS: u64 = 800;
 /// Poll cadence while the session is idle but may still receive background
@@ -119,7 +123,11 @@ pub struct OpenCodeBackend {
     pub(super) cancel: Arc<AtomicBool>,
     /// Current turn was cancelled: its events are discarded until `Finished`.
     pub(super) cancelled: bool,
+    /// Clears the server-side conversation on the worker's next iteration
+    /// (new chat) without interrupting or creating a new worker thread.
+    pub(super) reset: Arc<AtomicBool>,
     pub(super) session: Arc<Mutex<Option<ChatSession>>>,
+    pub(super) scope: Arc<Mutex<Option<ProjectScope>>>,
 }
 
 impl Default for OpenCodeBackend {
@@ -129,7 +137,87 @@ impl Default for OpenCodeBackend {
             prompts: None,
             cancel: Arc::new(AtomicBool::new(false)),
             cancelled: false,
+            reset: Arc::new(AtomicBool::new(false)),
             session: Arc::new(Mutex::new(None)),
+            scope: Arc::new(Mutex::new(None)),
+        }
+    }
+}
+
+impl OpenCodeBackend {
+    pub(super) fn set_scope(&mut self, scope: ProjectScope) {
+        *self.scope.lock().expect("assistant scope") = Some(scope);
+    }
+
+    pub(super) fn current_session(&self) -> Option<ChatSession> {
+        self.session.lock().expect("assistant session").clone()
+    }
+
+    /// Starts a new conversation on the next prompt without killing the
+    /// worker (the old session keeps its history on the server).
+    pub(super) fn reset_session(&mut self) {
+        self.reset.store(true, Ordering::Relaxed);
+        *self.session.lock().expect("assistant session") = None;
+    }
+
+    /// Reattaches a persisted main session without sending a prompt. The
+    /// worker restores its history and keeps polling so subagent reports and
+    /// permissions still reach the reattached commander.
+    pub(super) fn attach(&mut self, session: ChatSession, scope: ProjectScope) -> bool {
+        if self.events.is_some() || self.prompts.is_some() {
+            return false;
+        }
+        *self.scope.lock().expect("assistant scope") = Some(scope);
+        *self.session.lock().expect("assistant session") = Some(session.clone());
+        let (prompt_tx, prompt_rx) = std::sync::mpsc::channel();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let reset = Arc::new(AtomicBool::new(false));
+        self.cancel = Arc::clone(&cancel);
+        self.reset = Arc::clone(&reset);
+        self.cancelled = false;
+        self.events = Some(receiver);
+        self.prompts = Some(prompt_tx);
+        let session_slot = Arc::clone(&self.session);
+        let scope_slot = Arc::clone(&self.scope);
+        let panic_sender = sender.clone();
+        let start = WorkerStart {
+            session: Some(session),
+            prompt: None,
+            emit_history: true,
+        };
+        let spawned = std::thread::Builder::new()
+            .name("rai-assistant-chat".to_string())
+            .spawn(move || {
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+                    run_worker(
+                        sender,
+                        prompt_rx,
+                        cancel,
+                        reset,
+                        session_slot,
+                        scope_slot,
+                        start,
+                    );
+                }));
+                if result.is_err() {
+                    diagnostics::breadcrumb("assistant", "worker panic caught");
+                    let _ = panic_sender.send(AssistantEvent::Finished(Err(
+                        "The assistant worker stopped unexpectedly; see the crash log.".to_string(),
+                    )));
+                }
+            });
+        match spawned {
+            Ok(handle) => {
+                drop(handle);
+                true
+            }
+            Err(error) => {
+                diagnostics::breadcrumb("assistant", format!("attach worker failed: {error}"));
+                self.events = None;
+                self.prompts = None;
+                false
+            }
         }
     }
 }
@@ -152,21 +240,31 @@ impl AssistantBackend for OpenCodeBackend {
         // receiver is dropped so a dead channel never blocks sending again.
         self.prompts = None;
         self.events = None;
+        let existing = self.current_session();
+        let emit_history = existing.is_some();
         let (prompt_tx, prompt_rx) = std::sync::mpsc::channel();
         let (sender, receiver) = std::sync::mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
+        let reset = Arc::new(AtomicBool::new(false));
         self.cancel = Arc::clone(&cancel);
+        self.reset = Arc::clone(&reset);
         self.cancelled = false;
         self.events = Some(receiver);
         self.prompts = Some(prompt_tx);
         let session = Arc::clone(&self.session);
+        let scope = Arc::clone(&self.scope);
         let prompt = prompt.to_string();
         let panic_sender = sender.clone();
+        let start = WorkerStart {
+            session: existing,
+            prompt: Some(prompt),
+            emit_history,
+        };
         let handle = std::thread::Builder::new()
             .name("rai-assistant-chat".to_string())
             .spawn(move || {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-                    run_worker(sender, prompt_rx, cancel, session, prompt);
+                    run_worker(sender, prompt_rx, cancel, reset, session, scope, start);
                 }));
                 if result.is_err() {
                     diagnostics::breadcrumb("assistant", "worker panic caught");
@@ -235,16 +333,43 @@ fn send_finished(sender: &Sender<AssistantEvent>, result: Result<(), String>) ->
     sender.send(AssistantEvent::Finished(result)).is_ok()
 }
 
+struct WorkerStart {
+    session: Option<ChatSession>,
+    prompt: Option<String>,
+    emit_history: bool,
+}
+
+fn seed_existing_messages(
+    messages: &[Value],
+    emitted_text: &mut HashMap<String, usize>,
+    reported_idle: &mut Option<String>,
+) {
+    emitted_text.clear();
+    for message in chronological_all(messages) {
+        if is_assistant(message)
+            && let Some(id) = message.get("id").and_then(Value::as_str)
+        {
+            emitted_text.insert(id.to_string(), message_text(message).len());
+        }
+    }
+    *reported_idle = latest_idle(messages)
+        .and_then(|idle| idle.get("id"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+}
+
 /// Persistent worker: stays alive across turns, steers new prompts into the
 /// active run, polls messages/permissions, and reports completion on `idle`.
 fn run_worker(
     sender: Sender<AssistantEvent>,
     prompt_rx: Receiver<String>,
     cancel: Arc<AtomicBool>,
+    reset: Arc<AtomicBool>,
     session: Arc<Mutex<Option<ChatSession>>>,
-    first_prompt: String,
+    scope_slot: Arc<Mutex<Option<ProjectScope>>>,
+    start: WorkerStart,
 ) {
-    let mut pending_prompt = Some(first_prompt);
+    let mut pending_prompt = start.prompt;
     let mut current: Option<ChatSession> = None;
     let mut emitted_text: HashMap<String, usize> = HashMap::new();
     let mut reported_idle: Option<String> = None;
@@ -254,7 +379,51 @@ fn run_worker(
     let mut last_message_mark: (usize, String) = (0, String::new());
     let mut suppress_next_idle = false;
 
+    if let Some(initial) = start.session {
+        let attached = if session_exists_valid(&initial) {
+            list_session_messages(&initial.id).ok()
+        } else {
+            None
+        };
+        match attached {
+            Some(messages) => {
+                seed_existing_messages(&messages, &mut emitted_text, &mut reported_idle);
+                if start.emit_history {
+                    let history = history_from_messages(&messages);
+                    if sender.send(AssistantEvent::History(history)).is_err() {
+                        return;
+                    }
+                }
+                *session.lock().expect("assistant session") = Some(initial.clone());
+                current = Some(initial);
+            }
+            None => {
+                *session.lock().expect("assistant session") = None;
+                if let Some(scope) = scope_slot.lock().expect("assistant scope").clone() {
+                    persistence::clear_for_scope(&scope);
+                }
+                if start.emit_history && sender.send(AssistantEvent::History(Vec::new())).is_err() {
+                    return;
+                }
+                diagnostics::breadcrumb(
+                    "assistant",
+                    "persisted session missing or invalid; starting a new one",
+                );
+            }
+        }
+    }
+
     loop {
+        if reset.swap(false, Ordering::Relaxed) {
+            current = None;
+            *session.lock().expect("assistant session") = None;
+            emitted_text.clear();
+            reported_idle = None;
+            seen_permissions.clear();
+            active_since = None;
+            suppress_next_idle = false;
+            last_message_mark = (0, String::new());
+        }
         if cancel.load(Ordering::Relaxed) {
             if let Some(chat) = current.as_ref() {
                 interrupt_session(&chat.id);
@@ -285,14 +454,18 @@ fn run_worker(
         }
         if !prompts.is_empty() {
             diagnostics::breadcrumb("assistant", format!("worker prompts={}", prompts.len()));
+            let scope = scope_slot.lock().expect("assistant scope").clone();
+            let workspace = scope.as_ref().map(plugin_runtime::workspace_dir_for_scope);
             let acquired = resolve_model().and_then(|(provider, model_id, model_ref)| {
-                acquire_session(
+                acquire_session_with_project(
                     &session,
                     &cancel,
                     "rai-assistant",
                     &provider,
                     &model_id,
                     &model_ref,
+                    scope.as_ref().map(|scope| scope.key.as_str()),
+                    workspace,
                 )
             });
             match acquired {
@@ -303,24 +476,22 @@ fn run_worker(
                     if new_session {
                         match list_session_messages(&chat.id) {
                             Ok(messages) => {
-                                emitted_text.clear();
-                                for message in chronological_all(&messages) {
-                                    if is_assistant(message)
-                                        && let Some(id) = message.get("id").and_then(Value::as_str)
-                                    {
-                                        emitted_text
-                                            .insert(id.to_string(), message_text(message).len());
-                                    }
-                                }
-                                reported_idle = latest_idle(&messages)
-                                    .and_then(|idle| idle.get("id"))
-                                    .and_then(Value::as_str)
-                                    .map(str::to_string);
+                                seed_existing_messages(
+                                    &messages,
+                                    &mut emitted_text,
+                                    &mut reported_idle,
+                                );
                             }
                             Err(error) => {
                                 let _ = send_finished(&sender, Err(error));
                                 continue;
                             }
+                        }
+                        if let Some(scope) = scope.as_ref()
+                            && let Some(record) =
+                                PersistedSession::new(scope, &chat.id, &chat.agent, &chat.model)
+                        {
+                            let _ = persistence::save_for_scope(scope, &record);
                         }
                         current = Some(chat.clone());
                         suppress_next_idle = false;
@@ -538,6 +709,7 @@ fn resolve_model() -> Result<(String, String, String), String> {
 /// A cancelled turn never publishes a session: the cancel flag is checked again
 /// while the slot is locked, so the store cannot happen after `cancel()` cleared
 /// it (the id may still receive the worker's interrupt).
+#[cfg(test)]
 pub(super) fn acquire_session(
     slot: &Mutex<Option<ChatSession>>,
     cancel: &AtomicBool,
@@ -545,6 +717,21 @@ pub(super) fn acquire_session(
     provider: &str,
     model_id: &str,
     model_ref: &str,
+) -> Result<ChatSession, String> {
+    acquire_session_with_project(
+        slot, cancel, agent, provider, model_id, model_ref, None, None,
+    )
+}
+
+fn acquire_session_with_project(
+    slot: &Mutex<Option<ChatSession>>,
+    cancel: &AtomicBool,
+    agent: &str,
+    provider: &str,
+    model_id: &str,
+    model_ref: &str,
+    project_key: Option<&str>,
+    workspace: Option<std::path::PathBuf>,
 ) -> Result<ChatSession, String> {
     if cancel.load(Ordering::Relaxed) {
         return Err("Chat cancelled".to_string());
@@ -556,16 +743,16 @@ pub(super) fn acquire_session(
         return Ok(existing);
     }
 
-    let workspace = plugin_runtime::assistant_workspace_dir();
-    let response = plugin_runtime::assistant_api(
-        "/api/session",
-        "POST",
-        Some(json!({
-            "location": { "directory": workspace.to_string_lossy() },
-            "agent": agent,
-            "model": { "providerID": provider, "id": model_id },
-        })),
-    )?;
+    let workspace = workspace.unwrap_or_else(plugin_runtime::assistant_workspace_dir);
+    let mut payload = json!({
+        "location": { "directory": workspace.to_string_lossy() },
+        "agent": agent,
+        "model": { "providerID": provider, "id": model_id },
+    });
+    if let Some(key) = project_key {
+        payload["metadata"] = json!({ "raiProject": key });
+    }
+    let response = plugin_runtime::assistant_api("/api/session", "POST", Some(payload))?;
     let id = response
         .get("data")
         .and_then(|data| data.get("id"))
@@ -592,11 +779,143 @@ pub(super) fn session_matches(session: &ChatSession, agent: &str, model_ref: &st
 
 /// Best-effort interrupt; failures are ignored because the turn is ending.
 fn interrupt_session(session_id: &str) {
+    if !safe_session_id(session_id) {
+        return;
+    }
     let _ = plugin_runtime::assistant_api(
         &format!("/api/session/{session_id}/interrupt"),
         "POST",
         Some(json!({})),
     );
+}
+
+fn safe_session_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    let leading_ok = chars.next().is_some_and(|c| c.is_ascii_alphanumeric());
+    leading_ok
+        && id.len() <= 128
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+}
+
+/// Whether a session id still exists as a root session on the server.
+pub(super) fn session_info_valid(response: &Value, expected_id: &str) -> bool {
+    let Some(data) = response.get("data") else {
+        return false;
+    };
+    data.get("id").and_then(Value::as_str) == Some(expected_id)
+        && data.get("parentID").is_none_or(Value::is_null)
+}
+
+fn session_exists_valid(session: &ChatSession) -> bool {
+    if !safe_session_id(&session.id) {
+        return false;
+    }
+    let Ok(response) =
+        plugin_runtime::assistant_api(&format!("/api/session/{}", session.id), "GET", None)
+    else {
+        return false;
+    };
+    session_info_valid(&response, &session.id)
+}
+
+/// Interrupts a session and every descendant subagent session, deepest
+/// first, so nothing keeps acting after its project is no longer open.
+pub(super) fn interrupt_session_tree(root: &str) {
+    if !safe_session_id(root) {
+        return;
+    }
+    let mut descendants = Vec::new();
+    let mut queue = VecDeque::from([root.to_string()]);
+    let mut seen = HashSet::from([root.to_string()]);
+    while let Some(id) = queue.pop_front() {
+        if seen.len() >= 500 {
+            break;
+        }
+        for child in list_child_session_ids(&id) {
+            if safe_session_id(&child) && seen.insert(child.clone()) {
+                descendants.push(child.clone());
+                queue.push_back(child);
+            }
+        }
+    }
+    interrupt_session(root);
+    for child in descendants.iter().rev() {
+        interrupt_session(child);
+    }
+}
+
+/// Suspends every other saved project's main session and subagents. Their
+/// persisted references stay on disk so reopening that project reattaches it.
+pub(super) fn suspend_other_projects(current_key: &str) {
+    let directory = persistence::conversations_dir();
+    for (key, record) in persistence::read_all_valid(&directory) {
+        if key == current_key {
+            continue;
+        }
+        interrupt_session_tree(&record.session_id);
+    }
+}
+
+fn user_message_text(message: &Value) -> String {
+    if let Some(text) = message.get("text").and_then(Value::as_str) {
+        return text.to_string();
+    }
+    message
+        .get("content")
+        .and_then(Value::as_array)
+        .map(|parts| {
+            parts
+                .iter()
+                .filter(|part| part.get("type").and_then(Value::as_str) == Some("text"))
+                .filter_map(|part| part.get("text").and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        })
+        .unwrap_or_default()
+}
+
+/// Rebuilds the visible chat bubbles from the server message list.
+pub(super) fn history_from_messages(messages: &[Value]) -> Vec<ChatMessage> {
+    let mut history = Vec::new();
+    for message in chronological_all(messages) {
+        match message.get("type").and_then(Value::as_str).unwrap_or("") {
+            "user" => {
+                let text = user_message_text(message);
+                let trimmed = text.trim();
+                if trimmed.is_empty() || trimmed.starts_with("<background-result") {
+                    continue;
+                }
+                history.push(ChatMessage {
+                    role: Role::User,
+                    text,
+                    streaming: false,
+                });
+            }
+            "assistant" => {
+                let raw = message_text(message);
+                if raw.trim().is_empty() {
+                    continue;
+                }
+                let (display, _) = parse_reply(&raw);
+                if display.trim().is_empty() {
+                    continue;
+                }
+                history.push(ChatMessage {
+                    role: Role::Assistant,
+                    text: display,
+                    streaming: false,
+                });
+            }
+            _ => {}
+        }
+    }
+    let excess = history.len().saturating_sub(MAX_MESSAGES);
+    if excess > 0 {
+        history.drain(..excess);
+    }
+    history
 }
 
 fn list_session_messages(session_id: &str) -> Result<Vec<Value>, String> {

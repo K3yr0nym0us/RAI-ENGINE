@@ -1,7 +1,7 @@
 use super::backend::{
     ChatSession, acquire_session, chronological_all, chronological_assistant, finish_error,
-    idle_result, latest_idle, message_has_pending_tools, message_text, parse_child_session_ids,
-    parse_permissions, session_matches, turn_finished,
+    history_from_messages, idle_result, latest_idle, message_has_pending_tools, message_text,
+    parse_child_session_ids, parse_permissions, session_info_valid, session_matches, turn_finished,
 };
 use super::*;
 use crate::editor::app::EditorApp;
@@ -720,6 +720,131 @@ fn playwright_approval_lasts_for_the_rest_of_the_task() {
     state.apply_events(vec![AssistantEvent::PermissionRequest(next_task)]);
     assert_eq!(state.permission_requests.len(), 1);
     assert!(state.take_auto_permission_reply().is_none());
+}
+
+#[test]
+fn reattached_history_rebuilds_user_and_assistant_bubbles_in_order() {
+    let messages = vec![
+        json!({
+            "id": "m3", "type": "assistant", "time": { "created": 3000 },
+            "finish": "stop",
+            "content": [
+                { "type": "reasoning", "text": "hidden" },
+                { "type": "text", "text": "<thinking>secret</thinking>Hecho.\nOPEN_ACCORDION:scenes" }
+            ]
+        }),
+        json!({ "id": "u2", "type": "user", "time": { "created": 2500 }, "text": "hazlo" }),
+        json!({
+            "id": "u_bg", "type": "user", "time": { "created": 2200 },
+            "text": "<background-result kind=\"subagent\">report</background-result>"
+        }),
+        json!({
+            "id": "m2", "type": "assistant", "time": { "created": 2000 },
+            "content": [{ "type": "tool", "state": { "status": "completed" } }]
+        }),
+        json!({
+            "id": "m1", "type": "assistant", "time": { "created": 1500 },
+            "finish": "stop",
+            "content": [{ "type": "text", "text": "Hola." }]
+        }),
+        json!({ "id": "u1", "type": "user", "time": { "created": 1000 }, "text": "hola" }),
+        json!({ "id": "idle", "type": "idle", "time": { "created": 4000 } }),
+    ];
+
+    let history = history_from_messages(&messages);
+
+    let summary: Vec<(Role, &str)> = history
+        .iter()
+        .map(|message| (message.role, message.text.as_str()))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (Role::User, "hola"),
+            (Role::Assistant, "Hola."),
+            (Role::User, "hazlo"),
+            (Role::Assistant, "Hecho."),
+        ]
+    );
+    assert!(history.iter().all(|message| !message.streaming));
+}
+
+#[test]
+fn history_arriving_after_a_resume_keeps_messages_sent_meanwhile() {
+    let mut state = AssistantState::default();
+    state.history_loaded = false;
+    state.history_tail_start = Some(0);
+    state.messages.push(ChatMessage {
+        role: Role::User,
+        text: "new prompt".to_string(),
+        streaming: false,
+    });
+    state.apply_events(vec![AssistantEvent::History(vec![
+        ChatMessage {
+            role: Role::User,
+            text: "old".to_string(),
+            streaming: false,
+        },
+        ChatMessage {
+            role: Role::Assistant,
+            text: "old reply".to_string(),
+            streaming: false,
+        },
+    ])]);
+
+    let texts: Vec<&str> = state
+        .messages
+        .iter()
+        .map(|message| message.text.as_str())
+        .collect();
+    assert_eq!(texts, ["old", "old reply", "new prompt"]);
+    assert!(state.history_loaded);
+}
+
+#[test]
+fn new_chat_clears_bubbles_and_forgets_the_server_session() {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let mut state = AssistantState::default();
+    state.messages.push(ChatMessage {
+        role: Role::User,
+        text: "old".to_string(),
+        streaming: false,
+    });
+    state.opencode = OpenCodeBackend {
+        events: Some(receiver),
+        session: Arc::new(Mutex::new(Some(chat_session()))),
+        ..OpenCodeBackend::default()
+    };
+    drop(sender);
+
+    state.new_chat();
+
+    assert!(state.messages.is_empty());
+    assert_eq!(state.status, ChatStatus::Idle);
+    assert!(state.opencode.session.lock().expect("session").is_none());
+    assert!(state.opencode.reset.load(Ordering::Relaxed));
+}
+
+#[test]
+fn attached_session_is_only_accepted_as_an_existing_root_session() {
+    assert!(session_info_valid(
+        &json!({ "data": { "id": "ses_1", "parentID": null } }),
+        "ses_1"
+    ));
+    assert!(session_info_valid(
+        &json!({ "data": { "id": "ses_1" } }),
+        "ses_1"
+    ));
+    assert!(!session_info_valid(
+        &json!({ "data": { "id": "ses_1", "parentID": "ses_parent" } }),
+        "ses_1"
+    ));
+    assert!(!session_info_valid(
+        &json!({ "data": { "id": "ses_2" } }),
+        "ses_1"
+    ));
+    assert!(!session_info_valid(&json!({}), "ses_1"));
+    assert!(!session_info_valid(&json!({ "data": {} }), "ses_1"));
 }
 
 #[test]

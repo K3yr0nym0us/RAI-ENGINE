@@ -5,6 +5,9 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         if self.editor.is_some() {
             return;
         }
+        crate::editor::plugin_runtime::activate_project(
+            self.cli.project_dir.as_deref().map(std::path::Path::new),
+        );
 
         let attributes = Window::default_attributes()
             .with_title(main_window_title(

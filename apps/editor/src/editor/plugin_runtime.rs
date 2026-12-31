@@ -9,6 +9,7 @@ mod child_output;
 mod install;
 mod paths;
 mod process;
+mod project_scope;
 mod server;
 mod state;
 #[cfg(test)]
@@ -20,15 +21,19 @@ mod tests;
 pub(crate) const ASSISTANT_ID: &str = "local-ai-assistant";
 
 pub(crate) use process::process_alive;
-pub(crate) use server::{assistant_api, assistant_selected_model, assistant_workspace_dir};
+pub(crate) use project_scope::{ProjectScope, activate_project, active_scope, set_active_scope};
+pub(crate) use server::{
+    assistant_api, assistant_discovery_path, assistant_selected_model, assistant_workspace_dir,
+    prepare_active_workspace, workspace_dir_for_scope,
+};
 
 pub use install::{
     apply_finished, apply_progress, cancel_install, install_async, run_action_async,
 };
 pub use server::{
     assistant_settings, connect_go, disconnect_go, list_models, llm_snapshot_value,
-    open_opencode_install_page, reply_permission, server_running, set_model, shutdown_for_exit,
-    start_login, start_server_async,
+    open_opencode_install_page, reply_permission, server_ready, server_running, set_model,
+    shutdown_for_exit, start_login, start_server_async,
 };
 pub use state::{
     assistant_installed, library_path_for, plugin_install_available, read_state,

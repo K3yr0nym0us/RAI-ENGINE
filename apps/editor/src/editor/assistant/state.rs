@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -6,9 +7,10 @@ use serde_json::Value;
 use crate::editor::cli::Locale;
 use crate::editor::diagnostics;
 use crate::editor::i18n::tr;
-use crate::editor::plugin_runtime;
+use crate::editor::plugin_runtime::{self, ProjectScope};
 
-use super::backend::StubBackend;
+use super::backend::{ChatSession, StubBackend};
+use super::persistence::{self, PersistedSession};
 use super::{
     AssistantBackend, AssistantEvent, AssistantPermission, ChatMessage, ChatStatus, CommandKind,
     MAX_MESSAGES, MAX_PROMPT_CHARS, OpenCodeBackend, Role, parse_reply,
@@ -143,6 +145,20 @@ pub struct AssistantState {
     pub(super) stub: StubBackend,
     pub(super) opencode: OpenCodeBackend,
     pub(super) active: super::BackendKind,
+    /// Project whose conversation this state belongs to (persisted sessions
+    /// are only reattached for the same project).
+    pub(super) project_scope: Option<ProjectScope>,
+    /// The current project's persisted session was offered to the backend.
+    pub(super) attach_started: bool,
+    /// Persisted session waiting for the OpenCode server to be reachable.
+    pub(super) pending_resume: Option<ChatSession>,
+    /// Other projects' sessions were already asked to suspend this run.
+    pub(super) others_suspended: bool,
+    /// History from a reattached session has arrived (or none was pending).
+    pub(super) history_loaded: bool,
+    /// Index where messages created after a resume started begin; they are
+    /// preserved when the server history arrives.
+    pub(super) history_tail_start: Option<usize>,
 }
 
 impl Default for AssistantState {
@@ -190,6 +206,12 @@ impl Default for AssistantState {
             stub: StubBackend::default(),
             opencode: OpenCodeBackend::default(),
             active: BackendKind::Stub,
+            project_scope: None,
+            attach_started: false,
+            pending_resume: None,
+            others_suspended: false,
+            history_loaded: true,
+            history_tail_start: None,
         }
     }
 }
@@ -204,6 +226,165 @@ fn permission_scope(action: &str) -> Option<&'static str> {
 }
 
 impl AssistantState {
+    /// Keeps the chat bound to `project_dir`: a saved project restores its
+    /// own main session when the server is reachable, a new project gets an
+    /// ephemeral conversation, and switching projects drops the old one after
+    /// suspending its agents. Called every frame (cheap when unchanged).
+    pub fn sync_project(&mut self, project_dir: Option<&Path>, server_running: bool) {
+        let desired = match project_dir {
+            Some(dir) => ProjectScope::for_project(Some(dir)),
+            None => match self.project_scope.as_ref() {
+                Some(scope) if !scope.durable => scope.clone(),
+                _ => {
+                    let active = plugin_runtime::active_scope();
+                    if active.durable {
+                        ProjectScope::for_project(None)
+                    } else {
+                        active
+                    }
+                }
+            },
+        };
+        match self.project_scope.clone() {
+            None => self.init_scope(desired),
+            Some(current) if current.key == desired.key => {}
+            Some(current) if !current.durable && desired.durable => self.migrate_scope(desired),
+            Some(_) => self.switch_scope(desired),
+        }
+        let Some(scope) = self.project_scope.clone() else {
+            return;
+        };
+        if server_running && !self.attach_started {
+            self.attach_started = true;
+            if let Some(chat) = self.pending_resume.take() {
+                self.history_tail_start = Some(self.messages.len());
+                self.history_loaded = false;
+                if self.opencode.attach(chat.clone(), scope.clone()) {
+                    self.active = BackendKind::OpenCode;
+                } else {
+                    self.pending_resume = Some(chat);
+                    self.attach_started = false;
+                }
+            } else {
+                self.history_loaded = true;
+            }
+        }
+        if server_running && !self.others_suspended {
+            self.others_suspended = true;
+            let key = scope.key.clone();
+            let _ = std::thread::Builder::new()
+                .name("rai-assistant-suspend".to_string())
+                .spawn(move || super::backend::suspend_other_projects(&key));
+        }
+    }
+
+    fn init_scope(&mut self, scope: ProjectScope) {
+        self.project_scope = Some(scope.clone());
+        plugin_runtime::set_active_scope(scope.clone());
+        self.opencode.set_scope(scope.clone());
+        self.attach_started = false;
+        self.others_suspended = false;
+        self.history_loaded = true;
+        self.history_tail_start = None;
+        self.pending_resume = load_persisted_session(&scope);
+    }
+
+    fn migrate_scope(&mut self, scope: ProjectScope) {
+        self.project_scope = Some(scope.clone());
+        plugin_runtime::set_active_scope(scope.clone());
+        self.opencode.set_scope(scope.clone());
+        crate::editor::mcp::publish_for_active_scope();
+        let chat_id = if let Some(chat) = self.opencode.current_session() {
+            if let Some(record) = PersistedSession::new(&scope, &chat.id, &chat.agent, &chat.model)
+            {
+                let _ = persistence::save_for_scope(&scope, &record);
+            }
+            Some(chat.id)
+        } else {
+            None
+        };
+        let target = scope.clone();
+        let _ = std::thread::Builder::new()
+            .name("rai-assistant-migrate".to_string())
+            .spawn(move || {
+                let _ = plugin_runtime::prepare_active_workspace();
+                let Some(chat_id) = chat_id else {
+                    return;
+                };
+                let workspace = plugin_runtime::workspace_dir_for_scope(&target);
+                let _ = plugin_runtime::assistant_api(
+                    &format!("/api/session/{chat_id}/move"),
+                    "POST",
+                    Some(serde_json::json!({
+                        "directory": workspace.to_string_lossy(),
+                    })),
+                );
+                let _ = plugin_runtime::assistant_api(
+                    &format!("/api/session/{chat_id}"),
+                    "PATCH",
+                    Some(serde_json::json!({
+                        "metadata": { "raiProject": target.key },
+                    })),
+                );
+            });
+        self.pending_resume = None;
+        self.attach_started = true;
+        self.others_suspended = false;
+        self.history_loaded = true;
+        self.history_tail_start = None;
+    }
+
+    fn switch_scope(&mut self, scope: ProjectScope) {
+        if let Some(chat) = self.opencode.current_session() {
+            let id = chat.id;
+            let _ = std::thread::Builder::new()
+                .name("rai-assistant-detach".to_string())
+                .spawn(move || super::backend::interrupt_session_tree(&id));
+        }
+        self.cancel();
+        self.opencode = OpenCodeBackend::default();
+        self.opencode.set_scope(scope.clone());
+        self.project_scope = Some(scope.clone());
+        plugin_runtime::set_active_scope(scope.clone());
+        crate::editor::mcp::publish_for_active_scope();
+        let _ = std::thread::Builder::new()
+            .name("rai-assistant-workspace".to_string())
+            .spawn(plugin_runtime::prepare_active_workspace);
+        self.messages.clear();
+        self.proposals.clear();
+        self.clear_task_permissions();
+        self.streaming_message_id = None;
+        self.status = ChatStatus::Idle;
+        self.unread = false;
+        self.pending_resume = None;
+        self.attach_started = false;
+        self.others_suspended = false;
+        self.history_loaded = true;
+        self.history_tail_start = None;
+        self.active = BackendKind::for_new_turn();
+        self.pending_resume = load_persisted_session(&scope);
+    }
+
+    /// Starts a clean conversation for the current project: clears the
+    /// visible bubbles, forgets the server session and its persisted handle.
+    pub fn new_chat(&mut self) {
+        if let Some(scope) = self.project_scope.as_ref() {
+            persistence::clear_for_scope(scope);
+        }
+        self.opencode.reset_session();
+        self.stub.cancel();
+        self.messages.clear();
+        self.proposals.clear();
+        self.clear_task_permissions();
+        self.streaming_message_id = None;
+        self.status = ChatStatus::Idle;
+        self.unread = false;
+        self.pending_resume = None;
+        self.history_tail_start = None;
+        self.history_loaded = true;
+        self.attach_started = true;
+    }
+
     /// Sends the composer contents. While a turn is already running the
     /// message is steered into it (the chat never locks the user out), so the
     /// existing busy state stays until the agent reports idle.
@@ -217,6 +398,9 @@ impl AssistantState {
                 tr(locale, "The message is too long: shorten it and try again.").to_string(),
             );
             return;
+        }
+        if !self.history_loaded && self.history_tail_start.is_none() {
+            self.history_tail_start = Some(self.messages.len());
         }
         let was_busy = self.status.is_busy();
         if !was_busy {
@@ -498,6 +682,19 @@ impl AssistantState {
                         self.permission_requests.push(request);
                     }
                 }
+                AssistantEvent::History(messages) => {
+                    let tail = match self.history_tail_start.take() {
+                        Some(start) if start <= self.messages.len() => {
+                            self.messages.split_off(start)
+                        }
+                        _ => Vec::new(),
+                    };
+                    self.messages = messages;
+                    self.messages.extend(tail);
+                    self.streaming_message_id = None;
+                    self.history_loaded = true;
+                    self.trim_history();
+                }
                 AssistantEvent::Finished(result) => {
                     diagnostics::breadcrumb(
                         "assistant",
@@ -575,4 +772,13 @@ impl AssistantState {
         self.proposals.extend(commands);
         self.streaming_message_id = None;
     }
+}
+
+fn load_persisted_session(scope: &ProjectScope) -> Option<ChatSession> {
+    let record = persistence::load_for_scope(scope)?;
+    Some(ChatSession {
+        id: record.session_id,
+        agent: record.agent,
+        model: record.model,
+    })
 }

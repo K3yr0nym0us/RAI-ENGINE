@@ -102,10 +102,14 @@ pub(super) fn registry_to_json(entries: &[RegistryEntry]) -> String {
     .to_string()
 }
 
-fn read_registry() -> Vec<RegistryEntry> {
+pub(super) fn read_registry_entries() -> Vec<RegistryEntry> {
     fs::read_to_string(registry_path())
         .map(|text| parse_registry(&text))
         .unwrap_or_default()
+}
+
+fn read_registry() -> Vec<RegistryEntry> {
+    read_registry_entries()
 }
 
 fn write_registry(entries: &[RegistryEntry]) {

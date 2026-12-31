@@ -26,6 +26,7 @@
 
 mod backend;
 mod commands;
+mod persistence;
 mod state;
 #[cfg(test)]
 mod tests;

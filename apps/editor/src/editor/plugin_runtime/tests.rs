@@ -425,6 +425,32 @@ fn system_opencode_resolution_follows_npm_cmd_shim() {
 }
 
 #[test]
+fn project_scopes_are_stable_per_root_and_ephemeral_for_new_projects() {
+    use super::project_scope::{ProjectScope, key_for_root, normalize_project_root};
+
+    let root = std::env::temp_dir().join(format!("rai-scope-test-{}", std::process::id()));
+    std::fs::create_dir_all(&root).expect("temp project root");
+    let normalized = normalize_project_root(&root);
+    let with_slash = normalize_project_root(&root.join(""));
+    assert_eq!(normalized, with_slash);
+    assert!(!normalized.contains('\\'));
+
+    let first = ProjectScope::for_project(Some(&root));
+    let second = ProjectScope::for_project(Some(&root));
+    assert_eq!(first, second);
+    assert!(first.durable);
+    assert_eq!(first.key, key_for_root(&normalized));
+
+    let other = ProjectScope::for_normalized_root("c:/games/other-project".to_string());
+    assert_ne!(first.key, other.key);
+    let ephemeral_a = ProjectScope::ephemeral();
+    let ephemeral_b = ProjectScope::ephemeral();
+    assert!(!ephemeral_a.durable);
+    assert_ne!(ephemeral_a.key, ephemeral_b.key);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn opencode_config_emits_mcp_bridge_and_permissions() {
     let mcp_exe = Path::new("C:/tools/rai_engine_mcp.exe");
     let discovery =

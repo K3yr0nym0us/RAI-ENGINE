@@ -91,6 +91,8 @@ pub enum AssistantEvent {
     MessageDelta { message_id: String, text: String },
     /// A tool call is waiting for the user's approval.
     PermissionRequest(AssistantPermission),
+    /// Full conversation loaded from a reattached server session.
+    History(Vec<ChatMessage>),
     /// The turn ended: `Ok` normally, `Err` with the backend error.
     Finished(Result<(), String>),
 }

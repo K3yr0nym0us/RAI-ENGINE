@@ -6,6 +6,7 @@ use std::{
 };
 
 use super::ASSISTANT_ID;
+use super::project_scope::{self, ProjectScope};
 
 #[cfg(windows)]
 const OPENCODE_EXE_NAME: &str = "opencode.exe";
@@ -149,8 +150,29 @@ pub(super) fn resolved_mcp_exe() -> Option<PathBuf> {
     legacy.is_file().then_some(legacy)
 }
 
+pub(super) fn workspace_dir_for(scope: &ProjectScope) -> PathBuf {
+    plugin_dir(ASSISTANT_ID).join("workspaces").join(&scope.key)
+}
+
 pub(super) fn workspace_dir() -> PathBuf {
-    plugin_dir(ASSISTANT_ID).join("workspace")
+    workspace_dir_for(&project_scope::active_scope())
+}
+
+/// Per-project MCP discovery file handed to the OpenCode MCP bridge. A
+/// previous project's bridge keeps its old path, so it can never reach this
+/// project's editor even if its server process survives a crash.
+pub(super) fn discovery_path_for(scope: &ProjectScope) -> PathBuf {
+    plugin_dir(ASSISTANT_ID)
+        .join("runtime")
+        .join(format!("mcp-{}.json", scope.key))
+}
+
+pub(super) fn active_discovery_path() -> PathBuf {
+    discovery_path_for(&project_scope::active_scope())
+}
+
+pub(super) fn service_project_file() -> PathBuf {
+    plugin_dir(ASSISTANT_ID).join("opencode-service-project.json")
 }
 
 pub(super) fn xdg_dir(name: &str) -> PathBuf {
@@ -246,10 +268,11 @@ pub(super) fn opencode_config(mcp_exe: &Path, discovery: &Path) -> String {
 }
 
 pub(super) fn prepare_workspace() -> Result<(), String> {
-    let workspace = workspace_dir();
+    let scope = project_scope::active_scope();
+    let workspace = workspace_dir_for(&scope);
+    let discovery = discovery_path_for(&scope);
     fs::create_dir_all(&workspace).map_err(|error| error.to_string())?;
     let mcp_exe = resolved_mcp_exe().unwrap_or_else(bundled_mcp_exe);
-    let discovery = rai_engine_mcp::discovery::discovery_path();
     let config = opencode_config(&mcp_exe, &discovery);
 
     let files = [

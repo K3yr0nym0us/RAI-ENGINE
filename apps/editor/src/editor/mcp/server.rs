@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::OnceLock;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -25,6 +26,18 @@ static STOP: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
 static LISTEN_ADDR: OnceLock<std::net::SocketAddr> = OnceLock::new();
 static AUTH_TOKEN: OnceLock<String> = OnceLock::new();
+static PUBLISHED_DISCOVERY: OnceLock<rai_engine_mcp::discovery::McpDiscovery> = OnceLock::new();
+static SCOPED_DISCOVERY_PATHS: LazyLock<Mutex<Vec<PathBuf>>> =
+    LazyLock::new(|| Mutex::new(Vec::new()));
+
+fn remember_scoped_discovery_path(path: PathBuf) {
+    let mut paths = SCOPED_DISCOVERY_PATHS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if !paths.contains(&path) {
+        paths.push(path);
+    }
+}
 
 pub(crate) fn start(
     proxy: EventLoopProxy<UserEvent>,
@@ -55,10 +68,14 @@ pub(crate) fn start(
         workspace: Some(workspace),
         started_at_ms: rai_engine_core::platform::now_unix_ms(),
     };
-    rai_engine_mcp::discovery::write_discovery(
-        &rai_engine_mcp::discovery::discovery_path(),
-        &discovery,
-    )?;
+    let default_discovery = rai_engine_mcp::discovery::discovery_path();
+    let scoped_discovery = crate::editor::plugin_runtime::assistant_discovery_path();
+    rai_engine_mcp::discovery::write_discovery(&default_discovery, &discovery)?;
+    if scoped_discovery != default_discovery {
+        rai_engine_mcp::discovery::write_discovery(&scoped_discovery, &discovery)?;
+        remember_scoped_discovery_path(scoped_discovery);
+    }
+    let _ = PUBLISHED_DISCOVERY.set(discovery);
 
     log::info!("[editor] MCP server listening on 127.0.0.1:{}", addr.port());
 
@@ -69,12 +86,30 @@ pub(crate) fn start(
     Ok(())
 }
 
+/// Mirrors this editor's discovery into the active project's bridge file
+/// (used when a new project is saved under its durable project root).
+pub(crate) fn publish_for_active_scope() {
+    let Some(discovery) = PUBLISHED_DISCOVERY.get() else {
+        return;
+    };
+    let path = crate::editor::plugin_runtime::assistant_discovery_path();
+    if rai_engine_mcp::discovery::write_discovery(&path, discovery).is_ok() {
+        remember_scoped_discovery_path(path);
+    }
+}
+
 pub(crate) fn shutdown_for_exit() {
     STOP.store(true, Ordering::SeqCst);
+    let pid = std::process::id();
     rai_engine_mcp::discovery::remove_discovery_if_pid(
         &rai_engine_mcp::discovery::discovery_path(),
-        std::process::id(),
+        pid,
     );
+    if let Ok(paths) = SCOPED_DISCOVERY_PATHS.lock() {
+        for path in paths.iter() {
+            rai_engine_mcp::discovery::remove_discovery_if_pid(path, pid);
+        }
+    }
     if let Some(addr) = LISTEN_ADDR.get()
         && let Ok(stream) = TcpStream::connect_timeout(addr, Duration::from_millis(100))
     {

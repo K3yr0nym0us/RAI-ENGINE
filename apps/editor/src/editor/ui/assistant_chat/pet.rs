@@ -356,6 +356,9 @@ static SERVER_AUTO_STARTED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
+    let project_dir = app.project_dir.clone();
+    app.assistant
+        .sync_project(project_dir.as_deref(), plugin_runtime::server_ready());
     if !SERVER_AUTO_STARTED.swap(true, std::sync::atomic::Ordering::Relaxed)
         && plugin_runtime::assistant_installed()
         && !plugin_runtime::server_running()
@@ -366,6 +369,8 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     // one fetch per opening (attempted gate), re-armed once when the
     // server transitions stopped->running while a surface is open.
     let running_now = plugin_runtime::server_running();
+    app.assistant
+        .sync_project(project_dir.as_deref(), plugin_runtime::server_ready());
     app.assistant.settings_bootstrap_attempted = bootstrap_attempt_after_frame(
         app.assistant.settings_bootstrap_attempted,
         app.assistant.server_was_running,

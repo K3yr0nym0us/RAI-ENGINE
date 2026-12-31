@@ -214,7 +214,7 @@ pub(super) fn header(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, col
                     tr(locale, "Clear conversation"),
                 )
             {
-                app.assistant.messages.clear();
+                app.assistant.new_chat();
             }
         });
     });

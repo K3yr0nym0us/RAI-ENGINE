@@ -35,4 +35,4 @@ pub(crate) struct UiCall {
 }
 
 pub(crate) use events::{record_editor_event, record_engine_event};
-pub(crate) use server::{shutdown_for_exit, start};
+pub(crate) use server::{publish_for_active_scope, shutdown_for_exit, start};
