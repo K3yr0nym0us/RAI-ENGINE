@@ -868,8 +868,11 @@ void main() {
         }
         float atten = point_attenuation(dist, range);
         float shadow_p = 1.0;
-        int slot = int(pl.lights[i].shadow_info.x + 0.5);
-        if (slot >= 0) {
+        // `shadow_info.x < 0` means the light does not cast shadows: skip the
+        // lookup entirely. Converting `-1.0 + 0.5` to int truncates toward zero
+        // and would otherwise sample slot 0 even for unshadowed lights.
+        if (pl.lights[i].shadow_info.x >= 0.0) {
+            int slot = int(floor(pl.lights[i].shadow_info.x + 0.5));
             shadow_p = point_shadow(v_world, shadow_n, light_pos, range, slot);
         }
         float weight = atten * shadow_p * ndotl_p;

@@ -116,6 +116,28 @@ impl FrameRenderer {
             })
             .collect();
         if shadowed.is_empty() {
+            // No light samples the map without a shadow slot, but keep the
+            // layers defined as "no occluder" while any point light is active
+            // instead of leaving stale/undefined depth from a previous frame.
+            if count > 0 {
+                let image = self.targets.point_shadow.image;
+                let extent = self.targets.point_shadow.extent;
+                transition_layers(
+                    device,
+                    cmd,
+                    image,
+                    &mut self.point_shadow_layout,
+                    DEPTH_ATTACHMENT,
+                );
+                begin_depth_layers(
+                    device,
+                    cmd,
+                    self.targets.point_shadow.view,
+                    extent,
+                    POINT_SHADOW_ARRAY_LAYERS,
+                );
+                unsafe { device.cmd_end_rendering(cmd) };
+            }
             self.point_shadow_read_only(device, cmd);
             return Ok(());
         }

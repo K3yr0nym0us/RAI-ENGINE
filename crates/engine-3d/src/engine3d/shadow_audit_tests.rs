@@ -109,6 +109,43 @@ fn forward_frag_samples_array_shadow_with_layer_in_z_and_depth_in_w() {
 }
 
 #[test]
+fn forward_frag_skips_point_shadow_lookup_for_unshadowed_lights() {
+    let f = require("shaders/raster/forward.frag");
+    let guard = f
+        .find("shadow_info.x >= 0.0")
+        .unwrap_or_else(|| panic!("forward.frag: falta el guard de shadow_info.x >= 0.0"));
+    let call = f
+        .find("point_shadow(v_world")
+        .unwrap_or_else(|| panic!("forward.frag: falta la llamada a point_shadow"));
+    assert!(
+        guard < call,
+        "REGRESION: point_shadow debe llamarse solo despues de comprobar shadow_info.x >= 0.0; \
+         int(-1.0 + 0.5) trunca a 0 y muestrea el slot 0 para luces sin sombra"
+    );
+    assert!(
+        !f.contains("int(pl.lights[i].shadow_info.x + 0.5)"),
+        "el slot debe redondearse con floor solo tras el guard (x >= 0)"
+    );
+}
+
+#[test]
+fn point_shadow_pass_clears_layers_when_no_light_casts_shadows() {
+    let s = require("src/engine3d/vulkan/frame/point_shadow.rs");
+    let branch = s
+        .find("if shadowed.is_empty()")
+        .expect("no se encontro la rama sin luces con sombra");
+    let tail: String = s[branch..].chars().take(700).collect();
+    assert!(
+        tail.contains("begin_depth_layers"),
+        "REGRESION: sin luces con sombra las capas de point shadow quedan sin limpiar"
+    );
+    assert!(
+        tail.contains("cmd_end_rendering"),
+        "la limpieza de capas sin luces con sombra debe cerrar el rendering"
+    );
+}
+
+#[test]
 fn forward_frag_does_not_bleach_cascade_seams() {
     let f = require("shaders/raster/forward.frag");
     assert!(
