@@ -249,18 +249,18 @@ fn remember_added_emitter(
     if let Ok(mut params) = ctx.particle_emitter_params.lock() {
         params.insert(id, serde_json::Value::Object(map));
     }
-    if let Ok(mut ids) = ctx.particle_emitters.lock() {
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
+    if let Ok(mut ids) = ctx.particle_emitters.lock()
+        && !ids.contains(&id)
+    {
+        ids.push(id);
     }
 }
 
 fn remember_patched_emitter(ctx: &ScriptApiContext, id: u64, patch: &ParticleEmitterPatch) {
-    if let Ok(mut params) = ctx.particle_emitter_params.lock() {
-        if let Some(serde_json::Value::Object(map)) = params.get_mut(&id) {
-            patch_into_map(map, patch);
-        }
+    if let Ok(mut params) = ctx.particle_emitter_params.lock()
+        && let Some(serde_json::Value::Object(map)) = params.get_mut(&id)
+    {
+        patch_into_map(map, patch);
     }
 }
 

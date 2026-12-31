@@ -40,7 +40,7 @@ pub enum ModelsCommand {
         collision: Option<bool>,
         /// Optional interaction setup (same fields as set_interactable).
         #[serde(default)]
-        interactable: Option<crate::engine3d::ipc::InteractableConfig>,
+        interactable: Option<Box<crate::engine3d::ipc::InteractableConfig>>,
     },
     LoadModelAsset {
         path: String,

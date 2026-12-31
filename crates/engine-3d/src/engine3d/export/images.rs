@@ -56,7 +56,9 @@ pub(crate) fn process_texture(
 const OPAQUE_ALPHA_MIN: u8 = 250;
 
 fn has_alpha(rgba: &[u8]) -> bool {
-    rgba.chunks_exact(4)
+    rgba.as_chunks::<4>()
+        .0
+        .iter()
         .any(|pixel| pixel[3] < OPAQUE_ALPHA_MIN)
 }
 
@@ -277,7 +279,7 @@ fn encode_png(image: ImageRgba) -> Result<GlbImage, String> {
 
 fn encode_jpeg(image: ImageRgba) -> Result<GlbImage, String> {
     let mut rgb = Vec::with_capacity((image.width as usize) * (image.height as usize) * 3);
-    for pixel in image.rgba.chunks_exact(4) {
+    for pixel in image.rgba.as_chunks::<4>().0 {
         rgb.extend_from_slice(&pixel[..3]);
     }
     let rgb = image::RgbImage::from_raw(image.width, image.height, rgb)

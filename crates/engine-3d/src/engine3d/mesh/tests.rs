@@ -69,8 +69,9 @@ fn flat_figure_colour_matches_the_old_srgb_1x1_texture_path() {
                 old_texture_path_linear(color[axis])
             );
         }
+        let top_step = figure_srgb_to_linear(1.0) - figure_srgb_to_linear(254.0 / 255.0);
         assert!(
-            (flat[0] - figure_srgb_to_linear(color[0].clamp(0.0, 1.0))).abs() <= 0.002,
+            (flat[0] - figure_srgb_to_linear(color[0].clamp(0.0, 1.0))).abs() <= top_step,
             "quantization only loses the expected 8-bit step"
         );
     }

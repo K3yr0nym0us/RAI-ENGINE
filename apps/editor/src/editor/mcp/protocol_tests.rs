@@ -118,11 +118,13 @@ fn entity_list_defaults_to_a_small_page_and_caps_limit() {
         .map(|id| json!({"id": id, "name": format!("E{id}"), "kind": "model"}))
         .collect();
     let mut event = json!({"entities": entities});
-    shape_entity_list(&mut event, &json!({"limit": 9999})).unwrap();
+    shape_entity_list(&mut event, &json!({"limit": 9999, "fields": ["id"]})).unwrap();
     assert_eq!(
         event["entities"].as_array().unwrap().len(),
         caps::MAX_PAGE_LIMIT
     );
+    assert_eq!(event["next_offset"], json!(caps::MAX_PAGE_LIMIT));
+    assert_eq!(event["byte_capped"], false);
 }
 
 #[test]

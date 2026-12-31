@@ -264,7 +264,7 @@ mod imp {
             // `line`/`written` are valid for this call.
             unsafe {
                 WriteFile(
-                    file.as_raw_handle() as *mut c_void,
+                    file.as_raw_handle(),
                     line.as_ptr() as *const c_void,
                     len as u32,
                     &mut written,
@@ -554,7 +554,7 @@ mod imp {
         // RBP chain when the faulting frame happens to keep a frame pointer.
         let mut rbp = context_u64(context, CONTEXT_RBP_OFFSET);
         for _ in 0..24 {
-            if rbp == 0 || rbp % 8 != 0 {
+            if rbp == 0 || !rbp.is_multiple_of(8) {
                 break;
             }
             let Some(saved) = read_u64(rbp) else {
@@ -645,7 +645,7 @@ mod imp {
             MiniDumpWriteDump(
                 CURRENT_PROCESS,
                 pid,
-                file.as_raw_handle() as *mut c_void,
+                file.as_raw_handle(),
                 MINIDUMP_NORMAL_WITH_THREAD_INFO,
                 pointers,
                 std::ptr::null_mut(),
@@ -730,15 +730,15 @@ mod imp {
             text.push_str(&format!(
                 "access={} target=0x{:x}\n",
                 access_kind(record.exception_information),
-                record.exception_information[1] as usize,
+                record.exception_information[1],
             ));
         } else if params > 0 {
             text.push_str("exception_information=");
-            for index in 0..params {
+            for (index, value) in record.exception_information.iter().take(params).enumerate() {
                 if index > 0 {
                     text.push(' ');
                 }
-                text.push_str(&format!("0x{:x}", record.exception_information[index]));
+                text.push_str(&format!("0x{value:x}"));
             }
             text.push('\n');
         }

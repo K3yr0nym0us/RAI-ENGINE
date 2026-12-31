@@ -119,5 +119,5 @@ fn settings_json_carries_shape_and_height_offset() {
     assert_eq!(value["height"], 1.5);
     assert_eq!(value["depth"], 0.75);
     assert_eq!(value["rotation_degrees"], 45.0);
-    assert_eq!(value["height_offset"], 0.3);
+    assert_eq!(value["height_offset"], f64::from(0.3_f32));
 }

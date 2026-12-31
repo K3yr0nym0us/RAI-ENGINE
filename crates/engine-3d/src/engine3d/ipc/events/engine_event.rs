@@ -1053,7 +1053,10 @@ mod tests {
         assert_eq!(json["entities"][0]["interactable"], false);
         assert_eq!(json["entities"][0]["box_shape"]["shape"], "cube");
         assert_eq!(json["entities"][0]["box_shape"]["texture"], "library:stone");
-        assert_eq!(json["entities"][0]["box_shape"]["color"][0], 0.8);
+        assert_eq!(
+            json["entities"][0]["box_shape"]["color"][0],
+            f64::from(0.8_f32)
+        );
         assert_eq!(
             json["entities"][0]["box_shape"]["texture_repeat"],
             serde_json::json!([2.0, 3.0])

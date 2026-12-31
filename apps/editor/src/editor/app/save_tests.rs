@@ -156,8 +156,7 @@ fn normal_save_logs_only_the_summary_and_hides_progress_at_debug() {
     assert_eq!(
         app.log_history
             .iter()
-            .filter(|entry| entry.layer == LogLayer::Editor && entry.level == log::Level::Info)
-            .last()
+            .rfind(|entry| entry.layer == LogLayer::Editor && entry.level == log::Level::Info)
             .map(|entry| entry.text.clone()),
         Some(last.text.clone())
     );

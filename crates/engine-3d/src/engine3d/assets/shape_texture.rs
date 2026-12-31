@@ -7,7 +7,7 @@ const MAX_TIER_SIDE: u32 = 4096;
 
 /// Base side of an image baked at the highest tier: never upscaled.
 fn base_real_side(width: u32, height: u32) -> u32 {
-    width.max(height).max(1).min(MAX_TIER_SIDE)
+    width.max(height).clamp(1, MAX_TIER_SIDE)
 }
 
 /// Tier copies only exist strictly below the base's real side.

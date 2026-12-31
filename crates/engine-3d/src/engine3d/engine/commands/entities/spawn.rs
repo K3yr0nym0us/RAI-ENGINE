@@ -58,7 +58,7 @@ impl State {
                             id,
                             physics_enabled,
                             physics_type.as_deref(),
-                            interactable.as_ref(),
+                            interactable.as_deref(),
                         );
                     }
                     Err(message) => send_event(&EngineEvent::Error { message }),

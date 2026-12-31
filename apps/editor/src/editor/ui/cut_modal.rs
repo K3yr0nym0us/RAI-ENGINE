@@ -440,11 +440,13 @@ mod tests {
 
     #[test]
     fn fixed_depth_and_rotation_follow_the_state() {
-        let mut state = CutToolState::default();
-        state.active = true;
-        state.through = false;
-        state.depth = 1.25;
-        state.rotation_degrees = 45.0;
+        let mut state = CutToolState {
+            active: true,
+            through: false,
+            depth: 1.25,
+            rotation_degrees: 45.0,
+            ..CutToolState::default()
+        };
         let command = state.command();
         assert_eq!(command["active"], true);
         assert_eq!(command["depth"], 1.25);
@@ -481,7 +483,7 @@ mod tests {
         let command = state.command();
         assert_eq!(command["shape"], "triangle");
         assert_eq!(command["depth"], 0.75);
-        assert_eq!(command["height_offset"], 0.4);
+        assert_eq!(command["height_offset"], f64::from(0.4_f32));
 
         state.sync_settings(&json!({
             "event": "cut_tool_changed",

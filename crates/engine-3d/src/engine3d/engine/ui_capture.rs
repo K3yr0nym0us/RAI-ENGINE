@@ -169,9 +169,7 @@ impl State {
                 work.submit()
                     .map_err(|error| format!("could not submit the viewport capture: {error}"))
             });
-        if let Err(error) = submit_result {
-            return Err(error);
-        }
+        submit_result?;
         if let Err(error) = gpu.wait_idle() {
             return Err(format!("could not wait for the viewport capture: {error}"));
         }

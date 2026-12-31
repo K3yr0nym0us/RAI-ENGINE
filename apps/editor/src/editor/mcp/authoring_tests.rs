@@ -217,6 +217,7 @@ fn unknown_arguments_are_rejected() {
 #[test]
 fn list_actions_cap_output_and_hint_truncation() {
     let mut app = app();
+    app.project_state.interaction_tooltips.clear();
     for i in 0..(caps::DEFAULT_PAGE_LIMIT + 3) {
         app.project_state
             .interaction_tooltips

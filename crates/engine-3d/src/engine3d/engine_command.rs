@@ -71,14 +71,14 @@ impl<'de> Deserialize<'de> for EngineCommand3dOnly {
             // Let serde produce the same missing/invalid tag error as the tagged enums.
             return serde_json::from_value::<ModelsCommand>(value)
                 .map(Self::Models)
-                .map_err(|err| D::Error::custom(err));
+                .map_err(D::Error::custom);
         };
         macro_rules! dispatch {
             ($commands:expr, $ty:ty, $variant:ident) => {
                 if $commands.contains(&cmd) {
                     return serde_json::from_value::<$ty>(value)
                         .map(Self::$variant)
-                        .map_err(|err| D::Error::custom(err));
+                        .map_err(D::Error::custom);
                 }
             };
         }

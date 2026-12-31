@@ -104,9 +104,9 @@ fn submesh_area(sub: &MergedSubmesh) -> f32 {
         .sum()
 }
 
-fn textured_solids(
-    figures: &[(&str, [f32; 4], [f32; 2], [f32; 3])],
-) -> (Vec<SourceSolid>, Vec<Material>) {
+type TexturedFigure<'a> = (&'a str, [f32; 4], [f32; 2], [f32; 3]);
+
+fn textured_solids(figures: &[TexturedFigure<'_>]) -> (Vec<SourceSolid>, Vec<Material>) {
     let mut materials = Vec::new();
     let solids = figures
         .iter()

@@ -420,6 +420,7 @@ mod tests {
     #[test]
     fn project_section_is_counts_and_compact_summaries_only() {
         let mut app = EditorApp::new(Cli::default());
+        app.project_state.interaction_tooltips.clear();
         app.project_state.scenes = vec![json!({
             "id": 1,
             "name": "House",

@@ -92,7 +92,7 @@ impl CutGeometry {
             return Err("Cut normal must be finite".into());
         }
         let size_ok =
-            |value: f32| value.is_finite() && value >= CUT_MIN_SIZE && value <= CUT_MAX_SIZE;
+            |value: f32| value.is_finite() && (CUT_MIN_SIZE..=CUT_MAX_SIZE).contains(&value);
         if !size_ok(self.width) {
             return Err(format!(
                 "Cut width must be between {CUT_MIN_SIZE} and {CUT_MAX_SIZE} metres"
@@ -106,12 +106,12 @@ impl CutGeometry {
         if !self.rotation_degrees.is_finite() {
             return Err("Cut rotation must be finite".into());
         }
-        if let Some(depth) = self.depth {
-            if !depth.is_finite() || depth < CUT_MIN_SIZE || depth > CUT_MAX_SIZE {
-                return Err(format!(
-                    "Cut depth must be between {CUT_MIN_SIZE} and {CUT_MAX_SIZE} metres"
-                ));
-            }
+        if let Some(depth) = self.depth
+            && (!depth.is_finite() || !(CUT_MIN_SIZE..=CUT_MAX_SIZE).contains(&depth))
+        {
+            return Err(format!(
+                "Cut depth must be between {CUT_MIN_SIZE} and {CUT_MAX_SIZE} metres"
+            ));
         }
         Ok(Self {
             shape: self.shape,
@@ -356,7 +356,7 @@ pub fn cut_intersects_mesh(mesh: &MergedMesh, transform: &Transform, cut: &CutGe
                     .as_vec3()
             })
             .collect();
-        for tri in sub.indices.chunks_exact(3) {
+        for tri in sub.indices.as_chunks::<3>().0 {
             let a = world[tri[0] as usize];
             let b = world[tri[1] as usize];
             let c = world[tri[2] as usize];

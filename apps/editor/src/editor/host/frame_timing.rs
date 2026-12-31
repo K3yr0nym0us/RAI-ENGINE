@@ -445,9 +445,8 @@ fn format_event_list(breakdown: &GapBreakdown) -> String {
         }
         let nested: Vec<String> = detail
             .iter()
-            .filter_map(|&(name, duration)| {
-                (duration >= FORMAT_EPSILON).then(|| format!("{name} {:.1}", ms(duration)))
-            })
+            .filter(|&&(_, duration)| duration >= FORMAT_EPSILON)
+            .map(|&(name, duration)| format!("{name} {:.1}", ms(duration)))
             .collect();
         if nested.is_empty() {
             parts.push(format!("{label} {:.1}", ms(value)));
@@ -620,8 +619,10 @@ mod tests {
             quiet: false,
         };
         let next_start = end + Duration::from_millis(82);
-        let mut breakdown = GapBreakdown::default();
-        breakdown.window = Duration::from_millis(10);
+        let breakdown = GapBreakdown {
+            window: Duration::from_millis(10),
+            ..GapBreakdown::default()
+        };
         let stats = finalize(&completed, next_start, breakdown, DEFAULT_TARGET);
         assert_eq!(stats.work, Duration::from_millis(5));
         assert_eq!(stats.interval, Duration::from_millis(87));

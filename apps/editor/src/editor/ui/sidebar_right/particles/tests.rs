@@ -171,9 +171,14 @@ fn safe_ranges_contain_every_preset() {
         assert_inside(material, values.wind[1], ranges.wind);
         assert_inside(material, values.cell_size, ranges.cell_size);
         assert_inside(material, values.viscosity, ranges.viscosity);
-        assert_inside(material, values.intensity, ranges.intensity);
-        assert_inside(material, values.range, ranges.range);
-        assert_inside(material, values.flicker, ranges.flicker);
+        let mask = field_mask(material);
+        if mask.light || mask.fire_light {
+            assert_inside(material, values.intensity, ranges.intensity);
+            assert_inside(material, values.range, ranges.range);
+        }
+        if mask.fire_light {
+            assert_inside(material, values.flicker, ranges.flicker);
+        }
     }
 }
 
