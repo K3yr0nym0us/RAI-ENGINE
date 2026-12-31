@@ -37,6 +37,9 @@ impl TransformGizmoState {
     /// Soltar R: vuelve a traslación salvo que un arrastre de rotación siga
     /// activo; en ese caso el arrastre conserva el modo hasta soltar el ratón.
     pub fn release_rotate(&mut self, rotating_drag_active: bool) -> bool {
+        if !self.rotate_held {
+            return false;
+        }
         self.rotate_held = false;
         let mode = if rotating_drag_active {
             TransformGizmoMode::Rotate
