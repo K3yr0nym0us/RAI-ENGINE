@@ -91,6 +91,7 @@ fn cube_mesh(color: [f32; 4], texture_path: Option<String>) -> MergedMesh {
         submeshes: vec![MergedSubmesh {
             color,
             texture_path,
+            texture_repeat: [1.0, 1.0],
             positions: vertices.iter().map(|v| v.position).collect(),
             normals: vertices.iter().map(|v| v.normal).collect(),
             uvs: vertices.iter().map(|v| v.uv).collect(),

@@ -1325,6 +1325,7 @@ fn command_uses_id_field(cmd: &str) -> bool {
             | "set_entity_colision"
             | "set_footstep_entity"
             | "set_box_shape"
+            | "set_entity_material"
             | "set_edge_radius"
             | "set_animation_root_motion"
             | "set_projectile_config"
@@ -1374,7 +1375,7 @@ pub(crate) fn command_effect(command: &Value) -> CommandEffect {
         push_id_array(&mut effect.entity_ids, command.get("ids"));
     }
     if command_uses_id_field(cmd) {
-        push_id(&mut effect.entity_ids, command.get("id"));
+        super::command_ids::push_command_ids(cmd, command, &mut effect.entity_ids);
     }
     if command_uses_entity_id_field(cmd) {
         push_id(&mut effect.entity_ids, command.get("entity_id"));

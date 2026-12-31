@@ -139,7 +139,7 @@ fn entity_list_selects_fields_filters_box_and_paginates() {
             "box_shape": {
                 "shape": "cube", "width": 2.0, "height": 3.0, "depth": 4.0,
                 "texture_path": "library:stone", "collision": true,
-                "color": [1.0, 1.0, 1.0, 1.0]
+                "color": [1.0, 0.5, 0.25, 1.0], "texture_repeat": [2.0, 3.0]
             },
             "physics_enabled": true,
             "physics_type": "static",
@@ -163,7 +163,8 @@ fn entity_list_selects_fields_filters_box_and_paginates() {
     assert_eq!(first["box_shape"]["width"], 2.0);
     assert_eq!(first["box_shape"]["texture"], "library:stone");
     assert_eq!(first["box_shape"]["collision"], true);
-    assert!(first["box_shape"].get("color").is_none());
+    assert_eq!(first["box_shape"]["color"], json!([1.0, 0.5, 0.25, 1.0]));
+    assert_eq!(first["box_shape"]["texture_repeat"], json!([2.0, 3.0]));
     assert_eq!(first["physics"]["enabled"], true);
     assert_eq!(first["physics"]["type"], "static");
     assert_eq!(first["interactable"], true);
@@ -185,6 +186,60 @@ fn entity_list_selects_fields_filters_box_and_paginates() {
     let mut bad = json!({"entities":[]});
     assert!(shape_entity_list(&mut bad, &json!({"fields":["nope"]})).is_err());
     assert!(shape_entity_list(&mut bad, &json!({"min":[0.0,0.0]})).is_err());
+}
+
+#[test]
+fn entity_list_material_field_reports_figures_merged_and_models() {
+    let entities = [
+        json!({
+            "id": 1, "name": "Box", "kind": "model", "merged": false,
+            "box_shape": {
+                "shape": "cube", "texture": "library:brick",
+                "color": [0.8, 0.6, 0.4, 1.0], "texture_repeat": [2.0, 2.0]
+            }
+        }),
+        json!({
+            "id": 2, "name": "Merged", "kind": "model", "merged": true,
+            "materials": [
+                {"index": 0, "texture": "library:brick", "color": [1.0, 1.0, 1.0, 1.0], "texture_repeat": [1.0, 1.0]},
+                {"index": 1, "color": [0.2, 0.3, 0.4, 1.0], "texture_repeat": [1.0, 1.0]}
+            ],
+            "material_count": 18
+        }),
+        json!({"id": 3, "name": "Door", "kind": "model", "merged": false, "model_path": "model_door"}),
+    ];
+    let mut event = json!({"entities": entities});
+    shape_entity_list(&mut event, &json!({"fields": ["id", "material"]})).unwrap();
+    let list = event["entities"].as_array().unwrap();
+    assert_eq!(list[0]["material"]["kind"], "figure");
+    assert_eq!(list[0]["material"]["texture"], "library:brick");
+    assert_eq!(list[0]["material"]["color"], json!([0.8, 0.6, 0.4, 1.0]));
+    assert_eq!(list[0]["material"]["texture_repeat"], json!([2.0, 2.0]));
+    assert_eq!(list[1]["material"]["kind"], "merged");
+    assert_eq!(list[1]["material"]["materials"][1]["index"], 1);
+    assert_eq!(list[1]["material"]["total"], 18);
+    assert_eq!(list[1]["material"]["truncated"], true);
+    assert_eq!(list[2]["material"]["kind"], "imported_model");
+    assert_eq!(list[2]["material"]["model"], "model_door");
+    assert!(list[0].get("box_shape").is_none());
+}
+
+#[test]
+fn get_entity_includes_derived_material() {
+    let mut event = json!({"entities": [
+        {
+            "id": 4, "name": "Box", "merged": false,
+            "box_shape": {
+                "shape": "cube", "texture": "library:stone",
+                "color": [1.0, 1.0, 1.0, 1.0], "texture_repeat": [1.0, 2.0]
+            }
+        }
+    ]});
+    assert!(shape_get_entity(&mut event, &json!({"id": 4})));
+    let material = &event["entity"]["material"];
+    assert_eq!(material["kind"], "figure");
+    assert_eq!(material["texture"], "library:stone");
+    assert_eq!(material["texture_repeat"], json!([1.0, 2.0]));
 }
 
 #[test]

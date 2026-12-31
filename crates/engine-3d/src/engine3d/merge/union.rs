@@ -29,6 +29,7 @@ const TOLERANCE: f64 = 1e-6;
 pub struct Material {
     pub color: [f32; 4],
     pub texture_path: Option<String>,
+    pub texture_repeat: [f32; 2],
 }
 
 /// World-space triangle, counter-clockwise seen from outside.
@@ -589,6 +590,7 @@ impl SubmeshBuilder {
             sub: MergedSubmesh {
                 color: material.color,
                 texture_path: material.texture_path.clone(),
+                texture_repeat: material.texture_repeat,
                 positions: Vec::new(),
                 normals: Vec::new(),
                 uvs: Vec::new(),

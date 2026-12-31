@@ -4,7 +4,15 @@ use serde::Deserialize;
 
 use super::EdgeRadiusTargets;
 use super::defaults::*;
-use crate::engine3d::ipc::BlueprintPlacementMeta;
+use crate::engine3d::ipc::{BlueprintPlacementMeta, EntityMaterialSource};
+
+fn deserialize_optional_texture<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<String>::deserialize(deserializer)?;
+    Ok(Some(value))
+}
 
 pub(super) const COMMANDS: &[&str] = &[
     "spawn_quick_build_instance",
@@ -14,6 +22,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "update_blueprint",
     "spawn_editor_box",
     "set_box_shape",
+    "set_entity_material",
     "set_edge_radius",
     "spawn_plane_area",
     "spawn_sun",
@@ -113,6 +122,25 @@ pub enum BuildCommand {
     SetBoxShape {
         id: u32,
         shape: crate::engine3d::ipc::BoxShapeSnapshot,
+    },
+    /// Applies a material to a figure or merged entity (chosen material
+    /// indices or all), explicitly or copied from another entity; undoable.
+    SetEntityMaterial {
+        id: u32,
+        /// Texture path (`library:<id>` or project/importable image); null
+        /// clears it, omitted keeps it.
+        #[serde(default, deserialize_with = "deserialize_optional_texture")]
+        texture_path: Option<Option<String>>,
+        #[serde(default)]
+        color: Option<[f32; 4]>,
+        #[serde(default)]
+        texture_repeat: Option<[f32; 2]>,
+        /// Material indices from entity_list material.materials (default all).
+        #[serde(default)]
+        material_indices: Option<Vec<u32>>,
+        /// Copy texture, color and repeat from another entity (and material).
+        #[serde(default)]
+        copy_material: Option<EntityMaterialSource>,
     },
     /// Sets rounding radii on cube figure edges (0 removes); undoable.
     SetEdgeRadius {

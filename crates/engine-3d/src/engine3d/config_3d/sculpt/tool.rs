@@ -108,7 +108,7 @@ impl State {
     }
 
     /// Replaces the GPU geometry of `id` in the mesh slots it owns.
-    fn upload_sculpt_geometry(&mut self, id: EntityId, mesh: &MergedMesh, mapped: bool) {
+    pub(crate) fn upload_sculpt_geometry(&mut self, id: EntityId, mesh: &MergedMesh, mapped: bool) {
         let Some(component) = self.world.get::<MeshComponent>(id).cloned() else {
             return;
         };
@@ -185,6 +185,10 @@ impl State {
         let gpu = crate::engine3d::mesh::create_box_shape_mesh(&self.vulkan, shape);
         if let Some(slot) = self.meshes.get_mut(component.mesh_idx) {
             *slot = gpu;
+        }
+        let tex_idx = self.ensure_box_shape_texture(shape);
+        if let Some(mesh) = self.world.get_mut::<MeshComponent>(id) {
+            mesh.tex_idx = tex_idx;
         }
         self.world.remove_component::<StaticModelParts>(id);
         self.world.remove_component::<MeshLocalAabb>(id);

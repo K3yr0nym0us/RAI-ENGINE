@@ -256,6 +256,14 @@ pub struct ModelStoreEntry {
     pub raiasset_path: Option<String>,
 }
 
+fn default_shape_color() -> [f32; 4] {
+    [0.82, 0.82, 0.82, 1.0]
+}
+
+fn default_repeat() -> [f32; 2] {
+    [1.0, 1.0]
+}
+
 /// Compact box shape data carried by `entity_list`.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct EntityListBoxShape {
@@ -265,9 +273,31 @@ pub struct EntityListBoxShape {
     pub depth: f32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub texture: Option<String>,
+    #[serde(default = "default_shape_color")]
+    pub color: [f32; 4],
+    #[serde(default = "default_repeat")]
+    pub texture_repeat: [f32; 2],
     pub collision: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edge_radii: Option<[f32; 12]>,
+}
+
+/// One material of a merged entity (`index` is stable across reads).
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct EntityMaterial {
+    pub index: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texture: Option<String>,
+    pub color: [f32; 4],
+    pub texture_repeat: [f32; 2],
+}
+
+/// Source material copied by `set_entity_material`.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct EntityMaterialSource {
+    pub id: u32,
+    #[serde(default)]
+    pub material_index: Option<u32>,
 }
 
 /// Item de la lista de entidades de la escena activa (`entity_list`).
@@ -285,12 +315,22 @@ pub struct EntityListItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub box_shape: Option<EntityListBoxShape>,
     pub merged: bool,
+    /// Deduplicated, capped materials of a merged entity.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub materials: Vec<EntityMaterial>,
+    /// Total deduplicated materials before the cap.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub material_count: u32,
     pub has_script: bool,
     pub physics_enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub physics_type: Option<String>,
     #[serde(default)]
     pub interactable: bool,
+}
+
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
 }
 
 /// Información básica de un modelo 3D en el almacén de recursos.

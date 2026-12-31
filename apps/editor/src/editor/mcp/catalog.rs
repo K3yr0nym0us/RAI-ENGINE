@@ -8,7 +8,7 @@ pub(crate) fn tools() -> Vec<Value> {
     vec![
         json!({
             "name": "state",
-            "description": "No sections: tiny editor summary. Pass only needed sections; project has counts/summaries, events recent log.",
+            "description": "No sections: tiny summary. Pass only needed sections; project has counts/summaries, events recent log.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -45,7 +45,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "engine_events",
-            "description": "Engine/editor events oldest first after after_seq, optional event filter. Returns has_more and last_seq (next after_seq); pages byte-capped.",
+            "description": "Engine/editor events oldest first after after_seq, optional event filter. Returns has_more and last_seq (next after_seq); byte-capped pages.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -71,7 +71,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "list_textures",
-            "description": "Built-in textures (library:<id>); 3D figure texture_path; 2D load_background/load_scenario/load_sprite path.",
+            "description": "Built-in textures (library:<id>); 3D figure texture_path; 2D load_background/load_scenario/load_sprite.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -95,7 +95,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "list_entities",
-            "description": "Read-only 3D entities. Filters: name substring, exact category/kind/blueprint_id, min/max box. fields: id, version, name, kind, category, box_shape, position, rotation, scale, physics, interactable. Returns counts + next_offset (follow until null).",
+            "description": "Read-only 3D entities. Filters: name substring, exact category/kind/blueprint_id, min/max box. fields: id, version, name, kind, category, box_shape, material, position, rotation, scale, physics, interactable. material: texture/color/texture_repeat or merged materials. Returns counts + next_offset.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -106,7 +106,7 @@ pub(crate) fn tools() -> Vec<Value> {
                     "blueprint_id": {"type": "string"},
                     "min": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                     "max": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
-                    "fields": {"type": "array", "items": {"type": "string", "enum": ["id", "version", "name", "kind", "category", "box_shape", "position", "rotation", "scale", "physics", "interactable"]}},
+                    "fields": {"type": "array", "items": {"type": "string", "enum": ["id", "version", "name", "kind", "category", "box_shape", "material", "position", "rotation", "scale", "physics", "interactable"]}},
                     "offset": {"type": "integer", "minimum": 0, "default": 0},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 20},
                     "compact": {"type": "boolean", "default": true}
@@ -116,7 +116,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "list_particle_emitters",
-            "description": "Read-only live 3D particle emitters: id, material, enabled, position, size, light, parameters. Check before patching by id.",
+            "description": "Read-only live 3D particle emitters: id, material, enabled, position, size, light, parameters. Check before patching.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -127,7 +127,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "get_entity",
-            "description": "Full data of one active 3D entity by id (version, name, kind, category, model, blueprint, box shape, transform, flags); prefer over listing all.",
+            "description": "Full data of one active 3D entity by id (model, blueprint, box shape, material, transform, flags); prefer over listing all.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -140,7 +140,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "screenshot",
-            "description": "PNG of 3D view. camera 'editor' (default): viewport + HUD (include_ui false no HUD). camera 'agent': offscreen from agent camera (position/target/fov_degrees optionally set first), no HUD.",
+            "description": "PNG of 3D view. camera 'editor' (default): viewport + HUD (include_ui false no HUD). camera 'agent': offscreen from agent camera, no HUD.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -159,7 +159,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "agent_camera",
-            "description": "Set/clear the agent's 3D camera (cyan frustum); never moves editor/player camera. position/target: world [x,y,z].",
+            "description": "Set/clear the agent's 3D camera (cyan frustum); never moves editor/player camera.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -201,7 +201,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "editor_action",
-            "description": "Editor actions/args. open_panel {key: scenes|resources|entities|ui|herramientas|controles|camera|mundo}; save_project {path? first save new/empty folder}; list_screens; create_screen {scope: player|menu|belt|life, name}; update_screen {id, name?, active?, script?, open_key?, open_sound?, back_sound?; sound: get_sounds_list id, @builtin, @none}; delete_screen|duplicate_screen|edit_screen {id}; set_screen_scope {id, global}; end_edit_screen; list_blueprints; create_blueprint {entity_id selected first | entity_ids group, name?}; place_blueprint {id, position?, rotation?, scale?, name?, collision?, physics_enabled?, physics_type?, interactable?} returns ids; update_blueprint {id, name?, category?, scale?, rotation?, physics_enabled?, physics_type?, scripts?: [{name, source}]}; delete_blueprint {id}; list_project_textures; import_texture {path, category} returns id; remove_texture {id}; list_tooltips {owner_entity_id?|entity_id?, compact?}; create_tooltip {name, entity_id, key?, trigger?: press|hold, action?: script|animation, script?, script_name?, animation_id?, max_distance?, tooltip_distance?, once?, highlight?, highlight_color?: [r,g,b]}; update_tooltip {id, ...}; delete_tooltip {id}; simulate_input (3D, playing) {type: key_down|key_up|key_tap|look|click_menu|release_all, key? A-Z 0-9 SPACE TAB ESC ENTER UP DOWN LEFT RIGHT CTRL SHIFT ALT MOUSE_LEFT MOUSE_RIGHT MOUSE_MIDDLE or menu id, yaw_degrees?, pitch_degrees?}; lease: acquire {\"action\":\"lease\",\"agent_id\":\"walls\",\"args\":{\"area\":[0,0,10,10]}} (or entities [ids], resource play_mode|active_scene|hud_screen_editing|agent_camera); release when done {\"action\":\"lease\",\"agent_id\":\"walls\",\"args\":{\"op\":\"release\"}}; auto-renews on writes; conflicts name holder.",
+            "description": "Editor actions/args. open_panel {key: scenes|resources|entities|ui|herramientas|controles|camera|mundo}; save_project {path? first save new/empty folder}; list_screens; create_screen {scope: player|menu|belt|life, name}; update_screen {id, name?, active?, script?, open_key?, open_sound?, back_sound?; sound: get_sounds_list id, @builtin, @none}; delete_screen|duplicate_screen|edit_screen {id}; set_screen_scope {id, global}; end_edit_screen; list_blueprints; create_blueprint {entity_id selected first | entity_ids group, name?}; place_blueprint {id, position?, rotation?, scale?, name?, collision?, physics_enabled?, physics_type?, interactable?} returns ids; update_blueprint {id, name?, category?, scale?, rotation?, physics_enabled?, physics_type?, scripts?: [{name, source}]}; delete_blueprint {id}; list_project_textures; import_texture {path, category} returns id; remove_texture {id}; list_tooltips {owner_entity_id?|entity_id?, compact?}; create_tooltip {name, entity_id, key?, trigger?: press|hold, action?: script|animation, script?, script_name?, animation_id?, max_distance?, tooltip_distance?, once?, highlight?, highlight_color?: [r,g,b]}; update_tooltip {id, ...}; delete_tooltip {id}; simulate_input (3D, playing) {type: key_down|key_up|key_tap|look|click_menu|release_all, key? A-Z 0-9 SPACE TAB ESC ENTER UP DOWN LEFT RIGHT CTRL SHIFT ALT MOUSE_LEFT MOUSE_RIGHT MOUSE_MIDDLE or menu id, yaw_degrees?, pitch_degrees?}; lease: {action:lease, agent_id, args:{area:[0,0,10,10]|entities:[ids]|resource:play_mode|active_scene|hud_screen_editing|agent_camera}}; release: args:{op:release}; auto-renews on writes; conflicts name holder.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -414,6 +414,7 @@ fn only3d_commands() -> &'static [&'static str] {
         "clear_scene_content",
         "set_world_bounds",
         "spawn_editor_box",
+        "set_entity_material",
         "set_edge_radius",
         "spawn_plane_area",
         "spawn_sun",

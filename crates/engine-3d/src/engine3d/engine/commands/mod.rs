@@ -266,6 +266,18 @@ impl State {
                         .push(UndoAction::RestoreSculpt { id, state });
                 }
             }
+            UndoAction::RestoreMaterial { id, state } => {
+                if let Some(current) = self.sculpt_state(id) {
+                    self.redo_stack.push(UndoAction::RestoreMaterial {
+                        id,
+                        state: Box::new(current),
+                    });
+                }
+                self.apply_sculpt_state(id, &state);
+                if self.selected_entity == Some(id) {
+                    self.send_entity_selected_event(id);
+                }
+            }
             UndoAction::RestoreTerraform { before, stroke } => {
                 let current = self.terraform_current_snapshots(&before);
                 self.redo_stack.push(UndoAction::RestoreTerraform {
@@ -445,6 +457,18 @@ impl State {
                 if let Some(state) = self.swap_sculpt_state(id, &state) {
                     self.undo_stack
                         .push(UndoAction::RestoreSculpt { id, state });
+                }
+            }
+            UndoAction::RestoreMaterial { id, state } => {
+                if let Some(current) = self.sculpt_state(id) {
+                    self.undo_stack.push(UndoAction::RestoreMaterial {
+                        id,
+                        state: Box::new(current),
+                    });
+                }
+                self.apply_sculpt_state(id, &state);
+                if self.selected_entity == Some(id) {
+                    self.send_entity_selected_event(id);
                 }
             }
             UndoAction::RestoreTerraform { before, stroke } => {

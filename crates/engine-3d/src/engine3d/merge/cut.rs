@@ -192,8 +192,14 @@ fn local_bounds_world_projection(mesh: &MergedMesh, matrix: DMat4, normal: DVec3
     (low, high)
 }
 
-/// Material repeat used for the interior faces of the cut.
+/// Material repeat used for the interior faces of the cut (material 0).
 fn cut_repeat(mesh: &MergedMesh) -> [f32; 2] {
+    if let Some(sub) = mesh.submeshes.first() {
+        return [
+            sub.texture_repeat[0].max(0.001),
+            sub.texture_repeat[1].max(0.001),
+        ];
+    }
     match &mesh.origin {
         Some(SculptOrigin::Figure(shape)) => [
             shape.texture_repeat[0].max(0.001),

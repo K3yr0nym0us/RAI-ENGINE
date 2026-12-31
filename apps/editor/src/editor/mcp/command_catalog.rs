@@ -215,6 +215,29 @@ fn specs() -> &'static [CommandSpec] {
             example: || json!({"cmd":"set_box_shape","id":1,"shape":{"shape":"cube","width":1.0,"height":1.0,"depth":1.0,"color":[0.8,0.8,0.8,1.0],"texture_path":null,"texture_repeat":[1.0,1.0],"steps":6,"collision":true}}),
         },
         CommandSpec {
+            cmd: "set_entity_material",
+            scope: "3d",
+            summary: "Set texture, color and/or tiling of a figure or merged entity in one undoable step, on chosen material indices or all, or copy the material of another entity. Keeps real-size UV tiling when texture_repeat changes.",
+            fields: &[
+                f("id", "Entity id (figure or merged entity)."),
+                f(
+                    "texture_path",
+                    "Image path or library:<id> from list_textures; null or empty clears it; omit to keep.",
+                ),
+                f("color", "RGBA 0..1 (alpha below 0.98 = glass)."),
+                f("texture_repeat", "UV tiling [u,v] >= 0.01."),
+                f(
+                    "material_indices",
+                    "Material indices from list_entities material.materials (stable index); omitted = all. Figures only accept 0.",
+                ),
+                f(
+                    "copy_material",
+                    "{id, material_index?} entity to copy texture, color and repeat from (material_index defaults 0). Explicit fields override it.",
+                ),
+            ],
+            example: || json!({"cmd":"set_entity_material","id":1,"texture_path":"library:brick","color":[1.0,1.0,1.0,1.0],"texture_repeat":[2.0,2.0]}),
+        },
+        CommandSpec {
             cmd: "set_edge_radius",
             scope: "3d",
             summary: "Set fillet radius on cube figure edges (0 removes); only listed edges change. Undoable. Cube figures only; radii are clamped so adjacent edges never overlap.",

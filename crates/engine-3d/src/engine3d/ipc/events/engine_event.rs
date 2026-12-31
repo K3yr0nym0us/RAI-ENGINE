@@ -1025,10 +1025,14 @@ mod tests {
                     height: 1.0,
                     depth: 3.0,
                     texture: Some("library:stone".to_string()),
+                    color: [0.8, 0.6, 0.4, 1.0],
+                    texture_repeat: [2.0, 3.0],
                     collision: true,
                     edge_radii: None,
                 }),
                 merged: false,
+                materials: Vec::new(),
+                material_count: 0,
                 has_script: true,
                 physics_enabled: true,
                 physics_type: Some("static".to_string()),
@@ -1047,6 +1051,11 @@ mod tests {
         assert_eq!(json["entities"][0]["interactable"], false);
         assert_eq!(json["entities"][0]["box_shape"]["shape"], "cube");
         assert_eq!(json["entities"][0]["box_shape"]["texture"], "library:stone");
+        assert_eq!(json["entities"][0]["box_shape"]["color"][0], 0.8);
+        assert_eq!(
+            json["entities"][0]["box_shape"]["texture_repeat"],
+            serde_json::json!([2.0, 3.0])
+        );
     }
 
     #[test]

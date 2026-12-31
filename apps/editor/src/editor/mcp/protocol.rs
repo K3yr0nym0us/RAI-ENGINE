@@ -423,6 +423,7 @@ const LIST_ENTITY_FIELDS: &[&str] = &[
     "kind",
     "category",
     "box_shape",
+    "material",
     "position",
     "rotation",
     "scale",
@@ -540,6 +541,8 @@ fn project_box_shape(shape: &Value) -> Value {
             "width",
             "height",
             "depth",
+            "color",
+            "texture_repeat",
             "collision",
             "edge_radii",
         ] {
@@ -573,6 +576,12 @@ fn project_entity(entity: &Value, fields: &[String]) -> Value {
                 if let Some(shape) = entity.get("box_shape").filter(|value| !value.is_null()) {
                     out.insert("box_shape".to_string(), project_box_shape(shape));
                 }
+            }
+            "material" => {
+                out.insert(
+                    "material".to_string(),
+                    super::material_report::entity_material(entity),
+                );
             }
             "physics" => {
                 let mut physics = serde_json::Map::new();
@@ -731,7 +740,14 @@ fn shape_get_entity(event: &mut Value, args: &Value) -> bool {
         entities?
             .iter()
             .find(|entity| entity.get("id").and_then(Value::as_u64) == Some(id))
-            .cloned()
+            .map(|entity| {
+                let material = super::material_report::entity_material(entity);
+                let mut full = entity.clone();
+                if let Some(object) = full.as_object_mut() {
+                    object.insert("material".to_string(), material);
+                }
+                full
+            })
     });
     let found = entity.is_some();
     object.remove("entities");

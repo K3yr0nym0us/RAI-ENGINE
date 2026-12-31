@@ -140,6 +140,12 @@ pub fn material_for_project_path(path: &str) -> Option<&'static Material> {
     materials().iter().find(|material| material.id == id)
 }
 
+/// Library reference (`library:<id>`) for a project copy of a library
+/// material, or `None` for any other path.
+pub fn reference_for_path(path: &str) -> Option<String> {
+    material_for_project_path(path).map(|material| format!("{REFERENCE_PREFIX}{}", material.id))
+}
+
 /// Where the cooked copies shared by every project are kept.
 pub fn cooked_dir() -> PathBuf {
     crate::platform::user_data_dir()

@@ -112,6 +112,11 @@ impl State {
                 .script_sources
                 .get(&id)
                 .is_some_and(|sources| !sources.is_empty());
+            let (materials, material_count) = save_meta
+                .as_ref()
+                .and_then(|meta| meta.merged_mesh.as_ref())
+                .map(|mesh| crate::engine3d::config_3d::entity_materials::report_materials(mesh))
+                .unwrap_or_default();
             entities.push(crate::engine3d::ipc::EntityListItem {
                 id,
                 name,
@@ -137,13 +142,19 @@ impl State {
                         width: shape.width,
                         height: shape.height,
                         depth: shape.depth,
-                        texture: shape.texture_path.clone(),
+                        texture: crate::engine3d::config_3d::entity_materials::texture_reference(
+                            shape.texture_path.as_deref(),
+                        ),
+                        color: shape.color,
+                        texture_repeat: shape.texture_repeat,
                         collision: shape.collision,
                         edge_radii: shape.edge_radii,
                     }),
                 merged: save_meta
                     .as_ref()
                     .is_some_and(|meta| meta.merged_mesh.is_some()),
+                materials,
+                material_count,
                 has_script,
                 physics_enabled: self.physics.has_physics(id),
                 physics_type: Some(self.physics.get_body_type(id).to_string())

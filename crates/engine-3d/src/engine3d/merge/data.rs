@@ -19,12 +19,19 @@ pub const MAX_PARTS: usize = 512;
 /// Largest accepted local coordinate, in meters.
 const MAX_COORD: f32 = 100_000.0;
 
+fn default_texture_repeat() -> [f32; 2] {
+    [1.0, 1.0]
+}
+
 /// Surfaces of the merged mesh that share one material.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MergedSubmesh {
     pub color: [f32; 4],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub texture_path: Option<String>,
+    /// Tiling already baked into `uvs` (u, v); changing it rescales the UVs.
+    #[serde(default = "default_texture_repeat")]
+    pub texture_repeat: [f32; 2],
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
     pub uvs: Vec<[f32; 2]>,
@@ -131,8 +138,15 @@ impl MergedMesh {
                 || !sub.normals.iter().all(|n| finite(n))
                 || !sub.uvs.iter().all(|uv| finite(uv))
                 || !finite(&sub.color)
+                || !sub
+                    .texture_repeat
+                    .iter()
+                    .all(|v| v.is_finite() && v.abs() <= MAX_COORD)
             {
                 return Err("merged mesh: non-finite values".into());
+            }
+            if !sub.texture_repeat.iter().all(|v| *v > 0.0) {
+                return Err("merged mesh: invalid texture repeat".into());
             }
         }
         let valid_part = |p: &MergedPart| {

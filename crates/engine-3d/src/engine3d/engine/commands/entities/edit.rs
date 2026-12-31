@@ -64,6 +64,25 @@ impl State {
             })) => {
                 self.apply_set_edge_radius(id, edges, radius);
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(
+                BuildCommand::SetEntityMaterial {
+                    id,
+                    texture_path,
+                    color,
+                    texture_repeat,
+                    material_indices,
+                    copy_material,
+                },
+            )) => {
+                self.apply_set_entity_material(
+                    id,
+                    texture_path,
+                    color,
+                    texture_repeat,
+                    material_indices,
+                    copy_material,
+                );
+            }
             EngineCommand::Only3d(EngineCommand3dOnly::Entities(
                 EntitiesCommand::SetPlayCharacterView {
                     position,

@@ -34,6 +34,7 @@ pub fn figure_mesh(shape: &BoxShapeSnapshot) -> MergedMesh {
         submeshes: vec![MergedSubmesh {
             color: shape.color,
             texture_path: shape.texture_path.clone().filter(|p| !p.trim().is_empty()),
+            texture_repeat: shape.texture_repeat,
             positions: vertices.iter().map(|v| v.position).collect(),
             normals: vertices.iter().map(|v| v.normal).collect(),
             uvs: vertices.iter().map(|v| v.uv).collect(),

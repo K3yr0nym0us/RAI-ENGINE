@@ -14,6 +14,7 @@ pub mod editor_camera;
 pub mod editor_fly;
 pub mod editor_viewport_controls;
 pub mod entity_attachments;
+pub mod entity_materials;
 pub mod entity_sockets;
 pub mod entity_textures;
 pub mod execution_areas_3d;

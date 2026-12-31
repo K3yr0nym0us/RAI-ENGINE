@@ -76,6 +76,7 @@ pub fn figure_solid(
         Material {
             color: shape.color,
             texture_path: shape.texture_path.clone().filter(|p| !p.trim().is_empty()),
+            texture_repeat: shape.texture_repeat,
         },
     );
     let triangles = indices
@@ -123,6 +124,7 @@ pub fn merged_solid(
             Material {
                 color: sub.color,
                 texture_path: sub.texture_path.clone(),
+                texture_repeat: sub.texture_repeat,
             },
         );
         for tri in sub.indices.as_chunks::<3>().0 {

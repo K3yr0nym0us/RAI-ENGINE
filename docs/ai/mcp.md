@@ -1,13 +1,13 @@
 # Driving the editor through MCP
 
-Tools use `rai_engine_`; arguments are in their schemas; this page covers the rest.
+Tools use `rai_engine_`; see schemas for arguments; this page covers the rest.
 
 ## Spend little context
-- `state`: no sections = tiny editor summary; ask only the sections the task needs. `project` has counts and compact scene summaries; `events` is recent log.
-- `list_entities`: read-only active-scene list. Filters: `name` substring, exact `category`/`kind`/`blueprint_id`, `min`/`max` box; `fields` picks data, byte-capped, follow `next_offset`.
-- `get_entity`: full data of one 3D entity by `id` (with `version`); prefer over listing all.
-- `list_particle_emitters`: read-only live 3D particle emitters (id, material, enabled, position, light intensity/range/cast_shadows and parameters); use before patching one by id.
-- Only tool results and `docs/ai` are knowledge: never read other files. Narrow results with filters.
+- `state`: no sections = tiny summary; ask only needed sections. `project`: counts + compact scene summaries; `events`: recent log.
+- `list_entities`: read-only scene list. Filters: `name` substring, exact `category`/`kind`/`blueprint_id`, `min`/`max` box; `fields` picks data, byte-capped, follow `next_offset`. `material` gives texture/color/texture_repeat, merged materials (stable index) or the imported model.
+- `get_entity`: full data of one 3D entity by `id` (with `version`, `material`); prefer over listing all.
+- `list_particle_emitters`: read-only live 3D emitters (id, material, enabled, position, light intensity/range/cast_shadows, parameters); use before patching by id.
+- Only tool results and `docs/ai` are knowledge; narrow results with filters.
 - `engine_catalog`: `filter` narrows (e.g. "water"), or read commands.md. `describe_command`: unknown commands only; `required` appears only when true.
 - `engine_events`: `event` filter; oldest first, byte-capped pages with `has_more`/`last_seq` (next `after_seq`). `logs`: `after_seq`/`min_level`. Read tools cap output and report `truncated`/`hint`; narrow with filters.
 - `export_save_snapshot` is rejected for agents; other scenes appear as counts in `state` `project`.
@@ -19,7 +19,7 @@ Tools use `rai_engine_`; arguments are in their schemas; this page covers the re
 - `wait_for` (with optional `match`, `timeout_ms`): `entity_selected` (select_entity), `preview_playing_changed` (set_preview_playing), `entities_merged` (merge/fuse), `entity_cut` (cut_entity), `glb_exported` (export_glb), `object_sculpted`, `editor_scenes_updated` (scene create/switch/delete), `editor_save_finished` (save_project). Timeout sets `timedOut`: check logs before retrying. A `stillRunning` result is accepted, not an error: do not resend; check events/logs with `since_seq`.
 - Merge/fuse, cut_entity and export_glb run in the background: watch `background_task` for progress/end. Fusion creates its entity only on completion; `createdIds` is empty at dispatch, so `wait_for: "entities_merged"` and use `parent_id`.
 - Creating commands return `createdIds` (aggregate; per command when non-empty); async ones (background tasks, worldgen, deferred streaming) report via events/`list_entities`. Ids persist.
-- `request_key` on `engine_command`/`editor_action`: a repeated key returns the first result without re-running, even after a timeout.
+- `request_key` on `engine_command`/`editor_action`: a repeated key returns the first result, even after a timeout.
 - Optional `agent_id`, `scene_id` (must be active) and `expected_versions` (`{"<id>": n}` from read tools or write `versions`).
 
 ## What is saved
@@ -52,9 +52,10 @@ The user tests builds; use only when asked to reproduce or check input.
 - User messages during a run steer the next step.
 
 ## Agent camera and screenshots
-- `agent_camera` and `screenshot` need the user's explicit approval on first call per task; once allowed it lasts the task. If rejected, stop and tell the user; never retry to bypass it. Use only for fine detail or a specific visual check.
-- `agent_camera` sets/clears an independent 3D camera (`position`/`target` world `[x,y,z]`, optional `fov_degrees`); never moves editor/player camera (cyan frustum in edit mode).
-- `screenshot`: `camera: "agent"` renders offscreen from that camera (set position/target first; `width`/`height` up to 1280), no HUD; default `camera: "editor"` captures viewport + HUD (`include_ui: false` omits it).
+- `agent_camera` and `screenshot` need the user's explicit approval on first call per task; once allowed it lasts the task. If rejected, stop and tell the user; never retry to bypass it.
+- A yellow tint marks selected entities (one or more), not an error: use it to spot missing or extra ones.
+- `agent_camera` sets/clears an independent 3D camera (`position`/`target` world `[x,y,z]`, optional `fov_degrees`); never moves editor/player camera.
+- `screenshot`: `camera: "agent"` renders offscreen from that camera (`width`/`height` up to 1280), no HUD; default `camera: "editor"` captures viewport + HUD (`include_ui: false` omits HUD).
 
 ## Coordination
 - Optional top-level `agent_id` on writes (also accepted in `args`); anonymous calls respect leases.
@@ -65,5 +66,5 @@ The user tests builds; use only when asked to reproduce or check input.
 - `playwright_*` searches the web and downloads assets. The first call pauses for approval ("Yes, allow" or reject) for the task; if rejected, stop. Use only when asked; prefer free-license sources and report source and path.
 
 ## Limits
-- `list_entities`, `list_particle_emitters`, `screenshot`, `simulate_input` and most 3D commands do not exist in 2D projects (see `state` editor.projectType).
+- `list_entities`, `list_particle_emitters`, `screenshot`, `simulate_input` and most 3D commands need a 3D project (see `state` editor.projectType).
 - "engine is not ready yet": the editor is still loading; check `state` editor.engineReady.

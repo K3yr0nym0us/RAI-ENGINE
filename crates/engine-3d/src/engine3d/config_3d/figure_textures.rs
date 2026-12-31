@@ -7,6 +7,7 @@
 //! carry their colour per instance in `InstanceData::base_color_factor`.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use rai_engine_core::assets::{ChunkType, RtexData, TextureFormat};
 use rai_engine_core::texture_library::{self, Material};
@@ -18,12 +19,31 @@ use crate::engine3d::texture::{
     TextureLayer, layer_block_array_slot,
 };
 
+/// Cada cuánto se comprueba en disco que una textura de librería pendiente ya existe.
+const PENDING_CHECK_INTERVAL: Duration = Duration::from_millis(250);
+
 pub(crate) struct FigureTexture {
     tex_idx: usize,
     /// Base `.raiasset` or loose image of the figure.
     path: PathBuf,
     /// Library material still being prepared.
     pending: Option<&'static Material>,
+    /// Última comprobación de `path` mientras la librería seguía cocinando.
+    checked_at: Option<Instant>,
+}
+
+impl FigureTexture {
+    fn check_due(&mut self, now: Instant) -> bool {
+        if !check_interval_elapsed(self.checked_at, now) {
+            return false;
+        }
+        self.checked_at = Some(now);
+        true
+    }
+}
+
+fn check_interval_elapsed(last: Option<Instant>, now: Instant) -> bool {
+    last.is_none_or(|at| now.saturating_duration_since(at) >= PENDING_CHECK_INTERVAL)
 }
 
 #[derive(Clone, Copy)]
@@ -134,6 +154,7 @@ impl State {
                 tex_idx,
                 path: file,
                 pending: None,
+                checked_at: None,
             },
         );
         Some(tex_idx)
@@ -159,6 +180,7 @@ impl State {
                 tex_idx,
                 path: project.join(material.project_path()),
                 pending: Some(material),
+                checked_at: None,
             },
         );
         Some(tex_idx)
@@ -360,24 +382,63 @@ impl State {
         }
     }
 
-    /// Swaps in one library material that finished preparing. Once per frame.
+    /// Swaps in one library material that finished preparing. Once per frame,
+    /// checking the pending file on disk at most every [`PENDING_CHECK_INTERVAL`].
     pub(crate) fn poll_figure_textures(&mut self) {
-        let Some((key, material, path, tex_idx)) =
-            self.figure_textures.iter().find_map(|(key, entry)| {
-                let material = entry.pending?;
-                (entry.path.is_file() || library_cook::failed(&material.id))
-                    .then(|| (key.clone(), material, entry.path.clone(), entry.tex_idx))
-            })
-        else {
+        let now = Instant::now();
+        let mut ready = None;
+        for (key, entry) in self.figure_textures.iter_mut() {
+            let Some(material) = entry.pending else {
+                continue;
+            };
+            let failed = library_cook::failed(&material.id);
+            if !failed && !entry.check_due(now) {
+                continue;
+            }
+            let exists = entry.path.is_file();
+            if !exists && !failed {
+                continue;
+            }
+            ready = Some((
+                key.clone(),
+                material,
+                entry.path.clone(),
+                entry.tex_idx,
+                exists,
+            ));
+            break;
+        }
+        let Some((key, material, path, tex_idx, exists)) = ready else {
             return;
         };
-        if path.is_file() {
+        if exists {
             self.upload_figure_texture(&key, &path, tex_idx);
         } else {
             log::warn!("Textura de librería no disponible: {}", material.id);
         }
         if let Some(entry) = self.figure_textures.get_mut(&key) {
             entry.pending = None;
+            entry.checked_at = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pending_checks_are_throttled() {
+        let start = Instant::now();
+        assert!(check_interval_elapsed(None, start));
+        assert!(!check_interval_elapsed(Some(start), start));
+        assert!(!check_interval_elapsed(
+            Some(start),
+            start + PENDING_CHECK_INTERVAL - Duration::from_millis(1)
+        ));
+        assert!(check_interval_elapsed(
+            Some(start),
+            start + PENDING_CHECK_INTERVAL
+        ));
     }
 }

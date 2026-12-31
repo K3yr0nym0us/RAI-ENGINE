@@ -4,6 +4,7 @@ pub(crate) mod authoring;
 pub(crate) mod caps;
 pub(crate) mod catalog;
 pub(crate) mod command_catalog;
+mod command_ids;
 pub(crate) mod coordination;
 #[cfg(test)]
 mod docs_tests;
@@ -12,6 +13,7 @@ pub(crate) mod idempotency;
 pub(crate) mod input;
 pub(crate) mod lease;
 pub(crate) mod logs;
+pub(crate) mod material_report;
 pub(crate) mod protocol;
 pub(crate) mod schema;
 pub(crate) mod server;

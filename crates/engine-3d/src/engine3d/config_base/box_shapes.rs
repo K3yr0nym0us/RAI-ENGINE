@@ -383,6 +383,31 @@ impl State {
         }
     }
 
+    /// Resolves a material texture reference (`library:<id>`, project-relative
+    /// or external image) to the project path stored on the entity. Empty
+    /// clears the texture; unknown library ids are rejected.
+    pub(crate) fn resolve_material_texture_reference(
+        &self,
+        raw: &str,
+    ) -> Result<Option<String>, String> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Ok(None);
+        }
+        if trimmed.starts_with(rai_engine_core::texture_library::REFERENCE_PREFIX) {
+            if rai_engine_core::texture_library::material_for_reference(trimmed).is_none() {
+                return Err(format!("unknown library texture '{trimmed}'"));
+            }
+            let resolved = Self::import_library_texture(trimmed)
+                .ok_or_else(|| format!("library texture '{trimmed}' is not available"))?;
+            return Ok(Some(resolved));
+        }
+        if let Some(imported) = self.import_box_shape_texture_if_external(trimmed) {
+            return Ok(Some(imported));
+        }
+        Ok(Some(trimmed.replace('\\', "/")))
+    }
+
     /// Project-relative path of a library material. The files are prepared in
     /// the background; figures show their colour until then.
     fn import_library_texture(reference: &str) -> Option<String> {

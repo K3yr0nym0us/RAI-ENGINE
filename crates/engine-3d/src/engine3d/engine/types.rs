@@ -87,6 +87,11 @@ pub enum UndoAction {
         id: u32,
         state: Box<crate::engine3d::config_3d::sculpt::SculptState>,
     },
+    /// Materials of a merged/sculpted entity before `set_entity_material`.
+    RestoreMaterial {
+        id: u32,
+        state: Box<crate::engine3d::config_3d::sculpt::SculptState>,
+    },
     /// Undo of one terraforming stroke: mesh positions before the stroke.
     RestoreTerraform {
         before: Vec<crate::engine3d::config_3d::terraform::TerraformMeshSnapshot>,
