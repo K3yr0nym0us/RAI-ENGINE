@@ -56,7 +56,7 @@ pub fn read_raiasset_texture_side(path: &Path) -> Option<u32> {
 
     let mut max_side = 0u32;
     let mut texture_count = 0usize;
-    for entry in directory.chunks_exact(CHUNK_ENTRY_SIZE) {
+    for entry in directory.as_chunks::<CHUNK_ENTRY_SIZE>().0 {
         let chunk_type = u32::from_le_bytes(entry[0..4].try_into().ok()?);
         if chunk_type != CHUNK_TYPE_TEXTURE {
             continue;
@@ -219,6 +219,15 @@ pub fn resolve_texture_tier_path(base_path: &Path, desired: u32) -> PathBuf {
     let candidates = collect_candidates(base_path);
     if candidates.is_empty() {
         return base_path.to_path_buf();
+    }
+    let base = candidates
+        .iter()
+        .filter(|candidate| candidate.is_base)
+        .max_by(|a, b| a.side.cmp(&b.side).then_with(|| a.path.cmp(&b.path)));
+    if let Some(base) = base
+        && desired >= base.side
+    {
+        return base.path.clone();
     }
     let at_least = candidates
         .iter()
