@@ -10,16 +10,14 @@ use crate::editor::plugin_runtime::ProjectScope;
 #[test]
 fn background_answer_arrives_without_a_new_prompt_and_status_follows_server() {
     let server = FakeServer::start();
-    let (_reset, _lock) = EndpointReset::install(&server);
+    let _reset = EndpointReset::install(&server);
     let mut state = opencode_state();
     send_prompt(&mut state, "first");
-    assert!(wait_until(|| !server
-        .state()
-        .inbox_texts("ses_1")
-        .is_empty()));
+    assert!(wait_until(
+        || server.state().user_texts("ses_1") == ["first"]
+    ));
     {
         let mut fake = server.state();
-        fake.deliver("ses_1", "msg_in_1");
         fake.push_assistant("ses_1", "msg_a1", "early answer");
     }
     assert!(poll_until(&mut state, |state| {
@@ -57,7 +55,7 @@ fn background_answer_arrives_without_a_new_prompt_and_status_follows_server() {
             .iter()
             .any(|m| m.text.contains("late background answer"))
     }));
-    assert!(state.messages.len() >= before + 1);
+    assert!(state.messages.len() > before);
     assert!(poll_until(&mut state, |state| state.status.is_busy()));
     {
         let mut fake = server.state();
@@ -74,16 +72,14 @@ fn background_answer_arrives_without_a_new_prompt_and_status_follows_server() {
 #[test]
 fn stop_interrupts_only_main_and_keeps_working_subagent_permissions() {
     let server = FakeServer::start();
-    let (_reset, _lock) = EndpointReset::install(&server);
+    let _reset = EndpointReset::install(&server);
     let mut state = opencode_state();
     send_prompt(&mut state, "build");
-    assert!(wait_until(|| !server
-        .state()
-        .inbox_texts("ses_1")
-        .is_empty()));
+    assert!(wait_until(
+        || server.state().user_texts("ses_1") == ["build"]
+    ));
     {
         let mut fake = server.state();
-        fake.deliver("ses_1", "msg_in_1");
         let child = fake.create_session(Some("ses_1"));
         fake.active.insert(child);
         fake.add_permission("ses_1", "per_main", "rai_engine_screenshot");
@@ -147,15 +143,12 @@ fn stop_interrupts_only_main_and_keeps_working_subagent_permissions() {
 #[test]
 fn stale_permission_disappears_without_stuck_error() {
     let server = FakeServer::start();
-    let (_reset, _lock) = EndpointReset::install(&server);
+    let _reset = EndpointReset::install(&server);
     let mut state = opencode_state();
     send_prompt(&mut state, "camera");
-    assert!(wait_until(|| !server
-        .state()
-        .inbox_texts("ses_1")
-        .is_empty()));
-    server.state().deliver("ses_1", "msg_in_1");
-    server.state().active.insert("ses_1".to_string());
+    assert!(wait_until(
+        || server.state().user_texts("ses_1") == ["camera"]
+    ));
     server
         .state()
         .add_permission("ses_1", "per_gone", "rai_engine_agent_camera");
@@ -179,14 +172,10 @@ fn stale_permission_disappears_without_stuck_error() {
 #[test]
 fn pending_messages_track_server_receipt_and_cancel_without_losing_order() {
     let server = FakeServer::start();
-    let (_reset, _lock) = EndpointReset::install(&server);
+    let _reset = EndpointReset::install(&server);
     let mut state = opencode_state();
     send_prompt(&mut state, "one");
-    assert!(wait_until(|| !server
-        .state()
-        .inbox_texts("ses_1")
-        .is_empty()));
-    server.state().deliver("ses_1", "msg_in_1");
+    assert!(wait_until(|| server.state().user_texts("ses_1") == ["one"]));
     assert!(poll_until(&mut state, |state| {
         state
             .messages
@@ -282,14 +271,10 @@ fn pending_messages_track_server_receipt_and_cancel_without_losing_order() {
 #[test]
 fn stop_keeps_queued_messages_and_delivers_them_in_order() {
     let server = FakeServer::start();
-    let (_reset, _lock) = EndpointReset::install(&server);
+    let _reset = EndpointReset::install(&server);
     let mut state = opencode_state();
     send_prompt(&mut state, "one");
-    assert!(wait_until(|| !server
-        .state()
-        .inbox_texts("ses_1")
-        .is_empty()));
-    server.state().deliver("ses_1", "msg_in_1");
+    assert!(wait_until(|| server.state().user_texts("ses_1") == ["one"]));
     send_prompt(&mut state, "two");
     send_prompt(&mut state, "three");
     assert!(wait_until(|| server.state().inbox_texts("ses_1").len() == 2));
@@ -330,46 +315,60 @@ fn stop_keeps_queued_messages_and_delivers_them_in_order() {
 }
 
 #[test]
-fn cancelling_first_undelivered_message_clears_loading_state() {
+fn cancelling_queued_message_while_busy_clears_only_that_bubble() {
     let server = FakeServer::start();
-    let (_reset, _lock) = EndpointReset::install(&server);
+    let _reset = EndpointReset::install(&server);
     let mut state = opencode_state();
     send_prompt(&mut state, "hello");
-    assert!(wait_until(|| !server
-        .state()
-        .inbox_texts("ses_1")
-        .is_empty()));
-    let local_id = state
+    assert!(poll_until(&mut state, |state| {
+        state
+            .messages
+            .iter()
+            .any(|message| message.text == "hello" && message.delivery == MessageDelivery::Received)
+    }));
+    send_prompt(&mut state, "later");
+    assert!(wait_until(
+        || server.state().inbox_texts("ses_1") == ["later"]
+    ));
+    assert!(poll_until(&mut state, |state| {
+        state
+            .messages
+            .iter()
+            .any(|message| message.text == "later" && message.delivery == MessageDelivery::Pending)
+    }));
+    let later_local = state
         .messages
         .iter()
-        .find(|message| message.text == "hello")
+        .find(|message| message.text == "later")
         .and_then(|message| message.local_id)
         .expect("local id");
-    state.cancel_pending_message(local_id);
+    state.cancel_pending_message(later_local);
     assert!(poll_until(&mut state, |state| {
-        state.messages.is_empty() && state.status == ChatStatus::Idle
+        !state.messages.iter().any(|message| message.text == "later")
     }));
+    assert!(wait_until(|| server
+        .state()
+        .cancelled_inbox
+        .contains(&"msg_in_2".to_string())));
     assert!(server.state().inbox_texts("ses_1").is_empty());
-    assert!(server.state().user_texts("ses_1").is_empty());
-    assert!(
-        server
-            .state()
-            .cancelled_inbox
-            .contains(&"msg_in_1".to_string())
-    );
+    assert_eq!(server.state().user_texts("ses_1"), ["hello"]);
+    assert!(state.messages.iter().any(|message| message.text == "hello"));
+    assert!(state.status.is_busy());
+
+    server.state().push_assistant("ses_1", "msg_a1", "done");
+    server.state().active.remove("ses_1");
+    server.state().push_idle("ses_1", "succeeded");
+    assert!(poll_until(&mut state, |state| state.status == ChatStatus::Idle));
+    assert_eq!(server.state().user_texts("ses_1"), ["hello"]);
 }
 
 #[test]
 fn new_chat_cancels_pending_server_inbox_and_starts_a_clean_session() {
     let server = FakeServer::start();
-    let (_reset, _lock) = EndpointReset::install(&server);
+    let _reset = EndpointReset::install(&server);
     let mut state = opencode_state();
     send_prompt(&mut state, "one");
-    assert!(wait_until(|| !server
-        .state()
-        .inbox_texts("ses_1")
-        .is_empty()));
-    server.state().deliver("ses_1", "msg_in_1");
+    assert!(wait_until(|| server.state().user_texts("ses_1") == ["one"]));
     send_prompt(&mut state, "pending");
     assert!(wait_until(|| server.state().inbox_texts("ses_1").len() == 1));
 
@@ -388,8 +387,11 @@ fn new_chat_cancels_pending_server_inbox_and_starts_a_clean_session() {
     );
 
     send_prompt(&mut state, "fresh");
-    assert!(wait_until(|| server.state().inbox.contains_key("ses_2")));
+    assert!(wait_until(
+        || server.state().user_texts("ses_2") == ["fresh"]
+    ));
     assert!(server.state().inbox_texts("ses_1").is_empty());
+    assert_eq!(server.state().user_texts("ses_1"), ["one"]);
 }
 
 fn assistant_texts(state: &AssistantState) -> Vec<String> {
@@ -404,16 +406,14 @@ fn assistant_texts(state: &AssistantState) -> Vec<String> {
 #[test]
 fn mid_word_pause_and_inactive_blip_keep_one_bubble_and_append_tail() {
     let server = FakeServer::start();
-    let (_reset, _lock) = EndpointReset::install(&server);
+    let _reset = EndpointReset::install(&server);
     let mut state = opencode_state();
     send_prompt(&mut state, "revisa");
-    assert!(wait_until(|| !server
-        .state()
-        .inbox_texts("ses_1")
-        .is_empty()));
+    assert!(wait_until(
+        || server.state().user_texts("ses_1") == ["revisa"]
+    ));
     {
         let mut fake = server.state();
-        fake.deliver("ses_1", "msg_in_1");
         fake.push_assistant("ses_1", "msg_a", "Sin errores en logs. Pru");
     }
     assert!(poll_until(&mut state, |state| {
@@ -446,16 +446,14 @@ fn mid_word_pause_and_inactive_blip_keep_one_bubble_and_append_tail() {
 #[test]
 fn late_tail_after_finished_extends_the_same_bubble() {
     let server = FakeServer::start();
-    let (_reset, _lock) = EndpointReset::install(&server);
+    let _reset = EndpointReset::install(&server);
     let mut state = opencode_state();
     send_prompt(&mut state, "revisa");
-    assert!(wait_until(|| !server
-        .state()
-        .inbox_texts("ses_1")
-        .is_empty()));
+    assert!(wait_until(
+        || server.state().user_texts("ses_1") == ["revisa"]
+    ));
     {
         let mut fake = server.state();
-        fake.deliver("ses_1", "msg_in_1");
         fake.push_assistant("ses_1", "msg_tail", "Respuesta comple");
         fake.push_idle("ses_1", "succeeded");
         fake.active.remove("ses_1");
@@ -476,7 +474,7 @@ fn late_tail_after_finished_extends_the_same_bubble() {
 #[test]
 fn late_tail_after_history_reload_extends_the_same_bubble() {
     let server = FakeServer::start();
-    let (_reset, _lock) = EndpointReset::install(&server);
+    let _reset = EndpointReset::install(&server);
     let session_id = {
         let mut fake = server.state();
         let session_id = fake.create_session(None);
@@ -502,4 +500,71 @@ fn late_tail_after_history_reload_extends_the_same_bubble() {
         assistant_texts(state) == ["Historial. Pruébalo."]
     }));
     assert_eq!(assistant_texts(&state).len(), 1);
+}
+
+#[test]
+fn idle_session_prompt_is_delivered_without_manual_delivery() {
+    let server = FakeServer::start();
+    let _reset = EndpointReset::install(&server);
+    let mut state = opencode_state();
+    send_prompt(&mut state, "hello idle");
+    assert!(poll_until(&mut state, |state| {
+        state.messages.iter().any(|message| {
+            message.text == "hello idle" && message.delivery == MessageDelivery::Received
+        })
+    }));
+    assert!(server.state().inbox_texts("ses_1").is_empty());
+    assert_eq!(server.state().user_texts("ses_1"), ["hello idle"]);
+    assert!(server.state().active.contains("ses_1"));
+}
+
+#[test]
+fn reattached_idle_session_prompt_is_delivered_without_manual_delivery() {
+    let server = FakeServer::start();
+    let _reset = EndpointReset::install(&server);
+    let session_id = server.state().create_session(None);
+    let mut state = AssistantState {
+        history_loaded: false,
+        ..opencode_state()
+    };
+    let session = ChatSession {
+        id: session_id,
+        agent: "rai-assistant".to_string(),
+        model: "opencode/fake".to_string(),
+    };
+    assert!(state.opencode.attach(session, ProjectScope::ephemeral()));
+    assert!(poll_until(&mut state, |state| state.history_loaded));
+    send_prompt(&mut state, "after reopen");
+    assert!(poll_until(&mut state, |state| {
+        state.messages.iter().any(|message| {
+            message.text == "after reopen" && message.delivery == MessageDelivery::Received
+        })
+    }));
+    assert!(server.state().inbox_texts("ses_1").is_empty());
+    assert_eq!(server.state().user_texts("ses_1"), ["after reopen"]);
+    assert!(server.state().active.contains("ses_1"));
+}
+
+#[test]
+fn prompt_after_stop_is_delivered_without_manual_delivery() {
+    let server = FakeServer::start();
+    let _reset = EndpointReset::install(&server);
+    let mut state = opencode_state();
+    send_prompt(&mut state, "one");
+    assert!(wait_until(|| server.state().user_texts("ses_1") == ["one"]));
+    state.cancel();
+    assert!(wait_until(|| server
+        .state()
+        .interrupted
+        .contains(&"ses_1".to_string())));
+    assert!(poll_until(&mut state, |state| state.status == ChatStatus::Idle));
+    send_prompt(&mut state, "after stop");
+    assert!(poll_until(&mut state, |state| {
+        state.messages.iter().any(|message| {
+            message.text == "after stop" && message.delivery == MessageDelivery::Received
+        })
+    }));
+    assert!(server.state().inbox_texts("ses_1").is_empty());
+    assert_eq!(server.state().user_texts("ses_1"), ["one", "after stop"]);
+    assert!(server.state().active.contains("ses_1"));
 }

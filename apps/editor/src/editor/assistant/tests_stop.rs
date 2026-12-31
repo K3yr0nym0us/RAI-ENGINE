@@ -207,8 +207,10 @@ fn idle_from_before_the_next_prompt_is_stale() {
 
 #[test]
 fn stop_keeps_history_and_retains_subagent_permission_cards() {
-    let mut state = AssistantState::default();
-    state.active = BackendKind::OpenCode;
+    let mut state = AssistantState {
+        active: BackendKind::OpenCode,
+        ..AssistantState::default()
+    };
     state.opencode.session = Arc::new(Mutex::new(Some(chat_session())));
     state.messages.push(ChatMessage {
         role: Role::User,

@@ -320,6 +320,13 @@ impl EditorApp {
 
     /// The engine snapshot arrived: the save task moves to its writing step.
     pub(crate) fn mark_save_writing(&mut self) {
+        if self
+            .pending_save
+            .as_ref()
+            .is_some_and(|pending| pending.build_target)
+        {
+            return;
+        }
         self.background_tasks
             .save_writing(std::time::Instant::now());
     }

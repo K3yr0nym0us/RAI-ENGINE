@@ -649,9 +649,11 @@ fn reattached_history_rebuilds_user_and_assistant_bubbles_in_order() {
 
 #[test]
 fn history_arriving_after_a_resume_keeps_messages_sent_meanwhile() {
-    let mut state = AssistantState::default();
-    state.history_loaded = false;
-    state.history_tail_start = Some(0);
+    let mut state = AssistantState {
+        history_loaded: false,
+        history_tail_start: Some(0),
+        ..AssistantState::default()
+    };
     state.messages.push(ChatMessage {
         role: Role::User,
         text: "new prompt".to_string(),

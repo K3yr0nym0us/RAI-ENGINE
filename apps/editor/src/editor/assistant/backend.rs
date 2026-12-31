@@ -57,6 +57,61 @@ struct QueuedPrompt {
     promoted: bool,
 }
 
+impl QueuedPrompt {
+    fn new(local_id: u64, text: String) -> Self {
+        Self {
+            local_id,
+            text,
+            inbox_id: None,
+            cancelling: false,
+            promoted: false,
+        }
+    }
+}
+
+fn apply_input(
+    input: WorkerInput,
+    queue: &mut VecDeque<QueuedPrompt>,
+    sent: &mut VecDeque<QueuedPrompt>,
+    sender: &Sender<AssistantEvent>,
+    active_since: Option<Instant>,
+) -> bool {
+    match input {
+        WorkerInput::Prompt { local_id, text } => {
+            queue.push_back(QueuedPrompt::new(local_id, text))
+        }
+        WorkerInput::CancelPrompt { local_id } => {
+            if let Some(position) = queue.iter().position(|p| p.local_id == local_id) {
+                queue.remove(position);
+                if !emit_user_state(sender, local_id, MessageDelivery::Cancelled) {
+                    return false;
+                }
+                if queue.is_empty() && sent.is_empty() && active_since.is_none() {
+                    let _ = sender.send(AssistantEvent::SessionActive(false));
+                }
+            } else if let Some(pending) = sent.iter_mut().find(|p| p.local_id == local_id) {
+                pending.cancelling = true;
+            }
+        }
+    }
+    true
+}
+
+fn drain_inputs(
+    prompt_rx: &Receiver<WorkerInput>,
+    queue: &mut VecDeque<QueuedPrompt>,
+    sent: &mut VecDeque<QueuedPrompt>,
+    sender: &Sender<AssistantEvent>,
+    active_since: Option<Instant>,
+) -> bool {
+    while let Ok(input) = prompt_rx.try_recv() {
+        if !apply_input(input, queue, sent, sender, active_since) {
+            return false;
+        }
+    }
+    true
+}
+
 /// Real chat over the OpenCode server.
 ///
 /// Protocol (OpenAPI / docs/ai):
@@ -323,13 +378,7 @@ fn run_worker(
     let mut queue: VecDeque<QueuedPrompt> = VecDeque::new();
     let mut sent: VecDeque<QueuedPrompt> = VecDeque::new();
     if let Some((local_id, text)) = start.prompt {
-        queue.push_back(QueuedPrompt {
-            local_id,
-            text,
-            inbox_id: None,
-            cancelling: false,
-            promoted: false,
-        });
+        queue.push_back(QueuedPrompt::new(local_id, text));
     }
     let mut current: Option<ChatSession> = None;
     let mut emitted_text: HashMap<String, usize> = HashMap::new();
@@ -341,6 +390,7 @@ fn run_worker(
     let mut suppress_next_idle = false;
     let mut last_active_emitted = false;
     let mut forced_inactive = false;
+    let mut seen_active = false;
 
     if let Some(initial) = start.session {
         let attached = if session_exists_valid(&initial) {
@@ -396,6 +446,7 @@ fn run_worker(
             last_message_mark = (0, String::new());
             last_active_emitted = false;
             forced_inactive = false;
+            seen_active = false;
         }
         if cancel.swap(false, Ordering::Relaxed) {
             if let Some(chat) = current.as_ref() {
@@ -421,39 +472,16 @@ fn run_worker(
             suppress_next_idle = true;
             forced_inactive = true;
             last_active_emitted = false;
+            // Queued inbox items were parked by the interrupt; promote them.
+            seen_active |= !sent.is_empty();
             if !send_finished(&sender, Err("Chat cancelled".to_string())) {
                 return;
             }
             wake(&waker);
         }
 
-        let mut inputs = Vec::new();
-        while let Ok(input) = prompt_rx.try_recv() {
-            inputs.push(input);
-        }
-        for input in inputs {
-            match input {
-                WorkerInput::Prompt { local_id, text } => queue.push_back(QueuedPrompt {
-                    local_id,
-                    text,
-                    inbox_id: None,
-                    cancelling: false,
-                    promoted: false,
-                }),
-                WorkerInput::CancelPrompt { local_id } => {
-                    if let Some(position) = queue.iter().position(|p| p.local_id == local_id) {
-                        queue.remove(position);
-                        if !emit_user_state(&sender, local_id, MessageDelivery::Cancelled) {
-                            return;
-                        }
-                        if queue.is_empty() && sent.is_empty() && active_since.is_none() {
-                            let _ = sender.send(AssistantEvent::SessionActive(false));
-                        }
-                    } else if let Some(pending) = sent.iter_mut().find(|p| p.local_id == local_id) {
-                        pending.cancelling = true;
-                    }
-                }
-            }
+        if !drain_inputs(&prompt_rx, &mut queue, &mut sent, &sender, active_since) {
+            return;
         }
 
         if !queue.is_empty() {
@@ -598,25 +626,16 @@ fn run_worker(
             wake(&waker);
             match prompt_rx.recv_timeout(Duration::from_millis(IDLE_POLL_INTERVAL_MS)) {
                 Ok(input) => {
-                    let mut replay = Some(input);
-                    while let Some(input) = replay.take() {
-                        match input {
-                            WorkerInput::Prompt { local_id, text } => {
-                                queue.push_back(QueuedPrompt {
-                                    local_id,
-                                    text,
-                                    inbox_id: None,
-                                    cancelling: false,
-                                    promoted: false,
-                                })
-                            }
-                            WorkerInput::CancelPrompt { local_id } => {
-                                if !emit_user_state(&sender, local_id, MessageDelivery::Cancelled) {
-                                    return;
-                                }
-                            }
+                    let alive = match input {
+                        WorkerInput::CancelPrompt { local_id } => {
+                            emit_user_state(&sender, local_id, MessageDelivery::Cancelled)
                         }
-                        replay = prompt_rx.try_recv().ok();
+                        other => apply_input(other, &mut queue, &mut sent, &sender, active_since),
+                    };
+                    if !alive
+                        || !drain_inputs(&prompt_rx, &mut queue, &mut sent, &sender, active_since)
+                    {
+                        return;
                     }
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
@@ -631,38 +650,16 @@ fn run_worker(
                 wake(&waker);
                 match prompt_rx.recv_timeout(Duration::from_millis(IDLE_POLL_INTERVAL_MS)) {
                     Ok(input) => {
-                        let mut replay = Some(input);
-                        while let Some(input) = replay.take() {
-                            match input {
-                                WorkerInput::Prompt { local_id, text } => {
-                                    queue.push_back(QueuedPrompt {
-                                        local_id,
-                                        text,
-                                        inbox_id: None,
-                                        cancelling: false,
-                                        promoted: false,
-                                    })
-                                }
-                                WorkerInput::CancelPrompt { local_id } => {
-                                    if let Some(position) =
-                                        queue.iter().position(|p| p.local_id == local_id)
-                                    {
-                                        queue.remove(position);
-                                        if !emit_user_state(
-                                            &sender,
-                                            local_id,
-                                            MessageDelivery::Cancelled,
-                                        ) {
-                                            return;
-                                        }
-                                    } else if let Some(pending) =
-                                        sent.iter_mut().find(|p| p.local_id == local_id)
-                                    {
-                                        pending.cancelling = true;
-                                    }
-                                }
-                            }
-                            replay = prompt_rx.try_recv().ok();
+                        if !apply_input(input, &mut queue, &mut sent, &sender, active_since)
+                            || !drain_inputs(
+                                &prompt_rx,
+                                &mut queue,
+                                &mut sent,
+                                &sender,
+                                active_since,
+                            )
+                        {
+                            return;
                         }
                     }
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
@@ -671,6 +668,9 @@ fn run_worker(
                 continue;
             }
         };
+        if !drain_inputs(&prompt_rx, &mut queue, &mut sent, &sender, active_since) {
+            return;
+        }
         let chronological = chronological_all(&messages);
         let assistant = chronological_assistant(&messages);
         let user_message_ids: HashSet<String> = messages
@@ -719,20 +719,24 @@ fn run_worker(
         }
 
         let active_now = active_session_ids().ok().map(|ids| ids.contains(&chat.id));
+        let idle_lists = queue.is_empty() && sent.is_empty();
+        seen_active = active_now == Some(true) || (seen_active && !idle_lists);
         let mut session_became_inactive = false;
         if forced_inactive && active_now == Some(false) {
             forced_inactive = false;
             session_became_inactive = true;
         }
         if active_now == Some(false)
+            && seen_active
             && let Some(front) = sent.front_mut()
             && !front.promoted
             && let Some(inbox_id) = front.inbox_id.clone()
         {
-            // Queued items wait for the current run; when the main session is
-            // idle promote the oldest one so it wakes the agent in order.
+            // Wake a stopped session with the oldest queued prompt in order;
+            // a prompt sent to an idle session is left for the server.
             let _ = promote_inbox_item(&chat.id, &inbox_id);
             front.promoted = true;
+            seen_active = false;
         }
 
         let mark = (
@@ -781,13 +785,12 @@ fn run_worker(
             permission_pending = true;
             let key = permission_key(&request);
             next_permissions.insert(key.clone());
-            if !known_permissions.contains(&key) {
-                if sender
+            if !known_permissions.contains(&key)
+                && sender
                     .send(AssistantEvent::PermissionRequest(request))
                     .is_err()
-                {
-                    return;
-                }
+            {
+                return;
             }
         }
         for key in known_permissions.difference(&next_permissions) {
@@ -855,10 +858,11 @@ fn run_worker(
                 } else {
                     active_since = None;
                 }
-            } else if !active && (emitted_text_now || session_became_inactive || idle_cleared) {
-                if sender.send(AssistantEvent::SessionActive(false)).is_err() {
-                    return;
-                }
+            } else if !active
+                && (emitted_text_now || session_became_inactive || idle_cleared)
+                && sender.send(AssistantEvent::SessionActive(false)).is_err()
+            {
+                return;
             }
         }
 

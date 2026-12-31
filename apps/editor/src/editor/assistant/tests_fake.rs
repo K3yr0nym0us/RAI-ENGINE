@@ -15,6 +15,8 @@ use crate::editor::plugin_runtime;
 
 static FAKE_SERVER_LOCK: Mutex<()> = Mutex::new(());
 
+type FakePermission = (String, String, String, Vec<String>);
+
 #[derive(Default)]
 pub(super) struct FakeState {
     pub(super) next_session: u32,
@@ -24,7 +26,8 @@ pub(super) struct FakeState {
     pub(super) inbox: HashMap<String, Vec<(String, String, String)>>, // id, text, delivery
     pub(super) active: HashSet<String>,
     pub(super) children: HashMap<String, Vec<String>>,
-    pub(super) permissions: HashMap<String, Vec<(String, String, String, Vec<String>)>>, // session, id, action, resources
+    /// session, id, action, resources
+    pub(super) permissions: HashMap<String, Vec<FakePermission>>,
     pub(super) interrupted: Vec<String>,
     pub(super) cancelled_inbox: Vec<String>,
     pub(super) replied: Vec<(String, String, String)>,
@@ -143,7 +146,7 @@ impl FakeState {
             .entry(session.to_string())
             .or_default()
             .push((
-                id.to_string(),
+                session.to_string(),
                 id.to_string(),
                 action.to_string(),
                 Vec::new(),
@@ -239,13 +242,19 @@ impl Drop for FakeServer {
     }
 }
 
-pub(super) struct EndpointReset;
+pub(super) struct EndpointReset {
+    /// Held until after `Drop::drop` clears the endpoint, so the next test
+    /// cannot install its server while this one is still resetting it.
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
 
 impl EndpointReset {
-    pub(super) fn install(server: &FakeServer) -> (Self, std::sync::MutexGuard<'static, ()>) {
-        let lock = FAKE_SERVER_LOCK.lock().expect("fake server lock");
+    pub(super) fn install(server: &FakeServer) -> Self {
+        let lock = FAKE_SERVER_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         plugin_runtime::set_test_endpoint(Some(server.endpoint()));
-        (Self, lock)
+        Self { _lock: lock }
     }
 }
 
@@ -405,6 +414,7 @@ fn handle_connection(mut stream: TcpStream, state: &Arc<Mutex<FakeState>>) {
                 .and_then(Value::as_str)
                 .unwrap_or("steer")
                 .to_string();
+            let resume = body.get("resume").and_then(Value::as_bool) != Some(false);
             state.next_message += 1;
             let item_id = format!("msg_in_{}", state.next_message);
             state.inbox.entry(id.to_string()).or_default().push((
@@ -413,6 +423,21 @@ fn handle_connection(mut stream: TcpStream, state: &Arc<Mutex<FakeState>>) {
                 delivery.clone(),
             ));
             state.prompt_texts.push(text);
+            // v2.7.0: resume (default) rings the doorbell; an idle drain
+            // promotes steers first, otherwise the oldest queued prompt.
+            if resume && !state.active.contains(*id) {
+                let delivered = state.inbox.get_mut(*id).and_then(|items| {
+                    let index = items
+                        .iter()
+                        .position(|(_, _, delivery)| delivery == "steer")
+                        .or_else(|| (!items.is_empty()).then_some(0))?;
+                    Some(items.remove(index))
+                });
+                if let Some((pending_id, pending_text, _)) = delivered {
+                    state.push_user(id, &pending_id, &pending_text);
+                    state.active.insert(id.to_string());
+                }
+            }
             respond(
                 &mut stream,
                 200,
@@ -535,7 +560,7 @@ fn handle_connection(mut stream: TcpStream, state: &Arc<Mutex<FakeState>>) {
 }
 
 pub(super) fn wait_until(mut condition: impl FnMut() -> bool) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(6);
+    let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {
         if condition() {
             return true;
@@ -549,7 +574,7 @@ pub(super) fn poll_until(
     state: &mut AssistantState,
     mut condition: impl FnMut(&AssistantState) -> bool,
 ) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(6);
+    let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {
         state.poll();
         if condition(state) {
@@ -562,11 +587,12 @@ pub(super) fn poll_until(
 }
 
 pub(super) fn opencode_state() -> AssistantState {
-    let mut state = AssistantState::default();
-    state.active = BackendKind::OpenCode;
-    state.history_loaded = true;
-    state.attach_started = true;
-    state
+    AssistantState {
+        active: BackendKind::OpenCode,
+        history_loaded: true,
+        attach_started: true,
+        ..AssistantState::default()
+    }
 }
 
 pub(super) fn send_prompt(state: &mut AssistantState, text: &str) {

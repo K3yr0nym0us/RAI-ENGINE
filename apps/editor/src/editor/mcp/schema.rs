@@ -1,6 +1,5 @@
 //! Command schema read from the IPC source files themselves, so `describe_command`
 //! covers every command and unknown fields can be rejected without a hand-kept table.
-
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -65,7 +64,6 @@ const NESTED: &[&str] = &[
     include_str!("../../../../../crates/engine-3d/src/engine3d/ipc/types/world_snapshots.rs"),
     include_str!("../../../../../crates/engine-2d/src/engine2d/ipc/project_loaded.rs"),
 ];
-
 /// Accepted ranges or values enforced by the engine, or "unbounded" when it
 /// takes any value. `"*"` applies to any command without its own entry.
 const RANGES: &[(&str, &str, &str)] = &[
@@ -588,6 +586,9 @@ const RANGES: &[(&str, &str, &str)] = &[
         "groups.parts",
         "mesh part indices of the model",
     ),
+    ("*", "material_indices", "existing material indices"),
+    ("*", "copy_material.id", "existing entity ids"),
+    ("*", "copy_material.material_index", "material index"),
     ("set_entity_hardness", "hardness", "any integer >= 0"),
     ("set_ground_blend", "height", "0..2 m, 0 = off"),
     ("set_interactable", "max_distance", "0.5..100 m"),
@@ -827,7 +828,6 @@ const RANGES: &[(&str, &str, &str)] = &[
         "512, 1024 (default), 2048 or 4096 px",
     ),
 ];
-
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Field {
     pub name: String,
