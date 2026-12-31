@@ -313,13 +313,6 @@ impl State {
             send_event(&EngineEvent::AutosaveTick);
             self.autosave_last_tick = now;
         }
-        if !self.preview_playing
-            && now.duration_since(self.merge_backup_last_sweep)
-                >= crate::engine3d::merge::backup::MERGE_BACKUP_SWEEP_INTERVAL
-        {
-            self.merge_backup_last_sweep = now;
-            self.prune_expired_merge_backups();
-        }
         self.update_scripts();
         self.apply_plane_tool_held_rotation();
         // Terraforming: held-button sculpting at a constant rate.
