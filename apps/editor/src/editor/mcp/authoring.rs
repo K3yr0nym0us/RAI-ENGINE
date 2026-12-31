@@ -64,6 +64,14 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
                 "unknown argument '{key}' for {action}; {action} takes no arguments"
             ));
         }
+        if key == "active" && matches!(action, "create_tooltip" | "update_tooltip") {
+            return Err(format!(
+                "'active' is read-only (returned by list_tooltips) and {action} does not accept \
+                 it; to switch a tooltip on or off, send the engine command \
+                 {{\"cmd\":\"set_interactable\",\"id\":<entity id>,\"enabled\":true|false,\
+                 \"tooltip_id\":\"<tooltip id>\"}}"
+            ));
+        }
         return Err(format!(
             "unknown argument '{key}' for {action}; expected: {}",
             allowed.join(", ")
