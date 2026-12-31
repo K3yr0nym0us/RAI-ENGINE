@@ -10,8 +10,9 @@ use crate::engine3d::config_3d::plane_tools::{PlaneToolKind, plane_tool_scale_fr
 use crate::engine3d::config_compat::ActiveTool;
 use crate::engine3d::ecs::{NameComponent, Transform};
 use crate::engine3d::ipc::{
-    AnimationFrameData, EngineCommand, EngineCommand3dOnly, EngineCommandCommon, EngineEvent,
-    send_event,
+    AnimationCommand, AnimationFrameData, BuildCommand, EngineCommand, EngineCommand3dOnly,
+    EngineCommandCommon, EngineEvent, EntitiesCommand, ModelsCommand, ParticlesCommand,
+    RenderingCommand, SceneCommand, SocketsCommand, TerrainCommand, WorldGenCommand, send_event,
 };
 
 use super::{

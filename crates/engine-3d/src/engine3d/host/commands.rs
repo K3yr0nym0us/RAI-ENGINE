@@ -1,4 +1,6 @@
-use crate::engine3d::ipc::{EngineCommand, EngineCommand3dOnly, EngineCommandCommon};
+use crate::engine3d::ipc::{
+    EngineCommand, EngineCommand3dOnly, EngineCommandCommon, RenderingCommand,
+};
 
 use super::app_state::App;
 use crate::engine3d::engine::scene_stream::plan::runs_while_streaming;
@@ -33,7 +35,9 @@ impl App {
         // drenarse ANTES de decidir si el cambio de tier se aplica o se encola.
         if matches!(
             &cmd,
-            EngineCommand::Only3d(EngineCommand3dOnly::SetGraphicsTextureTier { .. })
+            EngineCommand::Only3d(EngineCommand3dOnly::Rendering(
+                RenderingCommand::SetGraphicsTextureTier { .. }
+            ))
         ) && let Some(state) = self.state.as_mut()
         {
             state.poll_tier_bakes();

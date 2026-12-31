@@ -448,13 +448,15 @@ pub fn apply_loaded_proyect_3d_with_scene(
             project.worldGen3d.as_ref(),
             project.worldGenBiomeScatter.as_ref(),
         );
-    state.handle_command(EngineCommand::Only3d(EngineCommand3dOnly::SetWorldBounds {
-        north: (depth * 0.5 - center_z).max(1.0),
-        south: (depth * 0.5 + center_z).max(1.0),
-        east: (width * 0.5 + center_x).max(1.0),
-        west: (width * 0.5 - center_x).max(1.0),
-        height: Some(view.world.worldHeight),
-    }));
+    state.handle_command(EngineCommand::Only3d(EngineCommand3dOnly::Scene(
+        SceneCommand::SetWorldBounds {
+            north: (depth * 0.5 - center_z).max(1.0),
+            south: (depth * 0.5 + center_z).max(1.0),
+            east: (width * 0.5 + center_x).max(1.0),
+            west: (width * 0.5 - center_x).max(1.0),
+            height: Some(view.world.worldHeight),
+        },
+    )));
     state.handle_command(EngineCommand::Common(EngineCommandCommon::SetGridVisible {
         visible: view.world.gridVisible,
     }));
@@ -476,8 +478,8 @@ pub fn apply_loaded_proyect_3d_with_scene(
             gravity,
         }));
     }
-    state.handle_command(EngineCommand::Only3d(
-        EngineCommand3dOnly::SetDirectionalLight {
+    state.handle_command(EngineCommand::Only3d(EngineCommand3dOnly::Scene(
+        SceneCommand::SetDirectionalLight {
             ambient: Some(light_ambient),
             intensity: Some(light_intensity),
             shadow_darkness: Some(shadow_darkness),
@@ -487,7 +489,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
             sun_cycle_night: None,
             sun_cycle_phase: None,
         },
-    ));
+    )));
     crate::engine3d::config_3d::entity_textures::apply_graphics_settings_from_world_wire(
         state,
         view.world.graphicsTextureTier.as_deref(),

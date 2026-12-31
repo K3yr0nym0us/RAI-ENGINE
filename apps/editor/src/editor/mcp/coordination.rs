@@ -1325,6 +1325,7 @@ fn command_uses_id_field(cmd: &str) -> bool {
             | "set_entity_colision"
             | "set_footstep_entity"
             | "set_box_shape"
+            | "set_edge_radius"
             | "set_animation_root_motion"
             | "set_projectile_config"
             | "apply_entity_restore"

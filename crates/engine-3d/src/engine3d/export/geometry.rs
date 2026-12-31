@@ -7,7 +7,7 @@ use glam::{Quat, Vec3};
 
 use crate::engine3d::ecs::{EntityId, StaticModelParts, SurfacePbr, Transform, World};
 use crate::engine3d::entity_save_meta::{EntitySaveMeta, EntitySaveRegistry};
-use crate::engine3d::mesh::{BoxShapeKind, build_shape_cpu};
+use crate::engine3d::mesh::build_box_shape_cpu;
 
 pub(crate) struct MaterialSource {
     pub color: [f32; 4],
@@ -170,8 +170,7 @@ pub(crate) fn collect_scene(
                 collect_primitive(&raw, pbr, &frame, &mut sink, &mut warnings, &owner);
             }
         } else if let Some(shape) = &meta.box_shape {
-            let kind = BoxShapeKind::parse(&shape.shape);
-            let (vertices, indices, _) = build_shape_cpu(kind, shape.texture_repeat, shape.steps);
+            let (vertices, indices, _) = build_box_shape_cpu(shape);
             let positions: Vec<[f32; 3]> = vertices.iter().map(|v| v.position).collect();
             let normals: Vec<[f32; 3]> = vertices.iter().map(|v| v.normal).collect();
             let uvs: Vec<[f32; 2]> = vertices.iter().map(|v| v.uv).collect();

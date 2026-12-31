@@ -309,6 +309,82 @@ impl PhysicsWorld {
         self.entity_body_types.insert(entity, "static".to_string());
     }
 
+    /// Collider built from rounded figure mesh: static bodies use the exact
+    /// triangle mesh, dynamic/kinematic bodies use its convex hull.
+    pub fn set_entity_mesh_collider(
+        &mut self,
+        entity: EntityId,
+        body_type: &str,
+        position: [f32; 3],
+        rotation: glam::Quat,
+        vertices: Vec<Vector>,
+        indices: Vec<[u32; 3]>,
+        convex_points: Vec<Vector>,
+    ) -> bool {
+        if vertices.len() < 3 || indices.is_empty() {
+            return false;
+        }
+        let velocity = self.entity_dynamic_velocity(entity);
+        let rot = glam_quat_to_rotation(rotation);
+        let pose = pose_from_parts(position, rot);
+        let (handle, collider_handle) = match body_type {
+            "static" => {
+                let Ok(collider) = ColliderBuilder::trimesh_with_flags(
+                    vertices,
+                    indices,
+                    TriMeshFlags::FIX_INTERNAL_EDGES,
+                ) else {
+                    return false;
+                };
+                let body = RigidBodyBuilder::fixed().pose(pose).build();
+                let handle = self.bodies.insert(body);
+                let collider_handle =
+                    self.colliders
+                        .insert_with_parent(collider, handle, &mut self.bodies);
+                (handle, collider_handle)
+            }
+            "kinematic" => {
+                let Some(collider) = ColliderBuilder::convex_hull(&convex_points) else {
+                    return false;
+                };
+                let body = RigidBodyBuilder::kinematic_position_based()
+                    .pose(pose)
+                    .build();
+                let handle = self.bodies.insert(body);
+                let collider_handle =
+                    self.colliders
+                        .insert_with_parent(collider, handle, &mut self.bodies);
+                (handle, collider_handle)
+            }
+            _ => {
+                let Some(collider) = ColliderBuilder::convex_hull(&convex_points)
+                    .map(|collider| collider.restitution(0.3))
+                else {
+                    return false;
+                };
+                let body = RigidBodyBuilder::dynamic()
+                    .pose(pose)
+                    .ccd_enabled(true)
+                    .build();
+                let handle = self.bodies.insert(body);
+                let collider_handle =
+                    self.colliders
+                        .insert_with_parent(collider, handle, &mut self.bodies);
+                (handle, collider_handle)
+            }
+        };
+        if let Some(handle) = self.entity_bodies.remove(&entity) {
+            self.entity_body_types.remove(&entity);
+            self.entity_colliders.remove(&entity);
+            self.remove_body(handle);
+        }
+        self.restore_dynamic_velocity(handle, velocity);
+        self.entity_bodies.insert(entity, handle);
+        self.entity_colliders.insert(entity, collider_handle);
+        self.entity_body_types.insert(entity, body_type.to_string());
+        true
+    }
+
     /// Caja con la pose completa del transform (posición, rotación, escala).
     pub fn set_entity_physics(
         &mut self,

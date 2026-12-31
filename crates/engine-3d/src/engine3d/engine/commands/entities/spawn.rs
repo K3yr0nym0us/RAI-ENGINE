@@ -14,19 +14,21 @@ impl State {
 
     pub(super) fn cmd_entities_spawn(&mut self, cmd: EngineCommand) -> Option<EngineCommand> {
         match cmd {
-            EngineCommand::Only3d(EngineCommand3dOnly::SpawnCachedModel {
-                model_id,
-                name,
-                position,
-                rotation,
-                scale,
-                entity_category,
-                blueprint_id,
-                physics_enabled,
-                physics_type,
-                collision,
-                interactable,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Models(
+                ModelsCommand::SpawnCachedModel {
+                    model_id,
+                    name,
+                    position,
+                    rotation,
+                    scale,
+                    entity_category,
+                    blueprint_id,
+                    physics_enabled,
+                    physics_type,
+                    collision,
+                    interactable,
+                },
+            )) => {
                 if !self.is_library_model(&model_id) {
                     return None;
                 }
@@ -46,10 +48,10 @@ impl State {
                     Ok(id) => {
                         if let Some(collision) = collision {
                             self.handle_command(EngineCommand::Only3d(
-                                EngineCommand3dOnly::SetEntityColision {
+                                EngineCommand3dOnly::Entities(EntitiesCommand::SetEntityColision {
                                     id,
                                     colision: collision,
-                                },
+                                }),
                             ));
                         }
                         self.apply_spawn_overrides(
@@ -62,24 +64,28 @@ impl State {
                     Err(message) => send_event(&EngineEvent::Error { message }),
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SpawnQuickBuildInstance {
-                position,
-                rotation,
-                scale,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(
+                BuildCommand::SpawnQuickBuildInstance {
+                    position,
+                    rotation,
+                    scale,
+                },
+            )) => {
                 let _ = self.spawn_quick_build_instance_at(position, rotation, scale);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SpawnBlueprintInstance {
-                blueprint,
-                position,
-                rotation,
-                scale,
-                name,
-                collision,
-                physics_enabled,
-                physics_type,
-                interactable,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(
+                BuildCommand::SpawnBlueprintInstance {
+                    blueprint,
+                    position,
+                    rotation,
+                    scale,
+                    name,
+                    collision,
+                    physics_enabled,
+                    physics_type,
+                    interactable,
+                },
+            )) => {
                 let meta = *blueprint;
                 let preview_path = meta.model.clone().unwrap_or_default();
                 let bp = crate::engine3d::config_3d::quick_build::QuickBuildBlueprint::from_placement_meta(
@@ -105,10 +111,12 @@ impl State {
                         for &id in &ids {
                             if let Some(collision) = collision {
                                 self.handle_command(EngineCommand::Only3d(
-                                    EngineCommand3dOnly::SetEntityColision {
-                                        id,
-                                        colision: collision,
-                                    },
+                                    EngineCommand3dOnly::Entities(
+                                        EntitiesCommand::SetEntityColision {
+                                            id,
+                                            colision: collision,
+                                        },
+                                    ),
                                 ));
                             }
                             self.apply_spawn_overrides(
@@ -127,10 +135,9 @@ impl State {
                     Err(message) => send_event(&EngineEvent::Error { message }),
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::PlaceQuickBuildAtCursor {
-                pixel_x,
-                pixel_y,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(
+                BuildCommand::PlaceQuickBuildAtCursor { pixel_x, pixel_y },
+            )) => {
                 let pixels = match (pixel_x, pixel_y) {
                     (Some(x), Some(y)) => Some((x, y)),
                     _ => None,
@@ -144,7 +151,7 @@ impl State {
                     self.replace_entity_model(id, &model_id);
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SpawnEditorBox {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(BuildCommand::SpawnEditorBox {
                 name,
                 position,
                 scale,
@@ -158,9 +165,10 @@ impl State {
                 physics_enabled,
                 physics_type,
                 interactable,
-            }) => {
+                edge_radii,
+            })) => {
                 let repeat = texture_repeat.unwrap_or([1.0, 1.0]);
-                let snap = crate::engine3d::ipc::BoxShapeSnapshot {
+                let mut snap = crate::engine3d::ipc::BoxShapeSnapshot {
                     shape: shape.unwrap_or_else(|| "cube".to_string()),
                     width: scale[0].abs().max(0.05),
                     height: scale[1].abs().max(0.05),
@@ -170,7 +178,16 @@ impl State {
                     texture_repeat: [repeat[0].abs().max(0.01), repeat[1].abs().max(0.01)],
                     steps: steps.unwrap_or(6).clamp(1, 64),
                     collision: collision.unwrap_or(true),
+                    edge_radii,
                 };
+                let kind = crate::engine3d::mesh::BoxShapeKind::parse(&snap.shape);
+                if kind != crate::engine3d::mesh::BoxShapeKind::Cube && snap.has_edge_radii() {
+                    send_event(&EngineEvent::Error {
+                        message: "Edge rounding is only supported on cube figures".to_string(),
+                    });
+                    return None;
+                }
+                crate::engine3d::mesh::sanitize_box_shape_geometry(&mut snap);
                 let rot = rotation.unwrap_or([0.0, 0.0, 0.0, 1.0]);
                 let id = self.spawn_user_box_with_shape(&name, position, rot, snap);
                 self.apply_spawn_overrides(
@@ -180,7 +197,7 @@ impl State {
                     interactable.as_ref(),
                 );
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SpawnPlaneArea {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(BuildCommand::SpawnPlaneArea {
                 kind,
                 position,
                 size,
@@ -190,7 +207,7 @@ impl State {
                 physics_enabled,
                 physics_type,
                 interactable,
-            }) => {
+            })) => {
                 match self.spawn_plane_area(
                     &kind,
                     position,
@@ -208,26 +225,31 @@ impl State {
                     Err(message) => send_event(&EngineEvent::Error { message }),
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SpawnSun {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(BuildCommand::SpawnSun {
                 name,
                 position,
                 scale,
-            }) => {
+            })) => {
                 self.spawn_sun(&name, position, scale);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SpawnGround { position, scale }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(BuildCommand::SpawnGround {
+                position,
+                scale,
+            })) => {
                 self.spawn_ground_plane(position, scale);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetDirectionalLight {
-                ambient,
-                intensity,
-                shadow_darkness,
-                sun_cycle_enabled,
-                sun_rise_cardinal,
-                sun_cycle_day,
-                sun_cycle_night,
-                sun_cycle_phase,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(
+                SceneCommand::SetDirectionalLight {
+                    ambient,
+                    intensity,
+                    shadow_darkness,
+                    sun_cycle_enabled,
+                    sun_rise_cardinal,
+                    sun_cycle_day,
+                    sun_cycle_night,
+                    sun_cycle_phase,
+                },
+            )) => {
                 self.apply_directional_light_settings(ambient, intensity, shadow_darkness);
                 self.apply_sun_cycle_settings(
                     sun_cycle_enabled,
@@ -237,7 +259,9 @@ impl State {
                     sun_cycle_phase,
                 );
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::LoadCharacter { path, track_undo }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::LoadCharacter { path, track_undo },
+            )) => {
                 self.load_character(&path);
                 if track_undo.unwrap_or(false)
                     && let Some(&id) = self.character_entities.last()
@@ -246,7 +270,9 @@ impl State {
                     log::info!("[quick_build] personaje {id} registrado en undo");
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::RegisterBlueprint { blueprint }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(
+                BuildCommand::RegisterBlueprint { blueprint },
+            )) => {
                 if let Some(id) = blueprint
                     .blueprint_id
                     .clone()
@@ -375,6 +401,7 @@ impl State {
                                 texture_repeat: box_texture_repeat.unwrap_or([1.0, 1.0]),
                                 steps: box_steps.unwrap_or(6).clamp(1, 64),
                                 collision: box_collision.unwrap_or(true),
+                                edge_radii: None,
                             };
                             self.resolve_box_shape_texture(&mut shape);
 

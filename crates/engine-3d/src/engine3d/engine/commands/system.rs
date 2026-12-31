@@ -95,7 +95,10 @@ impl State {
                 self.cancel_merge_entities();
                 self.cancel_cut_entities();
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::CaptureViewport { path, include_ui }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::CaptureViewport {
+                path,
+                include_ui,
+            })) => {
                 if include_ui {
                     if let Err(error) = validate_capture_png_path(&path)
                         .and_then(|()| self.request_ui_capture(&path))
@@ -107,11 +110,11 @@ impl State {
                     self.report_capture(&path, result);
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::ExportGlb {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::ExportGlb {
                 ids,
                 path,
                 max_texture_side,
-            }) => {
+            })) => {
                 self.start_export_glb(&ids, &path, max_texture_side);
             }
             other => return Some(other),

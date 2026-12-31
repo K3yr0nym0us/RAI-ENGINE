@@ -98,6 +98,10 @@ pub(crate) fn resize_box_shape_to_scale(shape: &mut BoxShapeSnapshot, scale: [f3
     shape.width = new_size[0];
     shape.height = new_size[1];
     shape.depth = new_size[2];
+    if let Some(radii) = shape.edge_radii {
+        let clamped = crate::engine3d::mesh::clamp_edge_radii(radii, new_size);
+        shape.edge_radii = clamped.iter().any(|value| *value > 0.0).then_some(clamped);
+    }
     true
 }
 

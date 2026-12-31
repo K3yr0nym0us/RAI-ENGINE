@@ -33,28 +33,40 @@ impl State {
                 let name = rai_engine_core::editor_defaults::default_scene_name(id);
                 send_event(&EngineEvent::DefaultSceneNameReady { id, name });
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::CreateEditorScene { name }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(
+                SceneCommand::CreateEditorScene { name },
+            )) => {
                 self.handle_create_editor_scene(&name);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SwitchEditorScene {
-                scene_id,
-                discard_changes,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(
+                SceneCommand::SwitchEditorScene {
+                    scene_id,
+                    discard_changes,
+                },
+            )) => {
                 self.handle_switch_editor_scene(scene_id, discard_changes);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::DeleteEditorScene { scene_id }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(
+                SceneCommand::DeleteEditorScene { scene_id },
+            )) => {
                 self.handle_delete_editor_scene(scene_id);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::NotifyProjectSaved { extract_dir }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(
+                SceneCommand::NotifyProjectSaved { extract_dir },
+            )) => {
                 self.handle_notify_project_saved(&extract_dir);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::ResetPlayedScene) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::ResetPlayedScene)) => {
                 self.reset_played_scene();
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::ClearEditorUndoRedo) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(
+                SceneCommand::ClearEditorUndoRedo,
+            )) => {
                 self.clear_editor_undo_redo();
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SelectEntity { id }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::SelectEntity {
+                id,
+            })) => {
                 if self.world.entities().contains(&id) {
                     self.select_only(&[id]);
                 } else {
@@ -63,10 +75,12 @@ impl State {
                     });
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::ListEntities) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::ListEntities)) => {
                 self.send_entity_list();
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::ListParticleEmitters) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Particles(
+                ParticlesCommand::ListParticleEmitters,
+            )) => {
                 send_event(&EngineEvent::ParticleEmitterList {
                     emitters: self.particles.export().emitters,
                 });
@@ -125,6 +139,7 @@ impl State {
                         depth: shape.depth,
                         texture: shape.texture_path.clone(),
                         collision: shape.collision,
+                        edge_radii: shape.edge_radii,
                     }),
                 merged: save_meta
                     .as_ref()

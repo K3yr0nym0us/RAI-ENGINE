@@ -15,7 +15,7 @@ use crate::engine3d::config_3d::shadow_graphics::ShadowTier;
 use crate::engine3d::config_3d::texture_graphics::TextureGraphicsTier;
 use crate::engine3d::engine::State;
 use crate::engine3d::engine::audio::DecodedAudio;
-use crate::engine3d::engine_command::{EngineCommand, EngineCommand3dOnly};
+use crate::engine3d::engine_command::{EngineCommand, EngineCommand3dOnly, RenderingCommand};
 
 /// `(shadows, textures, reflections, reflection tier, antialiasing)` of a preset.
 fn preset(
@@ -218,11 +218,11 @@ impl GameMenuHost for State {
         match setting {
             MenuSetting::Textures => {
                 if let Some(tier) = TextureGraphicsTier::from_wire(value) {
-                    self.handle_command(EngineCommand::Only3d(
-                        EngineCommand3dOnly::SetGraphicsTextureTier {
+                    self.handle_command(EngineCommand::Only3d(EngineCommand3dOnly::Rendering(
+                        RenderingCommand::SetGraphicsTextureTier {
                             tier: tier.wire().to_string(),
                         },
-                    ));
+                    )));
                 }
             }
             MenuSetting::Shadows => {

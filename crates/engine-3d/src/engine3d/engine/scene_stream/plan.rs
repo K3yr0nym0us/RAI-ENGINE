@@ -3,7 +3,9 @@
 
 use glam::Vec3;
 
-use crate::engine3d::ipc::{EngineCommand, EngineCommand3dOnly, EngineCommandCommon};
+use crate::engine3d::ipc::{
+    EngineCommand, EngineCommand3dOnly, EngineCommandCommon, EntitiesCommand, SceneCommand,
+};
 
 /// Models closer than this (surface distance, metres) load before the first frame.
 pub const NEAR_RADIUS: f32 = 30.0;
@@ -68,8 +70,8 @@ pub fn runs_while_streaming(cmd: &EngineCommand, hold_play: bool) -> bool {
             | EngineCommandCommon::SyncPlayerUiScreens { .. },
         )
         | EngineCommand::Only3d(
-            EngineCommand3dOnly::SyncInteractionTooltips { .. }
-            | EngineCommand3dOnly::CaptureViewport { .. },
+            EngineCommand3dOnly::Entities(EntitiesCommand::SyncInteractionTooltips { .. })
+            | EngineCommand3dOnly::Scene(SceneCommand::CaptureViewport { .. }),
         ) => true,
         _ => false,
     }

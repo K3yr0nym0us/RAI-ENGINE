@@ -3,16 +3,21 @@ use super::super::*;
 impl State {
     pub(super) fn cmd_entities_edit(&mut self, cmd: EngineCommand) -> Option<EngineCommand> {
         match cmd {
-            EngineCommand::Only3d(EngineCommand3dOnly::SetPlayCharacterSpawn {
-                position,
-                yaw,
-                pitch,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SetPlayCharacterSpawn {
+                    position,
+                    yaw,
+                    pitch,
+                },
+            )) => {
                 self.apply_play_character_view(
                     position, yaw, pitch, None, None, None, None, None, None, None, None, None,
                 );
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetBoxShape { id, mut shape }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(BuildCommand::SetBoxShape {
+                id,
+                mut shape,
+            })) => {
                 // A figure shape would silently replace the sculpted mesh.
                 if self
                     .save_registry
@@ -24,6 +29,15 @@ impl State {
                         message: format!(
                             "Entity {id} is sculpted or merged: reset its shape before editing it as a figure"
                         ),
+                    });
+                    return None;
+                }
+                if crate::engine3d::mesh::BoxShapeKind::parse(&shape.shape)
+                    != crate::engine3d::mesh::BoxShapeKind::Cube
+                    && shape.has_edge_radii()
+                {
+                    send_event(&EngineEvent::Error {
+                        message: "Edge rounding is only supported on cube figures".to_string(),
                     });
                     return None;
                 }
@@ -43,24 +57,33 @@ impl State {
                     self.apply_box_shape_snapshot(id, shape, before_scale, true);
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetPlayCharacterView {
-                position,
-                position_axis,
-                yaw,
-                pitch,
-                fov_y,
-                frustum_distance,
-                camera_clip_radius,
-                camera_only,
-                camera_follow_mode,
-                camera_view,
-                body_rotation,
-                body_scale,
-                camera_eye_position,
-                fps_camera_yaw,
-                fps_camera_pitch,
-                camera_filters,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(BuildCommand::SetEdgeRadius {
+                id,
+                edges,
+                radius,
+            })) => {
+                self.apply_set_edge_radius(id, edges, radius);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SetPlayCharacterView {
+                    position,
+                    position_axis,
+                    yaw,
+                    pitch,
+                    fov_y,
+                    frustum_distance,
+                    camera_clip_radius,
+                    camera_only,
+                    camera_follow_mode,
+                    camera_view,
+                    body_rotation,
+                    body_scale,
+                    camera_eye_position,
+                    fps_camera_yaw,
+                    fps_camera_pitch,
+                    camera_filters,
+                },
+            )) => {
                 if camera_only.unwrap_or(false) {
                     self.apply_play_camera_view_patch(
                         position_axis,
@@ -416,10 +439,12 @@ impl State {
                 // Cambia el contador de elementos DEMO (botón «Limpiar escena»).
                 self.emit_scene_demo_count();
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::ClearSceneContent) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::ClearSceneContent)) => {
                 self.clear_scene_content();
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetEntityColision { id, colision }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SetEntityColision { id, colision },
+            )) => {
                 self.entity_colision.insert(id, colision);
                 if colision {
                     if self.physics.has_physics(id) {
@@ -432,7 +457,9 @@ impl State {
                     self.physics.remove_entity_body(id);
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::MergeEntities { ids }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::MergeEntities {
+                ids,
+            })) => {
                 // Figures become one mesh; anything else keeps the attachment.
                 if ids.iter().all(|&id| self.fuse_blocker(id).is_none()) {
                     self.fuse_entities(&ids);
@@ -440,30 +467,36 @@ impl State {
                     self.merge_entities(&ids);
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::FuseEntities { ids }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::FuseEntities {
+                ids,
+            })) => {
                 self.fuse_entities(&ids);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::CopyEntities { ids }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::CopyEntities {
+                ids,
+            })) => {
                 self.copy_entities(&ids);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::PasteEntities { screen }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::PasteEntities {
+                screen,
+            })) => {
                 self.paste_entities(screen);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetSunHidden { hidden }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::SetSunHidden {
+                hidden,
+            })) => {
                 if let Some(step) = self.change_sun_hidden(hidden) {
                     self.push_group_undo(vec![step]);
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::CaptureBlueprintGeometry {
-                id,
-                blueprint_id,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(
+                BuildCommand::CaptureBlueprintGeometry { id, blueprint_id },
+            )) => {
                 self.capture_blueprint_geometry(id, blueprint_id);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::CaptureBlueprintGroup {
-                blueprint_id,
-                ids,
-            }) => match self.capture_blueprint_group(&ids) {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(
+                BuildCommand::CaptureBlueprintGroup { blueprint_id, ids },
+            )) => match self.capture_blueprint_group(&ids) {
                 Ok(capture) => send_event(&EngineEvent::BlueprintGroupGeometry {
                     blueprint_id,
                     rotation: capture.rotation,
@@ -472,17 +505,23 @@ impl State {
                 }),
                 Err(message) => send_event(&EngineEvent::Error { message }),
             },
-            EngineCommand::Only3d(EngineCommand3dOnly::DeleteEntities { ids }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::DeleteEntities {
+                ids,
+            })) => {
                 self.delete_entities(&ids);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetEntityHardness { id, hardness }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SetEntityHardness { id, hardness },
+            )) => {
                 self.set_entity_hardness(id, hardness);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetGroundBlend {
-                id,
-                blueprint_id,
-                height,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SetGroundBlend {
+                    id,
+                    blueprint_id,
+                    height,
+                },
+            )) => {
                 let mut blueprint_edited = false;
                 if let Some(blueprint_id) = blueprint_id {
                     self.set_blueprint_ground_blend(&blueprint_id, height);
@@ -498,13 +537,18 @@ impl State {
                     self.send_entity_selected_event(selected);
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetEntityNpc { id, is_npc }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SetEntityNpc { id, is_npc },
+            )) => {
                 self.set_entity_npc(id, is_npc);
                 if self.selected_entity == Some(id) {
                     self.send_entity_selected_event(id);
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetNpcAi { id, config }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(EntitiesCommand::SetNpcAi {
+                id,
+                config,
+            })) => {
                 self.set_npc_ai(id, config);
                 if self.selected_entity == Some(id) {
                     self.send_entity_selected_event(id);

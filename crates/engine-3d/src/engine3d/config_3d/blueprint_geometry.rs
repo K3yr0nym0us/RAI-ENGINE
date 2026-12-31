@@ -64,6 +64,7 @@ pub(crate) fn sized(mut shape: BoxShapeSnapshot, scale: [f32; 3]) -> BoxShapeSna
     crate::engine3d::config_3d::box_shape_sync::resize_box_shape_after_snapshot_edit(
         &mut shape, &previous,
     );
+    crate::engine3d::mesh::sanitize_box_shape_geometry(&mut shape);
     shape
 }
 

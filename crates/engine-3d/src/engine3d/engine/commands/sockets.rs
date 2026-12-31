@@ -3,27 +3,33 @@ use super::*;
 impl State {
     pub fn cmd_sockets(&mut self, cmd: EngineCommand) -> Option<EngineCommand> {
         match cmd {
-            EngineCommand::Only3d(EngineCommand3dOnly::ListEntityBones { entity_id }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Sockets(
+                SocketsCommand::ListEntityBones { entity_id },
+            )) => {
                 let bones = self.list_entity_bone_names(entity_id);
                 crate::engine3d::ipc::send_event_silent(
                     &crate::engine3d::ipc::EngineEvent::EntityBonesList { entity_id, bones },
                 );
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::ListEntitySockets { entity_id }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Sockets(
+                SocketsCommand::ListEntitySockets { entity_id },
+            )) => {
                 let sockets = self.list_entity_sockets(entity_id);
                 send_event(&crate::engine3d::ipc::EngineEvent::EntitySocketsList {
                     entity_id,
                     sockets,
                 });
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::UpsertEntitySocket {
-                entity_id,
-                id,
-                name,
-                bone_name,
-                local_position,
-                local_rotation,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Sockets(
+                SocketsCommand::UpsertEntitySocket {
+                    entity_id,
+                    id,
+                    name,
+                    bone_name,
+                    local_position,
+                    local_rotation,
+                },
+            )) => {
                 use glam::{Quat, Vec3};
                 let id = id
                     .map(|id| id.trim().to_string())
@@ -48,45 +54,50 @@ impl State {
                     }
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::RemoveEntitySocket {
-                entity_id,
-                socket_id,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Sockets(
+                SocketsCommand::RemoveEntitySocket {
+                    entity_id,
+                    socket_id,
+                },
+            )) => {
                 self.remove_entity_socket(entity_id, &socket_id);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::AttachToSocket {
-                child_ids,
-                host_id,
-                socket_id,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Sockets(
+                SocketsCommand::AttachToSocket {
+                    child_ids,
+                    host_id,
+                    socket_id,
+                },
+            )) => {
                 self.attach_to_socket(&child_ids, host_id, &socket_id);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::DetachFromSocket { child_id }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Sockets(
+                SocketsCommand::DetachFromSocket { child_id },
+            )) => {
                 self.detach_from_socket(child_id);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetSocketBonePickMode {
-                entity_id,
-                active,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Sockets(
+                SocketsCommand::SetSocketBonePickMode { entity_id, active },
+            )) => {
                 self.set_socket_bone_pick_mode(entity_id, active);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetBonePhysicsEditorEntity {
-                entity_id,
-                active,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Sockets(
+                SocketsCommand::SetBonePhysicsEditorEntity { entity_id, active },
+            )) => {
                 self.set_bone_physics_editor_entity(entity_id, active);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetBonePhysicsPickMode {
-                entity_id,
-                active,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Sockets(
+                SocketsCommand::SetBonePhysicsPickMode { entity_id, active },
+            )) => {
                 self.set_bone_physics_pick_mode(entity_id, active);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetBonePhysics {
-                entity_id,
-                bone_name,
-                mode,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Sockets(
+                SocketsCommand::SetBonePhysics {
+                    entity_id,
+                    bone_name,
+                    mode,
+                },
+            )) => {
                 use crate::engine3d::config_3d::bone_physics::parse_bone_physics_mode;
                 match parse_bone_physics_mode(&mode) {
                     Some(parsed) => {
@@ -101,13 +112,17 @@ impl State {
                     }
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::RemoveBonePhysics {
-                entity_id,
-                bone_name,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Sockets(
+                SocketsCommand::RemoveBonePhysics {
+                    entity_id,
+                    bone_name,
+                },
+            )) => {
                 self.remove_bone_physics(entity_id, &bone_name);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::ListEntityBonePhysics { entity_id }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Sockets(
+                SocketsCommand::ListEntityBonePhysics { entity_id },
+            )) => {
                 let entries = self.list_entity_bone_physics(entity_id);
                 crate::engine3d::ipc::send_event_silent(
                     &crate::engine3d::ipc::EngineEvent::EntityBonePhysicsList {
@@ -116,19 +131,21 @@ impl State {
                     },
                 );
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetProjectileConfig {
-                id,
-                speed,
-                lifetime_s,
-                affected_by_gravity,
-                gravity_scale,
-                align_to_velocity,
-                model_rotation,
-                muzzle_socket,
-                max_bounces,
-                bounce_speed_loss,
-                hardness,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SetProjectileConfig {
+                    id,
+                    speed,
+                    lifetime_s,
+                    affected_by_gravity,
+                    gravity_scale,
+                    align_to_velocity,
+                    model_rotation,
+                    muzzle_socket,
+                    max_bounces,
+                    bounce_speed_loss,
+                    hardness,
+                },
+            )) => {
                 let prev = self.projectile_config_for(id);
                 self.set_projectile_config(
                     id,
@@ -147,13 +164,15 @@ impl State {
                     },
                 );
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::FireProjectile {
-                template_id,
-                from_id,
-                dir_x,
-                dir_y,
-                dir_z,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::FireProjectile {
+                    template_id,
+                    from_id,
+                    dir_x,
+                    dir_y,
+                    dir_z,
+                },
+            )) => {
                 let _ = self.fire_projectile_from_template(
                     template_id,
                     from_id,

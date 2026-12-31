@@ -1,4 +1,8 @@
-pub use crate::engine3d::engine_command::{EngineCommand, EngineCommand3dOnly};
+pub use crate::engine3d::engine_command::{
+    AnimationCommand, BuildCommand, EdgeRadiusTargets, EngineCommand, EngineCommand3dOnly,
+    EntitiesCommand, ModelsCommand, ParticlesCommand, RenderingCommand, SceneCommand,
+    SocketsCommand, TerrainCommand, WorldGenCommand,
+};
 pub use rai_engine_core::ipc::{
     AddPlayerUiButtonPayload, AnimScriptData, AnimationFrameData, AxisValue, ControlBindingsData,
     ControlScriptData, EngineCommandCommon, EntityRestorePhysics, EntityRestoreTransform,

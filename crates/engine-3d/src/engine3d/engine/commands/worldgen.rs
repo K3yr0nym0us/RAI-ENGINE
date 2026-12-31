@@ -8,47 +8,61 @@ use super::*;
 impl State {
     pub fn cmd_worldgen(&mut self, cmd: EngineCommand) -> Option<EngineCommand> {
         match cmd {
-            EngineCommand::Only3d(EngineCommand3dOnly::WorldGenSetLibraryPath { path }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::WorldGen(
+                WorldGenCommand::WorldGenSetLibraryPath { path },
+            )) => {
                 self.worldgen_set_library_path(path);
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::WorldGenSetConfig { config_json }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::WorldGen(
+                WorldGenCommand::WorldGenSetConfig { config_json },
+            )) => {
                 self.worldgen_set_config(config_json);
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::WorldGenStart { replace_world }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::WorldGen(
+                WorldGenCommand::WorldGenStart { replace_world },
+            )) => {
                 self.worldgen_start(replace_world, true);
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::WorldGenStop) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::WorldGen(WorldGenCommand::WorldGenStop)) => {
                 self.worldgen_stop();
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::WorldGenReset) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::WorldGen(
+                WorldGenCommand::WorldGenReset,
+            )) => {
                 self.worldgen_reset();
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::WorldGenUnload) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::WorldGen(
+                WorldGenCommand::WorldGenUnload,
+            )) => {
                 self.worldgen_unload();
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::WorldGenScatter { rules_json }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::WorldGen(
+                WorldGenCommand::WorldGenScatter { rules_json },
+            )) => {
                 self.worldgen_scatter(&rules_json);
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetBlueprintCollision {
-                blueprint_id,
-                collision,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(
+                BuildCommand::SetBlueprintCollision {
+                    blueprint_id,
+                    collision,
+                },
+            )) => {
                 self.set_blueprint_collision(&blueprint_id, collision);
                 self.send_blueprints_list();
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::ListBlueprints) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(BuildCommand::ListBlueprints)) => {
                 self.send_blueprints_list();
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::UpdateBlueprint {
+            EngineCommand::Only3d(EngineCommand3dOnly::Build(BuildCommand::UpdateBlueprint {
                 blueprint_id,
                 name,
                 category,
@@ -59,7 +73,7 @@ impl State {
                 rotation,
                 scripts,
                 ground_blend,
-            }) => {
+            })) => {
                 self.update_blueprint(crate::engine3d::config_3d::worldgen::BlueprintPatch {
                     blueprint_id,
                     name,
@@ -74,14 +88,16 @@ impl State {
                 });
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::TerraformGround {
-                shape,
-                center_x,
-                center_z,
-                size,
-                delta_height,
-                rotation,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Terrain(
+                TerrainCommand::TerraformGround {
+                    shape,
+                    center_x,
+                    center_z,
+                    size,
+                    delta_height,
+                    rotation,
+                },
+            )) => {
                 self.terraform_ground_ipc(
                     rai_engine_core::terraform::TerraformSegment::new_rotated(
                         shape,
@@ -94,14 +110,16 @@ impl State {
                 );
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetSculptTool {
-                mode,
-                radius,
-                strength,
-                falloff,
-                detail,
-                symmetry,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Terrain(
+                TerrainCommand::SetSculptTool {
+                    mode,
+                    radius,
+                    strength,
+                    falloff,
+                    detail,
+                    symmetry,
+                },
+            )) => {
                 self.cancel_active_editor_tool();
                 self.activate_sculpt(crate::engine3d::config_3d::sculpt::SculptBrush {
                     mode,
@@ -113,20 +131,22 @@ impl State {
                 });
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SculptObject {
+            EngineCommand::Only3d(EngineCommand3dOnly::Terrain(TerrainCommand::SculptObject {
                 id,
                 strokes,
                 detail,
                 symmetry,
-            }) => {
+            })) => {
                 self.sculpt_object_ipc(id, &strokes, detail, symmetry);
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::ResetSculpt { id }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Terrain(TerrainCommand::ResetSculpt {
+                id,
+            })) => {
                 self.reset_sculpt_ipc(id);
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::CutEntity {
+            EngineCommand::Only3d(EngineCommand3dOnly::Terrain(TerrainCommand::CutEntity {
                 id,
                 shape,
                 position,
@@ -135,7 +155,7 @@ impl State {
                 height,
                 depth,
                 rotation_degrees,
-            }) => {
+            })) => {
                 match crate::engine3d::merge::cut::CutShape::parse(&shape) {
                     Ok(shape) => self.cut_entity_ipc(
                         id,
@@ -153,14 +173,14 @@ impl State {
                 }
                 None
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetCutTool {
+            EngineCommand::Only3d(EngineCommand3dOnly::Terrain(TerrainCommand::SetCutTool {
                 active,
                 shape,
                 width,
                 height,
                 depth,
                 rotation_degrees,
-            }) => {
+            })) => {
                 self.set_cut_tool_ipc(active, &shape, width, height, depth, rotation_degrees);
                 None
             }

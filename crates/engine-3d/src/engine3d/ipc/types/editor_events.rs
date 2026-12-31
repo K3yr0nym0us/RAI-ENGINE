@@ -266,6 +266,8 @@ pub struct EntityListBoxShape {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub texture: Option<String>,
     pub collision: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge_radii: Option<[f32; 12]>,
 }
 
 /// Item de la lista de entidades de la escena activa (`entity_list`).

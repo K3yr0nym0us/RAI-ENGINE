@@ -413,6 +413,13 @@ pub struct BoxShapeSnapshot {
     pub steps: u32,
     /// Collision enabled for this shape.
     pub collision: bool,
+    /// Per-edge fillet radii for cube figures in world metres, indexed:
+    /// 0 front_left, 1 front_right, 2 back_right, 3 back_left (vertical);
+    /// 4 top_front, 5 top_right, 6 top_back, 7 top_left;
+    /// 8 bottom_front, 9 bottom_right, 10 bottom_back, 11 bottom_left.
+    /// `None` or all zero means sharp edges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge_radii: Option<[f32; 12]>,
 }
 
 impl Default for BoxShapeSnapshot {
@@ -427,7 +434,16 @@ impl Default for BoxShapeSnapshot {
             texture_repeat: [1.0, 1.0],
             steps: 6,
             collision: true,
+            edge_radii: None,
         }
+    }
+}
+
+impl BoxShapeSnapshot {
+    /// Whether any edge has a positive rounding radius.
+    pub fn has_edge_radii(&self) -> bool {
+        self.edge_radii
+            .is_some_and(|radii| radii.iter().any(|radius| *radius > 0.0))
     }
 }
 

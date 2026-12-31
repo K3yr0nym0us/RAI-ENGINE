@@ -22,8 +22,8 @@ use crate::engine3d::engine::entity_restore::{
 };
 use crate::engine3d::engine::{State, UndoAction};
 use crate::engine3d::ipc::{
-    BlueprintPartMeta, BoxShapeSnapshot, EngineCommand, EngineCommand3dOnly, EngineCommandCommon,
-    EngineEvent, send_event,
+    AnimationCommand, BlueprintPartMeta, BoxShapeSnapshot, EngineCommand, EngineCommand3dOnly,
+    EngineCommandCommon, EngineEvent, send_event,
 };
 use crate::engine3d::merge::SharedMergedMesh;
 use crate::engine3d::merge::spawn::MergedSpawn;
@@ -475,13 +475,13 @@ impl State {
             ));
         }
         for name in part.root_motion_animations.iter().flatten() {
-            self.handle_command(EngineCommand::Only3d(
-                EngineCommand3dOnly::SetAnimationRootMotion {
+            self.handle_command(EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+                AnimationCommand::SetAnimationRootMotion {
                     id,
                     animation_id: name.clone(),
                     enabled: true,
                 },
-            ));
+            )));
         }
         self.apply_retarget_source_from_restore(id, &part.retarget_clips);
         if let Some(bindings) = part.control_bindings.clone() {

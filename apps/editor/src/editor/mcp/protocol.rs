@@ -498,7 +498,14 @@ fn selected_entity_fields(args: &Value) -> Result<Vec<String>, String> {
 fn project_box_shape(shape: &Value) -> Value {
     let mut out = serde_json::Map::new();
     if let Some(object) = shape.as_object() {
-        for key in ["shape", "width", "height", "depth", "collision"] {
+        for key in [
+            "shape",
+            "width",
+            "height",
+            "depth",
+            "collision",
+            "edge_radii",
+        ] {
             if let Some(value) = object.get(key).filter(|value| !value.is_null()) {
                 out.insert(key.to_string(), value.clone());
             }

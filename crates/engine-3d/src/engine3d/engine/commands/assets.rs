@@ -17,12 +17,12 @@ impl State {
                     self.load_model(&path, category, kind);
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::LoadModelAsset {
+            EngineCommand::Only3d(EngineCommand3dOnly::Models(ModelsCommand::LoadModelAsset {
                 path,
                 name,
                 category,
                 groups,
-            }) => {
+            })) => {
                 if let Some(groups) = groups {
                     self.start_imported_model_pipeline_with_groups(
                         &path,
@@ -34,11 +34,13 @@ impl State {
                     self.register_model_asset(&path, &name, category.as_deref());
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::AnalyzeModelAsset {
-                path,
-                name,
-                category,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Models(
+                ModelsCommand::AnalyzeModelAsset {
+                    path,
+                    name,
+                    category,
+                },
+            )) => {
                 let name = name
                     .filter(|value| !value.trim().is_empty())
                     .unwrap_or_else(|| {
@@ -71,7 +73,9 @@ impl State {
                     }),
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::RemoveModelAsset { model_id }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Models(
+                ModelsCommand::RemoveModelAsset { model_id },
+            )) => {
                 let removed = self
                     .imported_model_registry
                     .get(&model_id)
@@ -94,19 +98,23 @@ impl State {
                     );
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::GetModelsList) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Models(ModelsCommand::GetModelsList)) => {
                 self.send_models_list();
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::RenderModelThumbnail {
-                model_id,
-                size,
-                request_id,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Models(
+                ModelsCommand::RenderModelThumbnail {
+                    model_id,
+                    size,
+                    request_id,
+                },
+            )) => {
                 // Solo encola: el render ocurre en `render_into` con presupuesto
                 // por frame, para no bloquear el hilo del motor.
                 self.queue_model_thumbnail(model_id, size, request_id);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::GlobalizeModel { model_id }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Models(ModelsCommand::GlobalizeModel {
+                model_id,
+            })) => {
                 // Globalizar también carga GPU on demand y reemite `models_list`.
                 self.globalize_model_asset(&model_id);
             }

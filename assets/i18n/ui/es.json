@@ -12868,6 +12868,86 @@
       "template": {
         "text": "Haz clic en una superficie para cortar, Esc para salir"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Bottom"
+      },
+      "source": "Bottom",
+      "template": {
+        "text": "Inferior"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click an edge to select it. Green edges are rounded."
+      },
+      "source": "Click an edge to select it. Green edges are rounded.",
+      "template": {
+        "text": "Haz clic en una arista para seleccionarla. Las aristas verdes están redondeadas."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edge rounding"
+      },
+      "source": "Edge rounding",
+      "template": {
+        "text": "Redondeo de aristas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset"
+      },
+      "source": "Reset",
+      "template": {
+        "text": "Restablecer"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset all edges"
+      },
+      "source": "Reset all edges",
+      "template": {
+        "text": "Restablecer todas las aristas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select one or more edges"
+      },
+      "source": "Select one or more edges",
+      "template": {
+        "text": "Selecciona una o más aristas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Top"
+      },
+      "source": "Top",
+      "template": {
+        "text": "Superior"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vertical"
+      },
+      "source": "Vertical",
+      "template": {
+        "text": "Vertical"
+      }
     }
   ]
 }

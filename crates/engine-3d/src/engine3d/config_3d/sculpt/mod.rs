@@ -13,7 +13,7 @@ use crate::engine3d::config_3d::placement_ghost::shape_local_bounds;
 use crate::engine3d::ipc::BoxShapeSnapshot;
 use crate::engine3d::merge::SharedMergedMesh;
 use crate::engine3d::merge::data::{MergedMesh, MergedPart, MergedSubmesh, SculptOrigin};
-use crate::engine3d::mesh::{BoxShapeKind, build_shape_cpu};
+use crate::engine3d::mesh::{BoxShapeKind, build_box_shape_cpu};
 
 pub use tool::{SculptBrush, SculptStrokeInProgress};
 
@@ -27,7 +27,7 @@ pub struct SculptState {
 /// The figure as a merged mesh that remembers the figure.
 pub fn figure_mesh(shape: &BoxShapeSnapshot) -> MergedMesh {
     let kind = BoxShapeKind::parse(&shape.shape);
-    let (vertices, indices, _) = build_shape_cpu(kind, shape.texture_repeat, shape.steps);
+    let (vertices, indices, _) = build_box_shape_cpu(shape);
     let (min, max) = shape_local_bounds(kind);
     let (min, max) = (Vec3::from_array(min), Vec3::from_array(max));
     MergedMesh {

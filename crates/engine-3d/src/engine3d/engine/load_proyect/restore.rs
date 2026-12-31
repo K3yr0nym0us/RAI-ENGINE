@@ -195,13 +195,13 @@ pub fn apply_entity_animations(state: &mut State, id: u32, animations: Option<&[
                 state.model_clip_defaults.insert(id, anim.id.clone());
             }
             if anim.root_motion == Some(true) {
-                state.handle_command(EngineCommand::Only3d(
-                    EngineCommand3dOnly::SetAnimationRootMotion {
+                state.handle_command(EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+                    AnimationCommand::SetAnimationRootMotion {
                         id,
                         animation_id: anim.id.clone(),
                         enabled: true,
                     },
-                ));
+                )));
             }
             continue;
         }
@@ -303,13 +303,13 @@ pub fn apply_full_entity_restore(
     // Re-registramos los flags después, sin reintroducir animaciones sprite.
     if let Some(animations) = pending.animations.as_deref() {
         for anim in animations.iter().filter(|a| a.root_motion.unwrap_or(false)) {
-            state.handle_command(EngineCommand::Only3d(
-                EngineCommand3dOnly::SetAnimationRootMotion {
+            state.handle_command(EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+                AnimationCommand::SetAnimationRootMotion {
                     id,
                     animation_id: anim.id.clone(),
                     enabled: true,
                 },
-            ));
+            )));
         }
     }
 

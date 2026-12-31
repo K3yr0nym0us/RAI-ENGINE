@@ -468,8 +468,10 @@ pub(crate) fn process_commands(app: &mut EditorApp, commands: &mut Vec<Value>) {
     let mut extra = Vec::new();
     // A change of shape, color or texture of the source updates its blueprint.
     for command in commands.iter() {
-        if command.get("cmd").and_then(Value::as_str) == Some("set_box_shape")
-            && let Some(id) = command.get("id").and_then(Value::as_u64)
+        if matches!(
+            command.get("cmd").and_then(Value::as_str),
+            Some("set_box_shape" | "set_edge_radius")
+        ) && let Some(id) = command.get("id").and_then(Value::as_u64)
             && is_source(app, id)
             && let Some(blueprint_id) = linked_blueprint(app, id)
             && !find_blueprint(app, &blueprint_id).is_some_and(is_group_blueprint)

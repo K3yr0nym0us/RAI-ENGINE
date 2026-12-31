@@ -12868,6 +12868,86 @@
       "template": {
         "text": "点击表面进行切割，按 Esc 退出"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Bottom"
+      },
+      "source": "Bottom",
+      "template": {
+        "text": "底部"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click an edge to select it. Green edges are rounded."
+      },
+      "source": "Click an edge to select it. Green edges are rounded.",
+      "template": {
+        "text": "点击边缘以选中。绿色边缘表示已圆角。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edge rounding"
+      },
+      "source": "Edge rounding",
+      "template": {
+        "text": "边缘圆角"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset"
+      },
+      "source": "Reset",
+      "template": {
+        "text": "重置"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset all edges"
+      },
+      "source": "Reset all edges",
+      "template": {
+        "text": "重置所有边缘"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select one or more edges"
+      },
+      "source": "Select one or more edges",
+      "template": {
+        "text": "请选择一个或多个边缘"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Top"
+      },
+      "source": "Top",
+      "template": {
+        "text": "顶部"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vertical"
+      },
+      "source": "Vertical",
+      "template": {
+        "text": "竖直"
+      }
     }
   ]
 }

@@ -201,6 +201,9 @@ impl State {
         if self.sync_merged_collider(id, body_type) {
             return;
         }
+        if self.try_set_rounded_cube_physics(id, body_type) {
+            return;
+        }
         let Some(t) = self.world.get::<Transform>(id).cloned() else {
             return;
         };
@@ -229,6 +232,9 @@ impl State {
     /// Colisión de placeholders (`[Box]`, `[Merged]`, `[EditorBox]`): caja alineada
     /// con el transform completo y con los bounds reales de su geometría.
     pub fn set_entity_physics_from_transform_box(&mut self, id: EntityId, body_type: &str) {
+        if self.try_set_rounded_cube_physics(id, body_type) {
+            return;
+        }
         let Some(t) = self.world.get::<Transform>(id).cloned() else {
             return;
         };
@@ -237,6 +243,67 @@ impl State {
         let pos = physics_body_world_center(&t, bounds, "", half);
         self.physics
             .set_entity_physics(id, true, body_type, pos, t.rotation, half);
+    }
+
+    fn try_set_rounded_cube_physics(&mut self, id: EntityId, body_type: &str) -> bool {
+        let Some(shape) = self
+            .save_registry
+            .meta
+            .get(&id)
+            .and_then(|meta| meta.box_shape.clone())
+        else {
+            return false;
+        };
+        if crate::engine3d::mesh::BoxShapeKind::parse(&shape.shape)
+            != crate::engine3d::mesh::BoxShapeKind::Cube
+            || !shape.has_edge_radii()
+        {
+            return false;
+        }
+        let Some(t) = self.world.get::<Transform>(id).cloned() else {
+            return false;
+        };
+        let mut shape = shape;
+        shape.width = t.scale.x.abs().max(0.05);
+        shape.height = t.scale.y.abs().max(0.05);
+        shape.depth = t.scale.z.abs().max(0.05);
+        crate::engine3d::mesh::sanitize_box_shape_geometry(&mut shape);
+        if !shape.has_edge_radii() {
+            return false;
+        }
+        let (vertices, indices, _) = crate::engine3d::mesh::build_box_shape_cpu(&shape);
+        let points: Vec<rapier3d::prelude::Vector> = vertices
+            .iter()
+            .map(|vertex| {
+                rapier3d::prelude::Vector::new(
+                    vertex.position[0] * t.scale.x,
+                    vertex.position[1] * t.scale.y,
+                    vertex.position[2] * t.scale.z,
+                )
+            })
+            .collect();
+        let mirrored = t.scale.x * t.scale.y * t.scale.z < 0.0;
+        let triangles: Vec<[u32; 3]> = indices
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|tri| {
+                if mirrored {
+                    [tri[0], tri[2], tri[1]]
+                } else {
+                    *tri
+                }
+            })
+            .collect();
+        self.physics.set_entity_mesh_collider(
+            id,
+            body_type,
+            t.position.to_array(),
+            t.rotation,
+            points.clone(),
+            triangles,
+            points,
+        )
     }
 
     /// Colisión esférica para marcador `[Ball]`.
@@ -302,8 +369,20 @@ impl State {
                 .meta
                 .get(&id)
                 .is_some_and(|meta| meta.merged_mesh.is_some());
-        let direct_pose =
-            merged_static || self.is_plane_wall_entity(id) || self.entity_uses_sphere_physics(id);
+        let rounded_static = self
+            .save_registry
+            .meta
+            .get(&id)
+            .and_then(|meta| meta.box_shape.as_ref())
+            .is_some_and(|shape| {
+                crate::engine3d::mesh::BoxShapeKind::parse(&shape.shape)
+                    == crate::engine3d::mesh::BoxShapeKind::Cube
+                    && shape.has_edge_radii()
+            });
+        let direct_pose = merged_static
+            || rounded_static
+            || self.is_plane_wall_entity(id)
+            || self.entity_uses_sphere_physics(id);
         let (position, rotation) = if direct_pose {
             (t.position.to_array(), t.rotation)
         } else {

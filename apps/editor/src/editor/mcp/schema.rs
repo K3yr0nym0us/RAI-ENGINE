@@ -7,8 +7,48 @@ use std::sync::OnceLock;
 use serde_json::{Map, Value, json};
 
 const COMMON: &str = include_str!("../../../../../crates/core/src/ipc/commands.rs");
-const ONLY_3D: &str =
-    include_str!("../../../../../crates/engine-3d/src/engine3d/engine_command.rs");
+const ONLY_3D: &[(&str, &str)] = &[
+    (
+        "ModelsCommand",
+        include_str!("../../../../../crates/engine-3d/src/engine3d/engine_command/models.rs"),
+    ),
+    (
+        "BuildCommand",
+        include_str!("../../../../../crates/engine-3d/src/engine3d/engine_command/build.rs"),
+    ),
+    (
+        "WorldGenCommand",
+        include_str!("../../../../../crates/engine-3d/src/engine3d/engine_command/world_gen.rs"),
+    ),
+    (
+        "SceneCommand",
+        include_str!("../../../../../crates/engine-3d/src/engine3d/engine_command/scene.rs"),
+    ),
+    (
+        "EntitiesCommand",
+        include_str!("../../../../../crates/engine-3d/src/engine3d/engine_command/entities.rs"),
+    ),
+    (
+        "AnimationCommand",
+        include_str!("../../../../../crates/engine-3d/src/engine3d/engine_command/animation.rs"),
+    ),
+    (
+        "SocketsCommand",
+        include_str!("../../../../../crates/engine-3d/src/engine3d/engine_command/sockets.rs"),
+    ),
+    (
+        "RenderingCommand",
+        include_str!("../../../../../crates/engine-3d/src/engine3d/engine_command/rendering.rs"),
+    ),
+    (
+        "ParticlesCommand",
+        include_str!("../../../../../crates/engine-3d/src/engine3d/engine_command/particles.rs"),
+    ),
+    (
+        "TerrainCommand",
+        include_str!("../../../../../crates/engine-3d/src/engine3d/engine_command/terrain.rs"),
+    ),
+];
 const ONLY_2D: &str =
     include_str!("../../../../../crates/engine-2d/src/engine2d/engine_command.rs");
 /// Files declaring the types nested inside command fields.
@@ -149,6 +189,31 @@ const RANGES: &[(&str, &str, &str)] = &[
     ("*", "blueprint.box_shape.depth", "metres, unbounded"),
     ("*", "shape.steps", "1..64 (stairs)"),
     ("*", "blueprint.box_shape.steps", "1..64 (stairs)"),
+    (
+        "*",
+        "shape.edge_radii",
+        "12 cube edge radii in world metres, each 0..half face extent",
+    ),
+    (
+        "*",
+        "blueprint.box_shape.edge_radii",
+        "12 cube edge radii in world metres, each 0..half face extent",
+    ),
+    (
+        "*",
+        "edge_radii",
+        "12 cube edge radii in world metres, each 0..half face extent",
+    ),
+    (
+        "set_edge_radius",
+        "edges",
+        "edge name array or preset all|vertical|top|bottom",
+    ),
+    (
+        "set_edge_radius",
+        "radius",
+        "world metres >= 0; 0 removes rounding",
+    ),
     ("*", "shape.texture_repeat", "[u,v] tiles, unbounded"),
     (
         "*",
@@ -792,10 +857,14 @@ fn schema() -> &'static Schema {
             }
             items
         };
+        let mut only_3d = Vec::new();
+        for (name, source) in ONLY_3D {
+            only_3d.extend(commands(*source, *name));
+        }
         Schema {
             common: commands(COMMON, "EngineCommandCommon"),
             only_2d: commands(ONLY_2D, "EngineCommand2dOnly"),
-            only_3d: commands(ONLY_3D, "EngineCommand3dOnly"),
+            only_3d,
             types,
         }
     })

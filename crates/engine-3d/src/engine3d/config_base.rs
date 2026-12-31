@@ -81,6 +81,7 @@ impl State {
         self.water.mass.forget_gpu();
         self.editor_box_mesh_idx = None;
         self.editor_box_tex_idx = None;
+        self.box_shape_mesh_cache.clear();
         self.shared_white_tex_idx = None;
         self.flat_figure_tex_indices.clear();
         self.mat_val_label_mesh_idx = None;

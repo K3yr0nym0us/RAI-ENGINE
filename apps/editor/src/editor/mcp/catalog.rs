@@ -414,6 +414,7 @@ fn only3d_commands() -> &'static [&'static str] {
         "set_reflection_mode",
         "set_rt_tier",
         "set_reflection_probes",
+        "set_edge_radius",
         "spawn_reflection_probe",
         "set_reflection_debug_view",
         "set_ssr_debug_mode",

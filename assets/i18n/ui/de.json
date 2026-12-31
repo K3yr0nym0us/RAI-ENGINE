@@ -12868,6 +12868,86 @@
       "template": {
         "text": "Auf eine Oberfläche klicken zum Schneiden, Esc zum Beenden"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Bottom"
+      },
+      "source": "Bottom",
+      "template": {
+        "text": "Unten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click an edge to select it. Green edges are rounded."
+      },
+      "source": "Click an edge to select it. Green edges are rounded.",
+      "template": {
+        "text": "Klicke auf eine Kante, um sie auszuwählen. Grüne Kanten sind gerundet."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edge rounding"
+      },
+      "source": "Edge rounding",
+      "template": {
+        "text": "Kantenrundung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset"
+      },
+      "source": "Reset",
+      "template": {
+        "text": "Zurücksetzen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset all edges"
+      },
+      "source": "Reset all edges",
+      "template": {
+        "text": "Alle Kanten zurücksetzen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select one or more edges"
+      },
+      "source": "Select one or more edges",
+      "template": {
+        "text": "Eine oder mehrere Kanten auswählen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Top"
+      },
+      "source": "Top",
+      "template": {
+        "text": "Oben"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vertical"
+      },
+      "source": "Vertical",
+      "template": {
+        "text": "Vertikal"
+      }
     }
   ]
 }

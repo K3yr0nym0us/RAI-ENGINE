@@ -7,7 +7,7 @@ use super::union::{Material, PartBox, SourceSolid, SourceTriangle};
 use crate::engine3d::config_3d::placement_ghost::shape_local_bounds;
 use crate::engine3d::ecs::Transform;
 use crate::engine3d::ipc::BoxShapeSnapshot;
-use crate::engine3d::mesh::{BoxShapeKind, build_shape_cpu};
+use crate::engine3d::mesh::{BoxShapeKind, build_box_shape_cpu};
 
 fn material_index(materials: &mut Vec<Material>, material: Material) -> usize {
     materials
@@ -70,7 +70,7 @@ pub fn figure_solid(
 ) -> Result<SourceSolid, String> {
     let placed = Placed::new(transform)?;
     let kind = BoxShapeKind::parse(&shape.shape);
-    let (vertices, indices, _) = build_shape_cpu(kind, shape.texture_repeat, shape.steps);
+    let (vertices, indices, _) = build_box_shape_cpu(shape);
     let material = material_index(
         materials,
         Material {

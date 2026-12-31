@@ -367,16 +367,20 @@ mod tests {
 
     #[test]
     fn remove_command_roundtrips_through_engine_parser_and_event() {
-        use rai_engine_3d::engine3d::ipc::{EngineCommand, EngineCommand3dOnly, EngineEvent};
+        use rai_engine_3d::engine3d::ipc::{
+            AnimationCommand, EngineCommand, EngineCommand3dOnly, EngineEvent,
+        };
 
         // Editor payload (single clip and remove-all) must parse in the engine.
         let one = remove_command(7, "model_hero", Some("anim_wave"));
         match serde_json::from_value::<EngineCommand>(one).expect("single remove IPC") {
-            EngineCommand::Only3d(EngineCommand3dOnly::RemoveRetargetSource {
-                target_id,
-                source_model_id,
-                clip_id,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+                AnimationCommand::RemoveRetargetSource {
+                    target_id,
+                    source_model_id,
+                    clip_id,
+                },
+            )) => {
                 assert_eq!(target_id, 7);
                 assert_eq!(source_model_id.as_deref(), Some("model_hero"));
                 assert_eq!(clip_id.as_deref(), Some("anim_wave"));
@@ -385,11 +389,13 @@ mod tests {
         }
         let all = remove_command(9, "", None);
         match serde_json::from_value::<EngineCommand>(all).expect("remove-all IPC") {
-            EngineCommand::Only3d(EngineCommand3dOnly::RemoveRetargetSource {
-                target_id,
-                source_model_id,
-                clip_id,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+                AnimationCommand::RemoveRetargetSource {
+                    target_id,
+                    source_model_id,
+                    clip_id,
+                },
+            )) => {
                 assert_eq!(target_id, 9);
                 assert_eq!(source_model_id.as_deref(), Some(""));
                 assert_eq!(clip_id, None);

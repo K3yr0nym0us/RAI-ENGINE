@@ -8,6 +8,7 @@ use crate::editor::assets::AssetEntry;
 use crate::editor::cli::Locale;
 use crate::editor::entity_properties::{EntityPropertiesState, PropTab};
 use crate::editor::i18n::tr;
+use crate::editor::shape_edges;
 use crate::editor::theme;
 use crate::editor::ui::number_draft::format_number;
 use crate::editor::ui::sidebar_right::particles::emitter_command_for;
@@ -26,6 +27,8 @@ const BLEND_HEIGHT_WIDTH: f32 = 84.0;
 const MAX_BLEND_HEIGHT: f32 = 2.0;
 /// Transparency slider ceiling: glass never reaches zero alpha.
 const MAX_GLASS_TRANSPARENCY_PERCENT: f32 = (1.0 - MIN_GLASS_ALPHA) * 100.0;
+/// Smallest slider ceiling for edge rounding, so tiny figures stay editable.
+const MIN_EDGE_RADIUS_MAX: f32 = 0.05;
 
 pub(super) fn physics(
     ui: &mut egui::Ui,
@@ -891,6 +894,10 @@ pub(super) fn shape_tab(
         changed = true;
     }
 
+    if shape.shape == "cube" {
+        edge_rounding_section(ui, state, locale, id, commands);
+    }
+
     ui.add_space(10.0);
     section_label(ui, &t(locale, "Color"));
     ui.add_space(4.0);
@@ -1046,8 +1053,151 @@ pub(super) fn shape_tab(
 
     if changed {
         state.box_shape = Some(shape.clone());
-        if let Ok(shape_value) = serde_json::to_value(&shape) {
+        if let Ok(mut shape_value) = serde_json::to_value(&shape) {
+            if shape.shape == "cube" || state.edge_radii.has_edge_data() {
+                shape_edges::write_edge_radii(&mut shape_value, &state.edge_radii.radii);
+            }
             commands.push(json!({ "cmd": "set_box_shape", "id": id, "shape": shape_value }));
         }
+    }
+}
+
+fn edge_rounding_section(
+    ui: &mut egui::Ui,
+    state: &mut EntityPropertiesState,
+    locale: Locale,
+    id: u64,
+    commands: &mut Vec<Value>,
+) {
+    let half_min_side = state
+        .box_shape
+        .as_ref()
+        .map(|shape| {
+            shape
+                .width
+                .abs()
+                .min(shape.height.abs())
+                .min(shape.depth.abs())
+                * 0.5
+        })
+        .unwrap_or(1.0);
+    let largest_radius = state
+        .edge_radii
+        .radii
+        .iter()
+        .copied()
+        .fold(0.0_f32, f32::max);
+    let max_radius = half_min_side.max(largest_radius).max(MIN_EDGE_RADIUS_MAX);
+
+    ui.add_space(10.0);
+    section_label(ui, &t(locale, "Edge rounding"));
+    ui.add_space(4.0);
+    let width = ui.available_width();
+    if let Some(edge) = widgets::cube_edge_diagram(
+        ui,
+        width,
+        &state.edge_radii.radii,
+        &state.edge_radii.selected,
+        &t(
+            locale,
+            "Click an edge to select it. Green edges are rounded.",
+        ),
+    ) {
+        state.edge_radii.toggle_edge(edge);
+    }
+
+    ui.add_space(6.0);
+    widgets::caption(
+        ui,
+        &format!(
+            "{}: {:.2}",
+            t(locale, "Radius (m)"),
+            state.edge_radii.slider
+        ),
+    );
+    ui.add_space(4.0);
+    let has_selection = state.edge_radii.has_selection();
+    let mut radius = state.edge_radii.slider.clamp(0.0, max_radius);
+    let slider_changed = ui
+        .add_enabled_ui(has_selection, |ui| {
+            widgets::range_slider(ui, &mut radius, 0.0, max_radius, 0.01, theme::ACCENT)
+        })
+        .inner;
+    if slider_changed {
+        state.edge_radii.set_slider(radius);
+    }
+    if !has_selection {
+        widgets::hint(ui, &t(locale, "Select one or more edges"));
+    }
+    let pointer_down = ui.input(|input| input.pointer.primary_down());
+    if let Some(commit) = state.edge_radii.take_slider_commit(pointer_down) {
+        commands.push(commit.command(id));
+    }
+
+    ui.add_space(8.0);
+    ui.columns(2, |columns| {
+        let width = columns[0].available_width();
+        if widgets::wide_button_click_sized(
+            &mut columns[0],
+            width,
+            icons::SQUARES_FOUR,
+            &t(locale, "All"),
+            &t(locale, "All"),
+            theme::ACCENT,
+        ) {
+            state.edge_radii.select_group(&shape_edges::ALL_EDGES);
+        }
+        let width = columns[1].available_width();
+        if widgets::wide_button_click_sized(
+            &mut columns[1],
+            width,
+            icons::ARROWS_VERTICAL,
+            &t(locale, "Vertical"),
+            &t(locale, "Vertical"),
+            theme::ACCENT,
+        ) {
+            state.edge_radii.select_group(&shape_edges::VERTICAL_EDGES);
+        }
+    });
+    ui.columns(2, |columns| {
+        let width = columns[0].available_width();
+        if widgets::wide_button_click_sized(
+            &mut columns[0],
+            width,
+            icons::ARROW_UP,
+            &t(locale, "Top"),
+            &t(locale, "Top"),
+            theme::ACCENT,
+        ) {
+            state.edge_radii.select_group(&shape_edges::TOP_EDGES);
+        }
+        let width = columns[1].available_width();
+        if widgets::wide_button_click_sized(
+            &mut columns[1],
+            width,
+            icons::ARROW_DOWN,
+            &t(locale, "Bottom"),
+            &t(locale, "Bottom"),
+            theme::ACCENT,
+        ) {
+            state.edge_radii.select_group(&shape_edges::BOTTOM_EDGES);
+        }
+    });
+    ui.add_space(8.0);
+    let can_reset = state.edge_radii.has_rounding();
+    let reset_clicked = ui
+        .add_enabled_ui(can_reset, |ui| {
+            widgets::wide_button_click_sized(
+                ui,
+                width,
+                icons::ARROW_COUNTER_CLOCKWISE,
+                &t(locale, "Reset"),
+                &t(locale, "Reset all edges"),
+                theme::DANGER,
+            )
+        })
+        .inner;
+    if reset_clicked {
+        commands.push(state.edge_radii.reset_all().command(id));
     }
 }

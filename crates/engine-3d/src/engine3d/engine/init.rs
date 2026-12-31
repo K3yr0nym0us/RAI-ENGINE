@@ -529,6 +529,7 @@ impl State {
             sun_icon_tex_idx: None,
             editor_box_mesh_idx: None,
             editor_box_tex_idx: None,
+            box_shape_mesh_cache: HashMap::new(),
             mat_val_label_mesh_idx: None,
             mat_val_texture_cache: HashMap::new(),
             plane_tool_wall_mesh_idx: None,

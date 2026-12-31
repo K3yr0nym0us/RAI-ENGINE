@@ -4,6 +4,43 @@
 use super::*;
 
 use crate::engine3d::config_3d::box_shape_sync;
+use crate::engine3d::mesh::{
+    EDGE_NAMES, ShapeMeshKey, clamp_edge_radii, create_box_shape_mesh, sanitize_box_shape_geometry,
+};
+
+fn parse_edge_selection(
+    edges: &crate::engine3d::ipc::EdgeRadiusTargets,
+) -> Result<Vec<usize>, String> {
+    match edges {
+        crate::engine3d::ipc::EdgeRadiusTargets::Preset(preset) => {
+            match preset.trim().to_ascii_lowercase().as_str() {
+                "all" => Ok((0..12).collect()),
+                "vertical" => Ok(vec![0, 1, 2, 3]),
+                "top" => Ok(vec![4, 5, 6, 7]),
+                "bottom" => Ok(vec![8, 9, 10, 11]),
+                other => Err(format!(
+                    "unknown edges preset '{other}': use all, vertical, top, bottom or an array of edge names"
+                )),
+            }
+        }
+        crate::engine3d::ipc::EdgeRadiusTargets::Names(names) => {
+            let mut out = Vec::new();
+            for raw in names {
+                let name = raw.trim().to_ascii_lowercase();
+                let Some(index) = EDGE_NAMES.iter().position(|edge| *edge == name) else {
+                    return Err(format!(
+                        "unknown edge '{raw}': expected one of {}",
+                        EDGE_NAMES.join(", ")
+                    ));
+                };
+                if !out.contains(&index) {
+                    out.push(index);
+                }
+            }
+            Ok(out)
+        }
+    }
+}
 
 fn normalized_quat(rotation: [f32; 4]) -> glam::Quat {
     let quat = glam::Quat::from_xyzw(rotation[0], rotation[1], rotation[2], rotation[3]);
@@ -42,14 +79,19 @@ impl State {
             return false;
         };
         let previous_repeat = shape.texture_repeat;
+        let previous_radii = shape.edge_radii;
         if !box_shape_sync::resize_box_shape_to_scale(&mut shape, scale) {
             return false;
         }
+        sanitize_box_shape_geometry(&mut shape);
         let Some(meta) = self.save_registry.meta.get_mut(&id) else {
             return false;
         };
         meta.box_shape = Some(shape.clone());
-        if shape.texture_repeat != previous_repeat {
+        let geometry_changed = shape.texture_repeat != previous_repeat
+            || shape.edge_radii.is_some()
+            || previous_radii.is_some();
+        if geometry_changed {
             let (mesh_idx, tex_idx) = self.ensure_box_shape_gpu_assets(&shape);
             if let Some(mesh) = self
                 .world
@@ -184,6 +226,7 @@ impl State {
         let label = self
             .resolve_entity_display_name(name, rai_engine_core::editor_defaults::entity_label::BOX);
         let box_shape = if let Some(mut shape) = box_shape {
+            sanitize_box_shape_geometry(&mut shape);
             shape.color[3] = crate::engine3d::mesh::figure_glass_alpha(shape.color[3]);
             self.resolve_box_shape_texture(&mut shape);
             Some(shape)
@@ -244,15 +287,17 @@ impl State {
         &mut self,
         shape: &crate::engine3d::ipc::BoxShapeSnapshot,
     ) -> (usize, usize) {
-        let kind = crate::engine3d::mesh::BoxShapeKind::parse(&shape.shape);
+        let mut clean = shape.clone();
+        sanitize_box_shape_geometry(&mut clean);
+        let key = ShapeMeshKey::for_shape(&clean);
+        let tex_idx = self.ensure_box_shape_texture(&clean);
+        if let Some(&mesh_idx) = self.box_shape_mesh_cache.get(&key) {
+            return (mesh_idx, tex_idx);
+        }
         let mesh_idx = self.meshes.len();
-        self.meshes.push(crate::engine3d::mesh::create_shape_mesh(
-            &self.vulkan,
-            kind,
-            shape.texture_repeat,
-            shape.steps,
-        ));
-        let tex_idx = self.ensure_box_shape_texture(shape);
+        self.meshes
+            .push(create_box_shape_mesh(&self.vulkan, &clean));
+        self.box_shape_mesh_cache.insert(key, mesh_idx);
         (mesh_idx, tex_idx)
     }
 
@@ -403,6 +448,85 @@ impl State {
         Some((shape, scale))
     }
 
+    pub(crate) fn apply_set_edge_radius(
+        &mut self,
+        id: crate::engine3d::ecs::EntityId,
+        edges: crate::engine3d::ipc::EdgeRadiusTargets,
+        radius: f32,
+    ) {
+        let Some((has_merged, shape)) = self
+            .save_registry
+            .meta
+            .get(&id)
+            .map(|meta| (meta.merged_mesh.is_some(), meta.box_shape.clone()))
+        else {
+            send_event(&EngineEvent::Error {
+                message: format!("Entity {id} not found"),
+            });
+            return;
+        };
+        if has_merged {
+            send_event(&EngineEvent::Error {
+                message: format!(
+                    "Entity {id} is sculpted or merged: reset its shape before editing it as a figure"
+                ),
+            });
+            return;
+        }
+        let Some(mut shape) = shape else {
+            send_event(&EngineEvent::Error {
+                message: format!("Entity {id} is not a figure"),
+            });
+            return;
+        };
+        let previous_shape = shape.clone();
+        if crate::engine3d::mesh::BoxShapeKind::parse(&shape.shape)
+            != crate::engine3d::mesh::BoxShapeKind::Cube
+        {
+            send_event(&EngineEvent::Error {
+                message: "Edge rounding is only supported on cube figures".to_string(),
+            });
+            return;
+        }
+        if !radius.is_finite() || radius < 0.0 {
+            send_event(&EngineEvent::Error {
+                message: "radius must be a finite number >= 0".to_string(),
+            });
+            return;
+        }
+        let indices = match parse_edge_selection(&edges) {
+            Ok(indices) => indices,
+            Err(message) => {
+                send_event(&EngineEvent::Error { message });
+                return;
+            }
+        };
+        let Some((before, before_scale)) = self.capture_box_shape_undo_snapshot(id) else {
+            return;
+        };
+        sanitize_box_shape_geometry(&mut shape);
+        let mut radii = shape.edge_radii.unwrap_or([0.0; 12]);
+        for index in indices {
+            radii[index] = radius;
+        }
+        radii = clamp_edge_radii(radii, [shape.width, shape.height, shape.depth]);
+        shape.edge_radii = radii.iter().any(|value| *value > 0.0).then_some(radii);
+        if previous_shape == shape {
+            return;
+        }
+        if !self.is_applying_undo {
+            self.redo_stack.clear();
+            self.undo_stack
+                .push(crate::engine3d::engine::UndoAction::RestoreBoxShape {
+                    id,
+                    before,
+                    before_scale,
+                });
+            self.sync_editor_scenes_undo_dirty_to_renderer();
+        }
+        self.apply_box_shape_snapshot(id, shape, before_scale, true);
+    }
+
     pub(crate) fn apply_box_shape_snapshot(
         &mut self,
         id: crate::engine3d::ecs::EntityId,
@@ -417,13 +541,6 @@ impl State {
         {
             return;
         }
-        shape.width = shape.width.abs().max(0.05);
-        shape.height = shape.height.abs().max(0.05);
-        shape.depth = shape.depth.abs().max(0.05);
-        shape.texture_repeat[0] = shape.texture_repeat[0].abs().max(0.01);
-        shape.texture_repeat[1] = shape.texture_repeat[1].abs().max(0.01);
-        shape.steps = shape.steps.clamp(1, 64);
-        shape.color[3] = crate::engine3d::mesh::figure_glass_alpha(shape.color[3]);
         if let Some(previous) = self
             .save_registry
             .meta
@@ -432,6 +549,8 @@ impl State {
         {
             box_shape_sync::resize_box_shape_after_snapshot_edit(&mut shape, &previous);
         }
+        sanitize_box_shape_geometry(&mut shape);
+        shape.color[3] = crate::engine3d::mesh::figure_glass_alpha(shape.color[3]);
 
         self.resolve_box_shape_texture(&mut shape);
         let (mesh_idx, tex_idx) = self.ensure_box_shape_gpu_assets(&shape);

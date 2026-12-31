@@ -44,20 +44,22 @@ impl State {
 
     pub(super) fn cmd_entities_interaction(&mut self, cmd: EngineCommand) -> Option<EngineCommand> {
         match cmd {
-            EngineCommand::Only3d(EngineCommand3dOnly::SetInteractable {
-                id,
-                enabled,
-                key,
-                once,
-                max_distance,
-                tooltip_id,
-                tooltip_distance,
-                trigger,
-                action,
-                action_name,
-                highlight,
-                highlight_color,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SetInteractable {
+                    id,
+                    enabled,
+                    key,
+                    once,
+                    max_distance,
+                    tooltip_id,
+                    tooltip_distance,
+                    trigger,
+                    action,
+                    action_name,
+                    highlight,
+                    highlight_color,
+                },
+            )) => {
                 let patch = crate::engine3d::ipc::InteractableConfig {
                     enabled,
                     key,
@@ -73,7 +75,9 @@ impl State {
                 };
                 self.apply_interactable_patch(id, &patch);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SyncInteractionTooltips { tooltips }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SyncInteractionTooltips { tooltips },
+            )) => {
                 let registry = &mut self.interaction_tooltip_registry;
                 registry.clear();
                 for value in &tooltips {

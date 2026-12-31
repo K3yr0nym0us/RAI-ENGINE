@@ -1026,6 +1026,7 @@ mod tests {
                     depth: 3.0,
                     texture: Some("library:stone".to_string()),
                     collision: true,
+                    edge_radii: None,
                 }),
                 merged: false,
                 has_script: true,

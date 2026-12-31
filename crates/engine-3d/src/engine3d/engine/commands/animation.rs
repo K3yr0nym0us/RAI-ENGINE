@@ -134,22 +134,26 @@ impl State {
                     logical_h: resolved_logical_h,
                 });
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetAnimationRootMotion {
-                id,
-                animation_id,
-                enabled,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+                AnimationCommand::SetAnimationRootMotion {
+                    id,
+                    animation_id,
+                    enabled,
+                },
+            )) => {
                 self.root_motion_by_clip
                     .entry(id)
                     .or_default()
                     .insert(animation_id, enabled);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetRetargetSource {
-                target_id,
-                source_model_id,
-                clip_id,
-                clip_root_motion,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+                AnimationCommand::SetRetargetSource {
+                    target_id,
+                    source_model_id,
+                    clip_id,
+                    clip_root_motion,
+                },
+            )) => {
                 // Per-clip transfer: only the sent clip is retargeted.
                 match self.set_entity_retarget_source(target_id, &source_model_id, &clip_id, true) {
                     Ok(key) => {
@@ -184,11 +188,13 @@ impl State {
                     }
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::RemoveRetargetSource {
-                target_id,
-                source_model_id,
-                clip_id,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+                AnimationCommand::RemoveRetargetSource {
+                    target_id,
+                    source_model_id,
+                    clip_id,
+                },
+            )) => {
                 let normalized_clip = clip_id
                     .as_deref()
                     .map(str::trim)

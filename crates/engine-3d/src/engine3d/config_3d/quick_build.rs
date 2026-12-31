@@ -13,8 +13,8 @@ use crate::engine3d::engine::entity_restore::{
 };
 use crate::engine3d::entity_save_meta::EntitySaveMeta;
 use crate::engine3d::ipc::{
-    BlueprintPlacementMeta, EngineCommand, EngineCommand3dOnly, EngineCommandCommon, EngineEvent,
-    SaveAnimationSnapshot, SaveScriptSnapshot, send_event,
+    AnimationCommand, BlueprintPlacementMeta, EngineCommand, EngineCommand3dOnly,
+    EngineCommandCommon, EngineEvent, SaveAnimationSnapshot, SaveScriptSnapshot, send_event,
 };
 use crate::engine3d::mesh::BoxShapeKind;
 use rai_engine_core::editor_defaults::entity_label_for_category;
@@ -173,13 +173,13 @@ pub(crate) fn apply_blueprint_instance_metadata(
         ));
     }
     for name in bp.root_motion_animations.iter().flatten() {
-        state.handle_command(EngineCommand::Only3d(
-            EngineCommand3dOnly::SetAnimationRootMotion {
+        state.handle_command(EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+            AnimationCommand::SetAnimationRootMotion {
                 id,
                 animation_id: name.clone(),
                 enabled: true,
             },
-        ));
+        )));
     }
     // Figures and merged entities already have their own collider.
     if bp.geometry.is_none() && (bp.colision || bp.physics_enabled) {

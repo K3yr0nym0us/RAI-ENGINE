@@ -369,6 +369,8 @@ pub(crate) struct EntityPropertiesState {
     pub is_shape: bool,
     /// Procedural shape config for `[Box]` entities (editable in Shape view).
     pub box_shape: Option<rai_engine_3d::engine3d::ipc::BoxShapeSnapshot>,
+    /// Per-edge rounding selection and radii for cube shapes.
+    pub edge_radii: crate::editor::shape_edges::EdgeRadiiState,
     /// Textures of the user's library, offered next to the engine's.
     pub user_textures: Vec<crate::editor::user_textures::UserTexture>,
     /// Categoría 3D de la entidad (`environment`, `weapon`, `object`, …): la
@@ -465,6 +467,7 @@ impl Default for EntityPropertiesState {
             shape_drafts: Default::default(),
             is_shape: Default::default(),
             box_shape: Default::default(),
+            edge_radii: Default::default(),
             user_textures: Vec::new(),
             entity_category: Default::default(),
             current_model_path: Default::default(),
@@ -627,13 +630,24 @@ impl EntityPropertiesState {
             .unwrap_or_default();
         // The engine's selection event is authoritative: figures placed in this
         // session have no project meta yet.
-        self.box_shape = selected
+        let edge_source = selected
+            .as_ref()
+            .and_then(|entity| entity.box_shape.as_ref())
+            .filter(|shape| shape.get("edge_radii").is_some())
+            .or_else(|| meta.get("box_shape"))
+            .or_else(|| {
+                selected
+                    .as_ref()
+                    .and_then(|entity| entity.box_shape.as_ref())
+            });
+        self.edge_radii.sync_from_box_shape(edge_source, id_changed);
+        let shape_value = selected
             .as_ref()
             .and_then(|e| e.box_shape.clone())
-            .or_else(|| meta.get("box_shape").cloned())
-            .and_then(|v| {
-                serde_json::from_value::<rai_engine_3d::engine3d::ipc::BoxShapeSnapshot>(v).ok()
-            });
+            .or_else(|| meta.get("box_shape").cloned());
+        self.box_shape = shape_value.and_then(|v| {
+            serde_json::from_value::<rai_engine_3d::engine3d::ipc::BoxShapeSnapshot>(v).ok()
+        });
         self.is_shape = self.box_shape.is_some();
         self.entity_category = if category3d.is_empty() {
             (!category.is_empty()).then(|| category.clone())

@@ -12868,6 +12868,86 @@
       "template": {
         "text": "Click on a surface to cut, Esc to exit"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Bottom"
+      },
+      "source": "Bottom",
+      "template": {
+        "text": "Bottom"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click an edge to select it. Green edges are rounded."
+      },
+      "source": "Click an edge to select it. Green edges are rounded.",
+      "template": {
+        "text": "Click an edge to select it. Green edges are rounded."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edge rounding"
+      },
+      "source": "Edge rounding",
+      "template": {
+        "text": "Edge rounding"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset"
+      },
+      "source": "Reset",
+      "template": {
+        "text": "Reset"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reset all edges"
+      },
+      "source": "Reset all edges",
+      "template": {
+        "text": "Reset all edges"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select one or more edges"
+      },
+      "source": "Select one or more edges",
+      "template": {
+        "text": "Select one or more edges"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Top"
+      },
+      "source": "Top",
+      "template": {
+        "text": "Top"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vertical"
+      },
+      "source": "Vertical",
+      "template": {
+        "text": "Vertical"
+      }
     }
   ]
 }

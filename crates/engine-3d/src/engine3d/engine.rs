@@ -714,6 +714,8 @@ pub struct State {
     /// Cubo blanco compartido para `[EditorBox]` (plantilla y manifiesto).
     pub editor_box_mesh_idx: Option<usize>,
     pub editor_box_tex_idx: Option<usize>,
+    /// Figure meshes shared by geometry identity (kind, size, radii, tiling).
+    pub box_shape_mesh_cache: HashMap<crate::engine3d::mesh::ShapeMeshKey, usize>,
     /// Quad + texturas cacheadas para la escena MatVal.
     pub mat_val_label_mesh_idx: Option<usize>,
     pub mat_val_texture_cache: HashMap<String, usize>,

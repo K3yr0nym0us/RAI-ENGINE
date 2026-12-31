@@ -66,25 +66,35 @@ impl State {
                 self.script_engine.detach_entity(id);
                 self.save_registry.script_sources.remove(&id);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetFootstepSetting { key, value }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SetFootstepSetting { key, value },
+            )) => {
                 if !self.set_footstep_setting(&key, value) {
                     log::warn!("[footstep] ajuste desconocido: {key}");
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetFootstepEntity {
-                id,
-                enabled,
-                intensity,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SetFootstepEntity {
+                    id,
+                    enabled,
+                    intensity,
+                },
+            )) => {
                 self.set_footstep_entity(id, enabled, intensity);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetBiomeFootsteps { sounds }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SetBiomeFootsteps { sounds },
+            )) => {
                 self.set_biome_footsteps(sounds);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetMudFootstep { sound }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SetMudFootstep { sound },
+            )) => {
                 self.footsteps.mud_sound = sound.trim().to_string();
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetSurfaceTextures { snow, mud }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Entities(
+                EntitiesCommand::SetSurfaceTextures { snow, mud },
+            )) => {
                 self.set_surface_textures(snow, mud);
             }
             other => return Some(other),

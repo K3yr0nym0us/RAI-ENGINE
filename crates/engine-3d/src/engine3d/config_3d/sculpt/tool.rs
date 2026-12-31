@@ -18,9 +18,7 @@ use crate::engine3d::ipc::{EngineEvent, send_event};
 use crate::engine3d::merge::SharedMergedMesh;
 use crate::engine3d::merge::data::{MERGED_MARKER, MergedMesh};
 use crate::engine3d::merge::spawn::merged_part;
-use crate::engine3d::mesh::{
-    BoxShapeKind, Vertex, create_shape_mesh, generate_tangents, upload, upload_mapped,
-};
+use crate::engine3d::mesh::{BoxShapeKind, Vertex, generate_tangents, upload, upload_mapped};
 
 /// Seconds between dabs while a button is held.
 const DAB_INTERVAL: f32 = 1.0 / 30.0;
@@ -184,8 +182,7 @@ impl State {
         let Some(component) = self.world.get::<MeshComponent>(id).cloned() else {
             return;
         };
-        let kind = BoxShapeKind::parse(&shape.shape);
-        let gpu = create_shape_mesh(&self.vulkan, kind, shape.texture_repeat, shape.steps);
+        let gpu = crate::engine3d::mesh::create_box_shape_mesh(&self.vulkan, shape);
         if let Some(slot) = self.meshes.get_mut(component.mesh_idx) {
             *slot = gpu;
         }

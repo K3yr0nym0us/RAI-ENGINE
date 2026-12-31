@@ -4,42 +4,44 @@ use rai_engine_core::scripting::ParticleEmitterPatch;
 impl State {
     pub(super) fn cmd_entities_particles(&mut self, cmd: EngineCommand) -> Option<EngineCommand> {
         match cmd {
-            EngineCommand::Only3d(EngineCommand3dOnly::AddParticleEmitter {
-                material,
-                position,
-                enabled,
-                radius,
-                rate,
-                max_particles,
-                velocity,
-                spread,
-                size,
-                size_variation,
-                life,
-                life_variation,
-                gravity,
-                drag,
-                turbulence,
-                ground_y,
-                spin,
-                billboard,
-                cohesion,
-                wind,
-                ground_collision,
-                accumulate,
-                splash,
-                bounciness,
-                friction,
-                size_end,
-                stretch,
-                color,
-                intensity,
-                range,
-                cast_shadows,
-                soft,
-                softness,
-                id,
-            }) => match crate::engine3d::particles::MaterialKind::from_wire(&material) {
+            EngineCommand::Only3d(EngineCommand3dOnly::Particles(
+                ParticlesCommand::AddParticleEmitter {
+                    material,
+                    position,
+                    enabled,
+                    radius,
+                    rate,
+                    max_particles,
+                    velocity,
+                    spread,
+                    size,
+                    size_variation,
+                    life,
+                    life_variation,
+                    gravity,
+                    drag,
+                    turbulence,
+                    ground_y,
+                    spin,
+                    billboard,
+                    cohesion,
+                    wind,
+                    ground_collision,
+                    accumulate,
+                    splash,
+                    bounciness,
+                    friction,
+                    size_end,
+                    stretch,
+                    color,
+                    intensity,
+                    range,
+                    cast_shadows,
+                    soft,
+                    softness,
+                    id,
+                },
+            )) => match crate::engine3d::particles::MaterialKind::from_wire(&material) {
                 Some(material) => {
                     let patch = ParticleEmitterPatch {
                         enabled,
@@ -87,41 +89,43 @@ impl State {
                     log::warn!("[partículas] material IPC no reconocido: {material}");
                 }
             },
-            EngineCommand::Only3d(EngineCommand3dOnly::SetParticleEmitter {
-                id,
-                enabled,
-                position,
-                radius,
-                rate,
-                max_particles,
-                velocity,
-                spread,
-                size,
-                size_variation,
-                life,
-                life_variation,
-                gravity,
-                drag,
-                turbulence,
-                ground_y,
-                spin,
-                billboard,
-                cohesion,
-                wind,
-                ground_collision,
-                accumulate,
-                splash,
-                bounciness,
-                friction,
-                size_end,
-                stretch,
-                color,
-                intensity,
-                range,
-                cast_shadows,
-                soft,
-                softness,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Particles(
+                ParticlesCommand::SetParticleEmitter {
+                    id,
+                    enabled,
+                    position,
+                    radius,
+                    rate,
+                    max_particles,
+                    velocity,
+                    spread,
+                    size,
+                    size_variation,
+                    life,
+                    life_variation,
+                    gravity,
+                    drag,
+                    turbulence,
+                    ground_y,
+                    spin,
+                    billboard,
+                    cohesion,
+                    wind,
+                    ground_collision,
+                    accumulate,
+                    splash,
+                    bounciness,
+                    friction,
+                    size_end,
+                    stretch,
+                    color,
+                    intensity,
+                    range,
+                    cast_shadows,
+                    soft,
+                    softness,
+                },
+            )) => {
                 let patch = ParticleEmitterPatch {
                     enabled,
                     position,
@@ -162,7 +166,9 @@ impl State {
                     log::warn!("[partículas] emisor {id} no encontrado");
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::RemoveParticleEmitter { id }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Particles(
+                ParticlesCommand::RemoveParticleEmitter { id },
+            )) => {
                 if self.particles.remove(id) {
                     if self.hovered_emitter == Some(id) {
                         self.hovered_emitter = None;
@@ -172,22 +178,26 @@ impl State {
                     log::warn!("[partículas] emisor {id} no encontrado");
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::ClearParticleEmitters) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Particles(
+                ParticlesCommand::ClearParticleEmitters,
+            )) => {
                 self.particles.clear();
                 self.hovered_emitter = None;
                 self.water_clear();
                 log::info!("[partículas] emisores eliminados");
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::AddWaterSource {
-                position,
-                cell_size,
-                amount,
-                fill_level,
-                color,
-                viscosity,
-                cohesion,
-                id,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Particles(
+                ParticlesCommand::AddWaterSource {
+                    position,
+                    cell_size,
+                    amount,
+                    fill_level,
+                    color,
+                    viscosity,
+                    cohesion,
+                    id,
+                },
+            )) => {
                 let id = id.unwrap_or_else(|| self.water.next_source_id());
                 let source = crate::engine3d::water::WaterSource {
                     id,
@@ -201,17 +211,19 @@ impl State {
                     self.water.cell_count()
                 );
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::ClearWater) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Particles(ParticlesCommand::ClearWater)) => {
                 self.water_clear();
                 log::info!("[agua] agua eliminada");
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::AddMassWater {
-                position,
-                size,
-                level,
-                color,
-                id,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Particles(
+                ParticlesCommand::AddMassWater {
+                    position,
+                    size,
+                    level,
+                    color,
+                    id,
+                },
+            )) => {
                 let id = id.unwrap_or_else(|| {
                     // Above the default ids of both kinds of water.
                     let first = self.water.next_source_id();
@@ -237,29 +249,37 @@ impl State {
                     );
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::RemoveMassWater { id }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Particles(
+                ParticlesCommand::RemoveMassWater { id },
+            )) => {
                 self.mass_water_remove(id, true);
                 if self.hovered_emitter == Some(id) {
                     self.hovered_emitter = None;
                 }
                 log::info!("[agua] masa de agua {id} eliminada");
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::QueryWater { position }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Particles(
+                ParticlesCommand::QueryWater { position },
+            )) => {
                 self.water_send_state(position);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::RemoveWaterSource { id }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Particles(
+                ParticlesCommand::RemoveWaterSource { id },
+            )) => {
                 self.water_remove_source(id);
                 if self.hovered_emitter == Some(id) {
                     self.hovered_emitter = None;
                 }
                 log::info!("[agua] fuente {id} eliminada");
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetParticleEnvironment {
-                kind,
-                intensity,
-                fall_speed,
-                wind_x,
-            }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::Particles(
+                ParticlesCommand::SetParticleEnvironment {
+                    kind,
+                    intensity,
+                    fall_speed,
+                    wind_x,
+                },
+            )) => {
                 let intensity = intensity.unwrap_or(1.0);
                 let fall_speed = fall_speed.unwrap_or(1.0);
                 let wind_x = wind_x.unwrap_or(0.0);

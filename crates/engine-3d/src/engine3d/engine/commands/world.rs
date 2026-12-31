@@ -13,13 +13,13 @@ impl State {
                 self.clamp_play_character_camera_to_bounds();
                 self.worldgen_world_bounds_changed(old_bounds);
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::SetWorldBounds {
+            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::SetWorldBounds {
                 north,
                 south,
                 east,
                 west,
                 height,
-            }) => {
+            })) => {
                 if let Some(height) = height {
                     self.world_bounds_3d.height = height.clamp(
                         crate::engine3d::MIN_WORLD_HEIGHT_3D,

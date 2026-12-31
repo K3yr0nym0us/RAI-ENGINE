@@ -49,6 +49,7 @@
 //! | Aviso flotante animado | [`floating_toast`] + [`ToastKind`] | `ui.label` de estado |
 //! | Toast de tarea en segundo plano (cabecera, mensaje y barra de progreso) | [`task_toast`] + [`TaskToast`] / [`TaskToastStatus`] | tarjeta o barra pintada a mano en la vista |
 //! | Idioma | [`language_combo`] | botón o `ComboBox` genérico |
+//! | Cubo isométrico con 12 aristas clicables (redondeo) | [`cube_edge_diagram`] | Diagrama pintado a mano en la vista |
 //! | Miniatura de textura seleccionable | [`texture_tile`] | `ImageButton` |
 //! | Tarjeta de biblioteca (modelos, texturas) | [`asset_card`] | tarjeta pintada en la vista |
 //! | Tarjeta que es solo una imagen con controles encima | [`image_card`] + [`image_card_action`] / [`image_card_row`] / [`overlay_icon_button`] / [`overlay_label`] / [`overlay_figure`] | controles pintados sobre una imagen en la vista |

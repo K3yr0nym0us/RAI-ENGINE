@@ -181,6 +181,10 @@ fn specs() -> &'static [CommandSpec] {
                     "interactable",
                     "{enabled, key, once, max_distance, tooltip_id, tooltip_distance, trigger, action, action_name, highlight, highlight_color}; same fields as set_interactable.",
                 ),
+                f(
+                    "edge_radii",
+                    "Optional cube edge fillet radii [f32;12] in world metres (order: 0 front_left,1 front_right,2 back_right,3 back_left, 4 top_front,5 top_right,6 top_back,7 top_left, 8 bottom_front,9 bottom_right,10 bottom_back,11 bottom_left). Cube only; 0 = sharp.",
+                ),
             ],
             example: || json!({"cmd":"spawn_editor_box","name":"Box","position":[0.0,0.0,0.0],"scale":[2.0,1.0,2.0],"shape":"cube","collision":true}),
         },
@@ -205,10 +209,24 @@ fn specs() -> &'static [CommandSpec] {
                 f("id", "Entity id."),
                 f(
                     "shape",
-                    "BoxShapeSnapshot payload (shape,width,height,depth,color,texture_path,texture_repeat,steps,collision). Send it complete: missing fields take defaults. texture_path accepts library:<id> from list_textures. color is RGBA 0..1: alpha below 0.98 makes the figure glass (blend pass, Fresnel edges, no shadows).",
+                    "BoxShapeSnapshot payload (shape,width,height,depth,color,texture_path,texture_repeat,steps,collision,edge_radii?). Send it complete: missing fields take defaults. texture_path accepts library:<id> from list_textures. color is RGBA 0..1: alpha below 0.98 makes the figure glass (blend pass, Fresnel edges, no shadows). edge_radii are cube-only per-edge fillet radii in world metres.",
                 ),
             ],
             example: || json!({"cmd":"set_box_shape","id":1,"shape":{"shape":"cube","width":1.0,"height":1.0,"depth":1.0,"color":[0.8,0.8,0.8,1.0],"texture_path":null,"texture_repeat":[1.0,1.0],"steps":6,"collision":true}}),
+        },
+        CommandSpec {
+            cmd: "set_edge_radius",
+            scope: "3d",
+            summary: "Set fillet radius on cube figure edges (0 removes); only listed edges change. Undoable. Cube figures only; radii are clamped so adjacent edges never overlap.",
+            fields: &[
+                f("id", "Cube figure entity id."),
+                f(
+                    "edges",
+                    "Edge name array (front_left, front_right, back_right, back_left, top_front, top_right, top_back, top_left, bottom_front, bottom_right, bottom_back, bottom_left) or preset: all | vertical | top | bottom.",
+                ),
+                f("radius", "World metres >= 0 (0 removes rounding)."),
+            ],
+            example: || json!({"cmd":"set_edge_radius","id":1,"edges":"all","radius":0.05}),
         },
         CommandSpec {
             cmd: "merge_entities",

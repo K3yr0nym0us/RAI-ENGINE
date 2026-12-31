@@ -1,6 +1,7 @@
 use super::config::DEMO_LOW_SPAWN_FACTOR;
 use super::system::{MAX_DT, WEATHER_ID};
 use super::*;
+use crate::engine3d::ipc::ParticlesCommand;
 
 #[test]
 fn add_returns_unique_ids() {
@@ -626,7 +627,7 @@ fn add_particle_emitter_command_parses_light_fields() {
     });
     let command: EngineCommand3dOnly = serde_json::from_value(value).expect("light command");
     match command {
-        EngineCommand3dOnly::AddParticleEmitter {
+        EngineCommand3dOnly::Particles(ParticlesCommand::AddParticleEmitter {
             material,
             position,
             size,
@@ -636,7 +637,7 @@ fn add_particle_emitter_command_parses_light_fields() {
             cast_shadows,
             id,
             ..
-        } => {
+        }) => {
             assert_eq!(material, "light");
             assert_eq!(position, [1.0, 2.0, 3.0]);
             assert_eq!(size, Some(0.7));
@@ -710,7 +711,10 @@ fn list_particle_emitters_command_parses() {
     let command: EngineCommand3dOnly =
         serde_json::from_value(serde_json::json!({"cmd": "list_particle_emitters"}))
             .expect("list command");
-    assert!(matches!(command, EngineCommand3dOnly::ListParticleEmitters));
+    assert!(matches!(
+        command,
+        EngineCommand3dOnly::Particles(ParticlesCommand::ListParticleEmitters)
+    ));
 }
 
 #[test]
@@ -834,14 +838,14 @@ fn set_particle_emitter_command_parses_partial_fields() {
     });
     let command: EngineCommand3dOnly = serde_json::from_value(value).expect("set command");
     match command {
-        EngineCommand3dOnly::SetParticleEmitter {
+        EngineCommand3dOnly::Particles(ParticlesCommand::SetParticleEmitter {
             id,
             enabled,
             intensity,
             color,
             position,
             ..
-        } => {
+        }) => {
             assert_eq!(id, 123);
             assert_eq!(enabled, Some(false));
             assert_eq!(intensity, Some(6.0));

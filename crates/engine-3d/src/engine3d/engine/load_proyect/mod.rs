@@ -6,10 +6,10 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 
 use crate::engine3d::ipc::{
-    AnimScriptData, AnimationFrameData, ControlBindingsData, ControlScriptData, EngineCommand,
-    EngineCommand3dOnly, EngineCommandCommon, EngineEvent, EntityRestorePhysics,
+    AnimScriptData, AnimationCommand, AnimationFrameData, ControlBindingsData, ControlScriptData,
+    EngineCommand, EngineCommand3dOnly, EngineCommandCommon, EngineEvent, EntityRestorePhysics,
     EntityRestoreTransform, ImportSceneSprite, ProjectLoaded3dEvent, ProjectLoaded3dSceneTab,
-    ProjectLoaded3dWorld, RetargetClipSource, send_event, send_load_progress,
+    ProjectLoaded3dWorld, RetargetClipSource, SceneCommand, send_event, send_load_progress,
     send_project_load_3d_complete_event, send_project_loaded_3d_event,
 };
 
