@@ -3,7 +3,7 @@ use egui_phosphor::regular as icons;
 use serde_json::json;
 
 use crate::editor::app::EditorApp;
-use crate::editor::assistant::{ChatMessage, ChatStatus, Role};
+use crate::editor::assistant::{ChatMessage, ChatStatus, MessageDelivery, Role};
 use crate::editor::cli::Locale;
 use crate::editor::i18n::tr;
 use crate::editor::plugin_runtime;
@@ -249,8 +249,14 @@ pub(super) fn history(
                 empty_state(ui, app, locale);
                 return;
             }
+            let mut cancel_pending = None;
             for message in &app.assistant.messages {
-                bubble(ui, message, locale);
+                if let Some(local_id) = bubble(ui, message, locale) {
+                    cancel_pending = Some(local_id);
+                }
+            }
+            if let Some(local_id) = cancel_pending {
+                app.assistant.cancel_pending_message(local_id);
             }
         });
 }
@@ -287,11 +293,14 @@ pub(super) fn empty_state(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale
     }
 }
 
-pub(super) fn bubble(ui: &mut egui::Ui, message: &ChatMessage, locale: Locale) {
+/// Draws one conversation bubble; returns a pending message id to cancel when
+/// its cancel button was clicked.
+pub(super) fn bubble(ui: &mut egui::Ui, message: &ChatMessage, locale: Locale) -> Option<u64> {
     let (icon, accent, fill) = match message.role {
         Role::User => (icons::USER, theme::INFO_ON_WHITE, theme::BUBBLE_USER_BG),
         Role::Assistant => (icons::ROBOT, theme::SUCCESS, theme::BUBBLE_ASSISTANT_BG),
     };
+    let mut cancel_pending = None;
     egui::Frame::new()
         .fill(fill)
         .stroke(egui::Stroke::new(1.0, theme::BORDER))
@@ -315,8 +324,33 @@ pub(super) fn bubble(ui: &mut egui::Ui, message: &ChatMessage, locale: Locale) {
                     .size(12.5)
                     .color(theme::TEXT_ON_WHITE),
             );
+            if message.role == Role::User {
+                ui.add_space(2.0);
+                ui.horizontal(|ui| {
+                    let status = match message.delivery {
+                        MessageDelivery::Pending => tr(locale, "Pending"),
+                        MessageDelivery::Received => tr(locale, "Received"),
+                        MessageDelivery::Failed => tr(locale, "Not sent"),
+                        MessageDelivery::Cancelled => tr(locale, "Cancelled"),
+                    };
+                    ui_kit::hint(ui, status);
+                    if message.delivery == MessageDelivery::Pending
+                        && let Some(local_id) = message.local_id
+                        && ui_kit::icon_action(
+                            ui,
+                            icons::X,
+                            16.0,
+                            theme::TEXT_ON_WHITE_MUTED,
+                            tr(locale, "Cancel send"),
+                        )
+                    {
+                        cancel_pending = Some(local_id);
+                    }
+                });
+            }
         });
     ui.add_space(6.0);
+    cancel_pending
 }
 
 pub(super) fn thinking(ui: &mut egui::Ui, locale: Locale) {

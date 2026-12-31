@@ -30,6 +30,10 @@ mod persistence;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_server;
+#[cfg(test)]
+mod tests_stop;
 mod types;
 
 pub use backend::OpenCodeBackend;
@@ -37,5 +41,5 @@ pub use commands::{CommandKind, panel_title, parse_reply, strip_thinking};
 pub use state::{AssistantModelOption, AssistantState, BackendKind};
 pub use types::{
     AssistantBackend, AssistantEvent, AssistantPermission, ChatMessage, ChatStatus, MAX_MESSAGES,
-    MAX_PROMPT_CHARS, PANEL_KEYS, Role,
+    MAX_PROMPT_CHARS, MessageDelivery, PANEL_KEYS, Role,
 };

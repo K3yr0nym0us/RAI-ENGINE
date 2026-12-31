@@ -22,9 +22,11 @@ pub(crate) const ASSISTANT_ID: &str = "local-ai-assistant";
 
 pub(crate) use process::process_alive;
 pub(crate) use project_scope::{ProjectScope, activate_project, active_scope, set_active_scope};
+#[cfg(test)]
+pub(crate) use server::set_test_endpoint;
 pub(crate) use server::{
-    assistant_api, assistant_discovery_path, assistant_selected_model, assistant_workspace_dir,
-    prepare_active_workspace, workspace_dir_for_scope,
+    assistant_api, assistant_discovery_path, assistant_selected_model, assistant_track_session,
+    assistant_workspace_dir, prepare_active_workspace, workspace_dir_for_scope,
 };
 
 pub use install::{

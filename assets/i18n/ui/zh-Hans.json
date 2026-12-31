@@ -12948,6 +12948,46 @@
       "template": {
         "text": "竖直"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pending"
+      },
+      "source": "Pending",
+      "template": {
+        "text": "等待中"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Received"
+      },
+      "source": "Received",
+      "template": {
+        "text": "已收到"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancel send"
+      },
+      "source": "Cancel send",
+      "template": {
+        "text": "取消发送"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Not sent"
+      },
+      "source": "Not sent",
+      "template": {
+        "text": "未发送"
+      }
     }
   ]
 }

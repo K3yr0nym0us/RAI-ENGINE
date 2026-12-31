@@ -31,6 +31,19 @@ pub enum Role {
     Assistant,
 }
 
+/// Whether the server has taken a user message yet.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum MessageDelivery {
+    #[default]
+    Received,
+    /// Queued (editor or server inbox) until the server delivers it, cancellable.
+    Pending,
+    /// The server or the editor removed it before delivery.
+    Cancelled,
+    /// The server rejected the send.
+    Failed,
+}
+
 /// One bubble in the conversation history.
 #[derive(Debug, Clone)]
 pub struct ChatMessage {
@@ -38,6 +51,10 @@ pub struct ChatMessage {
     pub text: String,
     /// Assistant bubble that is still receiving deltas.
     pub streaming: bool,
+    /// Delivery state of a user bubble (assistant bubbles are `Received`).
+    pub delivery: MessageDelivery,
+    /// Editor-local id correlating a user bubble with backend delivery events.
+    pub local_id: Option<u64>,
 }
 
 impl ChatMessage {
@@ -91,6 +108,18 @@ pub enum AssistantEvent {
     MessageDelta { message_id: String, text: String },
     /// A tool call is waiting for the user's approval.
     PermissionRequest(AssistantPermission),
+    /// A previously pending permission request no longer exists on the server.
+    PermissionResolved {
+        session_id: String,
+        request_id: String,
+    },
+    /// Delivery state changed for a queued user message.
+    UserMessageState {
+        local_id: u64,
+        state: MessageDelivery,
+    },
+    /// The main session's agent is running (authoritative server status).
+    SessionActive(bool),
     /// Full conversation loaded from a reattached server session.
     History(Vec<ChatMessage>),
     /// The turn ended: `Ok` normally, `Err` with the backend error.
@@ -103,8 +132,10 @@ pub enum AssistantEvent {
 /// returns the events produced since the previous call. The UI owns the state
 /// machine, so a backend never touches [`EditorApp`] directly.
 pub trait AssistantBackend {
-    /// Queues one user turn.
-    fn send(&mut self, prompt: &str, locale: Locale) -> Result<(), String>;
+    /// Queues one user turn identified by an editor-local id.
+    fn send(&mut self, local_id: u64, prompt: &str, locale: Locale) -> Result<(), String>;
+    /// Cancels a queued user message that has not been received by the server.
+    fn cancel_pending(&mut self, local_id: u64);
     /// Drains the events produced since the last poll.
     fn poll(&mut self) -> Vec<AssistantEvent>;
     /// Interrupts the current turn, if any.

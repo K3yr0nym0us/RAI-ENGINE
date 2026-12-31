@@ -12948,6 +12948,46 @@
       "template": {
         "text": "垂直"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pending"
+      },
+      "source": "Pending",
+      "template": {
+        "text": "待機中"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Received"
+      },
+      "source": "Received",
+      "template": {
+        "text": "受信済み"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancel send"
+      },
+      "source": "Cancel send",
+      "template": {
+        "text": "送信をキャンセル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Not sent"
+      },
+      "source": "Not sent",
+      "template": {
+        "text": "未送信"
+      }
     }
   ]
 }

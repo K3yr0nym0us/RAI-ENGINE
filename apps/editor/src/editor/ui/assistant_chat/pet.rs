@@ -409,6 +409,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         }
         ctx.request_repaint_after(SETTINGS_CONNECTION_REFRESH);
     }
+    app.assistant.set_repaint_context(ctx);
     app.assistant.poll();
     if let Some(permission) = app.assistant.take_auto_permission_reply() {
         plugins::action(
@@ -427,6 +428,10 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     if app.assistant.status.is_busy() {
         // Streaming is driven by backend polls: keep frames coming while busy.
         ctx.request_repaint();
+    } else if app.assistant.has_background_worker() {
+        // Background subagent reports and permission retractions can arrive
+        // while idle: poll them without requiring user input.
+        ctx.request_repaint_after(Duration::from_millis(250));
     }
     // Visibility gate (painting only): hidden until the engine is Ready.
     // Everything above (auto-start, bootstrap, poll) already ran ungated.

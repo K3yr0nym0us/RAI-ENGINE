@@ -9,11 +9,12 @@ use crate::editor::diagnostics;
 use crate::editor::i18n::tr;
 use crate::editor::plugin_runtime::{self, ProjectScope};
 
-use super::backend::{ChatSession, StubBackend};
+use super::backend::StubBackend;
+use super::backend::protocol::ChatSession;
 use super::persistence::{self, PersistedSession};
 use super::{
     AssistantBackend, AssistantEvent, AssistantPermission, ChatMessage, ChatStatus, CommandKind,
-    MAX_MESSAGES, MAX_PROMPT_CHARS, OpenCodeBackend, Role, parse_reply,
+    MAX_MESSAGES, MAX_PROMPT_CHARS, MessageDelivery, OpenCodeBackend, Role, parse_reply,
 };
 
 // ---------------------------------------------------------------------------
@@ -93,6 +94,10 @@ pub struct AssistantState {
     pub permission_busy: bool,
     /// Last permission reply failure shown in the card.
     pub permission_error: Option<String>,
+    /// Request the last permission error belongs to (cleared when it vanishes).
+    pub(super) permission_error_request: Option<String>,
+    /// Next editor-local id for a user message bubble.
+    pub(super) next_local_id: u64,
     /// Colored waving-hand image for the empty-chat greeting.
     pub greeting_wave: Option<egui::TextureHandle>,
     /// RAI-AGENT icon, loaded once per egui context.
@@ -181,6 +186,8 @@ impl Default for AssistantState {
             permission_auto_in_flight: None,
             permission_busy: false,
             permission_error: None,
+            permission_error_request: None,
+            next_local_id: 1,
             greeting_wave: None,
             icon: None,
             icon_thinking: None,
@@ -341,7 +348,9 @@ impl AssistantState {
                 .name("rai-assistant-detach".to_string())
                 .spawn(move || super::backend::interrupt_session_tree(&id));
         }
+        self.opencode.discard_pending_async();
         self.cancel();
+        self.opencode.reset_session();
         self.opencode = OpenCodeBackend::default();
         self.opencode.set_scope(scope.clone());
         self.project_scope = Some(scope.clone());
@@ -371,6 +380,7 @@ impl AssistantState {
         if let Some(scope) = self.project_scope.as_ref() {
             persistence::clear_for_scope(scope);
         }
+        self.opencode.discard_pending_async();
         self.opencode.reset_session();
         self.stub.cancel();
         self.messages.clear();
@@ -385,10 +395,25 @@ impl AssistantState {
         self.attach_started = true;
     }
 
+    /// Gives the backend worker a way to wake egui when events are ready, so
+    /// background replies arrive even when the UI is idle.
+    pub fn set_repaint_context(&mut self, ctx: &egui::Context) {
+        self.opencode.set_repaint_context(ctx);
+    }
+
+    /// Whether a persistent backend worker can emit background events.
+    pub fn has_background_worker(&self) -> bool {
+        matches!(self.active, BackendKind::OpenCode) && self.opencode.worker_alive()
+    }
+
     /// Sends the composer contents. While a turn is already running the
-    /// message is steered into it (the chat never locks the user out), so the
-    /// existing busy state stays until the agent reports idle.
+    /// message is queued (pending until the server delivers it) and remains
+    /// cancellable from its bubble.
     pub fn send(&mut self, locale: Locale) {
+        self.send_via(BackendKind::for_new_turn(), locale);
+    }
+
+    pub(super) fn send_via(&mut self, kind: BackendKind, locale: Locale) {
         let prompt = self.input.trim().to_string();
         if prompt.is_empty() {
             return;
@@ -406,11 +431,13 @@ impl AssistantState {
         if !was_busy {
             self.clear_task_permission_grants();
         }
-        let kind = BackendKind::for_new_turn();
+        let local_id = self.next_local_id;
+        self.next_local_id = self.next_local_id.wrapping_add(1);
         self.permission_error = None;
+        self.permission_error_request = None;
         let result = match kind {
-            BackendKind::Stub => self.stub.send(&prompt, locale),
-            BackendKind::OpenCode => self.opencode.send(&prompt, locale),
+            BackendKind::Stub => self.stub.send(local_id, &prompt, locale),
+            BackendKind::OpenCode => self.opencode.send(local_id, &prompt, locale),
         };
         match result {
             Ok(()) => {
@@ -420,6 +447,12 @@ impl AssistantState {
                     role: Role::User,
                     text: prompt,
                     streaming: false,
+                    delivery: if kind == BackendKind::OpenCode {
+                        MessageDelivery::Pending
+                    } else {
+                        MessageDelivery::Received
+                    },
+                    local_id: Some(local_id),
                 });
                 self.trim_history();
                 if !was_busy {
@@ -427,6 +460,14 @@ impl AssistantState {
                 }
             }
             Err(error) => self.status = ChatStatus::Error(error),
+        }
+    }
+
+    /// Cancels one queued user message that the server has not delivered yet.
+    pub fn cancel_pending_message(&mut self, local_id: u64) {
+        match self.active {
+            BackendKind::Stub => self.stub.cancel_pending(local_id),
+            BackendKind::OpenCode => self.opencode.cancel_pending(local_id),
         }
     }
 
@@ -457,8 +498,13 @@ impl AssistantState {
                 .retain(|request| request.session_id != main_session);
         }
         self.clear_task_permission_grants();
-        self.permission_busy = false;
-        self.permission_error = None;
+        if self.permission_requests.is_empty() {
+            self.permission_busy = false;
+            self.permission_error = None;
+            self.permission_error_request = None;
+        } else {
+            self.clear_orphan_permission_error();
+        }
         self.status = ChatStatus::Idle;
     }
 
@@ -505,7 +551,16 @@ impl AssistantState {
             .as_ref()
             .is_some_and(|pending| request_id.is_empty() || pending.request_id == request_id);
         if let Some(error) = error {
-            self.permission_error = Some(error);
+            let card_exists = request_id.is_empty()
+                || self
+                    .permission_requests
+                    .iter()
+                    .any(|pending| pending.request_id == request_id);
+            if card_exists {
+                self.permission_error = Some(error);
+                self.permission_error_request =
+                    (!request_id.is_empty()).then(|| request_id.to_string());
+            }
             if auto_in_flight
                 && let Some(pending) = self.permission_auto_in_flight.take()
                 && !self
@@ -518,6 +573,7 @@ impl AssistantState {
             return;
         }
         self.permission_error = None;
+        self.permission_error_request = None;
         if !request_id.is_empty() {
             self.permission_requests
                 .retain(|pending| pending.request_id != request_id);
@@ -635,6 +691,8 @@ impl AssistantState {
                             role: Role::Assistant,
                             text: delta,
                             streaming: true,
+                            delivery: MessageDelivery::Received,
+                            local_id: None,
                         });
                         self.trim_history();
                     }
@@ -665,6 +723,8 @@ impl AssistantState {
                             role: Role::Assistant,
                             text,
                             streaming: true,
+                            delivery: MessageDelivery::Received,
+                            local_id: None,
                         });
                         self.trim_history();
                     }
@@ -674,7 +734,11 @@ impl AssistantState {
                         "assistant",
                         format!("event permission action={}", request.action),
                     );
-                    self.permission_error = None;
+                    if self.permission_error_request.as_deref() == Some(request.request_id.as_str())
+                    {
+                        self.permission_error = None;
+                        self.permission_error_request = None;
+                    }
                     if self.permission_granted(&request.action) {
                         diagnostics::breadcrumb(
                             "assistant",
@@ -689,6 +753,62 @@ impl AssistantState {
                         .any(|pending| pending.request_id == request.request_id)
                     {
                         self.permission_requests.push(request);
+                    }
+                }
+                AssistantEvent::PermissionResolved {
+                    session_id,
+                    request_id,
+                } => {
+                    self.permission_requests.retain(|pending| {
+                        pending.request_id != request_id || pending.session_id != session_id
+                    });
+                    self.permission_auto_replies.retain(|pending| {
+                        pending.request_id != request_id || pending.session_id != session_id
+                    });
+                    if self
+                        .permission_auto_in_flight
+                        .as_ref()
+                        .is_some_and(|pending| {
+                            pending.request_id == request_id && pending.session_id == session_id
+                        })
+                    {
+                        self.permission_auto_in_flight = None;
+                    }
+                    if self.permission_error_request.as_deref() == Some(request_id.as_str())
+                        || self.permission_requests.is_empty()
+                    {
+                        self.permission_error = None;
+                        self.permission_error_request = None;
+                    }
+                    if self.permission_requests.is_empty() {
+                        self.permission_busy = false;
+                    }
+                }
+                AssistantEvent::UserMessageState { local_id, state } => {
+                    if let Some(message) = self
+                        .messages
+                        .iter_mut()
+                        .find(|message| message.local_id == Some(local_id))
+                    {
+                        message.delivery = state;
+                    }
+                    if state == MessageDelivery::Cancelled {
+                        self.messages.retain(|message| {
+                            !(message.local_id == Some(local_id)
+                                && message.delivery == MessageDelivery::Cancelled)
+                        });
+                    }
+                }
+                AssistantEvent::SessionActive(running) => {
+                    if running {
+                        if !self.status.is_busy() {
+                            self.status = ChatStatus::Loading;
+                        }
+                    } else {
+                        self.finish_streaming_message();
+                        if self.status.is_busy() {
+                            self.status = ChatStatus::Idle;
+                        }
                     }
                 }
                 AssistantEvent::History(messages) => {
@@ -713,7 +833,23 @@ impl AssistantState {
                         },
                     );
                     self.finish_streaming_message();
-                    self.clear_task_permissions();
+                    // Only the main session's cards end with its turn;
+                    // subagent cards survive until their request disappears.
+                    let main_session = self.opencode.current_session().map(|chat| chat.id);
+                    if let Some(main_session) = main_session {
+                        self.permission_requests
+                            .retain(|pending| pending.session_id != main_session);
+                    } else {
+                        self.permission_requests.clear();
+                    }
+                    self.clear_task_permission_grants();
+                    if self.permission_requests.is_empty() {
+                        self.permission_busy = false;
+                        self.permission_error = None;
+                        self.permission_error_request = None;
+                    } else {
+                        self.clear_orphan_permission_error();
+                    }
                     let answered = self
                         .messages
                         .last()
@@ -753,6 +889,23 @@ impl AssistantState {
         self.clear_task_permission_grants();
         self.permission_busy = false;
         self.permission_error = None;
+        self.permission_error_request = None;
+    }
+
+    fn clear_orphan_permission_error(&mut self) {
+        let Some(request_id) = self.permission_error_request.as_deref() else {
+            return;
+        };
+        let still_present = self
+            .permission_requests
+            .iter()
+            .chain(self.permission_auto_replies.iter())
+            .chain(self.permission_auto_in_flight.iter())
+            .any(|pending| pending.request_id == request_id);
+        if !still_present {
+            self.permission_error = None;
+            self.permission_error_request = None;
+        }
     }
 
     /// Removes the oldest bubbles beyond [`MAX_MESSAGES`].

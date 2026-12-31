@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     fs,
     path::PathBuf,
     process::{Child, Command, Stdio},
@@ -328,7 +329,55 @@ fn clear_service_project() {
 /// ends. `exit_editor_now` calls `process::exit`, which runs no Drop, so
 /// without this the `--service` child would survive every editor close.
 pub fn shutdown_for_exit() {
+    // Pending assistant sends that never reached the agent must not deliver
+    // after the editor is gone.
+    if let Some(endpoint) = endpoint() {
+        let sessions = ASSISTANT_SESSIONS
+            .lock()
+            .map(|sessions| sessions.iter().cloned().collect::<Vec<_>>())
+            .unwrap_or_default();
+        for session in sessions {
+            let path = format!("/api/session/{session}/inbox");
+            if let Ok(response) = api(&endpoint, &path, "GET", None) {
+                let ids: Vec<String> = response
+                    .get("data")
+                    .and_then(Value::as_array)
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|item| item.get("id").and_then(Value::as_str))
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for id in ids {
+                    let _ = api(
+                        &endpoint,
+                        &format!("/api/session/{session}/inbox/{id}"),
+                        "DELETE",
+                        None,
+                    );
+                }
+            }
+        }
+    }
     let _ = super::stop_server();
+}
+
+static ASSISTANT_SESSIONS: LazyLock<Mutex<HashSet<String>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
+
+pub(crate) fn assistant_track_session(session_id: &str) {
+    if let Ok(mut sessions) = ASSISTANT_SESSIONS.lock() {
+        sessions.insert(session_id.to_string());
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn set_test_endpoint(value: Option<(String, String)>) {
+    if let Ok(mut runtime) = RUNTIME.lock() {
+        runtime.endpoint = value;
+    }
 }
 
 pub fn server_running() -> bool {
@@ -662,13 +711,21 @@ pub fn reply_permission(session_id: &str, request_id: &str, decision: &str) -> R
         return Err("Invalid permission decision".to_string());
     }
     let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;
-    api_expect_empty(
+    match api_expect_empty(
         &endpoint,
         &format!("/api/session/{session_id}/permission/{request_id}/reply"),
         "POST",
         Some(json!({ "decision": decision })),
-    )
-    .map_err(|_| "Permission reply failed".to_string())
+    ) {
+        Ok(()) => Ok(()),
+        // The request vanished (already resolved, session gone, or stale card
+        // after Stop): treating it as resolved removes the card instead of
+        // leaving a stuck error.
+        Err(error) if error.contains("status code 404") || error.contains("404 Not Found") => {
+            Ok(())
+        }
+        Err(_) => Err("Permission reply failed".to_string()),
+    }
 }
 
 /// Opens the official OpenCode website so the user can install the CLI.

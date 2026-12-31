@@ -12948,6 +12948,46 @@
       "template": {
         "text": "Vertikal"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pending"
+      },
+      "source": "Pending",
+      "template": {
+        "text": "Ausstehend"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Received"
+      },
+      "source": "Received",
+      "template": {
+        "text": "Empfangen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancel send"
+      },
+      "source": "Cancel send",
+      "template": {
+        "text": "Senden abbrechen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Not sent"
+      },
+      "source": "Not sent",
+      "template": {
+        "text": "Nicht gesendet"
+      }
     }
   ]
 }

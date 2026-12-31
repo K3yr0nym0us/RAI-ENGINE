@@ -1,6 +1,6 @@
 use super::state::*;
 use crate::editor::app::{EditorApp, EditorStatus};
-use crate::editor::assistant::{AssistantState, ChatMessage, ChatStatus, Role};
+use crate::editor::assistant::{AssistantState, ChatMessage, ChatStatus, MessageDelivery, Role};
 use std::time::{Duration, Instant};
 
 fn rect(x: f32, y: f32, w: f32, h: f32) -> egui::Rect {
@@ -444,6 +444,8 @@ fn chat_bubble_height_compact_growing_and_capped() {
         role: Role::User,
         text: "hi".to_string(),
         streaming: false,
+        delivery: MessageDelivery::Received,
+        local_id: None,
     }];
     let one_h = chat_bubble_height(
         &one,
@@ -502,6 +504,8 @@ fn chat_bubble_height_compact_growing_and_capped() {
             role: Role::Assistant,
             text: "word ".repeat(30),
             streaming: false,
+            delivery: MessageDelivery::Received,
+            local_id: None,
         })
         .collect();
     let capped = chat_bubble_height(
@@ -940,6 +944,8 @@ fn mood_follows_busy_and_unread_answer() {
         role: Role::Assistant,
         text: "hola".to_string(),
         streaming: false,
+        delivery: MessageDelivery::Received,
+        local_id: None,
     });
     app.assistant.unread = true;
     assert_eq!(pet_mood(&app), PetMood::Pointing);

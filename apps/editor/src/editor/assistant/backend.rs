@@ -8,19 +8,31 @@ use serde_json::{Value, json};
 
 use crate::editor::cli::Locale;
 use crate::editor::diagnostics;
-use crate::editor::i18n::tr;
 use crate::editor::plugin_runtime::{self, ProjectScope};
 
-use super::persistence::{self, PersistedSession};
-use super::{
-    AssistantBackend, AssistantEvent, AssistantPermission, ChatMessage, MAX_MESSAGES, Role,
-    parse_reply,
+use super::persistence;
+use super::{AssistantBackend, AssistantEvent, MessageDelivery};
+
+pub(super) mod protocol;
+mod stub;
+
+use protocol::{
+    ChatSession, acquire_session_with_project, active_session_ids, cancel_all_session_inbox,
+    chronological_all, chronological_assistant, delete_inbox_item, finish_error,
+    history_from_messages, idle_is_interrupted, idle_precedes_latest_user, idle_result,
+    interrupt_session, is_assistant, is_user, latest_idle, list_session_messages,
+    list_session_permissions, list_tree_permissions, make_session_record,
+    message_has_pending_tools, message_id, message_text, new_prompt_id, permission_key,
+    promote_inbox_item, resolve_model, seed_existing_messages, session_exists_valid,
+    split_permission_key, turn_finished,
 };
+pub(super) use protocol::{interrupt_session_tree, suspend_other_projects};
+pub(super) use stub::StubBackend;
 
 const POLL_INTERVAL_MS: u64 = 800;
 /// Poll cadence while the session is idle but may still receive background
-/// subagent reports.
-const IDLE_POLL_INTERVAL_MS: u64 = 2_000;
+/// subagent reports and permission requests.
+const IDLE_POLL_INTERVAL_MS: u64 = 1_000;
 /// Finalizes a reply when the reply stopped growing.
 const STABILITY_MS: u64 = 45_000;
 /// Hard cap for one turn.
@@ -29,97 +41,39 @@ const MAX_TURN_MS: u64 = 240_000;
 const CANCEL_CHECK_MS: u64 = 100;
 
 // ---------------------------------------------------------------------------
-// Backend offline (fallback)
-// ---------------------------------------------------------------------------
-
-/// Offline placeholder backend: no model, only the local command catalog.
-///
-/// It streams its canned reply chunk by chunk so the UI exercises the same
-/// loading/streaming/finished path the real backend uses.
-#[derive(Default)]
-pub(super) struct StubBackend {
-    deltas: VecDeque<String>,
-    events: VecDeque<AssistantEvent>,
-    active: bool,
-}
-
-impl AssistantBackend for StubBackend {
-    fn send(&mut self, _prompt: &str, locale: Locale) -> Result<(), String> {
-        self.deltas.clear();
-        self.events.clear();
-        // Typed slash commands are not handled here (/models is intercepted by
-        // the composer UI); the stub only answers with this offline note.
-        // Model-proposed commands still arrive via parse_reply tags.
-        let reply = if plugin_runtime::assistant_installed() {
-            tr(locale, "OpenCode server is not running.").to_string()
-        } else {
-            tr(
-                locale,
-                "Install OpenCode on your system, then reopen the editor to use RAI-AGENT.",
-            )
-            .to_string()
-        };
-        self.deltas = reply.split_inclusive(' ').map(str::to_string).collect();
-        self.active = true;
-        Ok(())
-    }
-
-    fn poll(&mut self) -> Vec<AssistantEvent> {
-        let mut events = Vec::new();
-        if !self.active {
-            return events;
-        }
-        events.extend(self.events.drain(..));
-        for _ in 0..3 {
-            let Some(delta) = self.deltas.pop_front() else {
-                break;
-            };
-            events.push(AssistantEvent::Delta(delta));
-        }
-        if self.deltas.is_empty() {
-            self.active = false;
-            events.push(AssistantEvent::Finished(Ok(())));
-        }
-        events
-    }
-
-    fn cancel(&mut self) {
-        self.deltas.clear();
-        self.events.clear();
-        self.active = false;
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Backend OpenCode (servidor del plugin_runtime)
 // ---------------------------------------------------------------------------
 
-/// Server-side conversation reused across turns.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum WorkerInput {
+    Prompt { local_id: u64, text: String },
+    CancelPrompt { local_id: u64 },
+}
+
 #[derive(Debug, Clone)]
-pub(super) struct ChatSession {
-    pub(super) id: String,
-    pub(super) agent: String,
-    pub(super) model: String,
+struct QueuedPrompt {
+    local_id: u64,
+    text: String,
+    inbox_id: Option<String>,
+    cancelling: bool,
+    promoted: bool,
 }
 
 /// Real chat over the OpenCode server.
 ///
-/// Protocol (docs/ai + OpenAPI):
+/// Protocol (OpenAPI / docs/ai):
 /// - `POST /api/session` `{ location, agent, model }` → `data.id`
-/// - `POST /api/session/{id}/prompt` `{ text, delivery }` (returns once queued)
-/// - `GET  /api/session/{id}/message?limit=200` → `data[]` (all types)
+/// - `POST /api/session/{id}/prompt` `{ text, delivery }` → inbox item `data.id`
+/// - `GET  /api/session/{id}/message?limit=200` → `data[]`
+/// - `GET  /api/session/{id}/inbox` → undelivered items
+/// - `DELETE /api/session/{id}/inbox/{inboxID}` → cancel an undelivered item
 /// - `GET  /api/session/{id}/permission` → pending approvals
+/// - `GET  /api/session/active` → sessions running right now
 /// - `GET  /api/session?parentID={id}` → subagent child sessions
-/// - `POST /api/session/{id}/interrupt` `{}`
-///
-/// One persistent worker per backend polls the session in the background and
-/// accepts more user prompts at any time (`delivery: steer` reaches the agent
-/// even mid-work). Completion comes from the server's `idle` message and its
-/// outcome, not only from assistant `finish` flags. Polling also watches child
-/// sessions so subagent permissions surface in the same approval card.
+/// - `POST /api/session/{id}/interrupt` → stops that session's agent only
 pub struct OpenCodeBackend {
     pub(super) events: Option<Receiver<AssistantEvent>>,
-    pub(super) prompts: Option<Sender<String>>,
+    pub(super) prompts: Option<Sender<WorkerInput>>,
     pub(super) cancel: Arc<AtomicBool>,
     /// Current turn was cancelled: its events are discarded until `Finished`.
     /// The session itself is kept so the next prompt continues the conversation.
@@ -129,6 +83,7 @@ pub struct OpenCodeBackend {
     pub(super) reset: Arc<AtomicBool>,
     pub(super) session: Arc<Mutex<Option<ChatSession>>>,
     pub(super) scope: Arc<Mutex<Option<ProjectScope>>>,
+    pub(super) waker: Arc<Mutex<Option<egui::Context>>>,
 }
 
 impl Default for OpenCodeBackend {
@@ -141,6 +96,7 @@ impl Default for OpenCodeBackend {
             reset: Arc::new(AtomicBool::new(false)),
             session: Arc::new(Mutex::new(None)),
             scope: Arc::new(Mutex::new(None)),
+            waker: Arc::new(Mutex::new(None)),
         }
     }
 }
@@ -150,8 +106,16 @@ impl OpenCodeBackend {
         *self.scope.lock().expect("assistant scope") = Some(scope);
     }
 
+    pub(super) fn set_repaint_context(&self, ctx: &egui::Context) {
+        *self.waker.lock().expect("assistant waker") = Some(ctx.clone());
+    }
+
     pub(super) fn current_session(&self) -> Option<ChatSession> {
         self.session.lock().expect("assistant session").clone()
+    }
+
+    pub(crate) fn worker_alive(&self) -> bool {
+        self.events.is_some()
     }
 
     /// Starts a new conversation on the next prompt without killing the
@@ -161,87 +125,18 @@ impl OpenCodeBackend {
         *self.session.lock().expect("assistant session") = None;
     }
 
-    /// Reattaches a persisted main session without sending a prompt. The
-    /// worker restores its history and keeps polling so subagent reports and
-    /// permissions still reach the reattached commander.
-    pub(super) fn attach(&mut self, session: ChatSession, scope: ProjectScope) -> bool {
-        if self.events.is_some() || self.prompts.is_some() {
-            return false;
-        }
-        *self.scope.lock().expect("assistant scope") = Some(scope);
-        *self.session.lock().expect("assistant session") = Some(session.clone());
-        let (prompt_tx, prompt_rx) = std::sync::mpsc::channel();
-        let (sender, receiver) = std::sync::mpsc::channel();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let reset = Arc::new(AtomicBool::new(false));
-        self.cancel = Arc::clone(&cancel);
-        self.reset = Arc::clone(&reset);
-        self.cancelled = false;
-        self.events = Some(receiver);
-        self.prompts = Some(prompt_tx);
-        let session_slot = Arc::clone(&self.session);
-        let scope_slot = Arc::clone(&self.scope);
-        let panic_sender = sender.clone();
-        let start = WorkerStart {
-            session: Some(session),
-            prompt: None,
-            emit_history: true,
+    /// Cancels undelivered server inbox items of the current session without
+    /// blocking the UI thread (new chat / project switch).
+    pub(super) fn discard_pending_async(&self) {
+        let Some(chat) = self.current_session() else {
+            return;
         };
-        let spawned = std::thread::Builder::new()
-            .name("rai-assistant-chat".to_string())
-            .spawn(move || {
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-                    run_worker(
-                        sender,
-                        prompt_rx,
-                        cancel,
-                        reset,
-                        session_slot,
-                        scope_slot,
-                        start,
-                    );
-                }));
-                if result.is_err() {
-                    diagnostics::breadcrumb("assistant", "worker panic caught");
-                    let _ = panic_sender.send(AssistantEvent::Finished(Err(
-                        "The assistant worker stopped unexpectedly; see the crash log.".to_string(),
-                    )));
-                }
-            });
-        match spawned {
-            Ok(handle) => {
-                drop(handle);
-                true
-            }
-            Err(error) => {
-                diagnostics::breadcrumb("assistant", format!("attach worker failed: {error}"));
-                self.events = None;
-                self.prompts = None;
-                false
-            }
-        }
+        let _ = std::thread::Builder::new()
+            .name("rai-assistant-discard".to_string())
+            .spawn(move || cancel_all_session_inbox(&chat.id));
     }
-}
 
-impl AssistantBackend for OpenCodeBackend {
-    fn send(&mut self, prompt: &str, _locale: Locale) -> Result<(), String> {
-        diagnostics::breadcrumb(
-            "assistant",
-            format!("send prompt chars={}", prompt.chars().count()),
-        );
-        // A prompt sent right after Stop stays queued: the worker interrupts
-        // the current turn first and then processes it on the same session.
-        if let Some(prompts) = &self.prompts
-            && prompts.send(prompt.to_string()).is_ok()
-        {
-            return Ok(());
-        }
-        // No live worker (first send, or it died): start a fresh one. The old
-        // receiver is dropped so a dead channel never blocks sending again.
-        self.prompts = None;
-        self.events = None;
-        let existing = self.current_session();
-        let emit_history = existing.is_some();
+    fn spawn_worker(&mut self, start: WorkerStart) -> Result<(), String> {
         let (prompt_tx, prompt_rx) = std::sync::mpsc::channel();
         let (sender, receiver) = std::sync::mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
@@ -253,18 +148,15 @@ impl AssistantBackend for OpenCodeBackend {
         self.prompts = Some(prompt_tx);
         let session = Arc::clone(&self.session);
         let scope = Arc::clone(&self.scope);
-        let prompt = prompt.to_string();
+        let waker = Arc::clone(&self.waker);
         let panic_sender = sender.clone();
-        let start = WorkerStart {
-            session: existing,
-            prompt: Some(prompt),
-            emit_history,
-        };
-        let handle = std::thread::Builder::new()
+        let started = std::thread::Builder::new()
             .name("rai-assistant-chat".to_string())
             .spawn(move || {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-                    run_worker(sender, prompt_rx, cancel, reset, session, scope, start);
+                    run_worker(
+                        sender, prompt_rx, cancel, reset, session, scope, waker, start,
+                    );
                 }));
                 if result.is_err() {
                     diagnostics::breadcrumb("assistant", "worker panic caught");
@@ -272,10 +164,75 @@ impl AssistantBackend for OpenCodeBackend {
                         "The assistant worker stopped unexpectedly; see the crash log.".to_string(),
                     )));
                 }
-            })
-            .map_err(|error| format!("Could not start the assistant worker: {error}"))?;
-        drop(handle);
-        Ok(())
+            });
+        match started {
+            Ok(handle) => {
+                drop(handle);
+                Ok(())
+            }
+            Err(error) => {
+                diagnostics::breadcrumb("assistant", format!("worker spawn failed: {error}"));
+                self.events = None;
+                self.prompts = None;
+                Err(format!("Could not start the assistant worker: {error}"))
+            }
+        }
+    }
+
+    /// Reattaches a persisted main session without sending a prompt. The
+    /// worker restores its history and keeps polling so subagent reports and
+    /// permissions still reach the reattached commander.
+    pub(super) fn attach(&mut self, session: ChatSession, scope: ProjectScope) -> bool {
+        if self.events.is_some() || self.prompts.is_some() {
+            return false;
+        }
+        *self.scope.lock().expect("assistant scope") = Some(scope);
+        *self.session.lock().expect("assistant session") = Some(session.clone());
+        let start = WorkerStart {
+            session: Some(session),
+            prompt: None,
+            emit_history: true,
+        };
+        self.spawn_worker(start).is_ok()
+    }
+}
+
+impl AssistantBackend for OpenCodeBackend {
+    fn send(&mut self, local_id: u64, prompt: &str, _locale: Locale) -> Result<(), String> {
+        diagnostics::breadcrumb(
+            "assistant",
+            format!(
+                "send prompt local_id={local_id} chars={}",
+                prompt.chars().count()
+            ),
+        );
+        let input = WorkerInput::Prompt {
+            local_id,
+            text: prompt.to_string(),
+        };
+        if let Some(prompts) = &self.prompts
+            && prompts.send(input.clone()).is_ok()
+        {
+            return Ok(());
+        }
+        // No live worker (first send, or it died): start a fresh one. The old
+        // receiver is dropped so a dead channel never blocks sending again.
+        self.prompts = None;
+        self.events = None;
+        let existing = self.current_session();
+        let emit_history = existing.is_some();
+        let start = WorkerStart {
+            session: existing,
+            prompt: Some((local_id, prompt.to_string())),
+            emit_history,
+        };
+        self.spawn_worker(start)
+    }
+
+    fn cancel_pending(&mut self, local_id: u64) {
+        if let Some(prompts) = &self.prompts {
+            let _ = prompts.send(WorkerInput::CancelPrompt { local_id });
+        }
     }
 
     fn poll(&mut self) -> Vec<AssistantEvent> {
@@ -333,51 +290,59 @@ fn send_finished(sender: &Sender<AssistantEvent>, result: Result<(), String>) ->
     sender.send(AssistantEvent::Finished(result)).is_ok()
 }
 
+fn wake(waker: &Mutex<Option<egui::Context>>) {
+    if let Ok(guard) = waker.lock()
+        && let Some(ctx) = guard.as_ref()
+    {
+        ctx.request_repaint();
+    }
+}
+
 struct WorkerStart {
     session: Option<ChatSession>,
-    prompt: Option<String>,
+    prompt: Option<(u64, String)>,
     emit_history: bool,
 }
 
-fn seed_existing_messages(
-    messages: &[Value],
-    emitted_text: &mut HashMap<String, usize>,
-    reported_idle: &mut Option<String>,
-) {
-    emitted_text.clear();
-    for message in chronological_all(messages) {
-        if is_assistant(message)
-            && let Some(id) = message.get("id").and_then(Value::as_str)
-        {
-            emitted_text.insert(id.to_string(), message_text(message).len());
-        }
-    }
-    *reported_idle = latest_idle(messages)
-        .and_then(|idle| idle.get("id"))
-        .and_then(Value::as_str)
-        .map(str::to_string);
+fn emit_user_state(sender: &Sender<AssistantEvent>, local_id: u64, state: MessageDelivery) -> bool {
+    sender
+        .send(AssistantEvent::UserMessageState { local_id, state })
+        .is_ok()
 }
 
-/// Persistent worker: stays alive across turns, steers new prompts into the
-/// active run, polls messages/permissions, and reports completion on `idle`.
+/// Persistent worker: stays alive across turns, polls messages/inbox/
+/// permissions/active status, and reports completion on `idle`.
 fn run_worker(
     sender: Sender<AssistantEvent>,
-    prompt_rx: Receiver<String>,
+    prompt_rx: Receiver<WorkerInput>,
     cancel: Arc<AtomicBool>,
     reset: Arc<AtomicBool>,
     session: Arc<Mutex<Option<ChatSession>>>,
     scope_slot: Arc<Mutex<Option<ProjectScope>>>,
+    waker: Arc<Mutex<Option<egui::Context>>>,
     start: WorkerStart,
 ) {
-    let mut pending_prompt = start.prompt;
+    let mut queue: VecDeque<QueuedPrompt> = VecDeque::new();
+    let mut sent: VecDeque<QueuedPrompt> = VecDeque::new();
+    if let Some((local_id, text)) = start.prompt {
+        queue.push_back(QueuedPrompt {
+            local_id,
+            text,
+            inbox_id: None,
+            cancelling: false,
+            promoted: false,
+        });
+    }
     let mut current: Option<ChatSession> = None;
     let mut emitted_text: HashMap<String, usize> = HashMap::new();
     let mut reported_idle: Option<String> = None;
-    let mut seen_permissions: HashSet<String> = HashSet::new();
+    let mut known_permissions: HashSet<String> = HashSet::new();
     let mut active_since: Option<Instant> = None;
     let mut last_growth = Instant::now();
     let mut last_message_mark: (usize, String) = (0, String::new());
     let mut suppress_next_idle = false;
+    let mut last_active_emitted = false;
+    let mut forced_inactive = false;
 
     if let Some(initial) = start.session {
         let attached = if session_exists_valid(&initial) {
@@ -395,6 +360,7 @@ fn run_worker(
                     }
                 }
                 *session.lock().expect("assistant session") = Some(initial.clone());
+                plugin_runtime::assistant_track_session(&initial.id);
                 current = Some(initial);
             }
             None => {
@@ -415,47 +381,85 @@ fn run_worker(
 
     loop {
         if reset.swap(false, Ordering::Relaxed) {
-            current = None;
+            if let Some(chat) = current.take() {
+                cancel_all_session_inbox(&chat.id);
+            }
+            for pending in queue.drain(..).chain(sent.drain(..)) {
+                if !emit_user_state(&sender, pending.local_id, MessageDelivery::Cancelled) {
+                    return;
+                }
+            }
             *session.lock().expect("assistant session") = None;
             emitted_text.clear();
             reported_idle = None;
-            seen_permissions.clear();
+            known_permissions.clear();
             active_since = None;
             suppress_next_idle = false;
             last_message_mark = (0, String::new());
+            last_active_emitted = false;
+            forced_inactive = false;
         }
         if cancel.swap(false, Ordering::Relaxed) {
             if let Some(chat) = current.as_ref() {
                 // Main session only: subagents keep running and report back
                 // (with their permission cards) to the same session.
                 interrupt_session(&chat.id);
-                align_after_interrupt(&chat.id, &mut emitted_text, &mut reported_idle);
+                // Main pending permissions of the stopped turn are dismissed:
+                // reject them so the server does not leave the next prompt
+                // blocked, and remember them so polling does not resurrect
+                // the card.
+                for request in list_session_permissions(&chat.id).unwrap_or_default() {
+                    known_permissions.insert(permission_key(&request));
+                    let _ = plugin_runtime::reply_permission(
+                        &request.session_id,
+                        &request.request_id,
+                        "reject",
+                    );
+                }
             }
             // Keep `current`, the session slot and `emitted_text`: the same
             // conversation continues and the partial answer stays visible.
-            // `seen_permissions` is kept too so a dismissed main permission
-            // card is not re-emitted; new subagent ones still pass through.
             active_since = None;
-            suppress_next_idle = false;
+            suppress_next_idle = true;
+            forced_inactive = true;
+            last_active_emitted = false;
             if !send_finished(&sender, Err("Chat cancelled".to_string())) {
                 return;
             }
-            // Do not block here: a prompt sent right after Stop must be
-            // handled on the next iteration on the same session.
-            if pending_prompt.is_none() {
-                pending_prompt = prompt_rx.try_recv().ok();
+            wake(&waker);
+        }
+
+        let mut inputs = Vec::new();
+        while let Ok(input) = prompt_rx.try_recv() {
+            inputs.push(input);
+        }
+        for input in inputs {
+            match input {
+                WorkerInput::Prompt { local_id, text } => queue.push_back(QueuedPrompt {
+                    local_id,
+                    text,
+                    inbox_id: None,
+                    cancelling: false,
+                    promoted: false,
+                }),
+                WorkerInput::CancelPrompt { local_id } => {
+                    if let Some(position) = queue.iter().position(|p| p.local_id == local_id) {
+                        queue.remove(position);
+                        if !emit_user_state(&sender, local_id, MessageDelivery::Cancelled) {
+                            return;
+                        }
+                        if queue.is_empty() && sent.is_empty() && active_since.is_none() {
+                            let _ = sender.send(AssistantEvent::SessionActive(false));
+                        }
+                    } else if let Some(pending) = sent.iter_mut().find(|p| p.local_id == local_id) {
+                        pending.cancelling = true;
+                    }
+                }
             }
         }
 
-        let mut prompts = Vec::new();
-        if let Some(prompt) = pending_prompt.take() {
-            prompts.push(prompt);
-        }
-        while let Ok(prompt) = prompt_rx.try_recv() {
-            prompts.push(prompt);
-        }
-        if !prompts.is_empty() {
-            diagnostics::breadcrumb("assistant", format!("worker prompts={}", prompts.len()));
+        if !queue.is_empty() {
+            diagnostics::breadcrumb("assistant", format!("worker prompts={}", queue.len()));
             let scope = scope_slot.lock().expect("assistant scope").clone();
             let workspace = scope.as_ref().map(plugin_runtime::workspace_dir_for_scope);
             let acquired = resolve_model().and_then(|(provider, model_id, model_ref)| {
@@ -485,40 +489,91 @@ fn run_worker(
                                 );
                             }
                             Err(error) => {
-                                let _ = send_finished(&sender, Err(error));
+                                for pending in queue.drain(..) {
+                                    if !emit_user_state(
+                                        &sender,
+                                        pending.local_id,
+                                        MessageDelivery::Failed,
+                                    ) {
+                                        return;
+                                    }
+                                }
+                                if !send_finished(&sender, Err(error)) {
+                                    return;
+                                }
                                 continue;
                             }
                         }
                         if let Some(scope) = scope.as_ref()
-                            && let Some(record) =
-                                PersistedSession::new(scope, &chat.id, &chat.agent, &chat.model)
+                            && let Some(record) = make_session_record(scope, &chat)
                         {
                             let _ = persistence::save_for_scope(scope, &record);
                         }
+                        plugin_runtime::assistant_track_session(&chat.id);
                         current = Some(chat.clone());
                         suppress_next_idle = false;
                     }
-                    for prompt in prompts {
+                    while let Some(mut pending) = queue.pop_front() {
+                        let prompt_id = new_prompt_id(pending.local_id);
                         match plugin_runtime::assistant_api(
                             &format!("/api/session/{}/prompt", chat.id),
                             "POST",
-                            Some(json!({ "text": prompt, "delivery": "steer" })),
+                            Some(json!({
+                                "id": prompt_id,
+                                "text": pending.text,
+                                "delivery": "queue",
+                            })),
                         ) {
-                            Ok(_) => {
+                            Ok(response) => {
+                                let inbox_id = response
+                                    .get("data")
+                                    .and_then(|data| data.get("id"))
+                                    .and_then(Value::as_str)
+                                    .map(str::to_string);
+                                let Some(inbox_id) = inbox_id else {
+                                    let _ = emit_user_state(
+                                        &sender,
+                                        pending.local_id,
+                                        MessageDelivery::Failed,
+                                    );
+                                    let _ = send_finished(
+                                        &sender,
+                                        Err("Failed to queue assistant message".to_string()),
+                                    );
+                                    continue;
+                                };
                                 diagnostics::breadcrumb("assistant", "prompt posted");
+                                pending.inbox_id = Some(inbox_id);
+                                sent.push_back(pending);
                                 active_since = Some(Instant::now());
                                 last_growth = Instant::now();
                                 suppress_next_idle = false;
+                                forced_inactive = false;
                             }
                             Err(error) => {
                                 diagnostics::breadcrumb(
                                     "assistant",
                                     format!("prompt post failed: {error}"),
                                 );
+                                let _ = emit_user_state(
+                                    &sender,
+                                    pending.local_id,
+                                    MessageDelivery::Failed,
+                                );
+                                for rest in queue.drain(..) {
+                                    if !emit_user_state(
+                                        &sender,
+                                        rest.local_id,
+                                        MessageDelivery::Failed,
+                                    ) {
+                                        return;
+                                    }
+                                }
                                 active_since = None;
                                 if !send_finished(&sender, Err(error)) {
                                     return;
                                 }
+                                break;
                             }
                         }
                     }
@@ -529,6 +584,11 @@ fn run_worker(
                     if error == "Chat cancelled" || cancel.load(Ordering::Relaxed) {
                         continue;
                     }
+                    for pending in queue.drain(..) {
+                        if !emit_user_state(&sender, pending.local_id, MessageDelivery::Failed) {
+                            return;
+                        }
+                    }
                     if !send_finished(&sender, Err(error)) {
                         return;
                     }
@@ -537,30 +597,145 @@ fn run_worker(
         }
 
         let Some(chat) = current.clone() else {
-            pending_prompt = match prompt_rx.recv() {
-                Ok(prompt) => Some(prompt),
-                Err(_) => return,
-            };
+            wake(&waker);
+            match prompt_rx.recv_timeout(Duration::from_millis(IDLE_POLL_INTERVAL_MS)) {
+                Ok(input) => {
+                    let mut replay = Some(input);
+                    while let Some(input) = replay.take() {
+                        match input {
+                            WorkerInput::Prompt { local_id, text } => {
+                                queue.push_back(QueuedPrompt {
+                                    local_id,
+                                    text,
+                                    inbox_id: None,
+                                    cancelling: false,
+                                    promoted: false,
+                                })
+                            }
+                            WorkerInput::CancelPrompt { local_id } => {
+                                if !emit_user_state(&sender, local_id, MessageDelivery::Cancelled) {
+                                    return;
+                                }
+                            }
+                        }
+                        replay = prompt_rx.try_recv().ok();
+                    }
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+            }
             continue;
         };
 
         let messages = match list_session_messages(&chat.id) {
             Ok(messages) => messages,
             Err(_) => {
-                if active_since.is_some() {
-                    sleep_until_next_poll(&cancel);
-                } else {
-                    match prompt_rx.recv_timeout(Duration::from_millis(IDLE_POLL_INTERVAL_MS)) {
-                        Ok(prompt) => pending_prompt = Some(prompt),
-                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                wake(&waker);
+                match prompt_rx.recv_timeout(Duration::from_millis(IDLE_POLL_INTERVAL_MS)) {
+                    Ok(input) => {
+                        let mut replay = Some(input);
+                        while let Some(input) = replay.take() {
+                            match input {
+                                WorkerInput::Prompt { local_id, text } => {
+                                    queue.push_back(QueuedPrompt {
+                                        local_id,
+                                        text,
+                                        inbox_id: None,
+                                        cancelling: false,
+                                        promoted: false,
+                                    })
+                                }
+                                WorkerInput::CancelPrompt { local_id } => {
+                                    if let Some(position) =
+                                        queue.iter().position(|p| p.local_id == local_id)
+                                    {
+                                        queue.remove(position);
+                                        if !emit_user_state(
+                                            &sender,
+                                            local_id,
+                                            MessageDelivery::Cancelled,
+                                        ) {
+                                            return;
+                                        }
+                                    } else if let Some(pending) =
+                                        sent.iter_mut().find(|p| p.local_id == local_id)
+                                    {
+                                        pending.cancelling = true;
+                                    }
+                                }
+                            }
+                            replay = prompt_rx.try_recv().ok();
+                        }
                     }
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
                 }
                 continue;
             }
         };
         let chronological = chronological_all(&messages);
         let assistant = chronological_assistant(&messages);
+        let user_message_ids: HashSet<String> = messages
+            .iter()
+            .filter(|message| is_user(message))
+            .filter_map(message_id)
+            .map(str::to_string)
+            .collect();
+
+        // Reconcile user prompts still waiting in the server inbox.
+        let mut index = 0;
+        while index < sent.len() {
+            let Some(inbox_id) = sent[index].inbox_id.clone() else {
+                index += 1;
+                continue;
+            };
+            let local_id = sent[index].local_id;
+            if user_message_ids.contains(&inbox_id) {
+                sent.remove(index);
+                if !emit_user_state(&sender, local_id, MessageDelivery::Received) {
+                    return;
+                }
+                continue;
+            }
+            if sent[index].cancelling {
+                let _ = delete_inbox_item(&chat.id, &inbox_id);
+                let delivered = list_session_messages(&chat.id)
+                    .ok()
+                    .is_some_and(|messages| {
+                        messages.iter().any(|message| {
+                            is_user(message) && message_id(message) == Some(inbox_id.as_str())
+                        })
+                    });
+                sent.remove(index);
+                let state = if delivered {
+                    MessageDelivery::Received
+                } else {
+                    MessageDelivery::Cancelled
+                };
+                if !emit_user_state(&sender, local_id, state) {
+                    return;
+                }
+                continue;
+            }
+            index += 1;
+        }
+
+        let active_now = active_session_ids().ok().map(|ids| ids.contains(&chat.id));
+        let mut session_became_inactive = false;
+        if forced_inactive && active_now == Some(false) {
+            forced_inactive = false;
+            session_became_inactive = true;
+        }
+        if active_now == Some(false)
+            && let Some(front) = sent.front_mut()
+            && !front.promoted
+            && let Some(inbox_id) = front.inbox_id.clone()
+        {
+            // Queued items wait for the current run; when the main session is
+            // idle promote the oldest one so it wakes the agent in order.
+            let _ = promote_inbox_item(&chat.id, &inbox_id);
+            front.promoted = true;
+        }
 
         let mark = (
             chronological.len(),
@@ -584,7 +759,8 @@ fn run_worker(
                 return;
             }
         }
-        if last_growth != growth_before {
+        let emitted_text_now = last_growth != growth_before;
+        if emitted_text_now {
             // Background work (e.g. a subagent report waking the parent)
             // starts/continues a run; it also extends the idle deadline.
             active_since = Some(Instant::now());
@@ -599,25 +775,36 @@ fn run_worker(
             }
         }
 
+        // Reconcile pending permissions across the main session and every
+        // subagent: emit new cards and retractions when requests disappear.
         let mut permission_pending = false;
-        let mut permission_sessions = vec![chat.id.clone()];
-        permission_sessions.extend(list_child_session_ids(&chat.id));
-        for session_id in permission_sessions {
-            let Ok(requests) = list_session_permissions(&session_id) else {
-                continue;
-            };
-            for request in requests {
-                permission_pending = true;
-                let key = format!("{}:{}", request.session_id, request.request_id);
-                if seen_permissions.insert(key)
-                    && sender
-                        .send(AssistantEvent::PermissionRequest(request))
-                        .is_err()
+        let mut next_permissions = HashSet::new();
+        for request in list_tree_permissions(&chat.id) {
+            permission_pending = true;
+            let key = permission_key(&request);
+            next_permissions.insert(key.clone());
+            if !known_permissions.contains(&key) {
+                if sender
+                    .send(AssistantEvent::PermissionRequest(request))
+                    .is_err()
                 {
                     return;
                 }
             }
         }
+        for key in known_permissions.difference(&next_permissions) {
+            if let Some((session_id, request_id)) = split_permission_key(key)
+                && sender
+                    .send(AssistantEvent::PermissionResolved {
+                        session_id,
+                        request_id,
+                    })
+                    .is_err()
+            {
+                return;
+            }
+        }
+        known_permissions = next_permissions;
         if permission_pending {
             last_growth = Instant::now();
             if active_since.is_some() {
@@ -642,6 +829,34 @@ fn run_worker(
                 reported_idle = latest_id;
                 active_since = None;
                 if !send_finished(&sender, idle_result(idle)) {
+                    return;
+                }
+            }
+        }
+
+        let idle_cleared = !forced_inactive
+            && active_now == Some(false)
+            && queue.is_empty()
+            && sent.is_empty()
+            && active_since.is_some();
+        if idle_cleared {
+            active_since = None;
+        }
+        if let Some(active) = active_now
+            && !forced_inactive
+        {
+            if active != last_active_emitted {
+                if sender.send(AssistantEvent::SessionActive(active)).is_err() {
+                    return;
+                }
+                last_active_emitted = active;
+                if active {
+                    suppress_next_idle = false;
+                } else {
+                    active_since = None;
+                }
+            } else if !active && (emitted_text_now || session_became_inactive || idle_cleared) {
+                if sender.send(AssistantEvent::SessionActive(false)).is_err() {
                     return;
                 }
             }
@@ -672,496 +887,60 @@ fn run_worker(
             }
         }
 
+        wake(&waker);
+        let wait = if active_since.is_some() {
+            POLL_INTERVAL_MS
+        } else {
+            IDLE_POLL_INTERVAL_MS
+        };
         if active_since.is_some() {
             sleep_until_next_poll(&cancel);
         } else {
-            match prompt_rx.recv_timeout(Duration::from_millis(IDLE_POLL_INTERVAL_MS)) {
-                Ok(prompt) => pending_prompt = Some(prompt),
+            match prompt_rx.recv_timeout(Duration::from_millis(wait)) {
+                Ok(input) => {
+                    let mut replay = Some(input);
+                    while let Some(input) = replay.take() {
+                        match input {
+                            WorkerInput::Prompt { local_id, text } => {
+                                queue.push_back(QueuedPrompt {
+                                    local_id,
+                                    text,
+                                    inbox_id: None,
+                                    cancelling: false,
+                                    promoted: false,
+                                })
+                            }
+                            WorkerInput::CancelPrompt { local_id } => {
+                                if let Some(position) =
+                                    queue.iter().position(|p| p.local_id == local_id)
+                                {
+                                    queue.remove(position);
+                                    if !emit_user_state(
+                                        &sender,
+                                        local_id,
+                                        MessageDelivery::Cancelled,
+                                    ) {
+                                        return;
+                                    }
+                                    if queue.is_empty() && sent.is_empty() && active_since.is_none()
+                                    {
+                                        let _ = sender.send(AssistantEvent::SessionActive(false));
+                                    }
+                                } else if let Some(pending) =
+                                    sent.iter_mut().find(|p| p.local_id == local_id)
+                                {
+                                    pending.cancelling = true;
+                                }
+                            }
+                        }
+                        replay = prompt_rx.try_recv().ok();
+                    }
+                }
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
             }
         }
     }
-}
-
-/// Resolves the user's selected model, or the first free one.
-fn resolve_model() -> Result<(String, String, String), String> {
-    let models = plugin_runtime::list_models().unwrap_or_default();
-    let reference = plugin_runtime::assistant_selected_model()
-        .filter(|reference| {
-            models.is_empty()
-                || models.iter().any(|model| {
-                    model.get("ref").and_then(Value::as_str) == Some(reference.as_str())
-                })
-        })
-        .or_else(|| {
-            models
-                .iter()
-                .find(|model| model.get("free").and_then(Value::as_bool) == Some(true))
-                .and_then(|model| model.get("ref").and_then(Value::as_str))
-                .map(str::to_string)
-        })
-        .ok_or_else(|| {
-            "No assistant model available. Connect OpenCode Go or try later.".to_string()
-        })?;
-    let (provider, id) = reference
-        .split_once('/')
-        .ok_or_else(|| format!("Invalid model reference: {reference}"))?;
-    Ok((provider.to_string(), id.to_string(), reference))
-}
-
-/// Reuses the session while the agent and model stay the same.
-///
-/// A new session is created otherwise: switching model mid-conversation would
-/// need `POST /api/session/{id}/model`, which is not part of the documented
-/// flow yet (gap reported, context is lost instead of silently misconfigured).
-///
-/// A cancelled turn never publishes a session: the cancel flag is checked again
-/// while the slot is locked, so the store cannot happen after `cancel()` cleared
-/// it (the id may still receive the worker's interrupt).
-#[cfg(test)]
-pub(super) fn acquire_session(
-    slot: &Mutex<Option<ChatSession>>,
-    cancel: &AtomicBool,
-    agent: &str,
-    provider: &str,
-    model_id: &str,
-    model_ref: &str,
-) -> Result<ChatSession, String> {
-    acquire_session_with_project(
-        slot, cancel, agent, provider, model_id, model_ref, None, None,
-    )
-}
-
-fn acquire_session_with_project(
-    slot: &Mutex<Option<ChatSession>>,
-    cancel: &AtomicBool,
-    agent: &str,
-    provider: &str,
-    model_id: &str,
-    model_ref: &str,
-    project_key: Option<&str>,
-    workspace: Option<std::path::PathBuf>,
-) -> Result<ChatSession, String> {
-    if cancel.load(Ordering::Relaxed) {
-        return Err("Chat cancelled".to_string());
-    }
-    let existing = slot.lock().expect("assistant session").clone();
-    if let Some(existing) = existing
-        && session_matches(&existing, agent, model_ref)
-    {
-        return Ok(existing);
-    }
-
-    let workspace = workspace.unwrap_or_else(plugin_runtime::assistant_workspace_dir);
-    let mut payload = json!({
-        "location": { "directory": workspace.to_string_lossy() },
-        "agent": agent,
-        "model": { "providerID": provider, "id": model_id },
-    });
-    if let Some(key) = project_key {
-        payload["metadata"] = json!({ "raiProject": key });
-    }
-    let response = plugin_runtime::assistant_api("/api/session", "POST", Some(payload))?;
-    let id = response
-        .get("data")
-        .and_then(|data| data.get("id"))
-        .and_then(Value::as_str)
-        .ok_or_else(|| "Failed to create assistant session".to_string())?
-        .to_string();
-    let session = ChatSession {
-        id,
-        agent: agent.to_string(),
-        model: model_ref.to_string(),
-    };
-    let mut slot = slot.lock().expect("assistant session");
-    if cancel.load(Ordering::Relaxed) {
-        return Err("Chat cancelled".to_string());
-    }
-    *slot = Some(session.clone());
-    Ok(session)
-}
-
-/// A stored session is only reusable for the same agent and model.
-pub(super) fn session_matches(session: &ChatSession, agent: &str, model_ref: &str) -> bool {
-    session.agent == agent && session.model == model_ref
-}
-
-/// Baseline after Stop: the interrupted run's partial text and its
-/// `interrupted` idle marker are already accounted for, so polling does not
-/// re-emit late chunks or end a turn sent right after Stop.
-fn align_after_interrupt(
-    session_id: &str,
-    emitted_text: &mut HashMap<String, usize>,
-    reported_idle: &mut Option<String>,
-) {
-    let Ok(messages) = list_session_messages(session_id) else {
-        return;
-    };
-    for message in chronological_assistant(&messages) {
-        if let Some(id) = message.get("id").and_then(Value::as_str) {
-            emitted_text.insert(id.to_string(), message_text(message).len());
-        }
-    }
-    if let Some(idle) = latest_idle(&messages)
-        && let Some(id) = idle.get("id").and_then(Value::as_str)
-    {
-        *reported_idle = Some(id.to_string());
-    }
-}
-
-/// Best-effort interrupt; failures are ignored because the turn is ending.
-fn interrupt_session(session_id: &str) {
-    if !safe_session_id(session_id) {
-        return;
-    }
-    let _ = plugin_runtime::assistant_api(
-        &format!("/api/session/{session_id}/interrupt"),
-        "POST",
-        Some(json!({})),
-    );
-}
-
-fn safe_session_id(id: &str) -> bool {
-    let mut chars = id.chars();
-    let leading_ok = chars.next().is_some_and(|c| c.is_ascii_alphanumeric());
-    leading_ok
-        && id.len() <= 128
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
-}
-
-/// Whether a session id still exists as a root session on the server.
-pub(super) fn session_info_valid(response: &Value, expected_id: &str) -> bool {
-    let Some(data) = response.get("data") else {
-        return false;
-    };
-    data.get("id").and_then(Value::as_str) == Some(expected_id)
-        && data.get("parentID").is_none_or(Value::is_null)
-}
-
-fn session_exists_valid(session: &ChatSession) -> bool {
-    if !safe_session_id(&session.id) {
-        return false;
-    }
-    let Ok(response) =
-        plugin_runtime::assistant_api(&format!("/api/session/{}", session.id), "GET", None)
-    else {
-        return false;
-    };
-    session_info_valid(&response, &session.id)
-}
-
-/// Interrupts a session and every descendant subagent session, deepest
-/// first, so nothing keeps acting after its project is no longer open.
-pub(super) fn interrupt_session_tree(root: &str) {
-    if !safe_session_id(root) {
-        return;
-    }
-    let mut descendants = Vec::new();
-    let mut queue = VecDeque::from([root.to_string()]);
-    let mut seen = HashSet::from([root.to_string()]);
-    while let Some(id) = queue.pop_front() {
-        if seen.len() >= 500 {
-            break;
-        }
-        for child in list_child_session_ids(&id) {
-            if safe_session_id(&child) && seen.insert(child.clone()) {
-                descendants.push(child.clone());
-                queue.push_back(child);
-            }
-        }
-    }
-    interrupt_session(root);
-    for child in descendants.iter().rev() {
-        interrupt_session(child);
-    }
-}
-
-/// Suspends every other saved project's main session and subagents. Their
-/// persisted references stay on disk so reopening that project reattaches it.
-pub(super) fn suspend_other_projects(current_key: &str) {
-    let directory = persistence::conversations_dir();
-    for (key, record) in persistence::read_all_valid(&directory) {
-        if key == current_key {
-            continue;
-        }
-        interrupt_session_tree(&record.session_id);
-    }
-}
-
-fn user_message_text(message: &Value) -> String {
-    if let Some(text) = message.get("text").and_then(Value::as_str) {
-        return text.to_string();
-    }
-    message
-        .get("content")
-        .and_then(Value::as_array)
-        .map(|parts| {
-            parts
-                .iter()
-                .filter(|part| part.get("type").and_then(Value::as_str) == Some("text"))
-                .filter_map(|part| part.get("text").and_then(Value::as_str))
-                .collect::<Vec<_>>()
-                .join("\n\n")
-        })
-        .unwrap_or_default()
-}
-
-/// Rebuilds the visible chat bubbles from the server message list.
-pub(super) fn history_from_messages(messages: &[Value]) -> Vec<ChatMessage> {
-    let mut history = Vec::new();
-    for message in chronological_all(messages) {
-        match message.get("type").and_then(Value::as_str).unwrap_or("") {
-            "user" => {
-                let text = user_message_text(message);
-                let trimmed = text.trim();
-                if trimmed.is_empty() || trimmed.starts_with("<background-result") {
-                    continue;
-                }
-                history.push(ChatMessage {
-                    role: Role::User,
-                    text,
-                    streaming: false,
-                });
-            }
-            "assistant" => {
-                let raw = message_text(message);
-                if raw.trim().is_empty() {
-                    continue;
-                }
-                let (display, _) = parse_reply(&raw);
-                if display.trim().is_empty() {
-                    continue;
-                }
-                history.push(ChatMessage {
-                    role: Role::Assistant,
-                    text: display,
-                    streaming: false,
-                });
-            }
-            _ => {}
-        }
-    }
-    let excess = history.len().saturating_sub(MAX_MESSAGES);
-    if excess > 0 {
-        history.drain(..excess);
-    }
-    history
-}
-
-fn list_session_messages(session_id: &str) -> Result<Vec<Value>, String> {
-    // The endpoint pages at 50 by default; a long tool-heavy turn can exceed
-    // that and hide the newest reply behind the page boundary.
-    let response = plugin_runtime::assistant_api(
-        &format!("/api/session/{session_id}/message?limit=200"),
-        "GET",
-        None,
-    )?;
-    Ok(response
-        .get("data")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default())
-}
-
-fn list_child_session_ids(parent_id: &str) -> Vec<String> {
-    plugin_runtime::assistant_api(
-        &format!("/api/session?parentID={parent_id}&limit=200"),
-        "GET",
-        None,
-    )
-    .ok()
-    .map(|response| parse_child_session_ids(&response))
-    .unwrap_or_default()
-}
-
-pub(super) fn parse_child_session_ids(response: &Value) -> Vec<String> {
-    response
-        .get("data")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.get("id").and_then(Value::as_str))
-                .filter(|id| !id.is_empty())
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn list_session_permissions(session_id: &str) -> Result<Vec<AssistantPermission>, String> {
-    let response = plugin_runtime::assistant_api(
-        &format!("/api/session/{session_id}/permission"),
-        "GET",
-        None,
-    )?;
-    Ok(parse_permissions(&response))
-}
-
-pub(super) fn parse_permissions(response: &Value) -> Vec<AssistantPermission> {
-    response
-        .get("data")
-        .and_then(Value::as_array)
-        .map(|entries| {
-            entries
-                .iter()
-                .filter_map(|entry| {
-                    let request_id = entry.get("id").and_then(Value::as_str)?;
-                    let session_id = entry.get("sessionID").and_then(Value::as_str)?;
-                    let action = entry
-                        .get("action")
-                        .and_then(Value::as_str)
-                        .unwrap_or("tool");
-                    let resources = entry
-                        .get("resources")
-                        .and_then(Value::as_array)
-                        .map(|items| {
-                            items
-                                .iter()
-                                .filter_map(Value::as_str)
-                                .map(str::to_string)
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    Some(AssistantPermission {
-                        session_id: session_id.to_string(),
-                        request_id: request_id.to_string(),
-                        action: action.to_string(),
-                        resources,
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn is_assistant(message: &Value) -> bool {
-    message.get("type").and_then(Value::as_str) == Some("assistant")
-}
-
-fn message_sort_key(message: &Value) -> (i64, &str) {
-    let created = message
-        .get("time")
-        .and_then(|time| time.get("created"))
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
-    let id = message.get("id").and_then(Value::as_str).unwrap_or("");
-    (created, id)
-}
-
-/// All messages in chronological order. The server returns the list NEWEST
-/// FIRST (verified live), so streaming and completion checks must sort by
-/// `time.created` (id tiebreak) instead of trusting wire order.
-pub(super) fn chronological_all(messages: &[Value]) -> Vec<&Value> {
-    let mut all: Vec<&Value> = messages.iter().collect();
-    all.sort_by(|a, b| message_sort_key(a).cmp(&message_sort_key(b)));
-    all
-}
-
-/// Assistant messages in chronological order.
-pub(super) fn chronological_assistant(messages: &[Value]) -> Vec<&Value> {
-    let mut assistant: Vec<&Value> = messages.iter().filter(|m| is_assistant(m)).collect();
-    assistant.sort_by(|a, b| message_sort_key(a).cmp(&message_sort_key(b)));
-    assistant
-}
-
-/// Latest server `idle` message, the authoritative end-of-run marker.
-pub(super) fn latest_idle(messages: &[Value]) -> Option<&Value> {
-    messages
-        .iter()
-        .filter(|message| message.get("type").and_then(Value::as_str) == Some("idle"))
-        .max_by(|a, b| message_sort_key(a).cmp(&message_sort_key(b)))
-}
-
-/// Whether an `idle` marker was produced by interrupting the session.
-pub(super) fn idle_is_interrupted(message: &Value) -> bool {
-    message.get("outcome").and_then(Value::as_str) == Some("interrupted")
-}
-
-/// An idle older than the latest user prompt belongs to a previous turn
-/// (e.g. the interrupt marker of a stopped run caught after the next prompt
-/// was already posted) and must not end the current one.
-pub(super) fn idle_precedes_latest_user(messages: &[Value], idle: &Value) -> bool {
-    let latest_user = messages
-        .iter()
-        .filter(|message| message.get("type").and_then(Value::as_str) == Some("user"))
-        .map(message_sort_key)
-        .max();
-    latest_user.is_some_and(|user| message_sort_key(idle) < user)
-}
-
-/// Maps an `idle` marker outcome to the backend result.
-pub(super) fn idle_result(message: &Value) -> Result<(), String> {
-    match message.get("outcome").and_then(Value::as_str) {
-        Some("failed") => Err(message
-            .get("error")
-            .and_then(|error| error.get("message"))
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .unwrap_or_else(|| "The assistant reported an error".to_string())),
-        Some("interrupted") => Err("Chat cancelled".to_string()),
-        _ => Ok(()),
-    }
-}
-
-/// Concatenated text parts of one message.
-pub(super) fn message_text(message: &Value) -> String {
-    message
-        .get("content")
-        .and_then(Value::as_array)
-        .map(|parts| {
-            parts
-                .iter()
-                .filter(|part| part.get("type").and_then(Value::as_str) == Some("text"))
-                .filter_map(|part| part.get("text").and_then(Value::as_str))
-                .collect::<Vec<_>>()
-                .join("\n\n")
-        })
-        .unwrap_or_default()
-}
-
-pub(super) fn message_has_pending_tools(message: &Value) -> bool {
-    message
-        .get("content")
-        .and_then(Value::as_array)
-        .is_some_and(|parts| {
-            parts.iter().any(|part| {
-                part.get("type").and_then(Value::as_str) == Some("tool")
-                    && matches!(
-                        part.get("state")
-                            .and_then(|state| state.get("status"))
-                            .and_then(Value::as_str),
-                        Some("pending" | "running")
-                    )
-            })
-        })
-}
-
-/// Only a genuinely final finish closes the turn, and only once no tool
-/// is still open. `tool-calls` means more steps are coming (never final),
-/// even when every tool part already completed.
-pub(super) fn turn_finished(message: &Value) -> bool {
-    let finish = message
-        .get("finish")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim();
-    matches!(finish, "stop" | "length" | "error") && !message_has_pending_tools(message)
-}
-
-pub(super) fn finish_error(message: &Value) -> Option<String> {
-    if message.get("finish").and_then(Value::as_str) != Some("error") {
-        return None;
-    }
-    message
-        .get("error")
-        .and_then(|error| error.get("message"))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .or_else(|| Some("The assistant reported an error".to_string()))
 }
 
 /// Emits the new text of one message. Returns `false` when the UI is gone.
@@ -1171,6 +950,9 @@ fn emit_text(
     emitted: &mut HashMap<String, usize>,
     last_growth: &mut Instant,
 ) -> bool {
+    if !is_assistant(message) {
+        return true;
+    }
     let Some(id) = message.get("id").and_then(Value::as_str) else {
         return true;
     };
