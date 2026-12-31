@@ -11,6 +11,7 @@ Merging automatically creates hidden underground backups; see docs/ai/mcp.md.
 `spawn_editor_box`, `set_box_shape`, `spawn_plane_area`, `spawn_ground`, `spawn_sun`, `set_sun_hidden`, `spawn_cached_model`, `load_model_asset`, `analyze_model_asset`, `remove_model_asset`, `get_models_list`, `render_model_thumbnail`, `globalize_model`, `export_glb`, `register_blueprint`, `update_blueprint`, `list_blueprints`, `spawn_quick_build_instance`, `place_quick_build_at_cursor`, `capture_blueprint_geometry`, `capture_blueprint_group`, `spawn_blueprint_instance`, `terraform_ground`, `sculpt_object`, `reset_sculpt`, `set_sculpt_tool`
 Library models are named by model_id (see get_models_list), never by name or file.
 Both engines: `load_model`, `replace_entity_model`, `load_character`, `reload_asset`
+Creation commands (`spawn_editor_box`, `spawn_cached_model`, `spawn_plane_area`, `spawn_blueprint_instance`) accept optional final configuration: name, position, rotation, scale or size, shape, color (alpha below 0.98 = glass transparency), texture_path, collision, physics_enabled, physics_type and interactable (same fields as `set_interactable`). Create objects in one call; omitted fields keep defaults. See build.md.
 
 ## World, lighting and graphics
 `set_world_size`, `set_gravity`, `set_grid_visible`, `set_grid_cell_size`, `set_target_fps`, `set_clear_color`, `resize`

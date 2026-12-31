@@ -1,6 +1,47 @@
 use super::super::*;
 
 impl State {
+    /// Applies an interaction config to one entity (shared by `set_interactable`
+    /// and the spawn commands).
+    pub(crate) fn apply_interactable_patch(
+        &mut self,
+        id: crate::engine3d::ecs::EntityId,
+        patch: &crate::engine3d::ipc::InteractableConfig,
+    ) {
+        use crate::engine3d::ecs::Interactable;
+        let mut cfg = self
+            .world
+            .get::<Interactable>(id)
+            .cloned()
+            .unwrap_or_default();
+        crate::engine3d::config_3d::interaction::apply_interactable_config(&mut cfg, patch);
+        self.world.insert(id, cfg);
+    }
+
+    /// Applies optional physics and interactable settings to a freshly created
+    /// entity through the same commands the modify paths use.
+    pub(crate) fn apply_spawn_overrides(
+        &mut self,
+        id: crate::engine3d::ecs::EntityId,
+        physics_enabled: Option<bool>,
+        physics_type: Option<&str>,
+        interactable: Option<&crate::engine3d::ipc::InteractableConfig>,
+    ) {
+        if let Some(config) = interactable {
+            self.apply_interactable_patch(id, config);
+        }
+        let wants_physics = physics_enabled.unwrap_or(physics_type.is_some());
+        if !wants_physics && physics_enabled != Some(false) {
+            return;
+        }
+        let body_type = physics_type.unwrap_or("static").to_string();
+        self.handle_command(EngineCommand::Common(EngineCommandCommon::SetPhysics {
+            id,
+            enabled: wants_physics,
+            body_type,
+        }));
+    }
+
     pub(super) fn cmd_entities_interaction(&mut self, cmd: EngineCommand) -> Option<EngineCommand> {
         match cmd {
             EngineCommand::Only3d(EngineCommand3dOnly::SetInteractable {
@@ -17,55 +58,20 @@ impl State {
                 highlight,
                 highlight_color,
             }) => {
-                use crate::engine3d::ecs::{Interactable, InteractionAction, InteractionTrigger};
-                let mut cfg = self
-                    .world
-                    .get::<Interactable>(id)
-                    .cloned()
-                    .unwrap_or_default();
-                if let Some(v) = enabled {
-                    cfg.enabled = v;
-                }
-                if let Some(v) = key {
-                    let v = v.trim().to_string();
-                    cfg.key = if v.is_empty() { "E".to_string() } else { v };
-                }
-                if let Some(v) = once {
-                    cfg.once = v;
-                }
-                if let Some(v) = max_distance {
-                    cfg.max_distance = v.clamp(0.5, 100.0);
-                }
-                if let Some(v) = tooltip_id {
-                    cfg.tooltip_id = if v.trim().is_empty() { None } else { Some(v) };
-                }
-                if let Some(v) = tooltip_distance {
-                    cfg.tooltip_distance = v.clamp(0.5, 100.0);
-                }
-                if let Some(v) = trigger {
-                    cfg.trigger = if v.eq_ignore_ascii_case("hold") {
-                        InteractionTrigger::Hold
-                    } else {
-                        InteractionTrigger::Press
-                    };
-                }
-                if let Some(v) = action {
-                    cfg.action = match v.to_ascii_lowercase().as_str() {
-                        "animation" => InteractionAction::Animation,
-                        "node" | "nodes" => InteractionAction::Node,
-                        _ => InteractionAction::Script,
-                    };
-                }
-                if let Some(v) = action_name {
-                    cfg.action_name = v;
-                }
-                if let Some(v) = highlight {
-                    cfg.highlight = v;
-                }
-                if let Some(v) = highlight_color {
-                    cfg.highlight_color = v;
-                }
-                self.world.insert(id, cfg);
+                let patch = crate::engine3d::ipc::InteractableConfig {
+                    enabled,
+                    key,
+                    once,
+                    max_distance,
+                    tooltip_id,
+                    tooltip_distance,
+                    trigger,
+                    action,
+                    action_name,
+                    highlight,
+                    highlight_color,
+                };
+                self.apply_interactable_patch(id, &patch);
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SyncInteractionTooltips { tooltips }) => {
                 let registry = &mut self.interaction_tooltip_registry;

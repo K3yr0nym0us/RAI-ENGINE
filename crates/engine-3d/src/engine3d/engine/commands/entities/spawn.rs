@@ -24,11 +24,13 @@ impl State {
                 blueprint_id,
                 physics_enabled,
                 physics_type,
+                collision,
+                interactable,
             }) => {
                 if !self.is_library_model(&model_id) {
                     return None;
                 }
-                if let Err(message) = self.spawn_cached_model_from_save(
+                match self.spawn_cached_model_from_save(
                     &model_id,
                     position,
                     rotation,
@@ -36,12 +38,28 @@ impl State {
                     name.as_deref(),
                     entity_category,
                     blueprint_id,
-                    physics_enabled,
-                    &physics_type,
+                    false,
+                    physics_type.as_deref().unwrap_or("static"),
                     None,
                     true,
                 ) {
-                    send_event(&EngineEvent::Error { message });
+                    Ok(id) => {
+                        if let Some(collision) = collision {
+                            self.handle_command(EngineCommand::Only3d(
+                                EngineCommand3dOnly::SetEntityColision {
+                                    id,
+                                    colision: collision,
+                                },
+                            ));
+                        }
+                        self.apply_spawn_overrides(
+                            id,
+                            physics_enabled,
+                            physics_type.as_deref(),
+                            interactable.as_ref(),
+                        );
+                    }
+                    Err(message) => send_event(&EngineEvent::Error { message }),
                 }
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SpawnQuickBuildInstance {
@@ -56,6 +74,11 @@ impl State {
                 position,
                 rotation,
                 scale,
+                name,
+                collision,
+                physics_enabled,
+                physics_type,
+                interactable,
             }) => {
                 let meta = *blueprint;
                 let preview_path = meta.model.clone().unwrap_or_default();
@@ -63,9 +86,45 @@ impl State {
                     &meta,
                     &preview_path,
                 );
-                if let Err(message) = self.place_blueprint_instance(&bp, position, rotation, scale)
-                {
-                    send_event(&EngineEvent::Error { message });
+                match self.place_blueprint_instance(&bp, position, rotation, scale) {
+                    Ok(ids) => {
+                        if let Some(name) = name
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|name| !name.is_empty())
+                            && let Some(&root) = ids.first()
+                        {
+                            self.handle_command(EngineCommand::Common(
+                                EngineCommandCommon::SetEntityName {
+                                    id: root,
+                                    name: name.to_string(),
+                                    force: true,
+                                },
+                            ));
+                        }
+                        for &id in &ids {
+                            if let Some(collision) = collision {
+                                self.handle_command(EngineCommand::Only3d(
+                                    EngineCommand3dOnly::SetEntityColision {
+                                        id,
+                                        colision: collision,
+                                    },
+                                ));
+                            }
+                            self.apply_spawn_overrides(
+                                id,
+                                physics_enabled,
+                                physics_type.as_deref(),
+                                None,
+                            );
+                        }
+                        if let Some(config) = interactable.as_ref()
+                            && let Some(&root) = ids.first()
+                        {
+                            self.apply_interactable_patch(root, config);
+                        }
+                    }
+                    Err(message) => send_event(&EngineEvent::Error { message }),
                 }
             }
             EngineCommand::Only3d(EngineCommand3dOnly::PlaceQuickBuildAtCursor {
@@ -96,32 +155,30 @@ impl State {
                 texture_repeat,
                 steps,
                 collision,
+                physics_enabled,
+                physics_type,
+                interactable,
             }) => {
-                let has_shape = shape.is_some()
-                    || rotation.is_some()
-                    || color.is_some()
-                    || texture_path.is_some()
-                    || texture_repeat.is_some()
-                    || steps.is_some()
-                    || collision.is_some();
-                if has_shape {
-                    let shape_name = shape.unwrap_or_else(|| "cube".to_string());
-                    let snap = crate::engine3d::ipc::BoxShapeSnapshot {
-                        shape: shape_name,
-                        width: scale[0].abs().max(0.05),
-                        height: scale[1].abs().max(0.05),
-                        depth: scale[2].abs().max(0.05),
-                        color: color.unwrap_or([0.82, 0.82, 0.82, 1.0]),
-                        texture_path,
-                        texture_repeat: texture_repeat.unwrap_or([1.0, 1.0]),
-                        steps: steps.unwrap_or(6).clamp(1, 64),
-                        collision: collision.unwrap_or(true),
-                    };
-                    let rot = rotation.unwrap_or([0.0, 0.0, 0.0, 1.0]);
-                    self.spawn_user_box_with_shape(&name, position, rot, snap);
-                } else {
-                    self.spawn_user_box(&name, position, scale);
-                }
+                let repeat = texture_repeat.unwrap_or([1.0, 1.0]);
+                let snap = crate::engine3d::ipc::BoxShapeSnapshot {
+                    shape: shape.unwrap_or_else(|| "cube".to_string()),
+                    width: scale[0].abs().max(0.05),
+                    height: scale[1].abs().max(0.05),
+                    depth: scale[2].abs().max(0.05),
+                    color: color.unwrap_or([0.82, 0.82, 0.82, 1.0]),
+                    texture_path,
+                    texture_repeat: [repeat[0].abs().max(0.01), repeat[1].abs().max(0.01)],
+                    steps: steps.unwrap_or(6).clamp(1, 64),
+                    collision: collision.unwrap_or(true),
+                };
+                let rot = rotation.unwrap_or([0.0, 0.0, 0.0, 1.0]);
+                let id = self.spawn_user_box_with_shape(&name, position, rot, snap);
+                self.apply_spawn_overrides(
+                    id,
+                    physics_enabled,
+                    physics_type.as_deref(),
+                    interactable.as_ref(),
+                );
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SpawnPlaneArea {
                 kind,
@@ -130,8 +187,11 @@ impl State {
                 yaw_degrees,
                 rotation,
                 name,
+                physics_enabled,
+                physics_type,
+                interactable,
             }) => {
-                if let Err(message) = self.spawn_plane_area(
+                match self.spawn_plane_area(
                     &kind,
                     position,
                     size,
@@ -139,7 +199,13 @@ impl State {
                     rotation,
                     name.as_deref(),
                 ) {
-                    send_event(&EngineEvent::Error { message });
+                    Ok(id) => self.apply_spawn_overrides(
+                        id,
+                        physics_enabled,
+                        physics_type.as_deref(),
+                        interactable.as_ref(),
+                    ),
+                    Err(message) => send_event(&EngineEvent::Error { message }),
                 }
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SpawnSun {

@@ -33,7 +33,17 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
         | "delete_tooltip" => &["id"],
         "set_screen_scope" => &["id", "global"],
         "create_blueprint" => &["entity_id", "entity_ids", "name"],
-        "place_blueprint" => &["id", "position", "rotation", "scale"],
+        "place_blueprint" => &[
+            "id",
+            "position",
+            "rotation",
+            "scale",
+            "name",
+            "collision",
+            "physics_enabled",
+            "physics_type",
+            "interactable",
+        ],
         "update_blueprint" => &[
             "id",
             "name",
@@ -49,6 +59,11 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
         _ => return Err(format!("unknown editor action: {action}")),
     };
     if let Some(key) = args.keys().find(|key| !allowed.contains(&key.as_str())) {
+        if allowed.is_empty() {
+            return Err(format!(
+                "unknown argument '{key}' for {action}; {action} takes no arguments"
+            ));
+        }
         return Err(format!(
             "unknown argument '{key}' for {action}; expected: {}",
             allowed.join(", ")
@@ -59,11 +74,6 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
         "list_project_textures" => Ok(Value::Array(
             user_textures::list(&app.project_state)
                 .iter()
-        if allowed.is_empty() {
-            return Err(format!(
-                "unknown argument '{key}' for {action}; {action} takes no arguments"
-            ));
-        }
                 .map(|t| {
                     json!({ "id": t.id, "name": t.name, "path": t.path, "category": t.category })
                 })
@@ -174,16 +184,6 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
     }
 }
 
-fn required_str<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, String> {
-    args.get(key)
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| format!("args.{key} (non-empty string) is required"))
-}
-
-fn optional_str<'a>(args: &'a Map<String, Value>, key: &str) -> Result<Option<&'a str>, String> {
-    match args.get(key) {
 pub(crate) fn is_editor_action(action: &str) -> bool {
     matches!(
         action,
@@ -285,6 +285,16 @@ fn interactable_of(app: &EditorApp, entity_id: u64) -> (Option<String>, bool) {
     (tooltip_id, enabled)
 }
 
+fn required_str<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, String> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| format!("args.{key} (non-empty string) is required"))
+}
+
+fn optional_str<'a>(args: &'a Map<String, Value>, key: &str) -> Result<Option<&'a str>, String> {
+    match args.get(key) {
         None => Ok(None),
         Some(Value::String(value)) => Ok(Some(value)),
         Some(_) => Err(format!("args.{key} must be a string")),
@@ -530,8 +540,7 @@ fn place_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Val
                 .into(),
         );
     }
-    let position = numbers::<3>(args, "position")?
-        .ok_or_else(|| "args.position [x,y,z] is required".to_string())?;
+    let position = numbers::<3>(args, "position")?.unwrap_or([0.0; 3]);
     let rotation = numbers::<4>(args, "rotation")?;
     let scale = numbers::<3>(args, "scale")?;
     let meta = crate::editor::ui::quick_build_modal::placement_blueprint_meta(&blueprint);
@@ -545,6 +554,17 @@ fn place_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Val
     }
     if let Some(scale) = scale {
         command["scale"] = json!(scale);
+    }
+    for key in [
+        "name",
+        "collision",
+        "physics_enabled",
+        "physics_type",
+        "interactable",
+    ] {
+        if let Some(value) = args.get(key) {
+            command[key] = value.clone();
+        }
     }
     app.send_engine(command);
     Ok(json!({ "ok": true, "queued": true, "blueprint_id": id }))
@@ -872,26 +892,6 @@ mod tests {
     }
 
     #[test]
-    fn blueprint_update_and_delete_unlink_entities() {
-        let mut app = app();
-        app.project_state.blueprints = vec![json!({"id":"bp_1","name":"a"})];
-        app.project_state
-            .entity_meta
-            .insert("4".into(), json!({"blueprintId":"bp_1"}));
-        run(
-            &mut app,
-            "update_blueprint",
-            &json!({"id":"bp_1","name":"b"}),
-        )
-        .unwrap();
-        assert_eq!(app.project_state.blueprints[0]["name"], "b");
-        run(&mut app, "delete_blueprint", &json!({"id":"bp_1"})).unwrap();
-        assert!(app.project_state.blueprints.is_empty());
-        assert!(
-            app.project_state.entity_meta["4"]
-                .get("blueprintId")
-                .is_none()
-    #[test]
     fn list_tooltips_filters_owner_and_reports_active_state() {
         let mut app = app();
         let before = app.project_state.interaction_tooltips.len();
@@ -960,6 +960,26 @@ mod tests {
         assert!(!err.contains("expected:"), "{err}");
     }
 
+    #[test]
+    fn blueprint_update_and_delete_unlink_entities() {
+        let mut app = app();
+        app.project_state.blueprints = vec![json!({"id":"bp_1","name":"a"})];
+        app.project_state
+            .entity_meta
+            .insert("4".into(), json!({"blueprintId":"bp_1"}));
+        run(
+            &mut app,
+            "update_blueprint",
+            &json!({"id":"bp_1","name":"b"}),
+        )
+        .unwrap();
+        assert_eq!(app.project_state.blueprints[0]["name"], "b");
+        run(&mut app, "delete_blueprint", &json!({"id":"bp_1"})).unwrap();
+        assert!(app.project_state.blueprints.is_empty());
+        assert!(
+            app.project_state.entity_meta["4"]
+                .get("blueprintId")
+                .is_none()
         );
     }
 

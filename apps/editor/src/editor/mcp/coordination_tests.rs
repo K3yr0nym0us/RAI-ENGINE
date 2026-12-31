@@ -575,6 +575,27 @@ fn command_effects_map_ids_area_resources_and_scene_wide() {
     assert!(unknown.entity_ids.is_empty());
     assert!(unknown.area.is_none());
     assert!(!unknown.scene_wide);
+
+    for (cmd, area) in [
+        (
+            json!({"cmd": "spawn_editor_box", "position": [2.0, 0.0, -3.0]}),
+            Area::point(2.0, -3.0).unwrap(),
+        ),
+        (
+            json!({"cmd": "spawn_cached_model", "model_id": "m"}),
+            Area::point(0.0, 0.0).unwrap(),
+        ),
+        (
+            json!({"cmd": "spawn_plane_area", "kind": "wall", "position": [-1.0, 0.0, 4.0]}),
+            Area::point(-1.0, 4.0).unwrap(),
+        ),
+        (
+            json!({"cmd": "spawn_blueprint_instance", "blueprint": {}}),
+            Area::point(0.0, 0.0).unwrap(),
+        ),
+    ] {
+        assert_eq!(command_effect(&cmd).area, Some(area), "{cmd}");
+    }
 }
 
 #[test]
@@ -598,6 +619,10 @@ fn editor_action_effects_map_resources_ids_and_areas() {
     assert_eq!(
         editor_action_effect("place_blueprint", &json!({"position": [3.0, 4.0, 5.0]})).area,
         Some(Area::point(3.0, 5.0).unwrap())
+    );
+    assert_eq!(
+        editor_action_effect("place_blueprint", &json!({})).area,
+        Some(Area::point(0.0, 0.0).unwrap())
     );
     assert_eq!(
         editor_action_effect("create_blueprint", &json!({"entity_id": 4})).entity_ids,
@@ -955,31 +980,6 @@ fn entity_list_is_decorated_with_versions() {
 }
 
 #[test]
-fn check_write_combines_ids_area_and_versions_with_clear_errors() {
-    let mut coord = Coordination::with_ttl(1_000).unwrap();
-    let alice = agent("alice");
-    let bob = agent("bob");
-    coord.acquire_entities(&alice, 1, &[5], 0).unwrap();
-    coord
-        .acquire_area(&alice, 1, Area::from_bounds(0.0, 0.0, 4.0, 4.0).unwrap(), 0)
-        .unwrap();
-    coord.bump_entity(1, 5);
-
-    // Entity lease has priority and reports the holder.
-    let intent = WriteIntent::new(1)
-        .with_entities([5])
-        .with_area(Area::point(2.0, 2.0).unwrap())
-        .expecting(5, 1);
-    let error = coord.check_write(&bob, &intent, 10).unwrap_err();
-    assert_eq!(expect_entity_conflict(error).2, alice);
-
-    // Without a leased id the area conflict is reported with its holder.
-    let area_intent = WriteIntent::new(1)
-        .with_entities([6])
-        .with_area(Area::point(2.0, 2.0).unwrap())
-        .expecting(6, 0);
-    let error = coord.check_write(&bob, &area_intent, 10).unwrap_err();
-#[test]
 fn default_leases_last_ten_minutes_and_holder_writes_renew_them() {
     assert_eq!(super::DEFAULT_LEASE_TTL_MS, 600_000);
     let alice = agent("alice");
@@ -1057,6 +1057,31 @@ fn lease_errors_tell_holder_to_send_agent_id_even_when_anonymous() {
     assert!(resource.contains(hint));
 }
 
+#[test]
+fn check_write_combines_ids_area_and_versions_with_clear_errors() {
+    let mut coord = Coordination::with_ttl(1_000).unwrap();
+    let alice = agent("alice");
+    let bob = agent("bob");
+    coord.acquire_entities(&alice, 1, &[5], 0).unwrap();
+    coord
+        .acquire_area(&alice, 1, Area::from_bounds(0.0, 0.0, 4.0, 4.0).unwrap(), 0)
+        .unwrap();
+    coord.bump_entity(1, 5);
+
+    // Entity lease has priority and reports the holder.
+    let intent = WriteIntent::new(1)
+        .with_entities([5])
+        .with_area(Area::point(2.0, 2.0).unwrap())
+        .expecting(5, 1);
+    let error = coord.check_write(&bob, &intent, 10).unwrap_err();
+    assert_eq!(expect_entity_conflict(error).2, alice);
+
+    // Without a leased id the area conflict is reported with its holder.
+    let area_intent = WriteIntent::new(1)
+        .with_entities([6])
+        .with_area(Area::point(2.0, 2.0).unwrap())
+        .expecting(6, 0);
+    let error = coord.check_write(&bob, &area_intent, 10).unwrap_err();
     assert_eq!(expect_area_conflict(error).1, alice);
 
     // Outside the area, stale versions still fail even for other ids.

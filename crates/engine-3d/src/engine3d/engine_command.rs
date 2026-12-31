@@ -10,8 +10,19 @@ fn default_unit_quat() -> [f32; 4] {
     [0.0, 0.0, 0.0, 1.0]
 }
 
-fn default_static_physics_type() -> String {
-    "static".to_string()
+fn default_unit_scale() -> [f32; 3] {
+    [1.0, 1.0, 1.0]
+}
+
+fn default_plane_area_size() -> [f32; 2] {
+    [
+        crate::engine3d::config_3d::plane_tools::DEFAULT_PLANE_WIDTH,
+        crate::engine3d::config_3d::plane_tools::DEFAULT_PLANE_HEIGHT,
+    ]
+}
+
+fn default_plane_kind() -> String {
+    "wall".to_string()
 }
 
 #[derive(Debug, Deserialize)]
@@ -32,18 +43,26 @@ pub enum EngineCommand3dOnly {
         model_id: String,
         #[serde(default)]
         name: Option<String>,
+        #[serde(default)]
         position: [f32; 3],
         #[serde(default = "default_unit_quat")]
         rotation: [f32; 4],
+        #[serde(default = "default_unit_scale")]
         scale: [f32; 3],
         #[serde(default)]
         entity_category: Option<String>,
         #[serde(default)]
         blueprint_id: Option<String>,
         #[serde(default)]
-        physics_enabled: bool,
-        #[serde(default = "default_static_physics_type")]
-        physics_type: String,
+        physics_enabled: Option<bool>,
+        #[serde(default)]
+        physics_type: Option<String>,
+        /// Collision flag (same as set_entity_colision); omitted keeps the default.
+        #[serde(default)]
+        collision: Option<bool>,
+        /// Optional interaction setup (same fields as set_interactable).
+        #[serde(default)]
+        interactable: Option<crate::engine3d::ipc::InteractableConfig>,
     },
     SpawnQuickBuildInstance {
         position: [f32; 3],
@@ -128,8 +147,12 @@ pub enum EngineCommand3dOnly {
         height: Option<f32>,
     },
     SpawnEditorBox {
+        /// Entity name; empty/omitted picks the next numbered default.
+        #[serde(default)]
         name: String,
+        #[serde(default)]
         position: [f32; 3],
+        #[serde(default = "default_unit_scale")]
         scale: [f32; 3],
         /// "cube" | "cylinder" | "sphere" | "ramp" | "stairs" | "cone" | "pyramid" | "triangular_prism" | "hexagonal_prism" | "capsule" | "hemisphere" | "torus" | "tube" | "arch"
         #[serde(default)]
@@ -152,6 +175,15 @@ pub enum EngineCommand3dOnly {
         /// Collision enabled (default true).
         #[serde(default)]
         collision: Option<bool>,
+        /// Physics body override (default: collider from `collision`).
+        #[serde(default)]
+        physics_enabled: Option<bool>,
+        /// Physics body type when physics is enabled (default "static").
+        #[serde(default)]
+        physics_type: Option<String>,
+        /// Optional interaction setup (same fields as set_interactable).
+        #[serde(default)]
+        interactable: Option<crate::engine3d::ipc::InteractableConfig>,
     },
     /// Updates a procedural shape entity in place (mesh/collider/meta) and supports undo.
     SetBoxShape {
@@ -161,11 +193,14 @@ pub enum EngineCommand3dOnly {
     /// Creates an invisible wall or a trigger area as the viewport tools do
     /// (answers `collider_created` / `execution_area_created`).
     SpawnPlaneArea {
-        /// `wall` or `trigger`.
+        /// `wall` or `trigger` (default wall).
+        #[serde(default = "default_plane_kind")]
         kind: String,
         /// Centre of the plane in world metres.
+        #[serde(default)]
         position: [f32; 3],
         /// Width and height in metres.
+        #[serde(default = "default_plane_area_size")]
         size: [f32; 2],
         /// Turn about +Y in degrees; ignored when `rotation` is given.
         #[serde(default)]
@@ -175,6 +210,15 @@ pub enum EngineCommand3dOnly {
         rotation: Option<[f32; 4]>,
         #[serde(default)]
         name: Option<String>,
+        /// Physics body override (default: static wall collider, none on triggers).
+        #[serde(default)]
+        physics_enabled: Option<bool>,
+        /// Physics body type when physics is enabled (default "static").
+        #[serde(default)]
+        physics_type: Option<String>,
+        /// Optional interaction setup (same fields as set_interactable).
+        #[serde(default)]
+        interactable: Option<crate::engine3d::ipc::InteractableConfig>,
     },
     SpawnSun {
         name: String,
@@ -430,11 +474,26 @@ pub enum EngineCommand3dOnly {
     /// without activating the quick build tool.
     SpawnBlueprintInstance {
         blueprint: Box<BlueprintPlacementMeta>,
+        #[serde(default)]
         position: [f32; 3],
         #[serde(default)]
         rotation: Option<[f32; 4]>,
         #[serde(default)]
         scale: Option<[f32; 3]>,
+        /// Root entity name override; omitted keeps the blueprint's numbered label.
+        #[serde(default)]
+        name: Option<String>,
+        /// Collision override for every created part (same as set_entity_colision).
+        #[serde(default)]
+        collision: Option<bool>,
+        /// Physics override for every created part (same as set_physics).
+        #[serde(default)]
+        physics_enabled: Option<bool>,
+        #[serde(default)]
+        physics_type: Option<String>,
+        /// Optional interaction setup on the root entity (same fields as set_interactable).
+        #[serde(default)]
+        interactable: Option<crate::engine3d::ipc::InteractableConfig>,
     },
     /// Removes several entities as one undo step.
     DeleteEntities {
@@ -628,10 +687,16 @@ pub enum EngineCommand3dOnly {
         size: Option<f32>,
         #[serde(default)]
         life: Option<f32>,
+        spread: Option<f32>,
+        #[serde(default)]
         #[serde(default)]
         gravity: Option<f32>,
+        size_variation: Option<f32>,
+        #[serde(default)]
         #[serde(default)]
         drag: Option<f32>,
+        life_variation: Option<f32>,
+        #[serde(default)]
         #[serde(default)]
         turbulence: Option<f32>,
         #[serde(default)]
@@ -639,6 +704,8 @@ pub enum EngineCommand3dOnly {
         /// 0 = billboard a cámara, 1 = orientado a velocidad.
         #[serde(default)]
         billboard: Option<u32>,
+        #[serde(default)]
+        spin: Option<f32>,
         /// F4: cohesión de flujo (0–1).
         #[serde(default)]
         cohesion: Option<f32>,
@@ -923,6 +990,7 @@ mod tests {
                 assert_eq!(source_model_id, "model_hero");
                 assert_eq!(clip_id, "wave");
                 assert_eq!(clip_root_motion, Some(true));
+                ..
             }
             other => panic!("expected Only3d SetRetargetSource, got {other:?}"),
         }

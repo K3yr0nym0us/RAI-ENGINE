@@ -143,17 +143,17 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "spawn_editor_box",
             scope: "3d",
-            summary: "Spawn a user primitive shape (cube/cylinder/sphere/ramp/stairs). Backward compatible with cube spawn.",
+            summary: "Create a placed primitive (shape/size/rotation/color/texture/collision/physics/interactable) in one call. Backward compatible with cube spawn.",
             fields: &[
-                f("name", "Entity name."),
-                f("position", "Position."),
-                f("scale", "Scale (width,height,depth)."),
+                f("name", "Entity name; omitted picks a numbered default."),
+                f("position", "Position (default origin)."),
+                f("scale", "Scale (width,height,depth), default 1."),
                 f(
                     "shape",
                     "cube|cylinder|sphere|ramp|stairs|cone|pyramid|triangular_prism|hexagonal_prism|capsule|hemisphere|torus|tube|arch (default cube).",
                 ),
                 f("rotation", "Quaternion [x,y,z,w]."),
-                f("color", "RGBA 0..1 skin color."),
+                f("color", "RGBA 0..1 skin color; alpha < 0.98 is glass."),
                 f(
                     "texture_path",
                     "Image file, or library:<id> from list_textures.",
@@ -168,6 +168,15 @@ fn specs() -> &'static [CommandSpec] {
             cmd: "set_npc_ai",
             scope: "3d",
             summary: "Set how an NPC behaves in play mode: stand still, patrol or chase the player and hurt them on contact. Marks the entity as NPC.",
+                f(
+                    "physics_enabled",
+                    "Physics body on/off (default follows collision).",
+                ),
+                f("physics_type", "static|dynamic|kinematic (default static)."),
+                f(
+                    "interactable",
+                    "{enabled, key, once, max_distance, tooltip_id, tooltip_distance, trigger, action, action_name, highlight, highlight_color}; same fields as set_interactable.",
+                ),
             fields: &[
                 f("id", "Entity id."),
                 f(
@@ -261,7 +270,7 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "spawn_blueprint_instance",
             scope: "3d",
-            summary: "Instantiate a single or group blueprint at a world position without activating a tool.",
+            summary: "Instantiate a single or group blueprint with final configuration in one call without activating a tool.",
             fields: &[
                 f(
                     "blueprint",
@@ -277,6 +286,17 @@ fn specs() -> &'static [CommandSpec] {
             cmd: "sculpt_object",
             scope: "3d",
             summary: "Deform a figure or merged entity with brush strokes (world space); one call is one undo step. Imported models and characters are excluded. Answers object_sculpted; check the result with the screenshot tool.",
+                f("name", "Optional root entity name."),
+                f("collision", "Optional collision override for every part."),
+                f(
+                    "physics_enabled",
+                    "Optional physics override for every part.",
+                ),
+                f("physics_type", "Optional physics body type override."),
+                f(
+                    "interactable",
+                    "Optional interaction setup on the root (same fields as set_interactable).",
+                ),
             fields: &[
                 f("id", "Entity id."),
                 f(

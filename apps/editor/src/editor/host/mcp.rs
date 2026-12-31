@@ -737,12 +737,21 @@ impl EditorWindow {
         let object = args
             .as_object()
             .ok_or_else(|| "place_blueprint args must be an object".to_string())?;
-        if let Some(key) = object
-            .keys()
-            .find(|key| !matches!(key.as_str(), "id" | "position" | "rotation" | "scale"))
-        {
+        if let Some(key) = object.keys().find(|key| {
+            !matches!(
+                key.as_str(),
+                "id" | "position"
+                    | "rotation"
+                    | "scale"
+                    | "name"
+                    | "collision"
+                    | "physics_enabled"
+                    | "physics_type"
+                    | "interactable"
+            )
+        }) {
             return Err(format!(
-                "unknown argument '{key}' for place_blueprint; expected: id, position, rotation, scale"
+                "unknown argument '{key}' for place_blueprint; expected: id, position, rotation, scale, name, collision, physics_enabled, physics_type, interactable"
             ));
         }
         let id = object
@@ -804,6 +813,29 @@ impl EditorWindow {
 
 /// Name and target of a dispatched command; the rest may be whole scripts.
 fn command_summary(command: &Value) -> Value {
+        let mut command = json!({
+            "cmd": "spawn_blueprint_instance",
+            "blueprint": meta.clone(),
+            "position": position,
+        });
+        if let Some(rotation) = rotation {
+            command["rotation"] = json!(rotation);
+        }
+        if let Some(scale) = scale {
+            command["scale"] = json!(scale);
+        }
+        for key in [
+            "name",
+            "collision",
+            "physics_enabled",
+            "physics_type",
+            "interactable",
+        ] {
+            if let Some(value) = object.get(key) {
+                command[key] = value.clone();
+            }
+        }
+        validate_engine_command(true, &command)?;
     let mut summary = command.clone();
     if let Some(fields) = summary.as_object_mut() {
         fields.retain(|key, _| key == "cmd" || key == "id");
@@ -823,6 +855,55 @@ fn created_ids(before: &[u32], after: &[u32]) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::created_ids;
+
+    fn apply_blueprint_instance_overrides(&mut self, ids: &[u32], command: &Value) {
+        let Some(&root) = ids.first() else {
+            return;
+        };
+        if let Some(name) = command
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+        {
+            self.handle_engine_command(&json!({
+                "cmd": "set_entity_name",
+                "id": root,
+                "name": name,
+                "force": true,
+            }));
+        }
+        let collision = command.get("collision").and_then(Value::as_bool);
+        let physics_enabled = command.get("physics_enabled").and_then(Value::as_bool);
+        let physics_type = command.get("physics_type").and_then(Value::as_str);
+        let wants_physics = physics_enabled.unwrap_or(physics_type.is_some());
+        for &id in ids {
+            if let Some(collision) = collision {
+                self.handle_engine_command(&json!({
+                    "cmd": "set_entity_colision",
+                    "id": id,
+                    "colision": collision,
+                }));
+            }
+            if wants_physics || physics_enabled == Some(false) {
+                self.handle_engine_command(&json!({
+                    "cmd": "set_physics",
+                    "id": id,
+                    "enabled": wants_physics,
+                    "body_type": physics_type.unwrap_or("static"),
+                }));
+            }
+        }
+        if let Some(config) = command.get("interactable").and_then(Value::as_object) {
+            let mut interactable = json!({"cmd": "set_interactable", "id": root});
+            if let Some(object) = interactable.as_object_mut() {
+                for (key, value) in config {
+                    object.insert(key.clone(), value.clone());
+                }
+            }
+            self.handle_engine_command(&interactable);
+        }
+    }
 
     #[test]
     fn created_ids_are_the_new_alive_ids_in_order() {

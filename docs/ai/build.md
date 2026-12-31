@@ -3,13 +3,15 @@
 Field details: describe_command. Command names: commands.md. Plan small steps and verify each one.
 
 ## Figures and ground (3D)
-- `spawn_editor_box`: shape cube, cylinder, sphere, ramp, stairs, cone, pyramid, triangular_prism, hexagonal_prism, capsule, hemisphere, torus, tube, arch; scale is size in metres. Name each one.
+- Create each object once with its final configuration (never create then modify): `spawn_editor_box` takes optional name, position, rotation, scale (metres), shape, color RGBA (alpha below 0.98 = glass), texture_path, texture_repeat, steps, collision, physics_enabled, physics_type, interactable. Omitted fields keep defaults.
+- Shapes: cube, cylinder, sphere, ramp, stairs, cone, pyramid, triangular_prism, hexagonal_prism, capsule, hemisphere, torus, tube, arch. Name each one.
 - Textures: `list_textures`, then its texture_path (library:<id>) as texture_path in spawn_editor_box, or inside the complete shape payload of set_box_shape. Omit texture_repeat to tile at real size.
-- Invisible wall or trigger area: `spawn_plane_area` kind wall or trigger.
+- Invisible wall or trigger area: `spawn_plane_area` kind wall or trigger, with optional name, position, size, yaw_degrees or rotation, physics and interactable.
+- Physics: physics_enabled and physics_type static|dynamic|kinematic apply like set_physics; collision applies like set_entity_colision. interactable takes {enabled, key, once, max_distance, tooltip_id, tooltip_distance, trigger, action, action_name, highlight, highlight_color} like set_interactable.
 - Terrain: `terraform_ground`. Deform a figure: `sculpt_object` (not imported models or characters).
 
 ## Models and other assets
-`list_asset_files` on a folder the user gave, then load_model_asset, then spawn_cached_model. Characters: load_character.
+`list_asset_files` on a folder the user gave, then load_model_asset, then spawn_cached_model (optional name, position, rotation, scale, physics_enabled, physics_type, collision, interactable). Characters: load_character. `place_blueprint` also takes optional name, collision, physics_enabled, physics_type and interactable.
 
 ## Scripts (read rhai.md first)
 - Entity: `load_script` {id (entity), script_id, name (display), source}. Same `script_id` replaces it; rename keeps the id.

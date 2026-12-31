@@ -86,6 +86,34 @@ pub struct EntityRestorePhysics {
     pub body_type: String,
 }
 
+/// Optional interaction setup accepted when creating an entity (same fields as
+/// `set_interactable`; omitted fields keep defaults).
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
+pub struct InteractableConfig {
+    #[serde(default)]
+    pub enabled: Option<bool>,
+    #[serde(default)]
+    pub key: Option<String>,
+    #[serde(default)]
+    pub once: Option<bool>,
+    #[serde(default)]
+    pub max_distance: Option<f32>,
+    #[serde(default)]
+    pub tooltip_id: Option<String>,
+    #[serde(default)]
+    pub tooltip_distance: Option<f32>,
+    #[serde(default)]
+    pub trigger: Option<String>,
+    #[serde(default)]
+    pub action: Option<String>,
+    #[serde(default)]
+    pub action_name: Option<String>,
+    #[serde(default)]
+    pub highlight: Option<bool>,
+    #[serde(default)]
+    pub highlight_color: Option<[u8; 3]>,
+}
+
 #[derive(Debug, Deserialize, Clone)]
 pub struct EntityRestoreAnimation {
     /// Stable animation id; renaming keeps it.

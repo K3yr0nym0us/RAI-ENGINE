@@ -70,6 +70,9 @@ const RANGES: &[(&str, &str, &str)] = &[
     ("*", "text_color", "RGBA, each 0..1"),
     ("*", "border_color", "RGBA, each 0..1"),
     ("*", "box_color", "RGBA, each 0..1"),
+    ("*", "interactable.max_distance", "0.5..100 m"),
+    ("*", "interactable.tooltip_distance", "0.5..100 m"),
+    ("*", "interactable.highlight_color", "RGB, each 0..255"),
     ("*", "shape.color", "RGBA, each 0..1"),
     ("*", "blueprint.box_shape.color", "RGBA, each 0..1"),
     (

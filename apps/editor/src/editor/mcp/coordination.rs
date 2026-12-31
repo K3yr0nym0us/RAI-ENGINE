@@ -1214,6 +1214,12 @@ fn command_area(cmd: &str, command: &Value) -> Option<Area> {
     {
         return Some(area);
     }
+    if matches!(
+        cmd,
+        "spawn_editor_box" | "spawn_cached_model" | "spawn_plane_area" | "spawn_blueprint_instance"
+    ) {
+        return Area::point(0.0, 0.0).ok();
+    }
     None
 }
 
@@ -1318,7 +1324,10 @@ pub(crate) fn editor_action_effect(action: &str, args: &Value) -> CommandEffect 
         }
         "simulate_input" => effect.resources.push(GlobalResource::PlayMode),
         "place_blueprint" => {
-            effect.area = args.get("position").and_then(position_area);
+            effect.area = match args.get("position") {
+                Some(value) if !value.is_null() => position_area(value),
+                _ => Area::point(0.0, 0.0).ok(),
+            };
         }
         "create_blueprint" => {
             push_id(&mut effect.entity_ids, args.get("entity_id"));

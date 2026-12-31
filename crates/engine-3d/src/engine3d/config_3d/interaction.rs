@@ -78,6 +78,60 @@ fn interaction_prompt_values(cfg: &Interactable) -> (TextValue, TextValue) {
     (prefix, action)
 }
 
+/// Applies a partial interaction setup (same semantics as `set_interactable`).
+pub(crate) fn apply_interactable_config(
+    cfg: &mut Interactable,
+    patch: &crate::engine3d::ipc::InteractableConfig,
+) {
+    use crate::engine3d::ecs::InteractionAction;
+    if let Some(v) = patch.enabled {
+        cfg.enabled = v;
+    }
+    if let Some(v) = patch.key.as_deref() {
+        let v = v.trim().to_string();
+        cfg.key = if v.is_empty() { "E".to_string() } else { v };
+    }
+    if let Some(v) = patch.once {
+        cfg.once = v;
+    }
+    if let Some(v) = patch.max_distance {
+        cfg.max_distance = v.clamp(0.5, 100.0);
+    }
+    if let Some(v) = patch.tooltip_id.as_deref() {
+        cfg.tooltip_id = if v.trim().is_empty() {
+            None
+        } else {
+            Some(v.to_string())
+        };
+    }
+    if let Some(v) = patch.tooltip_distance {
+        cfg.tooltip_distance = v.clamp(0.5, 100.0);
+    }
+    if let Some(v) = patch.trigger.as_deref() {
+        cfg.trigger = if v.eq_ignore_ascii_case("hold") {
+            InteractionTrigger::Hold
+        } else {
+            InteractionTrigger::Press
+        };
+    }
+    if let Some(v) = patch.action.as_deref() {
+        cfg.action = match v.to_ascii_lowercase().as_str() {
+            "animation" => InteractionAction::Animation,
+            "node" | "nodes" => InteractionAction::Node,
+            _ => InteractionAction::Script,
+        };
+    }
+    if let Some(v) = patch.action_name.as_deref() {
+        cfg.action_name = v.to_string();
+    }
+    if let Some(v) = patch.highlight {
+        cfg.highlight = v;
+    }
+    if let Some(v) = patch.highlight_color {
+        cfg.highlight_color = v;
+    }
+}
+
 impl State {
     /// Borra el anillo de progreso (al perder el objetivo o salir de play).
     fn clear_interaction_ring(&mut self) {
@@ -761,6 +815,48 @@ mod tests {
         assert_eq!(cfg.key, "E");
         assert!(!cfg.once);
         assert!(cfg.max_distance > 0.0);
+    }
+
+    #[test]
+    fn interactable_config_patch_matches_set_interactable_semantics() {
+        let patch = crate::engine3d::ipc::InteractableConfig {
+            enabled: Some(true),
+            key: Some("  F  ".into()),
+            once: Some(true),
+            max_distance: Some(500.0),
+            tooltip_id: Some("tip_door".into()),
+            tooltip_distance: Some(0.1),
+            trigger: Some("HOLD".into()),
+            action: Some("Animation".into()),
+            action_name: Some("open".into()),
+            highlight: Some(true),
+            highlight_color: Some([10, 20, 30]),
+        };
+        let mut cfg = Interactable::default();
+        apply_interactable_config(&mut cfg, &patch);
+        assert!(cfg.enabled);
+        assert_eq!(cfg.key, "F");
+        assert!(cfg.once);
+        assert_eq!(cfg.max_distance, 100.0);
+        assert_eq!(cfg.tooltip_id.as_deref(), Some("tip_door"));
+        assert_eq!(cfg.tooltip_distance, 0.5);
+        assert_eq!(cfg.trigger, InteractionTrigger::Hold);
+        assert_eq!(
+            cfg.action,
+            crate::engine3d::ecs::InteractionAction::Animation
+        );
+        assert_eq!(cfg.action_name, "open");
+        assert!(cfg.highlight);
+        assert_eq!(cfg.highlight_color, [10, 20, 30]);
+
+        let clear = crate::engine3d::ipc::InteractableConfig {
+            key: Some("  ".into()),
+            tooltip_id: Some(String::new()),
+            ..Default::default()
+        };
+        apply_interactable_config(&mut cfg, &clear);
+        assert_eq!(cfg.key, "E");
+        assert_eq!(cfg.tooltip_id, None);
     }
 
     #[test]
