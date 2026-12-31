@@ -343,7 +343,7 @@ impl State {
                 }
 
                 if playing {
-                    self.cancel_merge_entities();
+                    self.cancel_fuse_entities();
                     self.cancel_cut_entities();
                     self.deactivate_cut();
                 }

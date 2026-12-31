@@ -33,7 +33,7 @@ entity:
   persistence: merged_mesh in the save manifest, validated by MergedMesh::validate (200k vertices, 600k indices)
   collision: static trimesh of the real surface; non-static physics bodies keep a box
   placement_obstacle: a single part box is refitted; several part boxes only grow
-  inherited: copy/paste, blueprints, merge, Play and built games use the merged entity paths
+  inherited: copy/paste, blueprints, fusion, Play and built games use the merged entity paths
 
 commands: # 3D only, see describe_command
   sculpt_object: { id, strokes: "1..256, world space", detail, symmetry }

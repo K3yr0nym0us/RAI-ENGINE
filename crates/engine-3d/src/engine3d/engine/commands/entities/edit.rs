@@ -476,16 +476,6 @@ impl State {
                     self.physics.remove_entity_body(id);
                 }
             }
-            EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::MergeEntities {
-                ids,
-            })) => {
-                // Figures become one mesh; anything else keeps the attachment.
-                if ids.iter().all(|&id| self.fuse_blocker(id).is_none()) {
-                    self.fuse_entities(&ids);
-                } else {
-                    self.merge_entities(&ids);
-                }
-            }
             EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::FuseEntities {
                 ids,
             })) => {
@@ -609,7 +599,7 @@ impl State {
     /// el borrado normal (eventos, meta, física) y deja undo.
     pub fn clear_scene_content(&mut self) {
         self.cancel_glb_export();
-        self.cancel_merge_entities();
+        self.cancel_fuse_entities();
         self.cancel_cut_entities();
         let demo_ids: Vec<u32> = self
             .save_registry

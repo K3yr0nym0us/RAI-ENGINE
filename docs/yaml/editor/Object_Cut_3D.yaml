@@ -29,7 +29,7 @@ entity:
   result: the figure becomes a "[Merged]" entity whose merged_mesh.origin keeps the reset shape
   undo: one step per cut (RestoreSculpt)
   persistence: merged_mesh in the save manifest, validated by MergedMesh::validate
-  inherited: copy/paste, blueprints, merge, GLB export, Play and built games use the merged entity paths
+  inherited: copy/paste, blueprints, fusion, GLB export, Play and built games use the merged entity paths
   background: background_task kind cut_entity; source is checked unchanged before applying
 
 commands: # 3D only, see describe_command

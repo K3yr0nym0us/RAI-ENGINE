@@ -1,11 +1,11 @@
-//! Progress reporting for long-running background tasks (merge, GLB export).
+//! Progress reporting for long-running background tasks (fusion, cut, GLB export).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
-pub(crate) const KIND_MERGE_ENTITIES: &str = "merge_entities";
+pub(crate) const KIND_FUSE_ENTITIES: &str = "fuse_entities";
 pub(crate) const KIND_CUT_ENTITY: &str = "cut_entity";
 pub(crate) const KIND_EXPORT_GLB: &str = "export_glb";
 
@@ -114,10 +114,10 @@ mod tests {
 
     #[test]
     fn task_ids_are_unique() {
-        let first = next_task_id(KIND_MERGE_ENTITIES);
-        let second = next_task_id(KIND_MERGE_ENTITIES);
+        let first = next_task_id(KIND_FUSE_ENTITIES);
+        let second = next_task_id(KIND_FUSE_ENTITIES);
         assert_ne!(first, second);
-        assert!(first.starts_with("merge_entities-"));
+        assert!(first.starts_with("fuse_entities-"));
     }
 
     #[test]

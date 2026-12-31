@@ -12,28 +12,28 @@ context_menu:
     - any other entity replaces the selection with it
     - empty space keeps it, and offers paste only (non-empty clipboard)
   options_in_order:
-    - merge_entities: only with two or more; disabled unless all are figures or merged
+    - fuse_entities: only with two or more; disabled unless all are figures or merged
     - properties: only with exactly one target
     - copy: only if some target is copyable
     - paste: only with a non-empty clipboard
     - delete: last, separated, only if some target is deletable; own confirmation modal
   keyboard: Ctrl+C copies the selection, Ctrl+V pastes at the cursor
 
-merge:
-  result: one entity, one boolean union (manifold-rust), one mesh per material
-  mergeable: [figures, merged entities]
-  excluded: [imported models, characters, NPC, player, cameras, lights, triggers, colliders, terrain]
+fusion:
+  result: one entity, one boolean union (manifold-rust) that removes hidden/internal faces, one mesh per material keeping its texture and UVs
+  fusible: [figures, merged entities] # includes sculpted, cut and rounded figures where geometry is a closed solid
+  excluded: [imported models, characters, NPC, player, cameras, lights, triggers, colliders, terrain] # rejected explicitly; no attachment-style join exists
   inherits_from_first_marked: [name, scripts, controls, NPC flag, hardness, interactable, category]
   collision: static trimesh of the surface when any part asked for collision
   placement_obstacle: one box per source part, so openings stay free
   failure: error message; the originals are left untouched
-  merge_entities: the command fuses figures and keeps the attachment for other entities
+  command: fuse_entities
 
 clipboard:
   copyable: [figures, merged entities, imported models]
   paste: keeps the relative layout; new ids and names; repeatable
 
-undo: merge, paste and grouped delete are one Ctrl+Z / Ctrl+Y step each
+undo: fusion, paste and grouped delete are one Ctrl+Z / Ctrl+Y step each
 
 delete:
   protected: [player, editor camera] # every path, MCP included

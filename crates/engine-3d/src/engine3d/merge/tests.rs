@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use glam::{Quat, Vec3};
 
-use super::data::{MergedMesh, MergedSubmesh};
+use super::data::{MergedMesh, MergedPart, MergedSubmesh, SculptOrigin};
 use super::sources::{figure_solid, merged_solid};
 use super::union::{
     MERGE_CANCELLED, Material, SourceSolid, Union, union_solids, union_solids_with_progress,
@@ -92,6 +92,65 @@ fn area(mesh: &MergedMesh) -> f32 {
         .sum()
 }
 
+fn submesh_area(sub: &MergedSubmesh) -> f32 {
+    sub.indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|tri| {
+            let [a, b, c] = tri.map(|i| Vec3::from_array(sub.positions[i as usize]));
+            (b - a).cross(c - a).length() * 0.5
+        })
+        .sum()
+}
+
+fn textured_solids(
+    figures: &[(&str, [f32; 4], [f32; 2], [f32; 3])],
+) -> (Vec<SourceSolid>, Vec<Material>) {
+    let mut materials = Vec::new();
+    let solids = figures
+        .iter()
+        .map(|&(texture, color, repeat, position)| {
+            let snapshot = BoxShapeSnapshot {
+                shape: "cube".to_string(),
+                color,
+                texture_path: Some(texture.to_string()),
+                texture_repeat: repeat,
+                ..Default::default()
+            };
+            let transform = Transform {
+                position: Vec3::from_array(position),
+                ..Default::default()
+            };
+            figure_solid(&snapshot, &transform, &mut materials).expect("solid")
+        })
+        .collect();
+    (solids, materials)
+}
+
+fn assert_textured_submesh(
+    mesh: &MergedMesh,
+    texture: &str,
+    color: [f32; 4],
+    repeat: [f32; 2],
+    expected_area: f32,
+) {
+    let sub = mesh
+        .submeshes
+        .iter()
+        .find(|sub| sub.texture_path.as_deref() == Some(texture))
+        .unwrap_or_else(|| panic!("missing submesh for {texture}"));
+    assert_eq!(sub.color, color);
+    assert_eq!(sub.texture_repeat, repeat);
+    assert_close(submesh_area(sub), expected_area);
+    for axis in 0..2 {
+        let max_uv = sub.uvs.iter().map(|uv| uv[axis]).fold(f32::MIN, f32::max);
+        let min_uv = sub.uvs.iter().map(|uv| uv[axis]).fold(f32::MAX, f32::min);
+        assert_close(min_uv, 0.0);
+        assert_close(max_uv, repeat[axis]);
+    }
+}
+
 fn assert_close(actual: f32, expected: f32) {
     assert!(
         (actual - expected).abs() < 2e-2,
@@ -125,6 +184,117 @@ fn overlapping_volume_is_removed() {
     assert_watertight(&out.mesh);
     assert_close(volume(&out.mesh), 1.5);
     assert_close(area(&out.mesh), 8.0);
+}
+
+#[test]
+fn touching_cubes_remove_hidden_faces_and_keep_each_material_texture() {
+    let brick = ("library:brick", RED, [2.0, 1.0], [0.0; 3]);
+    let wood = ("library:wood", BLUE, [1.0, 3.0], [1.0, 0.0, 0.0]);
+    let (solids, materials) = textured_solids(&[brick, wood]);
+    let out = union_solids(&solids, &materials).expect("union");
+    assert_watertight(&out.mesh);
+    assert_close(volume(&out.mesh), 2.0);
+    assert_close(area(&out.mesh), 10.0);
+    assert_eq!(out.mesh.submeshes.len(), 2);
+    assert_textured_submesh(&out.mesh, brick.0, RED, brick.2, 5.0);
+    assert_textured_submesh(&out.mesh, wood.0, BLUE, wood.2, 5.0);
+}
+
+#[test]
+fn overlapping_cubes_remove_internal_faces_and_keep_each_material_texture() {
+    let brick = ("library:brick", RED, [2.0, 1.0], [0.0; 3]);
+    let wood = ("library:wood", BLUE, [1.0, 3.0], [0.5, 0.0, 0.0]);
+    let (solids, materials) = textured_solids(&[brick, wood]);
+    let out = union_solids(&solids, &materials).expect("union");
+    assert_watertight(&out.mesh);
+    assert_close(volume(&out.mesh), 1.5);
+    assert_close(area(&out.mesh), 8.0);
+    assert_eq!(out.mesh.submeshes.len(), 2);
+    // Each material keeps its outer face and its own tiling; their areas no
+    // longer sum with the removed internal faces.
+    for (texture, color, repeat) in [(brick.0, RED, brick.2), (wood.0, BLUE, wood.2)] {
+        let sub = out
+            .mesh
+            .submeshes
+            .iter()
+            .find(|sub| sub.texture_path.as_deref() == Some(texture))
+            .unwrap_or_else(|| panic!("missing submesh for {texture}"));
+        assert_eq!(sub.color, color);
+        assert_eq!(sub.texture_repeat, repeat);
+        assert!(submesh_area(sub) > 0.0);
+        let max_u = sub.uvs.iter().map(|uv| uv[0]).fold(f32::MIN, f32::max);
+        let max_v = sub.uvs.iter().map(|uv| uv[1]).fold(f32::MIN, f32::max);
+        assert_close(max_u, repeat[0]);
+        assert_close(max_v, repeat[1]);
+    }
+}
+
+#[test]
+fn rounded_cubes_fuse_into_a_closed_solid() {
+    let rounded = BoxShapeSnapshot {
+        shape: "cube".to_string(),
+        color: RED,
+        edge_radii: Some([0.15; 12]),
+        ..Default::default()
+    };
+    let sharp = BoxShapeSnapshot {
+        color: BLUE,
+        ..Default::default()
+    };
+    let mut materials = Vec::new();
+    let first = figure_solid(&rounded, &Transform::default(), &mut materials).expect("rounded");
+    let second = figure_solid(
+        &sharp,
+        &Transform {
+            position: Vec3::new(1.0, 0.0, 0.0),
+            ..Default::default()
+        },
+        &mut materials,
+    )
+    .expect("sharp");
+    let out = union_solids(&[first, second], &materials).expect("rounded union");
+    assert_watertight(&out.mesh);
+    // The fillets remove a little volume from the rounded half; nothing overlaps.
+    let rounded_volume = volume(&out.mesh);
+    assert!(
+        rounded_volume > 1.8 && rounded_volume <= 2.01,
+        "{rounded_volume}"
+    );
+    assert_eq!(out.mesh.submeshes.len(), 2);
+}
+
+#[test]
+fn non_watertight_sources_are_rejected_explicitly() {
+    let open = MergedMesh {
+        submeshes: vec![MergedSubmesh {
+            color: RED,
+            texture_path: None,
+            texture_repeat: [1.0, 1.0],
+            positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            normals: vec![[0.0, 0.0, 1.0]; 3],
+            uvs: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+            indices: vec![0, 1, 2],
+        }],
+        parts: vec![MergedPart {
+            center: [0.0; 3],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            half: [0.5; 3],
+        }],
+        origin: None,
+    };
+    let mut materials = Vec::new();
+    let bad = merged_solid(&open, &Transform::default(), &mut materials).expect("source solid");
+    let good = figure_solid(
+        &BoxShapeSnapshot::default(),
+        &Transform::default(),
+        &mut materials,
+    )
+    .expect("cube");
+    let error = union_solids(&[bad, good], &materials).expect_err("open mesh must fail");
+    assert!(
+        error.contains("closed solid") || error.contains("no volume"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -195,7 +365,8 @@ fn every_figure_pair_unites_into_a_closed_solid() {
 
 #[test]
 fn uvs_and_materials_survive_and_merged_meshes_merge_again() {
-    let first = union(&[cube(RED, [0.0; 3]), cube(BLUE, [1.0, 0.0, 0.0])]);
+    let mut first = union(&[cube(RED, [0.0; 3]), cube(BLUE, [1.0, 0.0, 0.0])]);
+    first.mesh.origin = Some(SculptOrigin::Figure(BoxShapeSnapshot::default()));
     for sub in &first.mesh.submeshes {
         assert!(
             sub.uvs
@@ -231,6 +402,7 @@ fn uvs_and_materials_survive_and_merged_meshes_merge_again() {
     assert_close(volume(&out.mesh), 3.0);
     assert_eq!(out.mesh.parts.len(), 3);
     assert_eq!(out.mesh.submeshes.len(), 2);
+    assert!(out.mesh.origin.is_none());
 }
 
 #[test]

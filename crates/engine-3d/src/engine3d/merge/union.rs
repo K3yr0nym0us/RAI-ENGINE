@@ -301,8 +301,8 @@ fn to_manifold(points: &[DVec3], triangles: &[(usize, [u32; 3])]) -> Result<Mani
     Ok(solid)
 }
 
-/// Error returned when a background merge is cancelled.
-pub(crate) const MERGE_CANCELLED: &str = "Merge cancelled";
+/// Error returned when a background boolean operation is cancelled.
+pub(crate) const MERGE_CANCELLED: &str = "Fusion cancelled";
 
 /// Unites `solids` into one mesh per material. Fails instead of returning a
 /// grouping that is not a real union.
@@ -457,15 +457,15 @@ pub fn union_solids_with_progress(
     mut progress: impl FnMut(u32, u32),
 ) -> Result<Union, String> {
     if solids.is_empty() {
-        return Err("Nothing to merge".into());
+        return Err("Nothing to fuse".into());
     }
     let box_count: usize = solids.iter().map(|s| s.boxes.len()).sum();
     if box_count == 0 || box_count > MAX_PARTS {
-        return Err("Too many parts to merge".into());
+        return Err("Too many parts to fuse".into());
     }
     let corner_count: usize = solids.iter().map(|s| s.triangles.len() * 3).sum();
     if corner_count > MAX_VERTICES * 3 {
-        return Err("The selection is too detailed to merge".into());
+        return Err("The selection is too detailed to fuse".into());
     }
     let finite = solids
         .iter()
@@ -510,7 +510,7 @@ pub fn union_solids_with_progress(
     if cancelled() {
         return Err(MERGE_CANCELLED.into());
     }
-    let united = united.ok_or("Nothing to merge")?;
+    let united = united.ok_or("Nothing to fuse")?;
     let slack = 1e-6 + total_volume * 1e-4;
     let volume = united.volume();
     if united.status() != ManifoldError::NoError

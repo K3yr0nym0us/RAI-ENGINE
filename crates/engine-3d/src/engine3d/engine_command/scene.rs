@@ -13,7 +13,6 @@ pub(super) const COMMANDS: &[&str] = &[
     "notify_project_saved",
     "clear_editor_undo_redo",
     "reset_played_scene",
-    "merge_entities",
     "fuse_entities",
     "copy_entities",
     "paste_entities",
@@ -83,10 +82,8 @@ pub enum SceneCommand {
     ClearEditorUndoRedo,
     /// Puts the edited scene back as it was before playing.
     ResetPlayedScene,
-    MergeEntities {
-        ids: Vec<u32>,
-    },
-    /// Boolean union of figures into one entity (one undo step).
+    /// Boolean union of figures or merged entities into one entity, removing
+    /// hidden faces (one undo step).
     FuseEntities {
         ids: Vec<u32>,
     },

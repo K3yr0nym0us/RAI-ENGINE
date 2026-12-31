@@ -1,5 +1,5 @@
-//! Right-click menu of the 3D viewport (merge, properties, copy, paste, delete)
-//! and the editor metadata that follows copied or merged entities.
+//! Right-click menu of the 3D viewport (fuse, properties, copy, paste, delete)
+//! and the editor metadata that follows copied or fused entities.
 
 use std::collections::HashMap;
 
@@ -123,7 +123,7 @@ pub(crate) fn on_entities_pasted(app: &mut EditorApp, event: &Value) {
         let meta = if from_clipboard {
             app.viewport_menu.clipboard_meta.get(&source).cloned()
         } else {
-            // A merge removes its sources first, so their meta is archived.
+            // A fusion removes its sources first, so their meta is archived.
             let inherited = app
                 .project_state
                 .entity_meta_for(source)
@@ -247,7 +247,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                     let row = widgets::menu_row(
                         ui,
                         icons::LINK,
-                        tr(locale, "Merge entities"),
+                        tr(locale, "Fuse entities"),
                         theme::WARNING,
                         can_fuse,
                     );
@@ -257,7 +257,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                     if !can_fuse {
                         row.on_hover_text(tr(
                             locale,
-                            "Only figures and merged entities can be merged",
+                            "Only figures and merged entities can be fused",
                         ));
                     }
                 }

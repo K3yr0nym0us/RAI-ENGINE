@@ -427,7 +427,7 @@ impl EditorApp {
                     .map(Vec::len)
                     .unwrap_or(0);
                 lines.push((
-                    format!("[Fusión] {count} entidad(es) vinculadas al padre {parent}"),
+                    format!("[Fusión] {count} entidad(es) fusionadas en la entidad {parent}"),
                     false,
                 ));
             }

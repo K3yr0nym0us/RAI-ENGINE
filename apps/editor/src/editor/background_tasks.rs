@@ -1,8 +1,8 @@
 //! Store of background task progress for the editor toasts.
 //!
-//! Engine events `background_task` report long-running actions (`merge_entities`,
-//! `export_glb`): running progress, done (shown briefly, then removed) and
-//! failed (kept until the user dismisses it).
+//! Engine events `background_task` report long-running actions (`fuse_entities`,
+//! `cut_entity`, `export_glb`): running progress, done (shown briefly, then
+//! removed) and failed (kept until the user dismisses it).
 
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ pub const DONE_LINGER: Duration = Duration::from_secs(3);
 /// Background action kind: engine tasks or an editor-owned project save.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TaskKind {
-    MergeEntities,
+    FuseEntities,
     CutEntity,
     ExportGlb,
     SaveProject,
@@ -23,7 +23,7 @@ pub enum TaskKind {
 impl TaskKind {
     pub fn parse(value: &str) -> Option<Self> {
         match value {
-            "merge_entities" => Some(Self::MergeEntities),
+            "fuse_entities" => Some(Self::FuseEntities),
             "cut_entity" => Some(Self::CutEntity),
             "export_glb" => Some(Self::ExportGlb),
             _ => None,
@@ -33,7 +33,7 @@ impl TaskKind {
     /// English source key for the toast header title.
     pub fn title_key(self) -> &'static str {
         match self {
-            Self::MergeEntities => "Merge entities",
+            Self::FuseEntities => "Fuse entities",
             Self::CutEntity => "Cut entity",
             Self::ExportGlb => "Export GLB",
             Self::SaveProject => "Save project",
@@ -43,7 +43,7 @@ impl TaskKind {
     /// English source key for the default running message.
     pub fn running_key(self) -> &'static str {
         match self {
-            Self::MergeEntities => "Merging entities…",
+            Self::FuseEntities => "Fusing entities…",
             Self::CutEntity => "Cutting entity…",
             Self::ExportGlb => "Exporting .glb…",
             Self::SaveProject => "Saving project…",
@@ -310,16 +310,16 @@ mod tests {
     fn running_updates_progress_and_done_lingers_briefly() {
         let t0 = Instant::now();
         let mut store = BackgroundTaskStore::default();
-        store.apply_event(&event("m1", "merge_entities", "running", 1, 4), t0);
+        store.apply_event(&event("m1", "fuse_entities", "running", 1, 4), t0);
         assert_eq!(store.tasks().len(), 1);
         assert_eq!(store.tasks()[0].progress(), 0.25);
         assert!(store.has_running());
 
-        store.apply_event(&event("m1", "merge_entities", "running", 3, 4), t0);
+        store.apply_event(&event("m1", "fuse_entities", "running", 3, 4), t0);
         assert_eq!(store.tasks()[0].progress(), 0.75);
         assert_eq!(store.tasks()[0].status, TaskStatus::Running);
 
-        store.apply_event(&event("m1", "merge_entities", "done", 4, 4), t0);
+        store.apply_event(&event("m1", "fuse_entities", "done", 4, 4), t0);
         assert_eq!(store.tasks()[0].status, TaskStatus::Done);
         assert_eq!(store.tasks()[0].progress(), 1.0);
         assert!(store.has_done());
@@ -359,9 +359,9 @@ mod tests {
     fn multiple_tasks_keep_their_own_state_and_order() {
         let t0 = Instant::now();
         let mut store = BackgroundTaskStore::default();
-        store.apply_event(&event("a", "merge_entities", "running", 2, 5), t0);
+        store.apply_event(&event("a", "fuse_entities", "running", 2, 5), t0);
         store.apply_event(&event("b", "export_glb", "running", 1, 2), t0);
-        store.apply_event(&event("c", "merge_entities", "done", 1, 1), t0);
+        store.apply_event(&event("c", "fuse_entities", "done", 1, 1), t0);
         assert_eq!(
             store
                 .tasks()
@@ -441,7 +441,7 @@ mod tests {
     fn save_task_stacks_with_engine_tasks_in_one_list() {
         let t0 = Instant::now();
         let mut store = BackgroundTaskStore::default();
-        store.apply_event(&event("m1", "merge_entities", "running", 1, 4), t0);
+        store.apply_event(&event("m1", "fuse_entities", "running", 1, 4), t0);
         store.save_started(t0);
         store.apply_event(&event("g1", "export_glb", "running", 1, 2), t0);
         assert_eq!(
@@ -486,7 +486,7 @@ mod tests {
     #[test]
     fn editor_routes_background_task_events_to_the_store() {
         let mut app = EditorApp::new(Cli::default());
-        app.handle_engine_event(&event("m1", "merge_entities", "running", 1, 3));
+        app.handle_engine_event(&event("m1", "fuse_entities", "running", 1, 3));
         assert_eq!(app.background_tasks.tasks().len(), 1);
         assert_eq!(app.background_tasks.tasks()[0].status, TaskStatus::Running);
 

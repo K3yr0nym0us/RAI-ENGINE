@@ -11,7 +11,7 @@ use super::sources::{figure_solid, merged_solid};
 use super::spawn::MergedSpawn;
 use super::union::{Material, SourceSolid, union_solids_with_progress};
 use crate::engine3d::background::{
-    KIND_MERGE_ENTITIES, TaskProgress, emit_done, emit_failed, emit_running, next_task_id,
+    KIND_FUSE_ENTITIES, TaskProgress, emit_done, emit_failed, emit_running, next_task_id,
 };
 use crate::engine3d::config_3d::model_animation::EntityRetarget;
 use crate::engine3d::config_3d::placement_solid::Obb;
@@ -52,7 +52,17 @@ fn error(message: impl Into<String>) {
     });
 }
 
-const MERGE_CANCELLED_MESSAGE: &str = "Merge cancelled";
+fn fuse_blocked_message(id: EntityId, reason: &str) -> String {
+    if reason == "characters" {
+        format!("Entity {id} cannot be fused: characters, NPCs and the player cannot be fused")
+    } else {
+        format!(
+            "Entity {id} cannot be fused: only figures and merged entities can be fused (imported or skinned models are not supported)"
+        )
+    }
+}
+
+const FUSE_CANCELLED_MESSAGE: &str = "Fusion cancelled";
 
 /// Inputs captured on the engine thread before the union runs in the worker.
 struct MergeInput {
@@ -64,8 +74,8 @@ struct MergeInput {
     sources: Vec<MergeSourceFingerprint>,
 }
 
-/// State of each source entity when the merge started. Any later edit, move or
-/// removal aborts the apply so the originals stay untouched.
+/// State of each source entity when the fusion started. Any later edit, move
+/// or removal aborts the apply so the originals stay untouched.
 struct MergeSourceFingerprint {
     id: EntityId,
     position: [f32; 3],
@@ -149,7 +159,7 @@ impl MergeSourceFingerprint {
 /// Running boolean fusion job. The worker only computes the union; the engine
 /// thread validates the sources and applies the spawn/undo on completion.
 #[derive(Default)]
-pub(crate) struct MergeJob {
+pub(crate) struct FuseJob {
     handle: Option<JoinHandle<Result<MergedSpawn, String>>>,
     cancel: Option<Arc<AtomicBool>>,
     done: Option<Arc<AtomicU32>>,
@@ -159,7 +169,7 @@ pub(crate) struct MergeJob {
     total: u32,
 }
 
-impl MergeJob {
+impl FuseJob {
     fn is_busy(&self) -> bool {
         self.handle.is_some()
     }
@@ -182,18 +192,18 @@ impl MergeJob {
         let total = std::mem::take(&mut self.total);
         self.ids.clear();
         self.sources.clear();
-        log::warn!("[merge] fusión cancelada");
+        log::warn!("[fuse] fusión cancelada");
         emit_failed(
             &task_id,
-            KIND_MERGE_ENTITIES,
+            KIND_FUSE_ENTITIES,
             done,
             total,
-            MERGE_CANCELLED_MESSAGE,
+            FUSE_CANCELLED_MESSAGE,
         );
     }
 }
 
-impl Drop for MergeJob {
+impl Drop for FuseJob {
     fn drop(&mut self) {
         self.cancel_and_join();
     }
@@ -314,7 +324,7 @@ impl State {
     /// runs on a background thread; the originals stay untouched on any
     /// failure or if a source changes before the result can be applied.
     pub fn fuse_entities(&mut self, ids: &[EntityId]) {
-        self.poll_merge_entities();
+        self.poll_fuse_entities();
         let mut unique: Vec<EntityId> = Vec::new();
         for &id in ids {
             if !unique.contains(&id) {
@@ -322,16 +332,19 @@ impl State {
             }
         }
         if unique.len() < 2 {
-            return error("Select at least two entities to merge");
+            return error("Select at least two entities to fuse");
         }
-        if self.merge_job.is_busy() {
-            return error("A merge is already running");
+        if self.fuse_job.is_busy() {
+            return error("A fusion is already running");
         }
-        if unique.iter().any(|&id| self.fuse_blocker(id).is_some()) {
-            return error("Only figures and merged entities can be merged");
+        if let Some((id, reason)) = unique
+            .iter()
+            .find_map(|&id| self.fuse_blocker(id).map(|reason| (id, reason)))
+        {
+            return error(fuse_blocked_message(id, reason));
         }
         match self.prepare_merge(&unique) {
-            Ok(input) => self.start_merge(unique, input),
+            Ok(input) => self.start_fusion(unique, input),
             Err(message) => error(message),
         }
     }
@@ -359,7 +372,7 @@ impl State {
                 source_collision = shape.collision;
                 solids.push(figure_solid(shape, transform, &mut materials)?);
             } else {
-                return Err("Only figures and merged entities can be merged".into());
+                return Err(fuse_blocked_message(id, "figures_only"));
             }
             colision |= source_collision;
             sources.push(MergeSourceFingerprint::capture(self, id, source_collision)?);
@@ -383,7 +396,7 @@ impl State {
         })
     }
 
-    fn start_merge(&mut self, ids: Vec<EntityId>, input: MergeInput) {
+    fn start_fusion(&mut self, ids: Vec<EntityId>, input: MergeInput) {
         let MergeInput {
             solids,
             materials,
@@ -393,17 +406,17 @@ impl State {
             sources,
         } = input;
         let total = solids.len() as u32;
-        let task_id = next_task_id(KIND_MERGE_ENTITIES);
-        emit_running(&task_id, KIND_MERGE_ENTITIES, 0, total, None);
+        let task_id = next_task_id(KIND_FUSE_ENTITIES);
+        emit_running(&task_id, KIND_FUSE_ENTITIES, 0, total, None);
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel_worker = Arc::clone(&cancel);
         let done = Arc::new(AtomicU32::new(0));
         let done_worker = Arc::clone(&done);
         let worker_task_id = task_id.clone();
         let spawned = std::thread::Builder::new()
-            .name("merge-entities".to_string())
+            .name("fuse-entities".to_string())
             .spawn(move || {
-                let mut progress = TaskProgress::new(worker_task_id, KIND_MERGE_ENTITIES, total);
+                let mut progress = TaskProgress::new(worker_task_id, KIND_FUSE_ENTITIES, total);
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
                     let union = union_solids_with_progress(
                         &solids,
@@ -425,11 +438,11 @@ impl State {
                         category,
                     })
                 }))
-                .unwrap_or_else(|_| Err("Merge failed unexpectedly".to_string()))
+                .unwrap_or_else(|_| Err("Fusion failed unexpectedly".to_string()))
             });
         match spawned {
             Ok(handle) => {
-                self.merge_job = MergeJob {
+                self.fuse_job = FuseJob {
                     handle: Some(handle),
                     cancel: Some(cancel),
                     done: Some(done),
@@ -440,37 +453,37 @@ impl State {
                 };
             }
             Err(spawn_error) => {
-                let message = format!("Cannot start merge thread: {spawn_error}");
-                emit_failed(&task_id, KIND_MERGE_ENTITIES, 0, total, message.clone());
+                let message = format!("Cannot start fusion thread: {spawn_error}");
+                emit_failed(&task_id, KIND_FUSE_ENTITIES, 0, total, message.clone());
                 error(message);
             }
         }
     }
 
-    /// Applies a finished background merge or reports its failure.
-    pub(crate) fn poll_merge_entities(&mut self) {
-        let Some(handle) = self.merge_job.handle.as_ref() else {
+    /// Applies a finished background fusion or reports its failure.
+    pub(crate) fn poll_fuse_entities(&mut self) {
+        let Some(handle) = self.fuse_job.handle.as_ref() else {
             return;
         };
         if !handle.is_finished() {
             return;
         }
-        let Some(handle) = self.merge_job.handle.take() else {
+        let Some(handle) = self.fuse_job.handle.take() else {
             return;
         };
-        let Some(task_id) = self.merge_job.task_id.take() else {
+        let Some(task_id) = self.fuse_job.task_id.take() else {
             let _ = handle.join();
             return;
         };
-        let cancel = self.merge_job.cancel.take();
-        let total = std::mem::take(&mut self.merge_job.total);
-        let ids = std::mem::take(&mut self.merge_job.ids);
-        let sources = std::mem::take(&mut self.merge_job.sources);
+        let cancel = self.fuse_job.cancel.take();
+        let total = std::mem::take(&mut self.fuse_job.total);
+        let ids = std::mem::take(&mut self.fuse_job.ids);
+        let sources = std::mem::take(&mut self.fuse_job.sources);
         let result = handle
             .join()
-            .unwrap_or_else(|_| Err("Merge failed unexpectedly".to_string()));
+            .unwrap_or_else(|_| Err("Fusion failed unexpectedly".to_string()));
         let done = self
-            .merge_job
+            .fuse_job
             .done
             .take()
             .map(|done| done.load(Ordering::Relaxed))
@@ -481,43 +494,43 @@ impl State {
         {
             emit_failed(
                 &task_id,
-                KIND_MERGE_ENTITIES,
+                KIND_FUSE_ENTITIES,
                 done,
                 total,
-                MERGE_CANCELLED_MESSAGE,
+                FUSE_CANCELLED_MESSAGE,
             );
             return;
         }
         match result {
             Err(message) => {
                 error(message.clone());
-                emit_failed(&task_id, KIND_MERGE_ENTITIES, done, total, message);
+                emit_failed(&task_id, KIND_FUSE_ENTITIES, done, total, message);
             }
             Ok(spawn) => {
                 if let Some(source) = sources.iter().find(|source| !source.unchanged(self)) {
                     let message = format!(
-                        "Cannot merge: entity {} was changed or removed while merging; originals were left untouched",
+                        "Cannot fuse: entity {} was changed or removed during fusion; originals were left untouched",
                         source.id
                     );
                     error(message.clone());
-                    emit_failed(&task_id, KIND_MERGE_ENTITIES, total, total, message);
+                    emit_failed(&task_id, KIND_FUSE_ENTITIES, total, total, message);
                     return;
                 }
-                emit_running(&task_id, KIND_MERGE_ENTITIES, total, total, None);
+                emit_running(&task_id, KIND_FUSE_ENTITIES, total, total, None);
                 match self.apply_fusion(&ids, spawn) {
-                    Ok(()) => emit_done(&task_id, KIND_MERGE_ENTITIES, total, total),
+                    Ok(()) => emit_done(&task_id, KIND_FUSE_ENTITIES, total, total),
                     Err(message) => {
                         error(message.clone());
-                        emit_failed(&task_id, KIND_MERGE_ENTITIES, total, total, message);
+                        emit_failed(&task_id, KIND_FUSE_ENTITIES, total, total, message);
                     }
                 }
             }
         }
     }
 
-    /// Cancels a running merge and joins its thread (scene/project/play/shutdown).
-    pub(crate) fn cancel_merge_entities(&mut self) {
-        self.merge_job.cancel_and_join();
+    /// Cancels a running fusion and joins its thread (scene/project/play/shutdown).
+    pub(crate) fn cancel_fuse_entities(&mut self) {
+        self.fuse_job.cancel_and_join();
     }
 
     fn apply_fusion(&mut self, ids: &[EntityId], spawn: MergedSpawn) -> Result<(), String> {
@@ -541,8 +554,7 @@ impl State {
             pairs: vec![[primary, id]],
             from_clipboard: false,
         });
-        // Same completion event as attachment merges so `wait_for:
-        // "entities_merged"` works for merge_entities and fuse_entities.
+        // Completion event for `wait_for: "entities_merged"`.
         send_event(&EngineEvent::EntitiesMerged {
             parent_id: id,
             child_ids: ids.to_vec(),

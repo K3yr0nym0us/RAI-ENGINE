@@ -2905,16 +2905,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Entities already merged"
-      },
-      "source": "Entities already merged",
-      "template": {
-        "text": "Entidades ya fusionadas"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "entities based on this blueprint. What do you want to do with them?"
       },
       "source": "entities based on this blueprint. What do you want to do with them?",
@@ -3665,6 +3655,26 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Emit light"
+      },
+      "source": "Emit light",
+      "template": {
+        "text": "Emitir luz"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Flicker"
+      },
+      "source": "Flicker",
+      "template": {
+        "text": "Parpadeo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Light"
       },
       "source": "Light",
@@ -4066,9 +4076,9 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Merge entities"
+        "key": "Fuse entities"
       },
-      "source": "Merge entities",
+      "source": "Fuse entities",
       "template": {
         "text": "Fusionar entidades"
       }
@@ -9419,9 +9429,9 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Only figures and merged entities can be merged"
+        "key": "Only figures and merged entities can be fused"
       },
-      "source": "Only figures and merged entities can be merged",
+      "source": "Only figures and merged entities can be fused",
       "template": {
         "text": "Solo se pueden fusionar figuras y entidades fusionadas"
       }
@@ -12742,9 +12752,9 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Merging entities…"
+        "key": "Fusing entities…"
       },
-      "source": "Merging entities…",
+      "source": "Fusing entities…",
       "template": {
         "text": "Fusionando entidades…"
       }

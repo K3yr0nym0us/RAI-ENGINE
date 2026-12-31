@@ -314,15 +314,8 @@ pub(super) fn multi_selection(
     ui.separator();
     ui.add_space(8.0);
 
-    if state.is_3d && state.multi_already_merged {
-        ui.label(
-            RichText::new(t(locale, "Entities already merged"))
-                .size(12.0)
-                .italics()
-                .color(theme::TEXT_MUTED),
-        );
-    } else if state.is_3d {
-        let label = t(locale, "Merge entities");
+    if state.is_3d {
+        let label = t(locale, "Fuse entities");
         if outline_button(
             ui,
             icons::LINK,
@@ -331,7 +324,7 @@ pub(super) fn multi_selection(
             true,
             Some(ui.available_width()),
         ) {
-            commands.push(json!({ "cmd": "merge_entities", "ids": state.multi_ids }));
+            commands.push(json!({ "cmd": "fuse_entities", "ids": state.multi_ids }));
         }
     }
     ui.add_space(6.0);

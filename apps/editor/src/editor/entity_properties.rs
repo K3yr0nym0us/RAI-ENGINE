@@ -343,7 +343,6 @@ pub(crate) struct EntityPropertiesState {
     /// `true` tras pulsar Aplicar: sincroniza la fila del sidebar con el draft.
     pub particle_applied: bool,
     pub multi_ids: Vec<u64>,
-    pub multi_already_merged: bool,
 
     pub is_character: bool,
     pub is_environment: bool,
@@ -448,7 +447,6 @@ impl Default for EntityPropertiesState {
             particle_draft: Default::default(),
             particle_applied: Default::default(),
             multi_ids: Default::default(),
-            multi_already_merged: Default::default(),
             is_character: Default::default(),
             is_environment: Default::default(),
             is_player: Default::default(),
@@ -711,11 +709,6 @@ impl EntityPropertiesState {
         self.can_have_bone_physics = meta
             .get("canHaveBonePhysics")
             .and_then(Value::as_bool)
-            .unwrap_or(false);
-        self.multi_already_merged = meta
-            .get("mergedEntityIds")
-            .and_then(Value::as_array)
-            .map(|v| !v.is_empty())
             .unwrap_or(false);
 
         if id_changed {

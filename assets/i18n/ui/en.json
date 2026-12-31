@@ -2905,16 +2905,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Entities already merged"
-      },
-      "source": "Entities already merged",
-      "template": {
-        "text": "Entities already merged"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "entities based on this blueprint. What do you want to do with them?"
       },
       "source": "entities based on this blueprint. What do you want to do with them?",
@@ -3665,6 +3655,26 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Emit light"
+      },
+      "source": "Emit light",
+      "template": {
+        "text": "Emit light"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Flicker"
+      },
+      "source": "Flicker",
+      "template": {
+        "text": "Flicker"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Light"
       },
       "source": "Light",
@@ -4066,11 +4076,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Merge entities"
+        "key": "Fuse entities"
       },
-      "source": "Merge entities",
+      "source": "Fuse entities",
       "template": {
-        "text": "Merge entities"
+        "text": "Fuse entities"
       }
     },
     {
@@ -9419,11 +9429,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Only figures and merged entities can be merged"
+        "key": "Only figures and merged entities can be fused"
       },
-      "source": "Only figures and merged entities can be merged",
+      "source": "Only figures and merged entities can be fused",
       "template": {
-        "text": "Only figures and merged entities can be merged"
+        "text": "Only figures and merged entities can be fused"
       }
     },
     {
@@ -12742,11 +12752,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Merging entities…"
+        "key": "Fusing entities…"
       },
-      "source": "Merging entities…",
+      "source": "Fusing entities…",
       "template": {
-        "text": "Merging entities…"
+        "text": "Fusing entities…"
       }
     },
     {
