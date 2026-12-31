@@ -114,13 +114,19 @@ impl State {
         let Some(component) = self.world.get::<MeshComponent>(id).cloned() else {
             return;
         };
+        let component_flat = self.figure_tex_uses_flat_color(component.tex_idx);
         let mut parts = self
             .world
             .get::<StaticModelParts>(id)
             .map(|p| p.parts.clone())
             .unwrap_or_else(|| {
-                let alpha = mesh.submeshes.first().map_or(1.0, |sub| sub.color[3]);
-                vec![merged_part(component.mesh_idx, component.tex_idx, alpha)]
+                let color = mesh.submeshes.first().map_or([1.0; 4], |sub| sub.color);
+                vec![merged_part(
+                    component.mesh_idx,
+                    component.tex_idx,
+                    color,
+                    component_flat,
+                )]
             });
         for (index, sub) in mesh.submeshes.iter().enumerate() {
             let mut vertices: Vec<Vertex> = sub
@@ -147,13 +153,21 @@ impl State {
                     parts.push(merged_part(
                         self.meshes.len(),
                         component.tex_idx,
-                        sub.color[3],
+                        sub.color,
+                        component_flat,
                     ));
                     self.meshes.push(gpu);
                 }
             }
             if let Some(part) = parts.get_mut(index) {
-                part.base_color_factor[3] = crate::engine3d::mesh::figure_glass_alpha(sub.color[3]);
+                let flat = self.figure_tex_uses_flat_color(part.tex_idx);
+                let rgb = crate::engine3d::mesh::figure_part_base_color(sub.color, flat);
+                part.base_color_factor = [
+                    rgb[0],
+                    rgb[1],
+                    rgb[2],
+                    crate::engine3d::mesh::figure_glass_alpha(sub.color[3]),
+                ];
             }
         }
         let (min, max) = mesh.bounds();

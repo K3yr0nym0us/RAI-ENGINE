@@ -100,6 +100,7 @@ pub fn skinned_trace_materials(
                     entity_id: target.entity_id,
                     transform: target.model_matrix,
                     probe_layer: target.probe_layer,
+                    base_color: [1.0; 3],
                 },
             )
         })
@@ -120,6 +121,7 @@ pub fn build_skinned_trace(
             entity_id: target.entity_id,
             transform: target.model_matrix,
             probe_layer: target.probe_layer,
+            base_color: [1.0; 3],
         };
         materials.push(rt_material(state, &record));
         let Some(asset) = state.model_assets.get(&target.asset_path) else {

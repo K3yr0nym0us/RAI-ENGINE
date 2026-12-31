@@ -9,6 +9,9 @@ pub struct RtInstanceRecord {
     pub entity_id: crate::engine3d::ecs::EntityId,
     pub transform: Mat4,
     pub probe_layer: i32,
+    /// Per-instance linear albedo factor; used for flat-coloured figures that
+    /// share the white layer.
+    pub base_color: [f32; 3],
 }
 
 fn push_rt_records(
@@ -35,6 +38,11 @@ fn push_rt_records(
             entity_id: *entity_id,
             transform: Mat4::from_cols_array_2d(&inst.model),
             probe_layer: inst.tex_layer_pad[2] as i32,
+            base_color: [
+                inst.base_color_factor[0],
+                inst.base_color_factor[1],
+                inst.base_color_factor[2],
+            ],
         });
     }
 }
@@ -90,6 +98,9 @@ pub fn rt_scene_hash(state: &State, records: &[RtInstanceRecord]) -> u64 {
             column.to_bits().hash(&mut hasher);
         }
         rt_instance_tex_idx(state, rec).hash(&mut hasher);
+        for value in rec.base_color {
+            value.to_bits().hash(&mut hasher);
+        }
         if let Some(pbr) = state.world.get::<SurfacePbr>(rec.entity_id) {
             pbr.roughness.to_bits().hash(&mut hasher);
             pbr.metallic.to_bits().hash(&mut hasher);
@@ -108,11 +119,15 @@ pub fn rt_scene_hash(state: &State, records: &[RtInstanceRecord]) -> u64 {
 
 pub fn rt_material(state: &State, rec: &RtInstanceRecord) -> RtMaterialGpu {
     let tex_idx = rt_instance_tex_idx(state, rec);
-    let albedo = state
-        .tex_layer_albedo
-        .get(tex_idx)
-        .copied()
-        .unwrap_or([0.75, 0.75, 0.75]);
+    let albedo = if state.figure_tex_uses_flat_color(tex_idx) {
+        rec.base_color
+    } else {
+        state
+            .tex_layer_albedo
+            .get(tex_idx)
+            .copied()
+            .unwrap_or([0.75, 0.75, 0.75])
+    };
     let (roughness, metallic, ior, dielectric) =
         if let Some(pbr) = state.world.get::<SurfacePbr>(rec.entity_id) {
             (pbr.roughness, pbr.metallic, pbr.ior.max(0.0), pbr.ior > 1.0)

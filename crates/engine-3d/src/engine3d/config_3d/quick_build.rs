@@ -582,7 +582,7 @@ impl State {
         }
         if !self.quick_build_group_ghosts.is_empty() {
             let mut overlay = Vec::new();
-            for &(_, ghost_id) in &self.quick_build_group_ghosts {
+            for &(index, ghost_id) in &self.quick_build_group_ghosts {
                 let Some(t) = self.world.get::<Transform>(ghost_id) else {
                     continue;
                 };
@@ -590,11 +590,30 @@ impl State {
                     continue;
                 }
                 let model = t.to_matrix();
+                let bp_part = self
+                    .quick_build_blueprint
+                    .as_ref()
+                    .and_then(|bp| bp.parts.get(index));
+                let is_figure = bp_part
+                    .is_some_and(|part| part.box_shape.is_some() || part.merged_mesh.is_some());
                 if let Some(parts) = self.world.get::<StaticModelParts>(ghost_id) {
                     for part in &parts.parts {
                         let layer = self.texture_layer_for(part.tex_idx);
                         let albedo = self.albedo_array_for(part.tex_idx);
                         let mut inst = crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
+                        if is_figure {
+                            let flat = self.figure_tex_uses_flat_color(part.tex_idx);
+                            let rgb = if flat {
+                                [
+                                    part.base_color_factor[0],
+                                    part.base_color_factor[1],
+                                    part.base_color_factor[2],
+                                ]
+                            } else {
+                                [1.0, 1.0, 1.0]
+                            };
+                            inst.base_color_factor[..3].copy_from_slice(&rgb);
+                        }
                         inst.flag_pad[1] = GHOST_ALPHA;
                         inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_GHOST;
                         overlay.push((part.mesh_idx, inst, albedo));
@@ -603,6 +622,14 @@ impl State {
                     let layer = self.texture_layer_for(mc.tex_idx);
                     let albedo = self.albedo_array_for(mc.tex_idx);
                     let mut inst = crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
+                    if let Some(shape) = bp_part.and_then(|part| part.box_shape.as_ref())
+                        && self.figure_tex_uses_flat_color(mc.tex_idx)
+                    {
+                        crate::engine3d::mesh::set_figure_flat_base_color(
+                            &mut inst,
+                            [shape.color[0], shape.color[1], shape.color[2]],
+                        );
+                    }
                     inst.flag_pad[1] = GHOST_ALPHA;
                     inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_GHOST;
                     overlay.push((mc.mesh_idx, inst, albedo));
@@ -629,17 +656,35 @@ impl State {
                     let layer = self.texture_layer_for(part.tex_idx);
                     let albedo = self.albedo_array_for(part.tex_idx);
                     let mut inst = crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
+                    let flat = self.figure_tex_uses_flat_color(part.tex_idx);
+                    let rgb = if flat {
+                        [
+                            part.base_color_factor[0],
+                            part.base_color_factor[1],
+                            part.base_color_factor[2],
+                        ]
+                    } else {
+                        [1.0, 1.0, 1.0]
+                    };
+                    inst.base_color_factor[..3].copy_from_slice(&rgb);
                     inst.flag_pad[1] = GHOST_ALPHA;
                     inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_GHOST;
                     (part.mesh_idx, inst, albedo)
                 })
                 .collect();
         }
-        let Some(parts) = self
-            .quick_build_preview_path
-            .as_deref()
-            .and_then(|path| self.cached_static_model_parts(path))
-        else {
+        let cached_parts = if self
+            .quick_build_blueprint
+            .as_ref()
+            .is_some_and(|bp| bp.geometry.is_some())
+        {
+            None
+        } else {
+            self.quick_build_preview_path
+                .as_deref()
+                .and_then(|path| self.cached_static_model_parts(path))
+        };
+        let Some(parts) = cached_parts else {
             // Shape tool (and any single-mesh ghost without cached model parts):
             // render the ghost entity's own mesh with the same translucent style.
             let Some(mc) = self.world.get::<MeshComponent>(ghost_id) else {
@@ -648,6 +693,24 @@ impl State {
             let layer = self.texture_layer_for(mc.tex_idx);
             let albedo = self.albedo_array_for(mc.tex_idx);
             let mut inst = crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
+            let shape_color = self
+                .pending_box_shape
+                .as_ref()
+                .map(|shape| shape.color)
+                .or_else(
+                    || match self.quick_build_blueprint.as_ref()?.geometry.as_ref()? {
+                        BlueprintGeometry::Figure(shape) => Some(shape.color),
+                        BlueprintGeometry::Merged(_) => None,
+                    },
+                );
+            if let Some(color) = shape_color
+                && self.figure_tex_uses_flat_color(mc.tex_idx)
+            {
+                crate::engine3d::mesh::set_figure_flat_base_color(
+                    &mut inst,
+                    [color[0], color[1], color[2]],
+                );
+            }
             inst.flag_pad[1] = GHOST_ALPHA;
             inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_GHOST;
             return vec![(mc.mesh_idx, inst, albedo)];

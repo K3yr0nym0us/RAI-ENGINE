@@ -81,6 +81,8 @@ impl State {
         self.water.mass.forget_gpu();
         self.editor_box_mesh_idx = None;
         self.editor_box_tex_idx = None;
+        self.shared_white_tex_idx = None;
+        self.flat_figure_tex_indices.clear();
         self.mat_val_label_mesh_idx = None;
         self.mat_val_texture_cache.clear();
         self.plane_tool_wall_mesh_idx = None;
@@ -728,6 +730,7 @@ impl State {
         self.mass_water_drop();
         self.physics = PhysicsWorld::new();
         self.world.clear();
+        self.clear_figure_texture_cache();
         self.pending_load_models.clear();
         self.pending_entity_model_replaces.clear();
         self.pending_play_character_swap = None;

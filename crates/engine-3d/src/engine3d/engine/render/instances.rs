@@ -89,6 +89,7 @@ impl<'a> InstanceSource<'a> {
         let billboard = *level == BILLBOARD_LEVEL as i32;
         let mut has_parts = false;
         let mut part_alpha = 1.0;
+        let mut part0_tex_idx = 0usize;
         if billboard {
             crate::engine3d::mesh::apply_alpha_params(&mut inst, 1, IMPOSTOR_ALPHA_CUTOFF);
             if let Some(normal_tex) = state.billboard_normal_tex(*tex_idx) {
@@ -98,6 +99,7 @@ impl<'a> InstanceSource<'a> {
             && let Some(part0) = parts.parts.first()
         {
             has_parts = true;
+            part0_tex_idx = part0.tex_idx;
             part_alpha = part0.base_color_factor[3];
             inst.base_color_factor = part0.base_color_factor;
             inst.base_color_factor[3] = 1.0;
@@ -131,11 +133,22 @@ impl<'a> InstanceSource<'a> {
         apply_figure_maps(state, &mut inst, *tex_idx);
         if has_parts {
             if is_figure {
+                if !state.figure_tex_uses_flat_color(part0_tex_idx) {
+                    inst.base_color_factor[0] = 1.0;
+                    inst.base_color_factor[1] = 1.0;
+                    inst.base_color_factor[2] = 1.0;
+                }
                 apply_figure_glass(&mut inst, part_alpha, has_pbr);
             } else if part_alpha < 1.0 {
                 inst.flag_pad[1] *= part_alpha.clamp(0.0, 1.0);
             }
         } else if let Some(shape) = meta.and_then(|meta| meta.box_shape.as_ref()) {
+            if state.figure_tex_uses_flat_color(*tex_idx) {
+                crate::engine3d::mesh::set_figure_flat_base_color(
+                    &mut inst,
+                    [shape.color[0], shape.color[1], shape.color[2]],
+                );
+            }
             apply_figure_glass(&mut inst, shape.color[3], has_pbr);
         }
         apply_ground_blend(state, &mut inst, *entity_id, self.blends, self.transforms);
@@ -226,6 +239,11 @@ impl<'a> InstanceSource<'a> {
             );
             apply_figure_maps(state, &mut inst, part.tex_idx);
             if is_figure {
+                if !state.figure_tex_uses_flat_color(part.tex_idx) {
+                    inst.base_color_factor[0] = 1.0;
+                    inst.base_color_factor[1] = 1.0;
+                    inst.base_color_factor[2] = 1.0;
+                }
                 apply_figure_glass(&mut inst, part_alpha, false);
             } else if part_alpha < 1.0 {
                 inst.flag_pad[1] *= part_alpha.clamp(0.0, 1.0);

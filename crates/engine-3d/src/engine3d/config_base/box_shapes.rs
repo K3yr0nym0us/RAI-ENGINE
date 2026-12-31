@@ -71,24 +71,20 @@ impl State {
     }
 
     /// Mesh + textura 1×1 compartidos para cajas del editor (`[EditorBox]`).
+    /// La textura es la capa blanca compartida (`fallback_layer`): no consume
+    /// capas del array.
     pub fn ensure_editor_box_gpu_assets(&mut self) -> (usize, usize) {
         if let (Some(mesh_idx), Some(tex_idx)) = (self.editor_box_mesh_idx, self.editor_box_tex_idx)
         {
             return (mesh_idx, tex_idx);
         }
+        let white_tex_idx = self.ensure_shared_white_tex_idx();
         let mesh_idx = self.meshes.len();
         self.meshes
             .push(crate::engine3d::mesh::create_cube(&self.vulkan));
-        let white_px = [255u8, 255, 255, 255];
-        let tex_idx = self.tex_layers.len();
-        let block_layer = self
-            .texture_array
-            .pack(&self.vulkan, &white_px, 1, 1)
-            .unwrap();
-        self.tex_layers.push(block_layer);
         self.editor_box_mesh_idx = Some(mesh_idx);
-        self.editor_box_tex_idx = Some(tex_idx);
-        (mesh_idx, tex_idx)
+        self.editor_box_tex_idx = Some(white_tex_idx);
+        (mesh_idx, white_tex_idx)
     }
 
     /// Cubo del editor (muros/cajas de plantilla demo) sin archivo `.glb`.
@@ -264,9 +260,11 @@ impl State {
         &mut self,
         shape: &crate::engine3d::ipc::BoxShapeSnapshot,
     ) -> usize {
-        // The colour texture stays opaque: glass transparency travels per entity
-        // in `BoxShapeSnapshot::color[3]` (`InstanceData::flag_pad.y`), so shared
-        // texture paths can still have different transparency.
+        // Textured figures share one cached layer per image. Untextured ones
+        // share the white fallback layer and carry their colour (and glass
+        // alpha) per instance, so they never allocate texture-array layers.
+        // The fallback path (missing/failed texture) also uses that white slot
+        // without packing anything.
         let opaque_color = [shape.color[0], shape.color[1], shape.color[2], 1.0];
         if let Some(path) = shape
             .texture_path
@@ -276,19 +274,7 @@ impl State {
         {
             return tex;
         }
-        let rgba = [
-            (shape.color[0].clamp(0.0, 1.0) * 255.0).round() as u8,
-            (shape.color[1].clamp(0.0, 1.0) * 255.0).round() as u8,
-            (shape.color[2].clamp(0.0, 1.0) * 255.0).round() as u8,
-            255,
-        ];
-        let tex_idx = self.tex_layers.len();
-        let layer = self
-            .texture_array
-            .pack(&self.vulkan, &rgba, 1, 1)
-            .unwrap_or_else(|_| self.ensure_editor_box_gpu_assets().1 as u32);
-        self.tex_layers.push(layer);
-        tex_idx
+        self.ensure_shared_white_tex_idx()
     }
 
     pub(crate) fn resolve_shape_texture_tier_path(

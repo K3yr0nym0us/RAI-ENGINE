@@ -538,6 +538,8 @@ impl State {
             texture_path_layers: HashMap::new(),
             figure_textures: HashMap::new(),
             figure_maps: HashMap::new(),
+            shared_white_tex_idx: None,
+            flat_figure_tex_indices: HashSet::new(),
             texture_cache_source_side: HashMap::new(),
             texture_cache_effective_side: HashMap::new(),
             texture_tier_job: None,

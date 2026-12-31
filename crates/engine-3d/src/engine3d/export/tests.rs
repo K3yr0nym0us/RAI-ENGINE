@@ -437,6 +437,48 @@ fn exports_figures_with_pivot_transforms_and_materials() {
 }
 
 #[test]
+fn exports_flat_merged_colour_even_when_it_shares_the_white_layer() {
+    let dir = TempDir::new("flat_merged");
+    let mut world = World::new();
+    let mut registry = EntitySaveRegistry::new();
+    let id = spawn_merged(
+        &mut world,
+        &mut registry,
+        "Flat",
+        cube_mesh([0.82, 0.2, 0.1, 1.0], None),
+        Transform::default(),
+    );
+    let path = dir.path.join("flat.glb");
+    let report = export_world_glb(&world, &registry, &[id], &path, Some(&dir.path))
+        .expect("export flat merged");
+    assert_eq!(report.exported_textures, 0);
+    let file = import_gltf(&path).expect("engine loader");
+    let nodes = parse_nodes(&file);
+    let prim = &nodes[0].primitives[0];
+    let material = file.doc.materials().nth(prim.material).expect("material");
+    let pbr = material.pbr_metallic_roughness();
+    approx(
+        pbr.base_color_factor()[0],
+        srgb_to_linear(0.82),
+        1e-4,
+        "flat r",
+    );
+    approx(
+        pbr.base_color_factor()[1],
+        srgb_to_linear(0.2),
+        1e-4,
+        "flat g",
+    );
+    approx(
+        pbr.base_color_factor()[2],
+        srgb_to_linear(0.1),
+        1e-4,
+        "flat b",
+    );
+    assert!(pbr.base_color_texture().is_none());
+}
+
+#[test]
 fn exports_merged_figures_with_embedded_maps_uvs_and_dedup() {
     let dir = TempDir::new("textured");
     let asset = dir.path.join("textures").join("brick.raiasset");

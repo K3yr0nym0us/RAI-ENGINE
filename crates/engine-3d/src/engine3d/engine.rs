@@ -733,6 +733,11 @@ pub struct State {
         HashMap<String, crate::engine3d::config_3d::figure_textures::FigureTexture>,
     /// Material maps of the figure textures that have them, by albedo `tex_idx`.
     pub(crate) figure_maps: HashMap<usize, crate::engine3d::config_3d::figure_textures::FigureMaps>,
+    /// `tex_idx` of the shared white layer used by every flat-coloured figure.
+    pub(crate) shared_white_tex_idx: Option<usize>,
+    /// `tex_idx` values whose albedo is the shared white layer or a pending
+    /// library placeholder; their colour travels per instance.
+    pub(crate) flat_figure_tex_indices: HashSet<usize>,
     /// Lado de origen por clave de caché (para saber si el tier pide re-subir).
     pub texture_cache_source_side: HashMap<String, u32>,
     /// Lado efectivo ya subido por clave de caché (mip elegido por el tier).

@@ -2,7 +2,9 @@
 //!
 //! Each project texture is uploaded once and keeps its `tex_idx`: tier changes
 //! and library materials finishing in the background only swap the layer behind
-//! it, so every mesh, ghost and blueprint follows.
+//! it, so every mesh, ghost and blueprint follows. Flat colours do not allocate
+//! layers at all: untextured figures sample the shared white fallback layer and
+//! carry their colour per instance in `InstanceData::base_color_factor`.
 
 use std::path::{Path, PathBuf};
 
@@ -18,7 +20,7 @@ use crate::engine3d::texture::{
 
 pub(crate) struct FigureTexture {
     tex_idx: usize,
-    /// Base `.raiasset` of the project.
+    /// Base `.raiasset` or loose image of the figure.
     path: PathBuf,
     /// Library material still being prepared.
     pending: Option<&'static Material>,
@@ -62,7 +64,47 @@ fn mean_color(texture: &RtexData) -> Option<[f32; 3]> {
     ))
 }
 
+/// Absolute-ish cache key of a figure image, so two projects with the same
+/// project-relative path never share a layer.
+fn figure_cache_key(path: &Path) -> String {
+    format!("figure:{}", path.to_string_lossy().replace('\\', "/"))
+}
+
 impl State {
+    /// Shared white layer for every untextured figure. It uses the texture
+    /// array's reserved white fallback layer (`0`), so it never consumes a
+    /// layer and cannot allocate even when the array is full.
+    pub(crate) fn ensure_shared_white_tex_idx(&mut self) -> usize {
+        if let Some(idx) = self.shared_white_tex_idx {
+            return idx;
+        }
+        let idx = self.push_tex_slot(self.fallback_layer);
+        self.tex_layer_albedo[idx] = [1.0, 1.0, 1.0];
+        self.flat_figure_tex_indices.insert(idx);
+        self.shared_white_tex_idx = Some(idx);
+        idx
+    }
+
+    /// Whether `tex_idx` currently samples the shared white layer (or a
+    /// library's flat placeholder) and must take its colour from the instance.
+    #[must_use]
+    pub(crate) fn figure_tex_uses_flat_color(&self, tex_idx: usize) -> bool {
+        self.flat_figure_tex_indices.contains(&tex_idx)
+    }
+
+    /// Forgets figure texture entries and their placeholder slots. GPU layers
+    /// already uploaded stay reusable through `texture_path_layers` keyed by
+    /// the resolved image path; the shared white slot survives because
+    /// `tex_layers` itself is kept across scene loads.
+    pub(crate) fn clear_figure_texture_cache(&mut self) {
+        self.figure_textures.clear();
+        self.figure_maps.clear();
+        self.flat_figure_tex_indices.clear();
+        if let Some(idx) = self.shared_white_tex_idx {
+            self.flat_figure_tex_indices.insert(idx);
+        }
+    }
+
     pub(crate) fn load_box_texture_from_path(
         &mut self,
         path: &str,
@@ -75,14 +117,15 @@ impl State {
         let Some(file) = self.resolve_shape_texture_path(path) else {
             return self.pending_library_texture(key, color);
         };
-        if !file
+        let is_raiasset = file
             .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("raiasset"))
-        {
-            return self.load_box_image(&file);
-        }
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("raiasset"));
         let tex_idx = self.push_tex_slot(self.fallback_layer);
-        if !self.upload_figure_texture(&key, &file, tex_idx) {
+        if !is_raiasset {
+            if !self.upload_loose_figure_texture(&file, tex_idx) {
+                return None;
+            }
+        } else if !self.upload_figure_texture(&key, &file, tex_idx) {
             return None;
         }
         self.figure_textures.insert(
@@ -96,23 +139,9 @@ impl State {
         Some(tex_idx)
     }
 
-    /// Loose image that could not be imported into a project.
-    fn load_box_image(&mut self, file: &Path) -> Option<usize> {
-        let img = crate::engine3d::assets::image_decode::decode_image_file(file)?.to_rgba8();
-        let (width, height) = img.dimensions();
-        let cache_key = format!("shape_tex:{}", file.to_string_lossy().replace('\\', "/"));
-        let layer = self.pack_texture_layer_kind(
-            Some(&cache_key),
-            img.as_raw(),
-            width,
-            height,
-            MaterialTextureKind::Color,
-            MaterialTextureRole::Albedo,
-        );
-        Some(self.ensure_tex_idx_for_layer(layer))
-    }
-
-    /// Flat colour slot for a library material that is not in the project yet.
+    /// Flat placeholder slot for a library material that is not in the
+    /// project yet. It uses the shared white layer and the colour travels per
+    /// instance until the real image is uploaded into the same slot.
     fn pending_library_texture(&mut self, key: String, color: [f32; 4]) -> Option<usize> {
         let material = texture_library::material_for_project_path(&key)?;
         if key != material.project_path() || material.sources().is_none() {
@@ -120,9 +149,10 @@ impl State {
         }
         let project = Self::shape_texture_project_dir()?;
         library_cook::request_install(material, &project);
-        let rgba = color.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
-        let layer = self.texture_array.pack(&self.vulkan, &rgba, 1, 1).ok()?;
-        let tex_idx = self.push_tex_slot(layer);
+        let tex_idx = self.push_tex_slot(self.fallback_layer);
+        self.tex_layer_albedo[tex_idx] =
+            crate::engine3d::mesh::figure_flat_base_color([color[0], color[1], color[2]]);
+        self.flat_figure_tex_indices.insert(tex_idx);
         self.figure_textures.insert(
             key,
             FigureTexture {
@@ -136,8 +166,24 @@ impl State {
 
     fn push_tex_slot(&mut self, layer: TextureLayer) -> usize {
         let idx = self.tex_layers.len();
+        if self.tex_layer_albedo.len() < idx {
+            self.tex_layer_albedo.resize(idx, [0.75; 3]);
+        }
         self.tex_layers.push(layer);
+        self.tex_layer_albedo.push([0.75; 3]);
         idx
+    }
+
+    /// Undoes the `tex_layers` slot that `pack_texture_layer_kind` appends on a
+    /// cache miss: figure slots are owned by `FigureTexture`, which swaps the
+    /// layer in place to keep one `tex_idx` per image.
+    fn drop_packed_slot(&mut self, len_before: usize, albedo_before: usize) {
+        if self.tex_layers.len() > len_before {
+            self.tex_layers.truncate(len_before);
+            self.tex_layer_albedo.truncate(albedo_before);
+            self.hi_res_tex_indices.remove(&len_before);
+            self.mid_res_tex_indices.remove(&len_before);
+        }
     }
 
     fn set_tex_slot(&mut self, idx: usize, layer: TextureLayer) {
@@ -165,31 +211,75 @@ impl State {
     ) -> Option<TextureLayer> {
         if texture.texture_format == TextureFormat::Rgba8UnormSrgb {
             let mip0 = texture.mips.first()?;
-            return Some(self.pack_texture_layer_kind(
+            let layers_before = self.tex_layers.len();
+            let albedo_before = self.tex_layer_albedo.len();
+            let layer = self.pack_texture_layer_kind(
                 Some(cache_key),
                 mip0,
                 texture.width,
                 texture.height,
                 kind,
                 role,
-            ));
+            );
+            self.drop_packed_slot(layers_before, albedo_before);
+            return (layer != self.fallback_layer).then_some(layer);
         }
         let chain = EncodedMipChain::new(
             texture.width.max(texture.height),
             texture.texture_format,
             texture.mips,
         )?;
-        Some(self.pack_cached_chain(
+        let layer = self.pack_cached_chain(
             cache_key,
             TextureChainSource::Encoded(&chain),
             kind,
             role,
             crate::engine3d::engine::inner::ChainPackMode::TierSwitch,
-        ))
+        );
+        (layer != self.fallback_layer).then_some(layer)
+    }
+
+    fn upload_loose_figure_texture(&mut self, file: &Path, tex_idx: usize) -> bool {
+        let Some(img) = crate::engine3d::assets::image_decode::decode_image_file(file)
+            .map(|img| img.to_rgba8())
+        else {
+            log::warn!("[textura] no se pudo leer la imagen {}", file.display());
+            return false;
+        };
+        let (width, height) = img.dimensions();
+        let cache_key = figure_cache_key(file);
+        let layers_before = self.tex_layers.len();
+        let albedo_before = self.tex_layer_albedo.len();
+        let layer = self.pack_texture_layer_kind(
+            Some(&cache_key),
+            img.as_raw(),
+            width,
+            height,
+            MaterialTextureKind::Color,
+            MaterialTextureRole::Albedo,
+        );
+        self.drop_packed_slot(layers_before, albedo_before);
+        if layer == self.fallback_layer {
+            return false;
+        }
+        self.set_tex_slot(tex_idx, layer);
+        if self.tex_layer_albedo.len() <= tex_idx {
+            self.tex_layer_albedo.resize(tex_idx + 1, [0.75; 3]);
+        }
+        self.tex_layer_albedo[tex_idx] =
+            crate::engine3d::texture::rgba_mip0_average_linear(img.as_raw());
+        self.flat_figure_tex_indices.remove(&tex_idx);
+        true
     }
 
     /// Fills `tex_idx` (and the material map slots) from the tier file.
-    fn upload_figure_texture(&mut self, key: &str, base: &Path, tex_idx: usize) -> bool {
+    fn upload_figure_texture(&mut self, _key: &str, base: &Path, tex_idx: usize) -> bool {
+        if !base
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("raiasset"))
+        {
+            return self.upload_loose_figure_texture(base, tex_idx);
+        }
         let file = Self::resolve_shape_texture_tier_path(base, self.texture_source_cap());
         let Some(mut textures) = read_textures(&file) else {
             log::warn!("[textura] no se pudo leer {}", file.display());
@@ -203,8 +293,9 @@ impl State {
             return false;
         };
         let mean = mean_color(&color);
+        let cache_base = figure_cache_key(base);
         let Some(layer) = self.upload_figure_chain(
-            &format!("figure:{key}"),
+            &format!("{cache_base}#color"),
             color,
             MaterialTextureKind::Color,
             MaterialTextureRole::Albedo,
@@ -216,6 +307,7 @@ impl State {
             self.tex_layer_albedo.resize(tex_idx + 1, [0.75; 3]);
         }
         self.tex_layer_albedo[tex_idx] = mean.unwrap_or([0.75; 3]);
+        self.flat_figure_tex_indices.remove(&tex_idx);
 
         let [normal, mr] = <[RtexData; 2]>::try_from(maps)
             .map(|maps| maps.map(Some))
@@ -224,13 +316,13 @@ impl State {
             return true;
         };
         let normal = self.upload_figure_chain(
-            &format!("figure:{key}#normal"),
+            &format!("{cache_base}#normal"),
             normal,
             MaterialTextureKind::Normal,
             MaterialTextureRole::Map,
         );
         let mr = self.upload_figure_chain(
-            &format!("figure:{key}#mr"),
+            &format!("{cache_base}#mr"),
             mr,
             MaterialTextureKind::Color,
             MaterialTextureRole::Map,

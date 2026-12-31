@@ -24,9 +24,17 @@ pub struct MergedSpawn {
     pub category: Option<String>,
 }
 
-/// Draw state of one material of a merged mesh. `alpha` is the submesh colour
-/// alpha (`color[3]`), which the instance builder folds into the visual alpha.
-pub(crate) fn merged_part(mesh_idx: usize, tex_idx: usize, alpha: f32) -> StaticModelPart {
+/// Draw state of one material of a merged mesh. `color[3]` is the submesh
+/// colour alpha, which the instance builder folds into the visual alpha, and
+/// `color[..3]` is carried per instance when the submesh uses the shared white
+/// layer (`flat`); textured submeshes keep a white factor so they stay untinted.
+pub(crate) fn merged_part(
+    mesh_idx: usize,
+    tex_idx: usize,
+    color: [f32; 4],
+    flat: bool,
+) -> StaticModelPart {
+    let rgb = crate::engine3d::mesh::figure_part_base_color(color, flat);
     StaticModelPart {
         mesh_idx,
         tex_idx,
@@ -40,10 +48,10 @@ pub(crate) fn merged_part(mesh_idx: usize, tex_idx: usize, alpha: f32) -> Static
         metallic: 0.0,
         ior: 0.0,
         base_color_factor: [
-            1.0,
-            1.0,
-            1.0,
-            crate::engine3d::mesh::figure_glass_alpha(alpha),
+            rgb[0],
+            rgb[1],
+            rgb[2],
+            crate::engine3d::mesh::figure_glass_alpha(color[3]),
         ],
         emissive_factor: [0.0; 3],
         normal_scale: 1.0,
@@ -76,7 +84,8 @@ impl State {
                 texture_path: sub.texture_path.clone(),
                 ..Default::default()
             });
-            parts.push(merged_part(mesh_idx, tex_idx, sub.color[3]));
+            let flat = self.figure_tex_uses_flat_color(tex_idx);
+            parts.push(merged_part(mesh_idx, tex_idx, sub.color, flat));
         }
         parts
     }

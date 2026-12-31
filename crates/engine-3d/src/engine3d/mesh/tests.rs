@@ -46,6 +46,64 @@ fn instance_data_new_defaults_all_material_maps_to_no_map() {
 }
 
 #[test]
+fn flat_figure_colour_matches_the_old_srgb_1x1_texture_path() {
+    // Old path: quantize the colour to an RGBA8 texture byte, sample it as
+    // UNORM and decode sRGB→linear in `forward.frag`; base_color_factor was 1.
+    fn old_texture_path_linear(channel: f32) -> f32 {
+        let byte = (channel.clamp(0.0, 1.0) * 255.0).round() as u8;
+        figure_srgb_to_linear(f32::from(byte) / 255.0)
+    }
+
+    for color in [
+        [0.82, 0.2, 0.1],
+        [0.0, 0.5, 1.0],
+        [0.999, 0.5, 0.001],
+        [-1.0, 2.0, 0.25],
+    ] {
+        let flat = figure_flat_base_color(color);
+        for axis in 0..3 {
+            assert!(
+                (flat[axis] - old_texture_path_linear(color[axis])).abs() < 1e-6,
+                "colour {color:?} axis {axis}: flat {} vs old {}",
+                flat[axis],
+                old_texture_path_linear(color[axis])
+            );
+        }
+        assert!(
+            (flat[0] - figure_srgb_to_linear(color[0].clamp(0.0, 1.0))).abs() <= 0.002,
+            "quantization only loses the expected 8-bit step"
+        );
+    }
+
+    // The shared white layer samples to 1.0 and decodes to 1.0, so the
+    // instance factor alone is the linear colour.
+    assert_eq!(figure_srgb_to_linear(1.0), 1.0);
+    let white = figure_flat_base_color([1.0, 1.0, 1.0]);
+    assert_eq!(white, [1.0, 1.0, 1.0]);
+}
+
+#[test]
+fn figure_part_base_colour_is_white_for_real_textures() {
+    let color = [0.82, 0.2, 0.1, 0.35];
+    let flat = figure_part_base_color(color, true);
+    assert_eq!(flat, figure_flat_base_color([0.82, 0.2, 0.1]));
+    assert_eq!(figure_part_base_color(color, false), [1.0, 1.0, 1.0]);
+
+    let mut inst = InstanceData::new(glam::Mat4::IDENTITY, 0.0, 0);
+    inst.base_color_factor[3] = 1.0;
+    set_figure_flat_base_color(&mut inst, [0.2, 0.4, 0.6]);
+    assert_eq!(
+        [
+            inst.base_color_factor[0],
+            inst.base_color_factor[1],
+            inst.base_color_factor[2]
+        ],
+        figure_flat_base_color([0.2, 0.4, 0.6])
+    );
+    assert_eq!(inst.base_color_factor[3], 1.0);
+}
+
+#[test]
 fn generate_tangents_produces_orthonormal_basis() {
     let mut vertices = vec![
         Vertex {

@@ -84,6 +84,50 @@ pub fn material_map_layer_f32(layer: u32) -> f32 {
     }
 }
 
+/// Exact piecewise sRGB→linear curve of `srgb_to_linear` in `forward.frag`.
+/// Figure colours travel as linear factors now, but they used to be sampled
+/// from an 8-bit sRGB 1×1 albedo texture, so the same quantization and curve
+/// keep the rendered colour unchanged.
+#[must_use]
+pub fn figure_srgb_to_linear(channel: f32) -> f32 {
+    if channel <= 0.04045 {
+        channel / 12.92
+    } else {
+        ((channel + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// Linear base colour of a flat-coloured figure (`BoxShapeSnapshot::color` or
+/// `MergedSubmesh::color`), matching the old sRGB 1×1 texture bytes decoded by
+/// `forward.frag`.
+#[must_use]
+pub fn figure_flat_base_color(color: [f32; 3]) -> [f32; 3] {
+    color.map(|channel| {
+        let byte = (channel.clamp(0.0, 1.0) * 255.0).round() as u8;
+        figure_srgb_to_linear(byte as f32 / 255.0)
+    })
+}
+
+/// Colour factor for a figure part/submesh: the flat linear colour when the
+/// part samples the shared white layer (or its pending library fallback), or
+/// white when it samples a real texture (which keeps its untinted look).
+#[must_use]
+pub fn figure_part_base_color(color: [f32; 4], flat: bool) -> [f32; 3] {
+    if flat {
+        figure_flat_base_color([color[0], color[1], color[2]])
+    } else {
+        [1.0, 1.0, 1.0]
+    }
+}
+
+/// Sets the RGB factor of a flat-coloured instance; alpha stays untouched.
+pub fn set_figure_flat_base_color(inst: &mut InstanceData, color: [f32; 3]) {
+    let linear = figure_flat_base_color(color);
+    inst.base_color_factor[0] = linear[0];
+    inst.base_color_factor[1] = linear[1];
+    inst.base_color_factor[2] = linear[2];
+}
+
 impl InstanceData {
     pub fn new(model: glam::Mat4, flag: f32, tex_layer: u32) -> Self {
         Self {
