@@ -88,6 +88,9 @@ pub enum TerrainCommand {
         depth: Option<f32>,
         #[serde(default)]
         rotation_degrees: f32,
+        /// Vertical offset of the cutter ghost in metres.
+        #[serde(default)]
+        height_offset: f32,
     },
 }
 

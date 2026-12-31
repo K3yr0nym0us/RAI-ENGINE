@@ -480,6 +480,11 @@ impl EditorApplication {
     pub(super) fn handle_terraform_window_event(&mut self, event: WindowEvent) {
         if matches!(event, WindowEvent::CloseRequested) {
             if let Some(editor) = self.editor.as_mut() {
+                if editor.terraform_window.as_ref().map(ModalWindow::kind)
+                    == Some(NativeModal::CutTool)
+                {
+                    crate::editor::ui::cut_modal::deactivate_cut_tool(&mut editor.app);
+                }
                 editor.app.left_sidebar.terraform_picker_open = false;
                 editor.app.left_sidebar.sculpt.picker_open = false;
                 editor.app.left_sidebar.cut.picker_open = false;
@@ -491,6 +496,7 @@ impl EditorApplication {
         let Some(editor) = self.editor.as_mut() else {
             return;
         };
+        let kind = editor.terraform_window.as_ref().map(ModalWindow::kind);
         let Some(window) = editor.terraform_window.as_mut() else {
             return;
         };
@@ -530,8 +536,18 @@ impl EditorApplication {
                 window.request_redraw();
             }
             WindowEvent::RedrawRequested => {
+                let was_cut_active = editor.app.left_sidebar.cut.active;
                 if let Err(error) = window.render(&mut editor.app) {
                     log::error!("[editor] ventana terraformación: {error}");
+                }
+                // Picking a cut shape hands the keyboard to the viewport so
+                // Q/E, +/-, wheel and left click work without another click.
+                if kind == Some(NativeModal::CutTool)
+                    && !was_cut_active
+                    && editor.app.left_sidebar.cut.active
+                {
+                    editor.window.focus_window();
+                    editor.clear_editor_keyboard_focus();
                 }
             }
             _ => {}

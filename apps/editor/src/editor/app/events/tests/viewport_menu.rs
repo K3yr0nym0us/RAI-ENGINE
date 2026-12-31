@@ -153,9 +153,24 @@ fn cutting_in_place_keeps_scripts_and_drops_figure_meta() {
 #[test]
 fn cut_tool_changed_syncs_active_state_and_hint() {
     let mut app = EditorApp::new(crate::editor::cli::Cli::default());
-    app.handle_engine_event(&json!({ "event": "cut_tool_changed", "active": true }));
+    app.handle_engine_event(&json!({
+        "event": "cut_tool_changed",
+        "active": true,
+        "settings": {
+            "shape": "square",
+            "width": 2.0,
+            "height": 2.0,
+            "depth": null,
+            "rotation_degrees": 30.0,
+            "height_offset": 0.25
+        }
+    }));
     assert!(app.left_sidebar.cut.active);
     assert_eq!(app.left_sidebar.active_tool, Some("cut_tool"));
+    assert_eq!(app.left_sidebar.cut.shape.key(), "square");
+    assert_eq!(app.left_sidebar.cut.width, 2.0);
+    assert_eq!(app.left_sidebar.cut.rotation_degrees, 30.0);
+    assert_eq!(app.left_sidebar.cut.height_offset, 0.25);
     assert!(app.placement_hint.is_some());
     app.handle_engine_event(&json!({ "event": "cut_tool_changed", "active": false }));
     assert!(!app.left_sidebar.cut.active);

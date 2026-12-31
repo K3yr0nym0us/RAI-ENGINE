@@ -12832,26 +12832,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Activate cut tool"
-      },
-      "source": "Activate cut tool",
-      "template": {
-        "text": "カットツールを有効化"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Deactivate cut tool"
-      },
-      "source": "Deactivate cut tool",
-      "template": {
-        "text": "カットツールを無効化"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Depth (m)"
       },
       "source": "Depth (m)",
@@ -12872,11 +12852,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Click on a surface to cut, Esc to exit"
+        "key": "Left click cut · Hold [Q] [E] rotate · Wheel height · Hold [+] [-] size · [Shift] fine · [Esc] exit"
       },
-      "source": "Click on a surface to cut, Esc to exit",
+      "source": "Left click cut · Hold [Q] [E] rotate · Wheel height · Hold [+] [-] size · [Shift] fine · [Esc] exit",
       "template": {
-        "text": "サーフェスをクリックしてカット、Esc で終了"
+        "text": "左クリックで切断 · [Q] [E] 長押しで回転 · ホイールで高さ · [+] [-] 長押しでサイズ · [Shift] 微調整 · [Esc] 終了"
       }
     },
     {

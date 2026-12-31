@@ -189,9 +189,11 @@ pub enum EngineEvent {
     },
     /// Emitido cuando una herramienta de dibujo fue cancelada desde el motor.
     ToolCancelled,
-    /// The interactive cut tool was activated or left.
+    /// The interactive cut tool was activated, updated or left.
     CutToolChanged {
         active: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        settings: Option<crate::engine3d::config_3d::cut::CutToolSettings>,
     },
     /// An entity was cut (source and result share the id).
     EntityCut {

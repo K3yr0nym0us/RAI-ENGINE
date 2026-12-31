@@ -7,18 +7,28 @@ targets:
 
 tool:
   card: Tools panel
+  panel:
+    selection: shape cards share the figures picker look and toggle; picking a shape activates the tool and ghost immediately, clicking the active shape again deselects it, Esc and closing/leaving the panel cancel it; no activate/deactivate button
+    controls: size (Size or Width + Height), rotation slider and depth (Cut through switch or Depth in metres)
   viewport:
-    preview: shape outline on the aimed surface (tangent plane)
-    left: cut along the surface normal into the object
+    preview: wireframe cutter volume matching the real cutter extent (depth or through bounds) following the cursor over cuttable surfaces
+    left: cuts every cuttable solid intersecting that volume in one undo step, tool stays active for repeated cuts
+    left_unsupported: clear error naming the target (imported/skinned models and other excluded targets are never cut silently)
+    q_e: hold to rotate continuously, frame-rate independent and opposite directions; panel rotation stays in sync
+    wheel: moves the ghost height (world Y), never zooms the camera while active; Shift gives finer steps
+    plus_minus: hold main-row or numpad +/- (logical keys, any layout) to grow/shrink width and height proportionally, clamped to the panel limits 0.05..10 m, depth kept, panel values stay in sync; Shift gives finer steps
     esc: exit
     disabled: play mode
+    input_conflicts: WASD/RMB/Space/C camera flight keeps working; R gizmo, selection and hover are suppressed while the cutter is active; typing in text fields does not trigger tool keys; focus loss clears held keys and releases never get stuck
+    preview_cost: cursor picks coalesce to at most one per frame and none while flying; preview never runs boolean ops
   preview_shapes: [circle, square, rectangle, triangle]
-  events: [cut_tool_changed { active }, entity_cut { source_id, result_id }]
+  events: [cut_tool_changed { active, settings? }, entity_cut { source_id, result_id }]
 
 geometry:
   method: manifold-rust boolean subtraction, built in world space and applied in the entity local space
   shapes: { circle: width is diameter, square: width is side, rectangle: width x height, triangle: width x height }
   depth: optional metres into the surface; absent cuts through the whole object
+  height_offset: optional world-Y ghost offset in metres, clamped to -100..100
   rotation_degrees: rotation of the shape about the cut normal
   output: watertight mesh, same entity id, transform, local pivot, materials/textures, category, scripts and tooltips
   interior_faces: use the entity's primary material and planar UVs
@@ -27,11 +37,11 @@ geometry:
 
 entity:
   result: the figure becomes a "[Merged]" entity whose merged_mesh.origin keeps the reset shape
-  undo: one step per cut (RestoreSculpt)
+  undo: one step per click (RestoreSculpt; a Group of RestoreSculpt steps when several solids are cut together)
   persistence: merged_mesh in the save manifest, validated by MergedMesh::validate
   inherited: copy/paste, blueprints, fusion, GLB export, Play and built games use the merged entity paths
-  background: background_task kind cut_entity; source is checked unchanged before applying
+  background: background_task kind cut_entity; each source is checked unchanged before applying
 
 commands: # 3D only, see describe_command
   cut_entity: { id, shape, position, normal, width, height, depth, rotation_degrees }
-  set_cut_tool: { active, shape, width, height, depth, rotation_degrees }
+  set_cut_tool: { active, shape, width, height, depth, rotation_degrees, height_offset }

@@ -414,6 +414,10 @@ impl State {
 
     /// Re-aims the ghost without a mouse move (it rotated, or the scene changed).
     pub fn refresh_tool_ghost(&mut self) {
+        if self.cut_is_active() {
+            self.rebuild_cut_preview();
+            return;
+        }
         if let Some((x, y)) = self.tool_cursor_pixels {
             self.update_tool_overlay_cursor_3d(x, y);
         }

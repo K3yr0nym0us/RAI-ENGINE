@@ -12832,26 +12832,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Activate cut tool"
-      },
-      "source": "Activate cut tool",
-      "template": {
-        "text": "Ativar ferramenta de corte"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Deactivate cut tool"
-      },
-      "source": "Deactivate cut tool",
-      "template": {
-        "text": "Desativar ferramenta de corte"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Depth (m)"
       },
       "source": "Depth (m)",
@@ -12872,11 +12852,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Click on a surface to cut, Esc to exit"
+        "key": "Left click cut · Hold [Q] [E] rotate · Wheel height · Hold [+] [-] size · [Shift] fine · [Esc] exit"
       },
-      "source": "Click on a surface to cut, Esc to exit",
+      "source": "Left click cut · Hold [Q] [E] rotate · Wheel height · Hold [+] [-] size · [Shift] fine · [Esc] exit",
       "template": {
-        "text": "Clique em uma superfície para cortar, Esc para sair"
+        "text": "Clique esquerdo cortar · Segure [Q] [E] girar · Roda altura · Segure [+] [-] tamanho · [Shift] fino · [Esc] sair"
       }
     },
     {

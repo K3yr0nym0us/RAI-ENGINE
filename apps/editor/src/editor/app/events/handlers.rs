@@ -896,7 +896,7 @@ impl EditorApp {
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
                 if active {
-                    crate::editor::ui::cut_modal::activate_cut_state(self);
+                    crate::editor::ui::cut_modal::activate_cut_state(self, Some(event));
                 } else {
                     crate::editor::ui::cut_modal::clear_cut_state(self);
                 }

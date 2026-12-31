@@ -44,10 +44,14 @@ pub enum ActiveTool {
         rotate_held: TerraformRotateHeld,
         cursor: Option<SculptCursor>,
     },
-    /// Boolean cut tool: outline preview on a figure or merged surface.
+    /// Boolean cut tool: cutter volume ghost on a figure or merged surface.
     Cut {
         settings: CutToolSettings,
         cursor: Option<SculptCursor>,
+        /// Q/E held: rotate the cutter continuously.
+        rotate_held: TerraformRotateHeld,
+        /// +/- held: grow/shrink the cutter proportionally.
+        resize_held: TerraformRotateHeld,
     },
 }
 

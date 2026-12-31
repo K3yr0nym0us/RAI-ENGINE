@@ -4,6 +4,7 @@ mod app_state;
 mod commands;
 mod cursor_events;
 mod drag;
+mod frame_update;
 mod input;
 mod input_injection;
 mod lifecycle;

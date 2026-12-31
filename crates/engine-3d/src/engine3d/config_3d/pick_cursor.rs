@@ -40,6 +40,15 @@ impl CursorPickState {
         self.tool_pending.take()
     }
 
+    /// Takes the pending tool preview unless picking is suspended (flying).
+    pub(crate) fn take_tool_pending_unless(&mut self, suspended: bool) -> Option<(f32, f32)> {
+        if suspended {
+            None
+        } else {
+            self.tool_pending.take()
+        }
+    }
+
     /// Single decision for this frame. While `camera_flying` the hover is
     /// cleared and pending moves are dropped; the first frame after it stops
     /// re-picks at the last known cursor position.
@@ -85,7 +94,7 @@ impl State {
         if self.is_preview_playing() || self.player_ui_edit_active {
             return;
         }
-        if !camera_flying && let Some((x, y)) = self.cursor_pick.take_tool_pending() {
+        if let Some((x, y)) = self.cursor_pick.take_tool_pending_unless(camera_flying) {
             self.update_tool_overlay_cursor_3d(x, y);
         }
         match self.cursor_pick.next_action(camera_flying) {
@@ -170,5 +179,16 @@ mod tests {
         state.record_tool((8.0, 9.0));
         assert_eq!(state.take_tool_pending(), Some((8.0, 9.0)));
         assert_eq!(state.take_tool_pending(), None);
+    }
+
+    #[test]
+    fn tool_preview_pick_waits_while_flying_and_resolves_once_after() {
+        let mut state = CursorPickState::default();
+        state.record_tool((4.0, 5.0));
+        state.record_tool((12.0, 14.0));
+        assert_eq!(state.take_tool_pending_unless(true), None);
+        assert_eq!(state.take_tool_pending_unless(true), None);
+        assert_eq!(state.take_tool_pending_unless(false), Some((12.0, 14.0)));
+        assert_eq!(state.take_tool_pending_unless(false), None);
     }
 }

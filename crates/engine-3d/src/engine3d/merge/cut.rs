@@ -8,6 +8,7 @@
 use std::sync::atomic::AtomicBool;
 
 use glam::{DMat3, DMat4, DVec2, DVec3, Vec3};
+use serde::{Deserialize, Serialize};
 
 use super::data::{MergedMesh, SculptOrigin};
 use super::sources::merged_solid;
@@ -23,7 +24,8 @@ pub const CUT_MAX_SIZE: f32 = 1000.0;
 /// Distance the cutter starts outside the surface to avoid coplanar faces.
 const CUT_MARGIN: f32 = 0.002;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum CutShape {
     Circle,
     Square,
@@ -192,6 +194,200 @@ fn local_bounds_world_projection(mesh: &MergedMesh, matrix: DMat4, normal: DVec3
     (low, high)
 }
 
+fn cut_world_range(
+    mesh: &MergedMesh,
+    matrix: DMat4,
+    position: DVec3,
+    normal: DVec3,
+    depth: Option<f32>,
+) -> (f64, f64) {
+    let along = position.dot(normal);
+    match depth {
+        Some(depth) => (along - f64::from(CUT_MARGIN), along + f64::from(depth)),
+        None => {
+            let (low, high) = local_bounds_world_projection(mesh, matrix, normal);
+            (
+                f64::from(low) - f64::from(CUT_MARGIN),
+                f64::from(high) + f64::from(CUT_MARGIN),
+            )
+        }
+    }
+}
+
+/// World projection range `(start, end)` of the cutter along `normal`.
+pub fn cut_extrusion_range(
+    mesh: &MergedMesh,
+    transform: &Transform,
+    position: Vec3,
+    normal: Vec3,
+    depth: Option<f32>,
+) -> Option<(f32, f32)> {
+    let scale = transform.scale.as_dvec3();
+    if scale.abs().min_element() < 1e-4 {
+        return None;
+    }
+    let normal = normal.try_normalize()?;
+    let rotation = transform.rotation.as_dquat().normalize();
+    let matrix =
+        DMat4::from_scale_rotation_translation(scale, rotation, transform.position.as_dvec3());
+    let (start, end) = cut_world_range(mesh, matrix, position.as_dvec3(), normal.as_dvec3(), depth);
+    (start.is_finite() && end.is_finite() && end > start).then_some((start as f32, end as f32))
+}
+
+fn clip_polygon(poly: &mut Vec<Vec3>, plane_normal: Vec3, plane_offset: f32) -> bool {
+    const EPS: f32 = 1e-5;
+    let mut out = Vec::with_capacity(poly.len() + 1);
+    for i in 0..poly.len() {
+        let a = poly[i];
+        let b = poly[(i + 1) % poly.len()];
+        let da = plane_normal.dot(a) - plane_offset;
+        let db = plane_normal.dot(b) - plane_offset;
+        let (a_inside, b_inside) = (da >= -EPS, db >= -EPS);
+        if a_inside {
+            out.push(a);
+        }
+        if a_inside != b_inside {
+            let denom = da - db;
+            if denom.abs() > 1e-8 {
+                let t = (da / denom).clamp(0.0, 1.0);
+                out.push(a.lerp(b, t));
+            }
+        }
+    }
+    *poly = out;
+    !poly.is_empty()
+}
+
+/// `true` when the cutter prism overlaps the surface of `mesh` under `transform`.
+pub fn cut_intersects_mesh(mesh: &MergedMesh, transform: &Transform, cut: &CutGeometry) -> bool {
+    let Ok(cut) = cut.validated() else {
+        return false;
+    };
+    let scale = transform.scale.as_dvec3();
+    if scale.abs().min_element() < 1e-4 {
+        return false;
+    }
+    let Some((u, v, n)) = cut_basis(cut.normal) else {
+        return false;
+    };
+    let rotation = transform.rotation.as_dquat().normalize();
+    let matrix =
+        DMat4::from_scale_rotation_translation(scale, rotation, transform.position.as_dvec3());
+    let (start, end) = cut_world_range(
+        mesh,
+        matrix,
+        cut.position.as_dvec3(),
+        n.as_dvec3(),
+        cut.depth,
+    );
+    let along = cut.position.dot(n);
+    let (t0, t1) = (start as f32 - along, end as f32 - along);
+    if !t0.is_finite() || !t1.is_finite() || t1 <= t0 {
+        return false;
+    }
+    let outline = rotate_outline(
+        &outline_unrotated(cut.shape, cut.width, cut.height),
+        cut.rotation_degrees,
+    );
+    if outline.len() < 3 {
+        return false;
+    }
+    let mut planes = Vec::with_capacity(outline.len() + 2);
+    planes.push((n, along + t0));
+    planes.push((-n, -(along + t1)));
+    for i in 0..outline.len() {
+        let a = outline[i];
+        let b = outline[(i + 1) % outline.len()];
+        let edge = [b[0] - a[0], b[1] - a[1]];
+        let len = edge[0].hypot(edge[1]);
+        if len < 1e-6 {
+            continue;
+        }
+        let left = [-edge[1] / len, edge[0] / len];
+        let side_normal = u * left[0] + v * left[1];
+        if side_normal.length_squared() < 1e-8 {
+            continue;
+        }
+        let point = cut.position + u * a[0] + v * a[1];
+        planes.push((side_normal, side_normal.dot(point)));
+    }
+    let (mut prism_min, mut prism_max) =
+        (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
+    for t in [t0, t1] {
+        for point in &outline {
+            let world = cut.position + u * point[0] + v * point[1] + n * t;
+            prism_min = prism_min.min(world);
+            prism_max = prism_max.max(world);
+        }
+    }
+    let (local_min, local_max) = mesh.bounds();
+    let (mut mesh_min, mut mesh_max) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
+    for ix in 0..2 {
+        for iy in 0..2 {
+            for iz in 0..2 {
+                let corner = DVec3::new(
+                    f64::from(if ix == 0 { local_min.x } else { local_max.x }),
+                    f64::from(if iy == 0 { local_min.y } else { local_max.y }),
+                    f64::from(if iz == 0 { local_min.z } else { local_max.z }),
+                );
+                let world = matrix.transform_point3(corner).as_vec3();
+                mesh_min = mesh_min.min(world);
+                mesh_max = mesh_max.max(world);
+            }
+        }
+    }
+    if mesh_max.x < prism_min.x
+        || mesh_min.x > prism_max.x
+        || mesh_max.y < prism_min.y
+        || mesh_min.y > prism_max.y
+        || mesh_max.z < prism_min.z
+        || mesh_min.z > prism_max.z
+    {
+        return false;
+    }
+    let mut poly = Vec::with_capacity(8);
+    for sub in &mesh.submeshes {
+        let world: Vec<Vec3> = sub
+            .positions
+            .iter()
+            .map(|p| {
+                matrix
+                    .transform_point3(Vec3::from_array(*p).as_dvec3())
+                    .as_vec3()
+            })
+            .collect();
+        for tri in sub.indices.chunks_exact(3) {
+            let a = world[tri[0] as usize];
+            let b = world[tri[1] as usize];
+            let c = world[tri[2] as usize];
+            let tri_min = a.min(b).min(c);
+            let tri_max = a.max(b).max(c);
+            if tri_max.x < prism_min.x
+                || tri_min.x > prism_max.x
+                || tri_max.y < prism_min.y
+                || tri_min.y > prism_max.y
+                || tri_max.z < prism_min.z
+                || tri_min.z > prism_max.z
+            {
+                continue;
+            }
+            poly.clear();
+            poly.extend_from_slice(&[a, b, c]);
+            let mut inside = true;
+            for &(plane_normal, plane_offset) in &planes {
+                if !clip_polygon(&mut poly, plane_normal, plane_offset) {
+                    inside = false;
+                    break;
+                }
+            }
+            if inside {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Material repeat used for the interior faces of the cut (material 0).
 fn cut_repeat(mesh: &MergedMesh) -> [f32; 2] {
     if let Some(sub) = mesh.submeshes.first() {
@@ -223,19 +419,13 @@ fn world_cutter(
     let matrix = DMat4::from_scale_rotation_translation(scale, rotation, position);
     let (u, v, n) = cut_basis(cut.normal).ok_or("Cut normal must be non-zero")?;
     let (n64, p64) = (n.as_dvec3(), cut.position.as_dvec3());
-    let along = p64.dot(n64) as f32;
-    let (start, end) = match cut.depth {
-        Some(depth) => (along - CUT_MARGIN, along + depth),
-        None => {
-            let (low, high) = local_bounds_world_projection(mesh, matrix, n64);
-            (low - CUT_MARGIN, high + CUT_MARGIN)
-        }
-    };
-    let length = end - start;
+    let (start, end) = cut_world_range(mesh, matrix, p64, n64, cut.depth);
+    let length = (end - start) as f32;
     if !length.is_finite() || length <= 0.0 {
         return Err("The cut has no depth".into());
     }
-    let origin = cut.position + n * ((start + end) * 0.5 - along);
+    let along = p64.dot(n64) as f32;
+    let origin = cut.position + n * (((start + end) * 0.5) as f32 - along);
     let bottom_at = -length * 0.5;
     let top_at = length * 0.5;
     let (w, h) = cut.shape.extent(cut.width, cut.height);

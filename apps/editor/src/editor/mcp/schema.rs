@@ -678,6 +678,11 @@ const RANGES: &[(&str, &str, &str)] = &[
         "optional 0.01..1000 m; absent = through",
     ),
     ("set_cut_tool", "rotation_degrees", "degrees, unbounded"),
+    (
+        "set_cut_tool",
+        "height_offset",
+        "optional -100..100 m (world Y)",
+    ),
     ("terraform_ground", "size", "0.5..500 m"),
     ("terraform_ground", "center_x", "world units, unbounded"),
     ("terraform_ground", "center_z", "world units, unbounded"),

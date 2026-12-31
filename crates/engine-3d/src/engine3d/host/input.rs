@@ -1,6 +1,8 @@
 use gilrs::Button as GamepadButton;
 use winit::event::MouseButton;
-use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::keyboard::{Key, KeyCode, PhysicalKey};
+
+use crate::engine3d::engine::State;
 
 /// Which rotate key a Q/E event belongs to: `Some(true)` for Q,
 /// `Some(false)` for E (physical position first, text as fallback,
@@ -25,6 +27,54 @@ pub(super) fn is_plane_tool_rotate_key(key: PhysicalKey, text: Option<&str>) -> 
         return true;
     }
     text.is_some_and(|t| t.eq_ignore_ascii_case("q") || t.eq_ignore_ascii_case("e"))
+}
+
+/// Logical +/- (including standalone and layout-specific keys) or numpad
+/// add/subtract: `Some(true)` grows the cut ghost and `Some(false)` shrinks it.
+pub(super) fn cut_resize_key(logical: &Key, physical: PhysicalKey) -> Option<bool> {
+    if let Key::Character(character) = logical {
+        match character.as_str() {
+            "+" | "=" => return Some(true),
+            "-" | "_" => return Some(false),
+            _ => {}
+        }
+    }
+    match physical {
+        PhysicalKey::Code(KeyCode::NumpadAdd) => Some(true),
+        PhysicalKey::Code(KeyCode::NumpadSubtract) => Some(false),
+        _ => None,
+    }
+}
+
+/// Consumes Q/E rotate and +/- resize edges while the cut tool is active.
+pub(super) fn cut_tool_key(
+    state: &mut State,
+    physical_key: PhysicalKey,
+    logical_key: &Key,
+    text: Option<&str>,
+    pressed: bool,
+    repeat: bool,
+) -> bool {
+    if !state.cut_is_active() {
+        return false;
+    }
+    if let Some(q) = qe_rotate_key(physical_key, text) {
+        if pressed {
+            state.cut_press_rotate(q, repeat);
+        } else {
+            state.cut_release_rotate(q);
+        }
+        return true;
+    }
+    if let Some(grow) = cut_resize_key(logical_key, physical_key) {
+        if pressed {
+            state.cut_press_resize(grow, repeat);
+        } else {
+            state.cut_release_resize(grow);
+        }
+        return true;
+    }
+    false
 }
 
 pub(super) fn key_code_from_physical(key: PhysicalKey) -> Option<KeyCode> {

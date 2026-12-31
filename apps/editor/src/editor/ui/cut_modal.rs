@@ -1,7 +1,9 @@
 //! Native window body of the geometry cut tool: shape, size, rotation and depth.
 //!
-//! Every change sends `set_cut_tool` with the complete configuration, including
-//! whether the tool is active. Closing the window keeps the current tool state.
+//! Picking a shape activates the engine-side tool immediately (same toggle
+//! selection as the figures picker); clicking the active shape again, Esc or
+//! leaving the panel deselects it. Every change sends `set_cut_tool` with the
+//! complete configuration.
 
 use egui_phosphor::regular as icons;
 use serde_json::{Value, json};
@@ -10,10 +12,10 @@ use crate::editor::app::EditorApp;
 use crate::editor::i18n::tr;
 use crate::editor::theme;
 
-use super::components::{self as ui_kit, ModalButtonStyle};
+use super::components as ui_kit;
 
-/// Short hint shown both in the window and over the viewport while active.
-pub(crate) const CUT_HINT: &str = "Click on a surface to cut, Esc to exit";
+/// Short hint shown over the viewport while active.
+pub(crate) const CUT_HINT: &str = "Left click cut · Hold [Q] [E] rotate · Wheel height · Hold [+] [-] size · [Shift] fine · [Esc] exit";
 /// Identifier of the cut tool in `active_tool`.
 pub(crate) const CUT_TOOL_ID: &str = "cut_tool";
 
@@ -48,6 +50,10 @@ impl CutShape {
         }
     }
 
+    fn parse(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|shape| shape.key() == key)
+    }
+
     /// Circle and square expose a single size; the others width and height.
     pub(crate) const fn uses_single_size(self) -> bool {
         matches!(self, Self::Circle | Self::Square)
@@ -66,6 +72,8 @@ pub(crate) struct CutToolState {
     /// `true` cuts through the whole object; `false` uses `depth`.
     pub(crate) through: bool,
     pub(crate) depth: f32,
+    /// Vertical ghost offset synced with the engine wheel control.
+    pub(crate) height_offset: f32,
 }
 
 impl Default for CutToolState {
@@ -79,6 +87,7 @@ impl Default for CutToolState {
             rotation_degrees: 0.0,
             through: true,
             depth: 1.0,
+            height_offset: 0.0,
         }
     }
 }
@@ -91,10 +100,55 @@ impl CutToolState {
         }
     }
 
+    /// Picks a shape; clicking the active shape again deselects the tool.
+    pub(crate) fn pick_shape(&mut self, shape: CutShape) {
+        if self.active && self.shape == shape {
+            self.active = false;
+            return;
+        }
+        self.select_shape(shape);
+        self.active = true;
+    }
+
     pub(crate) fn set_size(&mut self, value: f32) {
         let value = value.max(SIZE_MIN);
         self.width = value;
         self.height = value;
+    }
+
+    /// Applies settings reported by the engine (Q/E rotation, wheel height,
+    /// keyboard resize) without sending them back.
+    pub(crate) fn sync_settings(&mut self, event: &Value) {
+        let Some(settings) = event.get("settings") else {
+            return;
+        };
+        if let Some(shape) = settings
+            .get("shape")
+            .and_then(Value::as_str)
+            .and_then(CutShape::parse)
+        {
+            self.shape = shape;
+        }
+        if let Some(width) = settings.get("width").and_then(Value::as_f64) {
+            self.width = width as f32;
+        }
+        if let Some(height) = settings.get("height").and_then(Value::as_f64) {
+            self.height = height as f32;
+        }
+        if let Some(rotation) = settings.get("rotation_degrees").and_then(Value::as_f64) {
+            self.rotation_degrees = rotation as f32;
+        }
+        if let Some(height_offset) = settings.get("height_offset").and_then(Value::as_f64) {
+            self.height_offset = height_offset as f32;
+        }
+        if let Some(depth) = settings.get("depth") {
+            if depth.is_null() {
+                self.through = true;
+            } else if let Some(depth) = depth.as_f64() {
+                self.through = false;
+                self.depth = depth as f32;
+            }
+        }
     }
 
     /// Complete `set_cut_tool` command for the current configuration.
@@ -114,6 +168,7 @@ impl CutToolState {
             "height": height,
             "depth": depth,
             "rotation_degrees": self.rotation_degrees,
+            "height_offset": self.height_offset,
         })
     }
 }
@@ -129,8 +184,11 @@ pub(crate) fn clear_cut_state(app: &mut EditorApp) {
 }
 
 /// Marks the cut tool active in the editor and shows its viewport hint.
-pub(crate) fn activate_cut_state(app: &mut EditorApp) {
+pub(crate) fn activate_cut_state(app: &mut EditorApp, event: Option<&Value>) {
     app.left_sidebar.cut.active = true;
+    if let Some(event) = event {
+        app.left_sidebar.cut.sync_settings(event);
+    }
     app.left_sidebar.active_tool = Some(CUT_TOOL_ID);
     app.placement_hint = Some(tr(app.cli.locale, CUT_HINT).to_string());
 }
@@ -154,37 +212,61 @@ fn slider(ui: &mut egui::Ui, label: &str, value: &mut f32, min: f32, max: f32, s
     changed
 }
 
+fn shape_card(shape: CutShape, locale: crate::editor::cli::Locale) -> (&'static str, &'static str) {
+    match shape {
+        CutShape::Circle => (icons::CIRCLE, tr(locale, "Circle")),
+        CutShape::Square => (icons::SQUARE, tr(locale, "Square")),
+        CutShape::Rectangle => (icons::RECTANGLE, tr(locale, "Rectangle")),
+        CutShape::Triangle => (icons::TRIANGLE, tr(locale, "Triangle")),
+    }
+}
+
 pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     if !app.left_sidebar.cut.picker_open {
         return;
     }
+    if ui.ctx().input(|input| input.key_pressed(egui::Key::Escape)) && app.left_sidebar.cut.active {
+        deactivate_cut_tool(app);
+    }
     let locale = app.cli.locale;
     let mut changed = false;
-    let mut toggle_active = false;
     let mut chosen_shape = None;
+    let mut warp_cursor = false;
     {
         let state = &mut app.left_sidebar.cut;
         ui_kit::modal_panel(ui, |ui| {
             ui_kit::caption(ui, tr(locale, "Shape"));
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                for shape in CutShape::ALL {
-                    let (icon, label) = match shape {
-                        CutShape::Circle => (icons::CIRCLE, tr(locale, "Circle")),
-                        CutShape::Square => (icons::SQUARE, tr(locale, "Square")),
-                        CutShape::Rectangle => (icons::RECTANGLE, tr(locale, "Rectangle")),
-                        CutShape::Triangle => (icons::TRIANGLE, tr(locale, "Triangle")),
-                    };
-                    let mut selected = state.shape == shape;
-                    if ui_kit::icon_toggle_value(ui, icon, &mut selected, label)
-                        && state.shape != shape
-                    {
-                        chosen_shape = Some(shape);
+            let (cols, gap_x) = crate::editor::ui::create_entity_modal::grid_gutters(
+                ui.available_width(),
+                64.0,
+                8.0,
+            );
+            for row in CutShape::ALL.chunks(cols.max(1)) {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap_x;
+                    for &shape in row {
+                        let (icon, label) = shape_card(shape, locale);
+                        let active = state.active && state.shape == shape;
+                        if ui_kit::tool_card_click_highlight(
+                            ui,
+                            icon,
+                            "",
+                            label,
+                            label,
+                            theme::ACCENT,
+                            active,
+                            tr(locale, "Cut tool"),
+                        ) {
+                            chosen_shape = Some(shape);
+                        }
                     }
-                }
-            });
+                });
+            }
             if let Some(shape) = chosen_shape {
-                state.select_shape(shape);
+                let was_active = state.active && state.shape == shape;
+                state.pick_shape(shape);
+                warp_cursor = state.active && !was_active;
                 changed = true;
             }
             ui.add_space(8.0);
@@ -249,45 +331,20 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             {
                 changed = true;
             }
-
-            ui.add_space(10.0);
-            ui.separator();
-            ui.add_space(8.0);
-            let (icon, label, style) = if state.active {
-                (
-                    icons::STOP,
-                    tr(locale, "Deactivate cut tool"),
-                    ModalButtonStyle::Secondary,
-                )
-            } else {
-                (
-                    icons::SCISSORS,
-                    tr(locale, "Activate cut tool"),
-                    ModalButtonStyle::Primary,
-                )
-            };
-            let width = ui.available_width();
-            if ui_kit::modal_button(ui, icon, label, style, width, true) {
-                toggle_active = true;
-            }
-            ui.add_space(8.0);
-            ui_kit::hint(ui, tr(locale, CUT_HINT));
         });
-        if toggle_active {
-            state.active = !state.active;
-            changed = true;
-        }
     }
 
     if changed {
+        if warp_cursor {
+            app.left_sidebar.viewport_cursor_warp = true;
+        }
         let command = app.left_sidebar.cut.command();
         let active = app.left_sidebar.cut.active;
         app.send_engine(command);
         if active {
-            activate_cut_state(app);
-        } else if app.left_sidebar.active_tool == Some(CUT_TOOL_ID) {
-            app.left_sidebar.active_tool = None;
-            app.placement_hint = None;
+            activate_cut_state(app, None);
+        } else {
+            clear_cut_state(app);
         }
     }
 }
@@ -310,6 +367,7 @@ mod tests {
         assert_eq!(command["height"], 1.0);
         assert!(command["depth"].is_null());
         assert_eq!(command["rotation_degrees"], 0.0);
+        assert_eq!(command["height_offset"], 0.0);
     }
 
     #[test]
@@ -320,6 +378,22 @@ mod tests {
         assert!(CutShape::Square.uses_single_size());
         assert!(!CutShape::Rectangle.uses_single_size());
         assert!(!CutShape::Triangle.uses_single_size());
+    }
+
+    #[test]
+    fn picking_a_shape_activates_and_clicking_it_again_deselects() {
+        let mut state = CutToolState::default();
+        state.pick_shape(CutShape::Rectangle);
+        assert!(state.active);
+        assert_eq!(state.shape, CutShape::Rectangle);
+        state.height = 0.5;
+        state.pick_shape(CutShape::Rectangle);
+        assert!(!state.active);
+        assert_eq!(state.shape, CutShape::Rectangle);
+        state.pick_shape(CutShape::Square);
+        assert!(state.active);
+        assert_eq!(state.shape, CutShape::Square);
+        assert_eq!(state.height, state.width);
     }
 
     #[test]
@@ -380,5 +454,49 @@ mod tests {
         state.depth = 0.0;
         let command = state.command();
         assert!(command["depth"].is_null());
+    }
+
+    #[test]
+    fn engine_settings_sync_rotation_size_depth_and_height() {
+        let mut state = CutToolState::default();
+        state.sync_settings(&json!({
+            "event": "cut_tool_changed",
+            "active": true,
+            "settings": {
+                "shape": "triangle",
+                "width": 2.5,
+                "height": 1.25,
+                "depth": 0.75,
+                "rotation_degrees": -35.0,
+                "height_offset": 0.4
+            }
+        }));
+        assert_eq!(state.shape, CutShape::Triangle);
+        assert_eq!(state.width, 2.5);
+        assert_eq!(state.height, 1.25);
+        assert!(!state.through);
+        assert_eq!(state.depth, 0.75);
+        assert_eq!(state.rotation_degrees, -35.0);
+        assert_eq!(state.height_offset, 0.4);
+        let command = state.command();
+        assert_eq!(command["shape"], "triangle");
+        assert_eq!(command["depth"], 0.75);
+        assert_eq!(command["height_offset"], 0.4);
+
+        state.sync_settings(&json!({
+            "event": "cut_tool_changed",
+            "active": true,
+            "settings": {
+                "shape": "circle",
+                "width": 1.0,
+                "height": 1.0,
+                "depth": null,
+                "rotation_degrees": 90.0,
+                "height_offset": 0.0
+            }
+        }));
+        assert_eq!(state.shape, CutShape::Circle);
+        assert!(state.through);
+        assert_eq!(state.rotation_degrees, 90.0);
     }
 }

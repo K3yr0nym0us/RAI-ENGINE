@@ -180,8 +180,17 @@ impl State {
                 height,
                 depth,
                 rotation_degrees,
+                height_offset,
             })) => {
-                self.set_cut_tool_ipc(active, &shape, width, height, depth, rotation_degrees);
+                self.set_cut_tool_ipc(
+                    active,
+                    &shape,
+                    width,
+                    height,
+                    depth,
+                    rotation_degrees,
+                    height_offset,
+                );
                 None
             }
             _ => Some(cmd),

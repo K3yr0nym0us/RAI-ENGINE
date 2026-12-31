@@ -402,7 +402,7 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "set_cut_tool",
             scope: "3d",
-            summary: "Activate or update the interactive cut tool (outline preview on figures/merged entities, left click cuts along the surface normal, Esc exits; disabled in play). Agents should use cut_entity instead.",
+            summary: "Activate or update the interactive cut tool: the cutter volume ghost follows the cursor, left click cuts every figure/merged solid it covers in one undo step, Q/E rotate, +/- resize, wheel moves height and Esc exits (disabled in play). Agents should use cut_entity instead.",
             fields: &[
                 f("active", "true activates or updates, false exits."),
                 f("shape", "circle | square | rectangle | triangle."),
@@ -413,8 +413,9 @@ fn specs() -> &'static [CommandSpec] {
                     "Optional metres into the object; absent cuts through.",
                 ),
                 f("rotation_degrees", "Degrees about the cut normal."),
+                f("height_offset", "Optional vertical ghost offset in metres."),
             ],
-            example: || json!({"cmd":"set_cut_tool","active":true,"shape":"circle","width":0.5,"height":0.5,"rotation_degrees":0.0}),
+            example: || json!({"cmd":"set_cut_tool","active":true,"shape":"circle","width":0.5,"height":0.5,"rotation_degrees":0.0,"height_offset":0.0}),
         },
         CommandSpec {
             cmd: "set_world_bounds",

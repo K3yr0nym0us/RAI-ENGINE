@@ -266,6 +266,11 @@ impl State {
                 UndoAction::SunHidden { hidden } => {
                     inverse.extend(self.change_sun_hidden(hidden));
                 }
+                UndoAction::RestoreSculpt { id, state } => {
+                    if let Some(current) = self.swap_sculpt_state(id, &state) {
+                        inverse.push(UndoAction::RestoreSculpt { id, state: current });
+                    }
+                }
                 _ => {}
             }
         }

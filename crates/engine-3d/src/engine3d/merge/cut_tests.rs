@@ -3,7 +3,7 @@ use std::sync::atomic::AtomicBool;
 
 use glam::{Quat, Vec3};
 
-use super::cut::{CutGeometry, CutShape, subtract_cut};
+use super::cut::{CutGeometry, CutShape, cut_extrusion_range, cut_intersects_mesh, subtract_cut};
 use super::data::MergedMesh;
 use crate::engine3d::config_3d::sculpt::figure_mesh;
 use crate::engine3d::config_3d::sculpt::geometry::raycast;
@@ -272,4 +272,42 @@ fn a_rotated_object_is_cut_in_world_space_and_keeps_its_transform() {
         Vec3::new(0.0, 0.0, -1.0)
     ));
     assert!(volume(&result) < 0.99);
+}
+
+#[test]
+fn intersection_matches_the_real_cutter_volume() {
+    let source = cube();
+    let transform = Transform::default();
+    let hit = front_cut(CutShape::Circle, 0.4, 0.4, Some(0.25));
+    assert!(cut_intersects_mesh(&source, &transform, &hit));
+    let miss = CutGeometry {
+        position: Vec3::new(2.0, 0.0, 0.5),
+        ..hit
+    };
+    assert!(!cut_intersects_mesh(&source, &transform, &miss));
+    let shallow = CutGeometry {
+        position: Vec3::new(0.0, 0.0, 0.9),
+        depth: Some(0.05),
+        ..hit
+    };
+    assert!(!cut_intersects_mesh(&source, &transform, &shallow));
+    let whole = front_cut(CutShape::Square, 3.0, 3.0, None);
+    assert!(cut_intersects_mesh(&source, &transform, &whole));
+}
+
+#[test]
+fn extrusion_range_matches_depth_and_through_bounds() {
+    let source = cube();
+    let transform = Transform::default();
+    let normal = Vec3::new(0.0, 0.0, -1.0);
+    let position = Vec3::new(0.0, 0.0, 0.5);
+    let (start, end) = cut_extrusion_range(&source, &transform, position, normal, Some(0.25))
+        .expect("depth range");
+    assert!((end - start - 0.252).abs() < 1e-3, "margined depth");
+    let (start, end) =
+        cut_extrusion_range(&source, &transform, position, normal, None).expect("through range");
+    assert!(
+        (end - start - 1.004).abs() < 1e-3,
+        "whole cube plus margins"
+    );
 }
