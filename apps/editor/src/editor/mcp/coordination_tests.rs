@@ -979,6 +979,84 @@ fn check_write_combines_ids_area_and_versions_with_clear_errors() {
         .with_area(Area::point(2.0, 2.0).unwrap())
         .expecting(6, 0);
     let error = coord.check_write(&bob, &area_intent, 10).unwrap_err();
+#[test]
+fn default_leases_last_ten_minutes_and_holder_writes_renew_them() {
+    assert_eq!(super::DEFAULT_LEASE_TTL_MS, 600_000);
+    let alice = agent("alice");
+    let bob = agent("bob");
+
+    let mut def = Coordination::new();
+    def.acquire_entities(&alice, 1, &[5], 0).unwrap();
+    let intent = WriteIntent::new(1).with_entities([5]);
+    assert!(def.check_write(&bob, &intent, 599_999).is_err());
+    assert!(def.check_write(&bob, &intent, 600_000).is_ok());
+
+    let mut coord = Coordination::new();
+    coord.acquire_entities(&alice, 1, &[5], 0).unwrap();
+    coord
+        .acquire_area(&alice, 1, Area::from_bounds(0.0, 0.0, 4.0, 4.0).unwrap(), 0)
+        .unwrap();
+    coord
+        .acquire_resource(&alice, GlobalResource::PlayMode, 0)
+        .unwrap();
+    coord.acquire_entities(&bob, 1, &[7], 0).unwrap();
+
+    assert_eq!(coord.renew_holder_leases(&alice, 500_000), 3);
+    assert!(coord.check_write(&bob, &intent, 1_099_999).is_err());
+    assert!(coord.check_write(&bob, &intent, 1_100_000).is_ok());
+    let area_intent = WriteIntent::new(1).with_area(Area::point(1.0, 1.0).unwrap());
+    assert!(coord.check_write(&bob, &area_intent, 1_099_999).is_err());
+    assert!(coord.check_write(&bob, &area_intent, 1_100_000).is_ok());
+    assert!(
+        coord
+            .check_resource(&bob, GlobalResource::PlayMode, 1_099_999)
+            .is_err()
+    );
+    assert!(
+        coord
+            .check_resource(&bob, GlobalResource::PlayMode, 1_100_000)
+            .is_ok()
+    );
+    // Another agent's lease was not extended by alice's renewal.
+    let bob_entity = WriteIntent::new(1).with_entities([7]);
+    assert!(coord.check_write(&alice, &bob_entity, 599_999).is_err());
+    assert!(coord.check_write(&alice, &bob_entity, 600_000).is_ok());
+}
+
+#[test]
+fn lease_errors_tell_holder_to_send_agent_id_even_when_anonymous() {
+    let mut coord = Coordination::new();
+    let alice = agent("alice");
+    coord.acquire_entities(&alice, 1, &[5], 0).unwrap();
+    coord
+        .acquire_area(&alice, 1, Area::from_bounds(0.0, 0.0, 4.0, 4.0).unwrap(), 0)
+        .unwrap();
+    coord
+        .acquire_resource(&alice, GlobalResource::AgentCamera, 0)
+        .unwrap();
+
+    let entity = coord
+        .check_write_as(None, &WriteIntent::new(1).with_entities([5]), 10)
+        .unwrap_err()
+        .to_string();
+    let hint = "if you are 'alice', send agent_id";
+    assert!(entity.contains(hint));
+    let area = coord
+        .check_write_as(
+            None,
+            &WriteIntent::new(1).with_area(Area::point(1.0, 1.0).unwrap()),
+            10,
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(area.contains(hint));
+    let resource = coord
+        .check_resource_as(None, GlobalResource::AgentCamera, 10)
+        .unwrap_err()
+        .to_string();
+    assert!(resource.contains(hint));
+}
+
     assert_eq!(expect_area_conflict(error).1, alice);
 
     // Outside the area, stale versions still fail even for other ids.

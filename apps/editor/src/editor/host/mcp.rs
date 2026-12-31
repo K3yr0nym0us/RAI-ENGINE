@@ -159,14 +159,14 @@ impl EditorWindow {
         }
         let agent = coordination::parse_agent_id_arg(args)?;
         let _ = coordination::parse_scene_id_arg(args, self.app.active_scene_id())?;
+        let now_ms = rai_engine_core::platform::now_unix_ms();
         self.app
             .coordination
-            .check_resource_as(
-                agent.as_ref(),
-                GlobalResource::AgentCamera,
-                rai_engine_core::platform::now_unix_ms(),
-            )
+            .check_resource_as(agent.as_ref(), GlobalResource::AgentCamera, now_ms)
             .map_err(|error| error.to_string())?;
+        if let Some(agent) = agent.as_ref() {
+            self.app.coordination.renew_holder_leases(agent, now_ms);
+        }
         if args.get("position").is_some() || args.get("target").is_some() {
             let eye = parse_vec3_arg(args.get("position"), "position")?;
             let target = parse_vec3_arg(args.get("target"), "target")?;
@@ -289,14 +289,18 @@ impl EditorWindow {
         let expected = coordination::parse_expected_versions_arg(args)?;
         let alive_ids = self.alive_entity_ids();
         self.app.coordination.check_commands(
+        let now_ms = rai_engine_core::platform::now_unix_ms();
             agent.as_ref(),
             scene_id,
             &commands,
             &expected,
             &alive_ids,
-            rai_engine_core::platform::now_unix_ms(),
+            now_ms,
         )?;
 
+        if let Some(agent) = agent.as_ref() {
+            self.app.coordination.renew_holder_leases(agent, now_ms);
+        }
         let baseline_seq = events::current_seq();
         self.app.accept_agent_commands(&mut commands);
         let mut created_all: Vec<u32> = Vec::new();
@@ -429,11 +433,7 @@ impl EditorWindow {
         let _ = coordination::parse_scene_id_arg(args, self.app.active_scene_id())?;
         self.app
             .coordination
-            .check_resource_as(
-                agent.as_ref(),
-                GlobalResource::AgentCamera,
-                rai_engine_core::platform::now_unix_ms(),
-            )
+            .check_resource_as(agent.as_ref(), GlobalResource::AgentCamera, now_ms)
             .map_err(|error| error.to_string())?;
         let baseline_seq = events::current_seq();
         let action = args.get("action").and_then(Value::as_str).unwrap_or("set");
@@ -446,6 +446,7 @@ impl EditorWindow {
                 Ok(UiResult {
                     value: json!({"ok": true, "action": "clear"}),
                     baseline_seq,
+        let now_ms = rai_engine_core::platform::now_unix_ms();
                 })
             }
             "set" => {
@@ -454,6 +455,9 @@ impl EditorWindow {
                 let fov_degrees = args
                     .get("fov_degrees")
                     .and_then(Value::as_f64)
+        if let Some(agent) = agent.as_ref() {
+            self.app.coordination.renew_holder_leases(agent, now_ms);
+        }
                     .unwrap_or(55.0) as f32;
                 self.engine
                     .as_mut()
@@ -549,7 +553,7 @@ impl EditorWindow {
             &effect,
             &expected,
             &alive_ids,
-            rai_engine_core::platform::now_unix_ms(),
+            now_ms,
         )?;
         let mut value = self.dispatch_editor_action(action, &action_args)?;
         let mut bump_ids = effect.touched_ids(&alive_ids);
@@ -562,6 +566,7 @@ impl EditorWindow {
                 }
             }
         }
+        let now_ms = rai_engine_core::platform::now_unix_ms();
         if !bump_ids.is_empty() {
             self.app.coordination.bump_entities(scene_id, &bump_ids);
             let reported = effect.touched_ids(&alive_ids);
@@ -570,6 +575,9 @@ impl EditorWindow {
                 if let Some(object) = value.as_object_mut() {
                     object.insert("versions".into(), versions);
                 }
+        if let Some(agent) = agent.as_ref() {
+            self.app.coordination.renew_holder_leases(agent, now_ms);
+        }
             }
         }
         Ok(UiResult {

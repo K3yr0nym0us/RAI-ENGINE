@@ -60,8 +60,8 @@ The user tests builds in play. Use only when explicitly asked to reproduce or ch
 - `screenshot` with `camera: "agent"` renders offscreen from that camera (pass `position`/`target`/`fov_degrees` to set it first; `width`/`height` up to 1280) without the user's camera, viewport size or UI/HUD. Default `camera: "editor"` captures the visible viewport with the game HUD (`include_ui: false` omits it).
 
 ## Coordination
-- Optional `agent_id` on mutating tools; anonymous calls still respect others' leases.
-- `editor_action` `lease`: `{agent_id, op?: acquire|renew|release, entities? [id] | area? [x0,z0,x1,z1] | resource? play_mode|active_scene|hud_screen_editing|agent_camera, lease_id?}`; 60 s TTL; conflicts name the holder.
+- Optional `agent_id` on writes; anonymous calls respect leases.
+- `editor_action` `lease`: `{agent_id, op?: acquire|renew|release, entities? [id] | area? [x0,z0,x1,z1] | resource? play_mode|active_scene|hud_screen_editing|agent_camera, lease_id?}`; 10 min TTL; holder writes renew its leases; conflicts name the holder (send agent_id if you are it).
 - `expected_versions` fails on stale writes; writes return `versions`. Human edits bump versions and are never blocked.
 
 ## Web browser (Playwright)

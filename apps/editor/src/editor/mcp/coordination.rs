@@ -11,7 +11,7 @@ use std::fmt;
 
 use serde_json::{Value, json};
 
-pub(crate) const DEFAULT_LEASE_TTL_MS: u64 = 60_000;
+pub(crate) const DEFAULT_LEASE_TTL_MS: u64 = 600_000;
 const MAX_AGENT_ID_CHARS: usize = 64;
 
 // ---- Agent identity ----
@@ -131,7 +131,7 @@ impl fmt::Display for CoordError {
                 remaining_ms,
             } => write!(
                 f,
-                "entity {entity_id} in scene {scene_id} is leased by agent '{holder}' for another {remaining_ms} ms; wait for the lease to expire, ask the holder to release it, or choose another entity"
+                "entity {entity_id} in scene {scene_id} is leased by agent '{holder}' for another {remaining_ms} ms; if you are '{holder}', send agent_id; wait for the lease to expire, ask the holder to release it, or choose another entity"
             ),
             Self::AreaLeaseConflict {
                 scene_id,
@@ -141,7 +141,7 @@ impl fmt::Display for CoordError {
                 remaining_ms,
             } => write!(
                 f,
-                "area x[{}..{}] z[{}..{}] in scene {scene_id} overlaps x[{}..{}] z[{}..{}] leased by agent '{holder}' for another {remaining_ms} ms; move outside the leased area or wait for the lease to expire",
+                "area x[{}..{}] z[{}..{}] in scene {scene_id} overlaps x[{}..{}] z[{}..{}] leased by agent '{holder}' for another {remaining_ms} ms; if you are '{holder}', send agent_id; move outside the leased area or wait for the lease to expire",
                 requested.min_x(),
                 requested.max_x(),
                 requested.min_z(),
@@ -157,7 +157,7 @@ impl fmt::Display for CoordError {
                 remaining_ms,
             } => write!(
                 f,
-                "resource '{}' is exclusively leased by agent '{holder}' for another {remaining_ms} ms; wait for the lease to expire or ask the holder to release it",
+                "resource '{}' is exclusively leased by agent '{holder}' for another {remaining_ms} ms; if you are '{holder}', send agent_id; wait for the lease to expire or ask the holder to release it",
                 resource.as_str()
             ),
             Self::StaleVersion {
@@ -760,6 +760,23 @@ impl Coordination {
         }
         lease.expires_at_ms = expires_at_ms;
         Ok(())
+    }
+
+    /// Renews every active entity, area and resource lease held by `agent`.
+    pub(crate) fn renew_holder_leases(&mut self, agent: &AgentId, now_ms: u64) -> usize {
+        self.prune_expired(now_ms);
+        let expires_at_ms = self.expiry_from(now_ms);
+        let leases = self
+            .entity_leases
+            .values_mut()
+            .chain(self.area_leases.values_mut().map(|area| &mut area.lease))
+            .chain(self.resource_leases.values_mut());
+        let mut renewed = 0;
+        for lease in leases.filter(|lease| lease.holder == *agent) {
+            lease.expires_at_ms = expires_at_ms;
+            renewed += 1;
+        }
+        renewed
     }
 
     /// Releases a global resource lease held by `agent`. Returns `false` when
