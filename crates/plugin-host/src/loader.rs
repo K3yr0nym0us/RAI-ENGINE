@@ -1,6 +1,8 @@
 //! Generic plugin loading and descriptor validation.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use libloading::{Library, Symbol};
 use rai_plugin_api::{
@@ -87,9 +89,34 @@ impl std::fmt::Display for PluginError {
 
 impl std::error::Error for PluginError {}
 
+/// Returns the process-wide loaded instance of `path`.
+///
+/// Native plugins built with Rust register thread-local destructors and other
+/// runtime state on every host thread that calls into them. Unloading the
+/// library with `FreeLibrary`/`dlclose` leaves those callbacks dangling, so a
+/// later thread exit can jump into unmapped code (ACCESS_VIOLATION). Keep each
+/// loaded module alive for the rest of the process; updates take effect on the
+/// next launch. Caching by canonical path also avoids growing the loader
+/// reference count when a plugin is opened repeatedly.
+fn keep_loaded(path: &Path) -> Result<&'static Library, PluginError> {
+    static LOADED: OnceLock<Mutex<HashMap<PathBuf, &'static Library>>> = OnceLock::new();
+    let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let loaded = LOADED.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut loaded = loaded.lock().unwrap_or_else(|poison| poison.into_inner());
+    if let Some(&library) = loaded.get(&key) {
+        return Ok(library);
+    }
+    // # Safety: the library must export the documented C entrypoint.
+    let library = unsafe { Library::new(path) }
+        .map_err(|error| PluginError::Load(format!("{}: {error}", path.display())))?;
+    let library: &'static Library = Box::leak(Box::new(library));
+    loaded.insert(key, library);
+    Ok(library)
+}
+
 /// A loaded plugin with its stable descriptor copied into host-owned memory.
 pub struct LoadedPlugin {
-    _library: Library,
+    _library: &'static Library,
     pub path: PathBuf,
     pub id: String,
     pub name: String,
@@ -109,9 +136,7 @@ impl LoadedPlugin {
     /// Returns [`PluginError`] for missing symbols, version mismatches, invalid
     /// descriptors or a missing worldgen table.
     pub fn load(path: &Path) -> Result<Self, PluginError> {
-        // # Safety: the library must export the documented C entrypoint.
-        let library = unsafe { Library::new(path) }
-            .map_err(|error| PluginError::Load(format!("{}: {error}", path.display())))?;
+        let library = keep_loaded(path)?;
         // # Safety: symbol type is the C contract declared in rai-plugin-api.
         let entry: Symbol<PluginEntryFn> =
             unsafe { library.get(PLUGIN_ENTRY_SYMBOL) }.map_err(|_| PluginError::MissingEntry)?;

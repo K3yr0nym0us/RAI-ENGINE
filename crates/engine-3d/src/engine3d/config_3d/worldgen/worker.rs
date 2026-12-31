@@ -310,6 +310,9 @@ fn run_job_inner(
             armed: true,
         };
         if !still_current(live, generation) {
+            // Nobody owns the handle yet: free it in the plugin before telling
+            // the engine the job is over and that it may unload the library.
+            drop(guard);
             let _ = msg_tx.send(WorldgenWorkerMsg::Cancelled { generation });
             return;
         }

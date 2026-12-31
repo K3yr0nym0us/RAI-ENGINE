@@ -151,7 +151,7 @@ impl PluginHost {
         if dir.exists() {
             fs::remove_dir_all(&dir).map_err(|error| {
                 if error.kind() == std::io::ErrorKind::PermissionDenied {
-                    "The plugin DLL is still loaded by the engine. Disable it and try again."
+                    "The plugin stays loaded until the editor closes. Disable it, restart the editor and try again."
                         .to_string()
                 } else {
                     error.to_string()
