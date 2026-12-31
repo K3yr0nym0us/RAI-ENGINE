@@ -35,4 +35,6 @@ pub use system::{
 };
 
 #[cfg(test)]
+mod fire_tests;
+#[cfg(test)]
 mod tests;

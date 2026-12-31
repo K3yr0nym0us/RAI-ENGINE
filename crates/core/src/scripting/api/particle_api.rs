@@ -155,6 +155,11 @@ fn parse_patch(ctx: &ScriptApiContext, function: &str, settings: &Map) -> Partic
                 .as_bool()
                 .map(|v| patch.cast_shadows = Some(v))
                 .is_ok(),
+            "light_enabled" => value
+                .as_bool()
+                .map(|v| patch.light_enabled = Some(v))
+                .is_ok(),
+            "flicker" => put_number(value, 0.0, 1.0, &mut patch.flicker),
             _ => {
                 warn(ctx, function, &format!("ajuste '{name}' desconocido"));
                 continue;
@@ -210,6 +215,8 @@ fn patch_into_map(
     put!("color", color);
     put!("range", range);
     put!("cast_shadows", cast_shadows);
+    put!("light_enabled", light_enabled);
+    put!("flicker", flicker);
 }
 
 fn remember_added_emitter(

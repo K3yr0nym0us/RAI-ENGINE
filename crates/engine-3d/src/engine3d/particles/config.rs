@@ -73,12 +73,16 @@ pub struct EmitterConfig {
     pub size_end: f32,
     /// Escala extra del eje de velocidad en billboard estirado (modo 2).
     pub stretch: f32,
-    /// `MaterialKind::Light`: reach of the point light (m); smooth attenuation
-    /// reaches zero here.
+    /// `MaterialKind::Light` (and fire light): reach of the point light (m);
+    /// smooth attenuation reaches zero here.
     pub light_range: f32,
-    /// `MaterialKind::Light`: whether this light renders an omnidirectional
-    /// shadow map.
+    /// `MaterialKind::Light` (and fire light): whether this light renders an
+    /// omnidirectional shadow map.
     pub cast_shadows: bool,
+    /// Fire only: emit the point light from the flame body.
+    pub light_enabled: bool,
+    /// Fire only: deterministic flicker amount (0 = steady, 1 = maximum).
+    pub flicker: f32,
 }
 
 impl EmitterConfig {
@@ -110,7 +114,8 @@ impl EmitterConfig {
             volume: [0.0, 0.0, 0.0],
             follow_camera: false,
             billboard_mode: BILLBOARD_CAMERA,
-            intensity: 1.0,
+            // Light intensity; the engine scales it with flame size/rate.
+            intensity: 4.0,
             soft: true,
             softness: DEFAULT_SOFTNESS_M,
             ground_collision: false,
@@ -120,8 +125,10 @@ impl EmitterConfig {
             friction: 0.0,
             size_end: 0.12,
             stretch: 0.0,
-            light_range: 0.0,
-            cast_shadows: false,
+            light_range: 8.0,
+            cast_shadows: true,
+            light_enabled: true,
+            flicker: 0.35,
         }
     }
 
@@ -168,6 +175,8 @@ impl EmitterConfig {
             stretch: 0.0,
             light_range: 0.0,
             cast_shadows: false,
+            light_enabled: false,
+            flicker: 0.0,
         }
     }
 
@@ -212,6 +221,8 @@ impl EmitterConfig {
             stretch: 0.0,
             light_range: 15.0,
             cast_shadows: true,
+            light_enabled: true,
+            flicker: 0.0,
         }
     }
 
@@ -255,6 +266,8 @@ impl EmitterConfig {
             stretch: 0.0,
             light_range: 0.0,
             cast_shadows: false,
+            light_enabled: false,
+            flicker: 0.0,
         }
     }
 
@@ -306,6 +319,8 @@ impl EmitterConfig {
             stretch: 0.0,
             light_range: 0.0,
             cast_shadows: false,
+            light_enabled: false,
+            flicker: 0.0,
         }
     }
 
@@ -375,6 +390,8 @@ impl EmitterConfig {
             stretch: 0.12,
             light_range: 0.0,
             cast_shadows: false,
+            light_enabled: false,
+            flicker: 0.0,
         }
     }
 
@@ -420,6 +437,8 @@ impl EmitterConfig {
             stretch: 0.0,
             light_range: 0.0,
             cast_shadows: false,
+            light_enabled: false,
+            flicker: 0.0,
         }
     }
 
@@ -463,6 +482,8 @@ impl EmitterConfig {
             stretch: 0.0,
             light_range: 0.0,
             cast_shadows: false,
+            light_enabled: false,
+            flicker: 0.0,
         }
     }
 
@@ -507,6 +528,8 @@ impl EmitterConfig {
             stretch: 0.0,
             light_range: 0.0,
             cast_shadows: false,
+            light_enabled: false,
+            flicker: 0.0,
         }
     }
 
@@ -550,6 +573,8 @@ impl EmitterConfig {
             stretch: 0.42,
             light_range: 0.0,
             cast_shadows: false,
+            light_enabled: false,
+            flicker: 0.0,
         }
     }
 
@@ -651,6 +676,12 @@ impl EmitterConfig {
         if let Some(value) = patch.cast_shadows {
             self.cast_shadows = value;
         }
+        if let Some(value) = patch.light_enabled {
+            self.light_enabled = value;
+        }
+        if let Some(value) = patch.flicker.filter(|v| v.is_finite()) {
+            self.flicker = value.clamp(0.0, 1.0);
+        }
     }
 
     fn apply_color(&mut self, color: [f32; 3]) {
@@ -715,6 +746,8 @@ impl EmitterConfig {
             ],
             "range": self.light_range,
             "cast_shadows": self.cast_shadows,
+            "light_enabled": self.light_enabled,
+            "flicker": self.flicker,
         })
     }
 

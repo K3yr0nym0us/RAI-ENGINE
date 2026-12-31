@@ -7,6 +7,7 @@ use super::super::error::{VulkanError, vk_error};
 use super::gbuffer::{GbufferMask, GbufferPipeSet};
 use super::layouts::SetLayouts;
 use super::particles::ParticlePool;
+use super::point_shadow::PointShadowCache;
 use super::support::*;
 use super::targets::Targets;
 use super::thumbnail::ThumbnailPass;
@@ -40,6 +41,8 @@ pub struct FrameRenderer {
     pub(super) light_ubo: [GpuBuffer; FRAMES],
     /// Real layout of the point-light shadow depth array.
     pub(super) point_shadow_layout: vk::ImageLayout,
+    /// Cached shadow faces per slot (skipped when light anchor/range and casters are static).
+    pub(super) point_shadow_cache: PointShadowCache,
     /// Shadow pipelines without back-face culling for the cube-face depth passes.
     pub(super) point_shadow_pipeline: vk::Pipeline,
     pub(super) point_shadow_skinned_pipeline: vk::Pipeline,

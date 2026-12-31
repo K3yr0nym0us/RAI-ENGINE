@@ -48,6 +48,7 @@ pub(super) fn record_frame(
         renderer.depth_layout = DEPTH_ATTACHMENT;
         renderer.shadow_layout = DEPTH_ATTACHMENT;
         renderer.point_shadow_layout = DEPTH_READ_ONLY;
+        renderer.point_shadow_cache.invalidate();
         // `recreate` también destruye el G-buffer multisampleado y el shadow map en su tamaño
         // base: hay que volver a crearlos, si no MSAA (ni el tamaño SSAA) se apaga solo tras
         // un resize porque `ensure_msaa` ve el mismo nivel de muestras y sale por su early-return.

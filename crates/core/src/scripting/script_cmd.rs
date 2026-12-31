@@ -35,6 +35,8 @@ pub struct ParticleEmitterPatch {
     pub color: Option<[f32; 3]>,
     pub range: Option<f32>,
     pub cast_shadows: Option<bool>,
+    pub light_enabled: Option<bool>,
+    pub flicker: Option<f32>,
 }
 
 /// Comandos que los scripts Rhai pueden solicitar al motor host.

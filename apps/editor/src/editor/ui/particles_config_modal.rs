@@ -209,6 +209,33 @@ pub(crate) fn particle_properties_fields(
             });
         }
     }
+    if mask.fire_light {
+        ui.add_space(6.0);
+        ui.label(field_label(locale, "Emit light"));
+        ui.add_space(4.0);
+        widgets::switch_value(ui, &mut draft.light_enabled, "");
+        ui.add_space(4.0);
+        slider_row(
+            ui,
+            locale,
+            "Intensity",
+            &mut draft.intensity,
+            ranges.intensity,
+            4.0,
+        );
+        slider_row(ui, locale, "Range", &mut draft.range, ranges.range, 8.0);
+        slider_row(
+            ui,
+            locale,
+            "Flicker",
+            &mut draft.flicker,
+            ranges.flicker,
+            0.35,
+        );
+        ui.add_space(4.0);
+        ui.label(field_label(locale, "Cast shadows"));
+        widgets::switch_value(ui, &mut draft.cast_shadows, "");
+    }
     if mask.viscosity {
         slider_row(
             ui,

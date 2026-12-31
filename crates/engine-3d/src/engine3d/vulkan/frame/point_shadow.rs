@@ -1,14 +1,18 @@
-//! Omnidirectional point-light shadows (MaterialKind::Light).
+//! Omnidirectional point-light shadows (MaterialKind::Light and fire emitters).
 //!
 //! Each shadowed light owns six consecutive layers of a 2D depth array (one
 //! per cube face, rendered with `shadow.vert`/`shadow_skinned.vert` using a
 //! per-face view-projection pushed as a constant). With no shadowed light the
 //! pass is skipped and the array is only transitioned to the layout declared by
 //! its descriptor.
+//!
+//! Faces are cached per slot when the light anchor/range/near plane and the
+//! caster geometry are unchanged, so a static fire with static nearby geometry
+//! does not re-render 6 × 512² depth maps every frame.
 
 use super::*;
 use crate::engine3d::particles::light::{
-    MAX_ACTIVE_POINT_LIGHTS, POINT_LIGHT_NEAR, POINT_SHADOW_FACES, cube_face_view_proj,
+    MAX_ACTIVE_POINT_LIGHTS, MAX_SHADOWED_POINT_LIGHTS, POINT_SHADOW_FACES, cube_face_view_proj,
 };
 
 fn begin_depth_layers(
@@ -78,6 +82,112 @@ fn face_push(view_proj: &[[f32; 4]; 4]) -> [u8; 80] {
     push
 }
 
+/// Per-slot key of the rendered shadow map: stable anchor, range and near plane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct PointShadowSlotKey {
+    position: [u32; 3],
+    range: u32,
+    near: u32,
+}
+
+impl PointShadowSlotKey {
+    fn new(position: [f32; 3], range: f32, near: f32) -> Self {
+        Self {
+            position: [
+                position[0].to_bits(),
+                position[1].to_bits(),
+                position[2].to_bits(),
+            ],
+            range: range.to_bits(),
+            near: near.to_bits(),
+        }
+    }
+}
+
+/// Cached shadow faces of the last frame plus the caster geometry they were built from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct PointShadowCache {
+    geometry_hash: u64,
+    slots: [Option<PointShadowSlotKey>; MAX_SHADOWED_POINT_LIGHTS],
+}
+
+impl PointShadowCache {
+    pub(super) fn invalidate(&mut self) {
+        *self = Self::default();
+    }
+}
+
+fn hash_bytes(hash: &mut u64, bytes: &[u8]) {
+    for &byte in bytes {
+        *hash ^= u64::from(byte);
+        *hash = hash.wrapping_mul(0x100_0000_01b3);
+    }
+}
+
+fn hash_usize(hash: &mut u64, value: usize) {
+    hash_bytes(hash, &(value as u64).to_ne_bytes());
+}
+
+/// Fingerprint of every caster batch the point shadow pass can draw. Covers
+/// instance transforms, skinned palettes, LOD/index counts and buffer identity
+/// so a static scene hashes to the same value while moving/animated casters,
+/// edits, LOD switches or mesh swaps invalidate the cached faces.
+fn point_shadow_geometry_hash(input: &FrameInput<'_>) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    let mut seen_static = vec![false; input.shadow_static_batches.len()];
+    hash_usize(&mut hash, input.point_shadow_static_draws.len());
+    for list in input.point_shadow_static_draws {
+        hash_usize(&mut hash, list.len());
+        for draw in list {
+            hash_usize(&mut hash, draw.batch);
+            hash_usize(&mut hash, draw.first as usize);
+            hash_usize(&mut hash, draw.count as usize);
+            hash_usize(&mut hash, draw.index_count as usize);
+            let Some(batch) = input.shadow_static_batches.get(draw.batch) else {
+                continue;
+            };
+            if std::mem::replace(&mut seen_static[draw.batch], true) {
+                continue;
+            }
+            hash_usize(&mut hash, batch.instance_count as usize);
+            hash_usize(&mut hash, batch.index_count as usize);
+            hash_usize(&mut hash, std::ptr::from_ref(batch.vertex) as usize);
+            hash_usize(&mut hash, std::ptr::from_ref(batch.index) as usize);
+            hash_bytes(&mut hash, batch.instances);
+        }
+    }
+    let mut seen_skinned = vec![false; input.shadow_skinned_batches.len()];
+    hash_usize(&mut hash, input.point_shadow_skinned_draws.len());
+    for list in input.point_shadow_skinned_draws {
+        hash_usize(&mut hash, list.len());
+        for draw in list {
+            hash_usize(&mut hash, draw.batch);
+            hash_usize(&mut hash, draw.first as usize);
+            hash_usize(&mut hash, draw.count as usize);
+            let Some(batch) = input.shadow_skinned_batches.get(draw.batch) else {
+                continue;
+            };
+            if std::mem::replace(&mut seen_skinned[draw.batch], true) {
+                continue;
+            }
+            hash_usize(&mut hash, batch.instance_count as usize);
+            hash_usize(&mut hash, batch.index_count as usize);
+            hash_usize(&mut hash, std::ptr::from_ref(batch.vertex) as usize);
+            hash_usize(&mut hash, std::ptr::from_ref(batch.index) as usize);
+            hash_bytes(&mut hash, batch.instances);
+            hash_usize(&mut hash, batch.palettes.len());
+            for palette in batch.palettes {
+                for matrix in palette.iter() {
+                    for row in matrix {
+                        hash_bytes(&mut hash, bytemuck::cast_slice(row));
+                    }
+                }
+            }
+        }
+    }
+    hash
+}
+
 impl FrameRenderer {
     pub fn point_shadow_read_only(&mut self, device: &ash::Device, cmd: vk::CommandBuffer) {
         transition_layers(
@@ -97,21 +207,27 @@ impl FrameRenderer {
         cmd: vk::CommandBuffer,
     ) -> Result<(), VulkanError> {
         let count = (input.point_lights.header[0].round() as usize).min(MAX_ACTIVE_POINT_LIGHTS);
-        let shadowed: Vec<(u8, [f32; 3], f32)> = input.point_lights.lights[..count]
+        // (shadow slot, stable shadow anchor, range, near plane)
+        let shadowed: Vec<(usize, [f32; 3], f32, f32)> = input.point_lights.lights[..count]
             .iter()
             .filter_map(|light| {
                 let slot_value = light.shadow_info[0];
                 if slot_value < 0.0 {
                     return None;
                 }
+                let shadow_slot = slot_value.round() as usize;
+                if shadow_slot >= MAX_SHADOWED_POINT_LIGHTS {
+                    return None;
+                }
                 Some((
-                    slot_value as u8,
+                    shadow_slot,
                     [
-                        light.position_range[0],
-                        light.position_range[1],
-                        light.position_range[2],
+                        light.shadow_pos_near[0],
+                        light.shadow_pos_near[1],
+                        light.shadow_pos_near[2],
                     ],
                     light.position_range[3],
+                    light.shadow_pos_near[3],
                 ))
             })
             .collect();
@@ -137,10 +253,33 @@ impl FrameRenderer {
                     POINT_SHADOW_ARRAY_LAYERS,
                 );
                 unsafe { device.cmd_end_rendering(cmd) };
+                self.point_shadow_cache.invalidate();
             }
             self.point_shadow_read_only(device, cmd);
             return Ok(());
         }
+
+        let geometry_hash = point_shadow_geometry_hash(input);
+        let cache_valid = self.point_shadow_cache.geometry_hash == geometry_hash;
+        let mut present = [false; MAX_SHADOWED_POINT_LIGHTS];
+        let mut changed = Vec::new();
+        for &(shadow_slot, position, range, near) in &shadowed {
+            let key = PointShadowSlotKey::new(position, range, near);
+            present[shadow_slot] = true;
+            if !cache_valid || self.point_shadow_cache.slots[shadow_slot] != Some(key) {
+                changed.push((shadow_slot, position, range, near, key));
+            }
+        }
+        for shadow_slot in 0..MAX_SHADOWED_POINT_LIGHTS {
+            if !present[shadow_slot] {
+                self.point_shadow_cache.slots[shadow_slot] = None;
+            }
+        }
+        if changed.is_empty() {
+            self.point_shadow_read_only(device, cmd);
+            return Ok(());
+        }
+
         let image = self.targets.point_shadow.image;
         let extent = self.targets.point_shadow.extent;
         transition_layers(
@@ -150,66 +289,48 @@ impl FrameRenderer {
             &mut self.point_shadow_layout,
             DEPTH_ATTACHMENT,
         );
-        begin_depth_layers(
-            device,
-            cmd,
-            self.targets.point_shadow.view,
-            extent,
-            POINT_SHADOW_ARRAY_LAYERS,
-        );
-        unsafe { device.cmd_end_rendering(cmd) };
-        transition_layers(
-            device,
-            cmd,
-            image,
-            &mut self.point_shadow_layout,
-            DEPTH_READ_ONLY,
-        );
-        for (shadow_slot, position, range) in shadowed {
-            if range <= POINT_LIGHT_NEAR {
-                continue;
-            }
+        for (shadow_slot, position, range, near, key) in changed {
+            let drawable = range > near && near > 0.0;
             for face in 0..POINT_SHADOW_FACES {
-                let layer = u32::from(shadow_slot) * POINT_SHADOW_FACES as u32 + face as u32;
+                let layer = shadow_slot as u32 * POINT_SHADOW_FACES as u32 + face as u32;
                 let Some(layer_view) = self.targets.point_shadow.layer_view(layer) else {
                     break;
                 };
-                let list = usize::from(shadow_slot) * POINT_SHADOW_FACES + face;
-                let static_draws: &[ShadowDraw<'_>] =
-                    match input.point_shadow_static_draws.get(list) {
-                        Some(draws) => draws.as_slice(),
-                        None => &[],
-                    };
-                let skinned_draws: &[SkinnedShadowDraw] =
-                    match input.point_shadow_skinned_draws.get(list) {
-                        Some(draws) => draws.as_slice(),
-                        None => &[],
-                    };
-                if static_draws.is_empty() && skinned_draws.is_empty() {
-                    continue;
-                }
-                transition_layers(
-                    device,
-                    cmd,
-                    image,
-                    &mut self.point_shadow_layout,
-                    DEPTH_ATTACHMENT,
-                );
+                // Every face of a redrawn slot is cleared, even without casters,
+                // so it reads as "no occluder" instead of stale depth.
                 begin_depth(device, cmd, layer_view, extent);
-                set_viewport(device, cmd, extent);
-                let view_proj = cube_face_view_proj(position, range, face);
-                let push = face_push(&view_proj);
-                self.draw_point_depth(slot, input, static_draws, skinned_draws, &push, device, cmd);
+                if drawable {
+                    let list = shadow_slot * POINT_SHADOW_FACES + face;
+                    let static_draws: &[ShadowDraw<'_>] =
+                        match input.point_shadow_static_draws.get(list) {
+                            Some(draws) => draws.as_slice(),
+                            None => &[],
+                        };
+                    let skinned_draws: &[SkinnedShadowDraw] =
+                        match input.point_shadow_skinned_draws.get(list) {
+                            Some(draws) => draws.as_slice(),
+                            None => &[],
+                        };
+                    if !static_draws.is_empty() || !skinned_draws.is_empty() {
+                        set_viewport(device, cmd, extent);
+                        let view_proj = cube_face_view_proj(position, range, near, face);
+                        let push = face_push(&view_proj);
+                        self.draw_point_depth(
+                            slot,
+                            input,
+                            static_draws,
+                            skinned_draws,
+                            &push,
+                            device,
+                            cmd,
+                        );
+                    }
+                }
                 unsafe { device.cmd_end_rendering(cmd) };
-                transition_layers(
-                    device,
-                    cmd,
-                    image,
-                    &mut self.point_shadow_layout,
-                    DEPTH_READ_ONLY,
-                );
             }
+            self.point_shadow_cache.slots[shadow_slot] = Some(key);
         }
+        self.point_shadow_cache.geometry_hash = geometry_hash;
         transition_layers(
             device,
             cmd,
@@ -318,5 +439,19 @@ impl FrameRenderer {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cache_key_tracks_anchor_range_and_near() {
+        let base = PointShadowSlotKey::new([0.0, 1.0, 0.0], 8.0, 0.35);
+        assert_eq!(base, PointShadowSlotKey::new([0.0, 1.0, 0.0], 8.0, 0.35));
+        assert_ne!(base, PointShadowSlotKey::new([0.1, 1.0, 0.0], 8.0, 0.35));
+        assert_ne!(base, PointShadowSlotKey::new([0.0, 1.0, 0.0], 9.0, 0.35));
+        assert_ne!(base, PointShadowSlotKey::new([0.0, 1.0, 0.0], 8.0, 0.4));
     }
 }

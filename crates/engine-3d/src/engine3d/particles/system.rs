@@ -119,19 +119,52 @@ fn config_from_saved(
     config.size_end = saved.size_end;
     config.stretch = saved.stretch;
     config.intensity = saved.intensity.max(0.0);
-    if material == MaterialKind::Light {
-        config.light_range = if saved.range > 0.0 {
-            saved.range
-        } else {
-            EmitterConfig::light(saved.position).light_range
-        };
-        if let Some(color) = saved.color {
-            let channel = |value: f32| value.clamp(0.0, 1.0);
-            config.color_start = [channel(color[0]), channel(color[1]), channel(color[2]), 1.0];
-            config.color_end = config.color_start;
+    let legacy_fire = material == MaterialKind::Fire && saved.light_enabled.is_none();
+    match material {
+        MaterialKind::Fire => {
+            let preset = EmitterConfig::fire_demo();
+            // Existing fires had light_range 0 and no light switch: light them
+            // by default unless the save explicitly disables the light.
+            config.light_enabled = saved.light_enabled.unwrap_or(true);
+            config.light_range = if saved.range > 0.0 {
+                saved.range
+            } else {
+                preset.light_range
+            };
+            if legacy_fire {
+                // Old UI snapshots carried the unused particle intensity (1.0)
+                // and the pinned `cast_shadows = false`; restore the fire light
+                // preset so existing fires both light up and cast shadows.
+                if saved.intensity <= 1.0 {
+                    config.intensity = preset.intensity;
+                }
+                config.cast_shadows = true;
+            } else {
+                config.cast_shadows = saved.cast_shadows;
+            }
+            if let Some(flicker) = saved.flicker.filter(|v| v.is_finite()) {
+                config.flicker = flicker.clamp(0.0, 1.0);
+            }
+        }
+        MaterialKind::Light => {
+            config.light_enabled = true;
+            config.light_range = if saved.range > 0.0 {
+                saved.range
+            } else {
+                EmitterConfig::light(saved.position).light_range
+            };
+            if let Some(color) = saved.color {
+                let channel = |value: f32| value.clamp(0.0, 1.0);
+                config.color_start = [channel(color[0]), channel(color[1]), channel(color[2]), 1.0];
+                config.color_end = config.color_start;
+            }
+            config.cast_shadows = saved.cast_shadows;
+        }
+        _ => {
+            config.light_enabled = false;
+            config.cast_shadows = saved.cast_shadows;
         }
     }
-    config.cast_shadows = saved.cast_shadows;
     config
 }
 
@@ -537,6 +570,9 @@ impl ParticleSystem {
                 intensity: config.intensity,
                 range: config.light_range,
                 cast_shadows: config.cast_shadows,
+                light_enabled: (config.material == MaterialKind::Fire)
+                    .then_some(config.light_enabled),
+                flicker: (config.material == MaterialKind::Fire).then_some(config.flicker),
                 amount: None,
                 fill_level: None,
                 cell_size: None,
@@ -565,26 +601,76 @@ impl ParticleSystem {
         self.emitters.is_empty()
     }
 
-    /// Point lights declared by `MaterialKind::Light` emitters for this frame.
-    pub fn point_light_sources(&self) -> Vec<super::light::PointLightSource> {
+    /// Point lights declared by `MaterialKind::Light` and `MaterialKind::Fire`
+    /// emitters for this frame. `time` is seconds of engine time (flicker is a
+    /// pure function of it, so it is frame-rate independent).
+    pub fn point_light_sources(&self, time: f32) -> Vec<super::light::PointLightSource> {
+        use super::light::{
+            POINT_LIGHT_NEAR, PointLightSource, fire_flicker, fire_light_body,
+            fire_light_intensity, fire_light_range, fire_light_scale, fire_light_suppression,
+        };
         self.emitters
             .iter()
             .filter(|emitter| {
-                emitter.config.enabled && emitter.config.material == MaterialKind::Light
+                let config = &emitter.config;
+                config.enabled
+                    && (config.material == MaterialKind::Light
+                        || (config.material == MaterialKind::Fire && config.light_enabled))
             })
             .map(|emitter| {
                 let config = &emitter.config;
-                super::light::PointLightSource {
-                    id: emitter.id,
-                    position: config.origin,
-                    color: [
-                        config.color_start[0],
-                        config.color_start[1],
-                        config.color_start[2],
-                    ],
-                    intensity: config.intensity,
-                    range: config.light_range,
-                    cast_shadows: config.cast_shadows,
+                if config.material == MaterialKind::Fire {
+                    // Effective rate respects the emitter's current LOD, so far
+                    // fires emit proportionally less light.
+                    let lod_rate = LOD_RATE[usize::from(emitter.lod.min(2))];
+                    let scale = fire_light_scale(config.size, config.rate.max(0.0) * lod_rate);
+                    let body = fire_light_body(
+                        config.origin,
+                        config.velocity[1],
+                        config.life,
+                        config.size,
+                    );
+                    let flicker =
+                        fire_flicker(emitter.id, time, config.flicker, 0.04 * scale.max(0.5));
+                    let range = fire_light_range(config.light_range, scale);
+                    let suppress = fire_light_suppression(config.radius, config.size)
+                        .min((range * 0.5).max(POINT_LIGHT_NEAR));
+                    PointLightSource {
+                        id: emitter.id,
+                        position: [
+                            body[0] + flicker.position[0],
+                            body[1] + flicker.position[1],
+                            body[2] + flicker.position[2],
+                        ],
+                        color: [
+                            config.color_start[0] * flicker.color[0],
+                            config.color_start[1] * flicker.color[1],
+                            config.color_start[2] * flicker.color[2],
+                        ],
+                        intensity: fire_light_intensity(config.intensity, scale)
+                            * flicker.intensity,
+                        range,
+                        cast_shadows: config.cast_shadows,
+                        shadow_position: body,
+                        shadow_near: suppress.max(POINT_LIGHT_NEAR),
+                        occluder_radius: suppress,
+                    }
+                } else {
+                    PointLightSource {
+                        id: emitter.id,
+                        position: config.origin,
+                        color: [
+                            config.color_start[0],
+                            config.color_start[1],
+                            config.color_start[2],
+                        ],
+                        intensity: config.intensity,
+                        range: config.light_range,
+                        cast_shadows: config.cast_shadows,
+                        shadow_position: config.origin,
+                        shadow_near: POINT_LIGHT_NEAR,
+                        occluder_radius: 0.0,
+                    }
                 }
             })
             .collect()

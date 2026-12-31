@@ -659,14 +659,18 @@ fn light_particle_emitter_collects_as_point_light() {
     config.light_range = 18.0;
     config.cast_shadows = true;
     system.add_or_with_id(Some(0x6000_0000_0000_0009), config);
-    system.add(EmitterConfig::fire_demo());
-    let sources = system.point_light_sources();
-    assert_eq!(sources.len(), 1);
+    let fire_id = system.add(EmitterConfig::fire_demo());
+    let sources = system.point_light_sources(0.0);
+    assert_eq!(sources.len(), 2);
     assert_eq!(sources[0].id, 0x6000_0000_0000_0009);
     assert_eq!(sources[0].position, [2.0, 3.0, 4.0]);
+    assert_eq!(sources[0].shadow_position, [2.0, 3.0, 4.0]);
     assert_eq!(sources[0].intensity, 3.5);
     assert_eq!(sources[0].range, 18.0);
     assert!(sources[0].cast_shadows);
+    assert_eq!(sources[1].id, fire_id);
+    assert!(sources[1].cast_shadows);
+    assert!(sources[1].occluder_radius > 0.0);
 }
 
 #[test]
@@ -679,7 +683,7 @@ fn point_light_ubo_marks_unshadowed_lights_with_a_negative_slot() {
     let mut system = ParticleSystem::new();
     system.add(unshadowed);
     system.add(shadowed);
-    let selected = select_point_lights(&system.point_light_sources(), [0.0; 3]);
+    let selected = select_point_lights(&system.point_light_sources(0.0), [0.0; 3]);
     let uniform = PointLightsUniform::from_selected(&selected);
     assert_eq!(uniform.header[0], 2.0);
     let mut slots = [
@@ -742,7 +746,7 @@ fn disabled_emitter_hides_orb_light_and_particles_until_reenabled() {
     let id = system.add_or_with_id(Some(0x6000_0000_0000_0010), config);
 
     assert!(system.batches(0.016, [0.0; 3]).is_empty());
-    assert!(system.point_light_sources().is_empty());
+    assert!(system.point_light_sources(0.0).is_empty());
     assert_eq!(system.pickable().count(), 0);
 
     assert!(system.patch_emitter(
@@ -760,7 +764,7 @@ fn disabled_emitter_hides_orb_light_and_particles_until_reenabled() {
 
     let batch = system.batches(0.016, [0.0; 3]).remove(0);
     assert_eq!(batch.spawn, 1);
-    let lights = system.point_light_sources();
+    let lights = system.point_light_sources(0.0);
     assert_eq!(lights.len(), 1);
     assert_eq!(lights[0].intensity, 7.0);
     assert_eq!(lights[0].range, 22.0);
@@ -773,7 +777,7 @@ fn disabled_emitter_hides_orb_light_and_particles_until_reenabled() {
         }
     ));
     assert!(system.batches(0.016, [0.0; 3]).is_empty());
-    assert!(system.point_light_sources().is_empty());
+    assert!(system.point_light_sources(0.0).is_empty());
 }
 
 #[test]

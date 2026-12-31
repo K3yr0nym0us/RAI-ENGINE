@@ -260,26 +260,47 @@ camera_dependent_caster_culling:
 point_light_shadows:
   status: implementado
   scope: |
-    `MaterialKind::Light` particles are point lights that can cast omnidirectional
-    shadows. Selection is pure CPU (`particles/light.rs`): at most 8 active lights
-    chosen by relevance to the camera (`distance - range`, then distance, then id)
-    and at most 4 of those shadowed (`cast_shadows`, first four by the same order).
-    The forward shader consumes the same PBR model as the sun (diffuse + GGX/Schlick
-    specular) with smooth attenuation reaching zero at `range`, for opaque,
-    transparent, terrain, water and skinned surfaces.
+    `MaterialKind::Light` orbs and `MaterialKind::Fire` emitters are point lights.
+    Fire uses the warm preset color, sits at the flame body (origin + rise scaled
+    by velocity/life, never the floor), scales intensity/range with flame size and
+    LOD-reduced rate, and adds smooth deterministic per-emitter flicker (intensity,
+    subtle color and visual position sway; pure function of engine time, no
+    allocation). `light_enabled`, `intensity`, `range`, `cast_shadows` and `flicker`
+    are editable per emitter in UI, MCP and Rhai and persist in the snapshot.
+    Existing fire saves without `light_enabled` default the light and shadows ON
+    (old range 0 and pinned cast_shadows false are migrated to preset values);
+    an explicit `light_enabled: false` keeps a fire dark.
+    Selection is pure CPU (`particles/light.rs`): at most 8 active lights chosen by
+    relevance to the camera (`distance - range` on the stable shadow anchor, then
+    distance, then id) and at most 4 of those shadowed (`cast_shadows`, first four
+    by the same order). Flicker never changes the anchor, range or selection rank,
+    so slots do not swap or shimmer. The forward shader consumes the same PBR model
+    as the sun (diffuse + GGX/Schlick specular) with smooth attenuation reaching
+    zero at `range`, for opaque, transparent, terrain, water and skinned surfaces.
   shadows: |
     Shadowed points render six faces into a 2D depth array (`POINT_SHADOW_LAYERS =
-    4 * 6`, 512 px per face, one scratch layer so the view stays TYPE_2D_ARRAY).
-    `point_shadow.rs` reuses `shadow.vert`/`shadow_skinned.vert` with a back-face
-    culling-free pipeline and the same caster batches as the sun pass (opaque,
-    non-skip casters + skinned; transparent batches never cast). Caster collection
-    adds only entities whose bounds intersect a shadowed light's range to the sun
-    caster volume; each light/face draws only the static ranges and skinned instance
-    runs whose AABB intersects its range sphere and 90° face wedge. With no shadowed
-    light no extra collection, draw lists or pass work is produced.
+    4 * 6`, 512 px per face). `point_shadow.rs` reuses `shadow.vert`/`shadow_skinned.vert`
+    with a back-face culling-free pipeline and the same caster batches as the sun
+    pass (opaque, non-skip casters + skinned; transparent batches and the fire's own
+    billboards never cast). Caster collection adds only entities whose bounds
+    intersect a shadowed light's range; each light/face draws only ranges whose AABB
+    intersects its range sphere and 90° face wedge.
+    Fire shadows use the stable flame-body anchor stored in `shadow_pos_near.xyz`
+    (visual sway only moves the lighting position), a per-light near plane
+    (`shadow_pos_near.w`, depth precision + host clipping), and skip casters whose
+    AABB intersects the occluder sphere around the flame (`fire_light_suppression`),
+    so the logs/lantern hosting the fire do not black it out while nearby entities
+    still cast. Faces are cached per slot in `FrameRenderer`: a slot re-renders only
+    when its anchor/range/near changes or the hash of caster instances, skinned
+    palettes, mesh identity, LOD/index counts or point draw lists changes. Static
+    fire + static nearby geometry therefore costs no point-shadow pass; four
+    shadowed fires with animated casters still bound the cost to 4 × 6 × 512²
+    depth faces per frame. With no shadowed light no extra collection, draw lists
+    or pass work is produced.
   files:
     - crates/engine-3d/src/engine3d/particles/light.rs
     - crates/engine-3d/src/engine3d/vulkan/frame/point_shadow.rs
+    - crates/engine-3d/src/engine3d/engine/render/shadow_cull.rs
     - shaders/raster/forward.frag
 
 shadow_stepping:

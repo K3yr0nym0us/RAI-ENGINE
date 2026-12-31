@@ -51,9 +51,10 @@ const int MAX_POINT_LIGHTS = 8;
 const int MAX_SHADOWED_LIGHTS = 4;
 // Header: x = active count, y = 1 / shadow map size, z = near plane, w unused.
 struct PointLight {
-    vec4 position_range;   // xyz = light position, w = range
+    vec4 position_range;   // xyz = visual light position, w = range
     vec4 color_intensity;  // rgb = linear color, w = intensity
     vec4 shadow_info;      // x = shadow slot (< 0 = no shadow)
+    vec4 shadow_pos_near;  // xyz = stable shadow anchor, w = near plane
 };
 layout(set = 0, binding = 5) uniform PointLights {
     vec4 header;
@@ -183,14 +184,15 @@ float point_attenuation(float dist, float range) {
 // Omnidirectional point shadow: selects one of the six faces by the dominant
 // world axis of the light-to-fragment direction and samples a 2D depth layer.
 // The face basis mirrors `particles/light.rs::cube_face_basis` exactly.
-float point_shadow(vec3 world, vec3 n, vec3 light_pos, float range, int slot) {
+float point_shadow(vec3 world, vec3 n, vec3 shadow_pos, float range, float near_plane, int slot) {
     const float POINT_SHADOW_BIAS = 0.0015;
     const float POINT_SHADOW_NORMAL_BIAS = 0.03;
-    float near = max(pl.header.z, 0.001);
+    float near = max(near_plane, 0.001);
+    float far = max(range, near * 2.0);
     float texel = pl.header.y;
-    vec3 rel = world - light_pos;
+    vec3 rel = world - shadow_pos;
     float dist = length(rel);
-    if (dist <= near || dist >= range) {
+    if (dist <= near || dist >= far) {
         return 1.0;
     }
     vec3 dir = rel / dist;
@@ -247,7 +249,7 @@ float point_shadow(vec3 world, vec3 n, vec3 light_pos, float range, int slot) {
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
         return 1.0;
     }
-    float depth_ref = (range * (z - near)) / ((range - near) * z) - POINT_SHADOW_BIAS;
+    float depth_ref = (far * (z - near)) / ((far - near) * z) - POINT_SHADOW_BIAS;
     float layer = float(slot % MAX_SHADOWED_LIGHTS * 6 + face);
     float sum = 0.0;
     for (int y = -1; y <= 1; y++) {
@@ -887,7 +889,7 @@ void main() {
         // and would otherwise sample slot 0 even for unshadowed lights.
         if (pl.lights[i].shadow_info.x >= 0.0) {
             int slot = int(floor(pl.lights[i].shadow_info.x + 0.5));
-            shadow_p = point_shadow(v_world, shadow_n, light_pos, range, slot);
+            shadow_p = point_shadow(v_world, shadow_n, pl.lights[i].shadow_pos_near.xyz, range, pl.lights[i].shadow_pos_near.w, slot);
         }
         float weight = atten * shadow_p * ndotl_p;
         if (weight <= 0.0) {

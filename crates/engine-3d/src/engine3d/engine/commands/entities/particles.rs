@@ -37,6 +37,8 @@ impl State {
                     intensity,
                     range,
                     cast_shadows,
+                    light_enabled,
+                    flicker,
                     soft,
                     softness,
                     id,
@@ -76,6 +78,8 @@ impl State {
                         color,
                         range,
                         cast_shadows,
+                        light_enabled,
+                        flicker,
                     };
                     let replacing = id.is_some_and(|id| self.particles.contains(id));
                     let new_id = self.add_particle_emitter(material, position, &patch, id);
@@ -122,6 +126,8 @@ impl State {
                     intensity,
                     range,
                     cast_shadows,
+                    light_enabled,
+                    flicker,
                     soft,
                     softness,
                 },
@@ -159,6 +165,8 @@ impl State {
                     color,
                     range,
                     cast_shadows,
+                    light_enabled,
+                    flicker,
                 };
                 if self.set_particle_emitter(id, &patch) {
                     log::info!("[partículas] emisor {id} actualizado");

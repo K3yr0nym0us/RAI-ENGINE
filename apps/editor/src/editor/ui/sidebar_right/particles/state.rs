@@ -37,6 +37,8 @@ pub(crate) struct EmitterRow {
     pub(crate) intensity: NumberDraft,
     pub(crate) range: NumberDraft,
     pub(crate) cast_shadows: bool,
+    pub(crate) light_enabled: bool,
+    pub(crate) flicker: NumberDraft,
     pub(crate) viscosity: NumberDraft,
     pub(crate) amount: NumberDraft,
     pub(crate) depth: NumberDraft,
@@ -79,6 +81,8 @@ impl EmitterRow {
             intensity: NumberDraft::default(),
             range: NumberDraft::default(),
             cast_shadows: values.cast_shadows,
+            light_enabled: values.light_enabled,
+            flicker: NumberDraft::default(),
             viscosity: NumberDraft::default(),
             amount: NumberDraft::default(),
             depth: NumberDraft::default(),
@@ -113,6 +117,8 @@ impl EmitterRow {
         self.intensity.sync(values.intensity);
         self.range.sync(values.range);
         self.cast_shadows = values.cast_shadows;
+        self.light_enabled = values.light_enabled;
+        self.flicker.sync(values.flicker);
         self.viscosity.sync(values.viscosity);
         self.amount.sync(values.amount);
         self.depth.sync(values.depth);
@@ -173,10 +179,14 @@ impl EmitterRow {
         if !mask.color {
             self.color = preset.color;
         }
-        if !mask.light {
+        if !mask.light && !mask.fire_light {
             self.intensity.force(preset.intensity);
             self.range.force(preset.range);
             self.cast_shadows = preset.cast_shadows;
+        }
+        if !mask.fire_light {
+            self.light_enabled = preset.light_enabled;
+            self.flicker.force(preset.flicker);
         }
         if !mask.viscosity {
             self.viscosity.force(preset.viscosity);
@@ -216,12 +226,14 @@ impl EmitterRow {
         clamp(&mut self.area[1], ranges.area);
         clamp(&mut self.intensity, ranges.intensity);
         clamp(&mut self.range, ranges.range);
+        clamp(&mut self.flicker, ranges.flicker);
     }
 
     /// Valores actuales (lo escrito en los drafts, con respaldo si est�n vac�os),
     /// ya acotados a los rangos seguros del material.
     pub(super) fn values(&self) -> EmitterValues {
         let ranges = field_ranges(self.material);
+        let preset = preset_values(self.material);
         let parse = |draft: &NumberDraft, fallback: f32, range: FieldRange| {
             range.clamp(draft.parsed().unwrap_or(fallback))
         };
@@ -253,9 +265,11 @@ impl EmitterRow {
                 self.color[1].clamp(0.0, 1.0),
                 self.color[2].clamp(0.0, 1.0),
             ],
-            intensity: parse(&self.intensity, 4.0, ranges.intensity),
-            range: parse(&self.range, 15.0, ranges.range),
+            intensity: parse(&self.intensity, preset.intensity, ranges.intensity),
+            range: parse(&self.range, preset.range, ranges.range),
             cast_shadows: self.cast_shadows,
+            light_enabled: self.light_enabled,
+            flicker: parse(&self.flicker, preset.flicker, ranges.flicker),
             viscosity: parse(&self.viscosity, 0.15, ranges.viscosity),
             amount: parse(&self.amount, 1.0, ranges.amount),
             depth: parse(&self.depth, 0.0, ranges.depth),
@@ -317,6 +331,31 @@ fn row_from_saved(saved: &serde_json::Value) -> Option<EmitterRow> {
             ]
         })
         .unwrap_or([0.0, 0.0]);
+    let preset = preset_values(material);
+    let legacy_fire = material == "fire" && saved.get("light_enabled").is_none();
+    let saved_intensity = get_f("intensity", preset.intensity);
+    let intensity = if legacy_fire && saved_intensity <= 1.0 {
+        preset.intensity
+    } else {
+        saved_intensity
+    };
+    let saved_range = get_f("range", preset.range);
+    let range = if matches!(material, "fire" | "light") && saved_range <= 0.0 {
+        preset.range
+    } else {
+        saved_range
+    };
+    let light_enabled = saved
+        .get("light_enabled")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(preset.light_enabled);
+    let mut cast_shadows = saved
+        .get("cast_shadows")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(preset.cast_shadows);
+    if legacy_fire {
+        cast_shadows = true;
+    }
     let mut row = EmitterRow::from_values(&EmitterValues {
         enabled: saved
             .get("enabled")
@@ -347,14 +386,13 @@ fn row_from_saved(saved: &serde_json::Value) -> Option<EmitterRow> {
                 };
                 Some([channel(0)?, channel(1)?, channel(2)?])
             })
-            .unwrap_or_else(|| preset_values(material).color),
-        intensity: get_f("intensity", preset_values(material).intensity),
-        range: get_f("range", preset_values(material).range),
-        cast_shadows: saved
-            .get("cast_shadows")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or_else(|| preset_values(material).cast_shadows),
-        viscosity: get_f("viscosity", preset_values(material).viscosity),
+            .unwrap_or(preset.color),
+        intensity,
+        range,
+        cast_shadows,
+        light_enabled,
+        flicker: get_f("flicker", preset.flicker),
+        viscosity: get_f("viscosity", preset.viscosity),
         amount: get_f("amount", 1.0),
         depth: saved
             .get("fill_level")

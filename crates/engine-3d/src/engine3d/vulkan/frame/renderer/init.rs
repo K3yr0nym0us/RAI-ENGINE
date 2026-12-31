@@ -741,6 +741,8 @@ pub(super) fn build_new(
         scene_ubo,
         light_ubo,
         point_shadow_layout: DEPTH_READ_ONLY,
+        point_shadow_cache: crate::engine3d::vulkan::frame::point_shadow::PointShadowCache::default(
+        ),
         point_shadow_pipeline: point_shadow,
         point_shadow_skinned_pipeline: point_shadow_skinned,
         probe_faces_ubo,

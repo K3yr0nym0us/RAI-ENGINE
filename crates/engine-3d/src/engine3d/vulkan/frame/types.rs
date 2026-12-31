@@ -12,12 +12,14 @@ use super::accel::Accel;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct PointLightGpu {
-    /// xyz = world position, w = range (m).
+    /// xyz = visual world position, w = range (m).
     pub position_range: [f32; 4],
     /// rgb = linear color, w = intensity.
     pub color_intensity: [f32; 4],
     /// x = shadow layer slot (`< 0` = no shadow), yzw reserved.
     pub shadow_info: [f32; 4],
+    /// xyz = stable shadow anchor position, w = near plane (m).
+    pub shadow_pos_near: [f32; 4],
 }
 
 /// Per-frame point-light UBO (binding 5 of the scene set).
@@ -61,6 +63,12 @@ impl PointLightsUniform {
                 0.0,
                 0.0,
                 0.0,
+            ];
+            slot.shadow_pos_near = [
+                source.shadow_position[0],
+                source.shadow_position[1],
+                source.shadow_position[2],
+                source.shadow_near.max(POINT_LIGHT_NEAR),
             ];
         }
         uniform
@@ -299,7 +307,7 @@ pub struct FrameInput<'a> {
 }
 
 const _: () = assert!(
-    std::mem::size_of::<PointLightsUniform>() == 16 + 8 * 48,
+    std::mem::size_of::<PointLightsUniform>() == 16 + 8 * 64,
     "PointLightsUniform must match the std140 layout in forward.frag"
 );
 

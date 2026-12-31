@@ -119,7 +119,7 @@ fn point_light_culling_reaches_only_casters_inside_its_range() {
 
 #[test]
 fn point_light_face_test_matches_the_shader_face_wedge() {
-    let light = PointLightCull::new(Vec3::ZERO, 20.0);
+    let light = PointLightCull::new(Vec3::ZERO, 20.0, POINT_LIGHT_NEAR, 0.0);
     // Box on +X: face 0, not face 1/2/4.
     let plus_x = Vec3::new(6.0, 0.0, 0.0);
     assert!(light.face_intersects_aabb(0, plus_x, Vec3::splat(1.0)));
@@ -140,7 +140,7 @@ fn point_light_face_test_matches_the_shader_face_wedge() {
 
 #[test]
 fn point_light_spans_skip_ranges_outside_the_face() {
-    let light = PointLightCull::new(Vec3::ZERO, 20.0);
+    let light = PointLightCull::new(Vec3::ZERO, 20.0, POINT_LIGHT_NEAR, 0.0);
     let range = |start, x, z, radius| CasterRange {
         start,
         count: 100,
@@ -168,7 +168,7 @@ fn point_light_spans_skip_ranges_outside_the_face() {
 
 #[test]
 fn skinned_face_runs_keep_only_contiguous_visible_instances() {
-    let light = PointLightCull::new(Vec3::ZERO, 20.0);
+    let light = PointLightCull::new(Vec3::ZERO, 20.0, POINT_LIGHT_NEAR, 0.0);
     let bounds = [
         (Vec3::new(6.0, 0.0, 0.0), Vec3::splat(1.0)),
         (Vec3::new(-6.0, 0.0, 0.0), Vec3::splat(1.0)),
@@ -178,6 +178,23 @@ fn skinned_face_runs_keep_only_contiguous_visible_instances() {
     let mut runs = Vec::new();
     face_instance_runs(&bounds, &light, 0, |first, count| runs.push((first, count)));
     assert_eq!(runs, [(0, 1), (2, 2)]);
+}
+
+#[test]
+fn point_light_skips_its_host_geometry_inside_the_occluder_sphere() {
+    // Fire at the origin with a 0.35 m host bubble (logs/lantern) and near plane.
+    let light = PointLightCull::new(Vec3::ZERO, 8.0, 0.35, 0.35);
+    // A log/lantern AABB enclosing the flame is the host: excluded.
+    assert!(!light.intersects_aabb(Vec3::ZERO, Vec3::splat(0.5)));
+    assert!(!light.face_intersects_aabb(0, Vec3::ZERO, Vec3::splat(0.3)));
+    // Nearby entities outside the bubble still cast shadows.
+    assert!(light.intersects_aabb(Vec3::new(1.0, 0.0, 0.0), Vec3::splat(0.3)));
+    assert!(light.face_intersects_aabb(0, Vec3::new(1.0, 0.0, 0.0), Vec3::splat(0.3)));
+    // The near plane is carried into the face wedge (used by the projection).
+    assert_eq!(light.near, 0.35);
+    // A regular Light orb has no occluder bubble.
+    let orb = PointLightCull::new(Vec3::ZERO, 8.0, POINT_LIGHT_NEAR, 0.0);
+    assert!(orb.intersects_aabb(Vec3::ZERO, Vec3::splat(0.3)));
 }
 
 #[test]

@@ -10,7 +10,7 @@ use glam::{Vec3, Vec4};
 use crate::engine3d::config_3d::lod_transition::fresh_level;
 use crate::engine3d::config_3d::shadow_cascades::{CascadeCamera, slice_corners};
 use crate::engine3d::particles::light::{
-    MAX_SHADOWED_POINT_LIGHTS, SelectedPointLight, cube_face_basis,
+    MAX_SHADOWED_POINT_LIGHTS, POINT_LIGHT_NEAR, SelectedPointLight, cube_face_basis,
 };
 
 /// Widens the view frustum: TAA jitter and a margin at the screen edges.
@@ -225,24 +225,52 @@ impl ShadowCulling {
 pub(crate) struct PointLightCull {
     pub position: Vec3,
     pub range: f32,
+    pub near: f32,
+    /// Casters intersecting this sphere around the light are host geometry
+    /// (fire logs/lantern) and are not drawn into its shadow map.
+    pub occluder_radius: f32,
 }
 
 impl PointLightCull {
-    pub fn new(position: Vec3, range: f32) -> Self {
+    pub fn new(position: Vec3, range: f32, near: f32, occluder_radius: f32) -> Self {
         Self {
             position,
             range: range.max(0.0),
+            near: if near.is_finite() {
+                near.max(POINT_LIGHT_NEAR)
+            } else {
+                POINT_LIGHT_NEAR
+            },
+            occluder_radius: if occluder_radius.is_finite() {
+                occluder_radius.max(0.0)
+            } else {
+                0.0
+            },
         }
     }
 
-    /// Whether the light's range sphere intersects the AABB.
+    pub fn from_source(light: &crate::engine3d::particles::light::PointLightSource) -> Self {
+        Self::new(
+            Vec3::from_array(light.shadow_position),
+            light.range,
+            light.shadow_near,
+            light.occluder_radius,
+        )
+    }
+
+    /// Whether the light's range sphere intersects the AABB. A caster whose
+    /// AABB reaches into the occluder sphere is the light's host and is skipped.
     pub fn intersects_aabb(&self, center: Vec3, half: Vec3) -> bool {
         if !self.range.is_finite() || self.range <= 0.0 {
             return false;
         }
         let abs_half = half.abs();
         let closest = self.position.clamp(center - abs_half, center + abs_half);
-        (closest - self.position).length_squared() <= self.range * self.range
+        let distance_sq = (closest - self.position).length_squared();
+        if self.occluder_radius > 0.0 && distance_sq < self.occluder_radius * self.occluder_radius {
+            return false;
+        }
+        distance_sq <= self.range * self.range
     }
 
     /// Conservative test of the 90° face frustum of `face` against the AABB.
@@ -257,7 +285,7 @@ impl PointLightCull {
         let z = rel.dot(forward);
         let ez = forward.dot(abs_half);
         let z_hi = z + ez;
-        if z_hi <= 0.0 || z - ez >= self.range {
+        if z_hi <= self.near || z - ez >= self.range {
             return false;
         }
         let x = rel.dot(right);
@@ -282,10 +310,7 @@ impl PointLightCulling {
                 continue;
             };
             if let Some(entry) = culling.lights.get_mut(usize::from(slot)) {
-                *entry = Some(PointLightCull::new(
-                    Vec3::from_array(light.light.position),
-                    light.light.range,
-                ));
+                *entry = Some(PointLightCull::from_source(&light.light));
             }
         }
         culling
@@ -294,7 +319,7 @@ impl PointLightCulling {
     #[cfg(test)]
     pub fn set(&mut self, slot: usize, position: Vec3, range: f32) {
         if let Some(entry) = self.lights.get_mut(slot) {
-            *entry = Some(PointLightCull::new(position, range));
+            *entry = Some(PointLightCull::new(position, range, POINT_LIGHT_NEAR, 0.0));
         }
     }
 

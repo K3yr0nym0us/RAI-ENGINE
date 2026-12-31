@@ -663,13 +663,14 @@ engine_3d_only:
       description: |
         Crea o reemplaza un emisor de partículas con el preset del material.
         `material`: fire | smoke | fog | rain | snow | sand | water | light.
+        `fire` emite luz cálida con parpadeo (light_enabled, intensity, range, cast_shadows, flicker).
         `id`: identificador propio (u64) para consultarlo o eliminarlo después.
         `config` opcional: mapa con enabled, color, intensity, range, size, cast_shadows,
-        position y demás parámetros del preset.
+        light_enabled, flicker, position y demás parámetros del preset.
     - function: engine.set_particle_emitter(id, config)
       description: |
         Cambia solo las claves dadas de un emisor existente (enabled, position, color,
-        intensity, range, size, cast_shadows y parámetros del preset).
+        intensity, range, size, cast_shadows, light_enabled, flicker y parámetros del preset).
     - function: engine.get_particle_emitter(id)
       description: Mapa de parámetros del emisor vivo con ese id, o () si no existe.
     - function: engine.remove_particle_emitter(id)

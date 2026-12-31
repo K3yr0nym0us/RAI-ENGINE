@@ -59,6 +59,10 @@ pub(crate) struct EmitterValues {
     pub range: f32,
     /// Solo `light`: proyectar sombras omnidireccionales.
     pub cast_shadows: bool,
+    /// Fire only: emit the point light from the flame body.
+    pub light_enabled: bool,
+    /// Fire only: deterministic flicker amount (0..1).
+    pub flicker: f32,
     /// Solo cubo de l�quidos: viscosidad (0..1), escala la inercia del flujo.
     pub viscosity: f32,
     /// Liquid cube only: water cubes (volume).
@@ -118,9 +122,19 @@ pub(crate) fn preset_values(material: &'static str) -> EmitterValues {
             "light" => [1.0, 0.94, 0.82],
             _ => [1.0, 1.0, 1.0],
         },
-        intensity: if material == "light" { 4.0 } else { 1.0 },
-        range: if material == "light" { 15.0 } else { 0.0 },
-        cast_shadows: material == "light",
+        intensity: if matches!(material, "light" | "fire") {
+            4.0
+        } else {
+            1.0
+        },
+        range: match material {
+            "light" => 15.0,
+            "fire" => 8.0,
+            _ => 0.0,
+        },
+        cast_shadows: matches!(material, "light" | "fire"),
+        light_enabled: matches!(material, "light" | "fire"),
+        flicker: if material == "fire" { 0.35 } else { 0.0 },
         viscosity: match material {
             // `drag` del preset `EmitterConfig::water()`.
             "water" => 0.18,
@@ -149,6 +163,8 @@ pub(crate) struct EmitterFieldMask {
     pub viscosity: bool,
     /// `light`: owns color, size, intensity, range and cast_shadows.
     pub light: bool,
+    /// `fire`: also exposes light enable, intensity, range, shadows and flicker.
+    pub fire_light: bool,
 }
 
 pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
@@ -168,6 +184,7 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             color: true,
             viscosity: false,
             light: false,
+            fire_light: false,
         },
         "light" => EmitterFieldMask {
             rate: false,
@@ -184,6 +201,7 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             color: true,
             viscosity: false,
             light: true,
+            fire_light: false,
         },
         "liquid_cube" => EmitterFieldMask {
             rate: false,
@@ -200,6 +218,7 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             color: true,
             viscosity: false,
             light: false,
+            fire_light: false,
         },
         "fog" => EmitterFieldMask {
             rate: true,
@@ -216,6 +235,7 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             color: false,
             viscosity: false,
             light: false,
+            fire_light: false,
         },
         "sand" => EmitterFieldMask {
             rate: true,
@@ -232,6 +252,7 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             color: false,
             viscosity: false,
             light: false,
+            fire_light: false,
         },
         "water" => EmitterFieldMask {
             rate: true,
@@ -249,8 +270,26 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             color: true,
             viscosity: true,
             light: false,
+            fire_light: false,
         },
         // fuego y humo: flotabilidad, drag, curl y viento. Sin suelo ni cohesi�n.
+        "fire" => EmitterFieldMask {
+            rate: true,
+            gravity: true,
+            drag: true,
+            turbulence: true,
+            cohesion: false,
+            ground_y: false,
+            wind: true,
+            ground_collision: false,
+            accumulate: false,
+            splash: false,
+            cell_size: false,
+            color: false,
+            viscosity: false,
+            light: false,
+            fire_light: true,
+        },
         _ => EmitterFieldMask {
             rate: true,
             gravity: true,
@@ -266,6 +305,7 @@ pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
             color: false,
             viscosity: false,
             light: false,
+            fire_light: false,
         },
     }
 }
@@ -327,6 +367,7 @@ pub(crate) struct EmitterRanges {
     pub area: FieldRange,
     pub intensity: FieldRange,
     pub range: FieldRange,
+    pub flicker: FieldRange,
 }
 
 /// Construye el comando de alta/upsert para una fila de emisor.
@@ -383,11 +424,17 @@ pub(crate) fn emitter_command_for(row: &EmitterRow) -> serde_json::Value {
     if liquid {
         command["color"] = json!(values.color);
     }
-    if row.material == "light" {
-        command["color"] = json!(values.color);
+    if matches!(row.material, "light" | "fire") {
+        if row.material == "light" {
+            command["color"] = json!(values.color);
+        }
         command["intensity"] = json!(values.intensity);
         command["range"] = json!(values.range);
         command["cast_shadows"] = json!(values.cast_shadows);
+        if row.material == "fire" {
+            command["light_enabled"] = json!(values.light_enabled);
+            command["flicker"] = json!(values.flicker);
+        }
     }
     command
 }
@@ -594,6 +641,11 @@ pub(crate) fn field_ranges(material: &str) -> EmitterRanges {
             min: 0.5,
             max: 60.0,
             step: 0.5,
+        },
+        flicker: FieldRange {
+            min: 0.0,
+            max: 1.0,
+            step: 0.05,
         },
     }
 }

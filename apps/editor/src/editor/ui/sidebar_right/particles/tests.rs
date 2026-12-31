@@ -27,6 +27,7 @@ fn ghost_position_overwrites_the_position_fields() {
 fn fire_locks_ground_flags_and_cohesion() {
     let mask = field_mask("fire");
     assert!(mask.gravity && mask.drag && mask.turbulence && mask.wind);
+    assert!(mask.fire_light && !mask.light);
     assert!(!mask.cohesion && !mask.ground_y && !mask.ground_collision);
     assert!(!mask.accumulate && !mask.splash);
 }
@@ -170,6 +171,9 @@ fn safe_ranges_contain_every_preset() {
         assert_inside(material, values.wind[1], ranges.wind);
         assert_inside(material, values.cell_size, ranges.cell_size);
         assert_inside(material, values.viscosity, ranges.viscosity);
+        assert_inside(material, values.intensity, ranges.intensity);
+        assert_inside(material, values.range, ranges.range);
+        assert_inside(material, values.flicker, ranges.flicker);
     }
 }
 
@@ -294,6 +298,73 @@ fn emitter_enabled_round_trips_and_old_snapshots_default_true() {
     });
     state.apply_restored(6917529027641081857u64, Some(&saved));
     assert!(!state.emitters[0].enabled);
+}
+
+#[test]
+fn fire_exposes_its_light_controls_and_round_trips_them() {
+    let mask = field_mask("fire");
+    assert!(mask.fire_light && mask.rate && !mask.light);
+    let ranges = field_ranges("fire");
+    let values = preset_values("fire");
+    assert!(values.light_enabled);
+    assert!(values.cast_shadows);
+    assert_inside("intensity", values.intensity, ranges.intensity);
+    assert_inside("range", values.range, ranges.range);
+    assert_inside("flicker", values.flicker, ranges.flicker);
+
+    let mut state = super::state::ParticlesUiState::default();
+    let mut row = EmitterRow::new_draft("fire");
+    row.light_enabled = false;
+    row.intensity.force(6.0);
+    row.range.force(12.0);
+    row.flicker.force(0.7);
+    row.cast_shadows = false;
+    let command = state.emitter_command(&row);
+    assert_eq!(command["cmd"], "add_particle_emitter");
+    assert_eq!(command["material"], "fire");
+    assert_eq!(command["light_enabled"].as_bool(), Some(false));
+    assert_eq!(command["intensity"], 6.0);
+    assert_eq!(command["range"], 12.0);
+    assert!((command["flicker"].as_f64().unwrap() - 0.7).abs() < 1e-5);
+    assert_eq!(command["cast_shadows"].as_bool(), Some(false));
+
+    let saved = serde_json::json!({
+        "id": 6917529027641081857u64,
+        "material": "fire",
+        "position": [1.0, 2.0, 3.0],
+        "light_enabled": false,
+        "flicker": 0.4,
+        "intensity": 5.0,
+        "range": 10.0,
+        "cast_shadows": false
+    });
+    state.apply_snapshot(&serde_json::json!({ "emitters": [saved] }));
+    let row = &state.emitters[0];
+    assert!(!row.light_enabled);
+    assert!((row.flicker.parsed().unwrap() - 0.4).abs() < 1e-5);
+    assert_eq!(row.intensity.parsed(), Some(5.0));
+    assert_eq!(row.range.parsed(), Some(10.0));
+    assert!(!row.cast_shadows);
+}
+
+#[test]
+fn legacy_fire_snapshot_shows_the_default_light_on() {
+    let mut state = super::state::ParticlesUiState::default();
+    state.apply_snapshot(&serde_json::json!({ "emitters": [{
+        "id": 6917529027641081857u64,
+        "material": "fire",
+        "position": [1.0, 0.35, 2.0],
+        "size": 0.35,
+        "intensity": 1.0,
+        "range": 0.0,
+        "cast_shadows": false
+    }] }));
+    let row = &state.emitters[0];
+    assert!(row.light_enabled);
+    assert!(row.cast_shadows);
+    assert_eq!(row.range.parsed(), Some(8.0));
+    assert_eq!(row.intensity.parsed(), Some(4.0));
+    assert!((row.flicker.parsed().unwrap() - 0.35).abs() < 1e-5);
 }
 
 #[test]

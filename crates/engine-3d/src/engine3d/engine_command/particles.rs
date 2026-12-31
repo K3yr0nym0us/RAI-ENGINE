@@ -86,15 +86,21 @@ pub enum ParticlesCommand {
         /// motor conserva el gradiente alfa del preset.
         #[serde(default)]
         color: Option<[f32; 3]>,
-        /// Light only: point light intensity.
+        /// Light/fire: point light intensity.
         #[serde(default)]
         intensity: Option<f32>,
-        /// Light only: reach of the light in metres (smooth to zero at range).
+        /// Light/fire: reach of the light in metres (smooth to zero at range).
         #[serde(default)]
         range: Option<f32>,
-        /// Light only: render an omnidirectional shadow map.
+        /// Light/fire: render an omnidirectional shadow map.
         #[serde(default)]
         cast_shadows: Option<bool>,
+        /// Fire only: emit the point light from the flame body.
+        #[serde(default)]
+        light_enabled: Option<bool>,
+        /// Fire only: light flicker amount (0..1).
+        #[serde(default)]
+        flicker: Option<f32>,
         /// Soft particles and their fade band.
         #[serde(default)]
         soft: Option<bool>,
@@ -167,6 +173,12 @@ pub enum ParticlesCommand {
         range: Option<f32>,
         #[serde(default)]
         cast_shadows: Option<bool>,
+        /// Fire only: emit the point light from the flame body.
+        #[serde(default)]
+        light_enabled: Option<bool>,
+        /// Fire only: light flicker amount (0..1).
+        #[serde(default)]
+        flicker: Option<f32>,
         #[serde(default)]
         soft: Option<bool>,
         #[serde(default)]
