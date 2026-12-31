@@ -3,6 +3,8 @@ use std::sync::{LazyLock, Mutex};
 
 use serde_json::{Value, json};
 
+use super::caps;
+
 const MAX_LOGS: usize = 1000;
 const MAX_LINE_CHARS: usize = 2000;
 const DEFAULT_LIMIT: usize = 40;
@@ -96,7 +98,7 @@ pub(crate) fn snapshot(
     min_level: Option<&str>,
 ) -> Result<Value, String> {
     let min_rank = parse_min_level(min_level)?;
-    let limit = limit.clamp(1, MAX_LOGS);
+    let limit = limit.clamp(1, caps::MAX_PAGE_LIMIT);
     let inner = GLOBAL.lock().unwrap_or_else(|poison| poison.into_inner());
     let latest_seq = inner.next_seq.saturating_sub(1);
     let mut matched: Vec<Value> = Vec::new();
@@ -117,12 +119,29 @@ pub(crate) fn snapshot(
             "text": entry.text,
         }));
     }
-    let start = matched.len().saturating_sub(limit);
-    let lines = matched.split_off(start);
-    Ok(json!({
+    let total = matched.len();
+    let start = total.saturating_sub(limit);
+    let mut lines = matched.split_off(start);
+    let mut bytes: usize = lines
+        .iter()
+        .map(|line| serde_json::to_string(line).map_or(0, |text| text.len()) + 1)
+        .sum();
+    while lines.len() > 1 && bytes > super::events::MAX_PAGE_BYTES {
+        let removed = lines.remove(0);
+        bytes =
+            bytes.saturating_sub(serde_json::to_string(&removed).map_or(0, |text| text.len()) + 1);
+    }
+    let truncated = lines.len() < total;
+    let mut out = json!({
         "latestSeq": latest_seq,
+        "total": total,
         "lines": lines,
-    }))
+        "truncated": truncated,
+    });
+    if truncated {
+        caps::add_hint(&mut out);
+    }
+    Ok(out)
 }
 
 pub(crate) fn default_limit() -> usize {
@@ -131,7 +150,8 @@ pub(crate) fn default_limit() -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{level_rank, parse_min_level, truncate_chars};
+    use super::{level_rank, parse_min_level, record, snapshot, truncate_chars};
+    use crate::editor::mcp::caps::{MAX_PAGE_LIMIT, TRUNCATED_HINT};
 
     #[test]
     fn min_level_filters_less_severe_entries() {
@@ -151,5 +171,28 @@ mod tests {
         let s = "abcdef";
         assert_eq!(truncate_chars(s, 3), "abc...");
         assert_eq!(truncate_chars(s, 10), "abcdef");
+    }
+
+    #[test]
+    fn snapshot_caps_limit_and_hints_truncation() {
+        let before = snapshot(0, 1, None).unwrap()["latestSeq"].as_u64().unwrap();
+        let tag = "mcp_log_cap_test";
+        for i in 0..(MAX_PAGE_LIMIT + 5) {
+            record(&rai_engine_core::logging::LogLine {
+                level: log::Level::Warn,
+                layer: None,
+                module: "mcp_test".to_string(),
+                tag: tag.to_string(),
+                text: format!("line {i}"),
+            });
+        }
+        let snap = snapshot(before, MAX_PAGE_LIMIT + 500, Some("warn")).unwrap();
+        let lines = snap["lines"].as_array().unwrap();
+        assert!(lines.len() <= MAX_PAGE_LIMIT);
+        assert_eq!(snap["truncated"], true);
+        assert_eq!(snap["hint"], TRUNCATED_HINT);
+        let one = snapshot(before, 1, Some("warn")).unwrap();
+        assert_eq!(one["lines"].as_array().unwrap().len(), 1);
+        assert_eq!(one["hint"], TRUNCATED_HINT);
     }
 }

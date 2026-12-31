@@ -22,7 +22,7 @@ Rules:
 - The user tests your builds: create/change as asked, then ask them to test. Never run play tests or simulate_input yourself; verify only via tool result, list_entities and warn logs.
 - Use the agent camera and screenshots only for fine detail when the user's meaning is unclear or to verify specific visual differences; never use them for simple tasks. The first camera/screenshot call in a task asks the user for permission; once allowed it stays allowed for the rest of that task. If rejected, stop and tell the user, never retry to bypass it.
 - To move, resize or fit something in the world, calculate from positions, scales and bounds (get_entity/list_entities) and verify with numbers; do not use camera or screenshots for it.
-- Never dump the whole project or try to read files outside docs/ai. If a tool result is large, narrow it with filters instead of looking for an external file.
+- Strict: never explore the project or call state at conversation start; read only what the current task needs, with filters and fields. Never read files outside docs/ai; if a result is large, narrow it instead.
 - Parallel builders: use a distinct agent_id; lease your zone with editor_action {"action":"lease","agent_id":"your_id","args":{"area":[0,0,10,10]}} (or entities/resource), and release when done with {"action":"lease","agent_id":"your_id","args":{"op":"release"}} (renewal is automatic).
 
 Acting:

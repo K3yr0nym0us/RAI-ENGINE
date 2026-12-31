@@ -2,14 +2,22 @@ use serde_json::{Value, json};
 
 use crate::editor::app::{EditorApp, EditorStatus};
 
-use super::events;
+use super::{caps, events};
+
+/// Largest list any `state` section may return; extra items are cut and the
+/// section carries `truncated` plus the shared hint.
+const MAX_SECTION_ITEMS: usize = caps::MAX_RESULT_ITEMS;
 
 pub(crate) fn snapshot(app: &EditorApp, engine_ready: bool, sections: Option<&[String]>) -> Value {
-    // `project` and `events` grow without bound, so they are only sent on request.
-    let wants = |name: &str| match sections {
-        Some(sections) => sections.iter().any(|v| v == name),
-        None => !matches!(name, "project" | "events"),
+    // With no sections only a tiny editor summary is returned: a conversation
+    // start must not dump the project. Every section is opt-in and bounded.
+    let Some(sections) = sections.filter(|sections| !sections.is_empty()) else {
+        return json!({
+            "editor": editor_summary(app, engine_ready),
+            "hint": "state default is an editor summary; pass sections only for what the task needs; entities via get_entity/list_entities",
+        });
     };
+    let wants = |name: &str| sections.iter().any(|v| v == name);
     let mut out = serde_json::Map::new();
 
     if wants("editor") {
@@ -38,7 +46,11 @@ pub(crate) fn snapshot(app: &EditorApp, engine_ready: bool, sections: Option<&[S
         out.insert("events".into(), events::snapshot(0, limit, None));
     }
 
-    Value::Object(out)
+    let mut value = Value::Object(out);
+    if caps::cap_value(&mut value) {
+        caps::add_hint(&mut value);
+    }
+    value
 }
 
 pub(crate) fn parse_sections(value: Option<&Value>) -> Option<Vec<String>> {
@@ -52,12 +64,30 @@ pub(crate) fn parse_sections(value: Option<&Value>) -> Option<Vec<String>> {
     Some(out)
 }
 
-fn editor_section(app: &EditorApp, engine_ready: bool) -> Value {
-    let status = match app.status {
+fn status_str(status: EditorStatus) -> &'static str {
+    match status {
         EditorStatus::Starting => "starting",
         EditorStatus::Ready => "ready",
         EditorStatus::Error => "error",
-    };
+    }
+}
+
+fn editor_summary(app: &EditorApp, engine_ready: bool) -> Value {
+    json!({
+        "projectType": app.cli.context.project_type.as_str(),
+        "gameStyle": app.cli.context.game_style.as_str(),
+        "locale": app.cli.locale.as_str(),
+        "status": status_str(app.status),
+        "engineReady": engine_ready,
+        "engineLoading": app.engine_loading,
+        "previewPlaying": app.preview_playing,
+        "saving": app.saving,
+        "activeTool": app.left_sidebar.active_tool,
+    })
+}
+
+fn editor_section(app: &EditorApp, engine_ready: bool) -> Value {
+    let status = status_str(app.status);
     json!({
         "projectType": app.cli.context.project_type.as_str(),
         "gameStyle": app.cli.context.game_style.as_str(),
@@ -145,7 +175,7 @@ fn world_section(app: &EditorApp) -> Value {
 }
 
 fn scenes_section(app: &EditorApp) -> Value {
-    let scenes: Vec<Value> = app
+    let all: Vec<Value> = app
         .scenes
         .scenes
         .iter()
@@ -157,122 +187,40 @@ fn scenes_section(app: &EditorApp) -> Value {
             })
         })
         .collect();
-    json!({
+    let (scenes, total, truncated) = caps::take_limit(all, MAX_SECTION_ITEMS);
+    let mut out = json!({
         "activeSceneId": app.scenes.active_scene_id,
         "loading": app.scenes.loading,
         "switchingTo": app.scenes.switching_to,
         "switchBlockedNotice": app.scenes.switch_blocked_notice,
         "demoEntities": app.scenes.demo_entities,
         "scenes": scenes,
-    })
+        "scenesCount": total,
+    });
+    if truncated {
+        caps::add_hint(&mut out);
+    }
+    out
 }
 
-/// Baked meshes are far too large for a state dump: remove them recursively.
-fn strip_geometry(value: &mut Value) {
-    match value {
-        Value::Object(map) => {
-            map.remove("merged_mesh");
-            map.remove("mergedMesh");
-            for child in map.values_mut() {
-                strip_geometry(child);
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                strip_geometry(item);
-            }
-        }
-        _ => {}
-    }
-}
-
-const MAX_PROJECT_SCENE_ENTITIES: usize = 300;
-
-fn compact_scene_entity(entity: &Value, player: bool) -> Value {
-    let mut out = serde_json::Map::new();
-    for key in [
-        "id",
-        "name",
-        "category",
-        "model_id",
-        "blueprint_id",
-        "blueprintPart",
-    ] {
-        if let Some(value) = entity.get(key).filter(|value| !value.is_null()) {
-            out.insert(key.to_string(), value.clone());
-        }
-    }
-    if let Some(model) = entity
-        .get("model")
-        .and_then(Value::as_str)
-        .filter(|value| !value.trim().is_empty())
-    {
-        out.insert("model".to_string(), json!(model));
-    }
-    if let Some(shape) = entity
-        .get("box_shape")
-        .and_then(|shape| shape.get("shape"))
-        .and_then(Value::as_str)
-    {
-        out.insert("shape".to_string(), json!(shape));
-    }
-    if entity
-        .get("merged_mesh")
-        .is_some_and(|value| !value.is_null())
-        || entity
-            .get("mergedMesh")
-            .is_some_and(|value| !value.is_null())
-    {
-        out.insert("merged".to_string(), Value::Bool(true));
-    }
-    if entity
-        .get("scripts")
+fn scene_entity_count(scene: &Value) -> usize {
+    let entities = scene
+        .get("entities")
         .and_then(Value::as_array)
-        .is_some_and(|list| !list.is_empty())
-    {
-        out.insert("has_script".to_string(), Value::Bool(true));
-    }
-    if entity.get("interactable").is_some_and(Value::is_object) {
-        out.insert("interactable".to_string(), Value::Bool(true));
-    }
-    if player {
-        out.insert("player".to_string(), Value::Bool(true));
-    }
-    Value::Object(out)
-}
-
-fn push_scene_entity(entities: &mut Vec<Value>, total: &mut usize, entity: &Value, player: bool) {
-    *total += 1;
-    if entities.len() < MAX_PROJECT_SCENE_ENTITIES {
-        entities.push(compact_scene_entity(entity, player));
-    }
+        .map_or(0, |list| list.iter().filter(|e| e.is_object()).count());
+    let player = match scene.get("player") {
+        Some(Value::Array(list)) => list.iter().filter(|e| e.is_object()).count(),
+        Some(Value::Object(_)) => 1,
+        _ => 0,
+    };
+    entities + player
 }
 
 fn project_scene_summary(scene: &Value) -> Value {
-    let mut entities = Vec::new();
-    let mut total = 0usize;
-    if let Some(list) = scene.get("entities").and_then(Value::as_array) {
-        for entity in list.iter().filter(|entity| entity.is_object()) {
-            push_scene_entity(&mut entities, &mut total, entity, false);
-        }
-    }
-    match scene.get("player") {
-        Some(Value::Array(list)) => {
-            for entity in list.iter().filter(|entity| entity.is_object()) {
-                push_scene_entity(&mut entities, &mut total, entity, true);
-            }
-        }
-        Some(player @ Value::Object(_)) => {
-            push_scene_entity(&mut entities, &mut total, player, true);
-        }
-        _ => {}
-    }
     json!({
         "id": scene.get("id").cloned().unwrap_or(Value::Null),
         "name": scene.get("name").cloned().unwrap_or(Value::Null),
-        "entityCount": total,
-        "entities": entities,
-        "entitiesTruncated": total > MAX_PROJECT_SCENE_ENTITIES,
+        "entityCount": scene_entity_count(scene),
     })
 }
 
@@ -280,12 +228,14 @@ fn assets_section(app: &EditorApp) -> Value {
     fn sprites(items: &[crate::editor::assets::AssetEntry]) -> Vec<Value> {
         items
             .iter()
+            .take(MAX_SECTION_ITEMS)
             .map(|a| json!({"name": a.name, "path": a.path, "asset": a.asset}))
             .collect()
     }
     fn models(items: &[crate::editor::assets::AssetEntry]) -> Vec<Value> {
         items
             .iter()
+            .take(MAX_SECTION_ITEMS)
             .map(|m| {
                 json!({
                     "name": m.name, "path": m.path, "modelId": m.model_id, "category": m.category,
@@ -294,21 +244,44 @@ fn assets_section(app: &EditorApp) -> Value {
             })
             .collect()
     }
-    json!({
-        "sprites": sprites(&app.assets.sprites),
-        "sounds": sprites(&app.assets.sounds),
-        "fonts": sprites(&app.assets.fonts),
-        "hudImages": sprites(&app.assets.hud_images),
-        "backgrounds": sprites(&app.assets.backgrounds),
-        "models": models(&app.assets.models),
+    let a = &app.assets;
+    let lengths = [
+        a.sprites.len(),
+        a.sounds.len(),
+        a.fonts.len(),
+        a.hud_images.len(),
+        a.backgrounds.len(),
+        a.models.len(),
+    ];
+    let truncated = lengths.iter().any(|&len| len > MAX_SECTION_ITEMS);
+    let mut out = json!({
+        "sprites": sprites(&a.sprites),
+        "sounds": sprites(&a.sounds),
+        "fonts": sprites(&a.fonts),
+        "hudImages": sprites(&a.hud_images),
+        "backgrounds": sprites(&a.backgrounds),
+        "models": models(&a.models),
+        "counts": {
+            "sprites": lengths[0],
+            "sounds": lengths[1],
+            "fonts": lengths[2],
+            "hudImages": lengths[3],
+            "backgrounds": lengths[4],
+            "models": lengths[5],
+        },
         "textureReviews": app.texture_upscale.reviews.len(),
-    })
+    });
+    if truncated {
+        caps::add_hint(&mut out);
+    }
+    out
 }
 
 fn ui_section(app: &EditorApp) -> Value {
     let map_screens = |items: &[crate::editor::ui_screens::UiScreenEntry]| -> Vec<Value> {
         items
             .iter()
+            .take(MAX_SECTION_ITEMS)
             .map(|s| {
                 json!({
                     "id": s.id, "name": s.name, "sceneId": s.scene_id,
@@ -318,51 +291,71 @@ fn ui_section(app: &EditorApp) -> Value {
             })
             .collect()
     };
-    json!({
-        "playerScreens": map_screens(&app.ui_screens.player),
-        "menuScreens": map_screens(&app.ui_screens.menu),
-        "belts": map_screens(&app.ui_screens.belt),
-        "lifeBars": map_screens(&app.ui_screens.life),
-        "activePerScene": app.ui_screens.selections,
+    let u = &app.ui_screens;
+    let active: Vec<_> = u
+        .selections
+        .iter()
+        .take(MAX_SECTION_ITEMS)
+        .cloned()
+        .collect();
+    let lengths = [u.player.len(), u.menu.len(), u.belt.len(), u.life.len()];
+    let truncated = u.selections.len() > MAX_SECTION_ITEMS
+        || lengths.iter().any(|&len| len > MAX_SECTION_ITEMS);
+    let mut out = json!({
+        "playerScreens": map_screens(&u.player),
+        "menuScreens": map_screens(&u.menu),
+        "belts": map_screens(&u.belt),
+        "lifeBars": map_screens(&u.life),
+        "activePerScene": active,
+        "counts": {
+            "player": lengths[0],
+            "menu": lengths[1],
+            "belt": lengths[2],
+            "life": lengths[3],
+            "activePerScene": u.selections.len(),
+        },
         "hudEditor": {
             "open": app.hud_editor.open,
             "scope": app.hud_editor.scope,
             "screenId": app.hud_editor.screen_id,
         }
-    })
+    });
+    if truncated {
+        caps::add_hint(&mut out);
+    }
+    out
 }
 
 fn project_section(app: &EditorApp) -> Value {
-    let scene_scripts: serde_json::Map<String, Value> = app
-        .scene_scripts
-        .iter()
-        .map(|(id, src)| (id.to_string(), Value::String(src.clone())))
-        .collect();
     let scenes: Vec<Value> = app
         .project_state
         .scenes
         .iter()
         .map(project_scene_summary)
         .collect();
-    let mut blueprints = Value::Array(app.project_state.blueprints.clone());
-    strip_geometry(&mut blueprints);
-    let mut entity_meta = Value::Object(
-        app.project_state
-            .entity_meta
-            .iter()
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect(),
-    );
-    strip_geometry(&mut entity_meta);
-    let mut tooltips = Value::Array(app.project_state.interaction_tooltips.clone());
-    strip_geometry(&mut tooltips);
-    json!({
+    let (scenes, scenes_total, scenes_truncated) = caps::take_limit(scenes, MAX_SECTION_ITEMS);
+    let blueprints: Vec<Value> = app
+        .project_state
+        .blueprints
+        .iter()
+        .map(|bp| {
+            json!({
+                "id": bp.get("id").cloned().unwrap_or(Value::Null),
+                "name": bp.get("name").cloned().unwrap_or(Value::Null),
+            })
+        })
+        .collect();
+    let (blueprints, blueprints_total, blueprints_truncated) =
+        caps::take_limit(blueprints, MAX_SECTION_ITEMS);
+    let mut out = json!({
         "activeSceneId": app.project_state.active_scene_id,
         "scenes": scenes,
+        "scenesCount": scenes_total,
         "blueprints": blueprints,
-        "entityMeta": entity_meta,
-        "interactionTooltips": tooltips,
-        "sceneScripts": Value::Object(scene_scripts),
+        "blueprintsCount": blueprints_total,
+        "entityMetaCount": app.project_state.entity_meta.len(),
+        "interactionTooltipCount": app.project_state.interaction_tooltips.len(),
+        "sceneScriptCount": app.scene_scripts.len(),
         "counts": {
             "sounds": app.project_state.sounds.len(),
             "fonts": app.project_state.fonts.len(),
@@ -370,14 +363,20 @@ fn project_section(app: &EditorApp) -> Value {
             "models": app.project_state.models.len(),
             "backgrounds": app.project_state.backgrounds.len(),
         }
-    })
+    });
+    if scenes_truncated || blueprints_truncated {
+        caps::add_hint(&mut out);
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_sections, project_section, snapshot};
+    use super::{MAX_SECTION_ITEMS, parse_sections, project_section, snapshot};
     use crate::editor::app::EditorApp;
+    use crate::editor::assets::AssetEntry;
     use crate::editor::cli::Cli;
+    use crate::editor::mcp::caps::TRUNCATED_HINT;
     use serde_json::json;
 
     #[test]
@@ -391,10 +390,24 @@ mod tests {
     }
 
     #[test]
-    fn unbounded_sections_are_opt_in() {
+    fn default_snapshot_is_only_a_tiny_editor_summary() {
         let value = snapshot(&EditorApp::new(Cli::default()), false, None);
-        assert!(value.get("scenes").is_some());
-        assert!(value.get("project").is_none() && value.get("events").is_none());
+        let editor = value["editor"].as_object().expect("editor summary");
+        assert!(editor.contains_key("projectType"));
+        assert!(editor.contains_key("engineReady"));
+        assert!(!editor.contains_key("savePath"));
+        assert!(value.get("hint").is_some());
+        for section in [
+            "selection",
+            "world",
+            "scenes",
+            "assets",
+            "ui",
+            "project",
+            "events",
+        ] {
+            assert!(value.get(section).is_none(), "unexpected section {section}");
+        }
     }
 
     #[test]
@@ -405,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn project_section_summarizes_scenes_without_geometry() {
+    fn project_section_is_counts_and_compact_summaries_only() {
         let mut app = EditorApp::new(Cli::default());
         app.project_state.scenes = vec![json!({
             "id": 1,
@@ -426,16 +439,80 @@ mod tests {
         })];
         app.project_state.entity_meta.insert(
             "7".to_string(),
-            json!({"merged_mesh": {"positions": [1.0]}}),
+            json!({"merged_mesh": {"positions": [1.0]}, "scripts": [{"source": "steal"}]}),
         );
+        app.project_state.blueprints = vec![json!({"id": "bp_house", "name": "House"})];
+        app.scene_scripts.insert(1, "let secret = 1;".into());
         let value = project_section(&app);
         let scene = &value["scenes"][0];
         assert_eq!(scene["entityCount"], 2);
-        assert_eq!(scene["entities"][0]["name"], "Wall_1");
-        assert_eq!(scene["entities"][0]["shape"], "cube");
-        assert_eq!(scene["entities"][0]["merged"], true);
-        assert!(scene["entities"][0].get("merged_mesh").is_none());
-        assert!(value["entityMeta"]["7"].get("merged_mesh").is_none());
-        assert!(!value.to_string().contains("positions"));
+        assert_eq!(scene["name"], "House");
+        assert!(scene.get("entities").is_none());
+        assert!(value.get("entityMeta").is_none());
+        assert_eq!(value["entityMetaCount"], 1);
+        assert_eq!(value["interactionTooltipCount"], 0);
+        assert_eq!(value["sceneScriptCount"], 1);
+        assert_eq!(value["blueprints"][0]["id"], "bp_house");
+        let text = value.to_string();
+        assert!(!text.contains("positions"));
+        assert!(!text.contains("Wall_1"));
+        assert!(!text.contains("secret"));
+        assert!(!text.contains("source"));
+    }
+
+    #[test]
+    fn explicit_sections_cap_lists_and_hint_truncation() {
+        let mut app = EditorApp::new(Cli::default());
+        app.scenes.scenes = (0..(MAX_SECTION_ITEMS + 5))
+            .map(|i| crate::editor::scenes::SceneEntry {
+                id: i as u64 + 1,
+                name: format!("Scene_{i}"),
+                dirty: false,
+            })
+            .collect();
+        app.assets.sprites = (0..(MAX_SECTION_ITEMS + 3))
+            .map(|i| AssetEntry {
+                id: Some(format!("s{i}")),
+                name: format!("Sprite_{i}"),
+                path: format!("s{i}.png"),
+                model_id: None,
+                asset: None,
+                category: None,
+                state: None,
+                scene_id: None,
+            })
+            .collect();
+        app.project_state.blueprints = (0..(MAX_SECTION_ITEMS + 2))
+            .map(|i| json!({"id": format!("bp_{i}"), "name": format!("BP_{i}"), "parts": []}))
+            .collect();
+        let value = snapshot(
+            &app,
+            false,
+            Some(&["scenes".into(), "assets".into(), "project".into()]),
+        );
+        assert_eq!(
+            value["scenes"]["scenes"].as_array().unwrap().len(),
+            MAX_SECTION_ITEMS
+        );
+        assert_eq!(value["scenes"]["truncated"], true);
+        assert_eq!(value["scenes"]["hint"], TRUNCATED_HINT);
+        assert_eq!(
+            value["assets"]["sprites"].as_array().unwrap().len(),
+            MAX_SECTION_ITEMS
+        );
+        assert_eq!(
+            value["assets"]["counts"]["sprites"],
+            json!(MAX_SECTION_ITEMS + 3)
+        );
+        assert_eq!(value["assets"]["hint"], TRUNCATED_HINT);
+        assert_eq!(
+            value["project"]["blueprints"].as_array().unwrap().len(),
+            MAX_SECTION_ITEMS
+        );
+        assert_eq!(
+            value["project"]["blueprintsCount"],
+            json!(MAX_SECTION_ITEMS + 2)
+        );
+        assert_eq!(value["project"]["hint"], TRUNCATED_HINT);
     }
 }

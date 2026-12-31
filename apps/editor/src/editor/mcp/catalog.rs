@@ -1,10 +1,14 @@
 use serde_json::{Value, json};
 
+use super::caps;
+
+const CATALOG_GROUP_LIMIT: usize = caps::DEFAULT_PAGE_LIMIT * 2;
+
 pub(crate) fn tools() -> Vec<Value> {
     vec![
         json!({
             "name": "state",
-            "description": "Editor/engine state; sections default editor, selection, world, scenes, assets, ui. project adds compact summaries; events recent log.",
+            "description": "No sections: tiny editor summary. Pass only needed sections; project has counts/summaries, events recent log.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -58,7 +62,7 @@ pub(crate) fn tools() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 40},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 40},
                     "min_level": {"type": "string", "enum": ["error", "warn", "info", "debug", "trace"]},
                     "after_seq": {"type": "integer", "minimum": 0}
                 },
@@ -104,7 +108,7 @@ pub(crate) fn tools() -> Vec<Value> {
                     "max": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                     "fields": {"type": "array", "items": {"type": "string", "enum": ["id", "version", "name", "kind", "category", "box_shape", "position", "rotation", "scale", "physics", "interactable"]}},
                     "offset": {"type": "integer", "minimum": 0, "default": 0},
-                    "limit": {"type": "integer", "minimum": 1, "maximum": 4096, "default": 500},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 20},
                     "compact": {"type": "boolean", "default": true}
                 },
                 "additionalProperties": false
@@ -239,6 +243,8 @@ pub(crate) fn engine_catalog(category: Option<&str>, filter: Option<&str>) -> Va
         ("3d", "only3d", only3d_commands()),
     ];
     let mut out = serde_json::Map::new();
+    let mut counts = serde_json::Map::new();
+    let mut truncated = false;
     for (name, key, commands) in groups {
         if category != name && matches!(category, "common" | "2d" | "3d") {
             continue;
@@ -248,9 +254,21 @@ pub(crate) fn engine_catalog(category: Option<&str>, filter: Option<&str>) -> Va
             .copied()
             .filter(|command| command.contains(&filter))
             .collect();
-        out.insert(key.into(), json!(found));
+        let total = found.len();
+        if total > CATALOG_GROUP_LIMIT {
+            truncated = true;
+        }
+        counts.insert(key.into(), json!(total));
+        let kept: Vec<&str> = found.into_iter().take(CATALOG_GROUP_LIMIT).collect();
+        out.insert(key.into(), json!(kept));
     }
-    Value::Object(out)
+    out.insert("counts".into(), Value::Object(counts));
+    out.insert("truncated".into(), Value::Bool(truncated));
+    let mut value = Value::Object(out);
+    if truncated {
+        caps::add_hint(&mut value);
+    }
+    value
 }
 
 fn common_commands() -> &'static [&'static str] {
@@ -396,6 +414,7 @@ fn only3d_commands() -> &'static [&'static str] {
         "clear_scene_content",
         "set_world_bounds",
         "spawn_editor_box",
+        "set_edge_radius",
         "spawn_plane_area",
         "spawn_sun",
         "spawn_ground",
@@ -414,7 +433,6 @@ fn only3d_commands() -> &'static [&'static str] {
         "set_reflection_mode",
         "set_rt_tier",
         "set_reflection_probes",
-        "set_edge_radius",
         "spawn_reflection_probe",
         "set_reflection_debug_view",
         "set_ssr_debug_mode",
@@ -495,7 +513,7 @@ fn only3d_commands() -> &'static [&'static str] {
 
 #[cfg(test)]
 mod tests {
-    use super::{engine_catalog, tools};
+    use super::{CATALOG_GROUP_LIMIT, caps, engine_catalog, tools};
 
     #[test]
     fn tool_names_unique_and_have_schema() {
@@ -526,12 +544,16 @@ mod tests {
     #[test]
     fn catalog_has_categories() {
         let all = engine_catalog(Some("all"), None);
-        assert!(all["common"].as_array().unwrap().len() > 50);
+        assert!(all["common"].as_array().unwrap().len() <= CATALOG_GROUP_LIMIT);
+        assert!(all["counts"]["common"].as_u64().unwrap() > 50);
         assert!(all["only2d"].as_array().unwrap().len() > 10);
-        assert!(all["only3d"].as_array().unwrap().len() > 10);
+        assert!(all["only3d"].as_array().unwrap().len() <= CATALOG_GROUP_LIMIT);
+        assert_eq!(all["truncated"], true);
+        assert_eq!(all["hint"], caps::TRUNCATED_HINT);
         let water = engine_catalog(Some("3d"), Some("WATER"));
         let names = water["only3d"].as_array().unwrap();
         assert!(names.contains(&"query_water".into()) && !names.contains(&"spawn_sun".into()));
+        assert_eq!(water["truncated"], false);
         let only2d = engine_catalog(Some("2d"), None);
         assert!(only2d.get("common").is_none());
         assert!(only2d["only2d"].is_array());

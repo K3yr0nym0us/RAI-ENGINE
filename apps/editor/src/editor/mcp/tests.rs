@@ -60,6 +60,8 @@ fn event_log_snapshot_returns_most_recent_window_in_order() {
     assert_eq!(events[2]["i"], 5);
     assert_eq!(events[0]["mcpSeq"], 3);
     assert_eq!(snap["latestSeq"], 5);
+    assert_eq!(snap["truncated"], true);
+    assert_eq!(snap["hint"], crate::editor::mcp::caps::TRUNCATED_HINT);
 
     let filtered = log.snapshot(2, 10, Some("tick"));
     let filtered_events = filtered["events"].as_array().unwrap();
@@ -106,9 +108,11 @@ fn state_snapshot_defaults() {
     let app = EditorApp::new(Cli::default());
     let value = snapshot(&app, false, None);
     assert!(value.get("editor").is_some());
-    assert!(value.get("world").is_some());
-    let subset = snapshot(&app, false, Some(&["editor".to_string()]));
-    assert!(subset.get("world").is_none());
+    assert!(value.get("world").is_none());
+    assert!(value.get("scenes").is_none());
+    let subset = snapshot(&app, false, Some(&["world".to_string()]));
+    assert!(subset.get("world").is_some());
+    assert!(subset.get("editor").is_none());
     let parsed = parse_sections(Some(&json!(["editor", "world"]))).unwrap();
     assert_eq!(parsed.len(), 2);
 }

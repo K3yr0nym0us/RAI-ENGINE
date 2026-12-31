@@ -2,8 +2,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use super::caps;
+
 const MAX_DEPTH: usize = 6;
-const MAX_ENTRIES: usize = 500;
+const MAX_ENTRIES: usize = 100;
 
 fn allowed_extension(ext: &str) -> bool {
     matches!(
@@ -114,12 +116,16 @@ pub(crate) fn list_asset_files(dir: &str) -> Result<Value, String> {
     let mut files = Vec::new();
     let mut truncated = false;
     walk(&root, 0, &mut files, &mut truncated);
-    Ok(json!({
+    let mut out = json!({
         "dir": root.to_string_lossy().to_string(),
         "count": files.len(),
         "truncated": truncated,
         "files": files,
-    }))
+    });
+    if truncated {
+        caps::add_hint(&mut out);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

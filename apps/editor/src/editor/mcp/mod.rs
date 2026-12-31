@@ -1,6 +1,7 @@
 pub(crate) mod activity;
 pub(crate) mod asset_files;
 pub(crate) mod authoring;
+pub(crate) mod caps;
 pub(crate) mod catalog;
 pub(crate) mod command_catalog;
 pub(crate) mod coordination;

@@ -3,14 +3,14 @@
 Tools use `rai_engine_`; arguments are in their schemas; this page covers the rest.
 
 ## Spend little context
-- `state`: ask only needed `sections` (default editor, selection, world, scenes, assets, ui). `project` is a compact summary of scenes (mesh geometry stripped); `events` is recent log. Never request full scenes.
+- `state`: no sections = tiny editor summary; ask only the sections the task needs. `project` has counts and compact scene summaries; `events` is recent log.
 - `list_entities`: read-only active-scene list. Filters: `name` substring, exact `category`/`kind`/`blueprint_id`, `min`/`max` box; `fields` picks data, byte-capped, follow `next_offset`.
 - `get_entity`: full data of one 3D entity by `id` (with `version`); prefer over listing all.
 - `list_particle_emitters`: read-only live 3D particle emitters (id, material, enabled, position, light intensity/range/cast_shadows and parameters); use before patching one by id.
 - Only tool results and `docs/ai` are knowledge: never read other files. Narrow results with filters.
 - `engine_catalog`: `filter` narrows (e.g. "water"), or read commands.md. `describe_command`: unknown commands only; `required` appears only when true.
-- `engine_events`: `event` filter; oldest first, byte-capped pages with `has_more`/`last_seq` (next `after_seq`). `logs`: `after_seq`/`min_level`.
-- `export_save_snapshot` is rejected for agents; other scenes appear compactly in `state` `project`.
+- `engine_events`: `event` filter; oldest first, byte-capped pages with `has_more`/`last_seq` (next `after_seq`). `logs`: `after_seq`/`min_level`. Read tools cap output and report `truncated`/`hint`; narrow with filters.
+- `export_save_snapshot` is rejected for agents; other scenes appear as counts in `state` `project`.
 - `screenshot`: only for fine detail or a specific visual difference; if you cannot read images, use list_entities and logs.
 
 ## Sending commands

@@ -10,6 +10,8 @@ use crate::editor::ui::sidebar_left::{TooltipDraft, sync_command};
 use crate::editor::user_textures;
 use rai_engine_core::player_ui::scope::{UI_KINDS, UiSlot};
 
+use super::caps;
+
 pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Value, String> {
     let args = args
         .as_object()
@@ -79,14 +81,7 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
     }
     match action {
         "list_screens" => Ok(list_screens(app)),
-        "list_project_textures" => Ok(Value::Array(
-            user_textures::list(&app.project_state)
-                .iter()
-                .map(|t| {
-                    json!({ "id": t.id, "name": t.name, "path": t.path, "category": t.category })
-                })
-                .collect(),
-        )),
+        "list_project_textures" => Ok(list_project_textures(app)),
         "import_texture" => {
             let source = std::path::Path::new(required_str(args, "path")?);
             let category = required_str(args, "category")?;
@@ -161,7 +156,13 @@ pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Val
                 }
                 blueprints.push(entry);
             }
-            Ok(json!({ "blueprints": blueprints }))
+            let (blueprints, total, truncated) =
+                caps::take_limit(blueprints, caps::DEFAULT_PAGE_LIMIT);
+            let mut out = json!({ "blueprints": blueprints, "total": total });
+            if truncated {
+                caps::add_hint(&mut out);
+            }
+            Ok(out)
         }
         "create_blueprint" => create_blueprint(app, args),
         "place_blueprint" => place_blueprint(app, args),
@@ -231,40 +232,45 @@ fn list_tooltips(app: &EditorApp, args: &Map<String, Value>) -> Result<Value, St
         ),
         _ => None,
     };
-    let Some(owner_id) = owner else {
-        return Ok(json!({ "tooltips": app.project_state.interaction_tooltips }));
-    };
-    let (assigned, enabled) = interactable_of(app, owner_id);
-    let tooltips: Vec<Value> = app
-        .project_state
-        .interaction_tooltips
-        .iter()
-        .filter(|tooltip| {
-            let def_owner = tooltip.get("owner_entity_id").and_then(Value::as_u64);
-            let id = tooltip.get("id").and_then(Value::as_str);
-            def_owner == Some(owner_id)
-                || (def_owner.is_none()
+    let all: Vec<Value> = if let Some(owner_id) = owner {
+        let (assigned, enabled) = interactable_of(app, owner_id);
+        app.project_state
+            .interaction_tooltips
+            .iter()
+            .filter(|tooltip| {
+                let def_owner = tooltip.get("owner_entity_id").and_then(Value::as_u64);
+                let id = tooltip.get("id").and_then(Value::as_str);
+                def_owner == Some(owner_id)
+                    || (def_owner.is_none()
+                        && assigned
+                            .as_deref()
+                            .is_some_and(|assigned| Some(assigned) == id))
+            })
+            .map(|tooltip| {
+                let id = tooltip.get("id").and_then(Value::as_str);
+                let active = enabled
                     && assigned
                         .as_deref()
-                        .is_some_and(|assigned| Some(assigned) == id))
-        })
-        .map(|tooltip| {
-            let id = tooltip.get("id").and_then(Value::as_str);
-            let active = enabled
-                && assigned
-                    .as_deref()
-                    .is_some_and(|assigned| Some(assigned) == id);
-            let mut value = tooltip.clone();
-            if let Some(object) = value.as_object_mut() {
-                object.insert("active".into(), json!(active));
-                object
-                    .entry("owner_entity_id".to_string())
-                    .or_insert_with(|| json!(owner_id));
-            }
-            value
-        })
-        .collect();
-    Ok(json!({ "tooltips": tooltips }))
+                        .is_some_and(|assigned| Some(assigned) == id);
+                let mut value = tooltip.clone();
+                if let Some(object) = value.as_object_mut() {
+                    object.insert("active".into(), json!(active));
+                    object
+                        .entry("owner_entity_id".to_string())
+                        .or_insert_with(|| json!(owner_id));
+                }
+                value
+            })
+            .collect()
+    } else {
+        app.project_state.interaction_tooltips.clone()
+    };
+    let (tooltips, total, truncated) = caps::take_limit(all, caps::DEFAULT_PAGE_LIMIT);
+    let mut out = json!({ "tooltips": tooltips, "total": total });
+    if truncated {
+        caps::add_hint(&mut out);
+    }
+    Ok(out)
 }
 
 /// Assigned tooltip and whether the entity is interactable; the engine wins
@@ -339,6 +345,7 @@ fn list_screens(app: &EditorApp) -> Value {
         app.ui_screens
             .list(kind)
             .iter()
+            .take(caps::DEFAULT_PAGE_LIMIT)
             .map(|s| {
                 let active = UiSlot::of(kind, &s.id)
                     .is_some_and(|slot| app.ui_active(slot).as_ref() == Some(&s.id));
@@ -351,10 +358,38 @@ fn list_screens(app: &EditorApp) -> Value {
             })
             .collect()
     };
-    json!({
+    let totals = [
+        app.ui_screens.player.len(),
+        app.ui_screens.menu.len(),
+        app.ui_screens.belt.len(),
+        app.ui_screens.life.len(),
+    ];
+    let truncated = totals.iter().any(|&total| total > caps::DEFAULT_PAGE_LIMIT);
+    let mut out = json!({
         "player": list("player"), "menu": list("menu"),
         "belt": list("belt"), "life": list("life"),
-    })
+        "counts": {
+            "player": totals[0], "menu": totals[1],
+            "belt": totals[2], "life": totals[3],
+        },
+    });
+    if truncated {
+        caps::add_hint(&mut out);
+    }
+    out
+}
+
+fn list_project_textures(app: &EditorApp) -> Value {
+    let textures: Vec<Value> = user_textures::list(&app.project_state)
+        .iter()
+        .map(|t| json!({ "id": t.id, "name": t.name, "path": t.path, "category": t.category }))
+        .collect();
+    let (textures, total, truncated) = caps::take_limit(textures, caps::DEFAULT_PAGE_LIMIT);
+    let mut out = json!({ "textures": textures, "total": total });
+    if truncated {
+        caps::add_hint(&mut out);
+    }
+    out
 }
 
 fn find_screen(
@@ -832,219 +867,5 @@ fn next_tooltip_id(list: &[Value]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::editor::cli::Cli;
-
-    fn app() -> EditorApp {
-        EditorApp::new(Cli::default())
-    }
-
-    #[test]
-    fn menu_screen_keeps_script_and_open_key() {
-        let mut app = app();
-        let created = run(
-            &mut app,
-            "create_screen",
-            &json!({"scope":"menu","name":"Victory"}),
-        )
-        .unwrap();
-        let id = created["id"].clone();
-        run(
-            &mut app,
-            "update_screen",
-            &json!({"id": id, "script":"fn on_ui_start() {}", "open_key":"f5"}),
-        )
-        .unwrap();
-        let screen = app.ui_screens.menu.iter().find(|s| s.name == "Victory");
-        let screen = screen.expect("screen");
-        assert_eq!(screen.open_key, "F5");
-        assert_eq!(screen.script_rhai, "fn on_ui_start() {}");
-        run(&mut app, "delete_screen", &json!({"id": id})).unwrap();
-        assert!(app.ui_screens.menu.iter().all(|s| s.name != "Victory"));
-    }
-
-    #[test]
-    fn tooltip_crud_reaches_project_state() {
-        let mut app = app();
-        let first = run(
-            &mut app,
-            "create_tooltip",
-            &json!({"name":"Door","entity_id":4}),
-        )
-        .unwrap();
-        let second = run(
-            &mut app,
-            "create_tooltip",
-            &json!({"name":"Key","entity_id":4}),
-        )
-        .unwrap();
-        assert_ne!(first["id"], second["id"]);
-        run(
-            &mut app,
-            "update_tooltip",
-            &json!({"id": first["id"], "key":"e", "max_distance": 2.5}),
-        )
-        .unwrap();
-        let door = app
-            .project_state
-            .interaction_tooltips
-            .iter()
-            .find(|t| t["id"] == first["id"])
-            .expect("tooltip");
-        assert_eq!(door["name"], "Door");
-        assert_eq!(door["key"], "E");
-        assert_eq!(door["max_distance"], "2.5");
-        run(&mut app, "delete_tooltip", &json!({"id": first["id"]})).unwrap();
-        assert!(run(&mut app, "delete_tooltip", &json!({"id": first["id"]})).is_err());
-    }
-
-    #[test]
-    fn list_tooltips_filters_owner_and_reports_active_state() {
-        let mut app = app();
-        let before = app.project_state.interaction_tooltips.len();
-        let door = run(
-            &mut app,
-            "create_tooltip",
-            &json!({
-                "name": "Door",
-                "entity_id": 4,
-                "action": "animation",
-                "animation_id": "open",
-                "max_distance": 2.5,
-            }),
-        )
-        .unwrap();
-        let _key = run(
-            &mut app,
-            "create_tooltip",
-            &json!({"name": "Key", "entity_id": 5}),
-        )
-        .unwrap();
-        app.project_state.entity_meta.insert(
-            "4".into(),
-            json!({"interactable": {"enabled": true, "tooltip_id": door["id"]}}),
-        );
-
-        let listed = run(&mut app, "list_tooltips", &json!({"owner_entity_id": 4})).unwrap();
-        let tooltips = listed["tooltips"].as_array().unwrap();
-        assert_eq!(tooltips.len(), 1);
-        let tooltip = &tooltips[0];
-        assert_eq!(tooltip["id"], door["id"]);
-        assert_eq!(tooltip["owner_entity_id"], 4);
-        assert_eq!(tooltip["name"], "Door");
-        assert_eq!(tooltip["action"], "animation");
-        assert_eq!(tooltip["animation_id"], "open");
-        assert_eq!(tooltip["max_distance"], "2.5");
-        assert_eq!(tooltip["active"], true);
-
-        let alias = run(
-            &mut app,
-            "list_tooltips",
-            &json!({"entity_id": 4, "compact": true}),
-        )
-        .unwrap();
-        assert_eq!(alias["tooltips"], listed["tooltips"]);
-        let other = run(&mut app, "list_tooltips", &json!({"owner_entity_id": 5})).unwrap();
-        assert_eq!(other["tooltips"].as_array().unwrap().len(), 1);
-        assert_eq!(other["tooltips"][0]["active"], false);
-
-        app.project_state
-            .entity_meta
-            .get_mut("4")
-            .expect("entity 4")["interactable"]["enabled"] = json!(false);
-        let inactive = run(&mut app, "list_tooltips", &json!({"owner_entity_id": 4})).unwrap();
-        assert_eq!(inactive["tooltips"][0]["active"], false);
-
-        let all = run(&mut app, "list_tooltips", &json!({})).unwrap();
-        assert_eq!(all["tooltips"].as_array().unwrap().len(), before + 2);
-    }
-
-    #[test]
-    fn actions_without_args_say_so() {
-        let mut app = app();
-        let err = run(&mut app, "list_screens", &json!({"compact": true})).unwrap_err();
-        assert!(err.contains("list_screens takes no arguments"), "{err}");
-        assert!(!err.contains("expected:"), "{err}");
-    }
-
-    #[test]
-    fn blueprint_update_and_delete_unlink_entities() {
-        let mut app = app();
-        app.project_state.blueprints = vec![json!({"id":"bp_1","name":"a"})];
-        app.project_state
-            .entity_meta
-            .insert("4".into(), json!({"blueprintId":"bp_1"}));
-        run(
-            &mut app,
-            "update_blueprint",
-            &json!({"id":"bp_1","name":"b"}),
-        )
-        .unwrap();
-        assert_eq!(app.project_state.blueprints[0]["name"], "b");
-        run(&mut app, "delete_blueprint", &json!({"id":"bp_1"})).unwrap();
-        assert!(app.project_state.blueprints.is_empty());
-        assert!(
-            app.project_state.entity_meta["4"]
-                .get("blueprintId")
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn generated_blueprints_are_listed_and_updated_through_mcp() {
-        let mut app = app();
-        app.worldgen.apply_engine_blueprints(&json!({
-            "blueprints": [{
-                "id": "worldgen:biome:forest:fir_tree_01:0",
-                "name": "Fir Tree",
-                "category": "environment",
-                "colision": false,
-                "physics_enabled": false,
-                "physics_type": "static",
-                "scale": [1.0, 1.0, 1.0],
-                "rotation": [0.0, 0.0, 0.0, 1.0],
-                "worldgen": true
-            }]
-        }));
-        let listed = run(&mut app, "list_blueprints", &json!({})).unwrap();
-        assert!(listed["blueprints"].as_array().unwrap().iter().any(|bp| {
-            bp["id"] == "worldgen:biome:forest:fir_tree_01:0" && bp["generated"] == true
-        }));
-        run(
-            &mut app,
-            "update_blueprint",
-            &json!({
-                "id": "worldgen:biome:forest:fir_tree_01:0",
-                "name": "Pine",
-                "scale": [2.0, 2.0, 2.0],
-                "physics_enabled": true
-            }),
-        )
-        .unwrap();
-        let commands = app.pending_engine.borrow();
-        let command = commands.last().expect("command");
-        assert_eq!(command["cmd"], json!("update_blueprint"));
-        assert_eq!(
-            command["blueprint_id"],
-            json!("worldgen:biome:forest:fir_tree_01:0")
-        );
-        assert_eq!(command["name"], json!("Pine"));
-        assert_eq!(command["scale"], json!([2.0, 2.0, 2.0]));
-        assert_eq!(command["physics_enabled"], json!(true));
-        drop(commands);
-        let entry = app
-            .worldgen
-            .find_engine_blueprint("worldgen:biome:forest:fir_tree_01:0")
-            .expect("entry");
-        assert_eq!(entry["name"], json!("Pine"));
-        assert_eq!(entry["physics_enabled"], json!(true));
-        assert_eq!(entry["colision"], json!(true));
-    }
-
-    #[test]
-    fn unknown_arguments_are_rejected() {
-        let error = run(&mut app(), "create_screen", &json!({"scop":"menu"})).unwrap_err();
-        assert!(error.contains("scop"));
-    }
-}
+#[path = "authoring_tests.rs"]
+mod tests;

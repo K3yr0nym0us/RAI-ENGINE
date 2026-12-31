@@ -4,6 +4,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 
+use super::caps;
+
 const MAX_EVENTS: usize = 500;
 const DEFAULT_LIMIT: usize = 30;
 /// Serialized payload ceiling: MCP clients truncate around 11 KB.
@@ -93,12 +95,20 @@ impl EventLog {
             }
             matched.push(with_seq(&entry.value, entry.seq));
         }
-        let start = matched.len().saturating_sub(limit);
+        let total = matched.len();
+        let start = total.saturating_sub(limit);
         let events = matched.split_off(start);
-        json!({
+        let truncated = events.len() < total;
+        let mut out = json!({
             "latestSeq": latest_seq,
             "events": events,
-        })
+            "total": total,
+            "truncated": truncated,
+        });
+        if truncated {
+            caps::add_hint(&mut out);
+        }
+        out
     }
 
     /// Forward page after `after_seq`, oldest first, capped by count and bytes.
@@ -140,13 +150,18 @@ impl EventLog {
             .and_then(Value::as_u64)
             .unwrap_or(after_seq);
         let byte_capped = has_more && returned < limit.min(total_matched);
-        json!({
+        let mut out = json!({
             "latestSeq": latest_seq,
             "events": events,
             "has_more": has_more,
             "last_seq": last_seq,
             "byte_capped": byte_capped,
-        })
+            "truncated": has_more,
+        });
+        if has_more {
+            caps::add_hint(&mut out);
+        }
+        out
     }
 
     pub(crate) fn wait_for(
