@@ -5,6 +5,7 @@ pub use mesh::GridConfig;
 
 use rai_engine_core::terraform::{TerraformRotateHeld, TerraformShape};
 
+use crate::engine3d::config_3d::cut::CutToolSettings;
 use crate::engine3d::config_3d::plane_tools::PlaneToolKind;
 use crate::engine3d::config_3d::sculpt::{SculptBrush, tool::SculptCursor};
 
@@ -43,6 +44,11 @@ pub enum ActiveTool {
         rotate_held: TerraformRotateHeld,
         cursor: Option<SculptCursor>,
     },
+    /// Boolean cut tool: outline preview on a figure or merged surface.
+    Cut {
+        settings: CutToolSettings,
+        cursor: Option<SculptCursor>,
+    },
 }
 
 pub fn is_editor_placement_tool(tool: &ActiveTool) -> bool {
@@ -53,6 +59,7 @@ pub fn is_editor_placement_tool(tool: &ActiveTool) -> bool {
             | ActiveTool::PlaceParticleEmitter { .. }
             | ActiveTool::Terraform { .. }
             | ActiveTool::ObjectSculpt { .. }
+            | ActiveTool::Cut { .. }
     )
 }
 

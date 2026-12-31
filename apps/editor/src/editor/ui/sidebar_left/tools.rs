@@ -95,6 +95,15 @@ pub(super) fn tools_body(
             crate::editor::i18n::tr(locale, "Open object sculpt tool"),
         ));
         cards.push((
+            Some("cut_tool"),
+            icons::SCISSORS,
+            crate::editor::i18n::tr(locale, "Cut"),
+            crate::editor::i18n::tr(locale, "Shape"),
+            crate::editor::i18n::tr(locale, "Cut tool"),
+            crate::editor::theme::INFO,
+            crate::editor::i18n::tr(locale, "Open cut tool"),
+        ));
+        cards.push((
             Some("socket_config"),
             icons::TREE_STRUCTURE,
             "Socket",
@@ -153,6 +162,16 @@ pub(super) fn tools_body(
                                         ui, icon, top, bottom, label, *color, active, tooltip,
                                     ) {
                                         actions.push(LeftAction::OpenSculptPicker);
+                                    }
+                                }
+                                Some("cut_tool") => {
+                                    let active = state.cut.active
+                                        || state.active_tool
+                                            == Some(crate::editor::ui::cut_modal::CUT_TOOL_ID);
+                                    if widgets::tool_card_click(
+                                        ui, icon, top, bottom, label, *color, active, tooltip,
+                                    ) {
+                                        actions.push(LeftAction::OpenCutPicker);
                                     }
                                 }
                                 Some("socket_config") => {

@@ -1,0 +1,37 @@
+feature: object_cut_3d
+scope: 3D editor and engine
+
+targets:
+  cuttable: [figures, merged entities]
+  excluded: [imported models (static or skinned), characters, NPC, player, terrain, colliders, triggers]
+
+tool:
+  card: Tools panel
+  viewport:
+    preview: shape outline on the aimed surface (tangent plane)
+    left: cut along the surface normal into the object
+    esc: exit
+    disabled: play mode
+  preview_shapes: [circle, square, rectangle, triangle]
+  events: [cut_tool_changed { active }, entity_cut { source_id, result_id }]
+
+geometry:
+  method: manifold-rust boolean subtraction, built in world space and applied in the entity local space
+  shapes: { circle: width is diameter, square: width is side, rectangle: width x height, triangle: width x height }
+  depth: optional metres into the surface; absent cuts through the whole object
+  rotation_degrees: rotation of the shape about the cut normal
+  output: watertight mesh, same entity id, transform, local pivot, materials/textures, category, scripts and tooltips
+  interior_faces: use the entity's primary material and planar UVs
+  rejection: cuts that miss the object, delete the whole object, fail the boolean or exceed mesh limits
+  collision: static trimesh of the real surface, so the hole is passable
+
+entity:
+  result: the figure becomes a "[Merged]" entity whose merged_mesh.origin keeps the reset shape
+  undo: one step per cut (RestoreSculpt)
+  persistence: merged_mesh in the save manifest, validated by MergedMesh::validate
+  inherited: copy/paste, blueprints, merge, GLB export, Play and built games use the merged entity paths
+  background: background_task kind cut_entity; source is checked unchanged before applying
+
+commands: # 3D only, see describe_command
+  cut_entity: { id, shape, position, normal, width, height, depth, rotation_degrees }
+  set_cut_tool: { active, shape, width, height, depth, rotation_degrees }

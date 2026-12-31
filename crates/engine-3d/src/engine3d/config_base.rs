@@ -168,6 +168,7 @@ impl State {
         self.hovered_gizmo_axis = None;
         self.active_gizmo_axis = None;
         self.ctrl_held = false;
+        self.deactivate_cut();
         self.active_tool = ActiveTool::None;
         self.quick_build_ghost_id = None;
         self.quick_build_group_ghosts.clear();
@@ -764,6 +765,7 @@ impl State {
         self.hovered_gizmo_axis = None;
         self.active_gizmo_axis = None;
         self.ctrl_held = false;
+        self.deactivate_cut();
         self.active_tool = ActiveTool::None;
         self.quick_build_ghost_id = None;
         self.quick_build_group_ghosts.clear();

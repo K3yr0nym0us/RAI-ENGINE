@@ -187,6 +187,7 @@ fn set_preview_playing(app: &mut EditorApp, playing: bool) {
         rai_engine_vulkan::gpu::reset_validation_stats();
         // Al entrar en play el motor resetea `active_tool` sin `ToolCancelled`:
         // el hint de colocación no debe sobrevivir ni dibujarse sobre el juego.
+        crate::editor::ui::cut_modal::deactivate_cut_tool(app);
         app.placement_hint = None;
         if app.left_sidebar.figure_placing {
             crate::editor::ui::shape_tool_modal::close_shapes_window(app);

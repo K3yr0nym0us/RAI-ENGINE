@@ -147,6 +147,7 @@ impl State {
             window,
             glb_export: Default::default(),
             merge_job: Default::default(),
+            cut_job: Default::default(),
             vulkan: vulkan.clone(),
             size,
             clear_color: [0.72, 0.86, 0.98, 1.0],

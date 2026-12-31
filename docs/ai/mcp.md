@@ -16,8 +16,8 @@ Tools use `rai_engine_`; arguments are in their schemas; this page covers the re
 ## Sending commands
 - `engine_command {"commands":[{...},{...}]}` runs a batch in order; all validated first, one invalid rejects the batch.
 - Immediate engine errors return as `engineErrors`.
-- `wait_for` (with optional `match`, `timeout_ms`): `entity_selected` (select_entity), `preview_playing_changed` (set_preview_playing), `entities_merged` (merge/fuse), `glb_exported` (export_glb), `object_sculpted`, `editor_scenes_updated` (scene create/switch/delete), `editor_save_finished` (save_project). Timeout sets `timedOut`: check logs before retrying. A `stillRunning` result is accepted, not an error: do not resend; check events/logs with `since_seq`.
-- Merge/fuse and export_glb run in the background: watch `background_task` for progress/end. Fusion creates its entity only on completion; `createdIds` is empty at dispatch, so `wait_for: "entities_merged"` and use `parent_id`.
+- `wait_for` (with optional `match`, `timeout_ms`): `entity_selected` (select_entity), `preview_playing_changed` (set_preview_playing), `entities_merged` (merge/fuse), `entity_cut` (cut_entity), `glb_exported` (export_glb), `object_sculpted`, `editor_scenes_updated` (scene create/switch/delete), `editor_save_finished` (save_project). Timeout sets `timedOut`: check logs before retrying. A `stillRunning` result is accepted, not an error: do not resend; check events/logs with `since_seq`.
+- Merge/fuse, cut_entity and export_glb run in the background: watch `background_task` for progress/end. Fusion creates its entity only on completion; `createdIds` is empty at dispatch, so `wait_for: "entities_merged"` and use `parent_id`.
 - Creating commands return `createdIds` (aggregate; per command when non-empty); async ones (background tasks, worldgen, deferred streaming) report via events/`list_entities`. Ids persist.
 - `request_key` on `engine_command`/`editor_action`: a repeated key returns the first result without re-running, even after a timeout.
 - Optional `agent_id`, `scene_id` (must be active) and `expected_versions` (`{"<id>": n}` from read tools or write `versions`).

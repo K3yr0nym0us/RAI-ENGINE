@@ -309,6 +309,144 @@ pub fn union_solids(solids: &[SourceSolid], materials: &[Material]) -> Result<Un
     union_solids_with_progress(solids, materials, &AtomicBool::new(false), |_, _| {})
 }
 
+/// Subtracts `cutter` from `object` in place, keeping the object's pivot (its
+/// local origin) and its part boxes. Cutter triangles carry their material
+/// index like the object's own triangles. Fails when the boolean would remove
+/// the whole object or when the cutter does not touch it.
+pub fn subtract_solid_with_progress(
+    object: &SourceSolid,
+    cutter: &SourceSolid,
+    materials: &[Material],
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(u32, u32),
+) -> Result<MergedMesh, String> {
+    let box_count = object.boxes.len();
+    if box_count == 0 || box_count > MAX_PARTS {
+        return Err("Invalid object parts".into());
+    }
+    if cutter.triangles.is_empty() {
+        return Err("The cut shape has no geometry".into());
+    }
+    let corner_count = (object.triangles.len() + cutter.triangles.len()) * 3;
+    if corner_count > MAX_VERTICES * 3 {
+        return Err("The object is too detailed to cut".into());
+    }
+    let finite = object
+        .triangles
+        .iter()
+        .chain(cutter.triangles.iter())
+        .all(|t| t.p.iter().all(|p| p.is_finite()) && t.material < materials.len());
+    if !finite {
+        return Err("The object has invalid geometry".into());
+    }
+    let cancelled = || cancel.load(Ordering::Relaxed);
+    if cancelled() {
+        return Err(MERGE_CANCELLED.into());
+    }
+    let mut indexed = vec![weld(object), weld(cutter)];
+    snap_planes(&mut indexed);
+    if cancelled() {
+        return Err(MERGE_CANCELLED.into());
+    }
+    let mut surfaces = Vec::new();
+    let object_triangles = surfaces_of(object, &indexed[0], &mut surfaces);
+    let cutter_surface_start = surfaces.len();
+    let cutter_triangles = surfaces_of(cutter, &indexed[1], &mut surfaces);
+    // Subtract flips the cutter triangles in the result, so its outward
+    // normals become the inward normals of the hole walls.
+    for surface in &mut surfaces[cutter_surface_start..] {
+        surface.n = surface.n.map(|n| -n);
+        surface.plane = -surface.plane;
+    }
+    if cancelled() {
+        return Err(MERGE_CANCELLED.into());
+    }
+    progress(1, 2);
+    let object_solid = to_manifold(&indexed[0].points, &object_triangles)?;
+    let cutter_solid = to_manifold(&indexed[1].points, &cutter_triangles)?;
+    let before = object_solid.volume();
+    if before <= 0.0 {
+        return Err("The object has no volume".into());
+    }
+    if cutter_solid.volume() <= 0.0 {
+        return Err("The cut shape has no volume".into());
+    }
+    if cancelled() {
+        return Err(MERGE_CANCELLED.into());
+    }
+    let result =
+        object_solid.boolean_with_engine(&cutter_solid, OpType::Subtract, BooleanEngine::Auto);
+    if cancelled() {
+        return Err(MERGE_CANCELLED.into());
+    }
+    if result.status() != ManifoldError::NoError {
+        return Err("The boolean cut of these shapes failed".into());
+    }
+    if result.is_empty() {
+        return Err("The cut would delete the whole object".into());
+    }
+    let after = result.volume();
+    if after <= (before * 1e-6).max(1e-9) {
+        return Err("The cut would delete the whole object".into());
+    }
+    if before - after <= 1e-6 + before * 1e-5 {
+        return Err("The cut missed the object".into());
+    }
+    let slack = 1e-6 + before * 1e-4;
+    if after > before + slack {
+        return Err("The boolean cut of these shapes failed".into());
+    }
+    let out = result.get_mesh_gl64(-1);
+    let stride = out.num_prop as usize;
+    let point = |i: u64| {
+        let at = i as usize * stride;
+        DVec3::new(
+            out.vert_properties[at],
+            out.vert_properties[at + 1],
+            out.vert_properties[at + 2],
+        )
+    };
+    if stride < 3 || out.face_id.len() * 3 != out.tri_verts.len() {
+        return Err("The boolean cut returned an incomplete mesh".into());
+    }
+    let mut builders: Vec<SubmeshBuilder> = materials.iter().map(SubmeshBuilder::new).collect();
+    for (tri, &face) in out.tri_verts.as_chunks::<3>().0.iter().zip(&out.face_id) {
+        let surface = surfaces
+            .get(face as usize)
+            .ok_or("The boolean cut lost a surface")?;
+        for &i in tri {
+            let p = point(i);
+            let (normal, uv) = surface.attributes(p);
+            builders[surface.material].push(p, normal, uv);
+        }
+    }
+    let submeshes: Vec<MergedSubmesh> = builders
+        .into_iter()
+        .filter(|b| !b.sub.indices.is_empty())
+        .map(|b| b.sub)
+        .collect();
+    if submeshes.len() > MAX_SUBMESHES {
+        return Err("Too many different materials to cut".into());
+    }
+    let parts = object
+        .boxes
+        .iter()
+        .map(|b| MergedPart {
+            center: b.center.as_vec3().to_array(),
+            rotation: b.rotation.normalize().as_quat().to_array(),
+            half: b.half.abs().as_vec3().to_array(),
+        })
+        .collect();
+    let mesh = MergedMesh {
+        submeshes,
+        parts,
+        origin: None,
+    };
+    mesh.validate()?;
+    progress(2, 2);
+    Ok(mesh)
+}
+
 /// Same as [`union_solids`] with cancellation checks between parts and a
 /// progress callback `(done, total)` where `done` is the parts united so far.
 pub fn union_solids_with_progress(

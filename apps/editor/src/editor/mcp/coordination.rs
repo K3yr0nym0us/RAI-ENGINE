@@ -1330,6 +1330,7 @@ fn command_uses_id_field(cmd: &str) -> bool {
             | "apply_entity_restore"
             | "sculpt_object"
             | "reset_sculpt"
+            | "cut_entity"
     )
 }
 

@@ -138,6 +138,42 @@ pub(crate) fn on_entities_pasted(app: &mut EditorApp, event: &Value) {
     app.request_world_sync();
 }
 
+/// A cut produces a new mesh (in place or under another id): the entity keeps
+/// its scripts and tooltips but loses the primitive geometry and becomes merged.
+pub(crate) fn on_entity_cut(app: &mut EditorApp, event: &Value) {
+    let Some(source) = event.get("source_id").and_then(Value::as_u64) else {
+        return;
+    };
+    let result = event
+        .get("result_id")
+        .and_then(Value::as_u64)
+        .unwrap_or(source);
+    let source_key = source.to_string();
+    if source == result {
+        if let Some(updated) = app
+            .project_state
+            .entity_meta
+            .get(&source_key)
+            .map(|meta| merged_meta(Some(meta)))
+        {
+            app.project_state.entity_meta.insert(source_key, updated);
+        }
+    } else {
+        let inherited = app
+            .project_state
+            .entity_meta
+            .remove(&source_key)
+            .or_else(|| app.removed_entity_meta.remove(&source));
+        app.removed_entity_meta.remove(&source);
+        app.project_state
+            .entity_meta
+            .insert(result.to_string(), merged_meta(inherited.as_ref()));
+    }
+    let scene_id = app.active_scene_id();
+    app.coordination.bump_entity(scene_id, result);
+    app.request_world_sync();
+}
+
 /// Metadata of a merged entity: the first source's, minus its geometry, plus the
 /// marker the properties window reads.
 fn merged_meta(source: Option<&Value>) -> Value {

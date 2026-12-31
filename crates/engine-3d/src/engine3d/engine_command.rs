@@ -926,6 +926,42 @@ pub enum EngineCommand3dOnly {
     ResetSculpt {
         id: u32,
     },
+    /// Boolean subtraction of a shape from a figure or merged entity. The
+    /// result is one undo step and triggers `entity_cut`.
+    CutEntity {
+        id: u32,
+        /// circle | square | rectangle | triangle
+        shape: String,
+        /// World position of the cut centre on the surface.
+        position: [f32; 3],
+        /// Cut direction, pointing into the object.
+        normal: [f32; 3],
+        /// Width in metres (diameter for circle, side for square).
+        width: f32,
+        /// Height in metres; ignored for circle and square.
+        height: f32,
+        /// Depth in metres; absent cuts through.
+        #[serde(default)]
+        depth: Option<f32>,
+        /// Rotation about the cut normal in degrees.
+        #[serde(default)]
+        rotation_degrees: f32,
+    },
+    /// Activates or updates the interactive viewport cut tool (raycast on
+    /// figures/merged entities, outline preview, left click cuts, Esc exits).
+    SetCutTool {
+        active: bool,
+        #[serde(default = "default_cut_shape")]
+        shape: String,
+        #[serde(default = "default_cut_size")]
+        width: f32,
+        #[serde(default = "default_cut_size")]
+        height: f32,
+        #[serde(default)]
+        depth: Option<f32>,
+        #[serde(default)]
+        rotation_degrees: f32,
+    },
     /// Selects one entity as a viewport click would (answers `entity_selected`).
     SelectEntity {
         id: u32,
@@ -955,6 +991,14 @@ pub enum EngineCommand3dOnly {
 
 fn default_particle_material() -> String {
     "fire".to_string()
+}
+
+fn default_cut_shape() -> String {
+    "circle".to_string()
+}
+
+fn default_cut_size() -> f32 {
+    1.0
 }
 
 fn default_water_amount() -> f32 {

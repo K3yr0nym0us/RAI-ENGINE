@@ -450,6 +450,9 @@ impl App {
                                             crate::engine3d::config_compat::ActiveTool::ObjectSculpt {
                                                 ..
                                             } => state.sculpt_press(false),
+                                            crate::engine3d::config_compat::ActiveTool::Cut { .. } => {
+                                                state.cut_press();
+                                            }
                                             _ => {}
                                         }
                                     }
@@ -536,7 +539,8 @@ impl App {
                                     && !state.player_ui_edit_active
                                     && self.entity_grab.is_none()
                                     && !state.terraform_is_active()
-                                    && !state.sculpt_is_active();
+                                    && !state.sculpt_is_active()
+                                    && !state.cut_is_active();
                                 if state.terraform_is_active() {
                                     state.terraform_press(-1);
                                 }
@@ -605,6 +609,7 @@ impl App {
                                     && !state.player_ui_edit_active
                                     && !state.terraform_is_active()
                                     && !state.sculpt_is_active()
+                                    && !state.cut_is_active()
                                 {
                                     keep_cursor_after_click = self.right_click_pos.is_some();
                                     if let (Some(start), Some(cur)) =

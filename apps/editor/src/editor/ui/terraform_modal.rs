@@ -46,6 +46,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     });
 
     if let Some(shape) = chosen {
+        crate::editor::ui::cut_modal::deactivate_cut_tool(app);
         app.left_sidebar.active_tool = Some("terraform");
         app.placement_hint = Some(
             tr(

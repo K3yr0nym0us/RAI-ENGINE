@@ -547,6 +547,7 @@ impl State {
     pub fn clear_scene_content(&mut self) {
         self.cancel_glb_export();
         self.cancel_merge_entities();
+        self.cancel_cut_entities();
         let demo_ids: Vec<u32> = self
             .save_registry
             .meta

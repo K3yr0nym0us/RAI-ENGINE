@@ -12752,6 +12752,26 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Cut entity"
+      },
+      "source": "Cut entity",
+      "template": {
+        "text": "エンティティをカット"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cutting entity…"
+      },
+      "source": "Cutting entity…",
+      "template": {
+        "text": "エンティティをカット中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Completed"
       },
       "source": "Completed",
@@ -12767,6 +12787,86 @@
       "source": "The task could not be completed",
       "template": {
         "text": "タスクを完了できませんでした"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cut"
+      },
+      "source": "Cut",
+      "template": {
+        "text": "切断"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cut tool"
+      },
+      "source": "Cut tool",
+      "template": {
+        "text": "カットツール"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open cut tool"
+      },
+      "source": "Open cut tool",
+      "template": {
+        "text": "カットツールを開く"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activate cut tool"
+      },
+      "source": "Activate cut tool",
+      "template": {
+        "text": "カットツールを有効化"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Deactivate cut tool"
+      },
+      "source": "Deactivate cut tool",
+      "template": {
+        "text": "カットツールを無効化"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Depth (m)"
+      },
+      "source": "Depth (m)",
+      "template": {
+        "text": "深さ (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cut through"
+      },
+      "source": "Cut through",
+      "template": {
+        "text": "貫通してカット"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click on a surface to cut, Esc to exit"
+      },
+      "source": "Click on a surface to cut, Esc to exit",
+      "template": {
+        "text": "サーフェスをクリックしてカット、Esc で終了"
       }
     }
   ]

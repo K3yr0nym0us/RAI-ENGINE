@@ -40,6 +40,8 @@ pub(crate) enum LeftAction {
     OpenTerraformPicker,
     /// Opens the native object sculpt window.
     OpenSculptPicker,
+    /// Opens the native geometry cut tool window.
+    OpenCutPicker,
     /// Abre el catálogo de plugins en su ventana nativa.
     OpenPlugins,
     OpenLegacyWindow(&'static str),
@@ -274,11 +276,18 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
         LeftAction::OpenTerraformPicker => {
             // La ventana nativa elige la forma; al elegirla activa la herramienta.
             app.left_sidebar.sculpt.picker_open = false;
+            app.left_sidebar.cut.picker_open = false;
             app.left_sidebar.terraform_picker_open = true;
         }
         LeftAction::OpenSculptPicker => {
             app.left_sidebar.terraform_picker_open = false;
+            app.left_sidebar.cut.picker_open = false;
             app.left_sidebar.sculpt.picker_open = true;
+        }
+        LeftAction::OpenCutPicker => {
+            app.left_sidebar.terraform_picker_open = false;
+            app.left_sidebar.sculpt.picker_open = false;
+            app.left_sidebar.cut.picker_open = true;
         }
         LeftAction::OpenLegacyWindow(kind) => {
             let scene_id = app.scenes.active_scene_id;
@@ -460,6 +469,9 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
             app.left_sidebar.font_details = Some(asset);
         }
         LeftAction::SetActiveTool(tool) => {
+            if tool != crate::editor::ui::cut_modal::CUT_TOOL_ID {
+                crate::editor::ui::cut_modal::deactivate_cut_tool(app);
+            }
             app.left_sidebar.active_tool = if tool.is_empty() { None } else { Some(tool) };
             // Cambiar de herramienta despawna el ghost en silencio en el motor
             // (sin `ToolCancelled` en la rama no vacía): el hint no debe sobrevivir.
@@ -507,6 +519,7 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
         }
         LeftAction::OpenShapesTool => {
             // Open the picker window with NO figure selected and no placement.
+            crate::editor::ui::cut_modal::deactivate_cut_tool(app);
             app.left_sidebar.shapes_window_open = true;
             app.left_sidebar.figure_placing = false;
             app.left_sidebar.box_shape_tool.shape = None;

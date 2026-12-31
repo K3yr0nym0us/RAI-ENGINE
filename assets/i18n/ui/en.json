@@ -12752,6 +12752,26 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Cut entity"
+      },
+      "source": "Cut entity",
+      "template": {
+        "text": "Cut entity"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cutting entity…"
+      },
+      "source": "Cutting entity…",
+      "template": {
+        "text": "Cutting entity…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Completed"
       },
       "source": "Completed",
@@ -12767,6 +12787,86 @@
       "source": "The task could not be completed",
       "template": {
         "text": "The task could not be completed"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cut"
+      },
+      "source": "Cut",
+      "template": {
+        "text": "Cut"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cut tool"
+      },
+      "source": "Cut tool",
+      "template": {
+        "text": "Cut tool"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open cut tool"
+      },
+      "source": "Open cut tool",
+      "template": {
+        "text": "Open cut tool"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activate cut tool"
+      },
+      "source": "Activate cut tool",
+      "template": {
+        "text": "Activate cut tool"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Deactivate cut tool"
+      },
+      "source": "Deactivate cut tool",
+      "template": {
+        "text": "Deactivate cut tool"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Depth (m)"
+      },
+      "source": "Depth (m)",
+      "template": {
+        "text": "Depth (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cut through"
+      },
+      "source": "Cut through",
+      "template": {
+        "text": "Cut through"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click on a surface to cut, Esc to exit"
+      },
+      "source": "Click on a surface to cut, Esc to exit",
+      "template": {
+        "text": "Click on a surface to cut, Esc to exit"
       }
     }
   ]

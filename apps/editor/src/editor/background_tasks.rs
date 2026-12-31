@@ -15,6 +15,7 @@ pub const DONE_LINGER: Duration = Duration::from_secs(3);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TaskKind {
     MergeEntities,
+    CutEntity,
     ExportGlb,
 }
 
@@ -22,6 +23,7 @@ impl TaskKind {
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "merge_entities" => Some(Self::MergeEntities),
+            "cut_entity" => Some(Self::CutEntity),
             "export_glb" => Some(Self::ExportGlb),
             _ => None,
         }
@@ -31,6 +33,7 @@ impl TaskKind {
     pub fn title_key(self) -> &'static str {
         match self {
             Self::MergeEntities => "Merge entities",
+            Self::CutEntity => "Cut entity",
             Self::ExportGlb => "Export GLB",
         }
     }
@@ -39,6 +42,7 @@ impl TaskKind {
     pub fn running_key(self) -> &'static str {
         match self {
             Self::MergeEntities => "Merging entities…",
+            Self::CutEntity => "Cutting entity…",
             Self::ExportGlb => "Exporting .glb…",
         }
     }

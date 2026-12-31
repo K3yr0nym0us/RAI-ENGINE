@@ -118,6 +118,9 @@ impl EditorApplication {
             Some(NativeModal::ObjectSculpt) => {
                 editor.app.left_sidebar.sculpt.picker_open = false;
             }
+            Some(NativeModal::CutTool) => {
+                editor.app.left_sidebar.cut.picker_open = false;
+            }
             Some(NativeModal::ConvertToBlueprint) => {
                 // Cerrar con la X equivale a cancelar: vuelve al inspector si
                 // la conversión se abrió desde él.
@@ -479,6 +482,7 @@ impl EditorApplication {
             if let Some(editor) = self.editor.as_mut() {
                 editor.app.left_sidebar.terraform_picker_open = false;
                 editor.app.left_sidebar.sculpt.picker_open = false;
+                editor.app.left_sidebar.cut.picker_open = false;
                 editor.terraform_window = None;
             }
             return;

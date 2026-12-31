@@ -126,6 +126,44 @@ impl State {
                 self.reset_sculpt_ipc(id);
                 None
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::CutEntity {
+                id,
+                shape,
+                position,
+                normal,
+                width,
+                height,
+                depth,
+                rotation_degrees,
+            }) => {
+                match crate::engine3d::merge::cut::CutShape::parse(&shape) {
+                    Ok(shape) => self.cut_entity_ipc(
+                        id,
+                        crate::engine3d::merge::cut::CutGeometry {
+                            shape,
+                            position: glam::Vec3::from_array(position),
+                            normal: glam::Vec3::from_array(normal),
+                            width,
+                            height,
+                            depth,
+                            rotation_degrees,
+                        },
+                    ),
+                    Err(message) => send_event(&EngineEvent::Error { message }),
+                }
+                None
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetCutTool {
+                active,
+                shape,
+                width,
+                height,
+                depth,
+                rotation_degrees,
+            }) => {
+                self.set_cut_tool_ipc(active, &shape, width, height, depth, rotation_degrees);
+                None
+            }
             _ => Some(cmd),
         }
     }

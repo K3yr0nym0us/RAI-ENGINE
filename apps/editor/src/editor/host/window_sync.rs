@@ -8,6 +8,9 @@ impl EditorWindow {
         // confirmado espera la posici├│n en el mundo.
         let wants_ghost = self.app.right_sidebar.particles.pending_placement.is_some();
         if wants_ghost != self.particle_placement_active && self.app.cli.context.is_3d() {
+            if wants_ghost {
+                crate::editor::ui::cut_modal::deactivate_cut_tool(&mut self.app);
+            }
             let tool = if wants_ghost {
                 "place_particle_emitter"
             } else {
@@ -204,6 +207,8 @@ impl EditorWindow {
             Some(NativeModal::TerraformShape)
         } else if self.app.left_sidebar.sculpt.picker_open {
             Some(NativeModal::ObjectSculpt)
+        } else if self.app.left_sidebar.cut.picker_open {
+            Some(NativeModal::CutTool)
         } else {
             None
         };
@@ -215,10 +220,10 @@ impl EditorWindow {
             return;
         };
         let locale = self.app.cli.locale;
-        let title = if kind == NativeModal::ObjectSculpt {
-            tr(locale, "Object sculpt tool")
-        } else {
-            tr(locale, "Terraforming tool")
+        let title = match kind {
+            NativeModal::ObjectSculpt => tr(locale, "Object sculpt tool"),
+            NativeModal::CutTool => tr(locale, "Cut tool"),
+            _ => tr(locale, "Terraforming tool"),
         }
         .to_string();
         let parent = self.window.as_ref();
@@ -235,6 +240,7 @@ impl EditorWindow {
                 log::error!("[editor] ventana de forma de terraformaci├│n: {error}");
                 self.app.left_sidebar.terraform_picker_open = false;
                 self.app.left_sidebar.sculpt.picker_open = false;
+                self.app.left_sidebar.cut.picker_open = false;
             }
         }
     }
@@ -417,6 +423,7 @@ impl EditorWindow {
             NativeModal::ModelPicker => tr(locale, "Replace model").to_string(),
             NativeModal::TerraformShape => tr(locale, "Terraforming tool").to_string(),
             NativeModal::ObjectSculpt => tr(locale, "Object sculpt tool").to_string(),
+            NativeModal::CutTool => tr(locale, "Cut tool").to_string(),
             NativeModal::ShapeTool => tr(locale, "Figures").to_string(),
             NativeModal::PluginUi => {
                 if !app.plugin_ui_modal.title.is_empty() {
@@ -762,6 +769,9 @@ impl EditorWindow {
                     }
                     NativeModal::ObjectSculpt => {
                         self.app.left_sidebar.sculpt.picker_open = false;
+                    }
+                    NativeModal::CutTool => {
+                        self.app.left_sidebar.cut.picker_open = false;
                     }
                     NativeModal::ConvertToBlueprint => {
                         let from_inspector = self

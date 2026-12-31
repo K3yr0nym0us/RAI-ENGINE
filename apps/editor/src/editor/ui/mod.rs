@@ -24,6 +24,8 @@ pub(crate) mod create_entity_modal;
 pub(crate) mod create_scene_modal;
 /// Cuerpo de la ventana nativa de creación de pantalla UI.
 pub(crate) mod create_ui_screen_modal;
+/// Geometry cut tool settings window body.
+pub(crate) mod cut_modal;
 /// Cuerpo de la ventana nativa de confirmación de borrado de escena.
 pub(crate) mod delete_scene_modal;
 /// Cuerpo de la ventana nativa de confirmación de borrado de pantalla UI.

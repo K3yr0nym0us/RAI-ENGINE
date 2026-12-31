@@ -487,6 +487,8 @@ fn only3d_commands() -> &'static [&'static str] {
         "set_sculpt_tool",
         "sculpt_object",
         "reset_sculpt",
+        "cut_entity",
+        "set_cut_tool",
     ]
 }
 

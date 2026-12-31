@@ -83,7 +83,7 @@ fn error(message: impl Into<String>) {
 
 impl State {
     /// Figures and merged entities; characters and imported models are not.
-    fn is_sculptable(&self, id: EntityId) -> bool {
+    pub(crate) fn is_sculptable(&self, id: EntityId) -> bool {
         self.play_character_entity != Some(id)
             && !self.entity_is_npc_for(id)
             && self
@@ -93,7 +93,7 @@ impl State {
                 .is_some_and(|meta| meta.box_shape.is_some() || meta.merged_mesh.is_some())
     }
 
-    fn sculpt_state(&self, id: EntityId) -> Option<SculptState> {
+    pub(crate) fn sculpt_state(&self, id: EntityId) -> Option<SculptState> {
         let meta = self.save_registry.meta.get(&id)?;
         Some(SculptState {
             box_shape: meta.box_shape.clone(),
@@ -147,29 +147,31 @@ impl State {
             } else {
                 upload(&self.vulkan, &vertices, &sub.indices, "sculpt", None)
             };
-            match parts.get(index).map(|part| part.mesh_idx) {
-                Some(slot) if slot < self.meshes.len() => self.meshes[slot] = gpu,
-                _ => {
-                    parts.push(merged_part(
-                        self.meshes.len(),
-                        component.tex_idx,
-                        sub.color,
-                        component_flat,
-                    ));
-                    self.meshes.push(gpu);
+            let tex_idx = self.ensure_box_shape_texture(&crate::engine3d::ipc::BoxShapeSnapshot {
+                color: sub.color,
+                texture_path: sub.texture_path.clone(),
+                ..Default::default()
+            });
+            let flat = self.figure_tex_uses_flat_color(tex_idx);
+            let slot = match parts.get(index).map(|part| part.mesh_idx) {
+                Some(slot) if slot < self.meshes.len() => {
+                    self.meshes[slot] = gpu;
+                    slot
                 }
-            }
-            if let Some(part) = parts.get_mut(index) {
-                let flat = self.figure_tex_uses_flat_color(part.tex_idx);
-                let rgb = crate::engine3d::mesh::figure_part_base_color(sub.color, flat);
-                part.base_color_factor = [
-                    rgb[0],
-                    rgb[1],
-                    rgb[2],
-                    crate::engine3d::mesh::figure_glass_alpha(sub.color[3]),
-                ];
+                _ => {
+                    let slot = self.meshes.len();
+                    self.meshes.push(gpu);
+                    slot
+                }
+            };
+            let part = merged_part(slot, tex_idx, sub.color, flat);
+            if let Some(existing) = parts.get_mut(index) {
+                *existing = part;
+            } else {
+                parts.push(part);
             }
         }
+        parts.truncate(mesh.submeshes.len());
         let (min, max) = mesh.bounds();
         self.world.insert(id, MeshLocalAabb { min, max });
         self.world.insert(id, StaticModelParts { parts });
@@ -192,7 +194,7 @@ impl State {
     }
 
     /// Makes `id` show, save and collide as `state`.
-    fn apply_sculpt_state(&mut self, id: EntityId, state: &SculptState) {
+    pub(crate) fn apply_sculpt_state(&mut self, id: EntityId, state: &SculptState) {
         let previous = self.sculpt_state(id);
         let previous_figure = previous.and_then(|p| p.box_shape);
         let mut colision = self.entity_colision.get(&id).copied().unwrap_or(true);
@@ -476,7 +478,7 @@ impl State {
     }
 
     /// Nearest sculptable surface under the pixel.
-    fn sculpt_hit(&self, pixel_x: f32, pixel_y: f32) -> Option<SculptCursor> {
+    pub(crate) fn sculpt_hit(&self, pixel_x: f32, pixel_y: f32) -> Option<SculptCursor> {
         let (origin, direction) = self.viewport_ray(pixel_x, pixel_y)?;
         let stroke = self.sculpt_stroke.as_ref();
         let mut best: Option<(f32, SculptCursor)> = None;

@@ -118,6 +118,8 @@ pub struct SidebarLeftState {
     pub(crate) terraform_picker_open: bool,
     /// Object sculpt brush settings; its picker shares the terrain picker's window slot.
     pub(crate) sculpt: crate::editor::ui::sculpt_modal::SculptToolState,
+    /// Geometry cut tool settings; its window shares the terrain picker's slot.
+    pub(crate) cut: crate::editor::ui::cut_modal::CutToolState,
     /// Pestaña activa del selector de blueprints (persiste entre frames).
     pub(crate) quick_build_tab: usize,
     /// Biblioteca de modelos abierta en su ventana nativa.

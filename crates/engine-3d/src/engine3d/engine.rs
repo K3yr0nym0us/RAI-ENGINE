@@ -781,6 +781,8 @@ pub struct State {
     pub(crate) glb_export: crate::engine3d::export::ExportJob,
     /// Background boolean fusion (one at a time; joined on scene/play/shutdown).
     pub(crate) merge_job: crate::engine3d::merge::MergeJob,
+    /// Background boolean cut (one at a time; joined on scene/play/shutdown).
+    pub(crate) cut_job: crate::engine3d::config_3d::cut::CutJob,
     /// Kept last: fields drop in declaration order, so the native window must
     /// outlive every Vulkan object that may touch its surface/device.
     pub window: Arc<Window>,

@@ -344,6 +344,8 @@ impl State {
 
                 if playing {
                     self.cancel_merge_entities();
+                    self.cancel_cut_entities();
+                    self.deactivate_cut();
                 }
                 if playing && self.player_ui_edit_active {
                     self.apply_player_ui_edit_mode(false, None, None);

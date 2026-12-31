@@ -211,6 +211,7 @@ impl EditorApp {
                 // Reset global: el motor sale de la edición HUD (el espejo cae).
                 self.hud_editor.engine_edit_active = false;
                 self.snap_hint_visible = false;
+                crate::editor::ui::cut_modal::clear_cut_state(self);
                 self.left_sidebar.active_tool = None;
                 self.placement_hint = None;
                 self.selected_entity = None;
@@ -840,6 +841,7 @@ impl EditorApp {
                     // (`SetPreviewPlaying` apaga `player_ui_edit_active`):
                     // el espejo cae para que al volver mande la navegación.
                     self.hud_editor.engine_edit_active = false;
+                    crate::editor::ui::cut_modal::clear_cut_state(self);
                 }
                 let stopped = self.preview_playing && !playing;
                 self.preview_playing = playing;
@@ -888,10 +890,25 @@ impl EditorApp {
                 }
                 self.request_world_sync();
             }
+            "cut_tool_changed" => {
+                let active = event
+                    .get("active")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                if active {
+                    crate::editor::ui::cut_modal::activate_cut_state(self);
+                } else {
+                    crate::editor::ui::cut_modal::clear_cut_state(self);
+                }
+            }
+            "entity_cut" => {
+                crate::editor::ui::viewport_menu::on_entity_cut(self, event);
+            }
             "tool_cancelled" | "collider_created" | "execution_area_created" => {
                 if self.left_sidebar.figure_placing {
                     crate::editor::ui::shape_tool_modal::finish_placement(self);
                 }
+                crate::editor::ui::cut_modal::clear_cut_state(self);
                 self.left_sidebar.active_tool = None;
                 self.placement_hint = None;
             }

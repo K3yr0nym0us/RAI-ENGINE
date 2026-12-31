@@ -8,6 +8,7 @@ pub(crate) mod box_shape_sync;
 pub mod camera_3d;
 pub mod character_anchor;
 pub mod collision_overlay;
+pub mod cut;
 pub mod directional_light;
 pub mod editor_camera;
 pub mod editor_fly;

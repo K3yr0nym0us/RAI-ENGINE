@@ -262,6 +262,8 @@ impl State {
         self.worldgen_tick();
         self.poll_glb_export();
         self.poll_merge_entities();
+        self.poll_cut_entities();
+        self.cut_tick();
         self.advance_scene_stream();
         // Cubo de líquidos: autómata celular a 5 Hz (independiente de worldgen).
         self.water_tick(self.delta_time);

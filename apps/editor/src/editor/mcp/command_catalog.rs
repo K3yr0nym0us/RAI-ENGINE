@@ -347,6 +347,42 @@ fn specs() -> &'static [CommandSpec] {
             example: || json!({"cmd":"set_sculpt_tool","mode":"pull"}),
         },
         CommandSpec {
+            cmd: "cut_entity",
+            scope: "3d",
+            summary: "Boolean-cut a figure or merged entity with a real hole (circle, square, rectangle or triangle), on a background thread; one undo step, entity id kept. Answers entity_cut (source_id, result_id); imported/skinned models are rejected and misses or whole-object deletions are errors.",
+            fields: &[
+                f("id", "Entity id (figure or merged entity)."),
+                f("shape", "circle | square | rectangle | triangle."),
+                f("position", "World centre of the cut on the surface."),
+                f("normal", "Cut direction into the object [x,y,z]."),
+                f("width", "Metres; diameter for circle, side for square."),
+                f("height", "Metres; ignored for circle and square."),
+                f(
+                    "depth",
+                    "Optional metres into the object; absent cuts through.",
+                ),
+                f("rotation_degrees", "Degrees about the cut normal."),
+            ],
+            example: || json!({"cmd":"cut_entity","id":1,"shape":"circle","position":[0.0,1.0,0.5],"normal":[0.0,0.0,-1.0],"width":0.5,"height":0.5}),
+        },
+        CommandSpec {
+            cmd: "set_cut_tool",
+            scope: "3d",
+            summary: "Activate or update the interactive cut tool (outline preview on figures/merged entities, left click cuts along the surface normal, Esc exits; disabled in play). Agents should use cut_entity instead.",
+            fields: &[
+                f("active", "true activates or updates, false exits."),
+                f("shape", "circle | square | rectangle | triangle."),
+                f("width", "Metres; diameter for circle, side for square."),
+                f("height", "Metres; ignored for circle and square."),
+                f(
+                    "depth",
+                    "Optional metres into the object; absent cuts through.",
+                ),
+                f("rotation_degrees", "Degrees about the cut normal."),
+            ],
+            example: || json!({"cmd":"set_cut_tool","active":true,"shape":"circle","width":0.5,"height":0.5,"rotation_degrees":0.0}),
+        },
+        CommandSpec {
             cmd: "set_world_bounds",
             scope: "3d",
             summary: "Set world bounds.",

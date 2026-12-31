@@ -70,6 +70,8 @@ pub(crate) enum NativeModal {
     TerraformShape,
     /// Brush settings and mode of the object sculpt tool.
     ObjectSculpt,
+    /// Geometry cut tool settings window.
+    CutTool,
     /// Figure picker for the shape placement tool (one grid of cards).
     ShapeTool,
     /// Generic host-managed modal declared by a plugin (ui-modal capability).
@@ -228,6 +230,9 @@ pub(super) const TERRAFORM_PICKER_HEIGHT: f64 = 300.0;
 /// Object sculpt window: brush settings, mode grid and reset.
 pub(super) const SCULPT_PICKER_WIDTH: f64 = 360.0;
 pub(super) const SCULPT_PICKER_HEIGHT: f64 = 580.0;
+/// Cut tool window: shape, size, rotation, depth and activation.
+pub(super) const CUT_PICKER_WIDTH: f64 = 360.0;
+pub(super) const CUT_PICKER_HEIGHT: f64 = 560.0;
 /// Selector de personaje destino para enviar una animación: rejilla de
 /// tarjetas con miniatura, mismo ancho que la biblioteca de modelos.
 pub(super) const ANIMATION_SEND_WIDTH: f64 = 640.0;

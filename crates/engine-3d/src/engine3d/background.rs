@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
 pub(crate) const KIND_MERGE_ENTITIES: &str = "merge_entities";
+pub(crate) const KIND_CUT_ENTITY: &str = "cut_entity";
 pub(crate) const KIND_EXPORT_GLB: &str = "export_glb";
 
 const STATUS_RUNNING: &str = "running";

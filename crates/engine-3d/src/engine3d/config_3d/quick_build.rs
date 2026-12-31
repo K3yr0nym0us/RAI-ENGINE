@@ -364,6 +364,10 @@ impl State {
             self.update_sculpt_cursor_3d(pixel_x, pixel_y);
             return;
         }
+        if self.cut_is_active() {
+            self.update_cut_cursor_3d(pixel_x, pixel_y);
+            return;
+        }
         if matches!(self.active_tool, ActiveTool::Terraform { .. }) {
             self.update_terraform_cursor_3d(pixel_x, pixel_y);
             return;
@@ -1023,6 +1027,7 @@ impl State {
         self.deactivate_plane_tool();
         self.deactivate_terraform();
         self.deactivate_sculpt();
+        self.deactivate_cut();
         self.quick_build_preview_path = None;
         self.quick_build_preview_kind = None;
         self.quick_build_preview_scale = None;

@@ -159,6 +159,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let Some(mode) = chosen else {
         return;
     };
+    crate::editor::ui::cut_modal::deactivate_cut_tool(app);
     let state = &app.left_sidebar.sculpt;
     let command = json!({
         "cmd": "set_sculpt_tool",

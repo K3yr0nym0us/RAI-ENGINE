@@ -115,3 +115,50 @@ fn a_sculpted_figure_loses_its_figure_meta() {
     assert_eq!(meta["path"], "[Merged]");
     assert_eq!(meta["scripts"][0]["name"], "a.rhai");
 }
+
+#[test]
+fn cutting_to_a_new_id_moves_metadata_scripts_and_tooltips() {
+    let mut app = app_with_scripted_entity();
+    app.project_state
+        .entity_meta
+        .get_mut("1")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("meta object")
+        .insert("tooltips".to_string(), json!([{ "id": "tp_1" }]));
+    app.handle_engine_event(&json!({ "event": "entity_removed", "id": 1, "kind": "model" }));
+    app.handle_engine_event(&json!({
+        "event": "entity_cut", "source_id": 1, "result_id": 9
+    }));
+    let meta = app.project_state.entity_meta_for(9).expect("meta");
+    assert_eq!(meta["scripts"][0]["name"], "a.rhai");
+    assert_eq!(meta["tooltips"][0]["id"], "tp_1");
+    assert!(meta.get("box_shape").is_none());
+    assert_eq!(meta["path"], "[Merged]");
+    assert!(app.project_state.entity_meta_for(1).is_none());
+    assert!(!app.removed_entity_meta.contains_key(&1));
+}
+
+#[test]
+fn cutting_in_place_keeps_scripts_and_drops_figure_meta() {
+    let mut app = app_with_scripted_entity();
+    app.handle_engine_event(&json!({
+        "event": "entity_cut", "source_id": 1, "result_id": 1
+    }));
+    let meta = app.project_state.entity_meta_for(1).expect("meta");
+    assert_eq!(meta["scripts"][0]["name"], "a.rhai");
+    assert!(meta.get("box_shape").is_none());
+    assert_eq!(meta["path"], "[Merged]");
+}
+
+#[test]
+fn cut_tool_changed_syncs_active_state_and_hint() {
+    let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+    app.handle_engine_event(&json!({ "event": "cut_tool_changed", "active": true }));
+    assert!(app.left_sidebar.cut.active);
+    assert_eq!(app.left_sidebar.active_tool, Some("cut_tool"));
+    assert!(app.placement_hint.is_some());
+    app.handle_engine_event(&json!({ "event": "cut_tool_changed", "active": false }));
+    assert!(!app.left_sidebar.cut.active);
+    assert!(app.left_sidebar.active_tool.is_none());
+    assert!(app.placement_hint.is_none());
+}

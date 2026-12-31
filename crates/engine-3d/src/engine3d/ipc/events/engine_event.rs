@@ -189,6 +189,15 @@ pub enum EngineEvent {
     },
     /// Emitido cuando una herramienta de dibujo fue cancelada desde el motor.
     ToolCancelled,
+    /// The interactive cut tool was activated or left.
+    CutToolChanged {
+        active: bool,
+    },
+    /// An entity was cut (source and result share the id).
+    EntityCut {
+        source_id: u32,
+        result_id: u32,
+    },
     /// Geometry of an entity changed by sculpting, undo or reset.
     ObjectSculpted {
         id: u32,
