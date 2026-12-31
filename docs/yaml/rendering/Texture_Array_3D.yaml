@@ -37,7 +37,7 @@
 #   - docs/yaml/engine/Engine_Runtime_Foundation.yaml
 
 version: 4
-updated: 2026-12-17
+updated: 2026-12-30
 status: implementado
 
 principle:
@@ -169,6 +169,20 @@ canonical_model_loading_path:
     - 'Reescribir MR/AO/normales como bytes sRGB al importar, o buscar vistas/formats sRGB por imagen en arrays mixtos color+datos: la decode va en el shader y solo para albedo/emisivo.'
     - 'Escribir la fuente GLB (Accept/Reject de upscale) o los .raiasset del proyecto desde el build: la fuente es prístina y el build solo toca su staging.'
     - 'Reutilizar un tier porque el archivo existe sin comprobar huella (tamaño+mtime+importer_version): los tiers obsoletos se retiran tras rehornear el activo.'
+
+figure_texture_tiers:
+  # Tiers de texturas de figuras/cajas (`textures/shapes`, `textures/user`).
+  contract: |
+    La base `<nombre>.raiasset` guarda la versión más grande y solo se crean
+    copias de tier estrictamente menores que su lado real, leído de las cabeceras
+    RTEX de sus chunks `Texture` (nunca por el nombre `_t<lado>`). Al cargar,
+    `State::resolve_shape_texture_tier_path` sirve la base si el pedido es >= su
+    lado real; si no, la menor versión real >= pedido, y si falta un tier nunca
+    baja de la mayor calidad disponible. `export/textures.rs` usa la mayor versión
+    real. Proyectos viejos con copias redundantes se limpian al guardar solo con
+    la base presente, válida y >= el tier, dentro de `textures/` del proyecto.
+    Contrato completo en `docs/yaml/assets/Raiasset_Format.yaml`
+    (`figure_texture_tiers`).
 
 splat_atlas:
   # Atlas de splats del terreno (`config_3d/worldgen/types.rs`, `shaders/raster/forward.frag`).

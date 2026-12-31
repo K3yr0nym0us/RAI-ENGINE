@@ -68,6 +68,10 @@ build_layout:
   notes:
     - "El payload conserva el layout de la carpeta de entrada: es lo que
        `load_project_from_extract_dir` ya sabe cargar."
+    - "Los `.raiasset` de figura/caja no exigen `_t4096`: el empaquetado solo
+       copia base y tiers estrictamente menores que su resolución real, y el cook
+       transcodifica los `.raiasset` presentes (ver
+       `docs/yaml/assets/Raiasset_Format.yaml` -> `figure_texture_tiers`)."
     - "`build.json` no sustituye al manifiesto del proyecto: es una envoltura
        fina sobre él (procedencia + motor + perfil + transcodificación)."
     - "El instalador es del JUEGO (packId propio, mainExe = motor): no toca el

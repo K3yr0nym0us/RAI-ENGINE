@@ -5,6 +5,7 @@ pub mod image_decode;
 mod mesh;
 mod raiasset;
 mod rtex;
+mod texture_tiers;
 mod transcode;
 pub mod vertex_codec;
 
@@ -23,5 +24,9 @@ pub use raiasset::{
 };
 pub use rtex::{
     CompressionType, RTEX_MAGIC, RTEX_VERSION, RtexData, TextureFormat, read_rtex, write_rtex,
+};
+pub use texture_tiers::{
+    raiasset_same_content, read_raiasset_texture_side, resolve_largest_texture_file,
+    resolve_texture_tier_path, split_tier_stem,
 };
 pub use transcode::{PlatformTextureProfile, TextureRole, transcode_raiasset_textures};

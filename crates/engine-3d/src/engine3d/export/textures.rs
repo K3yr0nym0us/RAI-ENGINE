@@ -189,41 +189,17 @@ pub(crate) fn resolve_existing_file(raw: &str, extract_dir: Option<&Path>) -> Op
 }
 
 fn resolve_with_tiers(path: PathBuf) -> Option<PathBuf> {
-    if path.is_file() {
-        return Some(path);
-    }
     if !path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("raiasset"))
     {
-        return None;
+        return path.is_file().then_some(path);
     }
     let stem = path.file_stem()?.to_str()?;
-    if stem
-        .rsplit_once("_t")
-        .is_some_and(|(_, n)| n.parse::<u32>().is_ok())
-    {
-        return None;
+    if rai_engine_core::assets::split_tier_stem(stem).is_some() {
+        return path.is_file().then_some(path);
     }
-    let dir = path.parent()?;
-    let mut best: Option<(u32, PathBuf)> = None;
-    for entry in std::fs::read_dir(dir).ok()?.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        let rest = name
-            .strip_prefix(stem)
-            .and_then(|rest| rest.strip_suffix(".raiasset"));
-        let Some(side) = rest
-            .and_then(|rest| rest.strip_prefix("_t"))
-            .and_then(|side| side.parse::<u32>().ok())
-        else {
-            continue;
-        };
-        if best.as_ref().is_none_or(|(known, _)| side > *known) {
-            best = Some((side, entry.path()));
-        }
-    }
-    best.map(|(_, found)| found)
+    rai_engine_core::assets::resolve_largest_texture_file(&path)
 }
 
 fn load_raiasset_textures(path: &Path, raw: &str) -> Result<RawMaps, String> {

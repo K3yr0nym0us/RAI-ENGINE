@@ -33,8 +33,18 @@ pub(super) fn pack_into_staging(
     extract_dir: Option<&Path>,
     staging: &Path,
 ) -> Result<PackReport, String> {
+    pack_into_staging_with_prune(manifest, extract_dir, staging, true)
+}
+
+pub(super) fn pack_into_staging_with_prune(
+    manifest: &mut Value,
+    extract_dir: Option<&Path>,
+    staging: &Path,
+    prune_project_tiers: bool,
+) -> Result<PackReport, String> {
+    let prune_root = extract_dir.filter(|_| prune_project_tiers);
     let mut report = PackReport::default();
-    import_box_shape_textures(manifest, extract_dir, staging, &mut report)?;
+    import_box_shape_textures(manifest, extract_dir, prune_root, staging, &mut report)?;
     let mut copied: HashMap<String, String> = HashMap::new();
     let mut used_names: HashMap<String, u32> = HashMap::new();
 
@@ -62,7 +72,7 @@ pub(super) fn pack_into_staging(
         if path.is_absolute()
             && let Some(rel) = owned
         {
-            match copy_owned_file(path, &staging.join(&rel), &mut report) {
+            match copy_owned_file(path, &staging.join(&rel), prune_root, &mut report) {
                 Ok(()) => {
                     copied.insert(text.clone(), rel.clone());
                     *text = rel;
@@ -132,7 +142,7 @@ pub(super) fn pack_into_staging(
                 report.packed_assets += 1;
                 copied.insert(text.clone(), rel.clone());
                 *text = rel.clone();
-                copy_raiasset_tier_siblings(&source, &dest, &mut report);
+                copy_raiasset_tier_siblings(&source, &dest, prune_root, &mut report);
             }
             Err(err) => log::warn!(
                 "[save] no se pudo copiar {}: {}",
@@ -152,25 +162,31 @@ fn stays_inside(rel: &str) -> bool {
         .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
 }
 
-fn copy_owned_file(source: &Path, dest: &Path, report: &mut PackReport) -> Result<(), String> {
+fn copy_owned_file(
+    source: &Path,
+    dest: &Path,
+    project_root: Option<&Path>,
+    report: &mut PackReport,
+) -> Result<(), String> {
     if !dest.is_file() {
         let parent = dest.parent().ok_or("sin carpeta")?;
         fs::create_dir_all(parent).map_err(|err| err.to_string())?;
         fs::copy(source, dest).map_err(|err| err.to_string())?;
         report.packed_assets += 1;
     }
-    copy_raiasset_tier_siblings(source, dest, report);
+    copy_raiasset_tier_siblings(source, dest, project_root, report);
     Ok(())
 }
 
 fn import_box_shape_textures(
     manifest: &mut Value,
     extract_dir: Option<&Path>,
+    prune_root: Option<&Path>,
     staging: &Path,
     report: &mut PackReport,
 ) -> Result<(), String> {
     walk_box_shape_texture_paths(manifest, &mut |texture_path| {
-        rewrite_box_shape_texture_path(texture_path, extract_dir, staging, report)
+        rewrite_box_shape_texture_path(texture_path, extract_dir, prune_root, staging, report)
     })
 }
 
@@ -235,6 +251,7 @@ fn walk_box_shape_texture_paths(
 fn rewrite_box_shape_texture_path(
     text: &mut String,
     extract_dir: Option<&Path>,
+    prune_root: Option<&Path>,
     staging: &Path,
     report: &mut PackReport,
 ) -> Result<(), String> {
@@ -274,7 +291,8 @@ fn rewrite_box_shape_texture_path(
     if let Some(material) = rai_engine_core::texture_library::material_for_reference(&raw) {
         rai_engine_3d::engine3d::assets::library_cook::install_now(material, staging)
             .map_err(|err| format!("no se pudo preparar la textura {}: {err}", material.id))?;
-        report.packed_assets += 5;
+        let installed = staging.join(material.project_path());
+        report.packed_assets += count_raiasset_family(&installed);
         *text = material.project_path();
         return Ok(());
     }
@@ -289,7 +307,7 @@ fn rewrite_box_shape_texture_path(
                     "box_shape.texture_path apunta a un .raiasset inexistente: {raw}"
                 ));
             }
-            let rel = copy_imported_raiasset_into_staging(&path, staging, report)?;
+            let rel = copy_imported_raiasset_into_staging(&path, staging, prune_root, report)?;
             *text = rel;
         }
         return Ok(());
@@ -311,8 +329,8 @@ fn rewrite_box_shape_texture_path(
     )
     .map_err(|err| format!("no se pudo importar box_shape.texture_path '{raw}': {err}"))?;
 
-    // import_shape_texture_raiasset writes 4 tier files + the base .raiasset.
-    report.packed_assets += 5;
+    // The importer writes the base plus only the tiers strictly below its real side.
+    report.packed_assets += count_raiasset_family(&imported.base_path);
     *text = imported.relative_path;
     Ok(())
 }
@@ -331,6 +349,7 @@ fn resolve_shape_texture_source(path: &Path, extract_dir: Option<&Path>) -> Opti
 fn copy_imported_raiasset_into_staging(
     source: &Path,
     staging: &Path,
+    project_root: Option<&Path>,
     report: &mut PackReport,
 ) -> Result<String, String> {
     let name = source
@@ -350,11 +369,50 @@ fn copy_imported_raiasset_into_staging(
     } else {
         // source == dest; nothing to do
     }
-    copy_raiasset_tier_siblings(source, &dest, report);
+    copy_raiasset_tier_siblings(source, &dest, project_root, report);
     Ok(format!("textures/shapes/{name}"))
 }
 
-fn copy_raiasset_tier_siblings(source: &Path, dest: &Path, report: &mut PackReport) {
+fn count_raiasset_family(base: &Path) -> usize {
+    let Some(stem) = base.file_stem().and_then(|s| s.to_str()) else {
+        return 0;
+    };
+    let mut count = usize::from(base.is_file());
+    let Some(dir) = base.parent() else {
+        return count;
+    };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return count;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path == base || !path.is_file() {
+            continue;
+        }
+        let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+            continue;
+        };
+        if !ext.eq_ignore_ascii_case("raiasset") {
+            continue;
+        }
+        let Some(other_stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if rai_engine_core::assets::split_tier_stem(other_stem)
+            .is_some_and(|(base_stem, _)| base_stem == stem)
+        {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn copy_raiasset_tier_siblings(
+    source: &Path,
+    dest: &Path,
+    project_root: Option<&Path>,
+    report: &mut PackReport,
+) {
     let Some(ext) = source.extension().and_then(|e| e.to_str()) else {
         return;
     };
@@ -370,11 +428,11 @@ fn copy_raiasset_tier_siblings(source: &Path, dest: &Path, report: &mut PackRepo
     let Some(dst_dir) = dest.parent() else {
         return;
     };
-    let base_stem = stem
-        .rsplit_once("_t")
-        .filter(|(_, n)| n.parse::<u32>().is_ok())
-        .map(|(b, _)| b)
+    let base_stem = rai_engine_core::assets::split_tier_stem(stem)
+        .map(|(base, _)| base)
         .unwrap_or(stem);
+    let base_path = src_dir.join(format!("{base_stem}.raiasset"));
+    let base_side = rai_engine_core::assets::read_raiasset_texture_side(&base_path);
     let Ok(entries) = fs::read_dir(src_dir) else {
         return;
     };
@@ -395,11 +453,24 @@ fn copy_raiasset_tier_siblings(source: &Path, dest: &Path, report: &mut PackRepo
         if !other_ext.eq_ignore_ascii_case("raiasset") {
             continue;
         }
-        let is_tier = other_stem == base_stem
-            || other_stem
-                .strip_prefix(&format!("{base_stem}_t"))
-                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+        let is_canonical_base = other_stem == base_stem;
+        let is_tier = is_canonical_base
+            || rai_engine_core::assets::split_tier_stem(other_stem)
+                .is_some_and(|(other_base, _)| other_base == base_stem);
         if !is_tier {
+            continue;
+        }
+        let is_redundant = !is_canonical_base
+            && base_side.is_some_and(|base_side| {
+                let Some(sibling_side) = rai_engine_core::assets::read_raiasset_texture_side(&path)
+                else {
+                    return false;
+                };
+                sibling_side == base_side
+                    && rai_engine_core::assets::raiasset_same_content(&base_path, &path)
+            });
+        if is_redundant {
+            remove_redundant_project_tier(project_root, &base_path, &path);
             continue;
         }
         let dst = dst_dir.join(name);
@@ -417,6 +488,41 @@ fn copy_raiasset_tier_siblings(source: &Path, dest: &Path, report: &mut PackRepo
             ),
         }
     }
+}
+
+fn remove_redundant_project_tier(project_root: Option<&Path>, base_path: &Path, tier: &Path) {
+    let Some(root) = project_root else {
+        return;
+    };
+    let Some(base_side) = rai_engine_core::assets::read_raiasset_texture_side(base_path) else {
+        return;
+    };
+    let Some(tier_side) = rai_engine_core::assets::read_raiasset_texture_side(tier) else {
+        return;
+    };
+    if tier_side != base_side
+        || !rai_engine_core::assets::raiasset_same_content(base_path, tier)
+        || !is_inside_project_textures(root, tier)
+    {
+        return;
+    }
+    if let Err(err) = fs::remove_file(tier) {
+        log::warn!(
+            "[save] no se pudo retirar el tier redundante {}: {}",
+            short_path(tier),
+            short_value(&err.to_string(), MAX_LOG_VALUE_CHARS)
+        );
+    }
+}
+
+fn is_inside_project_textures(project_root: &Path, path: &Path) -> bool {
+    let Ok(textures) = fs::canonicalize(project_root.join("textures")) else {
+        return false;
+    };
+    let Ok(path) = fs::canonicalize(path) else {
+        return false;
+    };
+    path.starts_with(textures)
 }
 
 pub(super) fn copy_asset(

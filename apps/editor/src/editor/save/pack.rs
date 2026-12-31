@@ -17,7 +17,7 @@ use rai_engine_core::i18n::I18nConfig;
 use rai_engine_core::project_folder::write_project;
 use serde_json::Value;
 
-use self::assets::pack_into_staging;
+use self::assets::{pack_into_staging, pack_into_staging_with_prune};
 use self::catalogs::{copy_catalogs, rewrite_catalog_paths};
 use self::models::copy_raiasset_models;
 
@@ -44,10 +44,32 @@ pub fn pack_into_directory(
     extract_dir: Option<&Path>,
     destination: &Path,
 ) -> Result<PackReport, String> {
+    pack_into_directory_with_prune(manifest, extract_dir, destination, true)
+}
+
+/// Build payload variant: never removes redundant tiers from the open project.
+pub fn pack_into_directory_for_build(
+    manifest: &mut Value,
+    extract_dir: Option<&Path>,
+    destination: &Path,
+) -> Result<PackReport, String> {
+    pack_into_directory_with_prune(manifest, extract_dir, destination, false)
+}
+
+fn pack_into_directory_with_prune(
+    manifest: &mut Value,
+    extract_dir: Option<&Path>,
+    destination: &Path,
+    prune_project_tiers: bool,
+) -> Result<PackReport, String> {
     let i18n = validate_pack_manifest(manifest)?;
     fs::create_dir_all(destination)
         .map_err(|err| format!("no se pudo crear {}: {err}", destination.display()))?;
-    let mut report = pack_into_staging(manifest, extract_dir, destination)?;
+    let mut report = if prune_project_tiers {
+        pack_into_staging(manifest, extract_dir, destination)?
+    } else {
+        pack_into_staging_with_prune(manifest, extract_dir, destination, false)?
+    };
     let relative_catalogs =
         copy_catalogs(&i18n.catalog_paths, extract_dir, destination, &mut report)?;
     rewrite_catalog_paths(manifest, relative_catalogs);

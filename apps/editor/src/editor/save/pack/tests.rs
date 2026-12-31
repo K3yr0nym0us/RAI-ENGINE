@@ -711,23 +711,46 @@ fn library_texture_of_a_new_project_is_packed_by_every_save() {
 }
 
 fn write_test_png(path: &Path) {
+    write_solid_png(path, 4);
+}
+
+fn write_solid_png(path: &Path, side: u32) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).unwrap();
     }
-    let path_s = path.to_string_lossy().replace('\'', "''");
-    let script = format!(
-        "Add-Type -AssemblyName System.Drawing; $b=New-Object System.Drawing.Bitmap(4,4); $g=[System.Drawing.Graphics]::FromImage($b); $g.Clear([System.Drawing.Color]::FromArgb(255,200,100,50)); $p='{}'; $b.Save($p,[System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $b.Dispose(); if(!(Test-Path -LiteralPath $p)) {{ throw 'png not created' }}",
-        path_s
-    );
-    let out = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-Command", &script])
-        .output()
+    image::RgbaImage::from_pixel(side, side, image::Rgba([200, 100, 50, 255]))
+        .save(path)
         .unwrap();
-    assert!(
-        out.status.success(),
-        "png generation failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+}
+
+fn write_shape_asset(path: &Path, side: u32, bake_tier: u16, marker: u64) {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    let input = rai_engine_core::assets::BakeInput {
+        category: 0,
+        source_ext: rai_engine_core::assets::SourceExt::Unknown,
+        source_size: marker,
+        source_mtime_secs: 7,
+        source_sha256: None,
+        bake_tier,
+        textures: vec![rai_engine_core::assets::RtexData {
+            width: side,
+            height: side,
+            texture_format: rai_engine_core::assets::TextureFormat::Bc7Unorm,
+            compression_type: rai_engine_core::assets::CompressionType::None,
+            mips: Vec::new(),
+        }],
+        materials: Vec::new(),
+        editor_parts: Vec::new(),
+        play_parts: None,
+        skinned_parts: None,
+        skeleton: None,
+        clips: Vec::new(),
+    };
+    let mut bytes = Vec::new();
+    rai_engine_core::assets::write_raiasset(&mut bytes, &input).unwrap();
+    fs::write(path, bytes).unwrap();
 }
 
 #[test]
@@ -765,6 +788,140 @@ fn tempfile_dir(tag: &str) -> std::path::PathBuf {
 }
 
 #[test]
+fn old_project_redundant_tiers_are_not_packed_and_are_removed() {
+    let tmp = tempfile_dir("old_redundant");
+    let extract = tmp.join("extract");
+    let staging = tmp.join("staging");
+    let shapes = extract.join("textures").join("shapes");
+    let rel = "textures/shapes/shape.raiasset";
+    write_shape_asset(&shapes.join("shape.raiasset"), 2048, 4096, 1);
+    write_shape_asset(&shapes.join("shape_t2048.raiasset"), 2048, 2048, 1);
+    write_shape_asset(&shapes.join("shape_t4096.raiasset"), 2048, 4096, 1);
+    write_shape_asset(&shapes.join("shape_t1024.raiasset"), 1024, 1024, 1);
+    write_shape_asset(&shapes.join("shape_t512.raiasset"), 512, 512, 1);
+    // Same resolution as the base but different content: not redundant.
+    write_shape_asset(&shapes.join("shape_t3000.raiasset"), 2048, 3000, 2);
+    fs::create_dir_all(&staging).unwrap();
+
+    let mut manifest = json!({
+        "entities": [
+            { "name": "Box", "box_shape": { "texture_path": rel } }
+        ]
+    });
+    pack_into_staging(&mut manifest, Some(&extract), &staging).unwrap();
+
+    for name in [
+        "shape.raiasset",
+        "shape_t1024.raiasset",
+        "shape_t512.raiasset",
+        "shape_t3000.raiasset",
+    ] {
+        assert!(
+            staging.join("textures/shapes").join(name).is_file(),
+            "missing {name}"
+        );
+        assert!(shapes.join(name).is_file(), "project lost {name}");
+    }
+    for name in ["shape_t2048.raiasset", "shape_t4096.raiasset"] {
+        assert!(
+            !staging.join("textures/shapes").join(name).exists(),
+            "copied {name}"
+        );
+        assert!(!shapes.join(name).exists(), "project kept redundant {name}");
+    }
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn old_project_4k_redundant_t4096_is_removed_but_2k_tier_is_kept() {
+    let tmp = tempfile_dir("old_redundant_4k");
+    let extract = tmp.join("extract");
+    let staging = tmp.join("staging");
+    let shapes = extract.join("textures").join("shapes");
+    let rel = "textures/shapes/big.raiasset";
+    write_shape_asset(&shapes.join("big.raiasset"), 4096, 4096, 1);
+    write_shape_asset(&shapes.join("big_t4096.raiasset"), 4096, 4096, 1);
+    write_shape_asset(&shapes.join("big_t2048.raiasset"), 2048, 2048, 1);
+    write_shape_asset(&shapes.join("big_t1024.raiasset"), 1024, 1024, 1);
+    write_shape_asset(&shapes.join("big_t512.raiasset"), 512, 512, 1);
+    fs::create_dir_all(&staging).unwrap();
+
+    let mut manifest = json!({
+        "entities": [
+            { "name": "Box", "box_shape": { "texture_path": rel } }
+        ]
+    });
+    pack_into_staging(&mut manifest, Some(&extract), &staging).unwrap();
+
+    assert!(staging.join("textures/shapes/big.raiasset").is_file());
+    for name in [
+        "big_t2048.raiasset",
+        "big_t1024.raiasset",
+        "big_t512.raiasset",
+    ] {
+        assert!(
+            staging.join("textures/shapes").join(name).is_file(),
+            "missing {name}"
+        );
+    }
+    assert!(!staging.join("textures/shapes/big_t4096.raiasset").exists());
+    assert!(!shapes.join("big_t4096.raiasset").exists());
+    assert!(shapes.join("big.raiasset").is_file());
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn missing_base_never_deletes_tiers_and_still_packs_them() {
+    let tmp = tempfile_dir("missing_base_pack");
+    let extract = tmp.join("extract");
+    let staging = tmp.join("staging");
+    let shapes = extract.join("textures").join("shapes");
+    write_shape_asset(&shapes.join("gone_t1024.raiasset"), 1024, 1024, 1);
+    write_shape_asset(&shapes.join("gone_t512.raiasset"), 512, 512, 1);
+    fs::create_dir_all(&staging).unwrap();
+
+    let mut manifest = json!({
+        "entities": [
+            { "name": "Box", "box_shape": { "texture_path": "textures/shapes/gone_t1024.raiasset" } }
+        ]
+    });
+    pack_into_staging(&mut manifest, Some(&extract), &staging).unwrap();
+
+    for name in ["gone_t1024.raiasset", "gone_t512.raiasset"] {
+        assert!(
+            staging.join("textures/shapes").join(name).is_file(),
+            "missing {name}"
+        );
+        assert!(
+            shapes.join(name).is_file(),
+            "deleted without a base: {name}"
+        );
+    }
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn redundant_tier_outside_project_textures_is_never_deleted() {
+    let tmp = tempfile_dir("outside_cleanup");
+    let extract = tmp.join("extract");
+    let staging = tmp.join("staging");
+    fs::create_dir_all(extract.join("textures")).unwrap();
+    fs::create_dir_all(&staging).unwrap();
+    let external = tmp.join("external");
+    write_shape_asset(&external.join("tex.raiasset"), 2048, 4096, 1);
+    write_shape_asset(&external.join("tex_t4096.raiasset"), 2048, 4096, 1);
+    let mut manifest = json!({
+        "entities": [
+            { "name": "Box", "box_shape": { "texture_path": external.join("tex.raiasset").to_string_lossy() } }
+        ]
+    });
+    pack_into_staging(&mut manifest, Some(&extract), &staging).unwrap();
+    assert!(!staging.join("textures/shapes/tex_t4096.raiasset").exists());
+    assert!(external.join("tex_t4096.raiasset").is_file());
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
 fn packs_absolute_box_shape_png_without_extract_dir() {
     let tmp = std::env::temp_dir().join(format!(
         "rai_shape_pack_abs_{}-{}",
@@ -788,7 +945,7 @@ fn packs_absolute_box_shape_png_without_extract_dir() {
     });
 
     let report = pack_into_staging(&mut manifest, None, &staging).unwrap();
-    assert!(report.packed_assets >= 5);
+    assert!(report.packed_assets >= 1);
 
     let new_path = manifest["entities"][0]["box_shape"]["texture_path"]
         .as_str()
@@ -809,14 +966,15 @@ fn packs_absolute_box_shape_png_without_extract_dir() {
 
     let base = staging.join(new_path.replace('/', std::path::MAIN_SEPARATOR_STR));
     assert!(base.is_file(), "base raiasset missing: {}", base.display());
+    // A 4x4 source is not upscaled: there are no smaller standard tiers.
     for tier in [512u32, 1024, 2048, 4096] {
         let tier_path = base.parent().unwrap().join(format!(
             "{}_t{tier}.raiasset",
             base.file_stem().unwrap().to_str().unwrap()
         ));
         assert!(
-            tier_path.is_file(),
-            "missing tier {tier}: {}",
+            !tier_path.exists(),
+            "unexpected tier {tier}: {}",
             tier_path.display()
         );
     }
@@ -847,7 +1005,7 @@ fn packs_absolute_box_shape_png_without_extract_dir() {
 }
 
 #[test]
-fn resave_box_shape_from_extract_dir_keeps_all_tiers() {
+fn resave_box_shape_from_extract_dir_keeps_base_and_strictly_smaller_tiers() {
     let tmp = std::env::temp_dir().join(format!(
         "rai_shape_pack_resave_{}-{}",
         std::process::id(),
@@ -863,7 +1021,7 @@ fn resave_box_shape_from_extract_dir_keeps_all_tiers() {
     fs::create_dir_all(&staging1).unwrap();
     fs::create_dir_all(&staging2).unwrap();
     let png = tmp.join("skin.png");
-    write_test_png(&png);
+    write_solid_png(&png, 520);
 
     let mut manifest = json!({
         "entities": [
@@ -877,6 +1035,25 @@ fn resave_box_shape_from_extract_dir_keeps_all_tiers() {
         .unwrap()
         .to_string();
     assert!(rel.ends_with(".raiasset"));
+    let base1 = staging1.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+    let stem1 = base1.file_stem().unwrap().to_str().unwrap();
+    assert!(base1.is_file());
+    assert!(
+        base1
+            .parent()
+            .unwrap()
+            .join(format!("{stem1}_t512.raiasset"))
+            .is_file()
+    );
+    for side in [1024u32, 2048, 4096] {
+        assert!(
+            !base1
+                .parent()
+                .unwrap()
+                .join(format!("{stem1}_t{side}.raiasset"))
+                .exists()
+        );
+    }
 
     // Simulate extracted save: copy staging1 as extract dir.
     fn copy_dir(src: &Path, dst: &Path) {
@@ -908,15 +1085,20 @@ fn resave_box_shape_from_extract_dir_keeps_all_tiers() {
 
     let base = staging2.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
     assert!(base.is_file(), "base missing after resave");
-    for tier in [512u32, 1024, 2048, 4096] {
-        let tier_path = base.parent().unwrap().join(format!(
-            "{}_t{tier}.raiasset",
-            base.file_stem().unwrap().to_str().unwrap()
-        ));
+    let stem = base.file_stem().unwrap().to_str().unwrap();
+    assert!(
+        base.parent()
+            .unwrap()
+            .join(format!("{stem}_t512.raiasset"))
+            .is_file()
+    );
+    for side in [1024u32, 2048, 4096] {
         assert!(
-            tier_path.is_file(),
-            "missing tier {tier} after resave: {}",
-            tier_path.display()
+            !base
+                .parent()
+                .unwrap()
+                .join(format!("{stem}_t{side}.raiasset"))
+                .exists()
         );
     }
 

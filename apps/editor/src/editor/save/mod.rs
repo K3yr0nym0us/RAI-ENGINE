@@ -209,7 +209,7 @@ pub fn write_save(
             pack::pack_and_write_project(&mut document, extract_dir, dir)?,
         ),
         SaveTarget::BuildPayload(dir) => {
-            let mut report = pack::pack_into_directory(&mut document, extract_dir, dir)?;
+            let mut report = pack::pack_into_directory_for_build(&mut document, extract_dir, dir)?;
             let (files, bytes) = directory_totals(dir);
             report.files = files;
             report.bytes = bytes;

@@ -284,33 +284,10 @@ impl State {
         let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
             return path.to_path_buf();
         };
-        if stem
-            .rsplit_once("_t")
-            .is_some_and(|(_, n)| n.parse::<u32>().is_ok())
-        {
+        if rai_engine_core::assets::split_tier_stem(stem).is_some() {
             return path.to_path_buf();
         }
-        let Some(dir) = path.parent() else {
-            return path.to_path_buf();
-        };
-        let mut available: Vec<(u32, std::path::PathBuf)> = [512u32, 1024, 2048, 4096]
-            .into_iter()
-            .filter_map(|side| {
-                let candidate = dir.join(format!("{stem}_t{side}.raiasset"));
-                candidate.is_file().then_some((side, candidate))
-            })
-            .collect();
-        available.sort_by_key(|(side, _)| *side);
-        if let Some((_, p)) = available.iter().find(|(side, _)| *side == desired) {
-            return p.clone();
-        }
-        if let Some((_, p)) = available.iter().find(|(side, _)| *side > desired) {
-            return p.clone();
-        }
-        if let Some((_, p)) = available.iter().rev().find(|(side, _)| *side < desired) {
-            return p.clone();
-        }
-        path.to_path_buf()
+        rai_engine_core::assets::resolve_texture_tier_path(path, desired)
     }
 
     pub(crate) fn resolve_shape_texture_path(&self, path: &str) -> Option<std::path::PathBuf> {

@@ -276,6 +276,51 @@ tier_bake:
     cadena completa 17.719 ms y 264 MB; tier 2048 7.175 ms y 197 MB;
     tier 1024 2.106 ms y 63 MB; tier 512 538 ms y 28,5 MB.
 
+figure_texture_tiers:
+  scope: |
+    Texturas de figuras/cajas (`textures/shapes` y `textures/user`): las escribe
+    `assets/shape_texture.rs` (imagen de usuario/import) y `assets/library_cook.rs`
+    (librería empaquetada). No son los tiers de modelos de `tier_bake`.
+  real_resolution: |
+    La resolución real de un `.raiasset` es el mayor lado (`max(width,height)`)
+    de las cabeceras RTEX de sus chunks `Texture`. Se lee solo la cabecera RAIA
+    (128 B), el directorio de chunks y la cabecera RTEX (19 B) de cada textura,
+    sin descomprimir el archivo. Nunca se decide por el nombre `_t<lado>` ni se
+    asume que la base sea 4K; `bake_tier` (bytes 14..16) es solo la etiqueta del
+    horneado. Archivos truncados/corruptos devuelven `None` sin pánico.
+  layout: |
+    La base `<nombre>.raiasset` es siempre la versión más grande que existe y se
+    escribe al final. Solo se crean copias de tier ESTRICTAMENTE menores que el
+    lado real de la base: fuente 4K -> base + `_t2048`/`_t1024`/`_t512`; 2K ->
+    base + `_t1024`/`_t512`; 1K -> base + `_t512`; lado impar como 3000px ->
+    base + `_t2048`/`_t1024`/`_t512` (nunca `_t4096`); <=512px -> solo base.
+    En `library_cook` normal/MR se topan a `MAX_MAP_SIDE` (2048), así que el lado
+    real de cada archivo puede diferir por mapa y se toma el máximo de sus chunks
+    `Texture` (color manda en 4K; una fuente 2K produce base real 2K).
+  loading: |
+    `resolve_texture_tier_path` (usado por `resolve_shape_texture_tier_path` en
+    `config_base/box_shapes.rs` -> `figure_textures.rs`) lee el lado real de la
+    base y de los hermanos: un pedido >= lado real de la base usa la base; si no,
+    la menor versión real >= pedido; si ninguna cubre el pedido, la mayor
+    disponible (nunca baja la calidad). Si la base falta o está corrupta, elige
+    entre los tiers válidos por su lado real, no por el sufijo. El export GLB
+    (`export/textures.rs`) usa la mayor versión real disponible.
+  save_and_compat: |
+    Proyectos y cachés viejos con copias redundantes siguen cargando. Al guardar
+    (`apps/editor/src/editor/save/pack/assets.rs`), una copia de tier con la
+    misma resolución real y el mismo contenido que la base (comparando bytes e
+    ignorando solo `bake_tier` en 14..16) no se copia a staging y se retira de la
+    carpeta del proyecto, pero solo si la base está presente, es válida y tiene
+    al menos ese lado, y solo dentro de `textures/` del proyecto. Si falta la
+    base o está corrupta no se borra nada y se conservan los tiers.
+    La caché de `library_cook` mantiene `COOK_VERSION=2`: el cook nuevo escribe
+    la base `lib_<id>_pbr.raiasset` y solo los tiers estrictamente menores que su
+    lado real, y `cache_ready` acepta la base o una caché vieja con `_t4096`
+    (sin recocinar ni exigir `_t4096`). `install` copia la base real más los
+    tiers estrictamente menores que su lado real, saltando copias redundantes.
+    El build/cook (`scripts/build-game.*`, `texture_cook`, `pack`) transcodifica
+    los `.raiasset` presentes y no depende de `_t4096` para texturas de figura.
+
 rtex:
   magic: RTEX
   version: 3
@@ -364,6 +409,7 @@ implementation:
   bcn: crates/engine-3d/src/engine3d/assets/bcn.rs (reusa helpers BC5/BC7/padding de rai-engine-core; conserva encode BC7/BC5 del bake, decode BC7/BC5/BC1 al cargar, cadenas/caché y tests en caliente)
   tier_bake: crates/engine-3d/src/engine3d/assets/tier_bake.rs
   registry: crates/engine-3d/src/engine3d/assets/registry.rs
+  texture_tiers: crates/core/src/assets/texture_tiers.rs (lado real, selección y comparación de contenido)
   tests: |
     rtex_roundtrip y sus variantes BC7/BC5/BC1 en rtex.rs, más
     rtex_rejects_other_versions; bcn::bc7_* y bcn::bc5_* en

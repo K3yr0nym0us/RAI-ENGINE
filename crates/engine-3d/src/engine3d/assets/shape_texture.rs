@@ -3,6 +3,20 @@ use std::path::{Path, PathBuf};
 use rai_engine_core::assets::{BakeInput, SourceExt, TextureCompressionProfile};
 
 pub(super) const TIERS: [u16; 4] = [512, 1024, 2048, 4096];
+const MAX_TIER_SIDE: u32 = 4096;
+
+/// Base side of an image baked at the highest tier: never upscaled.
+fn base_real_side(width: u32, height: u32) -> u32 {
+    width.max(height).max(1).min(MAX_TIER_SIDE)
+}
+
+/// Tier copies only exist strictly below the base's real side.
+pub(super) fn tiers_strictly_below(base_side: u32) -> Vec<u16> {
+    TIERS
+        .into_iter()
+        .filter(|&tier| u32::from(tier) < base_side)
+        .collect()
+}
 
 /// Result of importing an external shape texture into a project.
 #[derive(Debug, Clone)]
@@ -14,8 +28,9 @@ pub struct ImportedShapeTexture {
 }
 
 /// Imports an external image as a shape texture asset:
-/// copies source into project by baking RGBA tiers (512/1024/2048/4096) as .raiasset files.
-/// The base file is the 4096 tier (also written as `<name>.raiasset`).
+/// bakes the base `<name>.raiasset` at the largest real version and only the
+/// standard tiers strictly smaller than it (4K: 2048/1024/512, 2K: 1024/512,
+/// 1K: 512).
 pub fn import_shape_texture_raiasset(
     source: &Path,
     project_extract_dir: &Path,
@@ -74,10 +89,41 @@ fn bake_shape_texture(
     std::fs::create_dir_all(dst_dir).map_err(|e| e.to_string())?;
 
     let (file_name, dst) = unique_raiasset_name(dst_dir, base_name);
+    let real_side = base_real_side(width, height);
+    let source = BakeSource {
+        source_size,
+        source_mtime_secs,
+        img,
+        width,
+        height,
+    };
 
-    for tier in TIERS {
+    for tier in tiers_strictly_below(real_side) {
+        let path = tier_path(&dst, u32::from(tier));
+        source.write_tier(&path, tier)?;
+    }
+    // The base is the largest version and is written last.
+    let base_tier = TIERS[TIERS.len() - 1];
+    source.write_tier(&dst, base_tier)?;
+
+    Ok(ImportedShapeTexture {
+        relative_path: format!("textures/shapes/{file_name}"),
+        base_path: dst,
+    })
+}
+
+struct BakeSource<'a> {
+    source_size: u64,
+    source_mtime_secs: u64,
+    img: &'a image::RgbaImage,
+    width: u32,
+    height: u32,
+}
+
+impl BakeSource<'_> {
+    fn write_tier(&self, path: &Path, tier: u16) -> Result<(), String> {
         let (tw, th, pixels) =
-            downscale_rgba_to_max_side(img.as_raw(), width, height, u32::from(tier));
+            downscale_rgba_to_max_side(self.img.as_raw(), self.width, self.height, u32::from(tier));
         let texture = rai_engine_core::assets::compress_rtex_image(
             &pixels,
             tw,
@@ -87,8 +133,8 @@ fn bake_shape_texture(
         let input = BakeInput {
             category: 0,
             source_ext: SourceExt::Unknown,
-            source_size,
-            source_mtime_secs,
+            source_size: self.source_size,
+            source_mtime_secs: self.source_mtime_secs,
             source_sha256: None,
             bake_tier: tier,
             textures: vec![texture],
@@ -99,19 +145,8 @@ fn bake_shape_texture(
             skeleton: None,
             clips: Vec::new(),
         };
-        let tier_path = tier_path(&dst, u32::from(tier));
-        rai_engine_core::assets::write_raiasset_atomic(&tier_path, &input)
-            .map_err(|e| e.to_string())?;
-        if tier == 4096 {
-            rai_engine_core::assets::write_raiasset_atomic(&dst, &input)
-                .map_err(|e| e.to_string())?;
-        }
+        rai_engine_core::assets::write_raiasset_atomic(path, &input).map_err(|e| e.to_string())
     }
-
-    Ok(ImportedShapeTexture {
-        relative_path: format!("textures/shapes/{file_name}"),
-        base_path: dst,
-    })
 }
 
 fn sanitize_stem(name: &str) -> String {
@@ -171,5 +206,71 @@ pub(super) fn downscale_rgba_to_max_side(
     match image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(w, h, rgba) {
         Some(view) => (nw, nh, image::imageops::thumbnail(&view, nw, nh).into_raw()),
         None => (w, h, rgba.to_vec()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rai_engine_core::assets::read_raiasset_texture_side;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(label: &str) -> Self {
+            static COUNTER: AtomicU64 = AtomicU64::new(0);
+            let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "rai-shape-texture-{label}-{}-{id}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn tier_plan_follows_real_base_side_for_4k_2k_1k_and_3000() {
+        assert_eq!(base_real_side(4096, 4096), 4096);
+        assert_eq!(tiers_strictly_below(4096), vec![512, 1024, 2048]);
+
+        assert_eq!(base_real_side(2048, 2048), 2048);
+        assert_eq!(tiers_strictly_below(2048), vec![512, 1024]);
+
+        assert_eq!(base_real_side(1024, 1024), 1024);
+        assert_eq!(tiers_strictly_below(1024), vec![512]);
+
+        assert_eq!(base_real_side(3000, 1800), 3000);
+        assert_eq!(tiers_strictly_below(3000), vec![512, 1024, 2048]);
+
+        assert_eq!(base_real_side(512, 512), 512);
+        assert!(tiers_strictly_below(512).is_empty());
+        assert_eq!(base_real_side(8192, 8192), 4096);
+    }
+
+    #[test]
+    fn bake_writes_only_tiers_strictly_below_the_real_base_side() {
+        let dir = TempDir::new("bake");
+        let img = image::RgbaImage::from_pixel(520, 520, image::Rgba([20, 40, 60, 255]));
+        let result =
+            bake_shape_texture(Path::new("source.png"), &img, 520, 520, &dir.0, "odd").unwrap();
+        assert_eq!(result.relative_path, "textures/shapes/odd.raiasset");
+        assert_eq!(read_raiasset_texture_side(&result.base_path), Some(520));
+        let tier_512 = dir.0.join("odd_t512.raiasset");
+        assert_eq!(read_raiasset_texture_side(&tier_512), Some(512));
+        for side in [1024u32, 2048, 4096] {
+            assert!(
+                !dir.0.join(format!("odd_t{side}.raiasset")).exists(),
+                "unexpected tier {side}"
+            );
+        }
     }
 }
