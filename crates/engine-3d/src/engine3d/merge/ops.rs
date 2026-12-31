@@ -174,10 +174,7 @@ impl State {
             return error("Only figures and merged entities can be merged");
         }
         match self.build_fusion(&unique) {
-            Ok(spawn) => {
-                self.create_merge_backups(&unique);
-                self.apply_fusion(&unique, spawn);
-            }
+            Ok(spawn) => self.apply_fusion(&unique, spawn),
             Err(message) => error(message),
         }
     }
@@ -271,10 +268,7 @@ impl State {
         };
         let mut obstacles = Vec::new();
         self.placement_obstacles(id, &mut obstacles);
-        let raw_name = self.world.get::<NameComponent>(id)?.name.clone();
-        let name = super::backup::parse_merge_backup_name(&raw_name)
-            .map(|backup| backup.original)
-            .unwrap_or(raw_name);
+        let name = self.world.get::<NameComponent>(id)?.name.clone();
         Some(ClipboardEntry {
             source_id: id,
             visual,
@@ -300,13 +294,8 @@ impl State {
             return error("Nothing in the selection can be copied");
         }
         let source_ids: Vec<EntityId> = entries.iter().map(|entry| entry.source_id).collect();
-        send_event(&EngineEvent::EntitiesCopied {
-            ids: source_ids.clone(),
-        });
+        send_event(&EngineEvent::EntitiesCopied { ids: source_ids });
         self.entity_clipboard = entries;
-        for id in source_ids {
-            self.touch_merge_backup(id);
-        }
     }
 
     pub(super) fn spawn_clipboard_entry(
@@ -377,7 +366,7 @@ impl State {
         };
         self.apply_entity_config(id, &entry.config);
         // `apply_entity_config` restores the source collision flag; keep the
-        // requested one (merge backups are collision-free).
+        // requested one.
         self.entity_colision.insert(id, colision);
         Some(id)
     }
@@ -415,7 +404,6 @@ impl State {
         if pairs.is_empty() {
             return;
         }
-        let source_ids: Vec<EntityId> = pairs.iter().map(|p| p[0]).collect();
         let ids: Vec<EntityId> = pairs.iter().map(|p| p[1]).collect();
         send_event(&EngineEvent::EntitiesPasted {
             pairs,
@@ -423,9 +411,6 @@ impl State {
         });
         self.push_group_undo(actions);
         self.select_only(&ids);
-        for id in source_ids {
-            self.touch_merge_backup(id);
-        }
     }
 
     fn paste_offset(&mut self, entries: &[ClipboardEntry], x: f32, y: f32) -> Option<Vec3> {

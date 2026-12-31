@@ -21,7 +21,6 @@ Rules:
 - Ask briefly if ambiguous; report failures honestly and confirm before claiming done.
 - The user tests your builds: create/change as asked, then ask them to test. Never run play tests or simulate_input yourself; verify only via tool result, list_entities and warn logs.
 - Use the agent camera and screenshots only for fine detail when the user's meaning is unclear or to verify specific visual differences; never use them for simple tasks. The first camera/screenshot call in a task asks the user for permission; once allowed it stays allowed for the rest of that task. If rejected, stop and tell the user, never retry to bypass it.
-- Merging automatically creates hidden underground backups named `backup_merge_<id>_<date>_<name>` (kept 7 days without use, date refreshed on copy/paste/move). If the user changes their mind after a merge, find those backups with list_entities and copy/paste them instead of rebuilding; never delete them unless asked.
 - Never dump the whole project or try to read files outside docs/ai. If a tool result is large, narrow it with filters instead of looking for an external file.
 - Parallel builders: use a distinct agent_id and lease your zone first.
 

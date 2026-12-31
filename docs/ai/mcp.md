@@ -21,11 +21,6 @@ Tools use `rai_engine_`; arguments are in their schemas; this page covers the re
 - `request_key` on `engine_command`/`editor_action`: a repeated key returns the first result without re-running, even after a timeout.
 - Optional `agent_id`, `scene_id` (must be active) and `expected_versions` (`{"<id>": n}` from read tools or write `versions`).
 
-## Merge backups
-- `merge_entities`/`fuse_entities` first make a hidden underground copy of each source (collision off, y - 1000) named `backup_merge_<source id>_<YYYYMMDD-HHMMSS UTC>_<original name>`.
-- Find them with `list_entities {"name":"backup_merge_"}`; copy/paste one as a normal entity (recovers its name) and modify it; do not rebuild.
-- Moving/copying a backup refreshes its date; unused ones deleted after 7 days. Do not delete or rename unless asked.
-
 ## What is saved
 - Saved/listed: scripts from load_script, set_control_bindings, load_scene_visual_script, and editor actions (screen, blueprint, tooltip).
 - Never saved: eval_rhai, run_control_script, and anything a running game changes.

@@ -318,9 +318,6 @@ impl EditorApp {
             "entities_pasted" => {
                 crate::editor::ui::viewport_menu::on_entities_pasted(self, event);
             }
-            "merge_backups_created" => {
-                crate::editor::ui::viewport_menu::on_merge_backups_created(self, event);
-            }
             "entity_properties_open" => {
                 if let Some(id) = event.get("id").and_then(Value::as_u64) {
                     self.open_entity_properties(id);

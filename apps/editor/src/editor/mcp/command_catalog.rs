@@ -209,14 +209,14 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "merge_entities",
             scope: "3d",
-            summary: "Merge entities (the first keeps name; attached or fused). The engine backs up all ids underground first as backup_merge_<id>_<date>_<name>.",
+            summary: "Merge entities (the first keeps name; attached or fused).",
             fields: &[f("ids", "Entity ids to merge.")],
             example: || json!({"cmd":"merge_entities","ids":[1,2]}),
         },
         CommandSpec {
             cmd: "fuse_entities",
             scope: "3d",
-            summary: "Boolean union of two or more figures (or merged entities) into one entity. The engine backs up all ids underground first as backup_merge_<id>_<date>_<name>.",
+            summary: "Boolean union of two or more figures (or merged entities) into one entity.",
             fields: &[f(
                 "ids",
                 "Entity ids; the first one keeps name and scripts.",

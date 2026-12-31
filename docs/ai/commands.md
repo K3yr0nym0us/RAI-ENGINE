@@ -5,7 +5,6 @@ Names only; fields, ranges and an example come from describe_command. (3D) / (2D
 ## Scene and entities
 `set_transform`, `set_entity_name`, `remove_entity`, `deselect_entity`, `set_physics`, `undo`, `redo`, `set_scene`, `create_editor_scene`, `switch_editor_scene`, `delete_editor_scene`
 (3D) `select_entity`, `list_entities`, `delete_entities`, `copy_entities`, `paste_entities`, `merge_entities`, `fuse_entities`, `set_entity_colision`, `clear_scene_content`
-Merging automatically creates hidden underground backups; see docs/ai/mcp.md.
 
 ## Figures, models and ground (3D)
 `spawn_editor_box`, `set_box_shape`, `spawn_plane_area`, `spawn_ground`, `spawn_sun`, `set_sun_hidden`, `spawn_cached_model`, `load_model_asset`, `analyze_model_asset`, `remove_model_asset`, `get_models_list`, `render_model_thumbnail`, `globalize_model`, `export_glb`, `register_blueprint`, `update_blueprint`, `list_blueprints`, `spawn_quick_build_instance`, `place_quick_build_at_cursor`, `capture_blueprint_geometry`, `capture_blueprint_group`, `spawn_blueprint_instance`, `terraform_ground`, `sculpt_object`, `reset_sculpt`, `set_sculpt_tool`
