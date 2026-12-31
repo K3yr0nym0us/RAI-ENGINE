@@ -21,7 +21,6 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     }
     let locale = app.cli.locale;
     let saving = app.saving;
-    let writing = app.pending_save.as_ref().is_some_and(|save| save.writing);
     let blocked = app.exit_blocked_reason.clone();
     let mut action = None;
 
@@ -71,31 +70,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         }
 
         if saving {
-            // The pipeline reports steps, not a fraction: the bar only shows activity.
+            // Progress lives in the task toast; the modal only explains the lock.
             ui.add_space(10.0);
-            let step = if writing {
-                "Writing the project file..."
-            } else {
-                "Reading the scene from the engine..."
-            };
-            ui_kit::note(ui, tr(locale, step));
-            ui.add_space(4.0);
-            let width = ui.available_width();
-            let time = ui.input(|input| input.time);
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 6.0), egui::Sense::hover());
-            let segment = rect.width() * 0.3;
-            let offset = (time * 0.7).fract() as f32 * (rect.width() + segment) - segment;
-            let painter = ui.painter().with_clip_rect(rect);
-            painter.rect_filled(rect, 3.0, ui.visuals().extreme_bg_color);
-            painter.rect_filled(
-                egui::Rect::from_min_size(
-                    rect.min + egui::vec2(offset, 0.0),
-                    egui::vec2(segment, rect.height()),
-                ),
-                3.0,
-                ui.visuals().selection.bg_fill,
-            );
-            ui.ctx().request_repaint();
+            ui_kit::note(ui, tr(locale, "Saving project…"));
         } else if let Some(reason) = blocked {
             ui.add_space(10.0);
             ui.label(RichText::new(reason).color(theme::WARNING));

@@ -163,3 +163,85 @@ fn normal_save_logs_only_the_summary_and_hides_progress_at_debug() {
     );
     cleanup(&app);
 }
+
+#[test]
+fn a_save_reports_both_steps_in_the_task_toast_and_done_lingers() {
+    use crate::editor::background_tasks::{SAVE_TASK_ID, TaskKind, TaskStatus};
+    use crate::editor::save::{SaveCounts, SaveSuccess};
+
+    let mut app = ready_app();
+    app.begin_save(false).unwrap();
+    let tasks = app.background_tasks.tasks();
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].id, SAVE_TASK_ID);
+    assert_eq!(tasks[0].kind, TaskKind::SaveProject);
+    assert_eq!(tasks[0].status, TaskStatus::Running);
+    assert_eq!((tasks[0].done, tasks[0].total), (0, 2));
+
+    app.mark_save_writing();
+    let tasks = app.background_tasks.tasks();
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].status, TaskStatus::Running);
+    assert_eq!((tasks[0].done, tasks[0].total), (1, 2));
+
+    app.complete_save(Ok(SaveSuccess {
+        project_dir: app.project_dir.clone().unwrap(),
+        files: 1,
+        bytes: 16,
+        counts: SaveCounts::default(),
+        fingerprint: 0,
+    }));
+    let tasks = app.background_tasks.tasks();
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].status, TaskStatus::Done);
+    assert_eq!(tasks[0].progress(), 1.0);
+    assert!(tasks[0].message.is_none());
+    cleanup(&app);
+}
+
+#[test]
+fn a_failed_save_keeps_its_message_in_the_task_toast_until_dismissed() {
+    use crate::editor::background_tasks::{SAVE_TASK_ID, TaskStatus};
+
+    let mut app = ready_app();
+    app.begin_save(false).unwrap();
+    app.complete_save(Err("disk full".into()));
+    let task = &app.background_tasks.tasks()[0];
+    assert_eq!(task.status, TaskStatus::Failed);
+    assert_eq!(task.message.as_deref(), Some("disk full"));
+    assert_eq!(app.save_error.as_deref(), Some("disk full"));
+
+    app.background_tasks
+        .tick(std::time::Instant::now() + std::time::Duration::from_secs(3600));
+    assert_eq!(app.background_tasks.tasks().len(), 1);
+    app.background_tasks.dismiss(SAVE_TASK_ID);
+    assert!(app.background_tasks.tasks().is_empty());
+    assert_eq!(app.save_error.as_deref(), Some("disk full"));
+    cleanup(&app);
+}
+
+#[test]
+fn a_timed_out_save_reports_the_timeout_in_the_task_toast() {
+    use crate::editor::background_tasks::TaskStatus;
+
+    let mut app = ready_app();
+    let id = app.begin_save(false).unwrap();
+    app.timeout_save(id);
+    let task = &app.background_tasks.tasks()[0];
+    assert_eq!(task.status, TaskStatus::Failed);
+    assert_eq!(task.message.as_deref(), Some(app.text().save_timeout));
+    cleanup(&app);
+}
+
+#[test]
+fn an_intermediate_build_payload_save_does_not_add_a_save_task_toast() {
+    let mut app = ready_app();
+    let target = std::env::temp_dir().join(format!("rai-build-payload-{}", std::process::id()));
+    app.begin_build_payload(target).unwrap();
+    assert!(app.background_tasks.tasks().is_empty());
+    app.mark_save_writing();
+    assert!(app.background_tasks.tasks().is_empty());
+    app.complete_save(Err("build payload failed".into()));
+    assert!(app.background_tasks.tasks().is_empty());
+    cleanup(&app);
+}

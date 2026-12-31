@@ -11,12 +11,13 @@ use serde_json::Value;
 /// How long a finished task stays visible before disappearing.
 pub const DONE_LINGER: Duration = Duration::from_secs(3);
 
-/// Background action kind emitted by the engine.
+/// Background action kind: engine tasks or an editor-owned project save.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TaskKind {
     MergeEntities,
     CutEntity,
     ExportGlb,
+    SaveProject,
 }
 
 impl TaskKind {
@@ -35,6 +36,7 @@ impl TaskKind {
             Self::MergeEntities => "Merge entities",
             Self::CutEntity => "Cut entity",
             Self::ExportGlb => "Export GLB",
+            Self::SaveProject => "Save project",
         }
     }
 
@@ -44,6 +46,7 @@ impl TaskKind {
             Self::MergeEntities => "Merging entities…",
             Self::CutEntity => "Cutting entity…",
             Self::ExportGlb => "Exporting .glb…",
+            Self::SaveProject => "Saving project…",
         }
     }
 }
@@ -98,6 +101,9 @@ impl BackgroundTask {
 pub struct BackgroundTaskStore {
     tasks: Vec<BackgroundTask>,
 }
+
+/// Id of the single editor-owned save task shown in the toast stack.
+pub const SAVE_TASK_ID: &str = "editor_save";
 
 impl BackgroundTaskStore {
     pub fn tasks(&self) -> &[BackgroundTask] {
@@ -212,6 +218,66 @@ impl BackgroundTaskStore {
     pub fn dismiss(&mut self, id: &str) {
         self.tasks.retain(|task| task.id != id);
     }
+
+    /// A project save started: waiting for the engine snapshot (step 0 of 2).
+    pub fn save_started(&mut self, now: Instant) {
+        self.upsert_local(TaskKind::SaveProject, TaskStatus::Running, 0, 2, None, now);
+    }
+
+    /// The snapshot arrived and the project is being written (step 1 of 2).
+    pub fn save_writing(&mut self, now: Instant) {
+        self.upsert_local(TaskKind::SaveProject, TaskStatus::Running, 1, 2, None, now);
+    }
+
+    /// The save finished successfully; the toast lingers with the other done ones.
+    pub fn save_done(&mut self, now: Instant) {
+        self.upsert_local(TaskKind::SaveProject, TaskStatus::Done, 2, 2, None, now);
+    }
+
+    /// The save failed; the toast keeps the message until dismissed.
+    pub fn save_failed(&mut self, message: String, now: Instant) {
+        self.upsert_local(
+            TaskKind::SaveProject,
+            TaskStatus::Failed,
+            0,
+            2,
+            Some(message),
+            now,
+        );
+    }
+
+    fn upsert_local(
+        &mut self,
+        kind: TaskKind,
+        status: TaskStatus,
+        done: u32,
+        total: u32,
+        message: Option<String>,
+        now: Instant,
+    ) {
+        let finished_at = match status {
+            TaskStatus::Running => None,
+            TaskStatus::Done | TaskStatus::Failed => Some(now),
+        };
+        if let Some(task) = self.tasks.iter_mut().find(|task| task.id == SAVE_TASK_ID) {
+            task.kind = kind;
+            task.status = status;
+            task.done = done;
+            task.total = total;
+            task.message = message;
+            task.finished_at = finished_at;
+        } else {
+            self.tasks.push(BackgroundTask {
+                id: SAVE_TASK_ID.to_owned(),
+                kind,
+                status,
+                done,
+                total,
+                message,
+                finished_at,
+            });
+        }
+    }
 }
 
 fn count_field(event: &Value, key: &str) -> u32 {
@@ -316,6 +382,94 @@ mod tests {
         );
         assert_eq!(store.tasks()[0].progress(), 0.4);
         assert_eq!(store.tasks()[1].progress(), 0.5);
+    }
+
+    #[test]
+    fn save_task_reports_both_steps_and_lingers_when_done() {
+        let t0 = Instant::now();
+        let mut store = BackgroundTaskStore::default();
+        store.save_started(t0);
+        assert_eq!(store.tasks().len(), 1);
+        let task = &store.tasks()[0];
+        assert_eq!(task.id, SAVE_TASK_ID);
+        assert_eq!(task.kind, TaskKind::SaveProject);
+        assert_eq!(task.status, TaskStatus::Running);
+        assert_eq!(task.done, 0);
+        assert_eq!(task.total, 2);
+        assert_eq!(task.progress(), 0.0);
+        assert!(task.message.is_none());
+
+        store.save_writing(t0);
+        let task = &store.tasks()[0];
+        assert_eq!(store.tasks().len(), 1);
+        assert_eq!(task.status, TaskStatus::Running);
+        assert_eq!(task.done, 1);
+        assert_eq!(task.progress(), 0.5);
+
+        store.save_done(t0);
+        let task = &store.tasks()[0];
+        assert_eq!(task.status, TaskStatus::Done);
+        assert_eq!(task.progress(), 1.0);
+        store.tick(t0 + DONE_LINGER / 2);
+        assert_eq!(store.tasks().len(), 1);
+        store.tick(t0 + DONE_LINGER);
+        assert!(store.is_empty());
+    }
+
+    #[test]
+    fn failed_save_task_keeps_the_message_until_dismissed_and_a_new_save_replaces_it() {
+        let t0 = Instant::now();
+        let mut store = BackgroundTaskStore::default();
+        store.save_started(t0);
+        store.save_failed("Disk is full".into(), t0);
+        store.tick(t0 + Duration::from_secs(3600));
+        assert_eq!(store.tasks().len(), 1);
+        assert_eq!(store.tasks()[0].status, TaskStatus::Failed);
+        assert_eq!(store.tasks()[0].message.as_deref(), Some("Disk is full"));
+
+        store.save_started(t0);
+        assert_eq!(store.tasks().len(), 1);
+        assert_eq!(store.tasks()[0].status, TaskStatus::Running);
+        assert!(store.tasks()[0].message.is_none());
+
+        store.save_failed("Failed again".into(), t0);
+        store.dismiss(SAVE_TASK_ID);
+        assert!(store.is_empty());
+    }
+
+    #[test]
+    fn save_task_stacks_with_engine_tasks_in_one_list() {
+        let t0 = Instant::now();
+        let mut store = BackgroundTaskStore::default();
+        store.apply_event(&event("m1", "merge_entities", "running", 1, 4), t0);
+        store.save_started(t0);
+        store.apply_event(&event("g1", "export_glb", "running", 1, 2), t0);
+        assert_eq!(
+            store
+                .tasks()
+                .iter()
+                .map(|task| task.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["m1", SAVE_TASK_ID, "g1"]
+        );
+        assert!(store.has_running());
+        store.save_done(t0);
+        store.tick(t0 + DONE_LINGER);
+        assert_eq!(
+            store
+                .tasks()
+                .iter()
+                .map(|task| task.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["m1", "g1"]
+        );
+    }
+
+    #[test]
+    fn save_kind_keys_are_defined_and_not_engine_parseable() {
+        assert_eq!(TaskKind::SaveProject.title_key(), "Save project");
+        assert_eq!(TaskKind::SaveProject.running_key(), "Saving project…");
+        assert_eq!(TaskKind::parse("save_project"), None);
     }
 
     #[test]

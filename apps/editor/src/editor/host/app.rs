@@ -263,6 +263,9 @@ impl EditorApplication {
         let Some((project_dir, mut state, build_target)) = editor.app.take_pending_save() else {
             return;
         };
+        if !build_target {
+            editor.app.mark_save_writing();
+        }
         editor.app.collect_editor_state(&mut state);
 
         let project_type = editor.app.project_type_string(&state);

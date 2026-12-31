@@ -180,6 +180,8 @@ impl EditorApp {
         self.saving = true;
         self.save_error = None;
         if !build_target {
+            self.background_tasks
+                .save_started(std::time::Instant::now());
             // A new normal save invalidates the previous successful one until
             // it finishes; a failed or in-progress save must never count.
             self.recent_save = None;
@@ -316,6 +318,12 @@ impl EditorApp {
         Some((project_dir, state, pending.build_target))
     }
 
+    /// The engine snapshot arrived: the save task moves to its writing step.
+    pub(crate) fn mark_save_writing(&mut self) {
+        self.background_tasks
+            .save_writing(std::time::Instant::now());
+    }
+
     /// Finaliza el guardado en curso con el resultado del hilo de escritura.
     pub fn complete_save(&mut self, result: Result<SaveSuccess, String>) {
         let Some(pending) = self.pending_save.take() else {
@@ -352,6 +360,7 @@ impl EditorApp {
                     format!("{prefix} {}: {}", success.name(), success.summary()),
                     false,
                 );
+                self.background_tasks.save_done(std::time::Instant::now());
                 self.notify_engine_project_saved();
             }
             Err(message) => {
@@ -367,6 +376,8 @@ impl EditorApp {
                 } else {
                     self.recent_save = None;
                     self.save_error = Some(message.clone());
+                    self.background_tasks
+                        .save_failed(message.clone(), std::time::Instant::now());
                     self.push_log(
                         format!(
                             "[Guardar] error: {}",
@@ -406,6 +417,10 @@ impl EditorApp {
         self.saving = false;
         let message = self.text().save_timeout.to_string();
         self.save_error = Some(message.clone());
+        if !was_build {
+            self.background_tasks
+                .save_failed(message.clone(), std::time::Instant::now());
+        }
         self.push_log(message.clone(), true);
         self.finish_deferred();
     }

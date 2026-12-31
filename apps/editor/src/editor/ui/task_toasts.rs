@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use crate::editor::app::EditorApp;
-use crate::editor::background_tasks::{BackgroundTask, TaskStatus};
+use crate::editor::background_tasks::{BackgroundTask, TaskKind, TaskStatus};
 use crate::editor::cli::Locale;
 use crate::editor::i18n::tr;
 use crate::editor::ui::components::{TASK_TOAST_HEIGHT, TaskToast, TaskToastStatus, task_toast};
@@ -84,6 +84,14 @@ pub(crate) fn agent_bottom_lift(
 
 /// Short body line shown inside one toast, translated through `tr`.
 fn toast_message(task: &BackgroundTask, locale: Locale) -> String {
+    if task.kind == TaskKind::SaveProject && task.status == TaskStatus::Running {
+        let step = if task.done == 0 {
+            "Reading the scene from the engine..."
+        } else {
+            "Writing the project file..."
+        };
+        return tr(locale, step).to_owned();
+    }
     if let Some(message) = task
         .message
         .as_deref()
@@ -193,6 +201,35 @@ mod tests {
             sidebar.width(),
             46.0,
         )
+    }
+
+    #[test]
+    fn save_task_message_names_the_current_step_and_done_state() {
+        let locale = Locale::parse("es");
+        let mut task = BackgroundTask {
+            id: "editor_save".to_owned(),
+            kind: TaskKind::SaveProject,
+            status: TaskStatus::Running,
+            done: 0,
+            total: 2,
+            message: None,
+            finished_at: None,
+        };
+        assert_eq!(
+            toast_message(&task, locale),
+            "Leyendo la escena del motor..."
+        );
+        task.done = 1;
+        assert_eq!(
+            toast_message(&task, locale),
+            "Escribiendo el archivo del proyecto..."
+        );
+        task.status = TaskStatus::Done;
+        assert_eq!(toast_message(&task, locale), "Completado");
+
+        task.status = TaskStatus::Failed;
+        task.message = Some("disk full".into());
+        assert_eq!(toast_message(&task, locale), "disk full");
     }
 
     #[test]
