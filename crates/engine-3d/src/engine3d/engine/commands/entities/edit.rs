@@ -546,6 +546,7 @@ impl State {
     /// el borrado normal (eventos, meta, física) y deja undo.
     pub fn clear_scene_content(&mut self) {
         self.cancel_glb_export();
+        self.cancel_merge_entities();
         let demo_ids: Vec<u32> = self
             .save_registry
             .meta

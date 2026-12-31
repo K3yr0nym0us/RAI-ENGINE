@@ -355,6 +355,7 @@ impl State {
         world_from: Option<&ProjectSaveData>,
     ) {
         self.cancel_glb_export();
+        self.cancel_merge_entities();
         self.drop_play_reset();
         let project = if let Some(p) = self.editor_scenes.cached_project.clone() {
             p

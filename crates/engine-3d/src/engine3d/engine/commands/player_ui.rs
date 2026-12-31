@@ -342,6 +342,9 @@ impl State {
                     return None;
                 }
 
+                if playing {
+                    self.cancel_merge_entities();
+                }
                 if playing && self.player_ui_edit_active {
                     self.apply_player_ui_edit_mode(false, None, None);
                 }

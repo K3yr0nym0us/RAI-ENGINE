@@ -21,6 +21,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use glam::Vec3;
 
+use crate::engine3d::background::{
+    KIND_EXPORT_GLB, TaskProgress, emit_done, emit_failed, emit_running, next_task_id,
+};
 use crate::engine3d::config_3d::pbr_presets::instance_visual_alpha;
 use crate::engine3d::ecs::{EntityId, World};
 use crate::engine3d::engine::State;
@@ -166,21 +169,39 @@ impl State {
             }
         };
         let event_path = path.to_string();
+        let total = export_progress_total(&snapshot.entities);
+        let task_id = next_task_id(KIND_EXPORT_GLB);
+        emit_running(&task_id, KIND_EXPORT_GLB, 0, total, None);
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel_worker = Arc::clone(&cancel);
+        let worker_task_id = task_id.clone();
         let spawned = std::thread::Builder::new()
             .name("glb-export".to_string())
             .spawn(move || {
+                let mut progress =
+                    TaskProgress::new(worker_task_id.clone(), KIND_EXPORT_GLB, total);
+                let mut done = 0u32;
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    execute_export(snapshot, cancel_worker)
+                    execute_export_with_progress(snapshot, cancel_worker, |current, _| {
+                        done = current;
+                        progress.report(current);
+                    })
                 }))
                 .unwrap_or_else(|_| Err("GLB export failed unexpectedly".to_string()));
+                match &result {
+                    Ok(_) => emit_done(&worker_task_id, KIND_EXPORT_GLB, done, total),
+                    Err(error) => {
+                        emit_failed(&worker_task_id, KIND_EXPORT_GLB, done, total, error.clone())
+                    }
+                }
                 emit_glb_export(&event_path, result);
             });
         match spawned {
             Ok(handle) => self.glb_export.start(handle, cancel),
             Err(error) => {
-                emit_glb_export(path, Err(format!("cannot start export thread: {error}")))
+                let message = format!("cannot start export thread: {error}");
+                emit_failed(&task_id, KIND_EXPORT_GLB, 0, total, message.clone());
+                emit_glb_export(path, Err(message));
             }
         }
     }
@@ -284,10 +305,27 @@ fn is_cancelled(cancel: &AtomicBool) -> bool {
     cancel.load(Ordering::Relaxed)
 }
 
+fn export_progress_total(entities: &[EntityGeometry]) -> u32 {
+    entities
+        .iter()
+        .map(|entity| entity.primitives.len().max(1) as u32)
+        .sum::<u32>()
+        .max(1)
+}
+
 /// Full export work: texture decode/downscale/encode, GLB build and atomic write.
 pub(crate) fn execute_export(
     snapshot: ExportSnapshot,
     cancel: Arc<AtomicBool>,
+) -> Result<ExportReport, String> {
+    execute_export_with_progress(snapshot, cancel, |_, _| {})
+}
+
+/// Same as [`execute_export`] reporting `(done, total)` work units as it goes.
+pub(crate) fn execute_export_with_progress(
+    snapshot: ExportSnapshot,
+    cancel: Arc<AtomicBool>,
+    mut progress: impl FnMut(u32, u32),
 ) -> Result<ExportReport, String> {
     let ExportSnapshot {
         path,
@@ -300,6 +338,8 @@ pub(crate) fn execute_export(
     if is_cancelled(&cancel) {
         return Err("export cancelled".to_string());
     }
+    let total = export_progress_total(&entities);
+    let mut done = 0u32;
     let pivot = Vec3::from_array(pivot);
     let mut texture_store = TextureStore::new(max_texture_side, Arc::clone(&cancel));
     let mut materials: Vec<GlbMaterial> = Vec::new();
@@ -313,6 +353,10 @@ pub(crate) fn execute_export(
         let translation = (entity.position - pivot).to_array();
         let rotation = canonical_rotation(entity.rotation);
         let mut primitives = Vec::with_capacity(entity.primitives.len());
+        if entity.primitives.is_empty() {
+            done += 1;
+            progress(done, total);
+        }
         for (part_index, primitive) in entity.primitives.into_iter().enumerate() {
             if is_cancelled(&cancel) {
                 return Err("export cancelled".to_string());
@@ -345,6 +389,8 @@ pub(crate) fn execute_export(
                 indices: primitive.indices,
                 material: material_index as u32,
             });
+            done += 1;
+            progress(done, total);
         }
         nodes.push(GlbNode {
             name: entity.name,

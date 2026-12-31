@@ -1086,3 +1086,30 @@ fn cancelled_export_writes_nothing() {
     assert!(error.contains("cancelled"));
     assert!(!path.exists());
 }
+
+#[test]
+fn export_reports_progress_up_to_total() {
+    let dir = TempDir::new("progress");
+    let mut world = World::new();
+    let mut registry = EntitySaveRegistry::new();
+    let figure = spawn_figure(
+        &mut world,
+        &mut registry,
+        "Figure",
+        BoxShapeSnapshot::default(),
+        Transform::default(),
+    );
+    let path = dir.path.join("progress.glb");
+    let snapshot = prepare_world_export(&world, &registry, &[figure], &path, Some(&dir.path), None)
+        .expect("snapshot");
+    let mut progress = Vec::new();
+    execute_export_with_progress(
+        snapshot,
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        |done, total| progress.push((done, total)),
+    )
+    .expect("export");
+    assert!(!progress.is_empty());
+    assert_eq!(progress.last().copied(), Some((1, 1)));
+    assert!(path.exists());
+}

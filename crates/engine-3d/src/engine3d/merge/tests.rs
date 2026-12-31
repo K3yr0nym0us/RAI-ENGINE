@@ -1,10 +1,14 @@
 use std::collections::HashMap;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use glam::{Quat, Vec3};
 
 use super::data::{MergedMesh, MergedSubmesh};
 use super::sources::{figure_solid, merged_solid};
-use super::union::{Material, SourceSolid, Union, union_solids};
+use super::union::{
+    MERGE_CANCELLED, Material, SourceSolid, Union, union_solids, union_solids_with_progress,
+};
 use crate::engine3d::ecs::Transform;
 use crate::engine3d::engine::load_proyect::SavedEntity3D;
 use crate::engine3d::ipc::BoxShapeSnapshot;
@@ -321,4 +325,41 @@ fn collider_triangles_follow_scale_and_mirroring() {
         })
         .sum();
     assert_close(volume, 4.0);
+}
+
+#[test]
+fn union_reports_progress_per_piece() {
+    let (solids, materials) = solids(&[
+        cube(RED, [0.0; 3]),
+        cube(BLUE, [1.0, 0.0, 0.0]),
+        cube(RED, [3.0, 0.0, 0.0]),
+    ]);
+    let mut progress = Vec::new();
+    let out = union_solids_with_progress(
+        &solids,
+        &materials,
+        &AtomicBool::new(false),
+        |done, total| progress.push((done, total)),
+    )
+    .expect("union");
+    assert_close(volume(&out.mesh), 3.0);
+    assert_eq!(progress, vec![(1, 3), (2, 3), (3, 3)]);
+}
+
+#[test]
+fn union_stops_between_pieces_when_cancelled() {
+    let (solids, materials) = solids(&[
+        cube(RED, [0.0; 3]),
+        cube(BLUE, [1.0, 0.0, 0.0]),
+        cube(RED, [3.0, 0.0, 0.0]),
+    ]);
+    let cancel = AtomicBool::new(false);
+    let mut progress = Vec::new();
+    let error = union_solids_with_progress(&solids, &materials, &cancel, |done, _| {
+        progress.push(done);
+        cancel.store(true, Ordering::Relaxed);
+    })
+    .expect_err("cancelled");
+    assert_eq!(error, MERGE_CANCELLED);
+    assert_eq!(progress, vec![1]);
 }

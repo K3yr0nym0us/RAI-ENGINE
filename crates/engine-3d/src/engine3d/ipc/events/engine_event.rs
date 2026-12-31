@@ -919,6 +919,17 @@ pub enum EngineEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
+    /// Progress of a background operation (merge, glb export).
+    #[serde(rename = "background_task")]
+    BackgroundTask {
+        task_id: String,
+        kind: String,
+        status: String,
+        done: u32,
+        total: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+    },
     /// Result of `export_glb`: written file or error, plus skipped warnings.
     GlbExported {
         path: String,
@@ -1099,5 +1110,37 @@ mod tests {
         assert_eq!(json["textures"], 3);
         assert_eq!(json["warnings"][0], "Entity \"Robot\" (4) skipped");
         assert!(json.get("error").is_none());
+    }
+
+    #[test]
+    fn background_task_event_serializes_contract_fields() {
+        let running = EngineEvent::BackgroundTask {
+            task_id: "merge_entities-1".to_string(),
+            kind: "merge_entities".to_string(),
+            status: "running".to_string(),
+            done: 3,
+            total: 10,
+            message: None,
+        };
+        let json = serde_json::to_value(&running).expect("serialize background_task");
+        assert_eq!(json["event"], "background_task");
+        assert_eq!(json["task_id"], "merge_entities-1");
+        assert_eq!(json["kind"], "merge_entities");
+        assert_eq!(json["status"], "running");
+        assert_eq!(json["done"], 3);
+        assert_eq!(json["total"], 10);
+        assert!(json.get("message").is_none());
+
+        let failed = EngineEvent::BackgroundTask {
+            task_id: "export_glb-2".to_string(),
+            kind: "export_glb".to_string(),
+            status: "failed".to_string(),
+            done: 1,
+            total: 4,
+            message: Some("export cancelled".to_string()),
+        };
+        let json = serde_json::to_value(&failed).expect("serialize failed background_task");
+        assert_eq!(json["status"], "failed");
+        assert_eq!(json["message"], "export cancelled");
     }
 }

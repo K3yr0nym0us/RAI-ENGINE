@@ -4,6 +4,7 @@
 //! `config_compat/`) sin duplicar ficheros de módulo.
 
 pub mod assets;
+pub mod background;
 pub mod bvh;
 pub mod ecs;
 pub mod engine_command;

@@ -5,6 +5,7 @@ impl State {
         match cmd {
             EngineCommand::Common(EngineCommandCommon::SetScene { scene, save_path }) => {
                 self.cancel_glb_export();
+                self.cancel_merge_entities();
                 match scene.as_str() {
                     "3D" | "first-person" | "second-person" | "third-person" => {
                         if let Some(path) = save_path.filter(|p| !p.trim().is_empty()) {

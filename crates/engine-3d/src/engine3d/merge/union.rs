@@ -6,6 +6,7 @@
 //! re-evaluated from that surface.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use glam::{DQuat, DVec2, DVec3};
 use manifold_rust::manifold::Manifold;
@@ -54,6 +55,7 @@ pub struct SourceSolid {
     pub boxes: Vec<PartBox>,
 }
 
+#[derive(Debug)]
 pub struct Union {
     pub mesh: MergedMesh,
     /// World position of the merged entity (center of its bounds).
@@ -298,9 +300,23 @@ fn to_manifold(points: &[DVec3], triangles: &[(usize, [u32; 3])]) -> Result<Mani
     Ok(solid)
 }
 
+/// Error returned when a background merge is cancelled.
+pub(crate) const MERGE_CANCELLED: &str = "Merge cancelled";
+
 /// Unites `solids` into one mesh per material. Fails instead of returning a
 /// grouping that is not a real union.
 pub fn union_solids(solids: &[SourceSolid], materials: &[Material]) -> Result<Union, String> {
+    union_solids_with_progress(solids, materials, &AtomicBool::new(false), |_, _| {})
+}
+
+/// Same as [`union_solids`] with cancellation checks between parts and a
+/// progress callback `(done, total)` where `done` is the parts united so far.
+pub fn union_solids_with_progress(
+    solids: &[SourceSolid],
+    materials: &[Material],
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(u32, u32),
+) -> Result<Union, String> {
     if solids.is_empty() {
         return Err("Nothing to merge".into());
     }
@@ -319,14 +335,25 @@ pub fn union_solids(solids: &[SourceSolid], materials: &[Material]) -> Result<Un
     if !finite {
         return Err("A part has invalid geometry".into());
     }
+    let cancelled = || cancel.load(Ordering::Relaxed);
+    if cancelled() {
+        return Err(MERGE_CANCELLED.into());
+    }
 
     let mut indexed: Vec<Indexed> = solids.iter().map(weld).collect();
     snap_planes(&mut indexed);
+    if cancelled() {
+        return Err(MERGE_CANCELLED.into());
+    }
 
+    let total = solids.len() as u32;
     let mut surfaces = Vec::new();
     let mut united: Option<Manifold> = None;
     let (mut total_volume, mut largest_volume) = (0.0f64, 0.0f64);
-    for (solid, mesh) in solids.iter().zip(&indexed) {
+    for (index, (solid, mesh)) in solids.iter().zip(&indexed).enumerate() {
+        if cancelled() {
+            return Err(MERGE_CANCELLED.into());
+        }
         let triangles = surfaces_of(solid, mesh, &mut surfaces);
         let next = to_manifold(&mesh.points, &triangles)?;
         let volume = next.volume();
@@ -339,6 +366,10 @@ pub fn union_solids(solids: &[SourceSolid], materials: &[Material]) -> Result<Un
             None => next,
             Some(current) => current.boolean_with_engine(&next, OpType::Add, BooleanEngine::Auto),
         });
+        progress(index as u32 + 1, total);
+    }
+    if cancelled() {
+        return Err(MERGE_CANCELLED.into());
     }
     let united = united.ok_or("Nothing to merge")?;
     let slack = 1e-6 + total_volume * 1e-4;

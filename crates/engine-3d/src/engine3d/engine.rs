@@ -779,6 +779,8 @@ pub struct State {
     pub bind_pose_uploaded: std::collections::HashSet<u32>,
     /// Background `.glb` export (one at a time; joined on scene change/shutdown).
     pub(crate) glb_export: crate::engine3d::export::ExportJob,
+    /// Background boolean fusion (one at a time; joined on scene/play/shutdown).
+    pub(crate) merge_job: crate::engine3d::merge::MergeJob,
     /// Kept last: fields drop in declaration order, so the native window must
     /// outlive every Vulkan object that may touch its surface/device.
     pub window: Arc<Window>,

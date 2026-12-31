@@ -134,7 +134,7 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "export_glb",
             scope: "3d",
-            summary: "Export figures and merged/sculpted meshes to one .glb file in the background (engine responds with glb_exported, including warnings for skipped entities). Imported/skinned models are skipped.",
+            summary: "Export figures and merged/sculpted meshes to one .glb file in the background (background_task progress; engine responds with glb_exported, including warnings for skipped entities). Imported/skinned models are skipped.",
             fields: &[
                 f(
                     "ids",
@@ -213,14 +213,14 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "merge_entities",
             scope: "3d",
-            summary: "Merge entities (the first keeps name; attached or fused).",
+            summary: "Merge entities (the first keeps name; attached or fused). Figure fusion runs on a background thread: background_task progress, then entities_pasted/entities_merged; wait_for entities_merged and read parent_id (createdIds stays empty at dispatch).",
             fields: &[f("ids", "Entity ids to merge.")],
             example: || json!({"cmd":"merge_entities","ids":[1,2]}),
         },
         CommandSpec {
             cmd: "fuse_entities",
             scope: "3d",
-            summary: "Boolean union of two or more figures (or merged entities) into one entity.",
+            summary: "Boolean union of two or more figures (or merged entities) into one entity, on a background thread: background_task progress, then entities_pasted/entities_merged; wait_for entities_merged and read parent_id (createdIds stays empty at dispatch).",
             fields: &[f(
                 "ids",
                 "Entity ids; the first one keeps name and scripts.",

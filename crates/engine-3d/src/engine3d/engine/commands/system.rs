@@ -92,6 +92,7 @@ impl State {
             }
             EngineCommand::Common(EngineCommandCommon::Shutdown) => {
                 self.cancel_glb_export();
+                self.cancel_merge_entities();
             }
             EngineCommand::Only3d(EngineCommand3dOnly::CaptureViewport { path, include_ui }) => {
                 if include_ui {

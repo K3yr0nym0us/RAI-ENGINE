@@ -2,12 +2,17 @@
 
 use glam::{Quat, Vec3};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::thread::JoinHandle;
 
 use super::config::EntityConfig;
 use super::data::SharedMergedMesh;
 use super::sources::{figure_solid, merged_solid};
 use super::spawn::MergedSpawn;
-use super::union::union_solids;
+use super::union::{Material, SourceSolid, union_solids_with_progress};
+use crate::engine3d::background::{
+    KIND_MERGE_ENTITIES, TaskProgress, emit_done, emit_failed, emit_running, next_task_id,
+};
 use crate::engine3d::config_3d::model_animation::EntityRetarget;
 use crate::engine3d::config_3d::placement_solid::Obb;
 use crate::engine3d::ecs::{EntityId, NameComponent, Transform};
@@ -45,6 +50,153 @@ fn error(message: impl Into<String>) {
     send_event(&EngineEvent::Error {
         message: message.into(),
     });
+}
+
+const MERGE_CANCELLED_MESSAGE: &str = "Merge cancelled";
+
+/// Inputs captured on the engine thread before the union runs in the worker.
+struct MergeInput {
+    solids: Vec<SourceSolid>,
+    materials: Vec<Material>,
+    name: String,
+    colision: bool,
+    category: Option<String>,
+    sources: Vec<MergeSourceFingerprint>,
+}
+
+/// State of each source entity when the merge started. Any later edit, move or
+/// removal aborts the apply so the originals stay untouched.
+struct MergeSourceFingerprint {
+    id: EntityId,
+    position: [f32; 3],
+    rotation: [f32; 4],
+    scale: [f32; 3],
+    name: Option<String>,
+    box_shape: Option<BoxShapeSnapshot>,
+    merged_mesh: Option<SharedMergedMesh>,
+    collision: bool,
+    category: Option<String>,
+}
+
+impl MergeSourceFingerprint {
+    fn capture(state: &State, id: EntityId, collision: bool) -> Result<Self, String> {
+        let meta = state
+            .save_registry
+            .meta
+            .get(&id)
+            .ok_or("An entity no longer exists")?;
+        let transform = state
+            .world
+            .get::<Transform>(id)
+            .ok_or("An entity no longer exists")?;
+        Ok(Self {
+            id,
+            position: transform.position.to_array(),
+            rotation: transform.rotation.to_array(),
+            scale: transform.scale.to_array(),
+            name: state
+                .world
+                .get::<NameComponent>(id)
+                .map(|name| name.name.clone()),
+            box_shape: meta.box_shape.clone(),
+            merged_mesh: meta.merged_mesh.clone(),
+            collision,
+            category: meta.entity_category.clone(),
+        })
+    }
+
+    fn unchanged(&self, state: &State) -> bool {
+        if state.fuse_blocker(self.id).is_some() {
+            return false;
+        }
+        let Some(meta) = state.save_registry.meta.get(&self.id) else {
+            return false;
+        };
+        let Some(transform) = state.world.get::<Transform>(self.id) else {
+            return false;
+        };
+        let name = state
+            .world
+            .get::<NameComponent>(self.id)
+            .map(|name| name.name.as_str());
+        if name != self.name.as_deref() || meta.entity_category != self.category {
+            return false;
+        }
+        let collision = if let Some(mesh) = &meta.merged_mesh {
+            let same = self
+                .merged_mesh
+                .as_ref()
+                .is_some_and(|old| Arc::ptr_eq(old, mesh));
+            if !same || meta.box_shape.is_some() {
+                return false;
+            }
+            state.entity_colision.get(&self.id).copied().unwrap_or(true)
+        } else if let Some(shape) = &meta.box_shape {
+            if self.box_shape.as_ref() != Some(shape) || meta.merged_mesh.is_some() {
+                return false;
+            }
+            shape.collision
+        } else {
+            return false;
+        };
+        collision == self.collision
+            && transform.position.to_array() == self.position
+            && transform.rotation.to_array() == self.rotation
+            && transform.scale.to_array() == self.scale
+    }
+}
+
+/// Running boolean fusion job. The worker only computes the union; the engine
+/// thread validates the sources and applies the spawn/undo on completion.
+#[derive(Default)]
+pub(crate) struct MergeJob {
+    handle: Option<JoinHandle<Result<MergedSpawn, String>>>,
+    cancel: Option<Arc<AtomicBool>>,
+    done: Option<Arc<AtomicU32>>,
+    task_id: Option<String>,
+    ids: Vec<EntityId>,
+    sources: Vec<MergeSourceFingerprint>,
+    total: u32,
+}
+
+impl MergeJob {
+    fn is_busy(&self) -> bool {
+        self.handle.is_some()
+    }
+
+    fn cancel_and_join(&mut self) {
+        if let Some(cancel) = self.cancel.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+        let Some(task_id) = self.task_id.take() else {
+            return;
+        };
+        let done = self
+            .done
+            .take()
+            .map(|done| done.load(Ordering::Relaxed))
+            .unwrap_or(0);
+        let total = std::mem::take(&mut self.total);
+        self.ids.clear();
+        self.sources.clear();
+        log::warn!("[merge] fusión cancelada");
+        emit_failed(
+            &task_id,
+            KIND_MERGE_ENTITIES,
+            done,
+            total,
+            MERGE_CANCELLED_MESSAGE,
+        );
+    }
+}
+
+impl Drop for MergeJob {
+    fn drop(&mut self) {
+        self.cancel_and_join();
+    }
 }
 
 impl State {
@@ -158,9 +310,11 @@ impl State {
     }
 
     /// Replaces the entities of `ids` with one holding their boolean union. It
-    /// inherits name, scripts and configuration from the first one. On any
-    /// failure the originals are left untouched.
+    /// inherits name, scripts and configuration from the first one. The union
+    /// runs on a background thread; the originals stay untouched on any
+    /// failure or if a source changes before the result can be applied.
     pub fn fuse_entities(&mut self, ids: &[EntityId]) {
+        self.poll_merge_entities();
         let mut unique: Vec<EntityId> = Vec::new();
         for &id in ids {
             if !unique.contains(&id) {
@@ -170,18 +324,22 @@ impl State {
         if unique.len() < 2 {
             return error("Select at least two entities to merge");
         }
+        if self.merge_job.is_busy() {
+            return error("A merge is already running");
+        }
         if unique.iter().any(|&id| self.fuse_blocker(id).is_some()) {
             return error("Only figures and merged entities can be merged");
         }
-        match self.build_fusion(&unique) {
-            Ok(spawn) => self.apply_fusion(&unique, spawn),
+        match self.prepare_merge(&unique) {
+            Ok(input) => self.start_merge(unique, input),
             Err(message) => error(message),
         }
     }
 
-    fn build_fusion(&self, ids: &[EntityId]) -> Result<MergedSpawn, String> {
+    fn prepare_merge(&self, ids: &[EntityId]) -> Result<MergeInput, String> {
         let mut materials = Vec::new();
         let mut solids = Vec::with_capacity(ids.len());
+        let mut sources = Vec::with_capacity(ids.len());
         let mut colision = false;
         for &id in ids {
             let meta = self
@@ -193,37 +351,176 @@ impl State {
                 .world
                 .get::<Transform>(id)
                 .ok_or("An entity no longer exists")?;
+            let source_collision;
             if let Some(mesh) = &meta.merged_mesh {
-                colision |= self.entity_colision.get(&id).copied().unwrap_or(true);
+                source_collision = self.entity_colision.get(&id).copied().unwrap_or(true);
                 solids.push(merged_solid(mesh, transform, &mut materials)?);
             } else if let Some(shape) = &meta.box_shape {
-                colision |= shape.collision;
+                source_collision = shape.collision;
                 solids.push(figure_solid(shape, transform, &mut materials)?);
+            } else {
+                return Err("Only figures and merged entities can be merged".into());
             }
+            colision |= source_collision;
+            sources.push(MergeSourceFingerprint::capture(self, id, source_collision)?);
         }
-        let union = union_solids(&solids, &materials)?;
         let primary = ids[0];
-        Ok(MergedSpawn {
-            id: None,
+        Ok(MergeInput {
+            solids,
+            materials,
             name: self
                 .world
                 .get::<NameComponent>(primary)
-                .map(|n| n.name.clone())
+                .map(|name| name.name.clone())
                 .unwrap_or_else(|| format!("Entity {primary}")),
-            position: union.pivot.as_vec3().to_array(),
-            rotation: Quat::IDENTITY.to_array(),
-            scale: [1.0; 3],
-            mesh: Arc::new(union.mesh),
             colision,
             category: self
                 .save_registry
                 .meta
                 .get(&primary)
                 .and_then(|meta| meta.entity_category.clone()),
+            sources,
         })
     }
 
-    fn apply_fusion(&mut self, ids: &[EntityId], spawn: MergedSpawn) {
+    fn start_merge(&mut self, ids: Vec<EntityId>, input: MergeInput) {
+        let MergeInput {
+            solids,
+            materials,
+            name,
+            colision,
+            category,
+            sources,
+        } = input;
+        let total = solids.len() as u32;
+        let task_id = next_task_id(KIND_MERGE_ENTITIES);
+        emit_running(&task_id, KIND_MERGE_ENTITIES, 0, total, None);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel_worker = Arc::clone(&cancel);
+        let done = Arc::new(AtomicU32::new(0));
+        let done_worker = Arc::clone(&done);
+        let worker_task_id = task_id.clone();
+        let spawned = std::thread::Builder::new()
+            .name("merge-entities".to_string())
+            .spawn(move || {
+                let mut progress = TaskProgress::new(worker_task_id, KIND_MERGE_ENTITIES, total);
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+                    let union = union_solids_with_progress(
+                        &solids,
+                        &materials,
+                        &cancel_worker,
+                        |done, _| {
+                            done_worker.store(done, Ordering::Relaxed);
+                            progress.report(done);
+                        },
+                    )?;
+                    Ok(MergedSpawn {
+                        id: None,
+                        name,
+                        position: union.pivot.as_vec3().to_array(),
+                        rotation: Quat::IDENTITY.to_array(),
+                        scale: [1.0; 3],
+                        mesh: Arc::new(union.mesh),
+                        colision,
+                        category,
+                    })
+                }))
+                .unwrap_or_else(|_| Err("Merge failed unexpectedly".to_string()))
+            });
+        match spawned {
+            Ok(handle) => {
+                self.merge_job = MergeJob {
+                    handle: Some(handle),
+                    cancel: Some(cancel),
+                    done: Some(done),
+                    task_id: Some(task_id),
+                    ids,
+                    sources,
+                    total,
+                };
+            }
+            Err(spawn_error) => {
+                let message = format!("Cannot start merge thread: {spawn_error}");
+                emit_failed(&task_id, KIND_MERGE_ENTITIES, 0, total, message.clone());
+                error(message);
+            }
+        }
+    }
+
+    /// Applies a finished background merge or reports its failure.
+    pub(crate) fn poll_merge_entities(&mut self) {
+        let Some(handle) = self.merge_job.handle.as_ref() else {
+            return;
+        };
+        if !handle.is_finished() {
+            return;
+        }
+        let Some(handle) = self.merge_job.handle.take() else {
+            return;
+        };
+        let Some(task_id) = self.merge_job.task_id.take() else {
+            let _ = handle.join();
+            return;
+        };
+        let cancel = self.merge_job.cancel.take();
+        let total = std::mem::take(&mut self.merge_job.total);
+        let ids = std::mem::take(&mut self.merge_job.ids);
+        let sources = std::mem::take(&mut self.merge_job.sources);
+        let result = handle
+            .join()
+            .unwrap_or_else(|_| Err("Merge failed unexpectedly".to_string()));
+        let done = self
+            .merge_job
+            .done
+            .take()
+            .map(|done| done.load(Ordering::Relaxed))
+            .unwrap_or(0);
+        if cancel
+            .as_ref()
+            .is_some_and(|cancel| cancel.load(Ordering::Relaxed))
+        {
+            emit_failed(
+                &task_id,
+                KIND_MERGE_ENTITIES,
+                done,
+                total,
+                MERGE_CANCELLED_MESSAGE,
+            );
+            return;
+        }
+        match result {
+            Err(message) => {
+                error(message.clone());
+                emit_failed(&task_id, KIND_MERGE_ENTITIES, done, total, message);
+            }
+            Ok(spawn) => {
+                if let Some(source) = sources.iter().find(|source| !source.unchanged(self)) {
+                    let message = format!(
+                        "Cannot merge: entity {} was changed or removed while merging; originals were left untouched",
+                        source.id
+                    );
+                    error(message.clone());
+                    emit_failed(&task_id, KIND_MERGE_ENTITIES, total, total, message);
+                    return;
+                }
+                emit_running(&task_id, KIND_MERGE_ENTITIES, total, total, None);
+                match self.apply_fusion(&ids, spawn) {
+                    Ok(()) => emit_done(&task_id, KIND_MERGE_ENTITIES, total, total),
+                    Err(message) => {
+                        error(message.clone());
+                        emit_failed(&task_id, KIND_MERGE_ENTITIES, total, total, message);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Cancels a running merge and joins its thread (scene/project/play/shutdown).
+    pub(crate) fn cancel_merge_entities(&mut self) {
+        self.merge_job.cancel_and_join();
+    }
+
+    fn apply_fusion(&mut self, ids: &[EntityId], spawn: MergedSpawn) -> Result<(), String> {
         let primary = ids[0];
         let inherited = self.capture_entity_config(primary);
         let mut actions = self.remove_for_group(ids);
@@ -231,7 +528,7 @@ impl State {
             Ok(id) => id,
             Err(message) => {
                 self.revert_group(actions);
-                return error(message);
+                return Err(message);
             }
         };
         // Collision comes from every part, not only from the first one.
@@ -255,6 +552,7 @@ impl State {
         }
         self.push_group_undo(actions);
         self.select_only(&[id]);
+        Ok(())
     }
 
     pub(super) fn clipboard_entry(&self, id: EntityId) -> Option<ClipboardEntry> {

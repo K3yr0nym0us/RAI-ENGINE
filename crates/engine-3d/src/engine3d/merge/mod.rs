@@ -9,6 +9,7 @@ pub mod spawn;
 pub mod union;
 
 pub use data::{MERGED_MARKER, MergedMesh, SharedMergedMesh};
+pub(crate) use ops::MergeJob;
 
 #[cfg(test)]
 mod tests;
