@@ -185,7 +185,7 @@ impl State {
         let particle_batches = self.collect_particle_batches([eye.x, eye.y, eye.z]);
 
         // ── Point lights (MaterialKind::Light) ──
-        let light_sources = self.particles.point_light_sources();
+        let light_sources = self.particles.point_light_sources(self.water.clock());
         let selected_lights =
             crate::engine3d::particles::select_point_lights(&light_sources, [eye.x, eye.y, eye.z]);
         let point_lights =
@@ -718,7 +718,7 @@ impl State {
 
         if !self.preview_playing
             && !self.player_ui_edit_active
-            && self.agent_camera.is_some()
+            && !self.agent_cameras.is_empty()
             && self.agent_camera_frustum_buffer.vertex_count > 0
         {
             gizmos.push(crate::engine3d::vulkan::GizmoBatch {

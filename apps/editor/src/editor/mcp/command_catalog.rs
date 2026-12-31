@@ -252,16 +252,9 @@ fn specs() -> &'static [CommandSpec] {
             example: || json!({"cmd":"set_edge_radius","id":1,"edges":"all","radius":0.05}),
         },
         CommandSpec {
-            cmd: "merge_entities",
-            scope: "3d",
-            summary: "Merge entities (the first keeps name; attached or fused). Figure fusion runs on a background thread: background_task progress, then entities_pasted/entities_merged; wait_for entities_merged and read parent_id (createdIds stays empty at dispatch).",
-            fields: &[f("ids", "Entity ids to merge.")],
-            example: || json!({"cmd":"merge_entities","ids":[1,2]}),
-        },
-        CommandSpec {
             cmd: "fuse_entities",
             scope: "3d",
-            summary: "Boolean union of two or more figures (or merged entities) into one entity, on a background thread: background_task progress, then entities_pasted/entities_merged; wait_for entities_merged and read parent_id (createdIds stays empty at dispatch).",
+            summary: "Boolean union of two or more figures or already-merged entities into one entity, removing hidden/internal faces, on a background thread: background_task progress, then entities_pasted/entities_merged; wait_for entities_merged and read parent_id (createdIds stays empty at dispatch). Imported/skinned models and characters are rejected.",
             fields: &[f(
                 "ids",
                 "Entity ids; the first one keeps name and scripts.",
@@ -480,7 +473,7 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "add_particle_emitter",
             scope: "3d",
-            summary: "Create or replace a particle emitter (preset of the material plus overrides). Material `light` is a stationary glowing orb that also lights the scene and optionally casts omnidirectional shadows. Use set_particle_emitter to patch an existing one.",
+            summary: "Create or replace a particle emitter (preset of the material plus overrides). Material `light` is a stationary glowing orb; `fire` also emits a warm flickering point light from the flame body. Both light the scene and optionally cast omnidirectional shadows. Use set_particle_emitter to patch an existing one.",
             fields: &[
                 f("id", "UI emitter id (upsert key)."),
                 f(
@@ -494,15 +487,23 @@ fn specs() -> &'static [CommandSpec] {
                 ),
                 f("color", "RGB 0..1; light color or liquid tint."),
                 f("size", "Metres; light: orb radius."),
-                f("intensity", "light: point light intensity (0..20)."),
+                f(
+                    "intensity",
+                    "light/fire: point light intensity (0..20); fire scales with size/rate.",
+                ),
                 f(
                     "range",
-                    "light: reach in metres (0.5..60); attenuation reaches zero at range.",
+                    "light/fire: reach in metres (0.5..60); attenuation reaches zero at range.",
                 ),
                 f(
                     "cast_shadows",
-                    "light: render omnidirectional shadows (max 4 shadowed lights).",
+                    "light/fire: render omnidirectional shadows (max 4 shadowed lights).",
                 ),
+                f(
+                    "light_enabled",
+                    "fire: emit the flame light (default true; old saves turn on).",
+                ),
+                f("flicker", "fire: light flicker amount 0..1."),
             ],
             example: || {
                 json!({
@@ -522,7 +523,7 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "set_particle_emitter",
             scope: "3d",
-            summary: "Update only the given keys of an existing emitter by id (enabled, position, color, size, intensity, range, cast_shadows and preset parameters). Settings not named are kept.",
+            summary: "Update only the given keys of an existing emitter by id (enabled, position, color, size, intensity, range, cast_shadows, light_enabled, flicker and preset parameters). Settings not named are kept.",
             fields: &[
                 f("id", "Existing emitter id."),
                 f(
@@ -532,9 +533,14 @@ fn specs() -> &'static [CommandSpec] {
                 f("position", "World position."),
                 f("color", "RGB 0..1; light color or liquid tint."),
                 f("size", "Metres; light: orb radius."),
-                f("intensity", "light: point light intensity (0..20)."),
-                f("range", "light: reach in metres (0.5..60)."),
-                f("cast_shadows", "light: render omnidirectional shadows."),
+                f("intensity", "light/fire: point light intensity (0..20)."),
+                f("range", "light/fire: reach in metres (0.5..60)."),
+                f(
+                    "cast_shadows",
+                    "light/fire: render omnidirectional shadows.",
+                ),
+                f("light_enabled", "fire: emit the flame light."),
+                f("flicker", "fire: light flicker amount 0..1."),
             ],
             example: || {
                 json!({

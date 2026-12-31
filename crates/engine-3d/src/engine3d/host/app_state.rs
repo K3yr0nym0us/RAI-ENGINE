@@ -7,6 +7,7 @@ use winit::keyboard::KeyCode;
 use crate::engine3d::platform::X11MouseMotionFilter;
 
 use super::drag::{EntityDragMode, EntityGrabMode};
+use crate::engine3d::config_3d::agent_camera::AgentCamera;
 
 /// Métricas instantáneas que el editor lee cada frame para su overlay:
 /// (fps, frame_ms, draws, bodies, gpu%, agua B9 solo 3D). El agua es `None`
@@ -137,24 +138,39 @@ impl App {
         self.mouse_right || self.mouse_middle || forward != 0.0 || right != 0.0 || up != 0.0
     }
 
-    /// Sets the independent inspection camera of the AI agent.
+    /// Sets the independent inspection camera of one agent identity.
     pub fn set_agent_camera(
         &mut self,
+        owner: &str,
         eye: [f32; 3],
         target: [f32; 3],
         fov_degrees: f32,
-    ) -> Result<(), String> {
+        now_ms: u64,
+    ) -> Result<AgentCamera, String> {
         self.state
             .as_mut()
             .ok_or_else(|| "engine is not ready yet".to_string())?
-            .set_agent_camera(eye, target, fov_degrees)
-            .map(|_| ())
+            .set_agent_camera(owner, eye, target, fov_degrees, now_ms)
     }
 
-    /// Clears the agent camera and its edit-mode frustum.
-    pub fn clear_agent_camera(&mut self) {
+    /// Clears one agent's camera and its edit-mode frustum.
+    pub fn clear_agent_camera(&mut self, owner: &str) -> bool {
+        self.state
+            .as_mut()
+            .is_some_and(|state| state.clear_agent_camera(owner))
+    }
+
+    /// Returns one agent's camera and refreshes its TTL.
+    pub fn agent_camera(&mut self, owner: &str, now_ms: u64) -> Option<AgentCamera> {
+        self.state
+            .as_mut()
+            .and_then(|state| state.agent_camera(owner, now_ms))
+    }
+
+    /// Drops idle agent cameras.
+    pub fn prune_agent_cameras(&mut self, now_ms: u64) {
         if let Some(state) = self.state.as_mut() {
-            state.clear_agent_camera();
+            state.prune_agent_cameras(now_ms);
         }
     }
 
@@ -192,18 +208,21 @@ impl App {
         state.place_blueprint_instance(&bp, position, rotation, scale)
     }
 
-    /// Starts an offscreen PNG from the independent agent camera; never moves the
-    /// user's editor or player camera and never blocks on the GPU.
+    /// Starts an offscreen PNG from one agent's camera (optionally setting it
+    /// atomically first); never moves the user's editor or player camera.
     pub fn begin_agent_camera_png(
         &mut self,
+        owner: &str,
         path: &str,
         width: u32,
         height: u32,
+        now_ms: u64,
+        camera_override: Option<AgentCamera>,
     ) -> Result<(), String> {
         self.state
             .as_mut()
             .ok_or_else(|| "engine is not ready yet".to_string())?
-            .begin_agent_camera_png(path, width, height)
+            .begin_agent_camera_png(owner, path, width, height, now_ms, camera_override)
     }
 
     /// Advances the pending agent camera screenshot without blocking.

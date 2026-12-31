@@ -114,6 +114,7 @@ impl App {
         let Some(state) = self.state.as_mut() else {
             return;
         };
+        state.prune_agent_cameras(rai_engine_core::platform::now_unix_ms());
         if state.is_preview_playing() {
             if state.is_play_controller_active() {
                 state.clear_play_controller_script_frame();

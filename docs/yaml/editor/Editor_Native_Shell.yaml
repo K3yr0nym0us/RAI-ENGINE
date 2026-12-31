@@ -219,6 +219,11 @@ sidebar_native:
       El material `light` (Luz / Light) expone solo tamaño (radio de la orbe),
       color, intensidad, alcance (`range`) y `cast_shadows`; no muestra campos de
       física y guarda esos valores con defaults de serde para proyectos antiguos.
+      El material `fire` (Fuego / Fire) conserva sus sliders de partículas y añade
+      el bloque de luz: `Emitir luz` (`light_enabled`), intensidad, alcance,
+      `Parpadeo` (`flicker`) y `cast_shadows`. Los snapshots antiguos sin
+      `light_enabled` se muestran con luz y sombras activas por defecto; un
+      `light_enabled: false` explícito las mantiene apagadas.
     sun_particle_corona: |
       La entidad del sol es solo un `Transform`: mantiene la dirección de la luz
       y el gizmo, pero NO tiene malla 3D. Su imagen es un emisor reservado

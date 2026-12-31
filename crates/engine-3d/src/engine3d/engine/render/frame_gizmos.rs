@@ -57,26 +57,37 @@ impl State {
             }
         }
 
-        // Agent inspection camera: cyan frustum so the user sees where the
-        // assistant is looking while editing, without touching either camera.
-        if !self.preview_playing
-            && !self.player_ui_edit_active
-            && let Some(camera) = self.agent_camera
-        {
-            let (yaw, pitch) = camera.yaw_pitch();
-            let fov_y = camera.fov_y;
-            let distance = camera.gizmo_distance();
-            let key = fps_frustum_key(camera.eye, yaw, pitch, fov_y, aspect, distance);
+        // Agent inspection cameras: one distinguishable frustum per agent so
+        // the user sees where each assistant is looking while editing, without
+        // touching the editor or player camera.
+        if !self.preview_playing && !self.player_ui_edit_active && !self.agent_cameras.is_empty() {
+            let cameras = self.agent_cameras.entries();
+            let mut key = crate::engine3d::gizmo::overlay_hash();
+            crate::engine3d::gizmo::mix_u64(&mut key, cameras.len() as u64);
+            crate::engine3d::gizmo::mix_f32(&mut key, aspect);
+            for (_, camera, color_index) in &cameras {
+                let (yaw, pitch) = camera.yaw_pitch();
+                crate::engine3d::gizmo::mix_u64(&mut key, *color_index as u64);
+                crate::engine3d::gizmo::mix_vec3(&mut key, camera.eye.to_array());
+                crate::engine3d::gizmo::mix_f32(&mut key, yaw);
+                crate::engine3d::gizmo::mix_f32(&mut key, pitch);
+                crate::engine3d::gizmo::mix_f32(&mut key, camera.fov_y);
+                crate::engine3d::gizmo::mix_f32(&mut key, camera.gizmo_distance());
+            }
             if self.agent_camera_frustum_buffer.content_hash != key {
-                let verts = crate::engine3d::gizmo::camera_frustum_verts(
-                    camera.eye,
-                    yaw,
-                    pitch,
-                    fov_y,
-                    aspect,
-                    distance,
-                    [0.15, 0.85, 1.0, 0.95],
-                );
+                let mut verts = Vec::new();
+                for (_, camera, color_index) in &cameras {
+                    let (yaw, pitch) = camera.yaw_pitch();
+                    verts.extend(crate::engine3d::gizmo::camera_frustum_verts(
+                        camera.eye,
+                        yaw,
+                        pitch,
+                        camera.fov_y,
+                        aspect,
+                        camera.gizmo_distance(),
+                        crate::engine3d::config_3d::agent_camera::agent_camera_color(*color_index),
+                    ));
+                }
                 crate::engine3d::gizmo::write_lines(
                     &self.vulkan,
                     &mut self.agent_camera_frustum_buffer,

@@ -146,7 +146,7 @@ impl State {
         let mut state = Self {
             window,
             glb_export: Default::default(),
-            merge_job: Default::default(),
+            fuse_job: Default::default(),
             cut_job: Default::default(),
             vulkan: vulkan.clone(),
             size,
@@ -220,7 +220,7 @@ impl State {
             ),
             socket_overlay_buffer: crate::engine3d::gizmo::build_lines_from_vertices(&vulkan, &[]),
             fps_frustum_buffer: crate::engine3d::gizmo::build_lines_from_vertices(&vulkan, &[]),
-            agent_camera: None,
+            agent_cameras: Default::default(),
             agent_camera_frustum_buffer: crate::engine3d::gizmo::build_lines_from_vertices(
                 &vulkan,
                 &[],

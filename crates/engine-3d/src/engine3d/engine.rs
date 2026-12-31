@@ -163,9 +163,10 @@ pub struct State {
     pub skeleton_overlay_buffer: GizmoBuffer,
     pub socket_overlay_buffer: GizmoBuffer,
     pub fps_frustum_buffer: GizmoBuffer,
-    /// Independent inspection camera of the AI agent (not saved, never moves
-    /// the editor/player camera). Drawn as a cyan frustum in edit mode.
-    pub agent_camera: Option<crate::engine3d::config_3d::agent_camera::AgentCamera>,
+    /// Independent inspection cameras of the AI agents, keyed by agent identity
+    /// (not saved, never move the editor/player camera). Each draws a distinct
+    /// colored frustum in edit mode.
+    pub agent_cameras: crate::engine3d::config_3d::agent_camera::AgentCameraBook,
     pub agent_camera_frustum_buffer: GizmoBuffer,
     /// Temporary camera override used only while recording an agent snapshot.
     pub snapshot_camera: Option<crate::engine3d::config_3d::agent_camera::AgentCamera>,
@@ -792,7 +793,7 @@ pub struct State {
     /// Background `.glb` export (one at a time; joined on scene change/shutdown).
     pub(crate) glb_export: crate::engine3d::export::ExportJob,
     /// Background boolean fusion (one at a time; joined on scene/play/shutdown).
-    pub(crate) merge_job: crate::engine3d::merge::MergeJob,
+    pub(crate) fuse_job: crate::engine3d::merge::FuseJob,
     /// Background boolean cut (one at a time; joined on scene/play/shutdown).
     pub(crate) cut_job: crate::engine3d::config_3d::cut::CutJob,
     /// Kept last: fields drop in declaration order, so the native window must

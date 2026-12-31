@@ -40,7 +40,7 @@ impl EditorWindow {
             occluded: false,
             engine_held_buttons: Default::default(),
             engine_held_keys: Default::default(),
-            pending_agent_screenshot: None,
+            pending_agent_screenshots: std::collections::VecDeque::new(),
             mcp_request_cache: crate::editor::mcp::idempotency::RequestCache::new(),
             modal_window: None,
             dialog_window: None,
@@ -631,7 +631,7 @@ impl EditorWindow {
             play_ui_menu_open: _,
             engine_held_buttons: _,
             engine_held_keys: _,
-            pending_agent_screenshot: _,
+            pending_agent_screenshots: _,
             mcp_request_cache: _,
             window,
         } = self;

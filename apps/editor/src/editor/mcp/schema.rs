@@ -313,12 +313,22 @@ const RANGES: &[(&str, &str, &str)] = &[
     (
         "add_particle_emitter",
         "intensity",
-        "0..20; light: point light intensity",
+        "0..20; light/fire: point light intensity",
     ),
     (
         "add_particle_emitter",
         "range",
-        "0.5..60 m; light: reach where attenuation reaches zero",
+        "0.5..60 m; light/fire: reach where attenuation reaches zero",
+    ),
+    (
+        "add_particle_emitter",
+        "light_enabled",
+        "true = fire emits its warm light (old saves default on; false turns it off)",
+    ),
+    (
+        "add_particle_emitter",
+        "flicker",
+        "0..1; fire: deterministic light flicker amount",
     ),
     (
         "add_particle_emitter",

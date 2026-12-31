@@ -383,7 +383,7 @@ fn still_running_ui_reply_is_a_non_error_accepted_answer() {
     let req = json!({
         "jsonrpc":"2.0","id":11,"method":"tools/call",
         "params":{"name":"engine_command","arguments":{
-            "command":{"cmd":"merge_entities","ids":[1,2]},
+            "command":{"cmd":"fuse_entities","ids":[1,2]},
             "wait_for":"entities_merged",
             "timeout_ms":120000
         }}

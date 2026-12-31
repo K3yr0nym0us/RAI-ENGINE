@@ -1134,8 +1134,8 @@ mod tests {
     #[test]
     fn background_task_event_serializes_contract_fields() {
         let running = EngineEvent::BackgroundTask {
-            task_id: "merge_entities-1".to_string(),
-            kind: "merge_entities".to_string(),
+            task_id: "fuse_entities-1".to_string(),
+            kind: "fuse_entities".to_string(),
             status: "running".to_string(),
             done: 3,
             total: 10,
@@ -1143,8 +1143,8 @@ mod tests {
         };
         let json = serde_json::to_value(&running).expect("serialize background_task");
         assert_eq!(json["event"], "background_task");
-        assert_eq!(json["task_id"], "merge_entities-1");
-        assert_eq!(json["kind"], "merge_entities");
+        assert_eq!(json["task_id"], "fuse_entities-1");
+        assert_eq!(json["kind"], "fuse_entities");
         assert_eq!(json["status"], "running");
         assert_eq!(json["done"], 3);
         assert_eq!(json["total"], 10);

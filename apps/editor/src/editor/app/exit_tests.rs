@@ -204,7 +204,7 @@ fn running_background_work_keeps_the_confirmation() {
     app.handle_engine_event(&json!({
         "event": "background_task",
         "task_id": "m1",
-        "kind": "merge_entities",
+        "kind": "fuse_entities",
         "status": "running",
         "done": 1,
         "total": 4,

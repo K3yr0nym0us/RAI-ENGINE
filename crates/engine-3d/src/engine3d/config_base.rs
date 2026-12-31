@@ -823,7 +823,7 @@ impl State {
             crate::engine3d::ipc::PlayCameraFollowMode::MoveWithCharacter;
         self.play_camera_view = crate::engine3d::ipc::PlayCameraView::FirstPerson;
         self.play_camera_fixed_position = None;
-        self.agent_camera = None;
+        self.agent_cameras.clear();
         self.play_camera_follow_offset = glam::Vec3::ZERO;
         self.play_camera_follow_offset_local = glam::Vec3::ZERO;
         self.particles.clear();

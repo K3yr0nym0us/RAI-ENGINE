@@ -526,7 +526,7 @@ fn command_effects_map_ids_area_resources_and_scene_wide() {
         [2, 3]
     );
     assert_eq!(
-        command_effect(&json!({"cmd": "merge_entities", "ids": [4, 5]})).entity_ids,
+        command_effect(&json!({"cmd": "fuse_entities", "ids": [4, 5]})).entity_ids,
         [4, 5]
     );
     assert_eq!(

@@ -261,7 +261,7 @@ impl State {
         // Plugin worldgen: avanza la cola de chunks con presupuesto por frame.
         self.worldgen_tick();
         self.poll_glb_export();
-        self.poll_merge_entities();
+        self.poll_fuse_entities();
         self.poll_cut_entities();
         self.cut_tick();
         self.advance_scene_stream();

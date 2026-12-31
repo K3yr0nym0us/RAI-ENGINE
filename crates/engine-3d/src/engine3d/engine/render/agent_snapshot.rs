@@ -13,8 +13,8 @@ use winit::dpi::PhysicalSize;
 
 use super::*;
 use crate::engine3d::config_3d::agent_camera::{
-    AgentCamera, DEFAULT_AGENT_CAMERA_FOV_DEGREES, MAX_AGENT_CAMERA_FOV_DEGREES,
-    MIN_AGENT_CAMERA_FOV_DEGREES,
+    AgentCamera, DEFAULT_AGENT_CAMERA_FOV_DEGREES, DEFAULT_AGENT_CAMERA_TTL_MS,
+    MAX_AGENT_CAMERA_FOV_DEGREES, MIN_AGENT_CAMERA_FOV_DEGREES,
 };
 use crate::engine3d::engine::commands::system::{validate_capture_png_path, write_capture_png};
 use crate::engine3d::vulkan::frame::encode_linear_rgba8_to_srgb_in_place;
@@ -223,13 +223,15 @@ impl State {
         }
     }
 
-    /// Sets the agent inspection camera. It is independent from the editor and
-    /// player cameras; the edit-mode viewport shows its frustum in cyan.
+    /// Sets the independent inspection camera of `owner`. Each owner has its
+    /// own camera; the edit-mode viewport shows every camera's colored frustum.
     pub fn set_agent_camera(
         &mut self,
+        owner: &str,
         eye: [f32; 3],
         target: [f32; 3],
         fov_degrees: f32,
+        now_ms: u64,
     ) -> Result<AgentCamera, String> {
         let fov = if fov_degrees.is_finite() {
             fov_degrees.clamp(MIN_AGENT_CAMERA_FOV_DEGREES, MAX_AGENT_CAMERA_FOV_DEGREES)
@@ -237,36 +239,64 @@ impl State {
             DEFAULT_AGENT_CAMERA_FOV_DEGREES
         };
         let camera = AgentCamera::new(eye, target, fov)?;
-        self.agent_camera = Some(camera);
+        self.agent_cameras
+            .prune(now_ms, DEFAULT_AGENT_CAMERA_TTL_MS);
+        self.agent_cameras.set(owner, camera, now_ms)?;
         Ok(camera)
     }
 
-    /// Removes the agent camera and its frustum gizmo.
-    pub fn clear_agent_camera(&mut self) {
-        self.agent_camera = None;
+    /// Removes `owner`'s camera and its frustum gizmo; returns whether it existed.
+    pub fn clear_agent_camera(&mut self, owner: &str) -> bool {
+        self.agent_cameras.remove(owner)
     }
 
-    #[must_use]
-    pub fn agent_camera(&self) -> Option<AgentCamera> {
-        self.agent_camera
+    /// `owner`'s camera, refreshing its last use timestamp.
+    pub fn agent_camera(&mut self, owner: &str, now_ms: u64) -> Option<AgentCamera> {
+        self.agent_cameras
+            .prune(now_ms, DEFAULT_AGENT_CAMERA_TTL_MS);
+        self.agent_cameras.touch(owner, now_ms)
     }
 
-    /// Starts an offscreen render from the agent camera to `path`. Recording and
-    /// submission happen here, but reading the GPU result and writing the PNG are
-    /// completed asynchronously by [`Self::poll_agent_camera_png`].
+    /// Drops idle agent cameras (TTL cleanup) before the next frame is drawn.
+    pub fn prune_agent_cameras(&mut self, now_ms: u64) {
+        self.agent_cameras
+            .prune(now_ms, DEFAULT_AGENT_CAMERA_TTL_MS);
+    }
+
+    /// Starts an offscreen render from `owner`'s agent camera to `path`.
+    /// `camera_override` atomically sets that owner's camera first (one-call
+    /// set+capture) and never affects another owner. Recording and submission
+    /// happen here; reading the GPU result and writing the PNG are completed
+    /// asynchronously by [`Self::poll_agent_camera_png`].
     pub fn begin_agent_camera_png(
         &mut self,
+        owner: &str,
         path: &str,
         width: u32,
         height: u32,
+        now_ms: u64,
+        camera_override: Option<AgentCamera>,
     ) -> Result<(), String> {
         validate_capture_png_path(path)?;
-        let camera = self
-            .agent_camera
-            .ok_or_else(|| "agent camera is not set; use agent_camera first".to_string())?;
         if self.agent_snapshot.job.is_some() || self.agent_snapshot.png.is_some() {
             return Err("another agent screenshot is still in progress".to_string());
         }
+        self.agent_cameras
+            .prune(now_ms, DEFAULT_AGENT_CAMERA_TTL_MS);
+        let camera = match camera_override {
+            Some(camera) => {
+                self.agent_cameras.set(owner, camera, now_ms)?;
+                camera
+            }
+            None => self
+                .agent_cameras
+                .touch(owner, now_ms)
+                .ok_or_else(|| {
+                    format!(
+                        "agent camera is not set for '{owner}'; use agent_camera set or pass position and target"
+                    )
+                })?,
+        };
         let (width, height) = snapshot_size(width, height);
         let extent = vk::Extent2D { width, height };
         let gpu = self.vulkan.clone();

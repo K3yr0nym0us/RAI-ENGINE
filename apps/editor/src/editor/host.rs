@@ -22,6 +22,7 @@ pub(super) use crate::editor::modal_window::{ModalWindow, NativeModal, tooltip_s
 pub(super) use crate::editor::user_event::{LogEvent, UserEvent};
 pub(super) use rai_engine_vulkan::VulkanOptions;
 
+mod agent_camera;
 mod app;
 mod app_events;
 mod app_window_handlers;
@@ -58,6 +59,8 @@ pub(super) const AUX_WINDOW_FPS: u64 = 30;
 
 /// Finished (or failed) agent snapshot PNG: saved path and image result.
 pub(crate) type AgentCameraPng = (String, Result<(u32, u32), String>);
+/// One agent's independent inspection camera.
+pub(crate) type AgentCamera = rai_engine_3d::config_3d::agent_camera::AgentCamera;
 
 /// Motor in-process del editor: 3D o 2D según el tipo de proyecto.
 pub(crate) enum InProcessEngine {
@@ -191,34 +194,45 @@ impl InProcessEngine {
 
     pub(crate) fn set_agent_camera(
         &mut self,
+        owner: &str,
         eye: [f32; 3],
         target: [f32; 3],
         fov_degrees: f32,
-    ) -> Result<(), String> {
+        now_ms: u64,
+    ) -> Result<AgentCamera, String> {
         match self {
-            Self::Three(app) => app.set_agent_camera(eye, target, fov_degrees),
+            Self::Three(app) => app.set_agent_camera(owner, eye, target, fov_degrees, now_ms),
             Self::Two(_) => Err("agent camera is only available for 3D projects".into()),
         }
     }
 
-    pub(crate) fn clear_agent_camera(&mut self) -> Result<(), String> {
+    pub(crate) fn clear_agent_camera(&mut self, owner: &str) -> Result<bool, String> {
         match self {
-            Self::Three(app) => {
-                app.clear_agent_camera();
-                Ok(())
-            }
+            Self::Three(app) => Ok(app.clear_agent_camera(owner)),
             Self::Two(_) => Err("agent camera is only available for 3D projects".into()),
+        }
+    }
+
+    pub(crate) fn agent_camera(&mut self, owner: &str, now_ms: u64) -> Option<AgentCamera> {
+        match self {
+            Self::Three(app) => app.agent_camera(owner, now_ms),
+            Self::Two(_) => None,
         }
     }
 
     pub(crate) fn begin_agent_camera_png(
         &mut self,
+        owner: &str,
         path: &str,
         width: u32,
         height: u32,
+        now_ms: u64,
+        camera_override: Option<AgentCamera>,
     ) -> Result<(), String> {
         match self {
-            Self::Three(app) => app.begin_agent_camera_png(path, width, height),
+            Self::Three(app) => {
+                app.begin_agent_camera_png(owner, path, width, height, now_ms, camera_override)
+            }
             Self::Two(_) => Err("agent camera is only available for 3D projects".into()),
         }
     }
@@ -380,8 +394,8 @@ pub(super) struct EditorWindow {
     /// Keys whose press reached the engine: their release must too, even if
     /// egui later takes keyboard focus or the pointer moves over editor UI.
     engine_held_keys: std::collections::HashSet<winit::keyboard::KeyCode>,
-    /// MCP call parked while the offscreen agent screenshot completes.
-    pending_agent_screenshot: Option<mcp::PendingAgentScreenshot>,
+    /// MCP agent-camera screenshots queued while the offscreen capture runs.
+    pending_agent_screenshots: std::collections::VecDeque<agent_camera::PendingAgentScreenshot>,
     /// Idempotency cache for `engine_command`/`editor_action` request keys.
     mcp_request_cache: crate::editor::mcp::idempotency::RequestCache,
     /// Kept last: fields drop in declaration order, so the native window must

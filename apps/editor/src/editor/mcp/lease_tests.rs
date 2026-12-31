@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::apply_lease_action;
+use super::{apply_lease_action, release_all_agent};
 use crate::editor::mcp::coordination::{Coordination, GlobalResource};
 
 fn action(coord: &mut Coordination, args: Value, now_ms: u64) -> Result<Value, String> {
@@ -512,4 +512,24 @@ fn lease_errors_say_what_to_send_with_json_example() {
     let conflict = action(&mut coord, json!({"agent_id": "bob", "entities": [5]}), 10).unwrap_err();
     assert!(conflict.contains("'alice'"));
     assert_has_example(&conflict);
+}
+
+#[test]
+fn release_all_agent_only_matches_release_without_targets() {
+    let simple = json!({"agent_id": "bob"});
+    let release = json!({"op": "release"});
+    assert_eq!(
+        release_all_agent(&simple, &release).map(|agent| agent.as_str().to_string()),
+        Some("bob".to_string())
+    );
+    assert!(release_all_agent(&simple, &json!({"op": "acquire"})).is_none());
+    assert!(release_all_agent(&simple, &json!({"op": "release", "entities": [1]})).is_none());
+    let resource = json!({"op": "release", "resource": "play_mode"});
+    assert!(release_all_agent(&simple, &resource).is_none());
+    let inner = json!({"action": "lease", "args": {"agent_id": "carol", "op": "release"}});
+    let inner_args = inner.get("args").expect("args");
+    assert_eq!(
+        release_all_agent(&inner, inner_args).map(|agent| agent.as_str().to_string()),
+        Some("carol".to_string())
+    );
 }

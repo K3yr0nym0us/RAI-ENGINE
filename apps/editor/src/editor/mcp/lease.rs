@@ -154,6 +154,20 @@ fn parse_lease_id(value: &Value) -> Result<LeaseId, String> {
     Ok(LeaseId::from_u64(raw))
 }
 
+/// Agent identity released by a release-all lease action, if this action is one.
+pub(crate) fn release_all_agent(tool_args: &Value, action_args: &Value) -> Option<AgentId> {
+    if parse_op(action_args).ok()? != "release" {
+        return None;
+    }
+    let has_target = ["entities", "area", "resource", "lease_id"]
+        .iter()
+        .any(|key| action_args.get(*key).is_some_and(|value| !value.is_null()));
+    if has_target {
+        return None;
+    }
+    resolve_agent_id(tool_args, action_args, RELEASE_ALL).ok()
+}
+
 /// Applies one `lease` action. `tool_args` is the top-level `editor_action`
 /// object and `action_args` its `args`; identity fields are accepted in either
 /// but conflicting values are rejected.

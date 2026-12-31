@@ -8,7 +8,7 @@ pub(crate) fn tools() -> Vec<Value> {
     vec![
         json!({
             "name": "state",
-            "description": "No sections: tiny summary. Pass only needed sections; project has counts/summaries, events recent log.",
+            "description": "No sections: tiny summary. Pass only needed sections: project summaries, recent events.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -25,7 +25,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "engine_command",
-            "description": "Send IPC command(s), validated first; batch with commands. describe_command shows fields; wait_for waits for an event.",
+            "description": "Send validated IPC command(s); batch with commands. describe_command shows fields; wait_for waits for an event.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -45,7 +45,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "engine_events",
-            "description": "Engine/editor events oldest first after after_seq, optional event filter. Returns has_more and last_seq (next after_seq); byte-capped pages.",
+            "description": "Engine/editor events after after_seq, optional event filter; pages return has_more and last_seq.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -95,7 +95,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "list_entities",
-            "description": "Read-only 3D entities. Filters: name substring, exact category/kind/blueprint_id, min/max box. fields: id, version, name, kind, category, box_shape, material, position, rotation, scale, physics, interactable. material: texture/color/texture_repeat or merged materials. Returns counts + next_offset.",
+            "description": "Read-only 3D entities. Filters: name, category/kind/blueprint_id, min/max box. fields: id, version, name, kind, category, box_shape, material, position, rotation, scale, physics, interactable. Returns counts + next_offset.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -116,7 +116,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "list_particle_emitters",
-            "description": "Read-only live 3D particle emitters: id, material, enabled, position, size, light, parameters. Check before patching.",
+            "description": "Read-only live 3D emitters: id, material, enabled, position, size, light, parameters.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -127,7 +127,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "get_entity",
-            "description": "Full data of one active 3D entity by id (model, blueprint, box shape, material, transform, flags); prefer over listing all.",
+            "description": "Full data of one 3D entity by id (model, blueprint, material, transform, flags); prefer over listing all.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -140,7 +140,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "screenshot",
-            "description": "PNG of 3D view. camera 'editor' (default): viewport + HUD (include_ui false no HUD). camera 'agent': offscreen from agent camera, no HUD.",
+            "description": "PNG of 3D view. camera 'editor' (default): viewport + HUD (include_ui false no HUD). camera 'agent': offscreen from your camera (position+target set+capture), no HUD.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -152,14 +152,14 @@ pub(crate) fn tools() -> Vec<Value> {
                     "fov_degrees": {"type": "number", "minimum": 10, "maximum": 120, "default": 55},
                     "width": {"type": "integer", "minimum": 160, "maximum": 1280, "default": 960},
                     "height": {"type": "integer", "minimum": 160, "maximum": 1280, "default": 540},
-                    "agent_id": {"type": "string"}
+                    "agent_id": {"type": "string", "description": "unique per parallel agent"}
                 },
                 "additionalProperties": false
             }
         }),
         json!({
             "name": "agent_camera",
-            "description": "Set/clear the agent's 3D camera (cyan frustum); never moves editor/player camera.",
+            "description": "Set/clear your own 3D agent camera (keyed by agent_id, colored frustum); never moves user cameras.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -167,7 +167,7 @@ pub(crate) fn tools() -> Vec<Value> {
                     "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                     "target": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                     "fov_degrees": {"type": "number", "minimum": 10, "maximum": 120, "default": 55},
-                    "agent_id": {"type": "string"}
+                    "agent_id": {"type": "string", "description": "unique per parallel agent"}
                 },
                 "additionalProperties": false
             }
@@ -452,7 +452,6 @@ fn only3d_commands() -> &'static [&'static str] {
         "delete_editor_scene",
         "notify_project_saved",
         "clear_editor_undo_redo",
-        "merge_entities",
         "fuse_entities",
         "copy_entities",
         "paste_entities",

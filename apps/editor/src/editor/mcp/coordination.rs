@@ -1371,7 +1371,7 @@ pub(crate) fn command_effect(command: &Value) -> CommandEffect {
         }
         _ => {}
     }
-    if matches!(cmd, "merge_entities" | "fuse_entities" | "delete_entities") {
+    if matches!(cmd, "fuse_entities" | "delete_entities") {
         push_id_array(&mut effect.entity_ids, command.get("ids"));
     }
     if command_uses_id_field(cmd) {

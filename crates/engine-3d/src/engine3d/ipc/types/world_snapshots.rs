@@ -265,15 +265,22 @@ pub struct SaveParticleEmitterSnapshot {
     pub size_end: f32,
     #[serde(default)]
     pub stretch: f32,
-    /// `light`: intensity of the point light (also thickness of scene fog).
+    /// `light`/fire: intensity of the point light (also thickness of scene fog).
     #[serde(default = "default_particle_intensity")]
     pub intensity: f32,
-    /// `light`: reach of the point light in metres; 0 = material preset default.
+    /// `light`/fire: reach of the point light in metres; 0 = material preset default.
     #[serde(default)]
     pub range: f32,
-    /// `light`: render an omnidirectional shadow map.
+    /// `light`/fire: render an omnidirectional shadow map.
     #[serde(default = "default_true")]
     pub cast_shadows: bool,
+    /// `fire`: emit a point light. Missing in old saves defaults to on (on
+    /// restore) so existing fires light up; an explicit false disables it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light_enabled: Option<bool>,
+    /// `fire`: light flicker amount (0..1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flicker: Option<f32>,
     /// Solo `liquid_cube`: número de cubos de agua.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amount: Option<f32>,
