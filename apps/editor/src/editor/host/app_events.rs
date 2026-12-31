@@ -86,6 +86,14 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 }
             }
             UserEvent::EngineEvent(mut value) => {
+                if let Some(name) = value.get("event").and_then(Value::as_str) {
+                    if name == "entity_hovered" {
+                        let id = value.get("id").and_then(Value::as_u64).unwrap_or(0);
+                        crate::editor::diagnostics::breadcrumb("hover", format!("entity {id}"));
+                    } else if name == "entity_unhovered" {
+                        crate::editor::diagnostics::breadcrumb("hover", "none");
+                    }
+                }
                 if value.get("event").and_then(Value::as_str) == Some("entity_list")
                     && let Some(editor) = self.editor.as_mut()
                 {
@@ -101,7 +109,6 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 if value.get("event").and_then(Value::as_str) == Some("model_thumbnail") {
                     if let Some(editor) = self.editor.as_mut() {
                         editor.app.model_thumbnails.handle_engine_event(&value);
-                        editor.window.request_redraw();
                     }
                     return;
                 }
@@ -131,16 +138,12 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                     }
                     editor.app.log_engine_event(&value);
                     editor.app.handle_engine_event(&value);
-                    editor.window.request_redraw();
                 }
             }
             UserEvent::StdinMessage(value) => {
                 let should_exit = self.handle_message(value);
                 if should_exit {
                     exit_editor_now(self.cli.temp_extract_dir.as_deref());
-                }
-                if let Some(editor) = self.editor.as_mut() {
-                    editor.window.request_redraw();
                 }
             }
             UserEvent::SaveFinished(result) => {
@@ -167,7 +170,6 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                         ));
                     }
                     exit = editor.app.finish_exit_save(error);
-                    editor.window.request_redraw();
                 }
                 if exit {
                     exit_editor_now(self.cli.temp_extract_dir.as_deref());
@@ -182,14 +184,12 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                         let error = editor.app.text().save_timeout.to_string();
                         editor.app.finish_exit_save(Some(error));
                     }
-                    editor.window.request_redraw();
                 }
             }
             UserEvent::WorldSync => {
                 if let Some(editor) = self.editor.as_mut() {
                     editor.app.request_world_sync();
                     editor.app.request_asset_sync();
-                    editor.window.request_redraw();
                 }
             }
             UserEvent::EngineReady(state) => {
@@ -225,13 +225,11 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             UserEvent::PluginProgress(payload) => {
                 if let Some(editor) = self.editor.as_mut() {
                     crate::editor::plugin_runtime::apply_progress(&mut editor.app, &payload);
-                    editor.window.request_redraw();
                 }
             }
             UserEvent::PluginFinished(payload) => {
                 if let Some(editor) = self.editor.as_mut() {
                     crate::editor::plugin_runtime::apply_finished(&mut editor.app, &payload);
-                    editor.window.request_redraw();
                 }
             }
             UserEvent::Log(entry) => {
@@ -239,7 +237,6 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                     editor
                         .app
                         .push_log_line(entry.text, entry.level, entry.layer);
-                    editor.window.request_redraw();
                 } else {
                     self.pending_logs.push(entry);
                 }
@@ -379,15 +376,28 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             return;
         }
 
+        if matches!(
+            &event,
+            WindowEvent::Resized(_)
+                | WindowEvent::ScaleFactorChanged { .. }
+                | WindowEvent::Moved(_)
+                | WindowEvent::Occluded(false)
+                | WindowEvent::Focused(true)
+        ) {
+            self.monitor_hz_checked_at = None;
+        }
+
         // Al perder foco u ocultarse la ventana, soltar siempre el clip del cursor
         // antes de que egui pueda consumir el evento.
         if matches!(
             event,
             WindowEvent::Focused(false) | WindowEvent::Occluded(true)
         ) && let Some(editor) = self.editor.as_mut()
-            && let Some(engine) = editor.engine.as_mut()
         {
-            engine.release_cursor_for_focus_loss();
+            editor.engine_held_keys.clear();
+            if let Some(engine) = editor.engine.as_mut() {
+                engine.release_cursor_for_focus_loss();
+            }
         }
 
         if matches!(event, WindowEvent::CloseRequested) {
@@ -475,9 +485,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         let play_menu_route = editor.play_menu_key_route_for(&event);
         if play_menu_route == PlayMenuKeyRoute::Intercept {
             editor.clear_editor_keyboard_focus();
-            if let Some(engine) = editor.engine.as_mut() {
-                engine.handle_window_event(event.clone());
-            }
+            editor.forward_key_to_engine(&event);
             return;
         }
 
@@ -610,10 +618,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             return;
         }
         let now = Instant::now();
-        if self
-            .monitor_hz_checked_at
-            .is_none_or(|at| now.duration_since(at) >= Duration::from_secs(1))
-        {
+        if self.monitor_hz_checked_at.is_none() {
             if let Some(editor) = self.editor.as_ref() {
                 self.monitor_hz = monitor_refresh_hz(editor.window.as_ref());
                 self.monitor_max_hz = max_monitor_refresh_hz(editor.window.as_ref());
@@ -646,6 +651,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         };
 
         let frame_duration = Duration::from_nanos(1_000_000_000 / effective_fps);
+        super::frame_timing::set_target_interval(frame_duration);
         if now >= self.next_frame_at {
             self.request_editor_redraw(event_loop);
             self.next_frame_at += frame_duration;

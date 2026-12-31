@@ -539,6 +539,9 @@ impl State {
         crate::engine3d::mesh::InstanceData,
         crate::engine3d::texture::AlbedoArray,
     )> {
+        if self.suppress_mouse_hover {
+            return Vec::new();
+        }
         self.build_plane_tool_ghost_overlay()
             .into_iter()
             .chain(self.build_quick_build_ghost_overlay())

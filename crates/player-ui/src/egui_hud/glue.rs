@@ -345,6 +345,48 @@ macro_rules! impl_egui_hud_glue {
 
                 self.apply_egui_hud_outcome(outcome, interact);
             }
+
+            /// Render-only HUD pass for viewport captures: no host input or
+            /// outcome side effects, and no pointer so mouse hover is omitted.
+            pub fn render_egui_hud_capture(&mut self, frame: &rai_engine_vulkan::FrameTarget) {
+                if self.egui_hud_unavailable || !self.player_ui_hud_visible() {
+                    return;
+                }
+                if self.egui_hud.is_none() {
+                    let gpu: rai_engine_vulkan::SharedGpu = (|$self_: &Self| $gpu)(&*self);
+                    match $crate::egui_hud::EguiHud::new(&gpu) {
+                        Ok(hud) => self.egui_hud = Some(hud),
+                        Err(error) => {
+                            log::error!("[player-ui] HUD egui no disponible: {error}");
+                            self.egui_hud_unavailable = true;
+                            return;
+                        }
+                    }
+                }
+                let ppp = self.window.scale_factor() as f32;
+                let ppp = if ppp > 0.0 { ppp } else { 1.0 };
+                let viewport_pts = egui::vec2(
+                    frame.extent.width as f32 / ppp,
+                    frame.extent.height as f32 / ppp,
+                );
+                let menu_open = self.ui_menu_open();
+                let snapshot = $crate::egui_hud::build_hud_snapshot(self, viewport_pts, ppp);
+                let mut input = $crate::egui_hud::EguiHudInput::default();
+                input.events.push(egui::Event::PointerGone);
+                input.ppp = ppp;
+                input.focused = false;
+                let gpu: rai_engine_vulkan::SharedGpu = (|$self_: &Self| $gpu)(&*self);
+                let _ = $crate::egui_hud::render_hud_frame($crate::egui_hud::HudFrameParams {
+                    vulkan: &gpu,
+                    frame,
+                    ppp,
+                    hud: self.egui_hud.as_mut().expect("HUD egui creado arriba"),
+                    input: &mut input,
+                    snapshot: &snapshot,
+                    menu_open,
+                    interact: false,
+                });
+            }
         }
     };
     (@extra extra_common_play) => {

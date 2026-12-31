@@ -198,8 +198,7 @@ impl State {
             hovered_emitter: None,
             hovered_gizmo_axis: None,
             active_gizmo_axis: None,
-            transform_gizmo_mode:
-                crate::engine3d::config_3d::transform_gizmo::TransformGizmoMode::Translate,
+            transform_gizmo: Default::default(),
             scenario_entities: Vec::new(),
             character_entities: Vec::new(),
             collider_entities: Vec::new(),
@@ -228,6 +227,9 @@ impl State {
             ),
             snapshot_camera: None,
             snapshot_mode: false,
+            suppress_mouse_hover: false,
+            capture_frame: false,
+            capture_include_ui: false,
             probe_gizmo_buffer: crate::engine3d::gizmo::build_lines_from_vertices(&vulkan, &[]),
             ctrl_held: false,
             shift_held: false,
@@ -306,7 +308,6 @@ impl State {
             game_menu: Default::default(),
             egui_hud: None,
             egui_hud_unavailable: false,
-            ui_capture: None,
             egui_hud_input: crate::engine3d::config_3d::player_ui::egui_hud::EguiHudInput::default(
             ),
             player_ui_text_boxes: HashMap::new(),

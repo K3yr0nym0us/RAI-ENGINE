@@ -4,7 +4,7 @@
 //! so opening a different project never reuses another project's conversation
 //! or lets its agents write through this editor.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -54,10 +54,22 @@ impl ProjectScope {
     }
 }
 
+static NORMALIZED_ROOT_CACHE: LazyLock<Mutex<Option<(PathBuf, String)>>> =
+    LazyLock::new(|| Mutex::new(None));
+
 /// Canonical, separator-normalized identity of a project root. Falls back to
 /// an absolute path when the directory no longer exists so stale state still
 /// maps to the same key instead of leaking to another project.
+///
+/// Se llama cada frame desde el asistente; la caché evita repetir
+/// `canonicalize` (E/S de disco en el hilo de UI) cuando la ruta no cambia.
 pub(crate) fn normalize_project_root(path: &Path) -> String {
+    if let Ok(cache) = NORMALIZED_ROOT_CACHE.lock()
+        && let Some((cached_path, root)) = cache.as_ref()
+        && cached_path.as_path() == path
+    {
+        return root.clone();
+    }
     let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| {
         if path.is_absolute() {
             path.to_path_buf()
@@ -78,6 +90,9 @@ pub(crate) fn normalize_project_root(path: &Path) -> String {
     }
     if cfg!(windows) {
         text = text.to_ascii_lowercase();
+    }
+    if let Ok(mut cache) = NORMALIZED_ROOT_CACHE.lock() {
+        *cache = Some((path.to_path_buf(), text.clone()));
     }
     text
 }

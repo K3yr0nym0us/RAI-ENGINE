@@ -272,3 +272,26 @@ fn a_release_follows_the_press_the_engine_received() {
     assert!(ends_engine_press(&mut held, &release));
     assert!(!ends_engine_press(&mut held, &release));
 }
+
+#[test]
+fn a_key_release_follows_the_press_the_engine_received() {
+    use std::collections::HashSet;
+    use winit::keyboard::KeyCode;
+
+    let mut held = HashSet::new();
+    let r = Some(KeyCode::KeyR);
+    let g = Some(KeyCode::KeyG);
+
+    // A key pressed while typing in text is never recorded; its release is dropped.
+    assert!(!ends_engine_key(&mut held, r, true));
+    record_engine_key(&mut held, KeyCode::KeyR, false);
+    assert!(held.is_empty());
+
+    record_engine_key(&mut held, KeyCode::KeyR, true);
+    assert!(held.contains(&KeyCode::KeyR));
+    assert!(!ends_engine_key(&mut held, g, true));
+    assert!(!ends_engine_key(&mut held, r, false));
+    assert!(ends_engine_key(&mut held, r, true));
+    assert!(held.is_empty());
+    assert!(!ends_engine_key(&mut held, r, true));
+}

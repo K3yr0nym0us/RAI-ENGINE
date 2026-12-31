@@ -155,6 +155,14 @@ sidebar_native:
       click sobre una flecha activa `GizmoTranslate(eje)` y no el arrastre libre
       de la entidad. `u.flags` también resalta el hover y el eje activo. Al soltar
       el arrastre NO se recentra la cámara en la selección: solo se guarda el undo.
+      El modo rotación es momentáneo: los anillos solo se muestran mientras R está
+      pulsada (se ignora la repetición de teclado) y al soltarla vuelven las
+      flechas de traslación. Si R se suelta arrastrando un anillo, el arrastre
+      sigue hasta soltar el ratón y entonces vuelve a traslación. Perder el foco,
+      abrir una modal, cambiar de escena o entrar en Play cancela la pulsación.
+      El editor reenvía siempre al motor el release de una tecla cuyo press
+      recibió (aunque el puntero pase sobre la UI o un campo de texto tome el
+      foco); teclear R en chat/campos de texto no lo activa.
     screen_preview: |
       The top bar button next to Debug (monitor <-> phone portrait) is an
       editor-only session setting (default monitor): not saved in the project

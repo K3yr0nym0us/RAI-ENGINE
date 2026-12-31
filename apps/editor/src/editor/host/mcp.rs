@@ -65,7 +65,6 @@ impl EditorWindow {
                     self.app.push_log(line, true);
                 }
                 let _ = reply.send(Err(error));
-                self.window.request_redraw();
                 return;
             }
             match self.start_agent_screenshot(&arguments) {
@@ -77,7 +76,6 @@ impl EditorWindow {
                         baseline_seq,
                         path,
                     });
-                    self.window.request_redraw();
                 }
                 Err(error) => {
                     if let Some(line) =
@@ -86,14 +84,12 @@ impl EditorWindow {
                         self.app.push_log(line, true);
                     }
                     let _ = reply.send(Err(error));
-                    self.window.request_redraw();
                 }
             }
             return;
         }
         let result = self.execute_mcp_call(&tool, &arguments);
         let _ = reply.send(result);
-        self.window.request_redraw();
     }
 
     /// Polls the pending agent screenshot. Returns `true` while it is still in
@@ -146,7 +142,6 @@ impl EditorWindow {
             self.app.push_log(line, error.is_some());
         }
         let _ = pending.reply.send(result);
-        self.window.request_redraw();
         false
     }
 

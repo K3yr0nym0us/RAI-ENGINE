@@ -24,14 +24,92 @@ fn show_emitter_circles(
     (!preview_playing || debug_mode) && !player_ui_edit_active
 }
 
+/// Hover effectivo: el render de capturas oculta el resaltado bajo el ratón
+/// sin tocar el estado guardado del usuario.
+fn visible_hover<T: Copy>(hovered: Option<T>, suppress_mouse_hover: bool) -> Option<T> {
+    if suppress_mouse_hover { None } else { hovered }
+}
+
+/// Key contribution of the hover state: `suppress_mouse_hover` masks the
+/// hovered ids so cached overlay buffers rebuild per capture/normal frame.
+fn mix_hover_state(
+    hash: &mut u64,
+    hovered_entity: Option<EntityId>,
+    hovered_emitter: Option<u64>,
+    suppress_mouse_hover: bool,
+) {
+    crate::engine3d::gizmo::mix_u64(hash, u64::from(suppress_mouse_hover));
+    let hovered_entity = visible_hover(hovered_entity, suppress_mouse_hover);
+    let hovered_emitter = visible_hover(hovered_emitter, suppress_mouse_hover);
+    crate::engine3d::gizmo::mix_u64(hash, hovered_entity.map(u64::from).unwrap_or(0));
+    crate::engine3d::gizmo::mix_u64(hash, hovered_emitter.unwrap_or(0));
+}
+
 /// Color del círculo de un emisor: el hover conserva el relleno actual como
 /// énfasis; el resto lleva el círculo base, siempre visible en edición.
-fn emitter_circle_color(hovered: bool) -> [f32; 4] {
-    if hovered {
+fn emitter_circle_color(hovered: bool, suppress_mouse_hover: bool) -> [f32; 4] {
+    if hovered && !suppress_mouse_hover {
         HOVER_FILL
     } else {
         EMITTER_BASE_FILL
     }
+}
+
+/// Two-sided ray/triangle hit distance (Möller–Trumbore), in the ray's own
+/// parameter scale. Pure geometry helper shared by entity picking and tests.
+fn ray_triangle_distance(
+    origin: glam::Vec3,
+    dir: glam::Vec3,
+    a: glam::Vec3,
+    b: glam::Vec3,
+    c: glam::Vec3,
+) -> Option<f32> {
+    let (e1, e2) = (b - a, c - a);
+    let h = dir.cross(e2);
+    let det = e1.dot(h);
+    if det.abs() < 1e-10 {
+        return None;
+    }
+    let s = origin - a;
+    let u = s.dot(h) / det;
+    let q = s.cross(e1);
+    let v = dir.dot(q) / det;
+    if u < -1e-5 || v < -1e-5 || u + v > 1.0 + 1e-5 {
+        return None;
+    }
+    let t = e2.dot(q) / det;
+    (t > 1e-4).then_some(t)
+}
+
+/// Nearest ray/triangle hit over cached CPU triangle data. Does not allocate
+/// or rebuild anything per mouse move.
+pub(crate) fn ray_mesh_distance(
+    positions: &[[f32; 3]],
+    indices: &[u32],
+    origin: glam::Vec3,
+    dir: glam::Vec3,
+) -> Option<f32> {
+    let mut best: Option<f32> = None;
+    for tri in indices.as_chunks::<3>().0 {
+        let (Some(&pa), Some(&pb), Some(&pc)) = (
+            positions.get(tri[0] as usize),
+            positions.get(tri[1] as usize),
+            positions.get(tri[2] as usize),
+        ) else {
+            continue;
+        };
+        if let Some(t) = ray_triangle_distance(
+            origin,
+            dir,
+            glam::Vec3::from_array(pa),
+            glam::Vec3::from_array(pb),
+            glam::Vec3::from_array(pc),
+        ) && best.is_none_or(|b| t < b)
+        {
+            best = Some(t);
+        }
+    }
+    best
 }
 
 /// Disco relleno en el plano de la cámara para marcar la zona clickeable.
@@ -124,6 +202,105 @@ impl State {
         (dx * dx + dy * dy <= radius_px * radius_px).then_some(id)
     }
 
+    /// Nearest real-geometry hit distance of an entity against a world ray.
+    /// The world AABB is only the broad phase; merged/cut/figure/static meshes
+    /// test their cached CPU triangles so openings and frames let rays through.
+    /// Entities without CPU geometry, animated/skinned models, probes and very
+    /// thin local AABBs keep the AABB result as fallback.
+    pub(crate) fn entity_ray_distance(
+        &self,
+        entity: EntityId,
+        transform: &Transform,
+        center: GlamVec3,
+        half: GlamVec3,
+        ray_origin: GlamVec3,
+        ray_dir: GlamVec3,
+    ) -> Option<f32> {
+        let broad = Self::ray_intersects_aabb(ray_origin, ray_dir, center, half)?;
+        if self.is_reflection_probe_entity(entity)
+            || self.model_animation_bindings.contains_key(&entity)
+            || self.play_character_entity == Some(entity)
+        {
+            return Some(broad);
+        }
+        let inverse = transform.to_matrix().inverse();
+        if !inverse
+            .to_cols_array_2d()
+            .iter()
+            .flatten()
+            .all(|value| value.is_finite())
+        {
+            return Some(broad);
+        }
+        let local_o = inverse.transform_point3(ray_origin);
+        let local_d = inverse.transform_vector3(ray_dir);
+        let mut best: Option<f32> = None;
+        let mut any_geometry = false;
+        let mut missing = false;
+        if let Some(parts) = self.world.get::<StaticModelParts>(entity) {
+            for part in &parts.parts {
+                self.trace_pick_mesh(
+                    part.mesh_idx,
+                    local_o,
+                    local_d,
+                    &mut best,
+                    &mut any_geometry,
+                    &mut missing,
+                );
+            }
+        } else if let Some(mc) = self.world.get::<MeshComponent>(entity) {
+            self.trace_pick_mesh(
+                mc.mesh_idx,
+                local_o,
+                local_d,
+                &mut best,
+                &mut any_geometry,
+                &mut missing,
+            );
+        } else {
+            missing = true;
+        }
+        if let Some(t) = best {
+            return Some(t);
+        }
+        if missing || !any_geometry {
+            return Some(broad);
+        }
+        // Planar/very thin local meshes: avoid precision misses around edges.
+        if let Some(aabb) = self.world.get::<MeshLocalAabb>(entity) {
+            let size = (aabb.max - aabb.min).abs();
+            if size.x.min(size.y).min(size.z) < 1e-4 {
+                return Some(broad);
+            }
+        }
+        None
+    }
+
+    fn trace_pick_mesh(
+        &self,
+        mesh_idx: usize,
+        origin: glam::Vec3,
+        dir: glam::Vec3,
+        best: &mut Option<f32>,
+        any_geometry: &mut bool,
+        missing: &mut bool,
+    ) {
+        let Some(mesh) = self.meshes.get(mesh_idx) else {
+            *missing = true;
+            return;
+        };
+        if mesh.rt_positions.is_empty() || mesh.rt_indices.len() < 3 {
+            *missing = true;
+            return;
+        }
+        *any_geometry = true;
+        if let Some(t) = ray_mesh_distance(&mesh.rt_positions, &mesh.rt_indices, origin, dir)
+            && best.is_none_or(|b| t < b)
+        {
+            *best = Some(t);
+        }
+    }
+
     pub fn ray_cast(&self, pixel_x: f32, pixel_y: f32) -> Option<EntityId> {
         use glam::Vec4;
 
@@ -162,7 +339,8 @@ impl State {
             } else {
                 self.entity_world_pick_aabb(entity, transform)
             };
-            if let Some(t) = Self::ray_intersects_aabb(ray_origin, world_dir, center, half)
+            if let Some(t) =
+                self.entity_ray_distance(entity, transform, center, half, ray_origin, world_dir)
                 && closest.is_none_or(|(ct, _)| t < ct)
             {
                 closest = Some((t, entity));
@@ -299,9 +477,13 @@ impl State {
         let view_t = self.camera_view_matrix().transpose();
         crate::engine3d::gizmo::mix_vec3(&mut hash, view_t.x_axis.truncate().to_array());
         crate::engine3d::gizmo::mix_vec3(&mut hash, view_t.y_axis.truncate().to_array());
-        crate::engine3d::gizmo::mix_u64(&mut hash, self.hovered_entity.map(u64::from).unwrap_or(0));
+        mix_hover_state(
+            &mut hash,
+            self.hovered_entity,
+            self.hovered_emitter,
+            self.suppress_mouse_hover,
+        );
         crate::engine3d::gizmo::mix_u64(&mut hash, self.sun_entity.map(u64::from).unwrap_or(0));
-        crate::engine3d::gizmo::mix_u64(&mut hash, self.hovered_emitter.unwrap_or(0));
         // Los círculos base de todos los emisores dependen de la posición de
         // la cámara (radio en pantalla) y de la lista de emisores pickables.
         crate::engine3d::gizmo::mix_vec3(&mut hash, self.camera_world_position().to_array());
@@ -334,10 +516,10 @@ impl State {
         let right = view_t.x_axis.truncate().normalize();
         let up = view_t.y_axis.truncate().normalize();
 
+        let hovered_entity = visible_hover(self.hovered_entity, self.suppress_mouse_hover);
+        let hovered_emitter = visible_hover(self.hovered_emitter, self.suppress_mouse_hover);
         let mut verts = Vec::new();
-        if self
-            .hovered_entity
-            .is_some_and(|id| self.sun_entity == Some(id))
+        if hovered_entity.is_some_and(|id| self.sun_entity == Some(id))
             && let Some((origin, radius)) = self.sun_hover_circle()
         {
             verts.extend(filled_hover_disc(origin, right, up, radius));
@@ -353,7 +535,8 @@ impl State {
             };
             let px_per_m = (sx_right - sx).abs().max(1.0e-3);
             let radius = (EMITTER_PICK_RADIUS_PX / px_per_m).clamp(0.05, 12.0);
-            let color = emitter_circle_color(self.hovered_emitter == Some(id));
+            let color =
+                emitter_circle_color(hovered_emitter == Some(id), self.suppress_mouse_hover);
             verts.extend(filled_disc(origin, right, up, radius, color));
         }
         verts
@@ -364,7 +547,7 @@ impl State {
             return None;
         }
         let origin = self.selection_center()?;
-        match self.transform_gizmo_mode {
+        match self.transform_gizmo.mode() {
             TransformGizmoMode::Translate => {
                 self.pick_translate_gizmo_axis(origin, pixel_x, pixel_y)
             }
@@ -545,17 +728,85 @@ mod tests {
 
     #[test]
     fn hovered_emitter_keeps_hover_fill_others_get_base_circle() {
-        assert_eq!(emitter_circle_color(true), HOVER_FILL);
-        assert_eq!(emitter_circle_color(false), EMITTER_BASE_FILL);
-        assert!(emitter_circle_color(false)[3] < emitter_circle_color(true)[3]);
+        assert_eq!(emitter_circle_color(true, false), HOVER_FILL);
+        assert_eq!(emitter_circle_color(false, false), EMITTER_BASE_FILL);
+        assert_eq!(emitter_circle_color(true, true), EMITTER_BASE_FILL);
+        assert!(emitter_circle_color(false, false)[3] < emitter_circle_color(true, false)[3]);
         let verts = filled_disc(
             GlamVec3::ZERO,
             GlamVec3::X,
             GlamVec3::Y,
             2.0,
-            emitter_circle_color(false),
+            emitter_circle_color(false, false),
         );
         assert_eq!(verts.len(), 48 * 3);
         assert!(verts.iter().all(|vertex| vertex.color == EMITTER_BASE_FILL));
+    }
+
+    #[test]
+    fn suppressed_hover_hides_highlights_and_changes_overlay_key() {
+        assert_eq!(visible_hover(Some(7u32), true), None);
+        assert_eq!(visible_hover(Some(7u32), false), Some(7));
+        let mut normal = crate::engine3d::gizmo::overlay_hash();
+        mix_hover_state(&mut normal, Some(7), Some(9), false);
+        let mut capture = crate::engine3d::gizmo::overlay_hash();
+        mix_hover_state(&mut capture, Some(7), Some(9), true);
+        let mut no_hover_capture = crate::engine3d::gizmo::overlay_hash();
+        mix_hover_state(&mut no_hover_capture, None, None, true);
+        let mut no_hover_normal = crate::engine3d::gizmo::overlay_hash();
+        mix_hover_state(&mut no_hover_normal, None, None, false);
+        assert_ne!(normal, capture);
+        assert_ne!(capture, no_hover_normal);
+        assert_eq!(capture, no_hover_capture);
+    }
+
+    fn quad(positions: &mut Vec<[f32; 3]>, indices: &mut Vec<u32>, a: [f32; 2], b: [f32; 2]) {
+        let base = positions.len() as u32;
+        positions.extend_from_slice(&[
+            [a[0], a[1], 0.0],
+            [b[0], a[1], 0.0],
+            [b[0], b[1], 0.0],
+            [a[0], b[1], 0.0],
+        ]);
+        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+
+    #[test]
+    fn frame_opening_does_not_catch_rays_but_real_geometry_does() {
+        // Frame: four bars around an opening [-1,1]^2; pane filling the opening.
+        let mut frame_pos: Vec<[f32; 3]> = Vec::new();
+        let mut frame_idx: Vec<u32> = Vec::new();
+        quad(&mut frame_pos, &mut frame_idx, [-3.0, 1.0], [3.0, 2.0]); // top
+        quad(&mut frame_pos, &mut frame_idx, [-3.0, -2.0], [3.0, -1.0]); // bottom
+        quad(&mut frame_pos, &mut frame_idx, [-3.0, -1.0], [-1.0, 1.0]); // left
+        quad(&mut frame_pos, &mut frame_idx, [1.0, -1.0], [3.0, 1.0]); // right
+        let mut pane_pos: Vec<[f32; 3]> = Vec::new();
+        let mut pane_idx: Vec<u32> = Vec::new();
+        quad(&mut pane_pos, &mut pane_idx, [-1.0, -1.0], [1.0, 1.0]);
+        let o = glam::Vec3::new(0.0, 0.0, 5.0);
+        let dir = glam::Vec3::NEG_Z;
+        assert_eq!(ray_mesh_distance(&frame_pos, &frame_idx, o, dir), None);
+        let pane = ray_mesh_distance(&pane_pos, &pane_idx, o, dir).expect("pane hit");
+        assert!((pane - 5.0).abs() < 1e-4);
+        // Ray at the top bar still hits the frame.
+        let bar = ray_mesh_distance(&frame_pos, &frame_idx, glam::Vec3::new(0.0, 1.5, 5.0), dir)
+            .expect("bar hit");
+        assert!((bar - 5.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn nearest_real_hit_wins_between_pane_and_back_wall() {
+        let mut front_pos = Vec::new();
+        let mut front_idx = Vec::new();
+        quad(&mut front_pos, &mut front_idx, [-1.0, -1.0], [1.0, 1.0]);
+        let back_pos = front_pos
+            .iter()
+            .map(|p| [p[0], p[1], -3.0])
+            .collect::<Vec<_>>();
+        let o = glam::Vec3::new(0.0, 0.0, 5.0);
+        let dir = glam::Vec3::NEG_Z;
+        let front = ray_mesh_distance(&front_pos, &front_idx, o, dir).unwrap();
+        let back = ray_mesh_distance(&back_pos, &front_idx, o, dir).unwrap();
+        assert!(front < back);
     }
 }

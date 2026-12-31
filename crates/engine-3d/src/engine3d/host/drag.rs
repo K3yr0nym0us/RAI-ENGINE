@@ -68,6 +68,12 @@ pub(super) fn clear_entity_drag_fields(
     *entity_drag_start = None;
     state.set_active_gizmo_axis(None);
     state.set_snap_hint_visible(false);
+    state.finish_transform_gizmo_rotation_drag();
+}
+
+/// `true` mientras se arrastra un anillo de rotación del gizmo.
+pub(super) fn rotation_drag_active(entity_drag: &Option<EntityDragMode>) -> bool {
+    matches!(entity_drag, Some(EntityDragMode::GizmoRotate { .. }))
 }
 
 pub(super) fn begin_entity_drag_fields(
@@ -101,7 +107,8 @@ pub(super) fn try_begin_entity_drag_at_press(
     };
 
     if let Some(axis) = axis {
-        if axis == GIZMO_CENTER_AXIS && state.transform_gizmo_mode == TransformGizmoMode::Translate
+        if axis == GIZMO_CENTER_AXIS
+            && state.transform_gizmo.mode() == TransformGizmoMode::Translate
         {
             let gizmo_axes_only = state
                 .selected_entity_ids()
@@ -131,7 +138,7 @@ pub(super) fn try_begin_entity_drag_at_press(
                 }
             }
         } else if axis <= 2 {
-            match state.transform_gizmo_mode {
+            match state.transform_gizmo.mode() {
                 TransformGizmoMode::Translate => {
                     begin_entity_drag_fields(
                         entity_drag,

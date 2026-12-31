@@ -13,6 +13,7 @@ mod cli;
 mod command_audit_tests;
 mod context;
 pub(crate) mod control_bindings;
+pub(crate) mod crash_handler;
 pub(crate) mod diagnostics;
 mod entity_properties;
 mod git;

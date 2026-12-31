@@ -168,6 +168,7 @@ impl State {
         self.hovered_entity = None;
         self.hovered_gizmo_axis = None;
         self.active_gizmo_axis = None;
+        self.transform_gizmo = Default::default();
         self.ctrl_held = false;
         self.deactivate_cut();
         self.active_tool = ActiveTool::None;
@@ -765,6 +766,7 @@ impl State {
         self.hovered_entity = None;
         self.hovered_gizmo_axis = None;
         self.active_gizmo_axis = None;
+        self.transform_gizmo = Default::default();
         self.ctrl_held = false;
         self.deactivate_cut();
         self.active_tool = ActiveTool::None;

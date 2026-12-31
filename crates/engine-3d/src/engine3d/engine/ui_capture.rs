@@ -1,162 +1,256 @@
-//! Viewport capture with the game HUD and menus, as the player sees them.
-//! The HUD is only drawn on the swapchain, so the viewport rect is copied from
-//! there while the frame is recorded and read back on the following frame.
+//! Offscreen editor viewport capture (MCP `screenshot` / `capture_viewport`).
+//!
+//! The capture renders into the auxiliary snapshot renderer with the editor
+//! camera, normal visual settings and hover masked out. It never touches the
+//! presented frame, so the user keeps seeing hover highlights without flicker
+//! and their stored hover state is restored untouched.
 
 use ash::vk;
+use winit::dpi::PhysicalSize;
 
 use super::State;
-use crate::engine3d::vulkan::gpu::{FrameTarget, GpuBuffer, MemoryLocation, cmd_image_barrier};
-
-pub(crate) enum UiCapture {
-    Requested {
-        path: String,
-    },
-    Recorded {
-        path: String,
-        readback: GpuBuffer,
-        width: u32,
-        height: u32,
-        format: vk::Format,
-    },
-}
+use crate::engine3d::engine::commands::system::{validate_capture_png_path, write_capture_png};
+use crate::engine3d::vulkan::FrameRenderer;
+use crate::engine3d::vulkan::gpu::{
+    FrameTarget, GpuBuffer, MemoryLocation, WorkStream, cmd_image_barrier,
+};
 
 impl State {
-    pub(crate) fn request_ui_capture(&mut self, path: &str) -> Result<(), String> {
-        if !self.vulkan.swapchain_readback_supported() {
-            return Err("the window surface does not allow reading it back".into());
-        }
-        if self.ui_capture.is_some() {
-            return Err("another capture is still in progress".into());
-        }
-        self.ui_capture = Some(UiCapture::Requested {
-            path: path.to_string(),
-        });
-        Ok(())
-    }
-
-    /// Records the copy of the finished viewport. Call after the HUD pass.
-    pub(crate) fn record_ui_capture(&mut self, frame: &FrameTarget) {
-        let path = match self.ui_capture.take() {
-            Some(UiCapture::Requested { path }) => path,
-            other => {
-                self.ui_capture = other;
-                return;
-            }
+    /// Renders the current editor viewport offscreen and saves it as PNG.
+    /// Synchronous (rare agent/debug operation): waits for the GPU before and
+    /// after, so the shared state and HUD renderer slots are never raced.
+    pub(crate) fn capture_viewport_png(
+        &mut self,
+        path: &str,
+        include_ui: bool,
+    ) -> Result<(u32, u32), String> {
+        validate_capture_png_path(path)?;
+        let extent = vk::Extent2D {
+            width: self.size.width,
+            height: self.size.height,
         };
-        let vk::Extent2D { width, height } = frame.extent;
-        let byte_len = u64::from(width) * u64::from(height) * 4;
-        let readback = match self.vulkan.create_buffer(
-            byte_len.max(4),
+        if extent.width == 0 || extent.height == 0 {
+            return Err("the viewport has no size to capture".to_string());
+        }
+        if self.agent_snapshot.job.is_some() || self.agent_snapshot.png.is_some() {
+            return Err("another agent screenshot is still in progress".to_string());
+        }
+        let gpu = self.vulkan.clone();
+        gpu.wait_idle()
+            .map_err(|error| format!("could not wait before the viewport capture: {error}"))?;
+        if self.agent_snapshot.work.is_none() {
+            let stream = WorkStream::new(&gpu, "viewport-capture").map_err(|error| {
+                format!("could not create the viewport capture stream: {error}")
+            })?;
+            self.agent_snapshot.work = Some(stream);
+        }
+        let target_ready = self
+            .agent_snapshot
+            .target
+            .as_ref()
+            .is_some_and(|(current, _)| *current == extent);
+        if !target_ready {
+            let target = gpu
+                .create_image(
+                    extent,
+                    gpu.swapchain_format(),
+                    vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC,
+                    vk::ImageAspectFlags::COLOR,
+                    "viewport-capture-target",
+                )
+                .map_err(|error| error.to_string())?;
+            self.agent_snapshot.target = Some((extent, target));
+        }
+        let Some((target_view, target_image)) = self
+            .agent_snapshot
+            .target
+            .as_ref()
+            .map(|(_, target)| (target.view, target.image))
+        else {
+            return Err("the viewport capture target is missing".to_string());
+        };
+        let mut capture_renderer = match self.agent_snapshot_renderer.take() {
+            Some(renderer) => renderer,
+            None => match FrameRenderer::new_for_extent(&gpu, self.texture_array.image(), extent) {
+                Ok(renderer) => renderer,
+                Err(error) => {
+                    return Err(format!(
+                        "could not create the viewport capture renderer: {error}"
+                    ));
+                }
+            },
+        };
+        if let Err(error) = capture_renderer.set_offscreen_extent(extent) {
+            self.agent_snapshot_renderer = Some(capture_renderer);
+            return Err(format!(
+                "could not resize the viewport capture renderer: {error}"
+            ));
+        }
+        let byte_len = u64::from(extent.width)
+            .checked_mul(u64::from(extent.height))
+            .and_then(|pixels| pixels.checked_mul(4))
+            .ok_or_else(|| "the viewport capture size overflows".to_string())?;
+        let readback = match gpu.create_buffer(
+            byte_len,
             vk::BufferUsageFlags::TRANSFER_DST,
             MemoryLocation::GpuToCpu,
-            "ui-capture-readback",
+            "viewport-capture-readback",
         ) {
             Ok(buffer) => buffer,
             Err(error) => {
-                self.report_capture(&path, Err(error.to_string()));
-                return;
+                self.agent_snapshot_renderer = Some(capture_renderer);
+                return Err(error.to_string());
             }
         };
-        let device = self.vulkan.device();
-        cmd_image_barrier(
-            device,
-            frame.command,
-            frame.color_image,
-            vk::ImageAspectFlags::COLOR,
-            1,
-            1,
-            vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
-            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-            vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
-            vk::PipelineStageFlags::TRANSFER,
-            vk::AccessFlags::COLOR_ATTACHMENT_WRITE,
-            vk::AccessFlags::TRANSFER_READ,
-        );
-        let region = vk::BufferImageCopy::default()
-            .image_subresource(vk::ImageSubresourceLayers {
-                aspect_mask: vk::ImageAspectFlags::COLOR,
-                mip_level: 0,
-                base_array_layer: 0,
-                layer_count: 1,
-            })
-            .image_offset(vk::Offset3D {
-                x: frame.offset.x,
-                y: frame.offset.y,
-                z: 0,
-            })
-            .image_extent(vk::Extent3D {
-                width,
-                height,
-                depth: 1,
-            });
-        // SAFETY: the command buffer is recording outside a render pass, the
-        // swapchain was created with TRANSFER_SRC (checked on request), the
-        // rect is the frame's own draw area and the buffer holds all of it.
-        // The buffer's destruction is deferred past in-flight frames.
-        unsafe {
-            device.cmd_copy_image_to_buffer(
-                frame.command,
-                frame.color_image,
-                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                readback.buffer,
-                &[region],
-            );
-        }
-        cmd_image_barrier(
-            device,
-            frame.command,
-            frame.color_image,
-            vk::ImageAspectFlags::COLOR,
-            1,
-            1,
-            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-            vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
-            vk::PipelineStageFlags::TRANSFER,
-            vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
-            vk::AccessFlags::TRANSFER_READ,
-            vk::AccessFlags::COLOR_ATTACHMENT_READ | vk::AccessFlags::COLOR_ATTACHMENT_WRITE,
-        );
-        self.ui_capture = Some(UiCapture::Recorded {
-            path,
-            readback,
-            width,
-            height,
-            format: self.vulkan.swapchain_format(),
-        });
-    }
+        let command = match self.agent_snapshot.work.as_ref().map(|work| work.begin()) {
+            Some(Ok(command)) => command,
+            Some(Err(error)) => {
+                self.agent_snapshot_renderer = Some(capture_renderer);
+                return Err(format!("could not begin the viewport capture: {error}"));
+            }
+            None => {
+                self.agent_snapshot_renderer = Some(capture_renderer);
+                return Err("the viewport capture stream is missing".to_string());
+            }
+        };
 
-    /// Writes the PNG of a copy recorded by an earlier, already submitted frame.
-    pub(crate) fn finish_ui_capture(&mut self) {
-        let (path, readback, width, height, format) = match self.ui_capture.take() {
-            Some(UiCapture::Recorded {
-                path,
-                readback,
-                width,
-                height,
-                format,
-            }) => (path, readback, width, height, format),
-            other => {
-                self.ui_capture = other;
-                return;
-            }
+        let main_renderer = self.frame_renderer.replace(capture_renderer);
+        let saved = self.save_offscreen_state();
+        self.snapshot_camera = None;
+        self.snapshot_mode = false;
+        self.suppress_mouse_hover = true;
+        self.capture_frame = true;
+        self.capture_include_ui = include_ui;
+        self.size = PhysicalSize::new(extent.width, extent.height);
+
+        let frame = FrameTarget {
+            slot: 0,
+            image_index: 0,
+            command,
+            color_view: target_view,
+            color_image: target_image,
+            extent,
+            offset: vk::Offset2D::default(),
+            format: gpu.swapchain_format(),
         };
-        let waited = self.vulkan.wait_idle();
-        let result = waited
-            .map_err(|error| format!("could not wait for the GPU: {error}"))
-            .and_then(|()| {
-                let len = width as usize * height as usize * 4;
-                let mut rgba = readback
-                    .mapped_bytes()
-                    .and_then(|bytes| bytes.get(..len))
-                    .ok_or_else(|| "the capture readback is incomplete".to_string())?
-                    .to_vec();
-                swapchain_to_rgba8(&mut rgba, format)?;
-                crate::engine3d::engine::commands::system::write_capture_png(
-                    &path, width, height, &rgba,
-                )
+        let record_result = (|| -> Result<(), String> {
+            self.render_into(&frame)
+                .map_err(|error| format!("could not render the viewport capture: {error:?}"))?;
+            record_target_readback(
+                self.vulkan.device(),
+                command,
+                target_image,
+                &readback,
+                extent,
+            );
+            Ok(())
+        })();
+
+        self.restore_offscreen_state(saved);
+        let capture_renderer = self
+            .frame_renderer
+            .take()
+            .expect("capture renderer was installed");
+        self.frame_renderer = main_renderer;
+        self.agent_snapshot_renderer = Some(capture_renderer);
+
+        if let Err(error) = record_result {
+            if let Some(work) = self.agent_snapshot.work.as_ref() {
+                work.abort();
+            }
+            return Err(error);
+        }
+        let submit_result = self
+            .agent_snapshot
+            .work
+            .as_ref()
+            .ok_or_else(|| "the viewport capture stream is missing".to_string())
+            .and_then(|work| {
+                work.submit()
+                    .map_err(|error| format!("could not submit the viewport capture: {error}"))
             });
-        self.report_capture(&path, result);
+        if let Err(error) = submit_result {
+            return Err(error);
+        }
+        if let Err(error) = gpu.wait_idle() {
+            return Err(format!("could not wait for the viewport capture: {error}"));
+        }
+        if let Some(work) = self.agent_snapshot.work.as_ref() {
+            while !work.poll() {
+                std::thread::yield_now();
+            }
+        }
+        let len = extent.width as usize * extent.height as usize * 4;
+        let mut rgba = readback
+            .mapped_bytes()
+            .and_then(|bytes| bytes.get(..len))
+            .ok_or_else(|| "the viewport capture readback is incomplete".to_string())?
+            .to_vec();
+        swapchain_to_rgba8(&mut rgba, gpu.swapchain_format())?;
+        write_capture_png(path, extent.width, extent.height, &rgba)
     }
+}
+
+/// Copies the final offscreen color image (scene + optional gizmos/HUD) into
+/// a host-visible readback buffer. The image is left in COLOR_ATTACHMENT_OPTIMAL.
+fn record_target_readback(
+    device: &ash::Device,
+    command: vk::CommandBuffer,
+    image: vk::Image,
+    readback: &GpuBuffer,
+    extent: vk::Extent2D,
+) {
+    cmd_image_barrier(
+        device,
+        command,
+        image,
+        vk::ImageAspectFlags::COLOR,
+        1,
+        1,
+        vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+        vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+        vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+        vk::PipelineStageFlags::TRANSFER,
+        vk::AccessFlags::COLOR_ATTACHMENT_WRITE,
+        vk::AccessFlags::TRANSFER_READ,
+    );
+    let region = vk::BufferImageCopy::default()
+        .image_subresource(vk::ImageSubresourceLayers {
+            aspect_mask: vk::ImageAspectFlags::COLOR,
+            mip_level: 0,
+            base_array_layer: 0,
+            layer_count: 1,
+        })
+        .image_extent(vk::Extent3D {
+            width: extent.width,
+            height: extent.height,
+            depth: 1,
+        });
+    // SAFETY: the command buffer is recording outside a render pass and the
+    // readback buffer holds the whole target extent (checked by the caller).
+    unsafe {
+        device.cmd_copy_image_to_buffer(
+            command,
+            image,
+            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+            readback.buffer,
+            &[region],
+        );
+    }
+    cmd_image_barrier(
+        device,
+        command,
+        image,
+        vk::ImageAspectFlags::COLOR,
+        1,
+        1,
+        vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+        vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+        vk::PipelineStageFlags::TRANSFER,
+        vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+        vk::AccessFlags::TRANSFER_READ,
+        vk::AccessFlags::COLOR_ATTACHMENT_WRITE,
+    );
 }
 
 /// Swapchain bytes are already display encoded; only order and alpha change.

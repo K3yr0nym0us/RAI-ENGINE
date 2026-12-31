@@ -244,7 +244,7 @@ impl State {
                 continue;
             };
             let (center, half) = self.entity_world_pick_aabb(id, transform);
-            if let Some(toi) = Self::ray_intersects_aabb(origin, dir, center, half)
+            if let Some(toi) = self.entity_ray_distance(id, transform, center, half, origin, dir)
                 && toi <= max_dist
                 && toi <= occluder_toi + OCCLUSION_EPS
                 && best.is_none_or(|(bt, _)| toi < bt)

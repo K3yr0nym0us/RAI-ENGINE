@@ -5,10 +5,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-#[cfg(target_os = "windows")]
-use std::thread;
-use std::thread::JoinHandle;
-#[cfg(target_os = "windows")]
+use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use sysinfo::{Pid, ProcessesToUpdate, System};
@@ -21,42 +18,39 @@ const GPU_SAMPLE_INTERVAL: Duration = Duration::from_secs(3);
 const GPU_COUNTER_REFRESH: Duration = Duration::from_secs(30);
 /// Valor centinela en `AtomicU32` (= sin dato GPU).
 const GPU_RAW_NONE: u32 = u32::MAX;
+/// CPU y GPU se consultan en hilos propios: `sysinfo::System` y los contadores
+/// PDH pueden tardar milisegundos y no deben pisar el hilo del frame.
+const CPU_SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Muestrea CPU/GPU del proceso actual (motor) sin bloquear el bucle de render.
 pub struct ProcessMetricsSampler {
-    system: System,
+    cpu_raw: Arc<AtomicU32>,
     gpu_raw: Arc<AtomicU32>,
-    #[allow(dead_code)]
-    gpu_stop: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    cpu_thread: Option<JoinHandle<()>>,
     gpu_thread: Option<JoinHandle<()>>,
 }
 
 impl ProcessMetricsSampler {
     pub fn new() -> Self {
+        let cpu_raw = Arc::new(AtomicU32::new(0.0f32.to_bits()));
         let gpu_raw = Arc::new(AtomicU32::new(GPU_RAW_NONE));
-        let gpu_stop = Arc::new(AtomicBool::new(false));
-        let gpu_thread =
-            spawn_gpu_poll_thread(std::process::id(), gpu_raw.clone(), gpu_stop.clone());
+        let stop = Arc::new(AtomicBool::new(false));
+        let pid = std::process::id();
+        let cpu_thread = Some(spawn_cpu_poll_thread(pid, cpu_raw.clone(), stop.clone()));
+        let gpu_thread = spawn_gpu_poll_thread(pid, gpu_raw.clone(), stop.clone());
         Self {
-            system: System::new(),
+            cpu_raw,
             gpu_raw,
-            gpu_stop,
+            stop,
+            cpu_thread,
             gpu_thread,
         }
     }
 
-    pub fn sample_cpu_percent(&mut self) -> f32 {
-        let pid = Pid::from_u32(std::process::id());
-        self.system
-            .refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
-        let raw = self
-            .system
-            .process(pid)
-            .map(|p| p.cpu_usage())
-            .unwrap_or(0.0);
-        // `refresh_processes` también carga la lista de CPUs usada por sysinfo para
-        // calcular el porcentaje; usar su tamaño mantiene exactamente la misma escala.
-        normalize_cpu_percent(raw, self.system.cpus().len())
+    /// Último % de CPU del proceso, normalizado al total de CPUs lógicos.
+    pub fn sample_cpu_percent(&self) -> f32 {
+        stored_cpu_percent(self.cpu_raw.load(Ordering::Relaxed))
     }
 
     /// % GPU del proceso del motor (contadores por PID; no uso global del sistema).
@@ -73,10 +67,53 @@ impl Default for ProcessMetricsSampler {
 
 impl Drop for ProcessMetricsSampler {
     fn drop(&mut self) {
-        self.gpu_stop.store(true, Ordering::Relaxed);
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(handle) = self.cpu_thread.take() {
+            let _ = handle.join();
+        }
         if let Some(handle) = self.gpu_thread.take() {
             let _ = handle.join();
         }
+    }
+}
+
+fn spawn_cpu_poll_thread(
+    pid: u32,
+    cpu_raw: Arc<AtomicU32>,
+    stop: Arc<AtomicBool>,
+) -> JoinHandle<()> {
+    thread::spawn(move || {
+        let pid = Pid::from_u32(pid);
+        let mut system = System::new();
+        while !stop.load(Ordering::Relaxed) {
+            system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
+            let raw = system.process(pid).map(|p| p.cpu_usage()).unwrap_or(0.0);
+            // `refresh_processes` también carga la lista de CPUs usada por sysinfo
+            // para calcular el porcentaje; su tamaño mantiene la misma escala.
+            let percent = normalize_cpu_percent(raw, system.cpus().len());
+            store_cpu_percent(&cpu_raw, percent);
+            if !wait_or_stop(&stop, CPU_SAMPLE_INTERVAL) {
+                break;
+            }
+        }
+    })
+}
+
+fn store_cpu_percent(raw: &AtomicU32, percent: f32) {
+    let clamped = if percent.is_finite() {
+        percent.clamp(0.0, 100.0)
+    } else {
+        0.0
+    };
+    raw.store(clamped.to_bits(), Ordering::Relaxed);
+}
+
+fn stored_cpu_percent(bits: u32) -> f32 {
+    let value = f32::from_bits(bits);
+    if value.is_finite() && value >= 0.0 {
+        value.min(100.0)
+    } else {
+        0.0
     }
 }
 
@@ -148,7 +185,6 @@ fn spawn_gpu_poll_thread(
 }
 
 /// Duerme a trozos para que `Drop` no espere el intervalo entero.
-#[cfg(target_os = "windows")]
 fn wait_or_stop(stop: &AtomicBool, total: Duration) -> bool {
     let step = Duration::from_millis(200);
     let mut left = total;
@@ -386,7 +422,20 @@ mod linux_tests {
 
 #[cfg(test)]
 mod cpu_tests {
-    use super::normalize_cpu_percent;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use super::{normalize_cpu_percent, store_cpu_percent, stored_cpu_percent};
+
+    #[test]
+    fn stored_cpu_percent_roundtrips_and_rejects_garbage() {
+        let raw = AtomicU32::new(0);
+        store_cpu_percent(&raw, 37.5);
+        assert_eq!(stored_cpu_percent(raw.load(Ordering::Relaxed)), 37.5);
+        store_cpu_percent(&raw, f32::NAN);
+        assert_eq!(stored_cpu_percent(raw.load(Ordering::Relaxed)), 0.0);
+        assert_eq!(stored_cpu_percent(f32::INFINITY.to_bits()), 0.0);
+        assert_eq!(stored_cpu_percent((-5.0f32).to_bits()), 0.0);
+    }
 
     #[test]
     fn cpu_multinucleo_se_normaliza_al_total_de_cpus() {

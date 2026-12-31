@@ -26,24 +26,23 @@ impl State {
         #[cfg(feature = "profiling")]
         let mut phase: Option<puffin::ProfilerScope> = None;
         let snapshot = self.snapshot_mode;
-        phase!(phase, "render/finish_ui_capture");
-        if !snapshot {
-            self.finish_ui_capture();
-        }
+        let capture = self.capture_frame;
+        let side_effects = !snapshot && !capture;
+        let ui_visible = !snapshot && (!capture || self.capture_include_ui);
         phase!(phase, "render/model_thumbnail");
         // Presupuesto de miniaturas: como mucho un poll o un render por frame.
-        if !snapshot {
+        if side_effects {
             self.tick_model_thumbnail();
         }
         phase!(phase, "render/animations");
-        if !snapshot {
+        if side_effects {
             self.update_animations();
             self.update_skinned_animations();
         }
         phase!(phase, "render/socket_children");
         self.sync_socket_attached_children();
         phase!(phase, "render/player_ui_hud_sync");
-        if !snapshot {
+        if side_effects {
             self.sync_player_ui_hud();
         }
 
@@ -70,7 +69,7 @@ impl State {
         let view = self.camera_view_matrix();
         let eye = self.camera_world_position();
         let proj_stable = self.camera_proj_matrix(aspect);
-        let taa_enabled = !snapshot && self.taa_enabled;
+        let taa_enabled = !snapshot && !capture && self.taa_enabled;
 
         // Jitter Halton de TAA en NDC. La matriz estable se usa para velocity y para el
         // historial; solo `view_proj` (la que rasteriza) lleva el offset de subp├¡xel.
@@ -252,7 +251,7 @@ impl State {
         phase!(phase, "render/probe_captures");
         let probe_captures = self.collect_probe_captures(&probe_list, probes_active);
         phase!(phase, "render/prepare_gizmos");
-        if !snapshot {
+        if ui_visible {
             self.prepare_frame_gizmos(&probe_list, aspect);
         }
 
@@ -265,7 +264,7 @@ impl State {
         // buffers GPU (necesita `&mut self`) y a partir de `static_batches` el `State` est├í
         // prestado hasta el final del frame.
         phase!(phase, "render/rt_skinned");
-        if !snapshot {
+        if side_effects {
             self.rt_skinned_tick = self.rt_skinned_tick.wrapping_add(1);
             self.rt_skinned_rebuild = false;
             if raytracing {
@@ -297,7 +296,7 @@ impl State {
 
         phase!(phase, "render/ground_cover");
         let view_rows = view.transpose();
-        if !snapshot {
+        if side_effects {
             self.ground_cover_update(eye, -view_rows.z_axis.truncate());
         }
 
@@ -382,7 +381,7 @@ impl State {
             };
             let is_selected =
                 self.selected_entity == Some(id) || self.selected_entities.contains(&id);
-            let is_hovered = self.hovered_entity == Some(id);
+            let is_hovered = !self.suppress_mouse_hover && self.hovered_entity == Some(id);
             let flag = self.editor_selection_flag(id, is_selected, is_hovered);
             for (part, &gpu_idx) in binding.part_gpu_indices.iter().enumerate() {
                 let layer = binding
@@ -782,7 +781,7 @@ impl State {
             && self.pivot_edit_mode.is_none()
             && let Some(origin) = self.selection_center()
         {
-            let (gizmo_scale, axis_start) = match self.transform_gizmo_mode {
+            let (gizmo_scale, axis_start) = match self.transform_gizmo.mode() {
                 crate::engine3d::config_3d::transform_gizmo::TransformGizmoMode::Translate => (
                     self.transform_gizmo_world_scale().unwrap_or(1.0),
                     self.transform_gizmo_axis_start_mesh()
@@ -795,7 +794,11 @@ impl State {
             };
             let model =
                 Mat4::from_translation(origin) * Mat4::from_scale(GlamVec3::splat(gizmo_scale));
-            let hovered = self.hovered_gizmo_axis.map(|a| a as f32).unwrap_or(-1.0);
+            let hovered = if self.suppress_mouse_hover {
+                -1.0
+            } else {
+                self.hovered_gizmo_axis.map(|a| a as f32).unwrap_or(-1.0)
+            };
             let active = self.active_gizmo_axis.map(|a| a as f32).unwrap_or(-1.0);
             let uniform = crate::engine3d::gizmo::gizmo_uniform(
                 gizmo_vp,
@@ -805,7 +808,7 @@ impl State {
                 axis_start,
             );
             transform_uniform_bytes = bytemuck::cast_slice(&uniform).to_vec();
-            let buffer = match self.transform_gizmo_mode {
+            let buffer = match self.transform_gizmo.mode() {
                 crate::engine3d::config_3d::transform_gizmo::TransformGizmoMode::Translate => {
                     &self.gizmo_buffer
                 }
@@ -825,6 +828,7 @@ impl State {
         // rebuilt on cursor moves into `tool_overlay_buffer`. It was built
         // but never batched here, so the tool showed no gizmo at all.
         if !self.preview_playing
+            && !self.suppress_mouse_hover
             && (self.terraform_is_active() || self.sculpt_is_active())
             && self.tool_overlay_buffer.vertex_count > 0
         {
@@ -1071,7 +1075,11 @@ impl State {
             debug_rt_view: !snapshot && self.reflection_debug_view == ReflectionDebugView::RtDebug,
             taa_enabled,
             taa_blend: if snapshot { 0.0 } else { self.taa_blend },
-            camera_filters: self.camera_filters,
+            camera_filters: if capture && !self.capture_include_ui {
+                rai_engine_core::camera_filters::CameraFilters::default()
+            } else {
+                self.camera_filters
+            },
             reflections,
             ssr,
             raytracing,
@@ -1083,18 +1091,22 @@ impl State {
             shadow_draws: &shadow_draws,
             point_shadow_static_draws: &point_shadow_static_draws,
             point_shadow_skinned_draws: &point_shadow_skinned_draws,
-            underwater: self.underwater_tint(eye),
+            underwater: if capture && !self.capture_include_ui {
+                None
+            } else {
+                self.underwater_tint(eye)
+            },
             static_transparent_batches: &static_transparent_batches,
             skinned_batches: &skinned_batches,
             shadow_skinned_batches: &shadow_skinned_batches,
             skinned_transparent_batches: &skinned_transparent_batches,
-            gizmos: if snapshot { &[] } else { gizmos.as_slice() },
-            hud_vertex: if snapshot { None } else { hud_vertex },
-            hud_index: if snapshot { None } else { hud_index },
-            hud_index_count: if snapshot { 0 } else { hud_index_count },
-            hud_instances: if snapshot { &[] } else { hud_instances },
-            hud_instance_count: if snapshot { 0 } else { hud_instance_count },
-            hud_atlas: if snapshot { None } else { hud_atlas },
+            gizmos: if ui_visible { gizmos.as_slice() } else { &[] },
+            hud_vertex: if ui_visible { hud_vertex } else { None },
+            hud_index: if ui_visible { hud_index } else { None },
+            hud_index_count: if ui_visible { hud_index_count } else { 0 },
+            hud_instances: if ui_visible { hud_instances } else { &[] },
+            hud_instance_count: if ui_visible { hud_instance_count } else { 0 },
+            hud_atlas: if ui_visible { hud_atlas } else { None },
             albedo,
             model_albedo,
             normal_maps,
@@ -1163,12 +1175,12 @@ impl State {
         // en ambos contextos: solo cambian el rect del `frame` y los
         // eventos ya traducidos que entrega el host.
         phase!(phase, "render/egui_hud");
-        if !snapshot {
-            self.render_egui_hud(frame);
-        }
-        phase!(phase, "render/ui_capture");
-        if !snapshot {
-            self.record_ui_capture(frame);
+        if ui_visible {
+            if capture {
+                self.render_egui_hud_capture(frame);
+            } else {
+                self.render_egui_hud(frame);
+            }
         }
         #[cfg(feature = "profiling")]
         drop(phase);

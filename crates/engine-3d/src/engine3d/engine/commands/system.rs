@@ -99,16 +99,8 @@ impl State {
                 path,
                 include_ui,
             })) => {
-                if include_ui {
-                    if let Err(error) = validate_capture_png_path(&path)
-                        .and_then(|()| self.request_ui_capture(&path))
-                    {
-                        self.report_capture(&path, Err(error));
-                    }
-                } else {
-                    let result = self.capture_viewport_to_png_result(&path);
-                    self.report_capture(&path, result);
-                }
+                let result = self.capture_viewport_png(&path, include_ui);
+                self.report_capture(&path, result);
             }
             EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::ExportGlb {
                 ids,
@@ -136,17 +128,6 @@ impl State {
             height,
             error,
         });
-    }
-
-    fn capture_viewport_to_png_result(&self, path: &str) -> Result<(u32, u32), String> {
-        validate_capture_png_path(path)?;
-        let renderer = self.frame_renderer.as_ref().ok_or_else(|| {
-            "El renderer 3D no está disponible para capturar el viewport".to_string()
-        })?;
-        let (width, height, rgba) = renderer
-            .capture_presented_rgba8()
-            .map_err(|error| error.to_string())?;
-        write_capture_png(path, width, height, &rgba)
     }
 }
 

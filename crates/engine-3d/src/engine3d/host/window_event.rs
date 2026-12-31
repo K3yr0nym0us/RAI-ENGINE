@@ -13,8 +13,9 @@ use rai_engine_core::player_ui::game_menu::MenuSetting;
 use super::app_state::App;
 use super::drag::{
     ENTITY_CLICK_DRAG_THRESHOLD_PX, EntityDragMode, cancel_entity_grab, clear_entity_drag_fields,
-    finish_entity_drag_fields, finish_entity_grab_confirm, set_viewport_transform_constraint,
-    try_begin_entity_drag_at_press, try_begin_entity_grab, try_promote_left_click_to_entity_drag,
+    finish_entity_drag_fields, finish_entity_grab_confirm, rotation_drag_active,
+    set_viewport_transform_constraint, try_begin_entity_drag_at_press, try_begin_entity_grab,
+    try_promote_left_click_to_entity_drag,
 };
 use super::input::{
     is_plane_tool_rotate_key, key_code_from_physical, map_gamepad_control_key,
@@ -1048,22 +1049,27 @@ impl App {
                                 }
                             }
                         }
-                        KeyCode::KeyR
-                            if pressed
-                                && !repeat
-                                && !state.is_preview_playing()
-                                && state.pivot_edit_mode.is_none()
-                                && !crate::engine3d::config_compat::is_editor_placement_tool(
-                                    &state.active_tool,
-                                ) =>
-                        {
-                            cancel_entity_grab(&mut self.entity_grab, state);
-                            clear_entity_drag_fields(
-                                &mut self.entity_drag,
-                                &mut self.entity_drag_start,
-                                state,
-                            );
-                            state.toggle_transform_gizmo_mode();
+                        KeyCode::KeyR => {
+                            if pressed {
+                                let can_hold = !repeat
+                                    && !state.is_preview_playing()
+                                    && state.pivot_edit_mode.is_none()
+                                    && !crate::engine3d::config_compat::is_editor_placement_tool(
+                                        &state.active_tool,
+                                    );
+                                if can_hold && !rotation_drag_active(&self.entity_drag) {
+                                    cancel_entity_grab(&mut self.entity_grab, state);
+                                    clear_entity_drag_fields(
+                                        &mut self.entity_drag,
+                                        &mut self.entity_drag_start,
+                                        state,
+                                    );
+                                    state.press_transform_gizmo_rotate();
+                                }
+                            } else {
+                                let rotating = rotation_drag_active(&self.entity_drag);
+                                state.release_transform_gizmo_rotate(rotating);
+                            }
                         }
                         KeyCode::KeyX
                             if pressed
@@ -1129,6 +1135,12 @@ impl App {
                         state.terraform_clear_rotate_held();
                         state.sculpt_release();
                         state.sculpt_clear_keys();
+                        clear_entity_drag_fields(
+                            &mut self.entity_drag,
+                            &mut self.entity_drag_start,
+                            state,
+                        );
+                        state.reset_transform_gizmo_hold();
                         if self.cursor_captured {
                             release_cursor_on_focus_loss = true;
                         }

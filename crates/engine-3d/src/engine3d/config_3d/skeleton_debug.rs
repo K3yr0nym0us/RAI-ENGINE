@@ -81,7 +81,9 @@ pub fn selected_skeleton_overlay_key(state: &State) -> u64 {
     if id == 0 {
         return hash;
     }
-    let hovered = if state.socket_bone_pick_entity == Some(id) {
+    let hovered = if state.suppress_mouse_hover {
+        None
+    } else if state.socket_bone_pick_entity == Some(id) {
         state.socket_bone_pick_hovered_joint
     } else if state.bone_physics_pick_entity == Some(id) {
         state.bone_physics_pick_hovered_joint
@@ -127,7 +129,9 @@ pub fn selected_skeleton_overlay_verts(state: &State) -> Vec<GizmoVertex> {
     if id == 0 {
         return Vec::new();
     }
-    let hovered = if state.socket_bone_pick_entity == Some(id) {
+    let hovered = if state.suppress_mouse_hover {
+        None
+    } else if state.socket_bone_pick_entity == Some(id) {
         state.socket_bone_pick_hovered_joint
     } else if state.bone_physics_pick_entity == Some(id) {
         state.bone_physics_pick_hovered_joint

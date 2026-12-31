@@ -53,7 +53,7 @@ impl<'a> InstanceSource<'a> {
         let state = self.state;
         let is_selected = state.selected_entity == Some(entity_id)
             || state.selected_entities.contains(&entity_id);
-        let is_hovered = state.hovered_entity == Some(entity_id);
+        let is_hovered = !state.suppress_mouse_hover && state.hovered_entity == Some(entity_id);
         state.editor_selection_flag(entity_id, is_selected, is_hovered)
     }
 

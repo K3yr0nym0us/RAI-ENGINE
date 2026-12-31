@@ -39,6 +39,7 @@ impl EditorWindow {
             paused: false,
             occluded: false,
             engine_held_buttons: Default::default(),
+            engine_held_keys: Default::default(),
             pending_agent_screenshot: None,
             mcp_request_cache: crate::editor::mcp::idempotency::RequestCache::new(),
             modal_window: None,
@@ -397,7 +398,9 @@ impl EditorWindow {
         // sostenido del arrastre. En preview los eventos de rat├│n no pasan
         // por el gate (ver `mouse_bypasses_egui_gate_in_preview`); egui sigue
         // recibiendo el evento por su camino normal.
-        if ends_engine_press(&mut self.engine_held_buttons, event) {
+        let mouse_release = ends_engine_press(&mut self.engine_held_buttons, event);
+        let key_release = ends_engine_key_press(&mut self.engine_held_keys, event);
+        if mouse_release || key_release {
             if let Some(engine) = self.engine.as_mut() {
                 engine.handle_window_event(event.clone());
             }
@@ -449,6 +452,7 @@ impl EditorWindow {
                 position,
                 ..
             } => {
+                crate::editor::diagnostics::record_cursor(position.x, position.y);
                 if !inside(*position) && !preview {
                     return;
                 }
@@ -480,7 +484,10 @@ impl EditorWindow {
                 }
                 engine.handle_window_event(event.clone());
             }
-            WindowEvent::Focused(_) => {
+            WindowEvent::Focused(focused) => {
+                if !*focused {
+                    self.engine_held_keys.clear();
+                }
                 // El foco debe llegar siempre al motor: de ├®l depende liberar el cursor.
                 engine.handle_window_event(event.clone());
             }
@@ -516,12 +523,22 @@ impl EditorWindow {
                 if self.egui_ctx.egui_wants_keyboard_input() && !escape_in_play {
                     return;
                 }
+                record_engine_key_event(&mut self.engine_held_keys, event);
                 engine.handle_window_event(event.clone());
             }
             _ => {}
         }
 
         let _ = egui_consumed;
+    }
+
+    /// Reenvía una tecla al motor registrando su pulsación/soltura para que el
+    /// release correspondiente siempre llegue aunque egui tome el foco después.
+    pub(super) fn forward_key_to_engine(&mut self, event: &WindowEvent) {
+        record_engine_key_event(&mut self.engine_held_keys, event);
+        if let Some(engine) = self.engine.as_mut() {
+            engine.handle_window_event(event.clone());
+        }
     }
 
     pub(super) fn device_motion(&mut self, delta_x: f64, delta_y: f64) {
@@ -577,6 +594,7 @@ impl EditorWindow {
         if self.paused || !self.can_present() {
             return Ok(());
         }
+        super::frame_timing::begin_frame();
         let EditorWindow {
             engine,
             gpu,
@@ -599,6 +617,7 @@ impl EditorWindow {
             particle_placement_active: _,
             play_ui_menu_open: _,
             engine_held_buttons: _,
+            engine_held_keys: _,
             pending_agent_screenshot: _,
             mcp_request_cache: _,
             window,
@@ -615,6 +634,7 @@ impl EditorWindow {
         }
 
         if let Some(engine) = engine.as_mut() {
+            let _logic = super::frame_timing::span(super::frame_timing::Stage::Logic);
             // Los comandos de la UI se aplican siempre, incluso pausado, para que
             // los botones sigan respondiendo (play, debug, guardar, etc.).
             {
@@ -694,7 +714,7 @@ impl EditorWindow {
             // Cursor de resize sobre las esquinas del HUD en edici├│n (solo
             // dentro del viewport; fuera manda el cursor normal de egui).
             let hud_resize_cursor = engine.as_ref().and_then(|e| e.hud_resize_cursor());
-            let _ = gpu.render(
+            let result = gpu.render(
                 window.as_ref(),
                 egui_ctx,
                 egui_state,
@@ -715,7 +735,9 @@ impl EditorWindow {
                 },
                 engine.as_mut(),
                 viewport,
-            )?;
+            );
+            super::frame_timing::end_frame();
+            result?;
         }
         Ok(())
     }

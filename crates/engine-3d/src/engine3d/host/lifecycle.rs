@@ -42,6 +42,7 @@ impl App {
         self.left_click_pos = None;
         self.right_click_pos = None;
         clear_entity_drag_fields(&mut self.entity_drag, &mut self.entity_drag_start, state);
+        state.reset_transform_gizmo_hold();
         cancel_entity_grab(&mut self.entity_grab, state);
         self.keyboard_mouse_pressed.clear();
         self.gamepad_pressed.clear();
@@ -128,6 +129,10 @@ impl App {
         // con una posición vieja al recuperar el foco.
         self.right_click_pos = None;
         self.right_click_motion = (0.0, 0.0);
+        if let Some(state) = self.state.as_mut() {
+            clear_entity_drag_fields(&mut self.entity_drag, &mut self.entity_drag_start, state);
+            state.reset_transform_gizmo_hold();
+        }
     }
 
     /// Aplica `ClipCursor` al rect físico del viewport del editor.

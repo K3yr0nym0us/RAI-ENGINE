@@ -30,14 +30,14 @@ const AGENT_SNAPSHOT_MAX_SIDE: u32 = 1280;
 /// Finished (or failed) agent snapshot PNG: saved path and image size/result.
 pub(crate) type AgentCameraPng = (String, Result<(u32, u32), String>);
 
-struct AgentSnapshotJob {
+pub(crate) struct AgentSnapshotJob {
     path: String,
     width: u32,
     height: u32,
     readback: GpuBuffer,
 }
 
-struct AgentSnapshotPng {
+pub(crate) struct AgentSnapshotPng {
     path: String,
     receiver: mpsc::Receiver<AgentSnapshotPngDone>,
 }
@@ -51,20 +51,23 @@ struct AgentSnapshotPngDone {
 /// Deferred GPU/CPU state for agent camera snapshots, owned by `State`.
 #[derive(Default)]
 pub(crate) struct AgentSnapshotState {
-    work: Option<WorkStream>,
-    target: Option<(vk::Extent2D, GpuImage)>,
-    readback: Option<GpuBuffer>,
-    job: Option<AgentSnapshotJob>,
-    png: Option<AgentSnapshotPng>,
+    pub(crate) work: Option<WorkStream>,
+    pub(crate) target: Option<(vk::Extent2D, GpuImage)>,
+    pub(crate) readback: Option<GpuBuffer>,
+    pub(crate) job: Option<AgentSnapshotJob>,
+    pub(crate) png: Option<AgentSnapshotPng>,
 }
 
-struct SnapshotSaved {
+pub(crate) struct SnapshotSaved {
     size: PhysicalSize<u32>,
     prev_view_proj: [[f32; 4]; 4],
     last_draw_calls: u32,
     taa_frame: u32,
     snapshot_camera: Option<AgentCamera>,
     snapshot_mode: bool,
+    suppress_mouse_hover: bool,
+    capture_frame: bool,
+    capture_include_ui: bool,
     rt_scene_cache: Option<(u64, std::sync::Arc<crate::engine3d::bvh::RtSceneBlob>)>,
     rt_skinned_triangles: Vec<crate::engine3d::bvh::RtTriangle>,
     rt_skinned_materials: Vec<crate::engine3d::bvh::RtMaterialGpu>,
@@ -112,6 +115,48 @@ fn encode_snapshot_png(
 }
 
 impl State {
+    pub(crate) fn save_offscreen_state(&mut self) -> SnapshotSaved {
+        SnapshotSaved {
+            size: self.size,
+            prev_view_proj: self.prev_view_proj,
+            last_draw_calls: self.last_draw_calls,
+            taa_frame: self.taa_frame,
+            snapshot_camera: self.snapshot_camera,
+            snapshot_mode: self.snapshot_mode,
+            suppress_mouse_hover: self.suppress_mouse_hover,
+            capture_frame: self.capture_frame,
+            capture_include_ui: self.capture_include_ui,
+            rt_scene_cache: self.rt_scene_cache.take(),
+            rt_skinned_triangles: std::mem::take(&mut self.rt_skinned_triangles),
+            rt_skinned_materials: std::mem::take(&mut self.rt_skinned_materials),
+            rt_skinned_instances: std::mem::take(&mut self.rt_skinned_instances),
+            rt_skinned_rebuild: self.rt_skinned_rebuild,
+            rt_skinned_tick: self.rt_skinned_tick,
+            static_scene: std::mem::take(&mut self.static_scene),
+            lod_transitions: std::mem::take(&mut self.lod_transitions),
+        }
+    }
+
+    pub(crate) fn restore_offscreen_state(&mut self, saved: SnapshotSaved) {
+        self.size = saved.size;
+        self.prev_view_proj = saved.prev_view_proj;
+        self.last_draw_calls = saved.last_draw_calls;
+        self.taa_frame = saved.taa_frame;
+        self.snapshot_camera = saved.snapshot_camera;
+        self.snapshot_mode = saved.snapshot_mode;
+        self.suppress_mouse_hover = saved.suppress_mouse_hover;
+        self.capture_frame = saved.capture_frame;
+        self.capture_include_ui = saved.capture_include_ui;
+        self.rt_scene_cache = saved.rt_scene_cache;
+        self.rt_skinned_triangles = saved.rt_skinned_triangles;
+        self.rt_skinned_materials = saved.rt_skinned_materials;
+        self.rt_skinned_instances = saved.rt_skinned_instances;
+        self.rt_skinned_rebuild = saved.rt_skinned_rebuild;
+        self.rt_skinned_tick = saved.rt_skinned_tick;
+        self.static_scene = saved.static_scene;
+        self.lod_transitions = saved.lod_transitions;
+    }
+
     /// Precreates the offscreen snapshot renderer and its default buffers on
     /// the caller's thread (the editor calls it from the engine loader thread),
     /// so the first agent screenshot does not build pipelines on the UI thread.
@@ -320,24 +365,12 @@ impl State {
         };
 
         let main_renderer = self.frame_renderer.replace(snapshot_renderer);
-        let saved = SnapshotSaved {
-            size: self.size,
-            prev_view_proj: self.prev_view_proj,
-            last_draw_calls: self.last_draw_calls,
-            taa_frame: self.taa_frame,
-            snapshot_camera: self.snapshot_camera,
-            snapshot_mode: self.snapshot_mode,
-            rt_scene_cache: self.rt_scene_cache.take(),
-            rt_skinned_triangles: std::mem::take(&mut self.rt_skinned_triangles),
-            rt_skinned_materials: std::mem::take(&mut self.rt_skinned_materials),
-            rt_skinned_instances: std::mem::take(&mut self.rt_skinned_instances),
-            rt_skinned_rebuild: self.rt_skinned_rebuild,
-            rt_skinned_tick: self.rt_skinned_tick,
-            static_scene: std::mem::take(&mut self.static_scene),
-            lod_transitions: std::mem::take(&mut self.lod_transitions),
-        };
+        let saved = self.save_offscreen_state();
         self.snapshot_camera = Some(camera);
         self.snapshot_mode = true;
+        self.suppress_mouse_hover = true;
+        self.capture_frame = false;
+        self.capture_include_ui = false;
         self.size = PhysicalSize::new(width, height);
 
         let frame = FrameTarget {
@@ -365,20 +398,7 @@ impl State {
             Ok(())
         })();
 
-        self.size = saved.size;
-        self.prev_view_proj = saved.prev_view_proj;
-        self.last_draw_calls = saved.last_draw_calls;
-        self.taa_frame = saved.taa_frame;
-        self.snapshot_camera = saved.snapshot_camera;
-        self.snapshot_mode = saved.snapshot_mode;
-        self.rt_scene_cache = saved.rt_scene_cache;
-        self.rt_skinned_triangles = saved.rt_skinned_triangles;
-        self.rt_skinned_materials = saved.rt_skinned_materials;
-        self.rt_skinned_instances = saved.rt_skinned_instances;
-        self.rt_skinned_rebuild = saved.rt_skinned_rebuild;
-        self.rt_skinned_tick = saved.rt_skinned_tick;
-        self.static_scene = saved.static_scene;
-        self.lod_transitions = saved.lod_transitions;
+        self.restore_offscreen_state(saved);
         let snapshot_renderer = self
             .frame_renderer
             .take()

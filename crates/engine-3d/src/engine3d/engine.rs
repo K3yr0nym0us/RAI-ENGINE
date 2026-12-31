@@ -146,7 +146,7 @@ pub struct State {
     pub hovered_emitter: Option<u64>,
     pub hovered_gizmo_axis: Option<usize>,
     pub active_gizmo_axis: Option<usize>,
-    pub transform_gizmo_mode: crate::engine3d::config_3d::transform_gizmo::TransformGizmoMode,
+    pub transform_gizmo: crate::engine3d::config_3d::transform_gizmo::TransformGizmoState,
     pub scenario_entities: Vec<EntityId>,
     pub character_entities: Vec<EntityId>,
     pub collider_entities: Vec<EntityId>,
@@ -170,6 +170,14 @@ pub struct State {
     /// Temporary camera override used only while recording an agent snapshot.
     pub snapshot_camera: Option<crate::engine3d::config_3d::agent_camera::AgentCamera>,
     pub snapshot_mode: bool,
+    /// Masks mouse-hover-driven visuals during capture renders without touching
+    /// the user's stored hover state.
+    pub suppress_mouse_hover: bool,
+    /// True while recording an offscreen viewport capture (skips frame-loop
+    /// side effects while keeping normal visual settings).
+    pub(crate) capture_frame: bool,
+    /// Whether the offscreen viewport capture includes gizmos and the game HUD.
+    pub(crate) capture_include_ui: bool,
     pub probe_gizmo_buffer: GizmoBuffer,
     pub ctrl_held: bool,
     pub shift_held: bool,
@@ -319,8 +327,6 @@ pub struct State {
     pub egui_hud: Option<crate::engine3d::config_3d::player_ui::egui_hud::EguiHud>,
     /// `true` si crear el HUD egui falló: no reintentar (sin capa HUD egui).
     pub egui_hud_unavailable: bool,
-    /// Capture with HUD waiting to be recorded or read back.
-    pub(crate) ui_capture: Option<ui_capture::UiCapture>,
     /// Cola de input del HUD egui (existe antes que el contexto).
     pub egui_hud_input: crate::engine3d::config_3d::player_ui::egui_hud::EguiHudInput,
     pub player_ui_text_boxes: std::collections::HashMap<

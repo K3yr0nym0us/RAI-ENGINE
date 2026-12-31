@@ -14,6 +14,7 @@ use rai_engine_vulkan::{FrameAcquire, SharedGpu, VulkanOptions};
 use winit::dpi::PhysicalSize;
 use winit::window::Window;
 
+use super::host::frame_timing::{self, Stage};
 use super::theme;
 
 pub struct EditorGpu {
@@ -89,6 +90,7 @@ impl EditorGpu {
         let mut built_viewport: Option<egui::Rect> = None;
         let mut full_output = {
             crate::editor_profile_scope!("egui/run_ui");
+            let _ui_span = frame_timing::span(Stage::Ui);
             egui_ctx.run_ui(raw_input, |ui| {
                 built_viewport = build(ui);
             })
@@ -107,6 +109,7 @@ impl EditorGpu {
 
         let mut primitives = {
             crate::editor_profile_scope!("egui/tessellate");
+            let _egui_span = frame_timing::span(Stage::Egui);
             egui_ctx.tessellate(full_output.shapes, full_output.pixels_per_point)
         };
         let repaint_delay = full_output
@@ -117,6 +120,7 @@ impl EditorGpu {
 
         let frame = {
             crate::editor_profile_scope!("editor/begin_frame");
+            let _wait_span = frame_timing::span(Stage::GpuWait);
             match self.gpu.begin_frame() {
                 Ok(frame) => frame,
                 // `Skip` = sin imagen esta vez (acquire vencido, p. ej. surface
@@ -157,6 +161,7 @@ impl EditorGpu {
             .collect::<Vec<_>>();
         {
             crate::editor_profile_scope!("editor/egui_textures");
+            let _textures_span = frame_timing::span(Stage::Egui);
             self.textures
                 .apply(
                     &mut self.egui_renderer,
@@ -182,6 +187,7 @@ impl EditorGpu {
                         ..frame
                     };
                     crate::editor_profile_scope!("editor/scene_render");
+                    let _scene_span = frame_timing::span(Stage::Scene);
                     let result = match app {
                         crate::editor::host::InProcessEngine::Three(app) => {
                             app.render_scene(&scene_frame)
@@ -222,6 +228,7 @@ impl EditorGpu {
         };
         {
             crate::editor_profile_scope!("editor/egui_record");
+            let _record_span = frame_timing::span(Stage::Egui);
             unsafe {
                 record_egui_overlay(
                     self.gpu.device(),
@@ -237,6 +244,7 @@ impl EditorGpu {
 
         let presented = {
             crate::editor_profile_scope!("editor/present");
+            let _present_span = frame_timing::span(Stage::Present);
             self.gpu.submit_and_present(&frame)
         };
         match presented {

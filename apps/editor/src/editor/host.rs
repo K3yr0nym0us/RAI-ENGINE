@@ -27,6 +27,7 @@ mod app_events;
 mod app_window_handlers;
 mod dialog_window;
 mod editor_window;
+pub(crate) mod frame_timing;
 mod mcp;
 #[cfg(test)]
 mod tests;
@@ -369,6 +370,9 @@ pub(super) struct EditorWindow {
     play_ui_menu_open: bool,
     /// Mouse buttons whose press reached the engine: their release must too.
     engine_held_buttons: std::collections::HashSet<winit::event::MouseButton>,
+    /// Keys whose press reached the engine: their release must too, even if
+    /// egui later takes keyboard focus or the pointer moves over editor UI.
+    engine_held_keys: std::collections::HashSet<winit::keyboard::KeyCode>,
     /// MCP call parked while the offscreen agent screenshot completes.
     pending_agent_screenshot: Option<mcp::PendingAgentScreenshot>,
     /// Idempotency cache for `engine_command`/`editor_action` request keys.
@@ -411,6 +415,61 @@ pub(super) fn ends_engine_press(
             button,
             ..
         } if held.remove(button)
+    )
+}
+
+/// Records a key press/release the engine is about to receive.
+pub(super) fn record_engine_key(
+    held: &mut std::collections::HashSet<winit::keyboard::KeyCode>,
+    code: winit::keyboard::KeyCode,
+    pressed: bool,
+) {
+    if pressed {
+        held.insert(code);
+    } else {
+        held.remove(&code);
+    }
+}
+
+/// Records the keyboard press/release the engine is about to receive.
+pub(super) fn record_engine_key_event(
+    held: &mut std::collections::HashSet<winit::keyboard::KeyCode>,
+    event: &WindowEvent,
+) {
+    if let WindowEvent::KeyboardInput { event: key, .. } = event
+        && let winit::keyboard::PhysicalKey::Code(code) = key.physical_key
+    {
+        record_engine_key(held, code, key.state == winit::event::ElementState::Pressed);
+    }
+}
+
+/// `true` when `code` is released after the engine saw its press. It must
+/// bypass the egui/text/pointer gate, or holding R (or any key) over editor UI
+/// or a focused text field leaves the engine stuck with the key held.
+pub(super) fn ends_engine_key(
+    held: &mut std::collections::HashSet<winit::keyboard::KeyCode>,
+    code: Option<winit::keyboard::KeyCode>,
+    released: bool,
+) -> bool {
+    released && code.is_some_and(|code| held.remove(&code))
+}
+
+/// `true` when `event` releases a key the engine saw pressed.
+pub(super) fn ends_engine_key_press(
+    held: &mut std::collections::HashSet<winit::keyboard::KeyCode>,
+    event: &WindowEvent,
+) -> bool {
+    let WindowEvent::KeyboardInput { event: key, .. } = event else {
+        return false;
+    };
+    let code = match key.physical_key {
+        winit::keyboard::PhysicalKey::Code(code) => Some(code),
+        _ => None,
+    };
+    ends_engine_key(
+        held,
+        code,
+        key.state == winit::event::ElementState::Released,
     )
 }
 
@@ -694,8 +753,10 @@ fn install_panic_log() {
             })
             .unwrap_or_else(|| "unknown".to_string());
         let breadcrumbs = crate::editor::diagnostics::history().join("\n");
+        let cursor = crate::editor::diagnostics::cursor();
+        let thread_id = crate::editor::crash_handler::current_thread_id();
         let text = format!(
-            "\n=== panic {stamp} thread={thread_name} at {location} ===\n{info}\n--- recent editor / RAI-AGENT / OpenCode activity ---\n{breadcrumbs}\n--- backtrace ---\n{}\n",
+            "\n=== panic {stamp} thread={thread_name} tid={thread_id} cursor={cursor:?} at {location} ===\n{info}\n--- recent editor / RAI-AGENT / OpenCode activity ---\n{breadcrumbs}\n--- backtrace ---\n{}\n",
             std::backtrace::Backtrace::force_capture()
         );
         crate::editor::diagnostics::append_crash_log(&text);
@@ -705,6 +766,7 @@ fn install_panic_log() {
 
 pub fn run() {
     install_panic_log();
+    crate::editor::crash_handler::install();
     let default_locale = rai_engine_core::preferences::load_locale()
         .map(|value| Locale::parse(&value))
         .unwrap_or(Locale::parse("en"));

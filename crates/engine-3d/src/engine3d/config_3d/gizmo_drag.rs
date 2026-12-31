@@ -2,6 +2,8 @@
 
 use super::*;
 
+use crate::engine3d::config_3d::transform_gizmo::TransformGizmoMode;
+
 impl State {
     pub fn apply_selection_translation_delta(
         &mut self,
@@ -340,16 +342,51 @@ impl State {
         )
     }
 
-    pub fn toggle_transform_gizmo_mode(&mut self) {
-        self.transform_gizmo_mode = self.transform_gizmo_mode.toggle();
-        self.hovered_gizmo_axis = None;
-        self.active_gizmo_axis = None;
+    fn log_transform_gizmo_mode(&self) {
         log::info!(
             "[gizmo] modo {}",
-            match self.transform_gizmo_mode {
+            match self.transform_gizmo.mode() {
                 TransformGizmoMode::Translate => "traslación",
                 TransformGizmoMode::Rotate => "rotación",
             }
         );
+    }
+
+    /// R pulsada (sin repetición): activa los anillos mientras siga pulsada.
+    pub fn press_transform_gizmo_rotate(&mut self) {
+        if self.transform_gizmo.press_rotate() {
+            self.hovered_gizmo_axis = None;
+            self.active_gizmo_axis = None;
+            self.log_transform_gizmo_mode();
+        }
+    }
+
+    /// R soltada: vuelve a las flechas, salvo que un anillo se esté arrastrando.
+    pub fn release_transform_gizmo_rotate(&mut self, rotating_drag_active: bool) {
+        if self.transform_gizmo.release_rotate(rotating_drag_active) {
+            self.hovered_gizmo_axis = None;
+            if !rotating_drag_active {
+                self.active_gizmo_axis = None;
+            }
+            self.log_transform_gizmo_mode();
+        }
+    }
+
+    /// Fin del arrastre de un anillo: si R ya no se mantiene, vuelve a las flechas.
+    pub fn finish_transform_gizmo_rotation_drag(&mut self) {
+        if self.transform_gizmo.rotation_drag_finished() {
+            self.hovered_gizmo_axis = None;
+            self.log_transform_gizmo_mode();
+        }
+    }
+
+    /// Foco perdido, play, modal o cambio de escena: nunca dejar R atascada.
+    pub fn reset_transform_gizmo_hold(&mut self) {
+        let changed = self.transform_gizmo.reset();
+        self.hovered_gizmo_axis = None;
+        self.active_gizmo_axis = None;
+        if changed {
+            self.log_transform_gizmo_mode();
+        }
     }
 }
