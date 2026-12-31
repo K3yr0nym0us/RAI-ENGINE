@@ -9,7 +9,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 
-use serde_json::{Value, json};
+use serde_json::Value;
+
+pub(crate) use super::lease::apply_lease_action;
 
 pub(crate) const DEFAULT_LEASE_TTL_MS: u64 = 600_000;
 const MAX_AGENT_ID_CHARS: usize = 64;
@@ -325,10 +327,28 @@ impl fmt::Display for GlobalResource {
 
 // ---- Leases ----
 
+/// Active leases released for one agent, by kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ReleasedLeases {
+    pub entities: usize,
+    pub areas: usize,
+    pub resources: usize,
+}
+
+impl ReleasedLeases {
+    pub(crate) fn total(self) -> usize {
+        self.entities + self.areas + self.resources
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct LeaseId(u64);
 
 impl LeaseId {
+    pub(crate) fn from_u64(value: u64) -> Self {
+        Self(value)
+    }
+
     pub(crate) fn as_u64(self) -> u64 {
         self.0
     }
@@ -777,6 +797,63 @@ impl Coordination {
             renewed += 1;
         }
         renewed
+    }
+
+    /// Extends `agent`'s own area leases in `scene_id` whose rectangle equals
+    /// `area`; returns how many were renewed.
+    pub(crate) fn renew_own_areas(
+        &mut self,
+        agent: &AgentId,
+        scene_id: u64,
+        area: Area,
+        now_ms: u64,
+    ) -> usize {
+        self.prune_expired(now_ms);
+        let expires_at_ms = self.expiry_from(now_ms);
+        let mut renewed = 0;
+        for lease in self.area_leases.values_mut() {
+            if lease.scene_id == scene_id && lease.lease.holder == *agent && lease.area == area {
+                lease.lease.expires_at_ms = expires_at_ms;
+                renewed += 1;
+            }
+        }
+        renewed
+    }
+
+    /// Releases `agent`'s own area leases in `scene_id` whose rectangle equals
+    /// `area`; returns how many were removed.
+    pub(crate) fn release_own_areas(
+        &mut self,
+        agent: &AgentId,
+        scene_id: u64,
+        area: Area,
+        now_ms: u64,
+    ) -> usize {
+        self.prune_expired(now_ms);
+        let before = self.area_leases.len();
+        self.area_leases.retain(|_, lease| {
+            !(lease.scene_id == scene_id && lease.lease.holder == *agent && lease.area == area)
+        });
+        before.saturating_sub(self.area_leases.len())
+    }
+
+    /// Releases every active entity, area and resource lease held by `agent`,
+    /// leaving other agents' leases untouched.
+    pub(crate) fn release_holder_leases(&mut self, agent: &AgentId, now_ms: u64) -> ReleasedLeases {
+        self.prune_expired(now_ms);
+        let entities_before = self.entity_leases.len();
+        self.entity_leases.retain(|_, lease| lease.holder != *agent);
+        let areas_before = self.area_leases.len();
+        self.area_leases
+            .retain(|_, lease| lease.lease.holder != *agent);
+        let resources_before = self.resource_leases.len();
+        self.resource_leases
+            .retain(|_, lease| lease.holder != *agent);
+        ReleasedLeases {
+            entities: entities_before.saturating_sub(self.entity_leases.len()),
+            areas: areas_before.saturating_sub(self.area_leases.len()),
+            resources: resources_before.saturating_sub(self.resource_leases.len()),
+        }
     }
 
     /// Releases a global resource lease held by `agent`. Returns `false` when
@@ -1340,159 +1417,6 @@ pub(crate) fn editor_action_effect(action: &str, args: &Value) -> CommandEffect 
         _ => {}
     }
     effect
-}
-
-fn parse_lease_id(value: Option<&Value>) -> Result<LeaseId, String> {
-    value
-        .and_then(Value::as_u64)
-        .map(LeaseId)
-        .ok_or_else(|| "lease_id (non-negative integer) is required".to_string())
-}
-
-fn parse_area_arg(value: &Value) -> Result<Area, String> {
-    let array = value
-        .as_array()
-        .ok_or_else(|| "area must be [x0, z0, x1, z1]".to_string())?;
-    if array.len() != 4 {
-        return Err("area must be [x0, z0, x1, z1]".into());
-    }
-    let mut values = [0.0_f64; 4];
-    for (slot, item) in values.iter_mut().zip(array) {
-        *slot = item
-            .as_f64()
-            .filter(|number| number.is_finite())
-            .ok_or_else(|| "area must contain 4 finite numbers".to_string())?;
-    }
-    Area::from_bounds(values[0], values[1], values[2], values[3]).map_err(|error| error.to_string())
-}
-
-/// `editor_action` with `action: "lease"`: acquire, renew or release entity,
-/// area or global-resource leases. Expired leases are released lazily.
-pub(crate) fn apply_lease_action(
-    coordination: &mut Coordination,
-    args: &Value,
-    active_scene_id: u64,
-    now_ms: u64,
-) -> Result<Value, String> {
-    let Some(agent) = parse_agent_id_arg(args)? else {
-        return Err("lease requires agent_id (non-empty string)".into());
-    };
-    let scene_id = parse_scene_id_arg(args, active_scene_id)?;
-    let op = args.get("op").and_then(Value::as_str).unwrap_or("acquire");
-    if !matches!(op, "acquire" | "renew" | "release") {
-        return Err("lease op must be acquire, renew or release".into());
-    }
-    coordination.prune_expired(now_ms);
-    let entities = args.get("entities").filter(|value| !value.is_null());
-    let area = args.get("area").filter(|value| !value.is_null());
-    let resource = args.get("resource").filter(|value| !value.is_null());
-    let lease_id = args.get("lease_id").filter(|value| !value.is_null());
-
-    if entities.is_some() {
-        if area.is_some() || resource.is_some() || lease_id.is_some() {
-            return Err("lease takes only one of entities, area/lease_id or resource".into());
-        }
-        let items = entities
-            .and_then(Value::as_array)
-            .ok_or_else(|| "entities must be an array of entity ids".to_string())?;
-        let mut ids = Vec::with_capacity(items.len());
-        for item in items {
-            let id = item
-                .as_u64()
-                .ok_or_else(|| "entities must contain non-negative integer ids".to_string())?;
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
-        if ids.is_empty() {
-            return Err("entities must not be empty".into());
-        }
-        match op {
-            "acquire" => coordination
-                .acquire_entities(&agent, scene_id, &ids, now_ms)
-                .map_err(|error| error.to_string())?,
-            "renew" => coordination
-                .renew_entities(&agent, scene_id, &ids, now_ms)
-                .map_err(|error| error.to_string())?,
-            _ => {
-                let released = coordination
-                    .release_entities(&agent, scene_id, &ids, now_ms)
-                    .map_err(|error| error.to_string())?;
-                return Ok(json!({ "ok": true, "op": op, "released": released }));
-            }
-        }
-        return Ok(json!({
-            "ok": true,
-            "op": op,
-            "scene_id": scene_id,
-            "ttl_ms": coordination.default_ttl_ms(),
-            "entity_ids": ids,
-        }));
-    }
-    if area.is_some() || lease_id.is_some() {
-        if resource.is_some() {
-            return Err("lease takes only one of entities, area/lease_id or resource".into());
-        }
-        if op == "acquire" {
-            let area = area.ok_or_else(|| {
-                "lease acquire of an area requires area [x0, z0, x1, z1]".to_string()
-            })?;
-            let area = parse_area_arg(area)?;
-            let lease = coordination
-                .acquire_area(&agent, scene_id, area, now_ms)
-                .map_err(|error| error.to_string())?;
-            return Ok(json!({
-                "ok": true,
-                "op": op,
-                "scene_id": scene_id,
-                "ttl_ms": coordination.default_ttl_ms(),
-                "lease_id": lease.as_u64(),
-            }));
-        }
-        let lease = parse_lease_id(lease_id)?;
-        if op == "renew" {
-            coordination
-                .renew_area(&agent, lease, now_ms)
-                .map_err(|error| error.to_string())?;
-            return Ok(json!({ "ok": true, "op": op, "lease_id": lease.as_u64() }));
-        }
-        let released = coordination
-            .release_area(&agent, lease, now_ms)
-            .map_err(|error| error.to_string())?;
-        return Ok(json!({ "ok": true, "op": op, "released": released }));
-    }
-    let Some(resource) = resource else {
-        return Err("lease requires entities, area/lease_id or resource".into());
-    };
-    let raw = resource
-        .as_str()
-        .ok_or_else(|| "resource must be a string".to_string())?;
-    let resource = GlobalResource::parse(raw).map_err(|error| error.to_string())?;
-    match op {
-        "acquire" => coordination
-            .acquire_resource(&agent, resource, now_ms)
-            .map_err(|error| error.to_string())?,
-        "renew" => coordination
-            .renew_resource(&agent, resource, now_ms)
-            .map_err(|error| error.to_string())?,
-        _ => {
-            let released = coordination
-                .release_resource(&agent, resource, now_ms)
-                .map_err(|error| error.to_string())?;
-            return Ok(json!({
-                "ok": true,
-                "op": op,
-                "resource": resource.as_str(),
-                "released": released,
-            }));
-        }
-    }
-    Ok(json!({
-        "ok": true,
-        "op": op,
-        "ttl_ms": coordination.default_ttl_ms(),
-        "resource": resource.as_str(),
-    }))
 }
 
 #[cfg(test)]

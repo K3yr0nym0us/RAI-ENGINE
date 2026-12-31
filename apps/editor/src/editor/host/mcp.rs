@@ -549,12 +549,13 @@ impl EditorWindow {
             .and_then(Value::as_str)
             .ok_or_else(|| "editor_action requires 'action'".to_string())?;
         let action_args = args.get("args").cloned().unwrap_or_else(|| json!({}));
-        let scene_id = coordination::parse_scene_id_arg(args, self.app.active_scene_id())?;
         if action == "lease" {
+            let active_scene_id = self.app.active_scene_id();
             let value = coordination::apply_lease_action(
                 &mut self.app.coordination,
+                args,
                 &action_args,
-                scene_id,
+                active_scene_id,
                 rai_engine_core::platform::now_unix_ms(),
             )?;
             return Ok(UiResult {
@@ -562,6 +563,7 @@ impl EditorWindow {
                 baseline_seq,
             });
         }
+        let scene_id = coordination::parse_scene_id_arg(args, self.app.active_scene_id())?;
         let agent = coordination::parse_agent_id_arg(args)?;
         let expected = coordination::parse_expected_versions_arg(args)?;
         let effect = coordination::editor_action_effect(action, &action_args);

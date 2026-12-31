@@ -4,7 +4,7 @@ Tools use `rai_engine_`; arguments are in their schemas; this page covers the re
 
 ## Spend little context
 - `state`: ask only needed `sections` (default editor, selection, world, scenes, assets, ui). `project` is a compact summary of scenes (mesh geometry stripped); `events` is recent log. Never request full scenes.
-- `list_entities`: read-only active-scene list, no selection change. Filters: `name` substring, exact `category`/`kind`/`blueprint_id`, `min`/`max` box. `fields`: `id`, `version`, `name`, `kind`, `category`, `box_shape`, `position`, `rotation`, `scale`, `physics`, `interactable`; byte-capped, follow `next_offset` until null.
+- `list_entities`: read-only active-scene list. Filters: `name` substring, exact `category`/`kind`/`blueprint_id`, `min`/`max` box; `fields` picks data, byte-capped, follow `next_offset`.
 - `get_entity`: full data of one 3D entity by `id` (with `version`); prefer over listing all.
 - `list_particle_emitters`: read-only live 3D particle emitters (id, material, enabled, position, light intensity/range/cast_shadows and parameters); use before patching one by id.
 - Only tool results and `docs/ai` are knowledge: never read other files. Narrow results with filters.
@@ -51,13 +51,13 @@ The user tests builds; use only when asked to reproduce or check input.
 - User messages during a run steer the next step.
 
 ## Agent camera and screenshots
-- `agent_camera` and `screenshot` require the user's explicit approval: the first call per task waits for the permission card ("Yes, allow" or reject); once allowed it lasts the task. If rejected, stop and tell the user; never retry to bypass it. Use only for fine detail or a specific visual check.
-- `agent_camera` sets/clears an independent 3D camera (`position`/`target` world `[x,y,z]`, optional `fov_degrees`). It never moves editor or player camera; in edit mode its cyan frustum shows the view.
-- `screenshot` with `camera: "agent"` renders offscreen from that camera (pass `position`/`target`/`fov_degrees` to set it first; `width`/`height` up to 1280) independent of user camera/viewport/UI. Default `camera: "editor"` captures the visible viewport with the game HUD (`include_ui: false` omits it).
+- `agent_camera` and `screenshot` need the user's explicit approval on first call per task; once allowed it lasts the task. If rejected, stop and tell the user; never retry to bypass it. Use only for fine detail or a specific visual check.
+- `agent_camera` sets/clears an independent 3D camera (`position`/`target` world `[x,y,z]`, optional `fov_degrees`); never moves editor/player camera (cyan frustum in edit mode).
+- `screenshot`: `camera: "agent"` renders offscreen from that camera (set position/target first; `width`/`height` up to 1280), no HUD; default `camera: "editor"` captures viewport + HUD (`include_ui: false` omits it).
 
 ## Coordination
-- Optional `agent_id` on writes; anonymous calls respect leases.
-- `editor_action` `lease`: `{agent_id, op?: acquire|renew|release, entities? [id] | area? [x0,z0,x1,z1] | resource? play_mode|active_scene|hud_screen_editing|agent_camera, lease_id?}`; 10 min TTL; holder writes renew its leases; conflicts name the holder (send agent_id if you are it).
+- Optional top-level `agent_id` on writes (also accepted in `args`); anonymous calls respect leases.
+- Lease before editing: acquire `{"action":"lease","agent_id":"walls","args":{"area":[0,0,10,10]}}` (or `entities`/`resource`); release yours when done `{"action":"lease","agent_id":"walls","args":{"op":"release"}}` (or `area`/`entities`/`resource`). Renewal is automatic on holder writes (10 min TTL); conflicts name the holder.
 - `expected_versions` fails on stale writes; writes return `versions`. Human edits bump versions and are never blocked.
 
 ## Web browser (Playwright)

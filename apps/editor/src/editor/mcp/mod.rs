@@ -9,6 +9,7 @@ mod docs_tests;
 pub(crate) mod events;
 pub(crate) mod idempotency;
 pub(crate) mod input;
+pub(crate) mod lease;
 pub(crate) mod logs;
 pub(crate) mod protocol;
 pub(crate) mod schema;
