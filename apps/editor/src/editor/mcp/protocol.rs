@@ -158,7 +158,11 @@ where
                 .get("limit")
                 .and_then(Value::as_u64)
                 .unwrap_or(super::events::default_limit() as u64) as usize;
-            let after_seq = args.get("after_seq").and_then(Value::as_u64).unwrap_or(0);
+            let after_seq = args
+                .get("after_seq")
+                .or_else(|| args.get("since_seq"))
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
             let event_filter = args.get("event").and_then(Value::as_str);
             let value = log.page(after_seq, limit, event_filter);
             Ok(tool_ok(value, false))
@@ -168,7 +172,11 @@ where
                 .get("limit")
                 .and_then(Value::as_u64)
                 .unwrap_or(super::logs::default_limit() as u64) as usize;
-            let after_seq = args.get("after_seq").and_then(Value::as_u64).unwrap_or(0);
+            let after_seq = args
+                .get("after_seq")
+                .or_else(|| args.get("since_seq"))
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
             let min_level = args.get("min_level").and_then(Value::as_str);
             match super::logs::snapshot(after_seq, limit, min_level) {
                 Ok(value) => Ok(tool_ok(value, false)),
@@ -225,6 +233,11 @@ fn apply_wait(
     ui: UiResult,
     log: &EventLog,
 ) -> Result<Value, JsonRpcError> {
+    // The editor thread was still busy when the reply budget elapsed: the
+    // call is queued/running, so this is an accepted non-failure answer.
+    if ui.value.get("stillRunning").and_then(Value::as_bool) == Some(true) {
+        return Ok(tool_ok(ui.value, false));
+    }
     // Agent-camera screenshots render offscreen and answer once the PNG is
     // written; the result carries the path, with no viewport_captured event to wait for.
     if name == "screenshot" && ui.value.get("immediate").and_then(Value::as_bool) == Some(true) {
@@ -1097,6 +1110,51 @@ mod tests {
                 .unwrap()
                 .contains("not found")
         );
+    }
+
+    #[test]
+    fn still_running_ui_reply_is_a_non_error_accepted_answer() {
+        let log = EventLog::new();
+        let mut call = |_tool: &str, _args: &Value| -> Result<UiResult, String> {
+            Ok(crate::editor::mcp::server::still_running_result(41))
+        };
+        let req = json!({
+            "jsonrpc":"2.0","id":11,"method":"tools/call",
+            "params":{"name":"engine_command","arguments":{
+                "command":{"cmd":"merge_entities","ids":[1,2]},
+                "wait_for":"entities_merged",
+                "timeout_ms":120000
+            }}
+        });
+        let resp = handle_rpc_with_log(&req, &mut call, &log).unwrap();
+        assert_eq!(resp["result"]["isError"], false);
+        let value: Value =
+            serde_json::from_str(resp["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(value["accepted"], true);
+        assert_eq!(value["stillRunning"], true);
+        assert_eq!(value["since_seq"], 41);
+        assert!(value["message"].as_str().unwrap().contains("do not resend"));
+        assert!(value.get("timedOut").is_none());
+    }
+
+    #[test]
+    fn engine_events_accepts_since_seq_alias() {
+        let log = EventLog::new();
+        for i in 1..=5 {
+            log.record(json!({"event": "tick", "i": i}));
+        }
+        let mut call = call_ok;
+        let req = json!({
+            "jsonrpc":"2.0","id":12,"method":"tools/call",
+            "params":{"name":"engine_events","arguments":{"event":"tick","since_seq":3,"limit":10}}
+        });
+        let resp = handle_rpc_with_log(&req, &mut call, &log).unwrap();
+        let value: Value =
+            serde_json::from_str(resp["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        let events = value["events"].as_array().unwrap();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0]["mcpSeq"], 4);
+        assert_eq!(events[1]["mcpSeq"], 5);
     }
 
     #[test]

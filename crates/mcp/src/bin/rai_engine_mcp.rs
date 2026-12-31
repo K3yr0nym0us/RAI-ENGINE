@@ -1,6 +1,6 @@
 use rai_engine_mcp::bridge::{
-    BridgeEndpoint, DEFAULT_BRIDGE_TIMEOUT, MAX_STDIO_LINE_BYTES, forward_value, is_notification,
-    json_rpc_error_string, json_rpc_parse_error,
+    BridgeEndpoint, MAX_STDIO_LINE_BYTES, forward_value, is_notification, json_rpc_error_string,
+    json_rpc_parse_error, request_bridge_timeout,
 };
 use rai_engine_mcp::discovery::resolve_endpoint;
 use serde_json::Value;
@@ -107,7 +107,7 @@ fn run_stdio() -> Result<(), String> {
             &parsed,
             trimmed.as_bytes(),
             &endpoint,
-            DEFAULT_BRIDGE_TIMEOUT,
+            request_bridge_timeout(&parsed),
         ) {
             Ok(Some(response)) => write_json_line(&mut stdout, &response)?,
             Ok(None) => {}

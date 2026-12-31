@@ -244,6 +244,12 @@ impl State {
             pairs: vec![[primary, id]],
             from_clipboard: false,
         });
+        // Same completion event as attachment merges so `wait_for:
+        // "entities_merged"` works for merge_entities and fuse_entities.
+        send_event(&EngineEvent::EntitiesMerged {
+            parent_id: id,
+            child_ids: ids.to_vec(),
+        });
         if let Some(snapshot) = self.capture_entity_undo_snapshot(id) {
             actions.push(UndoAction::RemoveEntity { snapshot });
         }

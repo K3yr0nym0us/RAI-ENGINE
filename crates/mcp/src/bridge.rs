@@ -3,7 +3,52 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 pub const DEFAULT_BRIDGE_TIMEOUT: Duration = Duration::from_secs(150);
+pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 5_000;
+pub const MAX_REQUEST_TIMEOUT_MS: u64 = 120_000;
+/// Slack on top of the caller's `timeout_ms` for dispatching to the editor UI
+/// and for transport. Long operations must not lose their answer to a short
+/// fixed socket/UI timeout.
+pub const TIMEOUT_MARGIN: Duration = Duration::from_secs(15);
+/// Ceiling for waiting on the editor UI reply (`timeout_ms` + margin).
+pub const MAX_UI_TIMEOUT: Duration = Duration::from_secs(135);
+/// Ceiling for one bridged request: UI reply + `wait_for` + margin.
+pub const MAX_BRIDGE_TIMEOUT: Duration = Duration::from_secs(270);
 pub const MAX_STDIO_LINE_BYTES: usize = 16 * 1024 * 1024;
+
+/// Caller-requested `timeout_ms` from a tool's arguments (clamped to the
+/// schema maximum, default 5000 ms).
+pub fn request_timeout_ms(args: &Value) -> u64 {
+    args.get("timeout_ms")
+        .and_then(Value::as_u64)
+        .unwrap_or(DEFAULT_REQUEST_TIMEOUT_MS)
+        .min(MAX_REQUEST_TIMEOUT_MS)
+}
+
+/// How long the editor server waits for the UI thread to answer one tool call.
+pub fn ui_reply_timeout(args: &Value) -> Duration {
+    Duration::from_millis(request_timeout_ms(args))
+        .saturating_add(TIMEOUT_MARGIN)
+        .min(MAX_UI_TIMEOUT)
+}
+
+/// Socket timeout for forwarding a JSON-RPC request to the editor endpoint.
+/// Tool calls get enough time for the UI reply plus the `wait_for` wait; other
+/// requests keep the default transport timeout.
+pub fn request_bridge_timeout(value: &Value) -> Duration {
+    if value.get("method").and_then(Value::as_str) != Some("tools/call") {
+        return DEFAULT_BRIDGE_TIMEOUT.min(MAX_BRIDGE_TIMEOUT);
+    }
+    let empty = json!({});
+    let args = value
+        .get("params")
+        .and_then(|params| params.get("arguments"))
+        .unwrap_or(&empty);
+    let wait = Duration::from_millis(request_timeout_ms(args));
+    ui_reply_timeout(args)
+        .saturating_add(wait)
+        .saturating_add(TIMEOUT_MARGIN)
+        .min(MAX_BRIDGE_TIMEOUT)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeEndpoint {
@@ -242,5 +287,40 @@ mod tests {
         let value: Value = serde_json::from_str(&json_rpc_parse_error()).expect("json");
         assert_eq!(value["error"]["code"], -32700);
         assert!(value["id"].is_null());
+    }
+
+    #[test]
+    fn request_timeouts_follow_timeout_ms_with_a_cap() {
+        assert_eq!(request_timeout_ms(&json!({})), 5_000);
+        assert_eq!(request_timeout_ms(&json!({"timeout_ms": 120_000})), 120_000);
+        assert_eq!(request_timeout_ms(&json!({"timeout_ms": 999_999})), 120_000);
+        assert_eq!(request_timeout_ms(&json!({"timeout_ms": 0})), 0);
+
+        assert_eq!(ui_reply_timeout(&json!({})), Duration::from_secs(20));
+        assert_eq!(
+            ui_reply_timeout(&json!({"timeout_ms": 120_000})),
+            MAX_UI_TIMEOUT
+        );
+        assert_eq!(
+            ui_reply_timeout(&json!({"timeout_ms": 999_999})),
+            MAX_UI_TIMEOUT
+        );
+
+        let long_call = json!({
+            "method": "tools/call",
+            "params": {"name": "engine_command", "arguments": {"timeout_ms": 120_000}}
+        });
+        assert_eq!(request_bridge_timeout(&long_call), MAX_BRIDGE_TIMEOUT);
+        let short_call = json!({
+            "method": "tools/call",
+            "params": {"name": "engine_command", "arguments": {"timeout_ms": 1_000}}
+        });
+        let timeout = request_bridge_timeout(&short_call);
+        assert!(timeout > ui_reply_timeout(&json!({"timeout_ms": 1_000})));
+        assert!(timeout < Duration::from_secs(60));
+        assert_eq!(
+            request_bridge_timeout(&json!({"method": "tools/list"})),
+            DEFAULT_BRIDGE_TIMEOUT
+        );
     }
 }

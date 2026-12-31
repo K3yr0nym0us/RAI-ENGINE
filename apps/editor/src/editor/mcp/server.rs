@@ -19,7 +19,6 @@ const MAX_CONNECTIONS: usize = 32;
 const MAX_HEADER_BYTES: usize = 64 * 1024;
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
-const UI_TIMEOUT: Duration = Duration::from_secs(20);
 
 static STARTED: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -253,6 +252,7 @@ fn call_ui_via_proxy(
     tool: &str,
     args: &Value,
 ) -> Result<UiResult, String> {
+    let since_seq = events::current_seq();
     let (tx, rx) = mpsc::sync_channel::<Result<UiResult, String>>(1);
     proxy
         .send_event(UserEvent::Mcp(UiCall {
@@ -261,9 +261,29 @@ fn call_ui_via_proxy(
             reply: tx,
         }))
         .map_err(|_| "editor UI did not respond".to_string())?;
-    match rx.recv_timeout(UI_TIMEOUT) {
+    match rx.recv_timeout(rai_engine_mcp::bridge::ui_reply_timeout(args)) {
         Ok(result) => result,
-        Err(_) => Err("editor UI did not respond".to_string()),
+        // The call is queued/running on the editor thread: report acceptance
+        // instead of a failure so agents do not retry a write that happened.
+        Err(mpsc::RecvTimeoutError::Timeout) => match rx.try_recv() {
+            Ok(result) => result,
+            Err(_) => Ok(still_running_result(since_seq)),
+        },
+        Err(mpsc::RecvTimeoutError::Disconnected) => Err("editor UI did not respond".to_string()),
+    }
+}
+
+pub(crate) fn still_running_result(since_seq: u64) -> UiResult {
+    UiResult {
+        value: serde_json::json!({
+            "accepted": true,
+            "stillRunning": true,
+            "since_seq": since_seq,
+            "message": format!(
+                "accepted, still running; do not resend; check events/logs with since_seq {since_seq}"
+            ),
+        }),
+        baseline_seq: since_seq,
     }
 }
 
@@ -505,5 +525,20 @@ mod tests {
     fn finds_header_end() {
         let buf = b"POST /mcp HTTP/1.1\r\nHost: x\r\n\r\n{}";
         assert_eq!(find_header_end(buf), Some(27));
+    }
+
+    #[test]
+    fn still_running_result_is_accepted_with_the_baseline_seq() {
+        let result = super::still_running_result(17);
+        assert_eq!(result.baseline_seq, 17);
+        assert_eq!(result.value["accepted"], true);
+        assert_eq!(result.value["stillRunning"], true);
+        assert_eq!(result.value["since_seq"], 17);
+        assert!(
+            result.value["message"]
+                .as_str()
+                .unwrap()
+                .contains("since_seq 17")
+        );
     }
 }

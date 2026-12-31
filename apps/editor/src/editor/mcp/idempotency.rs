@@ -1,9 +1,10 @@
 //! Bounded, expiring cache of MCP write results keyed by `request_key`.
 //!
 //! The cache lives on the UI thread, where MCP calls run in order: a retry
-//! queued behind a still-running first call finds the stored result as soon as
+//! queued behind an in-flight first call finds the stored result as soon as
 //! the first finishes, so the write is never applied twice even when the HTTP
-//! call timed out (see `server.rs` `UI_TIMEOUT`).
+//! call timed out and returned the non-error `stillRunning` answer (see
+//! `server.rs`).
 
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -158,6 +159,27 @@ mod tests {
             .expect("cached");
         assert_eq!(hit.unwrap().value["tag"], "first");
         assert!(cache.get_at("engine_command:k2", now).is_none());
+    }
+
+    #[test]
+    fn retry_after_still_running_reuses_first_result_without_reexecuting() {
+        let mut cache = RequestCache::new();
+        let now = Instant::now();
+        let mut executions = 0;
+        let mut call = |tag: &str| {
+            if let Some(cached) = cache.get_at("engine_command:k1", now) {
+                return cached;
+            }
+            executions += 1;
+            let result = result(tag);
+            cache.insert_at("engine_command:k1".into(), result.clone(), now);
+            result
+        };
+        let first = call("first").unwrap();
+        let retry = call("second").unwrap();
+        assert_eq!(first.value["tag"], "first");
+        assert_eq!(retry.value["tag"], "first");
+        assert_eq!(executions, 1);
     }
 
     #[test]
