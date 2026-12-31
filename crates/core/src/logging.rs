@@ -420,6 +420,27 @@ pub fn set_verbosity(level: LogVerbosity) {
     VERBOSITY.store(level as u8, Ordering::Relaxed);
 }
 
+/// Recorta un valor dinámico para una línea de log: sin saltos de línea ni
+/// caracteres de control y con un máximo de `max_chars` caracteres.
+#[must_use]
+pub fn short_value(text: &str, max_chars: usize) -> String {
+    if max_chars == 0 {
+        return String::new();
+    }
+    let mut out = String::new();
+    let mut written = 0usize;
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if written + 1 == max_chars && chars.peek().is_some() {
+            out.push('…');
+            return out;
+        }
+        out.push(if ch.is_control() { ' ' } else { ch });
+        written += 1;
+    }
+    out
+}
+
 /// WSLg/xpra pueden anunciar monitores virtuales de `0mm`; winit ya usa escala
 /// 1.0 en ese caso. Silenciamos solo ese aviso concreto, no otros errores de X11.
 #[cfg(target_os = "linux")]
@@ -759,6 +780,14 @@ mod tests {
         );
         assert_eq!(tag_for_module("rai_engine_core::scripting::api"), "Motor");
         assert_eq!(tag_for_module("winit::platform_impl::windows"), "winit");
+    }
+
+    #[test]
+    fn short_value_flattens_and_truncates() {
+        assert_eq!(short_value("a\nb\tc", 20), "a b c");
+        assert_eq!(short_value("abcde", 5), "abcde");
+        assert_eq!(short_value("abcdef", 5), "abcd…");
+        assert_eq!(short_value("abc", 0), "");
     }
 
     #[test]

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+use rai_engine_core::logging::short_value;
 use serde_json::Value;
 
 use super::PackReport;
@@ -11,6 +12,21 @@ const FONT_EXTS: [&str; 2] = ["ttf", "otf"];
 const HUD_IMAGE_EXTS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 const MODEL_SOURCE_EXTS: [&str; 3] = ["glb", "gltf", "fbx"];
 const SCRIPT_FILE_PREFIX: &str = "@file:";
+const MAX_LOG_VALUE_CHARS: usize = 120;
+
+/// Whether a manifest string can name a file on disk. Rhai code (inline
+/// comments, newlines) must never reach `Path::is_absolute()`: on Windows
+/// `//...` is read as a UNC path and probes the network.
+pub(super) fn is_path_candidate(text: &str) -> bool {
+    if text.starts_with("//") || text.starts_with("/*") {
+        return false;
+    }
+    !text.chars().any(char::is_control)
+}
+
+fn short_path(path: &Path) -> String {
+    short_value(&path.to_string_lossy(), MAX_LOG_VALUE_CHARS)
+}
 
 pub(super) fn pack_into_staging(
     manifest: &mut Value,
@@ -28,11 +44,17 @@ pub(super) fn pack_into_staging(
             return;
         }
         if let Some(rel) = text.strip_prefix(SCRIPT_FILE_PREFIX) {
-            copy_script_ref(rel, extract_dir, staging, &mut copied, text, &mut report)
-                .unwrap_or_else(|err| log::warn!("[save] script omitido: {err}"));
+            if let Err(err) =
+                copy_script_ref(rel, extract_dir, staging, &mut copied, text, &mut report)
+            {
+                log::warn!(
+                    "[save] script omitido: {}",
+                    short_value(&err, MAX_LOG_VALUE_CHARS)
+                );
+            }
             return;
         }
-        if is_model_source(text) {
+        if is_model_source(text) || !is_path_candidate(text) {
             return;
         }
         let path = Path::new(text.as_str());
@@ -45,14 +67,21 @@ pub(super) fn pack_into_staging(
                     copied.insert(text.clone(), rel.clone());
                     *text = rel;
                 }
-                Err(err) => log::warn!("[save] no se pudo copiar {text}: {err}"),
+                Err(err) => log::warn!(
+                    "[save] no se pudo copiar {}: {}",
+                    short_value(text, MAX_LOG_VALUE_CHARS),
+                    short_value(&err, MAX_LOG_VALUE_CHARS)
+                ),
             }
             return;
         }
         if path.is_absolute() {
             let source = PathBuf::from(text.as_str());
             if !source.is_file() {
-                log::warn!("[save] referencia sin archivo en disco: {text}");
+                log::warn!(
+                    "[save] referencia sin archivo en disco: {}",
+                    short_value(text, MAX_LOG_VALUE_CHARS)
+                );
                 return;
             }
             match copy_asset(&source, staging, &mut used_names) {
@@ -61,7 +90,11 @@ pub(super) fn pack_into_staging(
                     copied.insert(text.clone(), rel.clone());
                     *text = rel;
                 }
-                Err(err) => log::warn!("[save] no se pudo copiar {text}: {err}"),
+                Err(err) => log::warn!(
+                    "[save] no se pudo copiar {}: {}",
+                    short_value(text, MAX_LOG_VALUE_CHARS),
+                    short_value(&err, MAX_LOG_VALUE_CHARS)
+                ),
             }
             return;
         }
@@ -87,7 +120,11 @@ pub(super) fn pack_into_staging(
         if let Some(parent) = dest.parent()
             && let Err(err) = fs::create_dir_all(parent)
         {
-            log::warn!("[save] no se pudo crear {}: {err}", parent.display());
+            log::warn!(
+                "[save] no se pudo crear {}: {}",
+                short_path(parent),
+                short_value(&err.to_string(), MAX_LOG_VALUE_CHARS)
+            );
             return;
         }
         match fs::copy(&source, &dest) {
@@ -97,7 +134,11 @@ pub(super) fn pack_into_staging(
                 *text = rel.clone();
                 copy_raiasset_tier_siblings(&source, &dest, &mut report);
             }
-            Err(err) => log::warn!("[save] no se pudo copiar {}: {err}", source.display()),
+            Err(err) => log::warn!(
+                "[save] no se pudo copiar {}: {}",
+                short_path(&source),
+                short_value(&err.to_string(), MAX_LOG_VALUE_CHARS)
+            ),
         }
     });
 
@@ -198,7 +239,7 @@ fn rewrite_box_shape_texture_path(
     report: &mut PackReport,
 ) -> Result<(), String> {
     let raw = text.trim().to_string();
-    if raw.is_empty() {
+    if raw.is_empty() || !is_path_candidate(&raw) {
         return Ok(());
     }
 
@@ -223,8 +264,9 @@ fn rewrite_box_shape_texture_path(
     {
         // Not worth losing the save over: the engine prepares it again on load.
         log::warn!(
-            "[save] no se pudo preparar la textura {}: {err}",
-            material.id
+            "[save] no se pudo preparar la textura {}: {}",
+            short_value(&material.id, MAX_LOG_VALUE_CHARS),
+            short_value(&err, MAX_LOG_VALUE_CHARS)
         );
     }
 
@@ -368,7 +410,11 @@ fn copy_raiasset_tier_siblings(source: &Path, dest: &Path, report: &mut PackRepo
             Ok(_) => {
                 report.packed_assets += 1;
             }
-            Err(err) => log::warn!("[save] no se pudo copiar tier {}: {err}", path.display()),
+            Err(err) => log::warn!(
+                "[save] no se pudo copiar tier {}: {}",
+                short_path(&path),
+                short_value(&err.to_string(), MAX_LOG_VALUE_CHARS)
+            ),
         }
     }
 }
@@ -455,6 +501,7 @@ pub(super) fn copy_script_ref(
 }
 
 /// Recorre todas las cadenas de un JSON y permite reescribirlas.
+#[cfg(test)]
 pub(super) fn walk_strings(value: &mut Value, visit: &mut impl FnMut(&mut String)) {
     match value {
         Value::String(text) => visit(text),
@@ -474,15 +521,48 @@ pub(super) fn walk_strings(value: &mut Value, visit: &mut impl FnMut(&mut String
 
 /// Los catálogos se copian de forma dedicada bajo `i18n/`; sus rutas no deben
 /// pasar por el recorrido de assets genéricos, que solo acepta rutas absolutas.
+/// Los campos de script y grafos visuales tampoco son rutas de assets.
 pub(super) fn walk_manifest_strings(value: &mut Value, visit: &mut impl FnMut(&mut String)) {
-    if let Some(root) = value.as_object_mut() {
-        for (key, item) in root {
-            if key != "i18n" {
-                walk_strings(item, visit);
+    walk_manifest_value(value, true, visit);
+}
+
+fn walk_manifest_value(value: &mut Value, root: bool, visit: &mut impl FnMut(&mut String)) {
+    match value {
+        Value::String(text) => visit(text),
+        Value::Array(items) => {
+            for item in items {
+                walk_manifest_value(item, false, visit);
             }
         }
-    } else {
-        walk_strings(value, visit);
+        Value::Object(map) => {
+            let script_owner =
+                map.contains_key("name") || map.contains_key("path") || map.contains_key("id");
+            for (key, item) in map {
+                if root && key == "i18n" {
+                    continue;
+                }
+                if matches!(
+                    key.as_str(),
+                    "sceneScriptRhai"
+                        | "visualScriptRhai"
+                        | "script_rhai"
+                        | "scriptRhai"
+                        | "scripts"
+                        | "visualGraph"
+                ) {
+                    continue;
+                }
+                if key == "source"
+                    && item.as_str().is_some_and(|text| {
+                        script_owner || text.contains('\n') || text.contains('(')
+                    })
+                {
+                    continue;
+                }
+                walk_manifest_value(item, false, visit);
+            }
+        }
+        _ => {}
     }
 }
 

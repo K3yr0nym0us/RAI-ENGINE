@@ -255,9 +255,11 @@ impl EditorApplication {
         let project_type = editor.app.project_type_string(&state);
         let game_style = editor.app.game_style_string(&state);
         let extract_dir = editor.app.extract_dir.clone();
-        editor
-            .app
-            .push_log("[Guardar] escribiendo el proyecto…", false);
+        editor.app.push_log_line(
+            "[Guardar] escribiendo el proyecto…",
+            log::Level::Debug,
+            rai_engine_core::logging::LogLayer::Editor,
+        );
         let proxy = self.proxy.clone();
 
         let spawned = std::thread::Builder::new()

@@ -120,3 +120,45 @@ fn agent_first_save_with_path_queues_that_folder() {
     app.complete_save(Err("test".into()));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn normal_save_logs_only_the_summary_and_hides_progress_at_debug() {
+    use crate::editor::save::{SaveCounts, SaveSuccess};
+    use rai_engine_core::logging::LogLayer;
+
+    let mut app = ready_app();
+    app.begin_save(false).unwrap();
+    assert!(
+        app.log
+            .iter()
+            .all(|entry| !entry.text.contains("guardando") && !entry.text.contains("escribiendo"))
+    );
+    assert!(app.log_history.iter().any(|entry| {
+        entry.level == log::Level::Debug && entry.text.contains("[Guardar] guardando")
+    }));
+
+    let success = SaveSuccess {
+        project_dir: app.project_dir.clone().unwrap(),
+        files: 3,
+        bytes: 2048,
+        counts: SaveCounts {
+            scenes: 1,
+            entities: 2,
+            scripts: 1,
+            ..SaveCounts::default()
+        },
+    };
+    app.complete_save(Ok(success));
+    let last = app.log.last().expect("resumen de guardado");
+    assert!(last.text.contains("1 escena, 2 entidades, 1 script"));
+    assert!(last.text.contains("3 archivos, 2 KB"));
+    assert_eq!(
+        app.log_history
+            .iter()
+            .filter(|entry| entry.layer == LogLayer::Editor && entry.level == log::Level::Info)
+            .last()
+            .map(|entry| entry.text.clone()),
+        Some(last.text.clone())
+    );
+    cleanup(&app);
+}

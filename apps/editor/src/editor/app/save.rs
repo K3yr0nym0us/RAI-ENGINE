@@ -1,6 +1,10 @@
 use super::project_name::{FolderState, folder_state};
 use super::*;
 
+use rai_engine_core::logging::{LogLayer, short_value};
+
+const MAX_LOG_ERROR_CHARS: usize = 200;
+
 /// Guardado en curso: esperando el estado de la UI y/o el snapshot del motor.
 pub struct PendingSave {
     pub id: u64,
@@ -177,13 +181,17 @@ impl EditorApp {
             self.save_queued = false;
             self.agent_save_queued = false;
             self.agent_save_dir = None;
-            self.push_log(
+            self.push_log_line(
                 if silent {
                     "[Autoguardado] guardando…".to_string()
                 } else {
-                    format!("[Guardar] guardando en {}", project_dir.display())
+                    format!(
+                        "[Guardar] guardando en {}",
+                        short_value(&project_dir.to_string_lossy(), MAX_LOG_ERROR_CHARS)
+                    )
                 },
-                false,
+                log::Level::Debug,
+                LogLayer::Editor,
             );
         }
         // El editor posee el estado del proyecto (cargado del manifest o
@@ -304,7 +312,7 @@ impl EditorApp {
                 // Empaquetado intermedio del build: no se adopta como ruta
                 // del proyecto; el job de cook toma el temporal desde aquí.
                 self.push_log(
-                    format!("[Build] proyecto empaquetado ({} KB)", success.bytes / 1024),
+                    format!("[Build] proyecto empaquetado: {}", success.summary()),
                     false,
                 );
                 if let Some(build) = self.pending_build.take() {
@@ -321,7 +329,7 @@ impl EditorApp {
                     "[Guardar]"
                 };
                 self.push_log(
-                    format!("{prefix} {} ({} KB)", success.name(), success.bytes / 1024),
+                    format!("{prefix} {}: {}", success.name(), success.summary()),
                     false,
                 );
                 self.notify_engine_project_saved();
@@ -329,10 +337,22 @@ impl EditorApp {
             Err(message) => {
                 if pending.build_target {
                     self.pending_build = None;
-                    self.push_log(format!("[Build] error al empaquetar: {message}"), true);
+                    self.push_log(
+                        format!(
+                            "[Build] error al empaquetar: {}",
+                            short_value(&message, MAX_LOG_ERROR_CHARS)
+                        ),
+                        true,
+                    );
                 } else {
                     self.save_error = Some(message.clone());
-                    self.push_log(format!("[Guardar] error: {message}"), true);
+                    self.push_log(
+                        format!(
+                            "[Guardar] error: {}",
+                            short_value(&message, MAX_LOG_ERROR_CHARS)
+                        ),
+                        true,
+                    );
                 }
             }
         }

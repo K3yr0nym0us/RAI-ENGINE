@@ -185,7 +185,10 @@ pub fn saved_scene_from_snapshot_payload(
                 .map(serde_json::to_value)
                 .transpose()
                 .inspect_err(|error| {
-                    log::warn!("[save] partículas no serializables: {error}");
+                    log::warn!(
+                        "[save] partículas no serializables: {}",
+                        rai_engine_core::logging::short_value(&error.to_string(), 120)
+                    );
                 })
                 .ok()
                 .flatten(),

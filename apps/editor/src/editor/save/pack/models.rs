@@ -55,7 +55,7 @@ pub(super) fn copy_raiasset_models_with_bundled_dir(
             continue;
         };
         if is_bundled_demo_model_id(&id) {
-            log::info!("[save] modelo demo bundled omitido del proyecto: {id}");
+            log::debug!("[save] modelo demo bundled omitido del proyecto: {id}");
             bundled_demo_ids.insert(id);
             continue;
         }

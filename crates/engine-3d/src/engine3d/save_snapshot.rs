@@ -1,3 +1,5 @@
+use rai_engine_core::logging::short_value;
+
 use crate::engine3d::assets::registry::relative_manifest_path_for;
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::{
@@ -108,8 +110,8 @@ impl State {
                     if !reg.raiasset_path.is_file() {
                         log::warn!(
                             "[save] biblioteca omitida (sin .raiasset): {} ({})",
-                            entry.name,
-                            model_id
+                            short_value(&entry.name, 80),
+                            short_value(model_id, 80)
                         );
                         return None;
                     }

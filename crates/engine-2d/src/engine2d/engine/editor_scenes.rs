@@ -78,7 +78,12 @@ impl EditorSceneStore {
                     && record.baseline_kind == BaselineKind::SavedManifest;
                 let scene = record.committed.as_ref().unwrap_or(&record.baseline);
                 let mut value = serde_json::to_value(scene)
-                    .map_err(|error| log::error!("[save] escena {id} no serializable: {error}"))
+                    .map_err(|error| {
+                        log::error!(
+                            "[save] escena {id} no serializable: {}",
+                            rai_engine_core::logging::short_value(&error.to_string(), 120)
+                        )
+                    })
                     .ok()?;
                 if untouched {
                     value["untouched"] = serde_json::Value::Bool(true);
@@ -489,7 +494,10 @@ impl State {
                 self.clear_editor_undo_redo();
                 self.emit_editor_scenes_updated("project_saved");
             }
-            Err(e) => log::error!("[editor_scenes][2d] notify_project_saved: {e}"),
+            Err(e) => log::error!(
+                "[editor_scenes][2d] notify_project_saved: {}",
+                rai_engine_core::logging::short_value(&e, 120)
+            ),
         }
     }
 }

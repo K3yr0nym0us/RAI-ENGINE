@@ -6,6 +6,7 @@ pub mod pack;
 #[cfg(test)]
 mod round_trip_tests;
 
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -21,12 +22,104 @@ pub enum SaveTarget<'a> {
     BuildPayload(&'a Path),
 }
 
+/// Recuento de lo guardado por tipo, para el resumen de la consola.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SaveCounts {
+    pub scenes: usize,
+    pub entities: usize,
+    pub scripts: usize,
+    pub textures: usize,
+    pub models: usize,
+    pub sounds: usize,
+    pub fonts: usize,
+    pub images: usize,
+    pub backgrounds: usize,
+    pub blueprints: usize,
+}
+
+impl SaveCounts {
+    /// Cuenta lo que contiene el manifiesto ya empaquetado. Los recuentos son
+    /// de entradas lógicas (una textura, un modelo, un sonido...), no de tiers.
+    pub fn from_document(document: &Value) -> Self {
+        let mut counts = Self::default();
+        if let Some(scenes) = document.get("scenes").and_then(Value::as_array) {
+            counts.scenes = scenes.len();
+            for scene in scenes {
+                counts.entities += scene
+                    .get("entities")
+                    .and_then(Value::as_array)
+                    .map_or(0, Vec::len);
+                if scene.get("player").is_some_and(Value::is_object) {
+                    counts.entities += 1;
+                }
+            }
+        }
+        count_scripts(document, &mut counts.scripts);
+        counts.textures = array_len(document, "textures");
+        counts.models = document
+            .pointer("/resources/models")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+        counts.sounds = array_len(document, "sounds");
+        counts.fonts = array_len(document, "fonts");
+        counts.images = array_len(document, "hudImages");
+        counts.backgrounds = array_len(document, "backgrounds");
+        counts.blueprints = array_len(document, "blueprints");
+        counts
+    }
+}
+
+fn array_len(document: &Value, key: &str) -> usize {
+    document
+        .get(key)
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len)
+}
+
+fn count_scripts(value: &Value, count: &mut usize) {
+    match value {
+        Value::Object(map) => {
+            let script_owner =
+                map.contains_key("name") || map.contains_key("path") || map.contains_key("id");
+            for (key, child) in map {
+                if key == "i18n" || key == "visualGraph" {
+                    continue;
+                }
+                if matches!(
+                    key.as_str(),
+                    "sceneScriptRhai" | "visualScriptRhai" | "script_rhai" | "scriptRhai"
+                ) {
+                    if child.as_str().is_some_and(|text| !text.trim().is_empty()) {
+                        *count += 1;
+                    }
+                    continue;
+                }
+                if key == "source"
+                    && child.as_str().is_some_and(|text| !text.trim().is_empty())
+                    && script_owner
+                {
+                    *count += 1;
+                    continue;
+                }
+                count_scripts(child, count);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                count_scripts(item, count);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Resultado de un guardado correcto.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveSuccess {
     pub project_dir: PathBuf,
     pub files: usize,
     pub bytes: u64,
+    pub counts: SaveCounts,
 }
 
 impl SaveSuccess {
@@ -35,6 +128,51 @@ impl SaveSuccess {
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default()
+    }
+
+    /// Resumen breve en español para la consola: recuentos por tipo y tamaño.
+    pub fn summary(&self) -> String {
+        let c = self.counts;
+        let mut parts = vec![
+            count_label(c.scenes, "escena", "escenas"),
+            count_label(c.entities, "entidad", "entidades"),
+        ];
+        for (amount, singular, plural) in [
+            (c.scripts, "script", "scripts"),
+            (c.textures, "textura", "texturas"),
+            (c.models, "modelo", "modelos"),
+            (c.sounds, "sonido", "sonidos"),
+            (c.fonts, "fuente", "fuentes"),
+            (c.images, "imagen", "imágenes"),
+            (c.backgrounds, "fondo", "fondos"),
+            (c.blueprints, "blueprint", "blueprints"),
+        ] {
+            if amount > 0 {
+                parts.push(count_label(amount, singular, plural));
+            }
+        }
+        format!(
+            "{}; {} archivos, {}",
+            parts.join(", "),
+            self.files,
+            format_size(self.bytes)
+        )
+    }
+}
+
+fn count_label(amount: usize, singular: &str, plural: &str) -> String {
+    format!("{amount} {}", if amount == 1 { singular } else { plural })
+}
+
+fn format_size(bytes: u64) -> String {
+    const KB: u64 = 1024;
+    const MB: u64 = 1024 * 1024;
+    if bytes >= MB {
+        format!("{:.1} MB", bytes as f64 / MB as f64)
+    } else if bytes >= KB {
+        format!("{} KB", bytes / KB)
+    } else {
+        format!("{bytes} B")
     }
 }
 
@@ -70,18 +208,45 @@ pub fn write_save(
             dir,
             pack::pack_and_write_project(&mut document, extract_dir, dir)?,
         ),
-        SaveTarget::BuildPayload(dir) => (
-            dir,
-            pack::pack_into_directory(&mut document, extract_dir, dir)?,
-        ),
+        SaveTarget::BuildPayload(dir) => {
+            let mut report = pack::pack_into_directory(&mut document, extract_dir, dir)?;
+            let (files, bytes) = directory_totals(dir);
+            report.files = files;
+            report.bytes = bytes;
+            (dir, report)
+        }
     };
 
+    let counts = SaveCounts::from_document(&document);
     Ok(SaveSuccess {
         project_dir: project_dir.to_path_buf(),
         files: report.files,
         bytes: report.bytes,
+        counts,
     })
 }
+/// Archivos y bytes de un directorio ya escrito (payload temporal de build).
+fn directory_totals(dir: &Path) -> (usize, u64) {
+    let mut files = 0usize;
+    let mut bytes = 0u64;
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if let Ok(meta) = entry.metadata() {
+                files += 1;
+                bytes += meta.len();
+            }
+        }
+    }
+    (files, bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -279,5 +444,63 @@ mod tests {
         save(&engine_scene(), &restored, &session);
         assert!(!project.join("sounds/hit.wav").exists());
         assert!(!project.join("hud-images/sky.png").exists());
+    }
+
+    #[test]
+    fn summary_counts_saved_items_by_type_and_size() {
+        let document = json!({
+            "scenes": [
+                {
+                    "id": 1,
+                    "entities": [{ "id": 1 }, { "id": 2 }],
+                    "player": { "id": 3 },
+                    "sceneScriptRhai": "let a = 1;",
+                    "visualScriptRhai": "// comentario\nfn tick() {}",
+                },
+                {
+                    "id": 2,
+                    "entities": [{
+                        "id": 4,
+                        "scripts": [{ "id": "scr_a", "name": "a.rhai", "source": "// x" }],
+                    }],
+                    "player": null,
+                },
+            ],
+            "i18n": { "defaultLanguage": "es", "source": "no cuenta" },
+            "textures": [{ "path": "a" }],
+            "resources": { "models": [{ "id": "m" }] },
+            "sounds": [{ "path": "s1" }, { "path": "s2" }],
+            "fonts": [{ "path": "f" }],
+            "hudImages": [{ "path": "i" }],
+            "backgrounds": [{ "path": "b" }],
+            "blueprints": [{ "id": "bp" }],
+        });
+
+        let counts = SaveCounts::from_document(&document);
+        assert_eq!(
+            counts,
+            SaveCounts {
+                scenes: 2,
+                entities: 4,
+                scripts: 3,
+                textures: 1,
+                models: 1,
+                sounds: 2,
+                fonts: 1,
+                images: 1,
+                backgrounds: 1,
+                blueprints: 1,
+            }
+        );
+        let success = SaveSuccess {
+            project_dir: PathBuf::from("Game"),
+            files: 12,
+            bytes: 1536,
+            counts,
+        };
+        assert_eq!(
+            success.summary(),
+            "2 escenas, 4 entidades, 3 scripts, 1 textura, 1 modelo, 2 sonidos, 1 fuente, 1 imagen, 1 fondo, 1 blueprint; 12 archivos, 1 KB"
+        );
     }
 }

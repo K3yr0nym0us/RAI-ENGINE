@@ -1,6 +1,6 @@
 use super::assets::{
-    asset_prefix, is_model_source, pack_into_staging, unique_name, walk_manifest_strings,
-    walk_strings,
+    asset_prefix, is_model_source, is_path_candidate, pack_into_staging, unique_name,
+    walk_manifest_strings, walk_strings,
 };
 use super::catalogs::{copy_catalogs, safe_catalog_name};
 use super::missing_required_texture_tiers_for_model;
@@ -60,6 +60,88 @@ fn manifest_paths_cannot_leave_the_staging_folder() {
     assert!(!root.join("out").join("outside.png").exists());
     assert!(!root.join("out").join("secret.txt").exists());
     let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn script_and_multiline_strings_are_not_paths() {
+    assert!(!is_path_candidate("// comentario"));
+    assert!(!is_path_candidate("// comentario\nlet x = 1;"));
+    assert!(!is_path_candidate("let x = 1;\nlet y = 2;"));
+    assert!(!is_path_candidate("/* bloque */"));
+    assert!(is_path_candidate(r"C:\textures\user\prueba\a.png"));
+    assert!(is_path_candidate("/textures/user/prueba/a.png"));
+
+    let tmp = pack_temp_dir("script_not_path");
+    let staging = tmp.join("staging");
+    fs::create_dir_all(&staging).unwrap();
+    let script = "// comentario inicial\nlet x = 1;";
+    let mut manifest = json!({
+        "scenes": [{
+            "id": 1,
+            "name": "Nivel",
+            "sceneScriptRhai": script,
+            "visualScriptRhai": "// generado\nfn tick() {}",
+            "entities": [{
+                "id": 7,
+                "scripts": [{ "id": "scr_1", "name": "move.rhai", "source": script }],
+                "controls": {
+                    "keyboard_mouse": {
+                        "W": { "name": "walk", "source": "// comentario\nlet x = 1;" }
+                    }
+                },
+                "path": "textures/shapes/box.raiasset"
+            }],
+            "visualGraph": { "nodes": [{ "id": "n1", "data": { "text": "// no es ruta" } }] }
+        }],
+        "note": "// comentario suelto",
+        "multiline": "C:\\carpeta\\no_existe.png\notra linea"
+    });
+
+    let report = pack_into_staging(&mut manifest, None, &staging).unwrap();
+    assert_eq!(report.packed_assets, 0);
+    assert_eq!(manifest["scenes"][0]["sceneScriptRhai"], json!(script));
+    assert_eq!(
+        manifest["scenes"][0]["entities"][0]["scripts"][0]["source"],
+        json!(script)
+    );
+    assert_eq!(manifest["note"], json!("// comentario suelto"));
+    assert_eq!(
+        manifest["multiline"],
+        json!("C:\\carpeta\\no_existe.png\notra linea")
+    );
+
+    let mut seen = Vec::new();
+    walk_manifest_strings(&mut manifest, &mut |text| seen.push(text.clone()));
+    assert!(seen.contains(&"textures/shapes/box.raiasset".to_string()));
+    assert!(
+        !seen
+            .iter()
+            .any(|text| text.contains("let ") || text == "no es ruta")
+    );
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn real_absolute_asset_paths_still_pack() {
+    let tmp = pack_temp_dir("real_abs");
+    let wav = tmp.join("hit.wav");
+    fs::write(&wav, b"RIFF").unwrap();
+    let staging = tmp.join("staging");
+    fs::create_dir_all(&staging).unwrap();
+    let mut manifest = json!({
+        "sounds": [{ "name": "hit", "path": wav.to_string_lossy() }]
+    });
+
+    pack_into_staging(&mut manifest, None, &staging).unwrap();
+
+    let rel = manifest["sounds"][0]["path"].as_str().unwrap();
+    assert!(rel.starts_with("sounds/"), "{rel}");
+    assert!(
+        staging
+            .join(rel.replace('/', std::path::MAIN_SEPARATOR_STR))
+            .is_file()
+    );
+    let _ = fs::remove_dir_all(&tmp);
 }
 
 #[test]
