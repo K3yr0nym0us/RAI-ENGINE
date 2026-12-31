@@ -17,6 +17,13 @@ pub struct PendingSave {
 /// Why a save cannot start.
 pub const BUSY: &str = "project cannot be saved now (engine not ready, play mode running or a save already in progress)";
 
+/// Result of an MCP `save_project` request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveStart {
+    Started(u64),
+    Queued,
+}
+
 impl EditorApp {
     pub fn can_save(&self) -> bool {
         // During play the engine holds the running game, not the level.
@@ -40,6 +47,73 @@ impl EditorApp {
         }
     }
 
+    /// Saves now, or queues one save for when play mode or the running save ends.
+    pub fn request_agent_save(&mut self, dir: Option<PathBuf>) -> Result<SaveStart, String> {
+        if let Some(dir) = &dir {
+            self.validate_save_folder(dir)?;
+        }
+        if self.agent_save_queued {
+            if dir.is_some() {
+                self.agent_save_dir = dir;
+            }
+            return Ok(SaveStart::Queued);
+        }
+        if dir.is_none() && self.project_dir.is_none() {
+            return Err("path is required for the first save".into());
+        }
+        if self.status != EditorStatus::Ready {
+            return Err(BUSY.to_string());
+        }
+        if self.saving || self.preview_playing {
+            self.agent_save_queued = true;
+            self.agent_save_dir = dir;
+            return Ok(SaveStart::Queued);
+        }
+        match self.start_agent_save(dir) {
+            Some(id) => Ok(SaveStart::Started(id)),
+            None => Err(BUSY.to_string()),
+        }
+    }
+
+    fn start_agent_save(&mut self, dir: Option<PathBuf>) -> Option<u64> {
+        let dir = dir.or_else(|| self.project_dir.clone())?;
+        self.begin_save_inner(dir, false, false)
+    }
+
+    /// Starts the queued MCP save once the editor is out of play and idle.
+    pub(crate) fn run_queued_agent_save(&mut self) -> bool {
+        if !self.agent_save_queued
+            || self.status != EditorStatus::Ready
+            || self.saving
+            || self.preview_playing
+        {
+            return false;
+        }
+        let dir = self.agent_save_dir.take();
+        self.agent_save_queued = false;
+        match self.start_agent_save(dir.clone()) {
+            Some(_) => true,
+            None => {
+                self.agent_save_queued = true;
+                self.agent_save_dir = dir;
+                false
+            }
+        }
+    }
+
+    fn validate_save_folder(&self, dir: &Path) -> Result<(), String> {
+        if !dir.is_absolute() {
+            return Err("path must be an absolute project folder".into());
+        }
+        if self.project_dir.as_deref() != Some(dir) && folder_state(dir) != FolderState::Free {
+            return Err(format!(
+                "{} already exists; choose a new or empty folder",
+                dir.display()
+            ));
+        }
+        Ok(())
+    }
+
     /// Saves now, or as soon as the running save ends.
     pub(crate) fn request_save(&mut self) {
         if self.saving {
@@ -59,11 +133,16 @@ impl EditorApp {
     }
 
     /// What waited for the save that just ended.
+    /// Starts the queued MCP save as soon as the running save ends.
     fn finish_deferred(&mut self) {
         for folder in std::mem::take(&mut self.pending_discards) {
             crate::editor::user_textures::discard_folder(&folder);
         }
-        if self.save_queued {
+        if self.agent_save_queued {
+            if self.run_queued_agent_save() {
+                self.save_queued = false;
+            }
+        } else if self.save_queued {
             self.begin_save(true);
         }
     }
@@ -74,22 +153,6 @@ impl EditorApp {
             return None;
         }
         self.begin_save_inner(dir, false, false)
-    }
-
-    /// Guarda en una carpeta explícita (MCP). Nunca escribe sobre otro proyecto
-    /// ni sobre una carpeta con otro contenido.
-    pub fn begin_save_as(&mut self, dir: PathBuf) -> Result<u64, String> {
-        if !dir.is_absolute() {
-            return Err("path must be an absolute project folder".into());
-        }
-        if self.project_dir.as_ref() != Some(&dir) && folder_state(&dir) != FolderState::Free {
-            return Err(format!(
-                "{} already exists; choose a new or empty folder",
-                dir.display()
-            ));
-        }
-        self.begin_save_to_folder(dir)
-            .ok_or_else(|| BUSY.to_string())
     }
 
     /// Escribe el payload de un build en un directorio temporal.
@@ -112,6 +175,8 @@ impl EditorApp {
         if !build_target {
             // This save already carries what a queued one would.
             self.save_queued = false;
+            self.agent_save_queued = false;
+            self.agent_save_dir = None;
             self.push_log(
                 if silent {
                     "[Autoguardado] guardando…".to_string()
@@ -363,3 +428,7 @@ impl EditorApp {
         }));
     }
 }
+
+#[cfg(test)]
+#[path = "save_tests.rs"]
+mod tests;

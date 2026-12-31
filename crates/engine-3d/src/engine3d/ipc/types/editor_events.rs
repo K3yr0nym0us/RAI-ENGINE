@@ -256,6 +256,18 @@ pub struct ModelStoreEntry {
     pub raiasset_path: Option<String>,
 }
 
+/// Compact box shape data carried by `entity_list`.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct EntityListBoxShape {
+    pub shape: String,
+    pub width: f32,
+    pub height: f32,
+    pub depth: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texture: Option<String>,
+    pub collision: bool,
+}
+
 /// Item de la lista de entidades de la escena activa (`entity_list`).
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct EntityListItem {
@@ -268,10 +280,15 @@ pub struct EntityListItem {
     pub scale: [f32; 3],
     pub model_path: Option<String>,
     pub blueprint_id: Option<String>,
-    pub box_shape: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub box_shape: Option<EntityListBoxShape>,
     pub merged: bool,
     pub has_script: bool,
     pub physics_enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub physics_type: Option<String>,
+    #[serde(default)]
+    pub interactable: bool,
 }
 
 /// Información básica de un modelo 3D en el almacén de recursos.

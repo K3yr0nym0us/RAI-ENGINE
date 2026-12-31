@@ -6,6 +6,8 @@ use serde_json::{Map, Value, json};
 
 const MAX_EVENTS: usize = 500;
 const DEFAULT_LIMIT: usize = 30;
+/// Serialized payload ceiling: MCP clients truncate around 11 KB.
+pub(crate) const MAX_PAGE_BYTES: usize = 8_000;
 
 #[derive(Debug, Clone)]
 struct Entry {
@@ -96,6 +98,54 @@ impl EventLog {
         json!({
             "latestSeq": latest_seq,
             "events": events,
+        })
+    }
+
+    /// Forward page after `after_seq`, oldest first, capped by count and bytes.
+    /// `has_more` and `last_seq` let the caller continue without losing events.
+    pub(crate) fn page(&self, after_seq: u64, limit: usize, event_filter: Option<&str>) -> Value {
+        let limit = limit.clamp(1, MAX_EVENTS);
+        let inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let latest_seq = inner.next_seq.saturating_sub(1);
+        let matched: Vec<&Entry> = inner
+            .entries
+            .iter()
+            .filter(|entry| entry.seq > after_seq)
+            .filter(|entry| {
+                event_filter.is_none_or(|filter| {
+                    entry.value.get("event").and_then(Value::as_str) == Some(filter)
+                })
+            })
+            .collect();
+        let total_matched = matched.len();
+        let mut events: Vec<Value> = Vec::new();
+        let mut bytes = 0usize;
+        for entry in matched.iter().take(limit) {
+            let value = with_seq(&entry.value, entry.seq);
+            let size = serde_json::to_string(&value).map_or(0, |text| text.len());
+            if !events.is_empty() && bytes + size + 1 > MAX_PAGE_BYTES.saturating_sub(160) {
+                break;
+            }
+            bytes += size + 1;
+            events.push(value);
+        }
+        let returned = events.len();
+        let has_more = total_matched > returned;
+        let last_seq = events
+            .last()
+            .and_then(|value| value.get("mcpSeq"))
+            .and_then(Value::as_u64)
+            .unwrap_or(after_seq);
+        let byte_capped = has_more && returned < limit.min(total_matched);
+        json!({
+            "latestSeq": latest_seq,
+            "events": events,
+            "has_more": has_more,
+            "last_seq": last_seq,
+            "byte_capped": byte_capped,
         })
     }
 

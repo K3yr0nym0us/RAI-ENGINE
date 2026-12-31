@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 
 use super::EditorWindow;
+use crate::editor::mcp::coordination::{self, GlobalResource};
 use crate::editor::mcp::{UiCall, UiResult};
 
 pub(super) struct PendingAgentScreenshot {
@@ -156,6 +157,16 @@ impl EditorWindow {
         if self.engine.is_none() {
             return Err("engine is not ready yet".into());
         }
+        let agent = coordination::parse_agent_id_arg(args)?;
+        let _ = coordination::parse_scene_id_arg(args, self.app.active_scene_id())?;
+        self.app
+            .coordination
+            .check_resource_as(
+                agent.as_ref(),
+                GlobalResource::AgentCamera,
+                rai_engine_core::platform::now_unix_ms(),
+            )
+            .map_err(|error| error.to_string())?;
         if args.get("position").is_some() || args.get("target").is_some() {
             let eye = parse_vec3_arg(args.get("position"), "position")?;
             let target = parse_vec3_arg(args.get("target"), "target")?;
@@ -193,7 +204,18 @@ impl EditorWindow {
         tool: &str,
         args: &Value,
     ) -> Result<UiResult, String> {
-        let result = self.dispatch_mcp_call(tool, args);
+        let result = match crate::editor::mcp::idempotency::request_key(tool, args) {
+            Ok(Some(key)) => {
+                if let Some(cached) = self.mcp_request_cache.get(&key) {
+                    return cached;
+                }
+                let result = self.dispatch_mcp_call(tool, args);
+                self.mcp_request_cache.insert(key, result.clone());
+                result
+            }
+            Ok(None) => self.dispatch_mcp_call(tool, args),
+            Err(error) => Err(error),
+        };
         let error = result.as_ref().err().map(String::as_str);
         if let Some(line) = crate::editor::mcp::activity::console_line(tool, args, error) {
             self.app.push_log(line, error.is_some());
@@ -262,16 +284,60 @@ impl EditorWindow {
             reject_hidden_authoring(command)?;
         }
 
+        let agent = coordination::parse_agent_id_arg(args)?;
+        let scene_id = coordination::parse_scene_id_arg(args, self.app.active_scene_id())?;
+        let expected = coordination::parse_expected_versions_arg(args)?;
+        let alive_ids = self.alive_entity_ids();
+        self.app.coordination.check_commands(
+            agent.as_ref(),
+            scene_id,
+            &commands,
+            &expected,
+            &alive_ids,
+            rai_engine_core::platform::now_unix_ms(),
+        )?;
+
         let baseline_seq = events::current_seq();
         self.app.accept_agent_commands(&mut commands);
+        let mut created_all: Vec<u32> = Vec::new();
+        let mut version_ids: Vec<u64> = Vec::new();
+        let mut summaries: Vec<Value> = Vec::with_capacity(commands.len());
         for command in &commands {
+            let effect = coordination::command_effect(command);
+            version_ids.extend(effect.touched_ids(&alive_ids));
+            let before = self
+                .engine
+                .as_ref()
+                .map(|engine| engine.entity_ids())
+                .unwrap_or_default();
             self.handle_engine_command(command);
+            let after = self
+                .engine
+                .as_ref()
+                .map(|engine| engine.entity_ids())
+                .unwrap_or_default();
+            let created = created_ids(&before, &after);
+            let mut summary = command_summary(command);
+            if !created.is_empty()
+                && let Some(object) = summary.as_object_mut()
+            {
+                object.insert("createdIds".into(), json!(&created));
+            }
+            let created_u64: Vec<u64> = created.iter().map(|&id| u64::from(id)).collect();
+            if !created_u64.is_empty() {
+                self.app.coordination.bump_entities(scene_id, &created_u64);
+            }
+            created_all.extend(created);
+            summaries.push(summary);
         }
+        let versions = self.version_map(scene_id, &version_ids);
 
         Ok(UiResult {
             value: json!({
                 "accepted": commands.len(),
-                "commands": commands.iter().map(command_summary).collect::<Vec<_>>(),
+                "commands": summaries,
+                "createdIds": created_all,
+                "versions": versions,
             }),
             baseline_seq,
         })
@@ -289,7 +355,14 @@ impl EditorWindow {
             "cmd": "eval_rhai_snippet",
             "source": source,
         });
-        self.execute_engine_command(&json!({ "command": command }))
+        let mut forwarded = serde_json::Map::new();
+        forwarded.insert("command".into(), command);
+        for key in ["agent_id", "scene_id", "expected_versions"] {
+            if let Some(value) = args.get(key) {
+                forwarded.insert(key.into(), value.clone());
+            }
+        }
+        self.execute_engine_command(&Value::Object(forwarded))
     }
 
     fn execute_describe_command(&self, args: &Value) -> Result<UiResult, String> {
@@ -352,6 +425,16 @@ impl EditorWindow {
         if !self.app.cli.context.is_3d() {
             return Err("agent_camera is only available for 3D projects".into());
         }
+        let agent = coordination::parse_agent_id_arg(args)?;
+        let _ = coordination::parse_scene_id_arg(args, self.app.active_scene_id())?;
+        self.app
+            .coordination
+            .check_resource_as(
+                agent.as_ref(),
+                GlobalResource::AgentCamera,
+                rai_engine_core::platform::now_unix_ms(),
+            )
+            .map_err(|error| error.to_string())?;
         let baseline_seq = events::current_seq();
         let action = args.get("action").and_then(Value::as_str).unwrap_or("set");
         match action {
@@ -443,7 +526,63 @@ impl EditorWindow {
             .and_then(Value::as_str)
             .ok_or_else(|| "editor_action requires 'action'".to_string())?;
         let action_args = args.get("args").cloned().unwrap_or_else(|| json!({}));
+        let scene_id = coordination::parse_scene_id_arg(args, self.app.active_scene_id())?;
+        if action == "lease" {
+            let value = coordination::apply_lease_action(
+                &mut self.app.coordination,
+                &action_args,
+                scene_id,
+                rai_engine_core::platform::now_unix_ms(),
+            )?;
+            return Ok(UiResult {
+                value,
+                baseline_seq,
+            });
+        }
+        let agent = coordination::parse_agent_id_arg(args)?;
+        let expected = coordination::parse_expected_versions_arg(args)?;
+        let effect = coordination::editor_action_effect(action, &action_args);
+        let alive_ids = self.alive_entity_ids();
+        self.app.coordination.check_effect(
+            agent.as_ref(),
+            scene_id,
+            &effect,
+            &expected,
+            &alive_ids,
+            rai_engine_core::platform::now_unix_ms(),
+        )?;
+        let mut value = self.dispatch_editor_action(action, &action_args)?;
+        let mut bump_ids = effect.touched_ids(&alive_ids);
+        if action == "place_blueprint"
+            && let Some(ids) = value.get("ids").and_then(Value::as_array)
+        {
+            for id in ids.iter().filter_map(Value::as_u64) {
+                if !bump_ids.contains(&id) {
+                    bump_ids.push(id);
+                }
+            }
+        }
+        if !bump_ids.is_empty() {
+            self.app.coordination.bump_entities(scene_id, &bump_ids);
+            let reported = effect.touched_ids(&alive_ids);
+            if !reported.is_empty() {
+                let versions = self.version_map(scene_id, &reported);
+                if let Some(object) = value.as_object_mut() {
+                    object.insert("versions".into(), versions);
+                }
+            }
+        }
+        Ok(UiResult {
+            value,
+            baseline_seq,
+        })
+    }
 
+    fn dispatch_editor_action(
+        &mut self,
+        action: &str,
+        action_args: &Value,
+    ) -> Result<Value, String> {
         match action {
             "open_panel" => {
                 let key = action_args
@@ -453,39 +592,31 @@ impl EditorWindow {
                 let command = crate::editor::assistant::CommandKind::open_panel(key)
                     .ok_or_else(|| format!("unknown panel key: {key}"))?;
                 command.apply(&mut self.app)?;
-                Ok(UiResult {
-                    value: json!({ "ok": true, "action": "open_panel", "key": key }),
-                    baseline_seq,
-                })
+                Ok(json!({ "ok": true, "action": "open_panel", "key": key }))
             }
             "save_project" => {
                 let path = action_args
                     .get("path")
                     .and_then(Value::as_str)
                     .map(str::trim)
-                    .filter(|s| !s.is_empty());
-                let request_id = if let Some(path) = path {
-                    self.app.begin_save_as(PathBuf::from(path))?
-                } else if self.app.project_dir.is_some() {
-                    self.app.begin_save(false).ok_or(crate::editor::app::BUSY)?
-                } else {
-                    return Err("path is required for the first save".into());
-                };
-                Ok(UiResult {
-                    value: json!({ "ok": true, "action": "save_project", "requestId": request_id }),
-                    baseline_seq,
-                })
+                    .filter(|s| !s.is_empty())
+                    .map(PathBuf::from);
+                match self.app.request_agent_save(path)? {
+                    crate::editor::app::SaveStart::Started(request_id) => {
+                        Ok(json!({ "ok": true, "action": "save_project", "requestId": request_id }))
+                    }
+                    crate::editor::app::SaveStart::Queued => {
+                        Ok(json!({ "ok": true, "action": "save_project", "queued": true }))
+                    }
+                }
             }
             "simulate_input" => {
-                let input = crate::editor::mcp::input::parse(&action_args)?;
+                let input = crate::editor::mcp::input::parse(action_args)?;
                 let Some(super::InProcessEngine::Three(engine)) = self.engine.as_mut() else {
                     return Err("simulate_input needs a running 3D engine".into());
                 };
                 engine.inject_input(input)?;
-                Ok(UiResult {
-                    value: json!({ "ok": true, "action": "simulate_input" }),
-                    baseline_seq,
-                })
+                Ok(json!({ "ok": true, "action": "simulate_input" }))
             }
             _ => {
                 if action == "create_blueprint"
@@ -494,27 +625,38 @@ impl EditorWindow {
                         .and_then(Value::as_array)
                         .is_some_and(|ids| ids.len() > 1)
                 {
-                    let value = self.create_blueprint_group_action(&action_args)?;
-                    return Ok(UiResult {
-                        value,
-                        baseline_seq,
-                    });
+                    return self.create_blueprint_group_action(action_args);
                 }
                 if action == "place_blueprint" {
-                    let value = self.place_blueprint_action(&action_args)?;
-                    return Ok(UiResult {
-                        value,
-                        baseline_seq,
-                    });
+                    return self.place_blueprint_action(action_args);
                 }
-                let value =
-                    crate::editor::mcp::authoring::run(&mut self.app, action, &action_args)?;
-                Ok(UiResult {
-                    value,
-                    baseline_seq,
-                })
+                crate::editor::mcp::authoring::run(&mut self.app, action, action_args)
             }
         }
+    }
+
+    fn alive_entity_ids(&self) -> Vec<u64> {
+        self.engine
+            .as_ref()
+            .map(|engine| {
+                engine
+                    .entity_ids()
+                    .into_iter()
+                    .map(u64::from)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    }
+
+    fn version_map(&self, scene_id: u64, ids: &[u64]) -> Value {
+        let mut versions = serde_json::Map::new();
+        for &id in ids {
+            versions.insert(
+                id.to_string(),
+                json!(self.app.coordination.version(scene_id, id)),
+            );
+        }
+        Value::Object(versions)
     }
 
     fn create_blueprint_group_action(&mut self, args: &Value) -> Result<Value, String> {
@@ -659,4 +801,25 @@ fn command_summary(command: &Value) -> Value {
         fields.retain(|key, _| key == "cmd" || key == "id");
     }
     summary
+}
+
+/// Ids alive after a command that were not alive before it.
+fn created_ids(before: &[u32], after: &[u32]) -> Vec<u32> {
+    after
+        .iter()
+        .copied()
+        .filter(|id| !before.contains(id))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::created_ids;
+
+    #[test]
+    fn created_ids_are_the_new_alive_ids_in_order() {
+        assert_eq!(created_ids(&[1, 2], &[1, 2, 4, 3]), vec![4, 3]);
+        assert!(created_ids(&[1], &[1]).is_empty());
+        assert_eq!(created_ids(&[], &[9]), vec![9]);
+    }
 }

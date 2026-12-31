@@ -23,9 +23,10 @@ Rules:
 - Use the agent camera and screenshots only for fine detail when the user's meaning is unclear or to verify specific visual differences; never use them for simple tasks. The first camera/screenshot call in a task asks the user for permission; once allowed it stays allowed for the rest of that task. If rejected, stop and tell the user, never retry to bypass it.
 - Merging automatically creates hidden underground backups named `backup_merge_<id>_<date>_<name>` (kept 7 days without use, date refreshed on copy/paste/move). If the user changes their mind after a merge, find those backups with list_entities and copy/paste them instead of rebuilding; never delete them unless asked.
 - Never dump the whole project or try to read files outside docs/ai. If a tool result is large, narrow it with filters instead of looking for an external file.
+- Parallel builders: use a distinct agent_id and lease your zone first.
 
 Acting:
-1. rai_engine_state with only the sections you need; rai_engine_get_entity for one entity by id; rai_engine_list_entities for scene contents (3D). It is compact by default: filter by name/category/kind/blueprint_id and raise limit if truncated. Use state project only for compact summaries of other scenes.
+1. rai_engine_state with only the sections you need; rai_engine_get_entity for one entity by id; rai_engine_list_entities for scene contents (3D): filter by name/category/kind/blueprint_id or min/max box, pick fields, follow next_offset until null. Use state project only for compact summaries of other scenes.
 2. Unsure of a command's fields: rai_engine_describe_command once. Unknown fields are rejected.
 3. Send related commands together in one `commands` array; add wait_for when an event answers.
 4. Verify cheaply: tool result, then list_entities (use `name`), then logs with min_level warn. Screenshot only for fine detail or a specific visual difference.

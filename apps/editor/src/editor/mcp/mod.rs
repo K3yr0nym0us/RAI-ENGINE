@@ -3,9 +3,11 @@ pub(crate) mod asset_files;
 pub(crate) mod authoring;
 pub(crate) mod catalog;
 pub(crate) mod command_catalog;
+pub(crate) mod coordination;
 #[cfg(test)]
 mod docs_tests;
 pub(crate) mod events;
+pub(crate) mod idempotency;
 pub(crate) mod input;
 pub(crate) mod logs;
 pub(crate) mod protocol;

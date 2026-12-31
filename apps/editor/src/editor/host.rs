@@ -103,6 +103,14 @@ impl InProcessEngine {
         }
     }
 
+    /// Alive entity ids of the active scene (used to report ids created by a command).
+    pub(crate) fn entity_ids(&self) -> Vec<u32> {
+        match self {
+            Self::Three(app) => app.entity_ids(),
+            Self::Two(app) => app.entity_ids(),
+        }
+    }
+
     /// Métricas instantáneas del motor (fps, frame ms, draws, bodies, GPU%, agua).
     /// El editor las lee cada frame para el overlay dentro del viewport.
     /// El agua es solo 3D: la rama 2D adapta su tupla de 5 sin tocar `engine-2d`.
@@ -355,6 +363,8 @@ pub(super) struct EditorWindow {
     engine_held_buttons: std::collections::HashSet<winit::event::MouseButton>,
     /// MCP call parked while the offscreen agent screenshot completes.
     pending_agent_screenshot: Option<mcp::PendingAgentScreenshot>,
+    /// Idempotency cache for `engine_command`/`editor_action` request keys.
+    mcp_request_cache: crate::editor::mcp::idempotency::RequestCache,
     /// Kept last: fields drop in declaration order, so the native window must
     /// outlive the embedded engine `State` and its GPU/surface teardown.
     window: Arc<Window>,

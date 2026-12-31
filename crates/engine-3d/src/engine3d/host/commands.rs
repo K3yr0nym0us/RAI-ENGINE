@@ -4,6 +4,25 @@ use super::app_state::App;
 use crate::engine3d::engine::scene_stream::plan::runs_while_streaming;
 
 impl App {
+    /// Alive entity ids of the active scene, excluding internal `__` ghosts.
+    pub fn entity_ids(&self) -> Vec<u32> {
+        let Some(state) = self.state.as_ref() else {
+            return Vec::new();
+        };
+        state
+            .world
+            .entities()
+            .iter()
+            .copied()
+            .filter(|&id| {
+                state
+                    .world
+                    .get::<crate::engine3d::ecs::NameComponent>(id)
+                    .is_none_or(|name| !name.name.starts_with("__"))
+            })
+            .collect()
+    }
+
     /// Procesa un comando IPC. Devuelve `true` si el motor debe apagarse.
     pub fn handle_command(&mut self, cmd: EngineCommand) -> bool {
         // El IPC thread envió un comando vía EventLoopProxy — procesar de inmediato.

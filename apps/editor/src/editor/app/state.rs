@@ -155,6 +155,10 @@ pub struct EditorApp {
     pub pending_save: Option<PendingSave>,
     /// Save again once the running one ends.
     pub(crate) save_queued: bool,
+    /// An MCP `save_project` waiting for play mode or a running save to end.
+    pub(crate) agent_save_queued: bool,
+    /// Explicit folder of that queued save (first save or save-as).
+    pub(crate) agent_save_dir: Option<PathBuf>,
     /// Session folders to remove once the running save ends.
     pub(crate) pending_discards: Vec<PathBuf>,
     /// Build de juego confirmado, esperando el empaquetado intermedio.
@@ -190,6 +194,8 @@ pub struct EditorApp {
     pub screen_preview: crate::editor::screen_preview::ScreenPreview,
     /// Canal de comandos hacia el motor in-process (se drena en cada frame).
     pub pending_engine: std::cell::RefCell<Vec<Value>>,
+    /// MCP write coordination: leases, resources and per-entity versions.
+    pub coordination: crate::editor::mcp::coordination::Coordination,
     /// El motor del proyecto se está construyendo; el viewport muestra un placeholder.
     pub engine_loading: bool,
     /// Logo of the loading indicator, kept only while the engine loads.
@@ -431,6 +437,8 @@ impl EditorApp {
             request_seq: 0,
             pending_save: None,
             save_queued: false,
+            agent_save_queued: false,
+            agent_save_dir: None,
             pending_discards: Vec::new(),
             pending_build: None,
             build_running: false,
@@ -450,6 +458,7 @@ impl EditorApp {
             central_rect: None,
             screen_preview: Default::default(),
             pending_engine: std::cell::RefCell::new(Vec::new()),
+            coordination: crate::editor::mcp::coordination::Coordination::new(),
             engine_loading: false,
             loading_logo: None,
             engine_error: None,

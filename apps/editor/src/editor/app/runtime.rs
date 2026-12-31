@@ -69,6 +69,28 @@ impl EditorApp {
         self.pending_engine.borrow_mut().push(command);
     }
 
+    /// Active scene id used for coordination versions and lease scoping.
+    pub(crate) fn active_scene_id(&self) -> u64 {
+        if self.scenes.active_scene_id != 0 {
+            self.scenes.active_scene_id
+        } else {
+            self.project_state.active_scene_id.unwrap_or(0)
+        }
+    }
+
+    /// Bumps coordination versions for the entity changes of a dispatched
+    /// engine command. Human edits call this too: they are never gated.
+    pub(crate) fn note_engine_command(&mut self, command: &Value, alive_before: &[u32]) {
+        let scene_id = self.active_scene_id();
+        let alive: Vec<u64> = alive_before.iter().map(|&id| u64::from(id)).collect();
+        self.coordination.record_command(
+            scene_id,
+            command,
+            &alive,
+            rai_engine_core::platform::now_unix_ms(),
+        );
+    }
+
     /// Sends the project item catalog (stable id + display name) to the engine.
     pub fn sync_item_catalog(&self) {
         let items: Vec<_> = self

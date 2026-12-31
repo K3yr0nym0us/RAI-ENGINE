@@ -241,6 +241,8 @@ impl EditorApp {
                 let Some(id) = event.get("id").and_then(Value::as_u64) else {
                     return;
                 };
+                let scene_id = self.active_scene_id();
+                self.coordination.bump_entity(scene_id, id);
                 if let Some(blueprint_id) = event.get("blueprint_id").and_then(Value::as_str) {
                     if let Some(part) = event.get("blueprint_part").and_then(Value::as_u64) {
                         crate::editor::blueprint_inheritance::ensure_instance_meta_part(
@@ -263,6 +265,8 @@ impl EditorApp {
             }
             "entity_removed" => {
                 if let Some(id) = event.get("id").and_then(Value::as_u64) {
+                    let scene_id = self.active_scene_id();
+                    self.coordination.remove_entity(scene_id, id);
                     self.remove_entity_editor_state(id);
                 }
                 // Al borrar la entidad, su asset vuelve a ser borrable en
@@ -273,6 +277,8 @@ impl EditorApp {
                 let Some(target_id) = event.get("target_id").and_then(Value::as_u64) else {
                     return;
                 };
+                let scene_id = self.active_scene_id();
+                self.coordination.bump_entity(scene_id, target_id);
                 let mut meta = self
                     .removed_entity_meta
                     .remove(&target_id)
@@ -836,7 +842,7 @@ impl EditorApp {
                 }
                 let stopped = self.preview_playing && !playing;
                 self.preview_playing = playing;
-                if stopped {
+                if stopped && !self.run_queued_agent_save() {
                     self.request_world_sync();
                 }
             }

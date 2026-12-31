@@ -999,10 +999,19 @@ mod tests {
                 scale: [1.0, 1.0, 1.0],
                 model_path: Some("assets/box.glb".to_string()),
                 blueprint_id: None,
-                box_shape: None,
+                box_shape: Some(crate::engine3d::ipc::EntityListBoxShape {
+                    shape: "cube".to_string(),
+                    width: 2.0,
+                    height: 1.0,
+                    depth: 3.0,
+                    texture: Some("library:stone".to_string()),
+                    collision: true,
+                }),
                 merged: false,
                 has_script: true,
-                physics_enabled: false,
+                physics_enabled: true,
+                physics_type: Some("static".to_string()),
+                interactable: false,
             }],
         };
         let json = serde_json::to_value(&event).expect("serialize entity_list");
@@ -1012,7 +1021,11 @@ mod tests {
         assert_eq!(json["entities"][0]["category"], "object");
         assert_eq!(json["entities"][0]["kind"], "model");
         assert_eq!(json["entities"][0]["has_script"], true);
-        assert_eq!(json["entities"][0]["physics_enabled"], false);
+        assert_eq!(json["entities"][0]["physics_enabled"], true);
+        assert_eq!(json["entities"][0]["physics_type"], "static");
+        assert_eq!(json["entities"][0]["interactable"], false);
+        assert_eq!(json["entities"][0]["box_shape"]["shape"], "cube");
+        assert_eq!(json["entities"][0]["box_shape"]["texture"], "library:stone");
     }
 
     #[test]

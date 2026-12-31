@@ -4,7 +4,7 @@ pub(crate) fn tools() -> Vec<Value> {
     vec![
         json!({
             "name": "state",
-            "description": "Editor/engine state. Default sections: editor, selection, world, scenes, assets, ui. Ask for project (compact scene entity summaries, scripts, blueprints, tooltips; no mesh geometry) or events only when needed.",
+            "description": "Editor/engine state; sections default editor, selection, world, scenes, assets, ui. project adds compact summaries (scripts, blueprints, tooltips, no mesh); events only when needed.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -21,7 +21,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "engine_command",
-            "description": "Send IPC command(s) to the running engine, validated first; batch with commands. Fields: describe_command. wait_for/match/timeout_ms wait for an engine event.",
+            "description": "Send IPC command(s) to the engine, validated first; batch with commands. describe_command shows fields. wait_for/match/timeout_ms wait for an engine event.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -30,14 +30,18 @@ pub(crate) fn tools() -> Vec<Value> {
                     "wait_for": {"type": "string"},
                     "match": {"type": "object"},
                     "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000},
-                    "include_ui": {"type": "boolean", "default": true}
+                    "include_ui": {"type": "boolean", "default": true},
+                    "request_key": {"type": "string"},
+                    "agent_id": {"type": "string"},
+                    "expected_versions": {"type": "object"},
+                    "scene_id": {"type": "integer"}
                 },
                 "additionalProperties": false
             }
         }),
         json!({
             "name": "engine_events",
-            "description": "Recent engine/editor events.",
+            "description": "Engine/editor events oldest first after after_seq, optionally filtered by event name. Returns has_more and last_seq (next after_seq); pages are byte-capped.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -75,7 +79,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "describe_command",
-            "description": "Fields, ranges and example of an engine command. required appears only when true.",
+            "description": "Fields, ranges and example of an engine command; required only when true.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -87,7 +91,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "list_entities",
-            "description": "Compact list of active 3D scene entities (id, name, kind, category, model, blueprint, shape, position, flags). Filter by name substring or exact category/kind/blueprint_id; returns total/matched/truncated and counts. compact=false adds full transforms; limit raises the default 500.",
+            "description": "Read-only active 3D scene entities. Filter by name substring, exact category/kind/blueprint_id, or min/max position box. fields: id, version, name, kind, category, box_shape (shape,width,height,depth,texture,collision), position, rotation, scale, physics (enabled,type), interactable (default id, version, name, kind, category, position). Returns total/matched/offset/next_offset/byte_capped/counts; follow next_offset until null.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -96,15 +100,19 @@ pub(crate) fn tools() -> Vec<Value> {
                     "category": {"type": "string"},
                     "kind": {"type": "string"},
                     "blueprint_id": {"type": "string"},
-                    "compact": {"type": "boolean", "default": true},
-                    "limit": {"type": "integer", "minimum": 1, "maximum": 4096, "default": 500}
+                    "min": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+                    "max": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+                    "fields": {"type": "array", "items": {"type": "string", "enum": ["id", "version", "name", "kind", "category", "box_shape", "position", "rotation", "scale", "physics", "interactable"]}},
+                    "offset": {"type": "integer", "minimum": 0, "default": 0},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 4096, "default": 500},
+                    "compact": {"type": "boolean", "default": true}
                 },
                 "additionalProperties": false
             }
         }),
         json!({
             "name": "get_entity",
-            "description": "Full data of one active 3D scene entity by id (name, kind, category, model, blueprint, box shape, position/rotation/scale, flags). Use instead of listing every entity when the id is known.",
+            "description": "Full data of one active 3D entity by id (version, name, kind, category, model, blueprint, box shape, transform, flags); prefer over listing all.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -117,7 +125,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "screenshot",
-            "description": "PNG of the 3D view. camera 'editor' (default) captures the visible viewport with the game HUD (include_ui false leaves it out). camera 'agent' renders offscreen from the independent agent camera (position/target/fov_degrees optional set it first) without moving the user's cameras and without HUD. Costly: use for visual checks only.",
+            "description": "PNG of the 3D view. camera 'editor' (default) captures the visible viewport with the game HUD (include_ui false leaves it out). camera 'agent' renders offscreen from the independent agent camera (position/target/fov_degrees optional set it first) without moving the user's cameras and without HUD.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -128,21 +136,23 @@ pub(crate) fn tools() -> Vec<Value> {
                     "target": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                     "fov_degrees": {"type": "number", "minimum": 10, "maximum": 120, "default": 55},
                     "width": {"type": "integer", "minimum": 160, "maximum": 1280, "default": 960},
-                    "height": {"type": "integer", "minimum": 160, "maximum": 1280, "default": 540}
+                    "height": {"type": "integer", "minimum": 160, "maximum": 1280, "default": 540},
+                    "agent_id": {"type": "string"}
                 },
                 "additionalProperties": false
             }
         }),
         json!({
             "name": "agent_camera",
-            "description": "Set or clear the agent's independent 3D camera (shown as a cyan frustum in edit mode). Never moves the editor or player camera. position and target are world [x,y,z].",
+            "description": "Set/clear the agent's independent 3D camera (cyan frustum in edit mode); never moves editor/player camera. position/target: world [x,y,z].",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "action": {"type": "string", "enum": ["set", "clear"], "default": "set"},
                     "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                     "target": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
-                    "fov_degrees": {"type": "number", "minimum": 10, "maximum": 120, "default": 55}
+                    "fov_degrees": {"type": "number", "minimum": 10, "maximum": 120, "default": 55},
+                    "agent_id": {"type": "string"}
                 },
                 "additionalProperties": false
             }
@@ -161,12 +171,14 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "eval_rhai",
-            "description": "Run a Rhai snippet once to test or inspect. Never saved: persistent scripts use load_script or editor_action.",
+            "description": "Run a Rhai snippet once (never saved); persistent scripts use load_script or editor_action.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "source": {"type": "string"},
-                    "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000}
+                    "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000},
+                    "agent_id": {"type": "string"},
+                    "scene_id": {"type": "integer"}
                 },
                 "required": ["source"],
                 "additionalProperties": false
@@ -174,15 +186,19 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "editor_action",
-            "description": "Editor actions and their args. open_panel {key: scenes|resources|entities|ui|herramientas|controles|camera|mundo}; save_project {path? (first save: new or empty absolute folder)}; list_screens; create_screen {scope: player|menu|belt|life, name}; update_screen {id, name?, active?, script?, open_key?, open_sound?, back_sound? (menu; sound: project sound id (get_sounds_list), @builtin, @none or empty for the default)}; delete_screen|duplicate_screen|edit_screen {id}; set_screen_scope {id, global}; end_edit_screen; list_blueprints; create_blueprint {entity_id (selected first) | entity_ids (group), name?}; place_blueprint {id, position, rotation?, scale?} (instantiates it; returns ids); update_blueprint {id, name?, category?, scale?, rotation?, physics_enabled?, physics_type?, scripts?: [{name, source}]}; delete_blueprint {id}; list_project_textures; import_texture {path, category} (returns id); remove_texture {id}; list_tooltips; create_tooltip {name, entity_id, key?, trigger?: press|hold, action?: script|animation, script?, script_name?, animation_id?, max_distance?, tooltip_distance?, once?, highlight?, highlight_color?: [r,g,b]}; update_tooltip {id, ...}; delete_tooltip {id}; simulate_input (3D, playing) {type: key_down|key_up|key_tap|look|click_menu|release_all, key? (A-Z, 0-9, SPACE, TAB, ESC, ENTER, UP, DOWN, LEFT, RIGHT, CTRL, SHIFT, ALT, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE, or numeric menu element id for click_menu), yaw_degrees?, pitch_degrees?}.",
+            "description": "Editor actions and their args. open_panel {key: scenes|resources|entities|ui|herramientas|controles|camera|mundo}; save_project {path? (first save: new or empty absolute folder)}; list_screens; create_screen {scope: player|menu|belt|life, name}; update_screen {id, name?, active?, script?, open_key?, open_sound?, back_sound? (menu; sound: project id (get_sounds_list), @builtin, @none or empty for default)}; delete_screen|duplicate_screen|edit_screen {id}; set_screen_scope {id, global}; end_edit_screen; list_blueprints; create_blueprint {entity_id (selected first) | entity_ids (group), name?}; place_blueprint {id, position, rotation?, scale?} (instantiates it; returns ids); update_blueprint {id, name?, category?, scale?, rotation?, physics_enabled?, physics_type?, scripts?: [{name, source}]}; delete_blueprint {id}; list_project_textures; import_texture {path, category} (returns id); remove_texture {id}; list_tooltips; create_tooltip {name, entity_id, key?, trigger?: press|hold, action?: script|animation, script?, script_name?, animation_id?, max_distance?, tooltip_distance?, once?, highlight?, highlight_color?: [r,g,b]}; update_tooltip {id, ...}; delete_tooltip {id}; simulate_input (3D, playing) {type: key_down|key_up|key_tap|look|click_menu|release_all, key? (A-Z, 0-9, SPACE, TAB, ESC, ENTER, UP, DOWN, LEFT, RIGHT, CTRL, SHIFT, ALT, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE, or numeric menu element id for click_menu), yaw_degrees?, pitch_degrees?}; lease {agent_id, op?: acquire|renew|release, entities? | area? [x0,z0,x1,z1] | resource? play_mode|active_scene|hud_screen_editing|agent_camera, lease_id?}.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["open_panel", "save_project", "list_screens", "create_screen", "update_screen", "delete_screen", "duplicate_screen", "set_screen_scope", "edit_screen", "end_edit_screen", "list_blueprints", "create_blueprint", "place_blueprint", "update_blueprint", "delete_blueprint", "list_project_textures", "import_texture", "remove_texture", "list_tooltips", "create_tooltip", "update_tooltip", "delete_tooltip", "simulate_input"]},
+                    "action": {"type": "string", "enum": ["open_panel", "save_project", "list_screens", "create_screen", "update_screen", "delete_screen", "duplicate_screen", "set_screen_scope", "edit_screen", "end_edit_screen", "list_blueprints", "create_blueprint", "place_blueprint", "update_blueprint", "delete_blueprint", "list_project_textures", "import_texture", "remove_texture", "list_tooltips", "create_tooltip", "update_tooltip", "delete_tooltip", "simulate_input", "lease"]},
                     "args": {"type": "object"},
                     "wait_for": {"type": "string"},
                     "match": {"type": "object"},
-                    "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000}
+                    "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000},
+                    "request_key": {"type": "string"},
+                    "agent_id": {"type": "string"},
+                    "expected_versions": {"type": "object"},
+                    "scene_id": {"type": "integer"}
                 },
                 "required": ["action"],
                 "additionalProperties": false

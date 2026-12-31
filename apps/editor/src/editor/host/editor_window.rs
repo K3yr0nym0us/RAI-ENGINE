@@ -40,6 +40,7 @@ impl EditorWindow {
             occluded: false,
             engine_held_buttons: Default::default(),
             pending_agent_screenshot: None,
+            mcp_request_cache: crate::editor::mcp::idempotency::RequestCache::new(),
             modal_window: None,
             dialog_window: None,
             model_picker_window: None,
@@ -288,11 +289,21 @@ impl EditorWindow {
 
     /// Comando que debe llegar al motor en proceso.
     pub(super) fn handle_engine_command(&mut self, command: &Value) {
+        let alive_before: Vec<u32> =
+            if crate::editor::mcp::coordination::command_effect(command).scene_wide {
+                self.engine
+                    .as_ref()
+                    .map(|engine| engine.entity_ids())
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
         if let Some(engine) = self.engine.as_mut() {
             let mut command = command.clone();
             crate::editor::library_import::adopt(self.app.extract_dir.as_deref(), &mut command);
             engine.handle_command(&command);
         }
+        self.app.note_engine_command(command, &alive_before);
         // Generar mundo fija el tama├▒o del mundo al del plugin; el panel lee
         // las caras nuevas del motor.
         if command.get("cmd").and_then(Value::as_str) == Some("world_gen_start")
@@ -589,6 +600,7 @@ impl EditorWindow {
             play_ui_menu_open: _,
             engine_held_buttons: _,
             pending_agent_screenshot: _,
+            mcp_request_cache: _,
             window,
         } = self;
 
@@ -612,7 +624,14 @@ impl EditorWindow {
                 let inherited = std::mem::take(&mut app.blueprint_sync_commands);
                 for mut command in inherited.into_iter().chain(pending) {
                     crate::editor::library_import::adopt(app.extract_dir.as_deref(), &mut command);
+                    let alive_before =
+                        if crate::editor::mcp::coordination::command_effect(&command).scene_wide {
+                            engine.entity_ids()
+                        } else {
+                            Vec::new()
+                        };
                     engine.handle_command(&command);
+                    app.note_engine_command(&command, &alive_before);
                 }
             }
 

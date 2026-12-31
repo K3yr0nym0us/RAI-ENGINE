@@ -160,7 +160,7 @@ where
                 .unwrap_or(super::events::default_limit() as u64) as usize;
             let after_seq = args.get("after_seq").and_then(Value::as_u64).unwrap_or(0);
             let event_filter = args.get("event").and_then(Value::as_str);
-            let value = log.snapshot(after_seq, limit, event_filter);
+            let value = log.page(after_seq, limit, event_filter);
             Ok(tool_ok(value, false))
         }
         "logs" => {
@@ -291,8 +291,9 @@ fn apply_wait(
         let mut event = event;
         if name == "list_entities"
             && let Some(found) = event.as_mut()
+            && let Err(err) = shape_entity_list(found, args)
         {
-            shape_entity_list(found, args);
+            return Ok(tool_error(err));
         }
         let mut get_entity_found = true;
         if name == "get_entity"
@@ -350,12 +351,199 @@ fn apply_wait(
     Ok(tool_ok(value, is_error))
 }
 
-/// Filters and projects an `entity_list` event to keep responses small.
-fn shape_entity_list(event: &mut Value, args: &Value) {
-    let Some(entities) = event.get_mut("entities").and_then(Value::as_array_mut) else {
-        return;
-    };
-    let total = entities.len();
+const LIST_ENTITY_FIELDS: &[&str] = &[
+    "id",
+    "version",
+    "name",
+    "kind",
+    "category",
+    "box_shape",
+    "position",
+    "rotation",
+    "scale",
+    "physics",
+    "interactable",
+];
+const DEFAULT_LIST_ENTITY_FIELDS: &[&str] =
+    &["id", "version", "name", "kind", "category", "position"];
+
+#[derive(Debug, Default)]
+struct PositionBounds {
+    min: Option<[f64; 3]>,
+    max: Option<[f64; 3]>,
+}
+
+impl PositionBounds {
+    fn parse(args: &Value) -> Result<Self, String> {
+        let parse_axis = |name: &str| -> Result<Option<[f64; 3]>, String> {
+            let Some(value) = args.get(name).filter(|value| !value.is_null()) else {
+                return Ok(None);
+            };
+            let array = value
+                .as_array()
+                .ok_or_else(|| format!("'{name}' must be an array of 3 numbers"))?;
+            if array.len() != 3 {
+                return Err(format!("'{name}' must have 3 numbers"));
+            }
+            let mut out = [0.0_f64; 3];
+            for (slot, item) in out.iter_mut().zip(array) {
+                let number = item
+                    .as_f64()
+                    .filter(|number| number.is_finite())
+                    .ok_or_else(|| format!("'{name}' must contain finite numbers"))?;
+                *slot = number;
+            }
+            Ok(Some(out))
+        };
+        let min = match parse_axis("min")? {
+            Some(value) => Some(value),
+            None => parse_axis("position_min")?,
+        };
+        let max = match parse_axis("max")? {
+            Some(value) => Some(value),
+            None => parse_axis("position_max")?,
+        };
+        Ok(Self { min, max })
+    }
+
+    fn contains(&self, position: Option<&Value>) -> bool {
+        if self.min.is_none() && self.max.is_none() {
+            return true;
+        }
+        let Some(array) = position.and_then(Value::as_array) else {
+            return false;
+        };
+        if array.len() < 3 {
+            return false;
+        }
+        let mut pos = [0.0_f64; 3];
+        for (slot, item) in pos.iter_mut().zip(array.iter().take(3)) {
+            let Some(number) = item.as_f64() else {
+                return false;
+            };
+            *slot = number;
+        }
+        self.min
+            .is_none_or(|min| pos.iter().zip(min.iter()).all(|(p, m)| p >= m))
+            && self
+                .max
+                .is_none_or(|max| pos.iter().zip(max.iter()).all(|(p, m)| p <= m))
+    }
+}
+
+fn selected_entity_fields(args: &Value) -> Result<Vec<String>, String> {
+    if let Some(fields) = args.get("fields").filter(|value| !value.is_null()) {
+        let array = fields
+            .as_array()
+            .ok_or_else(|| "'fields' must be an array of field names".to_string())?;
+        let mut out: Vec<String> = Vec::new();
+        for item in array {
+            let name = item
+                .as_str()
+                .ok_or_else(|| "'fields' must contain strings".to_string())?;
+            if !LIST_ENTITY_FIELDS.contains(&name) {
+                return Err(format!(
+                    "unknown field '{name}' for list_entities; expected: {}",
+                    LIST_ENTITY_FIELDS.join(", ")
+                ));
+            }
+            if !out.iter().any(|existing| existing.as_str() == name) {
+                out.push(name.to_string());
+            }
+        }
+        if !out.is_empty() {
+            return Ok(out);
+        }
+    }
+    if args.get("compact").and_then(Value::as_bool) == Some(false) {
+        return Ok(LIST_ENTITY_FIELDS
+            .iter()
+            .map(|name| (*name).to_string())
+            .collect());
+    }
+    Ok(DEFAULT_LIST_ENTITY_FIELDS
+        .iter()
+        .map(|name| (*name).to_string())
+        .collect())
+}
+
+fn project_box_shape(shape: &Value) -> Value {
+    let mut out = serde_json::Map::new();
+    if let Some(object) = shape.as_object() {
+        for key in ["shape", "width", "height", "depth", "collision"] {
+            if let Some(value) = object.get(key).filter(|value| !value.is_null()) {
+                out.insert(key.to_string(), value.clone());
+            }
+        }
+        if let Some(texture) = object
+            .get("texture")
+            .or_else(|| object.get("texture_path"))
+            .filter(|value| !value.is_null())
+        {
+            out.insert("texture".to_string(), texture.clone());
+        }
+    } else if let Some(name) = shape.as_str() {
+        out.insert("shape".to_string(), Value::String(name.to_string()));
+    }
+    Value::Object(out)
+}
+
+fn project_entity(entity: &Value, fields: &[String]) -> Value {
+    let mut out = serde_json::Map::new();
+    for field in fields {
+        match field.as_str() {
+            "id" | "version" | "name" | "kind" | "category" | "position" | "rotation" | "scale" => {
+                if let Some(value) = entity.get(field.as_str()).filter(|value| !value.is_null()) {
+                    out.insert(field.clone(), value.clone());
+                }
+            }
+            "box_shape" => {
+                if let Some(shape) = entity.get("box_shape").filter(|value| !value.is_null()) {
+                    out.insert("box_shape".to_string(), project_box_shape(shape));
+                }
+            }
+            "physics" => {
+                let mut physics = serde_json::Map::new();
+                physics.insert(
+                    "enabled".to_string(),
+                    Value::Bool(
+                        entity
+                            .get("physics_enabled")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                    ),
+                );
+                if let Some(kind) = entity
+                    .get("physics_type")
+                    .and_then(Value::as_str)
+                    .filter(|kind| !kind.is_empty())
+                {
+                    physics.insert("type".to_string(), Value::String(kind.to_string()));
+                }
+                out.insert("physics".to_string(), Value::Object(physics));
+            }
+            "interactable" => {
+                let enabled = entity
+                    .get("interactable")
+                    .and_then(|value| {
+                        value
+                            .as_bool()
+                            .or_else(|| value.get("enabled").and_then(Value::as_bool))
+                    })
+                    .unwrap_or(false);
+                out.insert("interactable".to_string(), Value::Bool(enabled));
+            }
+            _ => {}
+        }
+    }
+    Value::Object(out)
+}
+
+/// Filters, projects and paginates an `entity_list` event without touching
+/// selection or emitting events. Returns `Err` for invalid filter arguments.
+fn shape_entity_list(event: &mut Value, args: &Value) -> Result<(), String> {
+    let bounds = PositionBounds::parse(args)?;
+    let fields = selected_entity_fields(args)?;
     let filter_str = |key: &str| {
         args.get(key)
             .and_then(Value::as_str)
@@ -375,77 +563,83 @@ fn shape_entity_list(event: &mut Value, args: &Value) {
                 .is_some_and(|value| value.to_lowercase().as_str() == wanted.as_str())
         })
     };
-    entities.retain(|entity| {
-        name_filter.as_ref().is_none_or(|wanted| {
-            entity
-                .get("name")
-                .and_then(Value::as_str)
-                .is_some_and(|name| name.to_lowercase().contains(wanted))
-        }) && exact(entity, "category", &category_filter)
-            && exact(entity, "kind", &kind_filter)
-            && exact(entity, "blueprint_id", &blueprint_filter)
-    });
-    let matched = entities.len();
-    let mut by_kind = std::collections::BTreeMap::<String, u64>::new();
-    let mut by_category = std::collections::BTreeMap::<String, u64>::new();
-    for entity in entities.iter() {
-        let kind = entity
-            .get("kind")
-            .and_then(Value::as_str)
-            .filter(|value| !value.is_empty())
-            .unwrap_or("unknown");
-        *by_kind.entry(kind.to_string()).or_default() += 1;
-        let category = entity
-            .get("category")
-            .and_then(Value::as_str)
-            .filter(|value| !value.is_empty())
-            .unwrap_or("unknown");
-        *by_category.entry(category.to_string()).or_default() += 1;
-    }
+    let offset = args
+        .get("offset")
+        .and_then(Value::as_u64)
+        .and_then(|value| usize::try_from(value).ok())
+        .unwrap_or(0);
     let limit = args
         .get("limit")
         .and_then(Value::as_u64)
         .map_or(500, |value| value.clamp(1, 4096) as usize);
-    let truncated = matched > limit;
-    if truncated {
-        entities.truncate(limit);
-    }
-    if args.get("compact").and_then(Value::as_bool).unwrap_or(true) {
-        for entity in entities.iter_mut() {
-            let mut projected = serde_json::Map::new();
-            for key in [
-                "id",
-                "name",
-                "kind",
-                "category",
-                "model_path",
-                "blueprint_id",
-                "box_shape",
-            ] {
-                if let Some(value) = entity.get(key).filter(|value| !value.is_null()) {
-                    projected.insert(key.to_string(), value.clone());
-                }
-            }
-            for key in ["has_script", "physics_enabled", "merged"] {
-                if entity.get(key).and_then(Value::as_bool) == Some(true) {
-                    projected.insert(key.to_string(), Value::Bool(true));
-                }
-            }
-            if let Some(position) = entity.get("position") {
-                projected.insert("position".to_string(), position.clone());
-            }
-            *entity = Value::Object(projected);
+    let (total, matched, page, next_offset, byte_capped, counts) = {
+        let Some(entities) = event.get_mut("entities").and_then(Value::as_array_mut) else {
+            return Ok(());
+        };
+        let total = entities.len();
+        entities.retain(|entity| {
+            name_filter.as_ref().is_none_or(|wanted| {
+                entity
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|name| name.to_lowercase().contains(wanted))
+            }) && exact(entity, "category", &category_filter)
+                && exact(entity, "kind", &kind_filter)
+                && exact(entity, "blueprint_id", &blueprint_filter)
+                && bounds.contains(entity.get("position"))
+        });
+        let matched = entities.len();
+        let mut by_kind = std::collections::BTreeMap::<String, u64>::new();
+        let mut by_category = std::collections::BTreeMap::<String, u64>::new();
+        for entity in entities.iter() {
+            let kind = entity
+                .get("kind")
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty())
+                .unwrap_or("unknown");
+            *by_kind.entry(kind.to_string()).or_default() += 1;
+            let category = entity
+                .get("category")
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty())
+                .unwrap_or("unknown");
+            *by_category.entry(category.to_string()).or_default() += 1;
         }
-    }
+        let counts = json!({"byKind": by_kind, "byCategory": by_category});
+        let counts_len = serde_json::to_string(&counts).map_or(64, |text| text.len());
+        let budget = super::events::MAX_PAGE_BYTES.saturating_sub(240 + counts_len);
+        let start = offset.min(matched);
+        let mut page: Vec<Value> = Vec::new();
+        let mut bytes = 0usize;
+        let mut index = start;
+        while index < matched && page.len() < limit {
+            let projected = project_entity(&entities[index], &fields);
+            let size = serde_json::to_string(&projected).map_or(0, |text| text.len());
+            if !page.is_empty() && bytes + size + 1 > budget {
+                break;
+            }
+            bytes += size + 1;
+            page.push(projected);
+            index += 1;
+        }
+        let next_offset = (start + page.len() < matched).then_some(start + page.len());
+        let byte_capped = next_offset.is_some() && page.len() < limit;
+        (total, matched, page, next_offset, byte_capped, counts)
+    };
     if let Some(object) = event.as_object_mut() {
+        object.insert("entities".into(), Value::Array(page));
         object.insert("total".into(), json!(total));
         object.insert("matched".into(), json!(matched));
-        object.insert("truncated".into(), Value::Bool(truncated));
+        object.insert("offset".into(), json!(offset));
         object.insert(
-            "counts".into(),
-            json!({"byKind": by_kind, "byCategory": by_category}),
+            "next_offset".into(),
+            next_offset.map_or(Value::Null, |value| json!(value)),
         );
+        object.insert("truncated".into(), Value::Bool(next_offset.is_some()));
+        object.insert("byte_capped".into(), Value::Bool(byte_capped));
+        object.insert("counts".into(), counts);
     }
+    Ok(())
 }
 
 /// Projects an `entity_list` event to one entity, keeping its full fields.
@@ -669,24 +863,167 @@ mod tests {
             {"id":1,"name":"Red Door","category":"object","kind":"model","model_path":"model_door","position":[1.0,2.0,3.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0],"has_script":true,"physics_enabled":false},
             {"id":2,"name":"Floor","category":"environment","kind":"scenario","position":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0],"has_script":false,"physics_enabled":true}
         ]});
-        shape_entity_list(&mut event, &json!({"name":"door"}));
+        shape_entity_list(&mut event, &json!({"name":"door"})).unwrap();
         assert_eq!(event["entities"].as_array().unwrap().len(), 1);
         assert_eq!(event["entities"][0]["name"], "Red Door");
-        assert_eq!(event["entities"][0]["has_script"], true);
+        assert!(event["entities"][0].get("has_script").is_none());
         assert!(event["entities"][0].get("rotation").is_none());
         assert_eq!(event["total"], 2);
         assert_eq!(event["matched"], 1);
+        assert_eq!(event["offset"], 0);
+        assert!(event["next_offset"].is_null());
         assert_eq!(event["truncated"], false);
 
         let mut event = json!({"entities":[
             {"id":1,"name":"A","kind":"model"},
             {"id":2,"name":"B","kind":"model"}
         ]});
-        shape_entity_list(&mut event, &json!({"limit":1}));
+        shape_entity_list(&mut event, &json!({"limit":1})).unwrap();
         assert_eq!(event["entities"].as_array().unwrap().len(), 1);
         assert_eq!(event["matched"], 2);
+        assert_eq!(event["next_offset"], 1);
         assert_eq!(event["truncated"], true);
+        assert_eq!(event["byte_capped"], false);
         assert_eq!(event["counts"]["byKind"]["model"], 2);
+    }
+
+    #[test]
+    fn entity_list_selects_fields_filters_box_and_paginates() {
+        let entity = |id: u32, name: &str, x: f32| {
+            json!({
+                "id": id,
+                "name": name,
+                "kind": "model",
+                "category": "object",
+                "position": [x, 0.0, 0.0],
+                "rotation": [0.0, 0.0, 0.0, 1.0],
+                "scale": [1.0, 1.0, 1.0],
+                "box_shape": {
+                    "shape": "cube", "width": 2.0, "height": 3.0, "depth": 4.0,
+                    "texture_path": "library:stone", "collision": true,
+                    "color": [1.0, 1.0, 1.0, 1.0]
+                },
+                "physics_enabled": true,
+                "physics_type": "static",
+                "interactable": true
+            })
+        };
+        let mut event =
+            json!({"entities":[entity(1,"A",1.0), entity(2,"B",5.0), entity(3,"C",9.0)]});
+        shape_entity_list(
+            &mut event,
+            &json!({
+                "min": [0.0, -1.0, -1.0],
+                "max": [6.0, 1.0, 1.0],
+                "fields": ["id", "box_shape", "physics", "interactable"]
+            }),
+        )
+        .unwrap();
+        assert_eq!(event["matched"], 2);
+        assert_eq!(event["entities"].as_array().unwrap().len(), 2);
+        let first = &event["entities"][0];
+        assert_eq!(first["box_shape"]["shape"], "cube");
+        assert_eq!(first["box_shape"]["width"], 2.0);
+        assert_eq!(first["box_shape"]["texture"], "library:stone");
+        assert_eq!(first["box_shape"]["collision"], true);
+        assert!(first["box_shape"].get("color").is_none());
+        assert_eq!(first["physics"]["enabled"], true);
+        assert_eq!(first["physics"]["type"], "static");
+        assert_eq!(first["interactable"], true);
+        assert!(first.get("position").is_none());
+        assert!(first.get("name").is_none());
+
+        let mut page =
+            json!({"entities":[entity(1,"A",1.0), entity(2,"B",5.0), entity(3,"C",9.0)]});
+        shape_entity_list(
+            &mut page,
+            &json!({"offset":1, "limit":1, "fields":["id","name"]}),
+        )
+        .unwrap();
+        assert_eq!(page["entities"].as_array().unwrap().len(), 1);
+        assert_eq!(page["entities"][0]["id"], 2);
+        assert_eq!(page["matched"], 3);
+        assert_eq!(page["next_offset"], 2);
+        assert_eq!(page["byte_capped"], false);
+
+        let mut bad = json!({"entities":[]});
+        assert!(shape_entity_list(&mut bad, &json!({"fields":["nope"]})).is_err());
+        assert!(shape_entity_list(&mut bad, &json!({"min":[0.0,0.0]})).is_err());
+    }
+
+    #[test]
+    fn entity_list_caps_pages_by_bytes_and_continues_without_gaps() {
+        let entities: Vec<Value> = (0..150)
+            .map(|id| json!({"id": id, "name": format!("Entity_{id}"), "kind": "model", "category": "object", "position": [id as f32, 0.0, 0.0]}))
+            .collect();
+        let mut event = json!({"event": "entity_list", "entities": entities});
+        shape_entity_list(&mut event, &json!({"limit": 500})).unwrap();
+        let first_page = event["entities"].as_array().unwrap().len();
+        assert!(first_page > 0 && first_page < 150);
+        assert_eq!(event["next_offset"], first_page);
+        assert_eq!(event["byte_capped"], true);
+        assert_eq!(event["truncated"], true);
+        assert!(
+            serde_json::to_string(&event).unwrap().len()
+                <= crate::editor::mcp::events::MAX_PAGE_BYTES
+        );
+        let mut seen = first_page;
+        let mut cursor = event["next_offset"].as_u64();
+        while let Some(next) = cursor {
+            let entities: Vec<Value> = (0..150)
+                .map(|id| json!({"id": id, "name": format!("Entity_{id}"), "kind": "model", "category": "object", "position": [id as f32, 0.0, 0.0]}))
+                .collect();
+            let mut page = json!({"event": "entity_list", "entities": entities});
+            shape_entity_list(&mut page, &json!({"offset": next, "limit": 500})).unwrap();
+            seen += page["entities"].as_array().unwrap().len();
+            cursor = page["next_offset"].as_u64();
+        }
+        assert_eq!(seen, 150);
+    }
+
+    #[test]
+    fn engine_events_pages_and_reports_has_more_and_last_seq() {
+        let log = EventLog::new();
+        for i in 1..=5 {
+            log.record(json!({"event": "tick", "i": i}));
+        }
+        log.record(json!({"event": "other"}));
+        let mut call = call_ok;
+        let req = json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"engine_events","arguments":{"event":"tick","limit":2,"after_seq":0}}});
+        let resp = handle_rpc_with_log(&req, &mut call, &log).unwrap();
+        let first: Value =
+            serde_json::from_str(resp["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(first["events"].as_array().unwrap().len(), 2);
+        assert_eq!(first["events"][0]["mcpSeq"], 1);
+        assert_eq!(first["has_more"], true);
+        assert_eq!(first["last_seq"], 2);
+        let req = json!({"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"engine_events","arguments":{"event":"tick","limit":10,"after_seq": first["last_seq"]}}});
+        let resp = handle_rpc_with_log(&req, &mut call, &log).unwrap();
+        let second: Value =
+            serde_json::from_str(resp["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        let events = second["events"].as_array().unwrap();
+        assert_eq!(events.len(), 3);
+        assert_eq!(events[0]["mcpSeq"], 3);
+        assert_eq!(events[2]["mcpSeq"], 5);
+        assert_eq!(second["has_more"], false);
+        assert_eq!(second["last_seq"], 5);
+    }
+
+    #[test]
+    fn engine_events_caps_by_bytes_without_dropping_tail() {
+        let log = EventLog::new();
+        for i in 1..=20 {
+            log.record(json!({"event": "big", "i": i, "pad": "x".repeat(600)}));
+        }
+        let page = log.page(0, 20, Some("big"));
+        let events = page["events"].as_array().unwrap();
+        assert!(events.len() < 20);
+        assert_eq!(page["has_more"], true);
+        assert_eq!(page["byte_capped"], true);
+        let last = page["last_seq"].as_u64().unwrap();
+        assert_eq!(events.last().unwrap()["mcpSeq"], last);
+        let next = log.page(last, 20, Some("big"));
+        assert_eq!(next["events"][0]["mcpSeq"], last + 1);
     }
 
     #[test]

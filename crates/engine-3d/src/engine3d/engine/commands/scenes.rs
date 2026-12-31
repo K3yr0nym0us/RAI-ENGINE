@@ -110,12 +110,25 @@ impl State {
                 box_shape: save_meta
                     .as_ref()
                     .and_then(|meta| meta.box_shape.as_ref())
-                    .map(|shape| shape.shape.clone()),
+                    .map(|shape| crate::engine3d::ipc::EntityListBoxShape {
+                        shape: shape.shape.clone(),
+                        width: shape.width,
+                        height: shape.height,
+                        depth: shape.depth,
+                        texture: shape.texture_path.clone(),
+                        collision: shape.collision,
+                    }),
                 merged: save_meta
                     .as_ref()
                     .is_some_and(|meta| meta.merged_mesh.is_some()),
                 has_script,
                 physics_enabled: self.physics.has_physics(id),
+                physics_type: Some(self.physics.get_body_type(id).to_string())
+                    .filter(|kind| !kind.is_empty()),
+                interactable: self
+                    .world
+                    .get::<crate::engine3d::ecs::Interactable>(id)
+                    .is_some_and(|cfg| cfg.enabled),
             });
         }
         send_event(&EngineEvent::EntityList { entities });

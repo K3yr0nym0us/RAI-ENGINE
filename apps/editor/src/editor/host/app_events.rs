@@ -82,7 +82,16 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                     let _ = call.reply.send(Err("editor window is not ready".into()));
                 }
             }
-            UserEvent::EngineEvent(value) => {
+            UserEvent::EngineEvent(mut value) => {
+                if value.get("event").and_then(Value::as_str) == Some("entity_list")
+                    && let Some(editor) = self.editor.as_mut()
+                {
+                    let scene_id = editor.app.active_scene_id();
+                    editor
+                        .app
+                        .coordination
+                        .decorate_entity_list(&mut value, scene_id);
+                }
                 crate::editor::mcp::record_engine_event(&value);
                 // Las miniaturas llevan píxeles RGBA: se enrutan al backend de
                 // previews y no pasan por el log ni por el handler general.

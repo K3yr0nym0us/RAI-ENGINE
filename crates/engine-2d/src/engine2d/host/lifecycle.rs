@@ -321,6 +321,25 @@ impl super::App {
             .map(|camera| [camera.x, camera.y])
     }
 
+    /// Alive entity ids of the active scene, excluding internal `__` ghosts.
+    pub fn entity_ids(&self) -> Vec<u32> {
+        let Some(state) = self.state.as_ref() else {
+            return Vec::new();
+        };
+        state
+            .world
+            .entities()
+            .iter()
+            .copied()
+            .filter(|&id| {
+                state
+                    .world
+                    .get::<crate::engine2d::ecs::NameComponent>(id)
+                    .is_none_or(|name| !name.name.starts_with("__"))
+            })
+            .collect()
+    }
+
     /// Despacha un comando ya parseado (el editor lo usa in-process).
     pub fn handle_command(&mut self, cmd: EngineCommand) {
         let exiting_play = matches!(
