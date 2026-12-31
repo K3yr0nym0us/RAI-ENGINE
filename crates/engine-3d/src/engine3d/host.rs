@@ -2,6 +2,7 @@
 
 mod app_state;
 mod commands;
+mod cursor_events;
 mod drag;
 mod input;
 mod input_injection;

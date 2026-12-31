@@ -96,7 +96,10 @@ pub use world_bounds::WorldBounds3D;
 
 pub mod gizmo_drag;
 pub mod helpers;
+pub mod model_bounds_memo;
 pub mod model_ops;
+pub mod pick_accel;
+pub mod pick_cursor;
 pub mod picking;
 
 pub use self::helpers::*;

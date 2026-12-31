@@ -1,6 +1,10 @@
 //! Raycast y selección de entidades y ejes del gizmo.
 
 use super::*;
+use crate::engine3d::config_3d::pick_accel::{
+    PickCandidate, PickScratch, candidate_can_beat, sort_pick_candidates,
+};
+use crate::engine3d::mesh::ray_aabb_entry;
 
 /// Radio de agarre en pantalla de un emisor (el mismo para pick y resaltado).
 const EMITTER_PICK_RADIUS_PX: f32 = 28.0;
@@ -55,63 +59,6 @@ fn emitter_circle_color(hovered: bool, suppress_mouse_hover: bool) -> [f32; 4] {
     }
 }
 
-/// Two-sided ray/triangle hit distance (Möller–Trumbore), in the ray's own
-/// parameter scale. Pure geometry helper shared by entity picking and tests.
-fn ray_triangle_distance(
-    origin: glam::Vec3,
-    dir: glam::Vec3,
-    a: glam::Vec3,
-    b: glam::Vec3,
-    c: glam::Vec3,
-) -> Option<f32> {
-    let (e1, e2) = (b - a, c - a);
-    let h = dir.cross(e2);
-    let det = e1.dot(h);
-    if det.abs() < 1e-10 {
-        return None;
-    }
-    let s = origin - a;
-    let u = s.dot(h) / det;
-    let q = s.cross(e1);
-    let v = dir.dot(q) / det;
-    if u < -1e-5 || v < -1e-5 || u + v > 1.0 + 1e-5 {
-        return None;
-    }
-    let t = e2.dot(q) / det;
-    (t > 1e-4).then_some(t)
-}
-
-/// Nearest ray/triangle hit over cached CPU triangle data. Does not allocate
-/// or rebuild anything per mouse move.
-pub(crate) fn ray_mesh_distance(
-    positions: &[[f32; 3]],
-    indices: &[u32],
-    origin: glam::Vec3,
-    dir: glam::Vec3,
-) -> Option<f32> {
-    let mut best: Option<f32> = None;
-    for tri in indices.as_chunks::<3>().0 {
-        let (Some(&pa), Some(&pb), Some(&pc)) = (
-            positions.get(tri[0] as usize),
-            positions.get(tri[1] as usize),
-            positions.get(tri[2] as usize),
-        ) else {
-            continue;
-        };
-        if let Some(t) = ray_triangle_distance(
-            origin,
-            dir,
-            glam::Vec3::from_array(pa),
-            glam::Vec3::from_array(pb),
-            glam::Vec3::from_array(pc),
-        ) && best.is_none_or(|b| t < b)
-        {
-            best = Some(t);
-        }
-    }
-    best
-}
-
 /// Disco relleno en el plano de la cámara para marcar la zona clickeable.
 /// Un único color en todos los vértices: se ve como un área homogénea.
 fn filled_disc(
@@ -149,7 +96,7 @@ fn filled_hover_disc(
 }
 
 impl State {
-    pub fn entity_at_pixel(&self, pixel_x: f32, pixel_y: f32) -> Option<EntityId> {
+    pub fn entity_at_pixel(&mut self, pixel_x: f32, pixel_y: f32) -> Option<EntityId> {
         self.ray_cast(pixel_x, pixel_y)
     }
 
@@ -294,14 +241,15 @@ impl State {
             return;
         }
         *any_geometry = true;
-        if let Some(t) = ray_mesh_distance(&mesh.rt_positions, &mesh.rt_indices, origin, dir)
+        let limit = best.unwrap_or(f32::INFINITY);
+        if let Some(t) = mesh.pick_ray_distance_below(origin, dir, limit)
             && best.is_none_or(|b| t < b)
         {
             *best = Some(t);
         }
     }
 
-    pub fn ray_cast(&self, pixel_x: f32, pixel_y: f32) -> Option<EntityId> {
+    pub fn ray_cast(&mut self, pixel_x: f32, pixel_y: f32) -> Option<EntityId> {
         use glam::Vec4;
 
         if let Some(id) = self.sun_at_pixel(pixel_x, pixel_y) {
@@ -324,8 +272,22 @@ impl State {
         let world_dir = (inv_view * view_dir).truncate().normalize();
         let ray_origin = self.camera_world_position();
 
-        let mut closest: Option<(f32, EntityId)> = None;
-        let mut memo = crate::engine3d::config_3d::model_ops::ModelBoundsMemo::default();
+        let mut scratch = std::mem::take(&mut self.pick_scratch);
+        let hit = self.ray_cast_sorted(ray_origin, world_dir, &mut scratch);
+        self.pick_scratch = scratch;
+        hit
+    }
+
+    /// Broad phase sorted by AABB entry distance: stops as soon as the next
+    /// box starts beyond the closest real-geometry hit found so far.
+    fn ray_cast_sorted(
+        &self,
+        ray_origin: GlamVec3,
+        world_dir: GlamVec3,
+        scratch: &mut PickScratch,
+    ) -> Option<EntityId> {
+        scratch.candidates.clear();
+        let mut memo = crate::engine3d::config_3d::model_bounds_memo::ModelBoundsMemo::default();
         let local_aabb = self.world.storage::<MeshLocalAabb>();
         for &entity in self.world.entities() {
             if self.world.get::<NonSelectable>(entity).is_some() {
@@ -341,17 +303,40 @@ impl State {
             } else {
                 self.entity_world_pick_aabb_with_storage(entity, transform, &mut memo, local_aabb)
             };
-            if closest.is_some_and(|(ct, _)| {
-                Self::ray_intersects_aabb(ray_origin, world_dir, center, half)
-                    .is_none_or(|broad| broad >= ct)
-            }) {
+            let Some(entry) = ray_aabb_entry(
+                ray_origin,
+                world_dir,
+                (center - half).to_array(),
+                (center + half).to_array(),
+            ) else {
                 continue;
+            };
+            scratch.candidates.push(PickCandidate {
+                entry,
+                entity,
+                center,
+                half,
+            });
+        }
+        sort_pick_candidates(&mut scratch.candidates);
+        let mut closest: Option<(f32, EntityId)> = None;
+        for candidate in &scratch.candidates {
+            if !candidate_can_beat(candidate.entry, closest.map(|(t, _)| t)) {
+                break;
             }
-            if let Some(t) =
-                self.entity_ray_distance(entity, transform, center, half, ray_origin, world_dir)
-                && closest.is_none_or(|(ct, _)| t < ct)
+            let Some(transform) = self.world.get::<Transform>(candidate.entity) else {
+                continue;
+            };
+            if let Some(t) = self.entity_ray_distance(
+                candidate.entity,
+                transform,
+                candidate.center,
+                candidate.half,
+                ray_origin,
+                world_dir,
+            ) && closest.is_none_or(|(ct, _)| t < ct)
             {
-                closest = Some((t, entity));
+                closest = Some((t, candidate.entity));
             }
         }
         closest.map(|(_, id)| id)
@@ -636,7 +621,7 @@ impl State {
         self.selected_entities.contains(&id) || self.selected_entity == Some(id)
     }
 
-    pub fn selected_entity_at_pixel(&self, pixel_x: f32, pixel_y: f32) -> Option<EntityId> {
+    pub fn selected_entity_at_pixel(&mut self, pixel_x: f32, pixel_y: f32) -> Option<EntityId> {
         let hit = self.ray_cast(pixel_x, pixel_y)?;
         if self.is_entity_selected(hit) {
             Some(hit)
@@ -709,6 +694,7 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine3d::mesh::ray_mesh_distance;
 
     #[test]
     fn hover_disc_is_filled_and_uses_one_uniform_color() {

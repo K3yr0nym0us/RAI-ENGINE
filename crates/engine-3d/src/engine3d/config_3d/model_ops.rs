@@ -1,40 +1,10 @@
 //! Carga y reemplazo de modelos, física derivada de la malla y AABB de picking.
 
 use super::*;
+use crate::engine3d::config_3d::model_bounds_memo::ModelBoundsMemo;
 use crate::engine3d::config_3d::static_model_cache::StaticModelCacheOutcome;
 
 type LocalBounds = Option<([f32; 3], [f32; 3])>;
-
-#[derive(Clone, Copy)]
-struct CachedBounds {
-    bounds: LocalBounds,
-    fbx: bool,
-}
-
-/// Local bounds by model path for one pass over the entities. It borrows the `State`
-/// it was filled from, so nothing can change while it is alive.
-#[derive(Default)]
-pub(crate) struct ModelBoundsMemo<'a> {
-    by_path: crate::engine3d::ecs::FastHashMap<&'a str, CachedBounds>,
-}
-
-impl<'a> ModelBoundsMemo<'a> {
-    fn resolve_cached(
-        &mut self,
-        path: &'a str,
-        resolve: impl FnOnce() -> LocalBounds,
-    ) -> CachedBounds {
-        *self.by_path.entry(path).or_insert_with(|| CachedBounds {
-            bounds: resolve(),
-            fbx: crate::engine3d::config_3d::is_fbx_model_path(path),
-        })
-    }
-
-    #[cfg(test)]
-    fn resolve(&mut self, path: &'a str, resolve: impl FnOnce() -> LocalBounds) -> LocalBounds {
-        self.resolve_cached(path, resolve).bounds
-    }
-}
 
 /// Model path stored in an entity's save meta, same rules as `entity_asset_path_ref`.
 fn meta_asset_path(meta: &crate::engine3d::entity_save_meta::EntitySaveMeta) -> Option<&str> {

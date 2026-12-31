@@ -1,4 +1,5 @@
 mod instance;
+mod pick_bvh;
 mod primitives;
 mod rounded_box;
 mod shapes;
@@ -7,6 +8,7 @@ mod upload;
 mod vertex;
 
 pub use instance::*;
+pub(crate) use pick_bvh::*;
 pub use primitives::*;
 pub use rounded_box::*;
 pub use shapes::*;

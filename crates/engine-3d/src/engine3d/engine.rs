@@ -200,6 +200,10 @@ pub struct State {
     pub embedded: bool,
     /// Última posición del cursor en píxeles del viewport (ghost de herramientas).
     pub tool_cursor_pixels: Option<(f32, f32)>,
+    /// Scratch reutilizable de la fase amplia de picking (sin asignaciones por pick).
+    pub(crate) pick_scratch: crate::engine3d::config_3d::pick_accel::PickScratch,
+    /// Coalescencia por frame de hover y previews de herramienta.
+    pub(crate) cursor_pick: crate::engine3d::config_3d::pick_cursor::CursorPickState,
     pub quick_build_preview_path: Option<String>,
     pub quick_build_preview_kind: Option<String>,
     pub quick_build_preview_scale: Option<[f32; 3]>,

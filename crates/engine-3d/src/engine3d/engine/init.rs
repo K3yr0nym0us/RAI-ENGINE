@@ -246,6 +246,8 @@ impl State {
             engine_window_focused: true,
             embedded: false,
             tool_cursor_pixels: None,
+            pick_scratch: Default::default(),
+            cursor_pick: Default::default(),
             quick_build_preview_path: None,
             quick_build_preview_kind: None,
             quick_build_preview_scale: None,

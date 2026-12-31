@@ -4,7 +4,6 @@ use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, W
 use winit::keyboard::KeyCode;
 use winit::window::CursorGrabMode;
 
-use crate::engine3d::config_3d::editor_viewport_controls;
 use crate::engine3d::config_3d::plane_tool_rotate_dbg;
 use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent};
 use rai_engine_core::platform::{query_ctrl_held_os, query_shift_held_os};
@@ -12,10 +11,9 @@ use rai_engine_core::player_ui::game_menu::MenuSetting;
 
 use super::app_state::App;
 use super::drag::{
-    ENTITY_CLICK_DRAG_THRESHOLD_PX, EntityDragMode, cancel_entity_grab, clear_entity_drag_fields,
+    ENTITY_CLICK_DRAG_THRESHOLD_PX, cancel_entity_grab, clear_entity_drag_fields,
     finish_entity_drag_fields, finish_entity_grab_confirm, rotation_drag_active,
     set_viewport_transform_constraint, try_begin_entity_drag_at_press, try_begin_entity_grab,
-    try_promote_left_click_to_entity_drag,
 };
 use super::input::{
     is_plane_tool_rotate_key, key_code_from_physical, map_gamepad_control_key,
@@ -24,36 +22,6 @@ use super::input::{
 use super::input_injection::{play_game_key, play_menu_key};
 
 impl App {
-    /// Movimiento relativo del ratón (DeviceEvent::MouseMotion) durante play.
-    pub fn handle_device_motion(&mut self, delta_x: f32, delta_y: f32) {
-        if !self.cursor_captured {
-            return;
-        }
-        let Some((delta_x, delta_y)) = self.filter_device_motion(delta_x, delta_y) else {
-            return;
-        };
-        if let Some(state) = self.state.as_mut() {
-            if state.is_play_controller_active() {
-                state.apply_fps_mouse_look(delta_x, delta_y);
-            } else if self.editor_fly_capture && self.mouse_right && !state.is_preview_playing() {
-                // Con el cursor capturado usamos el movimiento relativo, como
-                // en play: el cursor se mantiene fijo y nunca llega al borde.
-                state.editor_fly_look(delta_x, delta_y);
-                // `CursorGrabMode::Locked` inmoviliza el cursor, así que
-                // `CursorMoved` no puede ver la órbita: acumulamos el
-                // movimiento relativo para descartar el click derecho al
-                // arrastrar (igual que el umbral de `CursorMoved`).
-                self.right_click_motion.0 += delta_x;
-                self.right_click_motion.1 += delta_y;
-                if self.right_click_motion.0.abs() >= ENTITY_CLICK_DRAG_THRESHOLD_PX
-                    || self.right_click_motion.1.abs() >= ENTITY_CLICK_DRAG_THRESHOLD_PX
-                {
-                    self.right_click_pos = None;
-                }
-            }
-        }
-    }
-
     /// Avanza simulación e input de play sin renderizar (el render lo decide el host).
     pub fn frame_update(&mut self) {
         let menu_open = self
@@ -95,6 +63,12 @@ impl App {
         state.poll_and_advance_model_preloads(
             crate::engine3d::config_3d::static_model_cache::MODEL_GPU_PARTS_PER_FRAME,
         );
+        let flying = state.editor_fly_active() && {
+            let (forward, right, up, _) =
+                crate::engine3d::config_3d::editor_fly::fly_axes_from_keys(&self.editor_keys);
+            self.mouse_right || self.mouse_middle || forward != 0.0 || right != 0.0 || up != 0.0
+        };
+        state.update_cursor_pick(flying);
         state.update();
         if !state.embedded
             && state
@@ -212,6 +186,14 @@ impl App {
         if matches!(event, WindowEvent::RedrawRequested) {
             self.frame_update();
             return self.quit_requested;
+        }
+        if let WindowEvent::CursorMoved { position, .. } = &event {
+            let cur = (position.x as f32, position.y as f32);
+            if let Some(state) = self.state.as_mut() {
+                state.egui_hud_on_window_event(&event);
+            }
+            super::cursor_events::cursor_moved(self, cur);
+            return false;
         }
         let mut release_cursor_on_focus_loss = false;
         let mut recapture_cursor_on_focus_gain = false;
@@ -427,6 +409,7 @@ impl App {
                                         state.ctrl_held = ctrl_active;
                                         // Placement must see the same Shift as the ghost.
                                         state.shift_held = self.shift_held || query_shift_held_os();
+                                        state.flush_pending_tool_cursor();
                                         match &state.active_tool {
                                             crate::engine3d::config_compat::ActiveTool::QuickBuildPlace {
                                                 ..
@@ -543,7 +526,11 @@ impl App {
                                     && !state.sculpt_is_active()
                                     && !state.cut_is_active();
                                 if state.terraform_is_active() {
+                                    state.flush_pending_tool_cursor();
                                     state.terraform_press(-1);
+                                }
+                                if state.sculpt_is_active() {
+                                    state.flush_pending_tool_cursor();
                                 }
                                 state.sculpt_press(true);
                                 self.right_click_pos = if arm { self.last_cursor } else { None };
@@ -643,191 +630,6 @@ impl App {
                         // Sin esto, el siguiente arrastre hereda el delta del punto donde se soltó.
                         self.last_cursor = None;
                     }
-                }
-                WindowEvent::CursorMoved { position, .. } => {
-                    let cur = (position.x as f32, position.y as f32);
-                    if state.player_ui_edit_active
-                        && (state.player_ui_text_drag.is_some()
-                            || state.player_ui_object_draw_active())
-                    {
-                        let shift_active = self.shift_held || query_shift_held_os();
-                        self.shift_held = shift_active;
-                        state.shift_held = shift_active;
-                        // Authoritative, not sticky: `self.ctrl_held || OS`
-                        // written back here could never clear if a Ctrl keyup
-                        // was lost (modal/text-field focus), snapping every drag.
-                        let ctrl_active = rai_engine_core::platform::ctrl_snap_active(
-                            query_ctrl_held_os(),
-                            self.ctrl_held,
-                        );
-                        self.ctrl_held = ctrl_active;
-                        state.ctrl_held = ctrl_active;
-                        state.player_ui_mouse_move(cur.0, cur.1);
-                        self.last_cursor = Some(cur);
-                        return false;
-                    }
-                    if state.ui_menu_open() && state.is_preview_playing() {
-                        // Con el menú abierto el movimiento es del HUD egui
-                        // (ya alimentado arriba); aquí solo se conserva el
-                        // cursor y no se despacha al juego.
-                        self.last_cursor = Some(cur);
-                        return false;
-                    }
-                    if self.cursor_captured && state.is_play_controller_active() {
-                        self.last_cursor = None;
-                        return false;
-                    }
-                    if state.is_preview_playing() {
-                        clear_entity_drag_fields(
-                            &mut self.entity_drag,
-                            &mut self.entity_drag_start,
-                            state,
-                        );
-                    }
-                    if !state.is_preview_playing() {
-                        let is_placement_tool =
-                            crate::engine3d::config_compat::is_editor_placement_tool(
-                                &state.active_tool,
-                            );
-                        if is_placement_tool {
-                            let ctrl_active = self.ctrl_held || query_ctrl_held_os();
-                            state.ctrl_held = ctrl_active;
-                            state.shift_held = self.shift_held || query_shift_held_os();
-                            state.update_tool_overlay_cursor_3d(cur.0, cur.1);
-                        }
-                    }
-                    if let Some((lx, ly)) = self.last_cursor {
-                        let dx = cur.0 - lx;
-                        let dy = cur.1 - ly;
-                        // Si el RMB se movió, fue órbita y no un click derecho.
-                        if let Some((sx, sy)) = self.right_click_pos
-                            && ((cur.0 - sx).abs() >= ENTITY_CLICK_DRAG_THRESHOLD_PX
-                                || (cur.1 - sy).abs() >= ENTITY_CLICK_DRAG_THRESHOLD_PX)
-                        {
-                            self.right_click_pos = None;
-                        }
-                        if let Some(press) = self.left_click_pos {
-                            try_promote_left_click_to_entity_drag(
-                                &mut self.entity_drag,
-                                &mut self.entity_drag_start,
-                                &mut self.left_click_pos,
-                                state,
-                                press,
-                                cur,
-                            );
-                        }
-                        if state.is_play_controller_active() {
-                            state.apply_fps_mouse_look(dx, dy);
-                        }
-                        if !state.is_preview_playing() {
-                            let shift_active = self.shift_held || query_shift_held_os();
-                            self.shift_held = shift_active;
-                            state.shift_held = shift_active;
-                            let ctrl_active = self.ctrl_held || query_ctrl_held_os();
-                            self.ctrl_held = ctrl_active;
-                            state.ctrl_held = ctrl_active;
-
-                            if let Some(session) = self.entity_grab.as_ref() {
-                                // Shift snaps to the grid, Ctrl is fine movement.
-                                state.set_snap_hint_visible(shift_active);
-                                state.apply_viewport_grab(
-                                    session.plane_point,
-                                    session.plane_normal,
-                                    &session.start_snapshots,
-                                    session.start_world,
-                                    cur,
-                                    session.constraint_axis,
-                                    ctrl_active,
-                                    shift_active,
-                                );
-                            } else {
-                                match self.entity_drag {
-                                    Some(EntityDragMode::GizmoTranslate(axis)) => {
-                                        state.drag_gizmo(
-                                            cur.0,
-                                            cur.1,
-                                            lx,
-                                            ly,
-                                            axis,
-                                            ctrl_active,
-                                            shift_active,
-                                        );
-                                    }
-                                    Some(EntityDragMode::GizmoRotate {
-                                        axis,
-                                        pivot,
-                                        start_mouse,
-                                        plane_u,
-                                        plane_v,
-                                    }) => {
-                                        if let Some(snapshots) = self.entity_drag_start.as_ref() {
-                                            state.drag_gizmo_rotate(
-                                                pivot,
-                                                snapshots,
-                                                start_mouse,
-                                                cur,
-                                                axis,
-                                                plane_u,
-                                                plane_v,
-                                                ctrl_active,
-                                                shift_active,
-                                            );
-                                        }
-                                    }
-                                    Some(EntityDragMode::Free {
-                                        plane_point,
-                                        plane_normal,
-                                        ref mut last_world,
-                                    }) => {
-                                        state.drag_entity_free(
-                                            cur.0,
-                                            cur.1,
-                                            plane_point,
-                                            plane_normal,
-                                            last_world,
-                                            ctrl_active,
-                                            shift_active,
-                                        );
-                                    }
-                                    None if self.mouse_right && !self.editor_fly_capture => {
-                                        // RMB sin captura: mirar con el cursor libre.
-                                        // Capturado, `handle_device_motion` ya aplicó
-                                        // el movimiento relativo; no duplicarlo aquí.
-                                        state.editor_fly_look(dx, dy);
-                                    }
-                                    None if self.mouse_middle => {
-                                        let nav =
-                                        editor_viewport_controls::resolve_editor_camera_nav_mode(
-                                            shift_active,
-                                            ctrl_active,
-                                        );
-                                        state.apply_editor_camera_nav(nav, dx, dy);
-                                    }
-                                    None => {}
-                                }
-                            }
-                        }
-                    }
-                    // Hover: solo cuando no se está arrastrando ni navegando cámara
-                    if !state.is_preview_playing()
-                        && !state.player_ui_edit_active
-                        && !self.mouse_middle
-                        && !self.mouse_right
-                        && self.entity_drag.is_none()
-                        && self.entity_grab.is_none()
-                    {
-                        let is_placement_tool =
-                            crate::engine3d::config_compat::is_editor_placement_tool(
-                                &state.active_tool,
-                            );
-                        let is_plane_preview = crate::engine3d::config_compat::is_plane_tool_active(
-                            &state.active_tool,
-                        );
-                        if !is_placement_tool && !is_plane_preview {
-                            state.update_hover(cur.0, cur.1);
-                        }
-                    }
-                    self.last_cursor = Some(cur);
                 }
                 WindowEvent::KeyboardInput { event, .. } => {
                     let KeyEvent {

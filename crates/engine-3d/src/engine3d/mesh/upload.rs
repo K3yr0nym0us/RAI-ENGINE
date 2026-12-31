@@ -35,6 +35,8 @@ pub struct Mesh {
     /// Copia cuantizada que se reescribe en cada `update_dynamic`. Vive en la malla
     /// para no asignar un `Vec` nuevo por frame en el agua (`clear` + `extend`).
     gpu_vertices: Vec<GpuVertex>,
+    /// BVH perezoso de picking sobre `rt_positions`/`rt_indices`.
+    pub(crate) pick_bvh: crate::engine3d::mesh::PickBvhCache,
 }
 
 impl Mesh {
@@ -80,6 +82,7 @@ impl Mesh {
         self.rt_uvs.extend(vertices.iter().map(|vertex| vertex.uv));
         self.rt_indices.clear();
         self.rt_indices.extend_from_slice(indices);
+        self.pick_bvh.invalidate();
         true
     }
 }
@@ -223,6 +226,7 @@ pub fn upload(
         rt_indices: rt_indices_vec,
         rt_index_buffer,
         gpu_vertices: Vec::new(),
+        pick_bvh: Default::default(),
     }
 }
 
@@ -255,6 +259,7 @@ pub fn upload_mapped(gpu: &SharedGpu, vertices: &[Vertex], indices: &[u32], labe
         rt_indices: Vec::new(),
         rt_index_buffer: None,
         gpu_vertices: Vec::new(),
+        pick_bvh: Default::default(),
     };
     let written = mesh.update_dynamic(vertices, indices);
     debug_assert!(written);
@@ -291,6 +296,7 @@ pub fn upload_dynamic(gpu: &SharedGpu, vertices: &[Vertex], indices: &[u32], lab
         rt_indices: Vec::new(),
         rt_index_buffer: None,
         gpu_vertices: Vec::new(),
+        pick_bvh: Default::default(),
     };
     let written = mesh.update_dynamic(vertices, indices);
     debug_assert!(written);
