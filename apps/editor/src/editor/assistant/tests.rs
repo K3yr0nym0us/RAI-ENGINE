@@ -175,6 +175,7 @@ fn streaming_display_hides_thinking_and_tags_without_touching_the_raw_text() {
         streaming: true,
         delivery: MessageDelivery::Received,
         local_id: None,
+        server_message_id: None,
     };
 
     assert_eq!(message.display_text(), "Hola");
@@ -242,6 +243,7 @@ fn history_is_capped() {
             streaming: false,
             delivery: MessageDelivery::Received,
             local_id: None,
+            server_message_id: None,
         });
     }
 
@@ -656,6 +658,7 @@ fn history_arriving_after_a_resume_keeps_messages_sent_meanwhile() {
         streaming: false,
         delivery: MessageDelivery::Received,
         local_id: None,
+        server_message_id: None,
     });
     state.apply_events(vec![AssistantEvent::History(vec![
         ChatMessage {
@@ -664,6 +667,7 @@ fn history_arriving_after_a_resume_keeps_messages_sent_meanwhile() {
             streaming: false,
             delivery: MessageDelivery::Received,
             local_id: None,
+            server_message_id: None,
         },
         ChatMessage {
             role: Role::Assistant,
@@ -671,6 +675,7 @@ fn history_arriving_after_a_resume_keeps_messages_sent_meanwhile() {
             streaming: false,
             delivery: MessageDelivery::Received,
             local_id: None,
+            server_message_id: None,
         },
     ])]);
 
@@ -693,6 +698,7 @@ fn new_chat_clears_bubbles_and_forgets_the_server_session() {
         streaming: false,
         delivery: MessageDelivery::Received,
         local_id: None,
+        server_message_id: None,
     });
     state.opencode = OpenCodeBackend {
         events: Some(receiver),

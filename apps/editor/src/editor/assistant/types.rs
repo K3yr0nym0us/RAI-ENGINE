@@ -55,6 +55,8 @@ pub struct ChatMessage {
     pub delivery: MessageDelivery,
     /// Editor-local id correlating a user bubble with backend delivery events.
     pub local_id: Option<u64>,
+    /// Server message id; a late tail of the same message updates this bubble.
+    pub server_message_id: Option<String>,
 }
 
 impl ChatMessage {

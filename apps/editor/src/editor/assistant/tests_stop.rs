@@ -1,6 +1,7 @@
 use super::backend::WorkerInput;
 use super::backend::protocol::{
     ChatSession, acquire_session, idle_is_interrupted, idle_precedes_latest_user, session_matches,
+    stability_fallback_due,
 };
 use super::*;
 use crate::editor::cli::Locale;
@@ -164,6 +165,24 @@ fn late_events_from_the_interrupted_turn_do_not_end_the_next_turn() {
 }
 
 #[test]
+fn stability_timer_never_finalizes_active_or_incomplete_messages() {
+    let partial = json!({
+        "id": "msg_a", "type": "assistant", "time": { "created": 1 },
+        "finish": "stop", "content": [{ "type": "text", "text": "Pru" }]
+    });
+    let completed = json!({
+        "id": "msg_a", "type": "assistant",
+        "time": { "created": 1, "completed": 2 },
+        "finish": "stop", "content": [{ "type": "text", "text": "Pruébalo." }]
+    });
+    let long = std::time::Duration::from_secs(60);
+
+    assert!(!stability_fallback_due(Some(true), Some(&completed), long));
+    assert!(!stability_fallback_due(Some(false), Some(&partial), long));
+    assert!(stability_fallback_due(Some(false), Some(&completed), long));
+}
+
+#[test]
 fn interrupted_idle_markers_never_close_a_turn() {
     let interrupted = json!({ "id": "i1", "type": "idle", "outcome": "interrupted" });
     let succeeded = json!({ "id": "i2", "type": "idle", "outcome": "succeeded" });
@@ -197,6 +216,7 @@ fn stop_keeps_history_and_retains_subagent_permission_cards() {
         streaming: false,
         delivery: MessageDelivery::Received,
         local_id: None,
+        server_message_id: None,
     });
     state.messages.push(ChatMessage {
         role: Role::Assistant,
@@ -204,6 +224,7 @@ fn stop_keeps_history_and_retains_subagent_permission_cards() {
         streaming: true,
         delivery: MessageDelivery::Received,
         local_id: None,
+        server_message_id: None,
     });
     state.status = ChatStatus::Streaming;
     let main_request = AssistantPermission {

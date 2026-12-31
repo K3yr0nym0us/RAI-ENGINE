@@ -446,6 +446,7 @@ fn chat_bubble_height_compact_growing_and_capped() {
         streaming: false,
         delivery: MessageDelivery::Received,
         local_id: None,
+        server_message_id: None,
     }];
     let one_h = chat_bubble_height(
         &one,
@@ -506,6 +507,7 @@ fn chat_bubble_height_compact_growing_and_capped() {
             streaming: false,
             delivery: MessageDelivery::Received,
             local_id: None,
+            server_message_id: None,
         })
         .collect();
     let capped = chat_bubble_height(
@@ -946,6 +948,7 @@ fn mood_follows_busy_and_unread_answer() {
         streaming: false,
         delivery: MessageDelivery::Received,
         local_id: None,
+        server_message_id: None,
     });
     app.assistant.unread = true;
     assert_eq!(pet_mood(&app), PetMood::Pointing);

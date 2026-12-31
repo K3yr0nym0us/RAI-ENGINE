@@ -299,6 +299,7 @@ pub(crate) fn history_from_messages(messages: &[Value]) -> Vec<ChatMessage> {
                     streaming: false,
                     delivery: super::super::MessageDelivery::Received,
                     local_id: None,
+                    server_message_id: message_id(message).map(str::to_string),
                 });
             }
             "assistant" => {
@@ -316,6 +317,7 @@ pub(crate) fn history_from_messages(messages: &[Value]) -> Vec<ChatMessage> {
                     streaming: false,
                     delivery: super::super::MessageDelivery::Received,
                     local_id: None,
+                    server_message_id: message_id(message).map(str::to_string),
                 });
             }
             _ => {}
@@ -549,6 +551,32 @@ pub(crate) fn turn_finished(message: &Value) -> bool {
         .unwrap_or("")
         .trim();
     matches!(finish, "stop" | "length" | "error") && !message_has_pending_tools(message)
+}
+
+/// Finalizes a reply when the reply stopped growing.
+const STABILITY_MS: u64 = 45_000;
+
+/// Timer fallback is only valid once the server reports the session inactive
+/// and the last assistant message is completed; never while still active or
+/// mid-stream.
+pub(crate) fn stability_fallback_due(
+    active_now: Option<bool>,
+    last_assistant: Option<&Value>,
+    elapsed: std::time::Duration,
+) -> bool {
+    active_now == Some(false)
+        && elapsed > std::time::Duration::from_millis(STABILITY_MS)
+        && last_assistant
+            .is_some_and(|message| message_completed(message) && turn_finished(message))
+}
+
+/// Whether the server marked this assistant message as fully completed.
+pub(crate) fn message_completed(message: &Value) -> bool {
+    message
+        .get("time")
+        .and_then(|time| time.get("completed"))
+        .and_then(Value::as_f64)
+        .is_some()
 }
 
 pub(crate) fn finish_error(message: &Value) -> Option<String> {

@@ -453,6 +453,7 @@ impl AssistantState {
                         MessageDelivery::Received
                     },
                     local_id: Some(local_id),
+                    server_message_id: None,
                 });
                 self.trim_history();
                 if !was_busy {
@@ -693,6 +694,7 @@ impl AssistantState {
                             streaming: true,
                             delivery: MessageDelivery::Received,
                             local_id: None,
+                            server_message_id: None,
                         });
                         self.trim_history();
                     }
@@ -705,26 +707,28 @@ impl AssistantState {
                     if !self.status.is_busy() {
                         self.status = ChatStatus::Streaming;
                     }
-                    let same_message =
-                        self.streaming_message_id.as_deref() == Some(message_id.as_str());
-                    if same_message
-                        && let Some(message) = self
-                            .messages
-                            .last_mut()
-                            .filter(|message| message.streaming && message.role == Role::Assistant)
-                    {
+                    // One server message is one bubble: match by its server id
+                    // even after the bubble was finalized/history-reloaded so
+                    // a late tail extends the same bubble instead of splitting.
+                    let existing = self.messages.iter().rposition(|message| {
+                        message.role == Role::Assistant
+                            && message.server_message_id.as_deref() == Some(message_id.as_str())
+                    });
+                    if let Some(index) = existing {
+                        let message = &mut self.messages[index];
                         message.text.push_str(&text);
-                    } else {
-                        // Each backend assistant message is its own box: a new
-                        // progress update never extends the previous reply.
-                        self.finish_streaming_message();
+                        message.streaming = true;
                         self.streaming_message_id = Some(message_id);
+                    } else {
+                        self.finish_streaming_message();
+                        self.streaming_message_id = Some(message_id.clone());
                         self.messages.push(ChatMessage {
                             role: Role::Assistant,
                             text,
                             streaming: true,
                             delivery: MessageDelivery::Received,
                             local_id: None,
+                            server_message_id: Some(message_id),
                         });
                         self.trim_history();
                     }
@@ -820,7 +824,11 @@ impl AssistantState {
                     };
                     self.messages = messages;
                     self.messages.extend(tail);
-                    self.streaming_message_id = None;
+                    self.streaming_message_id = self
+                        .messages
+                        .last()
+                        .filter(|message| message.streaming)
+                        .and_then(|message| message.server_message_id.clone());
                     self.history_loaded = true;
                     self.trim_history();
                 }
@@ -829,7 +837,9 @@ impl AssistantState {
                         "assistant",
                         match &result {
                             Ok(()) => "event finished ok".to_string(),
-                            Err(error) => format!("event finished error={error}"),
+                            Err(error) => {
+                                format!("event finished error chars={}", error.chars().count())
+                            }
                         },
                     );
                     self.finish_streaming_message();

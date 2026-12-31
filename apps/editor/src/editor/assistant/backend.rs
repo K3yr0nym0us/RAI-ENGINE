@@ -24,7 +24,7 @@ use protocol::{
     list_session_permissions, list_tree_permissions, make_session_record,
     message_has_pending_tools, message_id, message_text, new_prompt_id, permission_key,
     promote_inbox_item, resolve_model, seed_existing_messages, session_exists_valid,
-    split_permission_key, turn_finished,
+    split_permission_key, stability_fallback_due,
 };
 pub(super) use protocol::{interrupt_session_tree, suspend_other_projects};
 pub(super) use stub::StubBackend;
@@ -33,8 +33,6 @@ const POLL_INTERVAL_MS: u64 = 800;
 /// Poll cadence while the session is idle but may still receive background
 /// subagent reports and permission requests.
 const IDLE_POLL_INTERVAL_MS: u64 = 1_000;
-/// Finalizes a reply when the reply stopped growing.
-const STABILITY_MS: u64 = 45_000;
 /// Hard cap for one turn.
 const MAX_TURN_MS: u64 = 240_000;
 /// Granularity used to notice a cancellation while sleeping between polls.
@@ -824,7 +822,9 @@ fn run_worker(
             if suppress_next_idle || stale {
                 suppress_next_idle = false;
                 reported_idle = latest_id;
-            } else if let Some(idle) = latest {
+            } else if active_now != Some(true)
+                && let Some(idle) = latest
+            {
                 diagnostics::breadcrumb("assistant", "turn idle");
                 reported_idle = latest_id;
                 active_since = None;
@@ -871,10 +871,14 @@ fn run_worker(
                     return;
                 }
             } else if !permission_pending
-                && last_growth.elapsed() > Duration::from_millis(STABILITY_MS)
-                && assistant.last().is_some_and(|m| turn_finished(m))
+                && stability_fallback_due(
+                    active_now,
+                    assistant.last().copied(),
+                    last_growth.elapsed(),
+                )
             {
-                // Fallback only if the server omits the idle marker.
+                // Fallback only if the server omits the idle marker, and only
+                // once the session is inactive and the message is completed.
                 let result = assistant
                     .last()
                     .and_then(|message| finish_error(message))
@@ -970,11 +974,7 @@ fn emit_text(
     if delta.trim().is_empty() {
         return true;
     }
-    let preview: String = delta.chars().take(80).collect();
-    diagnostics::breadcrumb(
-        "assistant",
-        format!("delta id={id} bytes={} text={preview:?}", delta.len()),
-    );
+    diagnostics::breadcrumb("assistant", format!("delta id={id} bytes={}", delta.len()));
     sender
         .send(AssistantEvent::MessageDelta {
             message_id: id.to_string(),

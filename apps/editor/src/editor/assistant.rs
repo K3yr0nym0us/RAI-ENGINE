@@ -31,6 +31,8 @@ mod state;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_fake;
+#[cfg(test)]
 mod tests_server;
 #[cfg(test)]
 mod tests_stop;
