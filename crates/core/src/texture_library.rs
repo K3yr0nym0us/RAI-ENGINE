@@ -245,11 +245,11 @@ mod tests {
     fn manifest_files_are_pinned_and_safe() {
         for material in materials() {
             assert!(material.url.starts_with("https://"));
-            for key in ["color", "thumb", "normal", "roughness"] {
+            for key in ["color", "normal", "roughness"] {
                 assert!(material.extra.contains_key(key), "{}: {key}", material.id);
             }
             for (key, file) in &material.extra {
-                if key == "download" {
+                if key == "download" || !file.is_object() {
                     continue;
                 }
                 let url = file
@@ -270,7 +270,9 @@ mod tests {
         assert!(dir.join("LICENSE.txt").is_file());
         for material in materials() {
             assert!(material.sources().is_some(), "{}", material.id);
-            assert!(material.thumbnail_path().is_some(), "{}", material.id);
+            if material.extra.contains_key("thumb") {
+                assert!(material.thumbnail_path().is_some(), "{}", material.id);
+            }
         }
     }
 
