@@ -187,21 +187,6 @@ function userDataDir() {
   return path.join(configHome, 'RAI-ENGINE')
 }
 
-function copyDirIfChanged(srcDir, destDir) {
-  mkdirSync(destDir, { recursive: true })
-  for (const name of readdirSync(srcDir)) {
-    const src = path.join(srcDir, name)
-    const dest = path.join(destDir, name)
-    const st = statSync(src)
-    if (st.isDirectory()) {
-      copyDirIfChanged(src, dest)
-    } else {
-      if (existsSync(dest) && statSync(dest).size === st.size) continue
-      copyReplace(src, dest)
-    }
-  }
-}
-
 function copyReplace(src, dest) {
   try {
     copyFileSync(src, dest)
@@ -248,13 +233,6 @@ function seedWorldgenDevInstall() {
   const libraryDest = path.join(destDir, WORLDGEN_LIBRARY_NAME)
   mkdirSync(destDir, { recursive: true })
   copyReplace(librarySrc, libraryDest)
-
-  // Modelos de entorno del worldgen (bundled, no importables por el usuario).
-  const modelsSrc = path.join(root, 'plugins', 'worldgen', 'assets', 'models')
-  if (existsSync(modelsSrc)) {
-    const modelsDest = path.join(destDir, 'models')
-    copyDirIfChanged(modelsSrc, modelsDest)
-  }
 
   // state.json compatible con el host: installed/enabled (y el resto de
   // claves existentes, p. ej. preferences, se conservan).
