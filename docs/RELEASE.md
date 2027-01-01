@@ -65,7 +65,11 @@ Qué hacen, en orden:
    (`dotnet tool install -g vpk --version 1.2.161`) con
    `--packId RAI-ENGINE`, `--mainExe rai_engine_launcher[.exe]` y
    `--channel win|linux` (estable) o `win-beta|linux-beta` (beta), dejando
-   los artefactos Velopack en `Releases/`.
+   los artefactos Velopack en `Releases/`. En Windows se pasa
+   `--icon assets/RAI-ENGINE.ico` (generado con `scripts/generate-app-icon.ps1`)
+   para el instalador; el icono del lanzador/editor va embebido como recurso
+   del `.exe` vía `build.rs` (`winresource`), que es el que usan el acceso
+   directo y el Explorador. Linux pasa `--icon assets/RAI-ENGINE-LOGO.png`.
 
 Los scripts **no suben nada a GitHub**: solo dejan el paquete en `Releases/`
 de la máquina. La publicación es el workflow (§3) o un `vpk upload` manual.

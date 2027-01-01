@@ -28,3 +28,6 @@ ash.workspace = true
 image.workspace = true
 rfd.workspace = true
 velopack.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource.workspace = true

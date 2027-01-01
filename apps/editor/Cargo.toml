@@ -54,6 +54,9 @@ rai-engine-mcp = { path = "../../crates/mcp" }
 puffin = { workspace = true, optional = true }
 puffin_egui = { workspace = true, optional = true }
 
+[target.'cfg(windows)'.build-dependencies]
+winresource.workspace = true
+
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { workspace = true, features = ["Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
