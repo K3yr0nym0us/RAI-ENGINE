@@ -371,9 +371,6 @@ impl State {
                         send_event(&EngineEvent::MultiSelectChanged {
                             ids: self.selected_entities.clone(),
                         });
-                        if self.sun_entity != Some(entity) {
-                            self.sync_editor_camera_focus();
-                        }
                         return;
                     } else {
                         self.selected_entities.push(entity);
@@ -399,26 +396,14 @@ impl State {
                         ids: self.selected_entities.clone(),
                     });
                 }
-                // El sol es un icono lejano: seleccionarlo no debe recentrar la
-                // órbita (parece que el sol se acerca a la cámara). El gizmo es
-                // quien debe moverlo.
-                if self.sun_entity != Some(entity) {
-                    self.sync_editor_camera_focus();
-                }
             }
             None => {
                 if !self.ctrl_held
                     && (self.selected_entity.is_some() || !self.selected_entities.is_empty())
                 {
-                    let was_sun = self
-                        .sun_entity
-                        .is_some_and(|id| self.selected_entity == Some(id));
                     self.selected_entity = None;
                     self.selected_entities.clear();
                     send_event(&EngineEvent::EntityDeselected);
-                    if !was_sun {
-                        self.sync_editor_camera_focus();
-                    }
                 }
             }
         }

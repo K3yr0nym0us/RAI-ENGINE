@@ -41,12 +41,6 @@ impl State {
                     }
                 }
                 let targets = self.selected_entities.clone();
-                // The editor opens the menu in the middle of the viewport: keep
-                // the targets behind it, also when they were already selected.
-                // The sun is a far icon and never recentres the view.
-                if self.sun_entity != Some(hit) {
-                    self.sync_editor_camera_focus();
-                }
                 if let [only] = targets[..] {
                     // "Properties" needs the editor to know this selection.
                     self.send_entity_selected_event(only);
