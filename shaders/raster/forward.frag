@@ -957,16 +957,16 @@ void main() {
     if (flag > 7.5) {
         // Aura de interacción: color libre elegido en el tooltip.
         vec3 aura = u.aura_color.rgb;
-        lit = mix(lit, aura, 0.38);
-        lit += aura * rim;
+        lit = mix(lit, aura, 0.16);
+        lit += aura * rim * 0.35;
     } else if (flag > 1.5) {
         // flag 2.0 = azul del hover del editor.
         vec3 aura = vec3(0.12, 0.60, 0.88);
-        lit = mix(lit, aura, 0.38);
-        lit += aura * rim;
+        lit = mix(lit, aura, 0.16);
+        lit += aura * rim * 0.35;
     } else if (flag > 0.5) {
-        lit = mix(lit, vec3(1.0, 0.75, 0.10), 0.38);
-        lit += vec3(1.0, 0.80, 0.15) * rim;
+        lit = mix(lit, vec3(1.0, 0.75, 0.10), 0.16);
+        lit += vec3(1.0, 0.80, 0.15) * rim * 0.35;
     }
     // Muros/triggers: opacidad plana e idéntica en ambas caras (ignora el alpha de
     // la textura, que los dejaría casi invisibles por un lado).

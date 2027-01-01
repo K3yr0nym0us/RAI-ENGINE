@@ -46,12 +46,12 @@ void main() {
     float rim_factor = pow(1.0 - max(dot(n, v), 0.0), 2.5);
     if (v_flag > 1.5) {
         // Hover: tinte cian.
-        color = mix(color, vec3(0.12, 0.60, 0.88), 0.38);
-        color += vec3(0.15, 0.65, 0.90) * rim_factor * 1.3;
+        color = mix(color, vec3(0.12, 0.60, 0.88), 0.16);
+        color += vec3(0.15, 0.65, 0.90) * rim_factor * 0.35;
     } else if (v_flag > 0.5) {
         // Seleccionado: tinte dorado.
-        color = mix(color, vec3(1.0, 0.75, 0.10), 0.38);
-        color += vec3(1.0, 0.80, 0.15) * rim_factor * 2.2;
+        color = mix(color, vec3(1.0, 0.75, 0.10), 0.16);
+        color += vec3(1.0, 0.80, 0.15) * rim_factor * 0.45;
     }
 
     float out_alpha = albedo_samp.a * v_alpha_mul;
