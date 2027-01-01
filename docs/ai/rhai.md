@@ -50,7 +50,7 @@ Footstep mix and biome sounds are saved.
 
 ## Animation
 `anim`: animation id (`anim_...`),not name.
-- engine.play_animation(id,anim) loops,no restart if playing;engine.play_animation_restart(id,anim),engine.play_animation_loop(id,anim,loop),engine.play_animation_ex(id,anim,loop,restart),engine.play_animation_blend(id,anim,loop,restart,seconds);engine.set_default_animation(id,anim),engine.stop_animation(id);3D: engine.play_next_animation(id); engine.play_piece_animation(id,clip),engine.reverse_piece_animation(id,clip),engine.stop_piece_animation(id,clip)
+- engine.play_animation(id,anim) loops,no restart if playing;engine.play_animation_restart(id,anim),engine.play_animation_loop(id,anim,loop),engine.play_animation_ex(id,anim,loop,restart),engine.play_animation_blend(id,anim,loop,restart,seconds);engine.set_default_animation(id,anim),engine.stop_animation(id);3D: engine.play_next_animation(id)
 - 3D per frame,highest priority wins: engine.request_animation(id,anim,priority),engine.request_animation_ex(id,anim,priority,speed,loop),engine.play_animation_once(id,anim,priority)
 
 ## Projectiles and particles

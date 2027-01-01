@@ -727,13 +727,15 @@ fn run_worker(
             session_became_inactive = true;
         }
         if active_now == Some(false)
-            && seen_active
             && let Some(front) = sent.front_mut()
             && !front.promoted
             && let Some(inbox_id) = front.inbox_id.clone()
         {
-            // Wake a stopped session with the oldest queued prompt in order;
-            // a prompt sent to an idle session is left for the server.
+            // Wake a stopped session with the oldest queued prompt in order.
+            // An idle-session prompt delivered by the server is already a user
+            // message (reconciled above), so only still-queued inbox items reach
+            // this path. Do not gate on `seen_active`: the active-status poll can
+            // race with reconciliation and drop the signal, stranding the queue.
             let _ = promote_inbox_item(&chat.id, &inbox_id);
             front.promoted = true;
             seen_active = false;
