@@ -210,21 +210,17 @@ impl State {
         ))
     }
 
-    /// Escala del gizmo de rotación: al menos un poco más grande que el AABB de la selección.
+    /// Escala del gizmo de rotación: tope máximo al semiextento de la selección (mitad del tamaño del modelo).
     pub fn transform_gizmo_rotation_world_scale(&self) -> Option<f32> {
         let base = self.transform_gizmo_world_scale()?;
         let half = self.selection_world_half_extents()?;
-        let anchor = self.selection_center()?;
-        let gap_world = rai_engine_core::gizmo::axis_gap_world(
-            self.camera_world_position(),
-            anchor,
-            self.camera.fov_y,
-            self.size.height,
-        );
-        const MARGIN: f32 = 1.18;
-        let min_radius_world = half.x.max(half.y).max(half.z) + gap_world;
-        let min_scale = min_radius_world / crate::engine3d::gizmo::GIZMO_ROTATION_RING_RADIUS;
-        Some(base.max(min_scale * MARGIN))
+        let max_half_extent = half.x.max(half.y).max(half.z).max(0.0);
+        // Radio mundial = scale * GIZMO_ROTATION_RING_RADIUS (1.0), así que capamos scale al semiextento máximo.
+        let max_scale = max_half_extent / crate::engine3d::gizmo::GIZMO_ROTATION_RING_RADIUS;
+        Some(
+            base.min(max_scale)
+                .max(rai_engine_core::gizmo::GIZMO_WORLD_SCALE_MIN),
+        )
     }
 
     /// Métricas instantáneas para el overlay del editor (fps, frame time, draws,
