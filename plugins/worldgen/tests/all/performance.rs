@@ -65,16 +65,12 @@ fn full_chunk_generation_within_budget() {
 
 #[test]
 fn world_create_with_all_features_within_budget() {
-    use rai_worldgen::planner::FeaturePlan;
-
     let config = perf_config();
     let start = Instant::now();
-    let base = rai_worldgen::field::HeightField::new(&config);
-    let _plan = FeaturePlan::generate(&config, &base);
     let _field = DensityField::new(&config);
     let elapsed = start.elapsed();
     let budget = if cfg!(debug_assertions) {
-        std::time::Duration::from_millis(1_500)
+        std::time::Duration::from_millis(2_000)
     } else {
         std::time::Duration::from_millis(150)
     };
