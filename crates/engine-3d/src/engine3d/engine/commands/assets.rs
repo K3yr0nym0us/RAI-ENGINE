@@ -531,7 +531,11 @@ impl State {
             crate::engine3d::assets::bundled_environment_models::pack_manifest_path(model_id)
         {
             path
-        } else if let Some(entry) = self.model_store.values().find(|e| e.model_id.as_deref() == Some(model_id)) {
+        } else if let Some(entry) = self
+            .model_store
+            .values()
+            .find(|e| e.model_id.as_deref() == Some(model_id))
+        {
             entry
                 .raiasset_path
                 .as_ref()
@@ -578,7 +582,9 @@ impl State {
             send_event(&EngineEvent::Error { message });
             return;
         }
-        let base_dir = manifest_path.parent().unwrap_or_else(|| std::path::Path::new("."));
+        let base_dir = manifest_path
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."));
         let count = manifest.parts.len();
         let cols = ((count as f32).sqrt().ceil() as usize).max(1);
         let spacing = 3.0_f32;
@@ -628,7 +634,10 @@ impl State {
                 Ok(_) => spawned += 1,
                 Err(err) => {
                     failed += 1;
-                    log::warn!("[model-pack] no se pudo crear '{}' ({model_id}): {err}", part.file);
+                    log::warn!(
+                        "[model-pack] no se pudo crear '{}' ({model_id}): {err}",
+                        part.file
+                    );
                 }
             }
         }

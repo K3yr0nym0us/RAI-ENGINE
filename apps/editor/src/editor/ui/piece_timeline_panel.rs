@@ -225,7 +225,14 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         } else {
             (icons::PLAY, tr(locale, "Preview"))
         };
-        if ui_kit::modal_button(ui, play_icon, play_label, ModalButtonStyle::Primary, 110.0, true) {
+        if ui_kit::modal_button(
+            ui,
+            play_icon,
+            play_label,
+            ModalButtonStyle::Primary,
+            110.0,
+            true,
+        ) {
             if app.timeline.playing {
                 piece_animation::stop_timeline_preview(app);
             } else {
@@ -239,10 +246,20 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         ui.spacing_mut().item_spacing.x = 8.0;
         ui_kit::caption(ui, tr(locale, "Time"));
         let mut time = app.timeline.time.clamp(0.0, clip.duration.max(0.001));
-        if ui_kit::range_slider(ui, &mut time, 0.0, clip.duration.max(0.001), 0.01, theme::ACCENT) {
+        if ui_kit::range_slider(
+            ui,
+            &mut time,
+            0.0,
+            clip.duration.max(0.001),
+            0.01,
+            theme::ACCENT,
+        ) {
             piece_animation::scrub_timeline(app, &clip.id, time);
         }
-        ui_kit::caption(ui, &format!("{:.2}s / {:.2}s", app.timeline.time, clip.duration));
+        ui_kit::caption(
+            ui,
+            &format!("{:.2}s / {:.2}s", app.timeline.time, clip.duration),
+        );
     });
 
     ui.add_space(6.0);
@@ -252,7 +269,10 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui.set_min_width(220.0);
             ui_kit::caption(ui, tr(locale, "Pieces"));
             if clip.tracks.is_empty() {
-                ui_kit::hint(ui, tr(locale, "No pieces in this clip. Select a piece and add it."));
+                ui_kit::hint(
+                    ui,
+                    tr(locale, "No pieces in this clip. Select a piece and add it."),
+                );
             }
             for track in &clip.tracks {
                 let selected = app.timeline.selected_track == Some(track.entity_id);
@@ -338,13 +358,9 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
             if let Some((row, key, time)) = response.moved_keyframe
                 && let Some(track) = clip.tracks.get(row)
             {
-                if let Some(new_index) = piece_animation::move_keyframe_local(
-                    app,
-                    &clip.id,
-                    track.entity_id,
-                    key,
-                    time,
-                ) {
+                if let Some(new_index) =
+                    piece_animation::move_keyframe_local(app, &clip.id, track.entity_id, key, time)
+                {
                     app.timeline.selected_key = Some(new_index);
                     app.timeline.selected_track = Some(track.entity_id);
                 }

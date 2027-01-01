@@ -4,7 +4,7 @@ use glam::{Quat, Vec3};
 
 use super::writer::{GlbAnimation, GlbAnimationChannel, GlbAnimationPath};
 use crate::engine3d::config_3d::piece_animation::{
-    apply_piece_delta, export_sample_times, sample_track, PieceAnimationClip,
+    PieceAnimationClip, apply_piece_delta, export_sample_times, sample_track,
 };
 use crate::engine3d::ecs::EntityId;
 

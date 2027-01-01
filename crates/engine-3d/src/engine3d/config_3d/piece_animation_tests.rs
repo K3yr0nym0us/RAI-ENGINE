@@ -36,9 +36,18 @@ fn sample_track_interpolates_linear_and_holds_edges() {
             },
         ],
     };
-    approx_vec(sample_track(&track, -1.0).position.to_array(), [0.0, 0.0, 0.0]);
-    approx_vec(sample_track(&track, 0.5).position.to_array(), [1.0, 0.0, 0.0]);
-    approx_vec(sample_track(&track, 2.0).position.to_array(), [2.0, 0.0, 0.0]);
+    approx_vec(
+        sample_track(&track, -1.0).position.to_array(),
+        [0.0, 0.0, 0.0],
+    );
+    approx_vec(
+        sample_track(&track, 0.5).position.to_array(),
+        [1.0, 0.0, 0.0],
+    );
+    approx_vec(
+        sample_track(&track, 2.0).position.to_array(),
+        [2.0, 0.0, 0.0],
+    );
 }
 
 #[test]
@@ -71,9 +80,18 @@ fn sample_track_ease_changes_midpoint() {
     let linear_mid = sample_track(&linear, 0.25).position.x;
     let eased_mid = sample_track(&eased, 0.25).position.x;
     approx(linear_mid, 0.25);
-    assert!(eased_mid < linear_mid, "ease should start slower: {eased_mid} < {linear_mid}");
-    approx_vec(sample_track(&eased, 0.0).position.to_array(), [0.0, 0.0, 0.0]);
-    approx_vec(sample_track(&eased, 1.0).position.to_array(), [1.0, 0.0, 0.0]);
+    assert!(
+        eased_mid < linear_mid,
+        "ease should start slower: {eased_mid} < {linear_mid}"
+    );
+    approx_vec(
+        sample_track(&eased, 0.0).position.to_array(),
+        [0.0, 0.0, 0.0],
+    );
+    approx_vec(
+        sample_track(&eased, 1.0).position.to_array(),
+        [1.0, 0.0, 0.0],
+    );
 }
 
 #[test]
@@ -130,7 +148,11 @@ fn export_sample_times_includes_ease_subdivisions() {
     assert!(times.first().is_some_and(|t| (*t - 0.0).abs() < 1e-5));
     assert!(times.last().is_some_and(|t| (*t - 1.0).abs() < 1e-5));
     // Ease segment subdivided (more than just 0 and 1).
-    assert!(times.len() >= 8, "expected subdivided times, got {:?}", times);
+    assert!(
+        times.len() >= 8,
+        "expected subdivided times, got {:?}",
+        times
+    );
 }
 
 #[test]
@@ -176,7 +198,8 @@ fn saved_scene_json_round_trip_keeps_piece_animations() {
         "models":[],
         "pieceAnimations":[{"id":"anim_door","name":"Door","duration":1.0,"loop":false,"reverse":false,"tracks":[{"entity_id":7,"pivot":[-0.5,0.0,0.0],"rest_position":[0.0,0.0,0.0],"rest_rotation":[0.0,0.0,0.0,1.0],"rest_scale":[1.0,1.0,1.0],"keyframes":[{"time":0.0,"position":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0],"interpolation":"linear"}]}]}]
     });
-    let scene: crate::engine3d::engine::load_proyect::SavedScene = serde_json::from_value(json).expect("scene");
+    let scene: crate::engine3d::engine::load_proyect::SavedScene =
+        serde_json::from_value(json).expect("scene");
     assert_eq!(scene.pieceAnimations.len(), 1);
     assert_eq!(scene.pieceAnimations[0].id, "anim_door");
     let out = serde_json::to_value(&scene).expect("serialize");

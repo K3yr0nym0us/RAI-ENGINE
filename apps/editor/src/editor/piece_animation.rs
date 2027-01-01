@@ -4,14 +4,14 @@
 //! sampling, preview playback and undo.
 
 use glam::{Quat, Vec3};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use rai_engine_3d::config_3d::piece_animation::{
-    PieceAnimationClip, PieceInterpolation, PieceKeyframe, PieceTrack, MAX_PIECE_CLIPS,
-    MAX_PIECE_CLIP_DURATION_S, MAX_PIECE_KEYFRAMES_PER_TRACK, MAX_PIECE_TRACKS_PER_CLIP,
-    MIN_PIECE_CLIP_DURATION_S,
-};
 use crate::editor::project_state::ProjectState;
+use rai_engine_3d::config_3d::piece_animation::{
+    MAX_PIECE_CLIP_DURATION_S, MAX_PIECE_CLIPS, MAX_PIECE_KEYFRAMES_PER_TRACK,
+    MAX_PIECE_TRACKS_PER_CLIP, MIN_PIECE_CLIP_DURATION_S, PieceAnimationClip, PieceInterpolation,
+    PieceKeyframe, PieceTrack,
+};
 
 use crate::editor::app::EditorApp;
 
@@ -64,9 +64,11 @@ fn sanitize(clip: &mut PieceAnimationClip) {
         .clamp(MIN_PIECE_CLIP_DURATION_S, MAX_PIECE_CLIP_DURATION_S);
     clip.tracks.truncate(MAX_PIECE_TRACKS_PER_CLIP);
     for track in &mut clip.tracks {
-        track
-            .keyframes
-            .sort_by(|a, b| a.time.partial_cmp(&b.time).unwrap_or(std::cmp::Ordering::Equal));
+        track.keyframes.sort_by(|a, b| {
+            a.time
+                .partial_cmp(&b.time)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         track.keyframes.truncate(MAX_PIECE_KEYFRAMES_PER_TRACK);
         for key in &mut track.keyframes {
             key.time = key.time.clamp(0.0, clip.duration);
@@ -303,9 +305,21 @@ fn selected_delta(app: &EditorApp, track: &PieceTrack) -> Option<([f32; 3], [f32
     let position = (cur_pos - rest_pos).to_array();
     let rotation = (cur_rot * rest_rot.inverse()).normalize().to_array();
     let scale = Vec3::new(
-        if rest_scale.x.abs() > 1e-6 { cur_scale.x / rest_scale.x } else { 1.0 },
-        if rest_scale.y.abs() > 1e-6 { cur_scale.y / rest_scale.y } else { 1.0 },
-        if rest_scale.z.abs() > 1e-6 { cur_scale.z / rest_scale.z } else { 1.0 },
+        if rest_scale.x.abs() > 1e-6 {
+            cur_scale.x / rest_scale.x
+        } else {
+            1.0
+        },
+        if rest_scale.y.abs() > 1e-6 {
+            cur_scale.y / rest_scale.y
+        } else {
+            1.0
+        },
+        if rest_scale.z.abs() > 1e-6 {
+            cur_scale.z / rest_scale.z
+        } else {
+            1.0
+        },
     )
     .to_array();
     Some((position, rotation, scale))
@@ -371,9 +385,11 @@ fn upsert_keyframe(
             }
             track.keyframes.push(key.clone());
         }
-        track
-            .keyframes
-            .sort_by(|a, b| a.time.partial_cmp(&b.time).unwrap_or(std::cmp::Ordering::Equal));
+        track.keyframes.sort_by(|a, b| {
+            a.time
+                .partial_cmp(&b.time)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         index_after = track
             .keyframes
             .iter()
@@ -403,7 +419,12 @@ pub(crate) fn add_keyframe_explicit(
     upsert_keyframe(app, clip_id, entity_id, key).is_some()
 }
 
-pub(crate) fn delete_keyframe(app: &mut EditorApp, clip_id: &str, entity_id: u32, key_index: usize) {
+pub(crate) fn delete_keyframe(
+    app: &mut EditorApp,
+    clip_id: &str,
+    entity_id: u32,
+    key_index: usize,
+) {
     edit_clip(app, clip_id, |clip| {
         if let Some(track) = clip.tracks.iter_mut().find(|t| t.entity_id == entity_id) {
             if key_index < track.keyframes.len() {
@@ -429,9 +450,11 @@ pub(crate) fn move_keyframe_local(
     let key = track.keyframes.get_mut(key_index)?;
     key.time = time.clamp(0.0, duration);
     let moved_time = key.time;
-    track
-        .keyframes
-        .sort_by(|a, b| a.time.partial_cmp(&b.time).unwrap_or(std::cmp::Ordering::Equal));
+    track.keyframes.sort_by(|a, b| {
+        a.time
+            .partial_cmp(&b.time)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     let new_index = track
         .keyframes
         .iter()

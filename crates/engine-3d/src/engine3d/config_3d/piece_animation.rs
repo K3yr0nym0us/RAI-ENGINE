@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::engine3d::ecs::{EntityId, Transform};
 use crate::engine3d::engine::State;
-use crate::engine3d::ipc::{send_event, EngineEvent};
+use crate::engine3d::ipc::{EngineEvent, send_event};
 
 /// Limits shared with the MCP schema and the editor timeline.
 pub const MIN_PIECE_CLIP_DURATION_S: f32 = 0.05;
@@ -218,9 +218,11 @@ pub fn sanitize_clip(clip: &mut PieceAnimationClip) {
         for k in &mut track.keyframes {
             sanitize_keyframe(k, clip.duration);
         }
-        track
-            .keyframes
-            .sort_by(|a, b| a.time.partial_cmp(&b.time).unwrap_or(std::cmp::Ordering::Equal));
+        track.keyframes.sort_by(|a, b| {
+            a.time
+                .partial_cmp(&b.time)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         track.keyframes.truncate(MAX_PIECE_KEYFRAMES_PER_TRACK);
     }
 }
@@ -281,7 +283,12 @@ pub fn sample_track(track: &PieceTrack, time: f32) -> PieceDelta {
     }
     let span = (b.time - a.time).max(1e-6);
     let alpha = ((t - a.time) / span).clamp(0.0, 1.0);
-    interpolate_delta(&keyframe_delta(a), &keyframe_delta(b), alpha, a.interpolation)
+    interpolate_delta(
+        &keyframe_delta(a),
+        &keyframe_delta(b),
+        alpha,
+        a.interpolation,
+    )
 }
 
 /// Applies a delta on top of the piece rest transform, rotating and scaling
@@ -290,8 +297,9 @@ pub fn apply_piece_delta(rest: &Transform, pivot: Vec3, delta: &PieceDelta) -> T
     let world_pivot = rest.position + rest.rotation * (rest.scale * pivot);
     let rotation = (delta.rotation * rest.rotation).normalize();
     let scale = rest.scale * delta.scale;
-    let position =
-        delta.position + world_pivot + delta.rotation * (delta.scale * (rest.position - world_pivot));
+    let position = delta.position
+        + world_pivot
+        + delta.rotation * (delta.scale * (rest.position - world_pivot));
     Transform {
         position,
         rotation,
@@ -358,7 +366,11 @@ impl State {
     pub fn find_piece_clip_for_entity(&self, entity_id: EntityId) -> Option<&PieceAnimationClip> {
         self.piece_clips
             .iter()
-            .find(|clip| clip.tracks.first().is_some_and(|t| t.entity_id == entity_id))
+            .find(|clip| {
+                clip.tracks
+                    .first()
+                    .is_some_and(|t| t.entity_id == entity_id)
+            })
             .or_else(|| {
                 self.piece_clips
                     .iter()
@@ -663,8 +675,13 @@ impl State {
             if !playback.playing || playback.speed == 0.0 {
                 continue;
             }
-            let (next, finished) =
-                advance_playback(playback.time, dt.max(0.0), playback.speed, clip.duration, clip.loop_);
+            let (next, finished) = advance_playback(
+                playback.time,
+                dt.max(0.0),
+                playback.speed,
+                clip.duration,
+                clip.loop_,
+            );
             playback.time = next;
             if finished {
                 playback.playing = false;

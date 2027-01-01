@@ -168,8 +168,16 @@ pub fn piece_timeline_sized(
             let x = time_to_x(rect, duration, key_time);
             let center = egui::pos2(x, y);
             let is_selected = selected == Some((row_index, key_index));
-            let color: Color32 = if is_selected { theme::WARNING } else { theme::INFO };
-            let radius = if is_selected { KEY_RADIUS + 1.5 } else { KEY_RADIUS };
+            let color: Color32 = if is_selected {
+                theme::WARNING
+            } else {
+                theme::INFO
+            };
+            let radius = if is_selected {
+                KEY_RADIUS + 1.5
+            } else {
+                KEY_RADIUS
+            };
             painter.circle_filled(center, radius, color);
             painter.circle_stroke(center, radius, egui::Stroke::new(1.0, theme::PANEL_BG));
         }

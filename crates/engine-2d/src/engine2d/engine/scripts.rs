@@ -655,7 +655,6 @@ impl State {
                     }
                 }
                 ScriptCmd::SetGraphicsTextureTier { .. } => {}
-                ScriptCmd::PlayPieceAnimation { .. } | ScriptCmd::StopPieceAnimation { .. } => {}
                 ScriptCmd::SetReflectionTier { .. }
                 | ScriptCmd::SetRtTier { .. }
                 | ScriptCmd::SetReflectionMode { .. }
