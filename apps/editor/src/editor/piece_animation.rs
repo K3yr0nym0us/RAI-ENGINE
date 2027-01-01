@@ -188,23 +188,6 @@ fn edit_clip(app: &mut EditorApp, clip_id: &str, edit: impl FnOnce(&mut PieceAni
     commit(app, clips, vec![command]);
 }
 
-/// Adds the selected entity as a piece track (rest pose captured from the
-/// current selection transform; identity pose when it is not selected).
-pub(crate) fn add_selected_piece(app: &mut EditorApp, clip_id: &str) -> bool {
-    let Some(selected) = app.selected_entity.clone() else {
-        return false;
-    };
-    add_piece_track(
-        app,
-        clip_id,
-        selected.id as u32,
-        selected.position,
-        selected.rotation,
-        selected.scale,
-    );
-    true
-}
-
 /// Adds all currently selected pieces (multi-selection when present).
 pub(crate) fn add_selected_pieces(app: &mut EditorApp, clip_id: &str) -> usize {
     let mut ids: Vec<u32> = app
@@ -213,10 +196,10 @@ pub(crate) fn add_selected_pieces(app: &mut EditorApp, clip_id: &str) -> usize {
         .iter()
         .map(|id| *id as u32)
         .collect();
-    if ids.is_empty() {
-        if let Some(selected) = app.selected_entity.clone() {
-            ids.push(selected.id as u32);
-        }
+    if ids.is_empty()
+        && let Some(selected) = app.selected_entity.clone()
+    {
+        ids.push(selected.id as u32);
     }
     let mut added = 0usize;
     for entity_id in ids {
@@ -402,23 +385,6 @@ fn upsert_keyframe(
     index_after
 }
 
-/// Adds a keyframe with explicit deltas (MCP / scripted authoring).
-pub(crate) fn add_keyframe_explicit(
-    app: &mut EditorApp,
-    clip_id: &str,
-    entity_id: u32,
-    key: PieceKeyframe,
-) -> bool {
-    let clips = load_clips(app);
-    let Some(clip) = clips.iter().find(|clip| clip.id == clip_id) else {
-        return false;
-    };
-    if !clip.tracks.iter().any(|track| track.entity_id == entity_id) {
-        return false;
-    }
-    upsert_keyframe(app, clip_id, entity_id, key).is_some()
-}
-
 pub(crate) fn delete_keyframe(
     app: &mut EditorApp,
     clip_id: &str,
@@ -426,10 +392,10 @@ pub(crate) fn delete_keyframe(
     key_index: usize,
 ) {
     edit_clip(app, clip_id, |clip| {
-        if let Some(track) = clip.tracks.iter_mut().find(|t| t.entity_id == entity_id) {
-            if key_index < track.keyframes.len() {
-                track.keyframes.remove(key_index);
-            }
+        if let Some(track) = clip.tracks.iter_mut().find(|t| t.entity_id == entity_id)
+            && key_index < track.keyframes.len()
+        {
+            track.keyframes.remove(key_index);
         }
     });
     app.timeline.selected_key = None;

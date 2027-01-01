@@ -77,6 +77,6 @@ pub enum AnimationCommand {
         #[serde(default)]
         preview: bool,
     },
-    /// Hold a piece clip at 	ime seconds (scrub in the editor timeline).
+    /// Hold a piece clip at time seconds (scrub in the editor timeline).
     ScrubPieceAnimation { clip_id: String, time: f32 },
 }

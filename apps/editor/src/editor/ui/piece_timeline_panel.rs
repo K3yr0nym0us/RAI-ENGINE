@@ -36,17 +36,17 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         ) {
             let _ = piece_animation::create_clip(app, tr(locale, "Animation"));
         }
-        if let Some(clip_id) = selected_clip_id.as_deref() {
-            if ui_kit::modal_button(
+        if let Some(clip_id) = selected_clip_id.as_deref()
+            && ui_kit::modal_button(
                 ui,
                 icons::TRASH,
                 tr(locale, "Delete clip"),
                 ModalButtonStyle::Danger,
                 130.0,
                 true,
-            ) {
-                piece_animation::delete_clip(app, clip_id);
-            }
+            )
+        {
+            piece_animation::delete_clip(app, clip_id);
         }
         if ui_kit::modal_button(
             ui,
