@@ -250,17 +250,25 @@ fn update_line_action(
 ) -> Option<UiAction> {
     let ready = matches!(update.phase, UpdatePhase::Ready);
     let failed = matches!(update.phase, UpdatePhase::Failed);
+    let downloading = matches!(update.phase, UpdatePhase::Downloading(_));
     let color = if ready {
         theme::TOGGLE_TEXT
     } else if failed {
         theme::ERROR
+    } else if downloading {
+        Color32::from_rgb(0x34, 0xd3, 0x99)
     } else {
         theme::FOOTER
+    };
+    let font = if downloading {
+        bold(theme::UPDATE_FONT_SIZE)
+    } else {
+        FontId::new(theme::UPDATE_FONT_SIZE, FontFamily::Proportional)
     };
     let galley = single_line(
         ui,
         text,
-        FontId::new(theme::UPDATE_FONT_SIZE, FontFamily::Proportional),
+        font,
         color,
         0.03 * theme::UPDATE_FONT_SIZE,
         theme::UPDATE_FONT_SIZE * 1.5,

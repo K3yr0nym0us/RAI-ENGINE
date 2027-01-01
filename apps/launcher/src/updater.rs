@@ -310,11 +310,57 @@ fn set(
     version: Option<String>,
     error: Option<String>,
 ) {
+    write_status_file(&phase, version.as_deref(), error.as_deref());
     if let Ok(mut status) = status.lock() {
         status.phase = phase;
         status.version = version;
         status.error = error;
     }
+}
+
+fn write_status_file(phase: &UpdatePhase, version: Option<&str>, error: Option<&str>) {
+    let (phase_name, percent) = match phase {
+        UpdatePhase::Disabled => ("disabled", 0u8),
+        UpdatePhase::Idle => ("idle", 0u8),
+        UpdatePhase::Checking => ("checking", 0u8),
+        UpdatePhase::Downloading(percent) => ("downloading", *percent),
+        UpdatePhase::Ready => ("ready", 0u8),
+        UpdatePhase::Failed => ("failed", 0u8),
+    };
+    let mut json = format!("{{\"phase\":\"{phase_name}\",\"percent\":{percent}");
+    if let Some(version) = version {
+        json.push_str(",\"version\":\"");
+        json.push_str(&json_escape(version));
+        json.push('"');
+    }
+    if let Some(error) = error {
+        json.push_str(",\"error\":\"");
+        json.push_str(&json_escape(error));
+        json.push('"');
+    }
+    json.push('}');
+
+    let path = rai_engine_core::platform::user_data_dir().join("launcher-update-status.json");
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, json);
+}
+
+fn json_escape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 #[cfg(test)]

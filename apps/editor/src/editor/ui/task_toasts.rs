@@ -5,7 +5,8 @@
 //! is a non-blocking foreground `Area` per toast using the catalog widget
 //! [`task_toast`](rai_engine_ui::widgets::task_toast).
 
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use crate::editor::app::EditorApp;
 use crate::editor::background_tasks::{BackgroundTask, TaskKind, TaskStatus};
@@ -82,6 +83,113 @@ pub(crate) fn agent_bottom_lift(
     (default_pet_bottom - target_pet_bottom).max(0.0)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct LauncherUpdateToast {
+    phase: LauncherUpdatePhase,
+    percent: u8,
+    version: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LauncherUpdatePhase {
+    Downloading,
+    Ready,
+}
+
+fn read_launcher_update_status() -> Option<LauncherUpdateToast> {
+    let path = rai_engine_core::platform::user_data_dir().join("launcher-update-status.json");
+    let text = std::fs::read_to_string(path).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let phase = value.get("phase").and_then(serde_json::Value::as_str)?;
+    let percent = value
+        .get("percent")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0)
+        .min(100) as u8;
+    let version = value
+        .get("version")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned);
+
+    match phase {
+        "downloading" => Some(LauncherUpdateToast {
+            phase: LauncherUpdatePhase::Downloading,
+            percent,
+            version,
+        }),
+        "ready" => Some(LauncherUpdateToast {
+            phase: LauncherUpdatePhase::Ready,
+            percent: 100,
+            version,
+        }),
+        _ => None,
+    }
+}
+
+fn cached_launcher_update_toast(now: Instant) -> Option<LauncherUpdateToast> {
+    struct Cache {
+        next_poll: Option<Instant>,
+        value: Option<LauncherUpdateToast>,
+    }
+    static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+    let mutex = CACHE.get_or_init(|| {
+        Mutex::new(Cache {
+            next_poll: None,
+            value: None,
+        })
+    });
+    let mut cache = mutex.lock().ok()?;
+    let should_poll = cache.next_poll.is_none_or(|deadline| now >= deadline);
+    if should_poll {
+        cache.value = read_launcher_update_status();
+        cache.next_poll = Some(now + Duration::from_secs(1));
+    }
+    cache.value.clone()
+}
+
+fn launcher_update_message(
+    toast: &LauncherUpdateToast,
+    locale: Locale,
+) -> (String, String, TaskToastStatus, f32) {
+    let is_es = locale.as_str().starts_with("es");
+    match toast.phase {
+        LauncherUpdatePhase::Downloading => {
+            let title = if is_es {
+                "Actualización".to_owned()
+            } else {
+                "Update".to_owned()
+            };
+            let message = if is_es {
+                format!("Descargando actualización... {}%", toast.percent)
+            } else {
+                format!("Downloading update... {}%", toast.percent)
+            };
+            (
+                title,
+                message,
+                TaskToastStatus::Running,
+                toast.percent as f32 / 100.0,
+            )
+        }
+        LauncherUpdatePhase::Ready => {
+            let title = if is_es {
+                "Actualización".to_owned()
+            } else {
+                "Update".to_owned()
+            };
+            let message = match (&toast.version, is_es) {
+                (Some(version), true) => format!("Reinicia para actualizar a v{version}"),
+                (Some(version), false) => format!("Restart to update to v{version}"),
+                (None, true) => "Reinicia para actualizar".to_owned(),
+                (None, false) => "Restart to update".to_owned(),
+            };
+            (title, message, TaskToastStatus::Done, 1.0)
+        }
+    }
+}
+
 /// Short body line shown inside one toast, translated through `tr`.
 fn toast_message(task: &BackgroundTask, locale: Locale) -> String {
     if task.kind == TaskKind::SaveProject && task.status == TaskStatus::Running {
@@ -116,13 +224,20 @@ fn toast_status(status: TaskStatus) -> TaskToastStatus {
 
 /// Draws the task toasts over the right sidebar and expires finished ones.
 pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
-    let now = std::time::Instant::now();
+    let now = Instant::now();
     app.background_tasks.tick(now);
-    let count = app.background_tasks.tasks().len();
-    if count == 0 {
+    let launcher_update = cached_launcher_update_toast(now);
+    let task_count = app.background_tasks.tasks().len();
+    let total_count = task_count + usize::from(launcher_update.is_some());
+    if total_count == 0 {
         return;
     }
-    if app.background_tasks.has_running() {
+    if app.background_tasks.has_running()
+        || matches!(
+            launcher_update.as_ref().map(|toast| toast.phase),
+            Some(LauncherUpdatePhase::Downloading)
+        )
+    {
         ctx.request_repaint();
     } else if app.background_tasks.has_done() {
         ctx.request_repaint_after(LINGER_REPAINT);
@@ -132,22 +247,28 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     else {
         return;
     };
-    let rects = toast_stack_rects(count, sidebar, footer);
+    let rects = toast_stack_rects(total_count, sidebar, footer);
     if rects.is_empty() {
         return;
     }
     let locale = app.cli.locale;
+    let mut dismissed: Option<String> = None;
+
+    let task_rects = if launcher_update.is_some() {
+        rects.iter().copied().skip(1).collect::<Vec<_>>()
+    } else {
+        rects.clone()
+    };
     // Rect 0 is the bottom-most: the newest task sits at the bottom corner.
     let visible: Vec<(BackgroundTask, egui::Rect)> = app
         .background_tasks
         .tasks()
         .iter()
         .rev()
-        .take(rects.len())
+        .take(task_rects.len())
         .cloned()
-        .zip(rects)
+        .zip(task_rects)
         .collect();
-    let mut dismissed: Option<String> = None;
     for (task, rect) in visible {
         let title = tr(locale, task.kind.title_key());
         let message = toast_message(&task, locale);
@@ -173,6 +294,26 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     }
     if let Some(id) = dismissed {
         app.background_tasks.dismiss(&id);
+    }
+
+    if let Some(update) = launcher_update {
+        let rect = rects[0];
+        let (title, message, status, progress) = launcher_update_message(&update, locale);
+        let toast = TaskToast {
+            title: &title,
+            message: &message,
+            progress,
+            status,
+        };
+        egui::Area::new(egui::Id::new("editor_launcher_update_toast"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(rect.min)
+            .movable(false)
+            .show(ctx, |ui| {
+                ui.push_id("launcher_update_toast", |ui| {
+                    let _ = task_toast(ui, rect.width(), &toast, None);
+                });
+            });
     }
 }
 
