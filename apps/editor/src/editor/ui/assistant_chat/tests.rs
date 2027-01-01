@@ -867,10 +867,16 @@ fn visual_bounds_match_the_png_alpha_bounds() {
     let pet = rect(0.0, 0.0, PET_SIZE, PET_SIZE);
     let visual = visual_mascot_rect(pet);
 
-    // Intersection of the alpha (> 128) bounding boxes of the three
+    // Intersection of the alpha (> 128) bounding boxes of the five
     // bundled poses, recomputed from the shipped PNG bytes.
     let (mut left, mut top, mut right, mut bottom) = (0.0f32, 0.0f32, 1.0f32, 1.0f32);
-    for bytes in [IDLE_BYTES, THINKING_BYTES, POINTING_BYTES] {
+    for bytes in [
+        IDLE_BYTES,
+        THINKING_BYTES,
+        POINTING_BYTES,
+        WORKING_BYTES,
+        ERROR_BYTES,
+    ] {
         let image = image::load_from_memory(bytes).expect("bundled mascot pose");
         let rgba = image.to_rgba8();
         let (width, height) = rgba.dimensions();
@@ -958,6 +964,16 @@ fn mood_follows_busy_and_unread_answer() {
 
     app.assistant.status = ChatStatus::Loading;
     assert_eq!(pet_mood(&app), PetMood::Thinking);
+
+    app.assistant.status = ChatStatus::Streaming;
+    assert_eq!(pet_mood(&app), PetMood::Working);
+
+    app.assistant.open = false;
+    app.assistant.status = ChatStatus::Error("boom".to_string());
+    assert_eq!(pet_mood(&app), PetMood::Error);
+
+    app.assistant.status = ChatStatus::Idle;
+    assert_eq!(pet_mood(&app), PetMood::Pointing);
 }
 
 #[test]

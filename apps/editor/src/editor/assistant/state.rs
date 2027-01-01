@@ -106,6 +106,10 @@ pub struct AssistantState {
     pub icon_thinking: Option<egui::TextureHandle>,
     /// RAI-AGENT pointing pose (answer waiting while the bubble is closed).
     pub icon_pointing: Option<egui::TextureHandle>,
+    /// RAI-AGENT working pose (streaming deltas).
+    pub icon_working: Option<egui::TextureHandle>,
+    /// RAI-AGENT error pose (failed turn).
+    pub icon_error: Option<egui::TextureHandle>,
     /// Settings popup (gear in the bubble header) visible.
     pub settings_open: bool,
     /// The gear was clicked with the settings window already open.
@@ -192,6 +196,8 @@ impl Default for AssistantState {
             icon: None,
             icon_thinking: None,
             icon_pointing: None,
+            icon_working: None,
+            icon_error: None,
             settings_open: false,
             settings_focus_requested: false,
             settings_models: Vec::new(),

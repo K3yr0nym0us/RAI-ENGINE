@@ -32,6 +32,22 @@ pub(super) fn ensure_mood_icon(ctx: &egui::Context, state: &mut AssistantState, 
                 POINTING_BYTES,
             );
         }
+        PetMood::Working => {
+            ensure_icon(
+                ctx,
+                &mut state.icon_working,
+                "rai_agent_pet_working",
+                WORKING_BYTES,
+            );
+        }
+        PetMood::Error => {
+            ensure_icon(
+                ctx,
+                &mut state.icon_error,
+                "rai_agent_pet_error",
+                ERROR_BYTES,
+            );
+        }
     }
 }
 
@@ -443,9 +459,9 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         // into the first presented fade frame. Runs on every gate-open
         // frame including during the delay; a no-op once loaded. Only
         // the current pose is preloaded (`pet_area` still ensures
-        // whichever pose becomes current later, e.g.
-        // thinking/pointing); preloading all three would decode two
-        // unseen images on the gate-open frame.
+        // whichever pose becomes current later, e.g. working/error/pointing);
+        // preloading every pose would decode unseen images on the gate-open
+        // frame.
         let mood = pet_mood(app);
         ensure_mood_icon(ctx, &mut app.assistant, mood);
         ensure_icon(

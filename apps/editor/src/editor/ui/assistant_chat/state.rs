@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use crate::editor::app::{EditorApp, EditorStatus};
-use crate::editor::assistant::{AssistantState, ChatMessage};
+use crate::editor::assistant::{AssistantState, ChatMessage, ChatStatus};
 
 /// Size of the floating mascot.
 pub(super) const PET_SIZE: f32 = 128.0;
@@ -70,9 +70,11 @@ pub(super) const GEAR_TOOTH_TIP_RADIUS: f32 = 8.0;
 pub(super) const GEAR_BODY_RADIUS: f32 = 5.6;
 pub(super) const GEAR_HOLE_RADIUS: f32 = 2.2;
 /// Painted-artwork bounds inside the [`PET_SIZE`] square, as fractions of
-/// the square. Measured by scanning the alpha channel (> 128) of the three
+/// the square. Measured by scanning the alpha channel (> 128) of the five
 /// bundled poses: idle (0.204, 0.205)-(0.812, 0.754), thinking
-/// (0.180, 0.146)-(0.916, 0.830) and pointing (0.154, 0.155)-(0.847, 0.803).
+/// (0.180, 0.146)-(0.916, 0.830), pointing (0.154, 0.155)-(0.847, 0.803),
+/// working (0.090, 0.146)-(0.916, 0.850) and error
+/// (0.179, 0.153)-(0.914, 0.848).
 /// Their intersection is the idle bounds (the tightest pose), so one common
 /// visual rect anchors the gear to every pose: the center ends up ~5px
 /// outside the idle edge but still inside the larger thinking/pointing
@@ -99,18 +101,26 @@ pub(super) const PET_FADE_STEP_CAP: Duration = Duration::from_millis(50);
 /// (account OAuth completion and external OpenCode Go changes).
 pub(super) const SETTINGS_CONNECTION_REFRESH: Duration = Duration::from_secs(2);
 
-pub(super) const WAVE_BYTES: &[u8] = include_bytes!("../../../../../../assets/greeting-wave.png");
-pub(super) const IDLE_BYTES: &[u8] = include_bytes!("../../../../../../assets/RAI-AGENT.png");
+pub(super) const WAVE_BYTES: &[u8] =
+    include_bytes!("../../../../../../assets/rai-agent/greeting-wave.png");
+pub(super) const IDLE_BYTES: &[u8] =
+    include_bytes!("../../../../../../assets/rai-agent/RAI-AGENT.png");
 pub(super) const THINKING_BYTES: &[u8] =
-    include_bytes!("../../../../../../assets/RAI-AGENT-THINKING.png");
+    include_bytes!("../../../../../../assets/rai-agent/RAI-AGENT-THINKING.png");
 pub(super) const POINTING_BYTES: &[u8] =
-    include_bytes!("../../../../../../assets/RAI-AGENT-POINTING.png");
+    include_bytes!("../../../../../../assets/rai-agent/RAI-AGENT-POINTING.png");
+pub(super) const WORKING_BYTES: &[u8] =
+    include_bytes!("../../../../../../assets/rai-agent/RAI-AGENT-WORKING.png");
+pub(super) const ERROR_BYTES: &[u8] =
+    include_bytes!("../../../../../../assets/rai-agent/RAI-AGENT-ERROR.png");
 
 /// Mascot pose, one per mascot image.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum PetMood {
     Idle,
     Thinking,
+    Working,
+    Error,
     Pointing,
 }
 
@@ -122,9 +132,13 @@ pub(super) enum TailSide {
 }
 
 pub(super) fn pet_mood(app: &EditorApp) -> PetMood {
-    if app.assistant.status.is_busy() {
-        PetMood::Thinking
-    } else if !app.assistant.open
+    match app.assistant.status {
+        ChatStatus::Error(_) => return PetMood::Error,
+        ChatStatus::Loading => return PetMood::Thinking,
+        ChatStatus::Streaming => return PetMood::Working,
+        ChatStatus::Idle => {}
+    }
+    if !app.assistant.open
         && (app.assistant.unread
             || !app.assistant.proposals.is_empty()
             || !app.assistant.permission_requests.is_empty())
@@ -139,6 +153,8 @@ pub(super) fn mood_texture(state: &AssistantState, mood: PetMood) -> Option<&egu
     match mood {
         PetMood::Idle => state.icon.as_ref(),
         PetMood::Thinking => state.icon_thinking.as_ref(),
+        PetMood::Working => state.icon_working.as_ref(),
+        PetMood::Error => state.icon_error.as_ref(),
         PetMood::Pointing => state.icon_pointing.as_ref(),
     }
 }
