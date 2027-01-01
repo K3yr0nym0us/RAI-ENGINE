@@ -207,7 +207,7 @@ El ZIP instalable puede incluir un `plugin.json` en la raíz:
 {
   "id": "world-gen",
   "name": "World Generator",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "api_version": 1,
   "capabilities": ["worldgen"],
   "library": "rai_worldgen.dll"
