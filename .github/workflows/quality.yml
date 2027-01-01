@@ -64,14 +64,28 @@ jobs:
       - name: clippy (-D warnings)
         run: cargo clippy --manifest-path Cargo.toml --workspace --all-targets --all-features -- -D warnings
 
-      - name: cargo test
+      - name: Install nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - name: cargo nextest
         if: runner.os == 'Windows'
-        run: cargo test --manifest-path Cargo.toml --workspace --all-features
+        run: cargo nextest run --manifest-path Cargo.toml --workspace --all-features
 
       # En Linux los tests que crean ventana necesitan un display virtual.
-      - name: cargo test (Linux / Xvfb)
+      - name: cargo nextest (Linux / Xvfb)
         if: runner.os == 'Linux'
-        run: xvfb-run -a cargo test --manifest-path Cargo.toml --workspace --all-features
+        run: xvfb-run -a cargo nextest run --manifest-path Cargo.toml --workspace --all-features
+
+      # nextest does not run doctests; keep explicit doctest coverage.
+      - name: cargo test --doc
+        if: runner.os == 'Windows'
+        run: cargo test --manifest-path Cargo.toml --workspace --doc
+
+      - name: cargo test --doc (Linux / Xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a cargo test --manifest-path Cargo.toml --workspace --doc
 
       # Valida los binarios finales de cada crate (2D, 3D, editor, launcher y
       # worldgen) además del workspace completo.
