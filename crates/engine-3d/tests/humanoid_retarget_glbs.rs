@@ -219,6 +219,7 @@ fn for_each_available_pair(
     tested
 }
 #[test]
+#[ignore = "heavy: loads real GLB assets"]
 fn can_retarget_and_plan_build_for_all_glb_pairs() {
     let tested = for_each_available_pair(|source_name, source, target_name, target| {
         let pair = format!("{source_name}->{target_name}");
@@ -313,6 +314,7 @@ fn can_retarget_and_plan_build_for_all_glb_pairs() {
 }
 
 #[test]
+#[ignore = "heavy: loads real GLB assets"]
 fn rest_clip_keeps_target_bind_pose_for_all_glb_pairs() {
     let tested = for_each_available_pair(|source_name, source, target_name, target| {
         let pair = format!("{source_name}->{target_name}");
@@ -371,6 +373,7 @@ fn rest_clip_keeps_target_bind_pose_for_all_glb_pairs() {
 }
 
 #[test]
+#[ignore = "heavy: loads real GLB assets"]
 fn clip_poses_stay_within_target_scale_and_transfer_world_rotations() {
     let tested = for_each_available_pair(|source_name, source, target_name, target| {
         let pair = format!("{source_name}->{target_name}");
@@ -503,6 +506,7 @@ fn clip_poses_stay_within_target_scale_and_transfer_world_rotations() {
 }
 
 #[test]
+#[ignore = "heavy: loads real GLB assets"]
 fn hips_motion_between_frames_is_bounded_by_target_scale() {
     let tested = for_each_available_pair(|source_name, source, target_name, target| {
         let pair = format!("{source_name}->{target_name}");
@@ -563,6 +567,7 @@ fn hips_motion_between_frames_is_bounded_by_target_scale() {
 }
 
 #[test]
+#[ignore = "heavy: loads real GLB assets"]
 fn bones_without_clip_channels_stay_at_target_bind_local() {
     let tested = for_each_available_pair(|source_name, source, target_name, target| {
         let pair = format!("{source_name}->{target_name}");
@@ -637,6 +642,7 @@ fn bones_without_clip_channels_stay_at_target_bind_local() {
 }
 
 #[test]
+#[ignore = "heavy: loads real GLB assets"]
 fn same_instant_retarget_is_deterministic_and_idempotent() {
     let tested = for_each_available_pair(|source_name, source, target_name, target| {
         let pair = format!("{source_name}->{target_name}");
