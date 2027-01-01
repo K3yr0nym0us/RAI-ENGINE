@@ -32,14 +32,15 @@ const FOOTER_HEIGHT: f32 = 56.0;
 const BUTTON_WIDTH: f32 = 190.0;
 
 /// Tab title of a category.
-fn title(category: &str) -> &'static str {
+fn title(category: &'static str) -> &'static str {
     match category {
         "wood" => "Wood",
         "stone" => "Stone",
         "masonry" => "Masonry",
         "metal" => "Metal",
         "ground" => "Ground",
-        _ => "Organic",
+        "organic" => "Organic",
+        other => other,
     }
 }
 
@@ -50,8 +51,22 @@ fn icon(category: &str) -> &'static str {
         "masonry" => icons::WALL,
         "metal" => icons::WRENCH,
         "ground" => icons::GLOBE_HEMISPHERE_WEST,
-        _ => icons::LEAF,
+        "organic" => icons::LEAF,
+        _ => icons::IMAGE,
     }
+}
+
+/// Fixed category tabs followed by any extra category discovered in the
+/// library folders.
+fn category_tabs() -> Vec<&'static str> {
+    let mut categories: Vec<&'static str> = user_textures::CATEGORIES.to_vec();
+    for material in texture_library::materials() {
+        let category: &'static str = &material.category;
+        if !categories.contains(&category) {
+            categories.push(category);
+        }
+    }
+    categories
 }
 
 #[derive(Default)]
@@ -65,6 +80,10 @@ pub(crate) struct TextureLibraryState {
     /// By selection value; `None` when the image cannot be decoded.
     previews: HashMap<String, Option<egui::TextureHandle>>,
     scanned: Option<Instant>,
+    /// Catalog revision the cached previews were built from.
+    revision: u64,
+    /// Last frame the window was drawn, to refresh on reopen.
+    last_shown: Option<Instant>,
     /// Library ids already copied into the project.
     in_project: Vec<&'static str>,
     /// Last `user_texture_users` of the engine: folder and names.
@@ -97,6 +116,12 @@ impl TextureLibraryState {
             return;
         }
         self.scanned = Some(Instant::now());
+        let changed = texture_library::refresh();
+        let revision = texture_library::revision();
+        if changed || revision != self.revision {
+            self.revision = revision;
+            self.previews.clear();
+        }
         self.in_project = texture_library::materials()
             .iter()
             .filter(|material| {
@@ -375,9 +400,20 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         app.texture_library.clear_textures();
         app.texture_library.context = Some(ui.ctx().clone());
     }
+    let reopened = app
+        .texture_library
+        .last_shown
+        .is_none_or(|at| at.elapsed() > Duration::from_millis(500));
+    app.texture_library.last_shown = Some(Instant::now());
+    if reopened {
+        app.texture_library.scanned = None;
+    }
     app.texture_library.scan(app.extract_dir.as_deref(), is_3d);
-    let categories = user_textures::CATEGORIES;
-    let mut tab = app.texture_library.tab.min(categories.len() - 1);
+    let categories = category_tabs();
+    let mut tab = app
+        .texture_library
+        .tab
+        .min(categories.len().saturating_sub(1));
     let textures = user_textures::list(&app.project_state);
     let mut pick = None;
 
@@ -388,10 +424,13 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 .inner_margin(egui::Margin::same(16)),
         )
         .show(ui, |ui| {
-            let tab_width =
-                ((ui.available_width() - ui.spacing().item_spacing.x * 5.0) / 6.0).max(60.0);
+            let tab_count = categories.len().max(1) as f32;
+            let tab_width = ((ui.available_width()
+                - ui.spacing().item_spacing.x * (tab_count - 1.0))
+                / tab_count)
+                .max(60.0);
             ui.horizontal(|ui| {
-                for (index, category) in categories.iter().enumerate() {
+                for (index, category) in categories.iter().copied().enumerate() {
                     if widgets::modal_tab_icon_sized(
                         ui,
                         icon(category),
@@ -503,12 +542,10 @@ mod tests {
 
     #[test]
     fn every_library_material_has_a_tab() {
+        let categories = category_tabs();
         for material in texture_library::materials() {
-            assert!(
-                user_textures::CATEGORIES.contains(&material.category.as_str()),
-                "{}",
-                material.category
-            );
+            let category: &'static str = &material.category;
+            assert!(categories.contains(&category), "{}", material.category);
         }
     }
 }

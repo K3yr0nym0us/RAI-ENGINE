@@ -1,46 +1,36 @@
 //! Built-in CC0 texture library for figures.
 //!
-//! The manifest (`assets/texture-library.json`) is embedded and the images
-//! ship with the engine: next to the executable in a package, in
-//! `assets/texture-library` in a checkout (both written by the maintainer tool
-//! `scripts/fetch-textures.mjs`). A figure refers to one with `library:<id>` as
-//! texture path, which the engine replaces with a copy imported into the
-//! project.
+//! The images ship with the engine: next to the executable in a package, in
+//! `assets/texture-library` in a checkout. Each subfolder is a category and
+//! every material is discovered from its files: `<Name>-<tileMeters>` plus the
+//! optional `_normal`, `_roughness`, `_metalness` and `_thumb` sidecars. A
+//! figure refers to one with `library:<id>` as texture path, which the engine
+//! replaces with a copy imported into the project.
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
 
-use serde::Deserialize;
-
+mod discovery;
 mod terrain;
 pub use terrain::{TERRAIN_LAYERS, TerrainLayer};
 
 /// Prefix of a texture path that names a library material.
 pub const REFERENCE_PREFIX: &str = "library:";
 
-const MANIFEST: &str = include_str!("../../../assets/texture-library.json");
 const DIR_NAME: &str = "texture-library";
 const CHECKOUT_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/texture-library");
+/// Image extensions accepted for library materials, in lookup preference order.
+const IMAGE_EXTENSIONS: [&str; 4] = ["webp", "png", "jpg", "jpeg"];
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct Material {
     pub id: String,
     /// English name; the UI translates it.
     pub name: String,
     pub category: String,
-    /// Source asset id (CC0-1.0).
-    pub asset: String,
     /// Real-world side covered by one repetition of the image.
     pub tile_meters: f32,
-    /// Source page or ZIP archive holding the original files.
-    pub url: String,
-    /// RGB factors the packer applied to the shipped colour and thumbnail.
-    pub color_gain: Option<[f32; 3]>,
-    /// Remaining keys: the pinned original images (`download: "direct"` marks
-    /// files fetched from their own URLs instead of a ZIP archive).
-    #[serde(flatten)]
-    extra: serde_json::Map<String, serde_json::Value>,
+    /// Files resolved at scan time.
+    files: discovery::DiscoveredFiles,
 }
 
 /// Packaged images of a material.
@@ -56,20 +46,43 @@ pub struct Sources {
 impl Material {
     /// 4K colour map, if the library has it.
     pub fn color_path(&self) -> Option<PathBuf> {
-        find_file(&format!("{}.webp", self.id))
+        self.files.color.is_file().then(|| self.files.color.clone())
+    }
+
+    /// Optional sidecar map (`normal`, `roughness`, `metalness`, `thumb`).
+    fn sidecar_path(&self, suffix: &str) -> Option<PathBuf> {
+        let path = match suffix {
+            "normal" => &self.files.normal,
+            "roughness" => &self.files.roughness,
+            "metalness" => &self.files.metalness,
+            "thumb" => &self.files.thumb,
+            _ => return None,
+        };
+        path.as_ref().filter(|path| path.is_file()).cloned()
+    }
+
+    /// Normal map, if the material has one.
+    pub fn normal_path(&self) -> Option<PathBuf> {
+        self.sidecar_path("normal")
+    }
+
+    /// Roughness map, if the material has one.
+    pub fn roughness_path(&self) -> Option<PathBuf> {
+        self.sidecar_path("roughness")
+    }
+
+    /// Metalness map, if the material has one.
+    pub fn metalness_path(&self) -> Option<PathBuf> {
+        self.sidecar_path("metalness")
     }
 
     /// Every map, if the library has all of them.
     pub fn sources(&self) -> Option<Sources> {
-        let find = |name: &str| find_file(&format!("{}_{name}", self.id));
         Some(Sources {
             color: self.color_path()?,
-            normal: find("normal.jpg")?,
-            roughness: find("roughness.webp")?,
-            metalness: match self.extra.contains_key("metalness") {
-                true => Some(find("metalness.webp")?),
-                false => None,
-            },
+            normal: self.normal_path()?,
+            roughness: self.roughness_path()?,
+            metalness: self.metalness_path(),
         })
     }
 
@@ -86,44 +99,32 @@ impl Material {
 
     /// Changes whenever a pinned original image does.
     pub fn source_key(&self) -> String {
-        self.extra
-            .iter()
-            .filter(|(key, _)| key.as_str() != "thumb")
-            .filter_map(|(_, file)| file.get("sha256")?.as_str()?.get(..8))
-            .collect()
+        self.files.source_key.clone()
     }
 
     /// Small preview for pickers, if the library has it.
     pub fn thumbnail_path(&self) -> Option<PathBuf> {
-        find_file(&format!("{}_thumb.webp", self.id))
+        self.sidecar_path("thumb")
     }
 }
 
-#[derive(Deserialize)]
-struct Manifest {
-    license: String,
-    materials: Vec<Material>,
-}
-
-fn manifest() -> &'static Manifest {
-    static MANIFEST_DATA: OnceLock<Manifest> = OnceLock::new();
-    MANIFEST_DATA.get_or_init(|| {
-        serde_json::from_str(MANIFEST).unwrap_or_else(|err| {
-            log::error!("[textures] manifiesto de la librer├¡a inv├ílido: {err}");
-            Manifest {
-                license: String::new(),
-                materials: Vec::new(),
-            }
-        })
-    })
-}
-
 pub fn materials() -> &'static [Material] {
-    &manifest().materials
+    discovery::materials()
+}
+
+/// Re-checks the library folders now and rebuilds the catalog if they changed.
+/// Returns whether any discovered material was added, removed or replaced.
+pub fn refresh() -> bool {
+    discovery::refresh()
+}
+
+/// Increases whenever the discovered materials change.
+pub fn revision() -> u64 {
+    discovery::revision()
 }
 
 pub fn license() -> &'static str {
-    &manifest().license
+    "CC0-1.0"
 }
 
 /// Material named by `library:<id>`; `None` for any other path.
@@ -151,17 +152,6 @@ pub fn cooked_dir() -> PathBuf {
     crate::platform::user_data_dir()
         .join(DIR_NAME)
         .join("cooked")
-}
-
-/// The copy next to the executable wins over the checkout's.
-fn find_file(name: &str) -> Option<PathBuf> {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join(DIR_NAME)))
-        .into_iter()
-        .chain([PathBuf::from(CHECKOUT_DIR)])
-        .map(|dir| dir.join(name))
-        .find(|path| path.is_file())
 }
 
 /// Real-world metres covered by one `(u, v)` repetition on a figure of
@@ -226,41 +216,83 @@ pub fn resize_repeat(
 mod tests {
     use super::*;
 
+    /// `(id, name, category, tileMetres)` of the packaged library.
+    const EXPECTED: [(&str, &str, &str, f32); 46] = [
+        ("oak_wood", "Oak wood", "wood", 0.8),
+        ("wood_planks", "Wood planks", "wood", 2.0),
+        ("rock", "Rock", "stone", 2.0),
+        ("brick", "Brick", "masonry", 1.05),
+        ("concrete", "Concrete", "masonry", 2.0),
+        ("plaster", "Plaster", "masonry", 2.0),
+        ("floor_tiles", "Floor tiles", "masonry", 2.0),
+        ("marble", "Marble", "stone", 1.5),
+        ("roof_tiles", "Roof tiles", "masonry", 3.2),
+        ("metal", "Metal", "metal", 1.0),
+        ("rusty_metal", "Rusty metal", "metal", 1.0),
+        ("dirt", "Dirt", "ground", 2.5),
+        ("clay", "Clay", "ground", 2.0),
+        ("mud", "Mud", "ground", 1.3),
+        ("forest_floor", "Forest floor", "ground", 2.3),
+        ("sand", "Sand", "ground", 2.0),
+        ("grass", "Grass", "ground", 1.4),
+        ("gravel", "Gravel", "ground", 1.6),
+        ("asphalt", "Asphalt", "ground", 2.5),
+        ("snow", "Snow", "ground", 2.0),
+        ("bark", "Bark", "organic", 1.0),
+        ("fabric", "Fabric", "organic", 0.4),
+        ("leather", "Leather", "organic", 0.45),
+        ("brown_soil", "Brown soil", "ground", 2.0),
+        ("cliff_rock", "Cliff rock", "stone", 2.0),
+        ("dark_rock", "Dark rock", "stone", 2.0),
+        ("desert_rock", "Desert rock", "stone", 2.0),
+        ("rough_wood", "Rough wood", "wood", 1.2),
+        ("wood_siding", "Wood siding", "wood", 2.0),
+        ("beige_brick", "Beige brick", "masonry", 1.05),
+        ("cobblestone", "Cobblestone", "stone", 2.0),
+        ("stone_paving", "Stone paving", "stone", 2.0),
+        ("mossy_paving", "Mossy paving", "stone", 2.0),
+        ("dark_tiles", "Dark tiles", "masonry", 2.0),
+        ("diamond_plate", "Diamond plate", "metal", 1.0),
+        ("painted_metal", "Painted metal", "metal", 1.0),
+        ("metal_plates", "Metal plates", "metal", 2.0),
+        ("clay_roof_tiles", "Clay roof tiles", "masonry", 3.2),
+        ("wet_asphalt", "Wet asphalt", "ground", 2.5),
+        ("corrugated_iron", "Corrugated iron", "metal", 2.0),
+        ("vintage_glass", "Vintage glass", "masonry", 1.5),
+        ("broken_glass", "Broken glass", "masonry", 1.0),
+        ("water_waves", "Water waves", "ground", 2.0),
+        ("rain_ripples", "Rain ripples", "ground", 2.0),
+        ("brick_wall", "Brick Wall", "masonry", 2.0),
+        ("football", "Football", "organic", 1.0),
+    ];
+
     #[test]
-    fn manifest_lists_unique_safe_materials() {
-        let mut ids: Vec<&str> = materials().iter().map(|m| m.id.as_str()).collect();
-        assert!(ids.len() >= 20);
+    fn discovers_every_packaged_material_with_expected_metadata() {
+        let materials = materials();
         assert_eq!(license(), "CC0-1.0");
+        let mut ids: Vec<&str> = materials.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids.len(), EXPECTED.len());
         assert!(ids.iter().all(|id| {
             id.chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
         }));
-        assert!(materials().iter().all(|m| m.tile_meters > 0.0));
+        assert!(materials.iter().all(|m| m.tile_meters > 0.0));
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), materials().len());
-    }
+        assert_eq!(ids.len(), materials.len());
 
-    #[test]
-    fn manifest_files_are_pinned_and_safe() {
-        for material in materials() {
-            assert!(material.url.starts_with("https://"));
-            for key in ["color", "normal", "roughness"] {
-                assert!(material.extra.contains_key(key), "{}: {key}", material.id);
-            }
-            for (key, file) in &material.extra {
-                if key == "download" || !file.is_object() {
-                    continue;
-                }
-                let url = file
-                    .get("url")
-                    .map_or(Some(material.url.as_str()), |u| u.as_str());
-                assert!(url.is_some_and(|url| url.starts_with("https://")), "{key}");
-                assert!(file["entry"].is_string());
-                let size = file["size"].as_u64().unwrap_or(0);
-                assert!(size > 0 && size <= 64 * 1024 * 1024);
-                assert_eq!(file["sha256"].as_str().map(str::len), Some(64));
-            }
+        for (id, name, category, tile_meters) in EXPECTED {
+            let material = materials
+                .iter()
+                .find(|material| material.id == id)
+                .unwrap_or_else(|| panic!("missing material {id}"));
+            assert_eq!(material.name, name, "{id}");
+            assert_eq!(material.category, category, "{id}");
+            assert!(
+                (material.tile_meters - tile_meters).abs() < 0.0001,
+                "{id}: {}",
+                material.tile_meters
+            );
         }
     }
 
@@ -269,9 +301,53 @@ mod tests {
         let dir = std::path::Path::new(CHECKOUT_DIR);
         assert!(dir.join("LICENSE.txt").is_file());
         for material in materials() {
-            assert!(material.sources().is_some(), "{}", material.id);
-            if material.extra.contains_key("thumb") {
-                assert!(material.thumbnail_path().is_some(), "{}", material.id);
+            let color = material
+                .color_path()
+                .unwrap_or_else(|| panic!("{}: missing color", material.id));
+            assert!(color.is_file(), "{}", material.id);
+            if let Some(sources) = material.sources() {
+                assert!(sources.color.is_file(), "{}", material.id);
+                assert!(sources.normal.is_file(), "{}", material.id);
+                assert!(sources.roughness.is_file(), "{}", material.id);
+                if let Some(metalness) = sources.metalness {
+                    assert!(metalness.is_file(), "{}", material.id);
+                }
+            }
+            if let Some(thumb) = material.thumbnail_path() {
+                assert!(thumb.is_file(), "{}", material.id);
+            }
+        }
+    }
+
+    #[test]
+    fn resolved_paths_use_the_category_folder() {
+        for material in materials() {
+            let color = material.color_path().expect(&material.id);
+            let folder = color
+                .parent()
+                .and_then(|parent| parent.file_name())
+                .and_then(|name| name.to_str());
+            assert_eq!(folder, Some(material.category.as_str()), "{}", material.id);
+            let extension = color
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .unwrap_or_default();
+            assert!(
+                IMAGE_EXTENSIONS.contains(&extension),
+                "{}: {extension}",
+                material.id
+            );
+            if let Some(thumb) = material.thumbnail_path() {
+                let folder = thumb
+                    .parent()
+                    .and_then(|parent| parent.file_name())
+                    .and_then(|name| name.to_str());
+                assert_eq!(folder, Some(material.category.as_str()), "{}", material.id);
+                let stem = thumb
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .unwrap_or_default();
+                assert!(stem.ends_with("_thumb"), "{}: {stem}", material.id);
             }
         }
     }
@@ -298,7 +374,7 @@ mod tests {
             assert_eq!(found, Some("brick"));
         }
         assert!(material_for_project_path("textures/shapes/brick.raiasset").is_none());
-        assert!(materials().iter().all(|m| m.source_key().len() >= 24));
+        assert!(materials().iter().all(|m| !m.source_key().is_empty()));
     }
 
     #[test]

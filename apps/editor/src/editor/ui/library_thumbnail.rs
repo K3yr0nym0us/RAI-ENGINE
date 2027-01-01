@@ -6,7 +6,9 @@ const THUMBNAIL_PIXELS: u32 = 96;
 
 /// `None` when the preview cannot be found or decoded.
 pub(crate) fn load(ctx: &egui::Context, material: &Material) -> Option<egui::TextureHandle> {
-    let path = material.thumbnail_path()?;
+    let path = material
+        .thumbnail_path()
+        .or_else(|| material.color_path())?;
     let image = rai_engine_core::assets::image_decode::decode_image_file(&path)?
         .thumbnail(THUMBNAIL_PIXELS, THUMBNAIL_PIXELS)
         .to_rgba8();

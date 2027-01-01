@@ -2,34 +2,43 @@
 
 use super::*;
 
+/// Ruta relativa de la textura demo de ladrillo dentro de `texture-library`.
+pub(super) const BRICK_DEMO_TEXTURE: &str = "texture-library/masonry/Brick Wall-2.jpg";
+/// Ruta relativa de la textura demo del balón dentro de `texture-library`.
+pub(super) const FOOTBALL_DEMO_TEXTURE: &str = "texture-library/organic/Football-1.jpg";
+
 impl State {
-    /// Carpeta `assets` del motor (dev: `Engine/assets`; empaquetado: `…/assets`).
+    /// Carpeta del motor que contiene `texture-library` (dev: `assets/`;
+    /// empaquetado: carpeta junto al exe/build que contiene `texture-library/`).
     /// Se busca subiendo desde el ejecutable: los tests corren desde
     /// `target/debug/deps`, así que la profundidad exacta no es fija.
     pub(super) fn resolve_engine_assets_dir() -> Option<std::path::PathBuf> {
-        fn has_demo_textures(dir: &std::path::Path) -> bool {
-            dir.join("Brick_Wall_BaseColor.jpg").is_file()
-                || dir.join("FootBall_BaseColor.jpg").is_file()
+        fn has_demo_textures(base: &std::path::Path) -> bool {
+            base.join(BRICK_DEMO_TEXTURE).is_file() || base.join(FOOTBALL_DEMO_TEXTURE).is_file()
         }
 
-        // Build de juego / Android: assets extraídos junto al build.
+        // Build de juego / Android: assets extraídos junto al build
+        // (`<build>/assets/texture-library/...`) o la librería junto al build.
         if let Some(build_dir) = rai_engine_core::startup_config::build_dir() {
-            let assets = build_dir.join("assets");
-            if has_demo_textures(&assets) {
-                return Some(assets);
+            for base in [build_dir.join("assets"), build_dir] {
+                if has_demo_textures(&base) {
+                    return Some(base);
+                }
             }
         }
         if let Ok(exe) = std::env::current_exe() {
             if let Some(parent) = exe.parent() {
-                let next_to_exe = parent.join("assets");
-                if has_demo_textures(&next_to_exe) {
-                    return Some(next_to_exe);
+                for base in [parent.join("assets"), parent.to_path_buf()] {
+                    if has_demo_textures(&base) {
+                        return Some(base);
+                    }
                 }
             }
             for dir in exe.ancestors().take(6) {
-                let assets = dir.join("assets");
-                if has_demo_textures(&assets) {
-                    return Some(assets);
+                for base in [dir.join("assets"), dir.to_path_buf()] {
+                    if has_demo_textures(&base) {
+                        return Some(base);
+                    }
                 }
             }
         }
@@ -42,7 +51,7 @@ impl State {
         None
     }
 
-    /// Sube `Brick_Wall_BaseColor.jpg` al array de texturas y devuelve su índice.
+    /// Sube `Brick Wall-2.jpg` al array de texturas y devuelve su índice.
     pub fn ensure_brick_texture(&mut self) -> Option<usize> {
         if let Some(idx) = self.parkour_wall_tex_idx {
             return Some(idx);
@@ -52,7 +61,7 @@ impl State {
         let layer = if let Some(layer) = self.parkour_wall_layer {
             layer
         } else {
-            let path = Self::resolve_engine_assets_dir()?.join("Brick_Wall_BaseColor.jpg");
+            let path = Self::resolve_engine_assets_dir()?.join(BRICK_DEMO_TEXTURE);
             let img = crate::engine3d::assets::image_decode::decode_image_file(&path)?.to_rgba8();
             let (w, h) = img.dimensions();
             let layer = self
@@ -74,7 +83,7 @@ impl State {
         Some(idx)
     }
 
-    /// Sube `FootBall_BaseColor.jpg` al array de texturas y devuelve su índice.
+    /// Sube `Football-1.jpg` al array de texturas y devuelve su índice.
     pub fn ensure_football_texture(&mut self) -> Option<usize> {
         if let Some(idx) = self.ball_tex_idx {
             return Some(idx);
@@ -82,7 +91,7 @@ impl State {
         let layer = if let Some(layer) = self.ball_layer {
             layer
         } else {
-            let path = Self::resolve_engine_assets_dir()?.join("FootBall_BaseColor.jpg");
+            let path = Self::resolve_engine_assets_dir()?.join(FOOTBALL_DEMO_TEXTURE);
             let img = crate::engine3d::assets::image_decode::decode_image_file(&path)?.to_rgba8();
             let (w, h) = img.dimensions();
             let layer = self
