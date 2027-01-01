@@ -6,7 +6,6 @@ mod logs;
 mod project_name;
 mod runtime;
 mod save;
-pub use save::SaveStart;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -18,7 +17,8 @@ pub use self::events::{CameraViewMode, ControlSummary, DebugMetrics, PlayView, S
 pub use self::logs::LogEntry;
 #[cfg(test)]
 pub use self::logs::format_log_entries;
-pub use self::save::PendingSave;
+pub(crate) use self::save::{EditorSaveOverlay, apply_save_overlay};
+pub use self::save::{PendingSave, SaveStart};
 pub use self::state::EditorApp;
 pub(crate) use self::types::{ExitAction, RecentSave};
 mod exit;
@@ -35,6 +35,7 @@ use winit::event_loop::EventLoopProxy;
 use crate::editor::assets::AssetLists;
 use crate::editor::cli::Cli;
 use crate::editor::project_state::ProjectState;
+pub use crate::editor::project_state::{SaveSnapshotMirror, SharedProjectState};
 use crate::editor::save::SaveSuccess;
 use crate::editor::scenes::SceneList;
 use crate::editor::socket_config::SocketConfigState;

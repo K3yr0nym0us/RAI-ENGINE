@@ -108,7 +108,7 @@ impl State {
         let asset_path = self.entity_asset_path_for_bounds(id)?;
 
         // `static_model_cache` está indexada por `model_id` para assets importados.
-        // En el editor el `EntitySaveMeta` puede apuntar a la ruta “fuente” (GLB/GLTF/FBX),
+        // En el editor el `EntitySaveMeta` puede apuntar a la ruta “fuente” (GLB/GLTF),
         // así que intentamos primero con `asset_path` y si no hay caché, resolvemos
         // `model_id` para encontrar los bounds correctos.
         if let Some(bounds) = self.cached_model_bounds(&asset_path) {
@@ -177,7 +177,6 @@ impl State {
         let Some(t) = self.world.get::<Transform>(id).cloned() else {
             return;
         };
-        let model_path = self.entity_asset_path_for_bounds(id).unwrap_or_default();
         // Estáticos: huella del suelo (tronco). Dinámicos: AABB visual completo,
         // porque la huella de un arma/prop no describe su volumen.
         let bounds = (if body_type == "static" {
@@ -187,7 +186,7 @@ impl State {
         })
         .or_else(|| self.placeholder_local_bounds(id));
         let half = physics_half_extents_for_model(t.scale.abs().to_array(), bounds);
-        let body_pos = physics_body_world_center(&t, bounds, model_path.as_str(), half);
+        let body_pos = physics_body_world_center(&t, bounds);
         self.physics
             .set_entity_physics(id, true, body_type, body_pos, t.rotation, half);
     }
@@ -210,7 +209,7 @@ impl State {
         };
         let bounds = self.placeholder_local_bounds(id);
         let half = physics_half_extents_for_model(t.scale.abs().to_array(), bounds);
-        let pos = physics_body_world_center(&t, bounds, "", half);
+        let pos = physics_body_world_center(&t, bounds);
         self.physics
             .set_entity_physics(id, true, body_type, pos, t.rotation, half);
     }
@@ -300,7 +299,6 @@ impl State {
         let lower = path.to_ascii_lowercase();
         lower.ends_with(".glb")
             || lower.ends_with(".gltf")
-            || lower.ends_with(".fbx")
             || crate::engine3d::assets::registry::is_model_variant_key(path)
     }
 
@@ -356,18 +354,13 @@ impl State {
         let (position, rotation) = if direct_pose {
             (t.position.to_array(), t.rotation)
         } else {
-            let model_path = self.entity_asset_path_for_bounds(id).unwrap_or_default();
             let bounds = (if body_type == "static" {
                 self.entity_collision_local_bounds(id)
             } else {
                 self.entity_model_local_bounds(id)
             })
             .or_else(|| self.placeholder_local_bounds(id));
-            let half = physics_half_extents_for_model(t.scale.abs().to_array(), bounds);
-            (
-                physics_body_world_center(&t, bounds, model_path.as_str(), half),
-                t.rotation,
-            )
+            (physics_body_world_center(&t, bounds), t.rotation)
         };
         self.physics.set_entity_body_pose(id, position, rotation);
     }
@@ -538,24 +531,17 @@ impl State {
         let model_path = meta.and_then(meta_asset_path);
         // Without a `MeshLocalAabb` the bounds depend on the model alone, except for
         // the player, who has its own mesh extents.
-        let (bounds, fbx) = match model_path {
+        let bounds = match model_path {
             Some(path) if self.play_character_entity != Some(id) => {
-                let cached =
-                    memo.resolve_cached(path, || self.resolve_entity_visual_local_bounds(id));
-                (cached.bounds, cached.fbx)
+                memo.resolve_cached(path, || self.resolve_entity_visual_local_bounds(id))
+                    .bounds
             }
-            other => (
-                self.resolve_entity_visual_local_bounds(id),
-                is_fbx_model_path(other.unwrap_or_default()),
-            ),
+            _ => self.resolve_entity_visual_local_bounds(id),
         };
         let lod_half = physics_half_extents_for_model(transform.scale.abs().to_array(), bounds);
         let (cull_center, cull_half) =
             rotated_world_aabb(transform, bounds, GlamVec3::from_array(lod_half));
-        // The picking/LOD center keeps the feet convention for FBX.
-        let lod_center = GlamVec3::from_array(physics_body_world_center_with_kind(
-            transform, bounds, fbx, lod_half,
-        ));
+        let lod_center = GlamVec3::from_array(physics_body_world_center(transform, bounds));
         EntityWorldBounds {
             cull_center,
             cull_half,
@@ -958,15 +944,6 @@ impl State {
         if is_play_character {
             self.register_or_update_visual_model_meta(id, path, true);
             self.play_character_mesh_forward_xz = first_forward_xz;
-            if is_fbx_model_path(path)
-                && let Some(skin_fwd) =
-                    crate::engine3d::config_3d::model_asset_fbx::fbx_skinned_play_forward_xz(
-                        Path::new(path),
-                        PLAY_CHARACTER_BODY_HEIGHT,
-                    )
-            {
-                self.play_character_mesh_forward_xz = skin_fwd;
-            }
             self.physics.remove_entity_body(id);
         } else {
             self.register_or_update_visual_model_meta(id, path, false);
@@ -987,14 +964,11 @@ impl State {
             );
             self.model_assets.remove(&self.model_cache_key(path));
             self.try_bind_model_animations_with_gltf(id, path, gltf_file.as_deref());
-            if let Some(asset) = self.get_model_asset_for_entity(path, id) {
-                if is_fbx_model_path(path) {
-                    self.play_character_mesh_forward_xz =
-                        model_asset::resolve_fbx_play_character_forward_xz(&asset);
-                } else if is_gltf_model_path(path) {
-                    self.play_character_mesh_forward_xz =
-                        model_asset::resolve_gltf_play_character_forward_xz(&asset);
-                }
+            if let Some(asset) = self.get_model_asset_for_entity(path, id)
+                && is_gltf_model_path(path)
+            {
+                self.play_character_mesh_forward_xz =
+                    model_asset::resolve_gltf_play_character_forward_xz(&asset);
             }
             let asset_key = self.model_path_key(path);
             let play_key = crate::engine3d::config_3d::static_model_cache::play_character_cache_key(
@@ -1075,14 +1049,11 @@ impl State {
         self.try_bind_model_animations_with_gltf(id, path, gltf_file.as_deref());
 
         if is_play_character {
-            if let Some(asset) = self.get_model_asset_for_entity(path, id) {
-                if is_fbx_model_path(path) {
-                    self.play_character_mesh_forward_xz =
-                        model_asset::resolve_fbx_play_character_forward_xz(&asset);
-                } else if is_gltf_model_path(path) {
-                    self.play_character_mesh_forward_xz =
-                        model_asset::resolve_gltf_play_character_forward_xz(&asset);
-                }
+            if let Some(asset) = self.get_model_asset_for_entity(path, id)
+                && is_gltf_model_path(path)
+            {
+                self.play_character_mesh_forward_xz =
+                    model_asset::resolve_gltf_play_character_forward_xz(&asset);
             }
             self.sync_play_character_body_rotation_after_mesh_assign();
         }

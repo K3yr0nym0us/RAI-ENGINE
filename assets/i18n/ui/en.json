@@ -12978,6 +12978,216 @@
       "template": {
         "text": "Not sent"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Export fused as .glb"
+      },
+      "source": "Export fused as .glb",
+      "template": {
+        "text": "Export fused as .glb"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fuses a temporary copy for the export only; the scene is not modified"
+      },
+      "source": "Fuses a temporary copy for the export only; the scene is not modified",
+      "template": {
+        "text": "Fuses a temporary copy for the export only; the scene is not modified"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Exporting fused .glb…"
+      },
+      "source": "Exporting fused .glb…",
+      "template": {
+        "text": "Exporting fused .glb…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Piece animation timeline"
+      },
+      "source": "Piece animation timeline",
+      "template": {
+        "text": "Piece animation timeline"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Piece animation"
+      },
+      "source": "Piece animation",
+      "template": {
+        "text": "Piece animation"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New clip"
+      },
+      "source": "New clip",
+      "template": {
+        "text": "New clip"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete clip"
+      },
+      "source": "Delete clip",
+      "template": {
+        "text": "Delete clip"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a clip to animate separate pieces."
+      },
+      "source": "Create a clip to animate separate pieces.",
+      "template": {
+        "text": "Create a clip to animate separate pieces."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clip"
+      },
+      "source": "Clip",
+      "template": {
+        "text": "Clip"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Duration (s)"
+      },
+      "source": "Duration (s)",
+      "template": {
+        "text": "Duration (s)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reverse"
+      },
+      "source": "Reverse",
+      "template": {
+        "text": "Reverse"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add selected piece"
+      },
+      "source": "Add selected piece",
+      "template": {
+        "text": "Add selected piece"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove piece"
+      },
+      "source": "Remove piece",
+      "template": {
+        "text": "Remove piece"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add keyframe"
+      },
+      "source": "Add keyframe",
+      "template": {
+        "text": "Add keyframe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete keyframe"
+      },
+      "source": "Delete keyframe",
+      "template": {
+        "text": "Delete keyframe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preview"
+      },
+      "source": "Preview",
+      "template": {
+        "text": "Preview"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Time"
+      },
+      "source": "Time",
+      "template": {
+        "text": "Time"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pieces"
+      },
+      "source": "Pieces",
+      "template": {
+        "text": "Pieces"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No pieces in this clip. Select a piece and add it."
+      },
+      "source": "No pieces in this clip. Select a piece and add it.",
+      "template": {
+        "text": "No pieces in this clip. Select a piece and add it."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pivot (local)"
+      },
+      "source": "Pivot (local)",
+      "template": {
+        "text": "Pivot (local)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interpolation"
+      },
+      "source": "Interpolation",
+      "template": {
+        "text": "Interpolation"
+      }
     }
   ]
 }

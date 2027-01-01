@@ -642,7 +642,7 @@ mod mesh_part_meta_tests {
 #[cfg(test)]
 mod skinned_load_tests {
     //! Un asset con piezas skinned se sirve entero desde el `.raiasset`: la carga
-    //! nunca debe volver al importador glTF/FBX (ni decodificar mapas).
+    //! nunca debe volver al importador glTF (ni decodificar mapas).
 
     use std::path::PathBuf;
 

@@ -169,7 +169,7 @@ fn gltf_scene_hierarchy_retarget_changes_pose_and_matches_world_delta() {
     assert!(retargeted[LOWER_ARM_L] != tgt_bind[LOWER_ARM_L]);
 }
 
-/// Regression for FBX/Sketchfab glTF rigs: joint nodes
+/// Regression for Sketchfab glTF rigs: joint nodes
 /// sit in a posed stance while the skin bind pose encoded in IBM differs
 /// (and may live in another axis/frame). Positions MUST come from the
 /// space of the animated hierarchy globals (`node-rest` when

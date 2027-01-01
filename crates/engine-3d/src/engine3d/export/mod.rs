@@ -7,6 +7,10 @@
 //! winding). Materials carry the figure colour/textures, surface PBR presets,
 //! normal/MR maps and glass alpha (`alphaMode: BLEND` below 0.98).
 
+mod animation;
+mod fused;
+#[cfg(test)]
+mod fused_tests;
 mod geometry;
 mod images;
 #[cfg(test)]
@@ -25,6 +29,7 @@ use crate::engine3d::background::{
     KIND_EXPORT_GLB, TaskProgress, emit_done, emit_failed, emit_running, next_task_id,
 };
 use crate::engine3d::config_3d::pbr_presets::instance_visual_alpha;
+use crate::engine3d::config_3d::piece_animation::PieceAnimationClip;
 use crate::engine3d::ecs::{EntityId, World};
 use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::EntitySaveRegistry;
@@ -35,7 +40,7 @@ use crate::engine3d::mesh::{
 
 use geometry::{EntityGeometry, MaterialSource};
 use textures::{TextureRefs, TextureStore};
-use writer::{GlbMaterial, GlbNode, GlbPrimitive, encode_glb};
+use writer::{GlbMaterial, GlbNode, GlbPrimitive, encode_glb_with_animations};
 
 /// Default longest side of exported textures.
 pub const DEFAULT_MAX_TEXTURE_SIDE: u32 = 1024;
@@ -60,6 +65,7 @@ pub(crate) struct ExportSnapshot {
     warnings: Vec<String>,
     entities: Vec<EntityGeometry>,
     pivot: [f32; 3],
+    piece_clips: Vec<PieceAnimationClip>,
 }
 
 /// Handle of the single running `.glb` export. Cancelled and joined on scene
@@ -128,13 +134,14 @@ impl State {
         max_texture_side: Option<u32>,
     ) -> Result<ExportReport, String> {
         let extract_dir = rai_engine_core::startup_config::extract_dir().map(PathBuf::from);
-        export_world_glb_with_side(
+        export_world_glb_with_clips_and_side(
             &self.world,
             &self.save_registry,
             entity_ids,
             path,
             extract_dir.as_deref(),
             max_texture_side,
+            &self.piece_clips,
         )
     }
 
@@ -154,13 +161,14 @@ impl State {
             return;
         }
         let extract_dir = rai_engine_core::startup_config::extract_dir().map(PathBuf::from);
-        let snapshot = match prepare_world_export(
+        let snapshot = match prepare_world_export_with_clips(
             &self.world,
             &self.save_registry,
             entity_ids,
             Path::new(path.trim()),
             extract_dir.as_deref(),
             max_texture_side,
+            &self.piece_clips,
         ) {
             Ok(snapshot) => snapshot,
             Err(error) => {
@@ -251,19 +259,12 @@ pub(crate) fn validate_max_texture_side(value: Option<u32>) -> Result<u32, Strin
     }
 }
 
-/// Collects the engine-side snapshot. Must stay cheap: no texture decode,
-/// encode or file write happens here.
-pub(crate) fn prepare_world_export(
-    world: &World,
-    save_registry: &EntitySaveRegistry,
-    entity_ids: &[EntityId],
+fn validate_export_target(
     path: &Path,
+    save_registry: &EntitySaveRegistry,
     extract_dir: Option<&Path>,
     max_texture_side: Option<u32>,
-) -> Result<ExportSnapshot, String> {
-    if entity_ids.is_empty() {
-        return Err("no entities selected to export".to_string());
-    }
+) -> Result<u32, String> {
     if !path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("glb"))
@@ -275,6 +276,45 @@ pub(crate) fn prepare_world_export(
     }
     let max_texture_side = validate_max_texture_side(max_texture_side)?;
     refuse_source_asset(path, save_registry, extract_dir)?;
+    Ok(max_texture_side)
+}
+
+/// Collects the engine-side snapshot. Must stay cheap: no texture decode,
+/// encode or file write happens here.
+#[cfg(test)]
+pub(crate) fn prepare_world_export(
+    world: &World,
+    save_registry: &EntitySaveRegistry,
+    entity_ids: &[EntityId],
+    path: &Path,
+    extract_dir: Option<&Path>,
+    max_texture_side: Option<u32>,
+) -> Result<ExportSnapshot, String> {
+    prepare_world_export_with_clips(
+        world,
+        save_registry,
+        entity_ids,
+        path,
+        extract_dir,
+        max_texture_side,
+        &[],
+    )
+}
+
+pub(crate) fn prepare_world_export_with_clips(
+    world: &World,
+    save_registry: &EntitySaveRegistry,
+    entity_ids: &[EntityId],
+    path: &Path,
+    extract_dir: Option<&Path>,
+    max_texture_side: Option<u32>,
+    piece_clips: &[PieceAnimationClip],
+) -> Result<ExportSnapshot, String> {
+    if entity_ids.is_empty() {
+        return Err("no entities selected to export".to_string());
+    }
+    let max_texture_side =
+        validate_export_target(path, save_registry, extract_dir, max_texture_side)?;
 
     let scene = geometry::collect_scene(world, save_registry, entity_ids);
     let geometry::CollectedScene {
@@ -298,6 +338,7 @@ pub(crate) fn prepare_world_export(
         warnings,
         entities,
         pivot: pivot.to_array(),
+        piece_clips: piece_clips.to_vec(),
     })
 }
 
@@ -334,6 +375,7 @@ pub(crate) fn execute_export_with_progress(
         mut warnings,
         entities,
         pivot,
+        piece_clips,
     } = snapshot;
     if is_cancelled(&cancel) {
         return Err("export cancelled".to_string());
@@ -345,8 +387,10 @@ pub(crate) fn execute_export_with_progress(
     let mut materials: Vec<GlbMaterial> = Vec::new();
     let mut material_indices: HashMap<MaterialKey, usize> = HashMap::new();
     let mut nodes = Vec::with_capacity(entities.len());
+    let mut node_entities: Vec<EntityId> = Vec::with_capacity(entities.len());
 
     for entity in entities {
+        node_entities.push(entity.entity_id);
         if is_cancelled(&cancel) {
             return Err("export cancelled".to_string());
         }
@@ -396,15 +440,18 @@ pub(crate) fn execute_export_with_progress(
             name: entity.name,
             translation,
             rotation,
+            scale: None,
             primitives,
         });
     }
 
+    let animations = animation::build_animations(&piece_clips, &node_entities, pivot);
     warnings.extend(std::mem::take(&mut texture_store.warnings));
     if is_cancelled(&cancel) {
         return Err("export cancelled".to_string());
     }
-    let bytes = encode_glb(&nodes, &materials, texture_store.images())?;
+    let bytes =
+        encode_glb_with_animations(&nodes, &materials, texture_store.images(), &animations)?;
     if is_cancelled(&cancel) {
         return Err("export cancelled".to_string());
     }
@@ -428,6 +475,7 @@ pub(crate) fn export_world_glb(
     export_world_glb_with_side(world, save_registry, entity_ids, path, extract_dir, None)
 }
 
+#[cfg(test)]
 pub(crate) fn export_world_glb_with_side(
     world: &World,
     save_registry: &EntitySaveRegistry,
@@ -436,13 +484,34 @@ pub(crate) fn export_world_glb_with_side(
     extract_dir: Option<&Path>,
     max_texture_side: Option<u32>,
 ) -> Result<ExportReport, String> {
-    let snapshot = prepare_world_export(
+    export_world_glb_with_clips_and_side(
         world,
         save_registry,
         entity_ids,
         path,
         extract_dir,
         max_texture_side,
+        &[],
+    )
+}
+
+pub(crate) fn export_world_glb_with_clips_and_side(
+    world: &World,
+    save_registry: &EntitySaveRegistry,
+    entity_ids: &[EntityId],
+    path: &Path,
+    extract_dir: Option<&Path>,
+    max_texture_side: Option<u32>,
+    piece_clips: &[PieceAnimationClip],
+) -> Result<ExportReport, String> {
+    let snapshot = prepare_world_export_with_clips(
+        world,
+        save_registry,
+        entity_ids,
+        path,
+        extract_dir,
+        max_texture_side,
+        piece_clips,
     )?;
     execute_export(snapshot, Arc::new(AtomicBool::new(false)))
 }

@@ -3979,7 +3979,7 @@
       },
       "source": "Loop",
       "template": {
-        "text": "环形"
+        "text": "循环"
       }
     },
     {
@@ -12977,6 +12977,216 @@
       "source": "Not sent",
       "template": {
         "text": "未发送"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Export fused as .glb"
+      },
+      "source": "Export fused as .glb",
+      "template": {
+        "text": "导出为融合 .glb"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fuses a temporary copy for the export only; the scene is not modified"
+      },
+      "source": "Fuses a temporary copy for the export only; the scene is not modified",
+      "template": {
+        "text": "仅为导出临时融合副本；场景不会被修改"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Exporting fused .glb…"
+      },
+      "source": "Exporting fused .glb…",
+      "template": {
+        "text": "正在导出融合 .glb…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Piece animation timeline"
+      },
+      "source": "Piece animation timeline",
+      "template": {
+        "text": "部件动画时间轴"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Piece animation"
+      },
+      "source": "Piece animation",
+      "template": {
+        "text": "部件动画"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New clip"
+      },
+      "source": "New clip",
+      "template": {
+        "text": "新建片段"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete clip"
+      },
+      "source": "Delete clip",
+      "template": {
+        "text": "删除片段"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a clip to animate separate pieces."
+      },
+      "source": "Create a clip to animate separate pieces.",
+      "template": {
+        "text": "创建一个片段来为分离的部件制作动画。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clip"
+      },
+      "source": "Clip",
+      "template": {
+        "text": "片段"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Duration (s)"
+      },
+      "source": "Duration (s)",
+      "template": {
+        "text": "时长（秒）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reverse"
+      },
+      "source": "Reverse",
+      "template": {
+        "text": "反向"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add selected piece"
+      },
+      "source": "Add selected piece",
+      "template": {
+        "text": "添加所选部件"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove piece"
+      },
+      "source": "Remove piece",
+      "template": {
+        "text": "移除部件"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add keyframe"
+      },
+      "source": "Add keyframe",
+      "template": {
+        "text": "添加关键帧"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete keyframe"
+      },
+      "source": "Delete keyframe",
+      "template": {
+        "text": "删除关键帧"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preview"
+      },
+      "source": "Preview",
+      "template": {
+        "text": "预览"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Time"
+      },
+      "source": "Time",
+      "template": {
+        "text": "时间"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pieces"
+      },
+      "source": "Pieces",
+      "template": {
+        "text": "部件"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No pieces in this clip. Select a piece and add it."
+      },
+      "source": "No pieces in this clip. Select a piece and add it.",
+      "template": {
+        "text": "此片段中没有部件。请选择一个部件并添加。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pivot (local)"
+      },
+      "source": "Pivot (local)",
+      "template": {
+        "text": "枢轴（局部）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interpolation"
+      },
+      "source": "Interpolation",
+      "template": {
+        "text": "插值"
       }
     }
   ]

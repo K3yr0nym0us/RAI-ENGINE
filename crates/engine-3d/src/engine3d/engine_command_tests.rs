@@ -396,10 +396,12 @@ fn deserialize_export_glb_command() {
             ids,
             path,
             max_texture_side,
+            fused,
         })) => {
             assert_eq!(ids, vec![1, 2]);
             assert_eq!(path, "C:\\tmp\\model.glb");
             assert_eq!(max_texture_side, None);
+            assert!(!fused);
         }
         other => panic!("expected Only3d ExportGlb, got {other:?}"),
     }
@@ -411,11 +413,23 @@ fn deserialize_export_glb_command() {
         EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::ExportGlb {
             ids,
             max_texture_side,
+            fused,
             ..
         })) => {
             assert_eq!(ids, vec![3]);
             assert_eq!(max_texture_side, Some(2048));
+            assert!(!fused);
         }
+        other => panic!("expected Only3d ExportGlb, got {other:?}"),
+    }
+
+    let json = r#"{"cmd":"export_glb","ids":[1,2],"path":"C:\\tmp\\model.glb","fused":true}"#;
+    let cmd: EngineCommand = serde_json::from_str(json).expect("export_glb fused IPC");
+    match cmd {
+        EngineCommand::Only3d(EngineCommand3dOnly::Scene(SceneCommand::ExportGlb {
+            fused,
+            ..
+        })) => assert!(fused),
         other => panic!("expected Only3d ExportGlb, got {other:?}"),
     }
 }

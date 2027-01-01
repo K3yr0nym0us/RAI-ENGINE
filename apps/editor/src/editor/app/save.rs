@@ -1,6 +1,8 @@
 use super::project_name::{FolderState, folder_state};
 use super::*;
 
+use std::sync::Arc;
+
 use rai_engine_core::logging::{LogLayer, short_value};
 
 const MAX_LOG_ERROR_CHARS: usize = 200;
@@ -9,7 +11,8 @@ const MAX_LOG_ERROR_CHARS: usize = 200;
 pub struct PendingSave {
     pub id: u64,
     pub project_dir: PathBuf,
-    pub state: Option<ProjectState>,
+    /// Copy-on-write snapshot of the editor state taken when the save begins.
+    pub state: Option<Arc<ProjectState>>,
     pub silent: bool,
     /// El hilo de escritura ya arrancó (el timeout deja de aplicar).
     pub writing: bool,
@@ -203,9 +206,10 @@ impl EditorApp {
             );
         }
         // El editor posee el estado del proyecto (cargado del manifest o
-        // actualizado por sus propias ventanas).
-        let state = self.effective_save_state();
-        self.project_state = state.clone();
+        // actualizado por sus propias ventanas). The effective overrides are
+        // applied in place once; the pending save shares the state copy-on-write.
+        apply_worldgen_overrides(&mut self.project_state, &self.worldgen);
+        let state = self.project_state.share_arc();
         self.pending_save = Some(PendingSave {
             id,
             project_dir,
@@ -221,53 +225,8 @@ impl EditorApp {
 
     /// Project state with the worldgen panel overrides the save would persist.
     fn effective_save_state(&self) -> ProjectState {
-        let mut state = self.project_state.clone();
-        if !self.worldgen.biome_textures_synced {
-            return state;
-        }
-        state.worldgen_biome_textures = self.worldgen.panel.biome_texture_overrides.clone();
-        state.worldgen_biome_footsteps = Some(self.worldgen.panel.biome_footstep_sounds.clone());
-        state.worldgen_mud_texture = self
-            .worldgen
-            .panel
-            .mud_texture_override
-            .clone()
-            .filter(|path| !path.is_empty());
-        state.worldgen_mud_footstep = Some(self.worldgen.panel.mud_footstep_sound.clone());
-        state.worldgen_biome_scatter = Some(
-            self.worldgen
-                .panel
-                .biome_scatter_entries
-                .iter()
-                .map(|entries| {
-                    entries
-                        .iter()
-                        .map(
-                            |entry| crate::editor::project_state::WorldgenScatterEntryConfig {
-                                model_id: entry.model_id.clone(),
-                                customized: entry.customized,
-                                max_instances: entry.rules.max_instances,
-                                density: entry.rules.density,
-                                min_distance: entry.rules.min_distance,
-                                altitude_min: entry.rules.altitude_min,
-                                altitude_max: entry.rules.altitude_max,
-                                max_slope_deg: entry.rules.max_slope_deg,
-                                scale_min: entry.rules.scale_min,
-                                scale_max: entry.rules.scale_max,
-                                random_rotation: entry.rules.random_rotation,
-                                cluster_enabled: entry.rules.cluster_enabled,
-                                cluster_size: entry.rules.cluster_size,
-                                blend_ground: entry.rules.blend_ground,
-                                blend_height: entry.rules.blend_height,
-                                collision: entry.rules.collision,
-                            },
-                        )
-                        .collect::<Vec<_>>()
-                })
-                .collect::<Vec<_>>()
-                .try_into()
-                .unwrap_or_else(|_| std::array::from_fn(|_| Vec::new())),
-        );
+        let mut state = self.project_state.clone_state();
+        apply_worldgen_overrides(&mut state, &self.worldgen);
         state
     }
 
@@ -278,41 +237,27 @@ impl EditorApp {
         state
     }
 
+    /// Captures the native editor data the save writer merges into the project
+    /// state. Small values only: the large project state is shared as an `Arc`
+    /// and any JSON conversion happens on the writer thread.
+    pub(crate) fn capture_save_overlay(&self) -> EditorSaveOverlay {
+        EditorSaveOverlay {
+            ui_screens: self.ui_screens.clone(),
+            scene_scripts: self.scene_scripts.clone(),
+            footsteps: self.footstep_settings.clone(),
+        }
+    }
+
     /// Extrae el estado pendiente cuando llega el snapshot del motor.
     /// Copies into `state` what the native editor owns and the engine snapshot
     /// does not carry.
     pub fn collect_editor_state(&self, state: &mut ProjectState) {
-        let screens = |list: &[UiScreenEntry]| {
-            crate::editor::ui_scope::infos(list)
-                .iter()
-                .map(|screen| json!(screen))
-                .collect()
-        };
-        state.player_ui_screens = screens(&self.ui_screens.player);
-        state.menu_ui_screens = screens(&self.ui_screens.menu);
-        state.belt_ui_screens = screens(&self.ui_screens.belt);
-        state.life_ui_screens = screens(&self.ui_screens.life);
-        state.ui_selections = self
-            .ui_screens
-            .selections
-            .iter()
-            .map(|selection| json!(selection))
-            .collect();
-        for scene in state.scenes.iter_mut() {
-            if let Some(id) = scene.get("id").and_then(Value::as_u64)
-                && let Some(script) = self.scene_scripts.get(&id)
-            {
-                scene["sceneScriptRhai"] = json!(script);
-            }
-        }
-        state.blueprints = self.project_state.blueprints.clone();
-        state.entity_meta = self.project_state.entity_meta.clone();
-        state.footsteps = self.footstep_settings.clone();
+        apply_save_overlay(state, self.capture_save_overlay());
     }
 
-    pub fn take_pending_save(&mut self) -> Option<(PathBuf, ProjectState, bool)> {
+    pub fn take_pending_save(&mut self) -> Option<(PathBuf, Arc<ProjectState>, bool)> {
         let pending = self.pending_save.as_mut()?;
-        let state = pending.state.clone()?;
+        let state = pending.state.take()?;
         pending.writing = true;
         let project_dir = pending.project_dir.clone();
         Some((project_dir, state, pending.build_target))
@@ -492,6 +437,93 @@ impl EditorApp {
             "extract_dir": extract_dir.to_string_lossy(),
         }));
     }
+}
+
+/// Native editor data merged into the project state on the writer thread.
+pub(crate) struct EditorSaveOverlay {
+    ui_screens: UiScreenLists,
+    scene_scripts: std::collections::BTreeMap<u64, String>,
+    footsteps: rai_engine_core::footsteps::FootstepSettings,
+}
+
+/// Applies the worldgen panel overrides the save persists.
+fn apply_worldgen_overrides(
+    state: &mut ProjectState,
+    worldgen: &crate::editor::worldgen::WorldGenState,
+) {
+    if !worldgen.biome_textures_synced {
+        return;
+    }
+    state.worldgen_biome_textures = worldgen.panel.biome_texture_overrides.clone();
+    state.worldgen_biome_footsteps = Some(worldgen.panel.biome_footstep_sounds.clone());
+    state.worldgen_mud_texture = worldgen
+        .panel
+        .mud_texture_override
+        .clone()
+        .filter(|path| !path.is_empty());
+    state.worldgen_mud_footstep = Some(worldgen.panel.mud_footstep_sound.clone());
+    state.worldgen_biome_scatter = Some(
+        worldgen
+            .panel
+            .biome_scatter_entries
+            .iter()
+            .map(|entries| {
+                entries
+                    .iter()
+                    .map(
+                        |entry| crate::editor::project_state::WorldgenScatterEntryConfig {
+                            model_id: entry.model_id.clone(),
+                            customized: entry.customized,
+                            max_instances: entry.rules.max_instances,
+                            density: entry.rules.density,
+                            min_distance: entry.rules.min_distance,
+                            altitude_min: entry.rules.altitude_min,
+                            altitude_max: entry.rules.altitude_max,
+                            max_slope_deg: entry.rules.max_slope_deg,
+                            scale_min: entry.rules.scale_min,
+                            scale_max: entry.rules.scale_max,
+                            random_rotation: entry.rules.random_rotation,
+                            cluster_enabled: entry.rules.cluster_enabled,
+                            cluster_size: entry.rules.cluster_size,
+                            blend_ground: entry.rules.blend_ground,
+                            blend_height: entry.rules.blend_height,
+                            collision: entry.rules.collision,
+                        },
+                    )
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+            .try_into()
+            .unwrap_or_else(|_| std::array::from_fn(|_| Vec::new())),
+    );
+}
+
+/// Merges the editor overlay into `state`; runs on the writer thread.
+pub(crate) fn apply_save_overlay(state: &mut ProjectState, overlay: EditorSaveOverlay) {
+    let screens = |list: &[UiScreenEntry]| {
+        crate::editor::ui_scope::infos(list)
+            .iter()
+            .map(|screen| json!(screen))
+            .collect()
+    };
+    state.player_ui_screens = screens(&overlay.ui_screens.player);
+    state.menu_ui_screens = screens(&overlay.ui_screens.menu);
+    state.belt_ui_screens = screens(&overlay.ui_screens.belt);
+    state.life_ui_screens = screens(&overlay.ui_screens.life);
+    state.ui_selections = overlay
+        .ui_screens
+        .selections
+        .iter()
+        .map(|selection| json!(selection))
+        .collect();
+    for scene in state.scenes.iter_mut() {
+        if let Some(id) = scene.get("id").and_then(Value::as_u64)
+            && let Some(script) = overlay.scene_scripts.get(&id)
+        {
+            scene["sceneScriptRhai"] = json!(script);
+        }
+    }
+    state.footsteps = overlay.footsteps;
 }
 
 #[cfg(test)]

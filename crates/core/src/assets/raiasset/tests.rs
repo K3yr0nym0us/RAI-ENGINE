@@ -201,6 +201,16 @@ fn compressed_vertex_input(count: usize) -> BakeInput {
 }
 
 #[test]
+fn legacy_fbx_source_ext_is_rejected_with_clear_message() {
+    let mut buf = Vec::new();
+    write_raiasset(&mut buf, &compressed_vertex_input(1)).unwrap();
+    buf[13] = 2;
+    let error = read_raiasset(buf).expect_err("legacy FBX source_ext must be rejected");
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData, "{error}");
+    assert!(error.to_string().contains("FBX"), "{error}");
+}
+
+#[test]
 fn malicious_lz4_prepended_size_is_rejected_without_allocating() {
     let mut buf = Vec::new();
     write_raiasset(&mut buf, &compressed_vertex_input(256)).unwrap();

@@ -134,7 +134,7 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "export_glb",
             scope: "3d",
-            summary: "Export figures and merged/sculpted meshes to one .glb file in the background (background_task progress; engine responds with glb_exported, including warnings for skipped entities). Imported/skinned models are skipped.",
+            summary: "Export figures and merged/sculpted meshes to one .glb file in the background (background_task progress; engine responds with glb_exported, including warnings for skipped entities). Imported/skinned models are skipped. With fused=true the selection is boolean-unioned in memory for the export only (matches fuse then export; scene, undo, dirty, ids, saves and physics stay untouched; two or more fusible pieces required and non-fusible pieces fail explicitly).",
             fields: &[
                 f(
                     "ids",
@@ -148,8 +148,73 @@ fn specs() -> &'static [CommandSpec] {
                     "max_texture_side",
                     "Longest texture side in px: 512, 1024 (default), 2048 or 4096.",
                 ),
+                f(
+                    "fused",
+                    "true = export as if fused (temporary in-memory union, scene untouched); false/omitted = separate nodes per piece.",
+                ),
             ],
             example: || json!({"cmd":"export_glb","ids":[1,2],"path":"C:/tmp/model.glb"}),
+        },
+        CommandSpec {
+            cmd: "set_piece_animation",
+            scope: "3d",
+            summary: "Upsert a piece animation clip (keyframed TRS over separate scene pieces). Edits are undoable and saved with the project.",
+            fields: &[
+                f(
+                    "clip",
+                    "Clip object: {id,name,duration,loop,reverse,tracks:[{entity_id,pivot,rest_position,rest_rotation,rest_scale,keyframes:[{time,position,rotation,scale,interpolation}]}]}.",
+                ),
+                f("track_undo", "Record undo (default true)."),
+            ],
+            example: || json!({"cmd":"set_piece_animation","clip":{"id":"anim_door","name":"Door","duration":1.0,"loop":false,"reverse":false,"tracks":[{"entity_id":1,"pivot":[-0.5,0.0,0.0],"rest_position":[0.0,0.0,0.0],"rest_rotation":[0.0,0.0,0.0,1.0],"rest_scale":[1.0,1.0,1.0],"keyframes":[{"time":0.0,"position":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0],"interpolation":"linear"},{"time":1.0,"position":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.70710677,0.70710677],"scale":[1.0,1.0,1.0],"interpolation":"ease"}]}]}}),
+        },
+        CommandSpec {
+            cmd: "remove_piece_animation",
+            scope: "3d",
+            summary: "Remove a piece animation clip by stable id.",
+            fields: &[
+                f("id", "Clip id."),
+                f("track_undo", "Record undo (default true)."),
+            ],
+            example: || json!({"cmd":"remove_piece_animation","id":"anim_door"}),
+        },
+        CommandSpec {
+            cmd: "play_piece_animation",
+            scope: "3d",
+            summary: "Play a piece animation clip by stable id (forward or reverse). preview=true restores transforms on stop.",
+            fields: &[
+                f("clip_id", "Stable clip id."),
+                f(
+                    "entity_id",
+                    "Optional entity id that must belong to the clip.",
+                ),
+                f("reverse", "Play backwards (default false)."),
+                f(
+                    "preview",
+                    "Editor preview; restored on stop (default false).",
+                ),
+            ],
+            example: || json!({"cmd":"play_piece_animation","clip_id":"anim_door","reverse":false}),
+        },
+        CommandSpec {
+            cmd: "stop_piece_animation",
+            scope: "3d",
+            summary: "Stop one piece animation clip or all active piece clips.",
+            fields: &[
+                f("clip_id", "Clip id; omit to stop all."),
+                f("preview", "Restore preview transforms (default false)."),
+            ],
+            example: || json!({"cmd":"stop_piece_animation","clip_id":"anim_door"}),
+        },
+        CommandSpec {
+            cmd: "scrub_piece_animation",
+            scope: "3d",
+            summary: "Hold a piece animation clip at a time (seconds) for timeline scrubbing.",
+            fields: &[
+                f("clip_id", "Stable clip id."),
+                f("time", "Time in seconds, clamped to clip duration."),
+            ],
+            example: || json!({"cmd":"scrub_piece_animation","clip_id":"anim_door","time":0.5}),
         },
         CommandSpec {
             cmd: "spawn_editor_box",

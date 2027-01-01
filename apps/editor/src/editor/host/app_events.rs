@@ -80,7 +80,9 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         super::frame_timing::note_loop_activity();
         let class = match &event {
             UserEvent::Mcp(_) => super::frame_timing::EventClass::Mcp,
-            UserEvent::EngineEvent(_) => super::frame_timing::EventClass::Engine,
+            UserEvent::EngineEvent(_) | UserEvent::SaveSnapshot { .. } => {
+                super::frame_timing::EventClass::Engine
+            }
             _ => super::frame_timing::EventClass::OtherUser,
         };
         let _event = super::frame_timing::event_span(class);
@@ -92,7 +94,21 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                     let _ = call.reply.send(Err("editor window is not ready".into()));
                 }
             }
+            UserEvent::SaveSnapshot { scene, mirror } => {
+                self.handle_save_snapshot(*scene, *mirror);
+            }
             UserEvent::EngineEvent(mut value) => {
+                // Legacy JSON save snapshot: take the scene by ownership so the
+                // huge payload is never cloned, logged or stored in the MCP log.
+                if value.get("event").and_then(Value::as_str) == Some("save_snapshot_ready") {
+                    let scene = value
+                        .get_mut("scene")
+                        .map(Value::take)
+                        .unwrap_or(Value::Null);
+                    let mirror = crate::editor::app::SaveSnapshotMirror::from_scene(&scene);
+                    self.handle_save_snapshot(scene, mirror);
+                    return;
+                }
                 if let Some(name) = value.get("event").and_then(Value::as_str) {
                     if name == "entity_hovered" {
                         let id = value.get("id").and_then(Value::as_u64).unwrap_or(0);
@@ -168,6 +184,8 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 }));
                 let mut exit = false;
                 if let Some(editor) = self.editor.as_mut() {
+                    // The writer dropped the shared state before reporting.
+                    editor.app.flush_deferred_world_mirror();
                     let previous_path = editor.app.project_dir.clone();
                     editor.app.complete_save(result);
                     if editor.app.project_dir != previous_path {
@@ -585,6 +603,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
     /// necesita frames continuos y egui solo pide repintar cuando hay animaciones/cambios.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         super::frame_timing::note_loop_activity();
+        self.poll_deferred_autosave();
         // La modal nativa de salida deja la acción aquí; el host la aplica una vez
         // por frame (mismo camino que los mensajes `exit_*`).
         if let Some(editor) = self.editor.as_mut()

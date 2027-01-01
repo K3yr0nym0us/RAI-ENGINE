@@ -1,0 +1,439 @@
+{
+  "category": "environment",
+  "name": "Kenney Modular Buildings",
+  "id": "pack_kenney_modular_buildings",
+  "parts": [
+    {
+      "name": "building-block",
+      "file": "building-block.glb"
+    },
+    {
+      "name": "building-corner-bottom",
+      "file": "building-corner-bottom.glb"
+    },
+    {
+      "name": "building-corner-top",
+      "file": "building-corner-top.glb"
+    },
+    {
+      "name": "building-corner-window-middle",
+      "file": "building-corner-window-middle.glb"
+    },
+    {
+      "name": "building-corner-window-narrow",
+      "file": "building-corner-window-narrow.glb"
+    },
+    {
+      "name": "building-corner-window-sill",
+      "file": "building-corner-window-sill.glb"
+    },
+    {
+      "name": "building-corner-window-top-round",
+      "file": "building-corner-window-top-round.glb"
+    },
+    {
+      "name": "building-corner-window-top-square",
+      "file": "building-corner-window-top-square.glb"
+    },
+    {
+      "name": "building-corner-window",
+      "file": "building-corner-window.glb"
+    },
+    {
+      "name": "building-corner",
+      "file": "building-corner.glb"
+    },
+    {
+      "name": "building-door-window-narrow",
+      "file": "building-door-window-narrow.glb"
+    },
+    {
+      "name": "building-door-window",
+      "file": "building-door-window.glb"
+    },
+    {
+      "name": "building-door",
+      "file": "building-door.glb"
+    },
+    {
+      "name": "building-edges-door",
+      "file": "building-edges-door.glb"
+    },
+    {
+      "name": "building-sample-house-a",
+      "file": "building-sample-house-a.glb"
+    },
+    {
+      "name": "building-sample-house-b",
+      "file": "building-sample-house-b.glb"
+    },
+    {
+      "name": "building-sample-house-c",
+      "file": "building-sample-house-c.glb"
+    },
+    {
+      "name": "building-sample-tower-a",
+      "file": "building-sample-tower-a.glb"
+    },
+    {
+      "name": "building-sample-tower-b",
+      "file": "building-sample-tower-b.glb"
+    },
+    {
+      "name": "building-sample-tower-c",
+      "file": "building-sample-tower-c.glb"
+    },
+    {
+      "name": "building-sample-tower-d",
+      "file": "building-sample-tower-d.glb"
+    },
+    {
+      "name": "building-steps-narrow-windows-round",
+      "file": "building-steps-narrow-windows-round.glb"
+    },
+    {
+      "name": "building-steps-narrow-windows",
+      "file": "building-steps-narrow-windows.glb"
+    },
+    {
+      "name": "building-steps-narrow",
+      "file": "building-steps-narrow.glb"
+    },
+    {
+      "name": "building-steps-wide",
+      "file": "building-steps-wide.glb"
+    },
+    {
+      "name": "building-window-awnings",
+      "file": "building-window-awnings.glb"
+    },
+    {
+      "name": "building-window-balcony",
+      "file": "building-window-balcony.glb"
+    },
+    {
+      "name": "building-window-door-window-round",
+      "file": "building-window-door-window-round.glb"
+    },
+    {
+      "name": "building-window-door-window",
+      "file": "building-window-door-window.glb"
+    },
+    {
+      "name": "building-window-large-left",
+      "file": "building-window-large-left.glb"
+    },
+    {
+      "name": "building-window-large-middle",
+      "file": "building-window-large-middle.glb"
+    },
+    {
+      "name": "building-window-large-right",
+      "file": "building-window-large-right.glb"
+    },
+    {
+      "name": "building-window-large",
+      "file": "building-window-large.glb"
+    },
+    {
+      "name": "building-window-left-sill",
+      "file": "building-window-left-sill.glb"
+    },
+    {
+      "name": "building-window-left",
+      "file": "building-window-left.glb"
+    },
+    {
+      "name": "building-window-right-sill",
+      "file": "building-window-right-sill.glb"
+    },
+    {
+      "name": "building-window-right",
+      "file": "building-window-right.glb"
+    },
+    {
+      "name": "building-window-sill",
+      "file": "building-window-sill.glb"
+    },
+    {
+      "name": "building-window-wide-sill",
+      "file": "building-window-wide-sill.glb"
+    },
+    {
+      "name": "building-window-wide",
+      "file": "building-window-wide.glb"
+    },
+    {
+      "name": "building-window",
+      "file": "building-window.glb"
+    },
+    {
+      "name": "building-windows-high-middle",
+      "file": "building-windows-high-middle.glb"
+    },
+    {
+      "name": "building-windows-high-top-round",
+      "file": "building-windows-high-top-round.glb"
+    },
+    {
+      "name": "building-windows-high-top-square",
+      "file": "building-windows-high-top-square.glb"
+    },
+    {
+      "name": "building-windows-round",
+      "file": "building-windows-round.glb"
+    },
+    {
+      "name": "building-windows-sills-round",
+      "file": "building-windows-sills-round.glb"
+    },
+    {
+      "name": "building-windows-sills",
+      "file": "building-windows-sills.glb"
+    },
+    {
+      "name": "building-windows",
+      "file": "building-windows.glb"
+    },
+    {
+      "name": "detail-ac-a",
+      "file": "detail-ac-a.glb"
+    },
+    {
+      "name": "detail-ac-b",
+      "file": "detail-ac-b.glb"
+    },
+    {
+      "name": "door-brown-glass",
+      "file": "door-brown-glass.glb"
+    },
+    {
+      "name": "door-brown-window",
+      "file": "door-brown-window.glb"
+    },
+    {
+      "name": "door-brown",
+      "file": "door-brown.glb"
+    },
+    {
+      "name": "door-white-glass",
+      "file": "door-white-glass.glb"
+    },
+    {
+      "name": "door-white-window",
+      "file": "door-white-window.glb"
+    },
+    {
+      "name": "door-white",
+      "file": "door-white.glb"
+    },
+    {
+      "name": "roof-flat-awning-a",
+      "file": "roof-flat-awning-a.glb"
+    },
+    {
+      "name": "roof-flat-awning-b",
+      "file": "roof-flat-awning-b.glb"
+    },
+    {
+      "name": "roof-flat-awning-c",
+      "file": "roof-flat-awning-c.glb"
+    },
+    {
+      "name": "roof-flat-border-center-corner",
+      "file": "roof-flat-border-center-corner.glb"
+    },
+    {
+      "name": "roof-flat-border-center",
+      "file": "roof-flat-border-center.glb"
+    },
+    {
+      "name": "roof-flat-border-corner-slanted-passage",
+      "file": "roof-flat-border-corner-slanted-passage.glb"
+    },
+    {
+      "name": "roof-flat-border-corner-slanted",
+      "file": "roof-flat-border-corner-slanted.glb"
+    },
+    {
+      "name": "roof-flat-border-corner",
+      "file": "roof-flat-border-corner.glb"
+    },
+    {
+      "name": "roof-flat-border-end",
+      "file": "roof-flat-border-end.glb"
+    },
+    {
+      "name": "roof-flat-border-side",
+      "file": "roof-flat-border-side.glb"
+    },
+    {
+      "name": "roof-flat-border-straight",
+      "file": "roof-flat-border-straight.glb"
+    },
+    {
+      "name": "roof-flat-center",
+      "file": "roof-flat-center.glb"
+    },
+    {
+      "name": "roof-flat-corner-high",
+      "file": "roof-flat-corner-high.glb"
+    },
+    {
+      "name": "roof-flat-corner",
+      "file": "roof-flat-corner.glb"
+    },
+    {
+      "name": "roof-flat-detail-a",
+      "file": "roof-flat-detail-a.glb"
+    },
+    {
+      "name": "roof-flat-detail-b",
+      "file": "roof-flat-detail-b.glb"
+    },
+    {
+      "name": "roof-flat-detail-c",
+      "file": "roof-flat-detail-c.glb"
+    },
+    {
+      "name": "roof-flat-detail-d",
+      "file": "roof-flat-detail-d.glb"
+    },
+    {
+      "name": "roof-flat-top",
+      "file": "roof-flat-top.glb"
+    },
+    {
+      "name": "roof-gable-corner",
+      "file": "roof-gable-corner.glb"
+    },
+    {
+      "name": "roof-gable-end",
+      "file": "roof-gable-end.glb"
+    },
+    {
+      "name": "roof-gable",
+      "file": "roof-gable.glb"
+    },
+    {
+      "name": "roof-slanted-corner-a",
+      "file": "roof-slanted-corner-a.glb"
+    },
+    {
+      "name": "roof-slanted-corner-b",
+      "file": "roof-slanted-corner-b.glb"
+    },
+    {
+      "name": "roof-slanted-corner-c",
+      "file": "roof-slanted-corner-c.glb"
+    },
+    {
+      "name": "roof-slanted-corner-inner",
+      "file": "roof-slanted-corner-inner.glb"
+    },
+    {
+      "name": "roof-slanted-detail",
+      "file": "roof-slanted-detail.glb"
+    },
+    {
+      "name": "roof-slanted-flat",
+      "file": "roof-slanted-flat.glb"
+    },
+    {
+      "name": "roof-slanted-window",
+      "file": "roof-slanted-window.glb"
+    },
+    {
+      "name": "roof-slanted",
+      "file": "roof-slanted.glb"
+    },
+    {
+      "name": "window-brown-detailed",
+      "file": "window-brown-detailed.glb"
+    },
+    {
+      "name": "window-brown-large",
+      "file": "window-brown-large.glb"
+    },
+    {
+      "name": "window-brown-narrow",
+      "file": "window-brown-narrow.glb"
+    },
+    {
+      "name": "window-brown-round-low",
+      "file": "window-brown-round-low.glb"
+    },
+    {
+      "name": "window-brown-round-middle",
+      "file": "window-brown-round-middle.glb"
+    },
+    {
+      "name": "window-brown-round-narrow",
+      "file": "window-brown-round-narrow.glb"
+    },
+    {
+      "name": "window-brown-round-top",
+      "file": "window-brown-round-top.glb"
+    },
+    {
+      "name": "window-brown-round-wide",
+      "file": "window-brown-round-wide.glb"
+    },
+    {
+      "name": "window-brown-tall",
+      "file": "window-brown-tall.glb"
+    },
+    {
+      "name": "window-brown-wide",
+      "file": "window-brown-wide.glb"
+    },
+    {
+      "name": "window-brown",
+      "file": "window-brown.glb"
+    },
+    {
+      "name": "window-white-detailed",
+      "file": "window-white-detailed.glb"
+    },
+    {
+      "name": "window-white-large",
+      "file": "window-white-large.glb"
+    },
+    {
+      "name": "window-white-narrow",
+      "file": "window-white-narrow.glb"
+    },
+    {
+      "name": "window-white-round-low",
+      "file": "window-white-round-low.glb"
+    },
+    {
+      "name": "window-white-round-middle",
+      "file": "window-white-round-middle.glb"
+    },
+    {
+      "name": "window-white-round-narrow",
+      "file": "window-white-round-narrow.glb"
+    },
+    {
+      "name": "window-white-round-top",
+      "file": "window-white-round-top.glb"
+    },
+    {
+      "name": "window-white-round-wide",
+      "file": "window-white-round-wide.glb"
+    },
+    {
+      "name": "window-white-tall",
+      "file": "window-white-tall.glb"
+    },
+    {
+      "name": "window-white-wide",
+      "file": "window-white-wide.glb"
+    },
+    {
+      "name": "window-white",
+      "file": "window-white.glb"
+    }
+  ]
+}

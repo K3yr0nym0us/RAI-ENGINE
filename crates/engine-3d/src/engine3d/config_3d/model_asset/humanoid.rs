@@ -580,7 +580,7 @@ pub fn classify_joint_name(name: &str) -> Option<HumanoidBone> {
         stripped = stripped.trim_start_matches(|c: char| c.is_ascii_digit());
     }
     if stripped.len() != normalized.len() {
-        // Sketchfab/FBX exports append numeric node suffixes to Mixamo names
+        // Sketchfab glTF exports append numeric node suffixes to Mixamo names
         // (`mixamorig:Spine_02`, `mixamorig:Spine1_03`): with a Mixamo
         // prefix, `spine02` is the exported suffix of the lower `Spine`, not
         // Unreal's `spine_02` (Spine1).
@@ -600,7 +600,7 @@ pub fn classify_joint_name(name: &str) -> Option<HumanoidBone> {
         // Trim trailing export/duplicate digits one at a time so numbered
         // suffixes keep their base meaning: `mixamorig:Spine2_04` ->
         // `spine204` -> `spine2` = Chest (bulk digit trimming collapsed it
-        // to `spine`, dropping the upper-chest bone of Sketchfab/FBX rigs).
+        // to `spine`, dropping the upper-chest bone of Sketchfab glTF rigs).
         while core.len() > 1 && core.ends_with(|c: char| c.is_ascii_digit()) {
             core = &core[..core.len() - 1];
             changed = true;

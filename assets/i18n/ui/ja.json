@@ -12978,6 +12978,216 @@
       "template": {
         "text": "未送信"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Export fused as .glb"
+      },
+      "source": "Export fused as .glb",
+      "template": {
+        "text": "融合して .glb としてエクスポート"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fuses a temporary copy for the export only; the scene is not modified"
+      },
+      "source": "Fuses a temporary copy for the export only; the scene is not modified",
+      "template": {
+        "text": "エクスポート用にのみ一時的なコピーを融合します。シーンは変更されません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Exporting fused .glb…"
+      },
+      "source": "Exporting fused .glb…",
+      "template": {
+        "text": "融合した .glb をエクスポート中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Piece animation timeline"
+      },
+      "source": "Piece animation timeline",
+      "template": {
+        "text": "パーツアニメーションのタイムライン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Piece animation"
+      },
+      "source": "Piece animation",
+      "template": {
+        "text": "パーツアニメーション"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New clip"
+      },
+      "source": "New clip",
+      "template": {
+        "text": "新しいクリップ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete clip"
+      },
+      "source": "Delete clip",
+      "template": {
+        "text": "クリップを削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a clip to animate separate pieces."
+      },
+      "source": "Create a clip to animate separate pieces.",
+      "template": {
+        "text": "別々のパーツを動かすクリップを作成します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clip"
+      },
+      "source": "Clip",
+      "template": {
+        "text": "クリップ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Duration (s)"
+      },
+      "source": "Duration (s)",
+      "template": {
+        "text": "長さ（秒）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reverse"
+      },
+      "source": "Reverse",
+      "template": {
+        "text": "逆再生"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add selected piece"
+      },
+      "source": "Add selected piece",
+      "template": {
+        "text": "選択したパーツを追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove piece"
+      },
+      "source": "Remove piece",
+      "template": {
+        "text": "パーツを削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add keyframe"
+      },
+      "source": "Add keyframe",
+      "template": {
+        "text": "キーフレームを追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete keyframe"
+      },
+      "source": "Delete keyframe",
+      "template": {
+        "text": "キーフレームを削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preview"
+      },
+      "source": "Preview",
+      "template": {
+        "text": "プレビュー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Time"
+      },
+      "source": "Time",
+      "template": {
+        "text": "時間"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pieces"
+      },
+      "source": "Pieces",
+      "template": {
+        "text": "パーツ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No pieces in this clip. Select a piece and add it."
+      },
+      "source": "No pieces in this clip. Select a piece and add it.",
+      "template": {
+        "text": "このクリップにはパーツがありません。パーツを選択して追加してください。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pivot (local)"
+      },
+      "source": "Pivot (local)",
+      "template": {
+        "text": "ピボット（ローカル）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interpolation"
+      },
+      "source": "Interpolation",
+      "template": {
+        "text": "補間"
+      }
     }
   ]
 }

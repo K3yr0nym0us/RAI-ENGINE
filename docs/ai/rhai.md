@@ -11,7 +11,7 @@ Sandboxed: engine.*,tr,plain Rhai. IDs stable;names shown only. Numbers: int/dec
 - engine only in callbacks. Reloading a script (same id) reruns on_start.
 
 ## Entities
-- engine.player_id();engine.get_position(id) {x,y,z} or ();entity ids are stable numbers (Properties → Copy entity ID);engine.log(msg)
+- engine.player_id();engine.get_position(id) {x,y,z} or ();entity ids are stable numbers;engine.log(msg)
 - engine.move_to(id,x,y),engine.translate(id,dx,dy): no physics;engine.move_entity(id,speed,dir_x,dir_y),engine.move_entity_facing(id,speed,amount_x,dir_y): with collisions
 - engine.set_scale(id,sx,sy);engine.set_physics(id,enabled,"dynamic"|"static")
 - 3D: engine.teleport(id,x,y,z);engine.despawn_entity(id);engine.set_interactable(id,enabled)
@@ -31,12 +31,12 @@ ById. engine.ui_slot(id) slot number. engine.ui_show_menu(id),engine.ui_hide_men
 - engine.play_sound(id) at UI volume;engine.play_sound_at(id,x,y,z,volume,pitch): sound id at a 3D point (2D ignores position).
 
 ## Footsteps (3D)
-- Steps: default sound unless the biome/surface has an assigned sound (World Generator > Biomes > Footsteps). Ids: built-in/project; empty = default.
+- Steps: default sound unless the biome/surface has an assigned sound. Ids: built-in/project; empty = default.
 - engine.play_footstep(sound,x,y,z,volume): built-in/project sound id at a point;applies master volume,random pitch spread,max distance.
 - engine.footstep_settings(): #{master_volume,pitch_variation,stride,max_distance,run_intensity,crouch_intensity}.
 - engine.set_footstep_setting(key,value): keys: above (master_volume 0..2,pitch_variation 0..0.5,stride 0.2..3,max_distance 2..200,run_intensity 0.5..2,crouch_intensity 0..1.5).
 - engine.set_footstep_entity(id,enabled,intensity): per entity. Default walkers: player,characters,NPCs,character/animal/creature models (true opts in);never attached/hidden/non-selectable or projectiles. Set in play: until stop/restart/scene load. While editing: survives play,unsaved,reset on project load/scene switch.
-Mix: Resources > Sounds > Footsteps;biome sounds: World Generator panel;both saved.
+Footstep mix and biome sounds are saved.
 
 ## Input and aiming
 - engine.key_pressed(name): "A".."Z","0".."9","SPACE","MOUSE_LEFT",gamepad "GAMEPAD_A".. Silent while a menu is open
@@ -50,7 +50,7 @@ Mix: Resources > Sounds > Footsteps;biome sounds: World Generator panel;both sav
 
 ## Animation
 `anim`: animation id (`anim_...`),not name.
-- engine.play_animation(id,anim) loops,no restart if playing;engine.play_animation_restart(id,anim),engine.play_animation_loop(id,anim,loop),engine.play_animation_ex(id,anim,loop,restart),engine.play_animation_blend(id,anim,loop,restart,seconds);engine.set_default_animation(id,anim),engine.stop_animation(id);3D: engine.play_next_animation(id)
+- engine.play_animation(id,anim) loops,no restart if playing;engine.play_animation_restart(id,anim),engine.play_animation_loop(id,anim,loop),engine.play_animation_ex(id,anim,loop,restart),engine.play_animation_blend(id,anim,loop,restart,seconds);engine.set_default_animation(id,anim),engine.stop_animation(id);3D: engine.play_next_animation(id); engine.play_piece_animation(id,clip),engine.reverse_piece_animation(id,clip),engine.stop_piece_animation(id,clip)
 - 3D per frame,highest priority wins: engine.request_animation(id,anim,priority),engine.request_animation_ex(id,anim,priority,speed,loop),engine.play_animation_once(id,anim,priority)
 
 ## Projectiles and particles

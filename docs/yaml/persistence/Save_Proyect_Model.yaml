@@ -202,6 +202,10 @@ save_flow:
       vacía; opcional una vez guardado). No se puede guardar durante el play preview.
       El editor pide el snapshot al motor (`export_save_snapshot`) y escribe en un
       hilo aparte; al terminar envía `notify_project_saved { extract_dir }`.
+      Guardar no vacía undo/redo: el snapshot captura el id del estado del historial
+      y `notify_project_saved` solo marca limpio ese punto en un guardado normal
+      completado. Ediciones durante la escritura quedan dirty; un guardado fallido o
+      el payload intermedio de build (sin notify) no marcan limpio.
   steps:
     1_build_manifest:
       file: apps/editor/src/editor/save/manifest.rs

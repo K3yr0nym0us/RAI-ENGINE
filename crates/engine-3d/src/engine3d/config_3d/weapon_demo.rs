@@ -346,7 +346,6 @@ fn rest_on_table(state: &mut State, id: EntityId, model: &WeaponDemoModel, scale
         Vec3::new(TABLE_X, TABLE_TOP + height * 0.5, z),
         rotation,
         scale,
-        &path,
         bounds,
     );
     if let Some(t) = state.world.get_mut::<Transform>(id) {

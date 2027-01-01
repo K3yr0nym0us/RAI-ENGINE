@@ -157,10 +157,24 @@ Las ecuaciones del solver de fluidos
 - **Uso en RAI-ENGINE:** `plugins/worldgen/assets/models/polyhaven/`, vegetación,
   troncos y rocas de los biomas (p. ej. `sand_rocks_small_01`,
   https://polyhaven.com/a/sand_rocks_small_01), y `assets/texture-library/`
-  (`snow_02`, `forest_leaves_03`, `brown_mud_03`). La lista de assets y los
-  cambios aplicados están en `plugins/worldgen/assets/models/polyhaven/LICENSE.md`
-  y `assets/texture-library/LICENSE.txt`.
+  (`snow_02`, `forest_leaves_03`, `brown_mud_03`, `corrugated_iron`). La lista de
+  assets y los cambios aplicados están en
+  `plugins/worldgen/assets/models/polyhaven/LICENSE.md` y
+  `assets/texture-library/LICENSE.txt`.
 - **Origen:** https://polyhaven.com
+- **Licencia:** CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+  (no exige atribución).
+
+---
+
+## ambientCG y TextureCan (texturas PBR integradas)
+
+- **Uso en RAI-ENGINE:** `assets/texture-library/` contiene texturas PBR CC0
+  comprimidas para el motor (color/normal/roughness/metalness/thumbnail). La lista
+  exacta de assets, páginas de origen y cambios aplicados está en
+  `assets/texture-library/LICENSE.txt`.
+- **ambientCG:** https://ambientcg.com
+- **TextureCan:** https://www.texturecan.com
 - **Licencia:** CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
   (no exige atribución).
 

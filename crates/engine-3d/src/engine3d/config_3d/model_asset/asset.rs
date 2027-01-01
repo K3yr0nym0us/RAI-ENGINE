@@ -63,6 +63,7 @@ pub struct ParsedGltfModel {
     parts: Vec<SkinnedMeshPart>,
     clips: Vec<AnimationClip>,
     facing_forward_xz: glam::Vec2,
+    joint_parents: Vec<Option<usize>>,
 }
 
 /// Paso 1: doc glTF → estructuras internas compartidas por todas las variantes.
@@ -87,6 +88,9 @@ pub fn parse_gltf_model(file: &GltfFile) -> Option<ParsedGltfModel> {
                 label,
                 "glTF tiene skins pero ningún nodo mesh+skin reconocido",
             );
+        }
+        if doc.animations().next().is_some() {
+            return parse_gltf_node_rig_model(file, &scene, &all_node_parents);
         }
         return None;
     }
@@ -349,6 +353,204 @@ pub fn parse_gltf_model(file: &GltfFile) -> Option<ParsedGltfModel> {
         parts,
         clips,
         facing_forward_xz,
+        joint_parents: vec![None; joint_count],
+    })
+}
+
+/// Unskinned glTF with node animations (e.g. a GLB exported by the piece
+/// animation exporter): every scene node becomes a rigid joint so the existing
+/// skinned runtime samples node TRS channels while preserving the hierarchy.
+fn parse_gltf_node_rig_model(
+    file: &GltfFile,
+    scene: &gltf::Scene,
+    all_node_parents: &HashMap<usize, usize>,
+) -> Option<ParsedGltfModel> {
+    let doc = &file.doc;
+    let buffers = &file.buffers;
+    let mut ordered: Vec<usize> = Vec::new();
+    let mut seen: HashSet<usize> = HashSet::new();
+    fn walk(node: gltf::Node, ordered: &mut Vec<usize>, seen: &mut HashSet<usize>) {
+        let idx = node.index();
+        if seen.insert(idx) {
+            ordered.push(idx);
+        }
+        for child in node.children() {
+            walk(child, ordered, seen);
+        }
+    }
+    for root in scene.nodes() {
+        walk(root, &mut ordered, &mut seen);
+    }
+    let mut extra: Vec<usize> = Vec::new();
+    for anim in doc.animations() {
+        for channel in anim.channels() {
+            let mut cur = Some(channel.target().node().index());
+            while let Some(node) = cur {
+                if !seen.contains(&node) {
+                    extra.push(node);
+                }
+                cur = all_node_parents.get(&node).copied();
+            }
+        }
+    }
+    extra.sort_unstable();
+    extra.dedup();
+    ordered.extend(extra);
+    ordered.truncate(MAX_JOINTS);
+    if ordered.is_empty() {
+        return None;
+    }
+    let node_to_joint: HashMap<usize, usize> = ordered
+        .iter()
+        .enumerate()
+        .map(|(ji, &node)| (node, ji))
+        .collect();
+    let joint_count = ordered.len();
+    let joint_names: Vec<String> = ordered
+        .iter()
+        .enumerate()
+        .map(|(ji, &node_ix)| {
+            doc.nodes()
+                .nth(node_ix)
+                .and_then(|n| n.name())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| format!("node_{ji}"))
+        })
+        .collect();
+    let bind_local: Vec<Mat4> = ordered
+        .iter()
+        .map(|&node_ix| {
+            doc.nodes()
+                .nth(node_ix)
+                .map(|n| node_local_matrix(&n))
+                .unwrap_or(Mat4::IDENTITY)
+        })
+        .collect();
+    let mut gltf_bind_node_local = HashMap::new();
+    for node in doc.nodes() {
+        gltf_bind_node_local.insert(node.index(), node_local_matrix(&node));
+    }
+    let joint_parents: Vec<Option<usize>> = ordered
+        .iter()
+        .map(|node_ix| {
+            let mut cur = *node_ix;
+            for _ in 0..512 {
+                let parent = all_node_parents.get(&cur).copied()?;
+                if let Some(&ji) = node_to_joint.get(&parent) {
+                    return Some(ji);
+                }
+                cur = parent;
+            }
+            None
+        })
+        .collect();
+    let identity = Mat4::IDENTITY.to_cols_array_2d();
+    let mut parts: Vec<SkinnedMeshPart> = Vec::new();
+    for (ji, &node_ix) in ordered.iter().enumerate() {
+        let Some(node) = doc.nodes().nth(node_ix) else {
+            continue;
+        };
+        let Some(mesh) = node.mesh() else {
+            continue;
+        };
+        let node_name = node
+            .name()
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("node_{ji}"));
+        let primitives: Vec<_> = mesh.primitives().collect();
+        for (prim_i, primitive) in primitives.iter().enumerate() {
+            let Some(data) = read_gltf_rigid_primitive(
+                primitive,
+                buffers,
+                &file.material_smallest_albedos,
+                ji as u32,
+            ) else {
+                continue;
+            };
+            let material_index = primitive.material().index().unwrap_or(0) as u32;
+            let name = if primitives.len() > 1 {
+                format!("{node_name}_m{material_index}_p{prim_i}")
+            } else {
+                node_name.clone()
+            };
+            let (alpha_mode, alpha_cutoff) = gltf_material_alpha(primitive.material());
+            let mut part = SkinnedMeshPart {
+                name,
+                material_index,
+                mesh: data,
+                mesh_bind_world: Mat4::IDENTITY,
+                inverse_bind: vec![identity; joint_count],
+                base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                emissive_factor: [0.0, 0.0, 0.0],
+                normal_scale: 1.0,
+                alpha_mode,
+                alpha_cutoff,
+            };
+            part.base_color_factor = primitive
+                .material()
+                .pbr_metallic_roughness()
+                .base_color_factor();
+            part.emissive_factor = primitive.material().emissive_factor();
+            part.normal_scale = primitive
+                .material()
+                .normal_texture()
+                .map_or(1.0, |info| info.scale());
+            parts.push(part);
+        }
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    let mut clips = Vec::new();
+    for anim in doc.animations() {
+        if let Some(clip) = parse_gltf_animation(&anim, buffers, &node_to_joint)
+            && !clip.channels.is_empty()
+        {
+            clips.push(clip);
+        }
+    }
+    let label = std::path::Path::new(&file.path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(&file.path)
+        .to_string();
+    let facing_forward_xz = gltf_primary_mesh_node_index(file)
+        .map(|ix| {
+            crate::engine3d::config_3d::mesh_3d::forward_xz_from_node_world(
+                world_matrix_for_gltf_node_index(doc, all_node_parents, ix),
+            )
+        })
+        .unwrap_or(glam::Vec2::new(0.0, 1.0));
+    let default_ibm = vec![identity; joint_count];
+    let globals = compute_gltf_joint_worlds(
+        &ordered,
+        &bind_local,
+        all_node_parents,
+        &gltf_bind_node_local,
+    );
+    Some(ParsedGltfModel {
+        path: file.path.clone(),
+        label,
+        joint_count,
+        joint_gltf_nodes: ordered.clone(),
+        joint_names,
+        joint_origins: vec![GltfJointOrigin::AnimNode; joint_count],
+        skin_joint_set: HashSet::new(),
+        node_to_joint,
+        scene_parents: all_node_parents.clone(),
+        all_node_parents: all_node_parents.clone(),
+        gltf_bind_node_local,
+        bind_local,
+        globals,
+        default_ibm,
+        bind_pose_from_ibm: false,
+        skinned_part_count: parts.len(),
+        rigid_nodes: Vec::new(),
+        joint_node_worlds: Vec::new(),
+        parts,
+        clips,
+        facing_forward_xz,
+        joint_parents,
     })
 }
 
@@ -381,6 +583,7 @@ pub fn finish_gltf_model(
         mut parts,
         clips,
         facing_forward_xz,
+        joint_parents,
     } = parsed;
 
     let mut runtime_globals = if bind_pose_from_ibm {
@@ -560,8 +763,8 @@ pub fn finish_gltf_model(
         // Rigs con bind pose en IBM: `editor_normalize_oversized_ibm_skinned` escala después.
         Mat4::IDENTITY
     } else {
-        // Sin `normalize_to_extent` la malla conserva las unidades del archivo. GLB
-        // exportados de FBX llevan una cadena cm→m (p. ej. ×0.01 y ×100) que deja
+        // Sin `normalize_to_extent` la malla conserva las unidades del archivo. Algunos
+        // GLB exportados llevan una cadena cm→m (p. ej. ×0.01 y ×100) que deja
         // personajes de ~16 unidades: se escala vía `mesh_normalize`, que la paleta
         // aplica al bind pose sin tocar IBM.
         let norm = editor_bind_pose_normalize(&parts, &globals);
@@ -585,7 +788,7 @@ pub fn finish_gltf_model(
     Some(ModelAsset {
         instance_id: super::next_model_asset_id(),
         path,
-        joint_parents: vec![None; joint_count],
+        joint_parents,
         inverse_bind: default_ibm,
         bind_local,
         joint_prefix_world: vec![Mat4::IDENTITY; joint_count],

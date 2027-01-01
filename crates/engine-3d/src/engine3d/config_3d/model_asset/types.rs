@@ -90,7 +90,7 @@ pub struct SkinnedMeshPart {
     pub inverse_bind: Vec<[[f32; 4]; 4]>,
     pub base_color_factor: [f32; 4],
     pub emissive_factor: [f32; 3],
-    /// glTF `normalTexture.scale` (1.0 por defecto/FBX); viaja en
+    /// glTF `normalTexture.scale` (1.0 por defecto); viaja en
     /// `emissive_factor.w` del instance skinned.
     pub normal_scale: f32,
     /// glTF `alphaMode`/`alphaCutoff` del material (ver `gltf_material_alpha`);
@@ -146,7 +146,7 @@ pub struct MaterialTextureCpu {
     pub layer_mips: Option<Arc<Vec<Vec<u8>>>>,
     /// Cadena BC7 sin decodificar (`.raiasset` horneado). El array de modelos ya
     /// es BC7, así que se sube tal cual y se evita materializar RGBA + recomprimir.
-    /// Los importadores en caliente (glTF/FBX) dejan `None`.
+    /// Los importadores en caliente (glTF) dejan `None`.
     pub encoded_chain: Option<Arc<crate::engine3d::texture::EncodedMipChain>>,
 }
 

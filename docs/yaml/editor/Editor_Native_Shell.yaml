@@ -247,7 +247,7 @@ sidebar_native:
       Al confirmar el borrado en la modal, el motor reemite `models_list` y el
       editor empareja `model_asset_removed` por `path` o `model_id`: la fila
       desaparece de Recursos y del combo «Crear entidad» aunque esté listada con
-      la ruta fuente del GLB/FBX y el evento llegue con la clave canónica.
+      la ruta fuente del GLB/GLTF y el evento llegue con la clave canónica.
   modal_window_rules:
     note: |
       Ventanas winit nativas independientes, AlwaysOnTop sobre el editor. Se cierran

@@ -7,7 +7,7 @@ use crate::engine2d::ipc::{
     SavePlayerUiButtonSnapshot, SavePlayerUiImageSnapshot, SavePlayerUiObjectSnapshot,
     SavePlayerUiRadioGroupSnapshot, SavePlayerUiRangeSnapshot, SavePlayerUiSelectSnapshot,
     SavePlayerUiTextBoxSnapshot, SavePlayerUiTextInputSnapshot, SaveSceneSnapshotPayload,
-    SaveScriptSnapshot, SaveWorldSnapshot, send_event,
+    SaveScriptSnapshot, SaveWorldSnapshot, send_event, try_send_save_snapshot,
 };
 
 impl State {
@@ -18,10 +18,12 @@ impl State {
         scene
     }
 
-    pub fn export_save_snapshot(&self) {
-        send_event(&EngineEvent::SaveSnapshotReady {
-            scene: Box::new(self.save_snapshot_payload()),
-        });
+    pub fn export_save_snapshot(&mut self) {
+        self.undo_stack.capture_save_mark();
+        let scene = Box::new(self.save_snapshot_payload());
+        if let Err(scene) = try_send_save_snapshot(scene) {
+            send_event(&EngineEvent::SaveSnapshotReady { scene });
+        }
     }
 
     pub(super) fn build_save_scene_snapshot(&self) -> SaveSceneSnapshotPayload {

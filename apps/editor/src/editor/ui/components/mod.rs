@@ -51,6 +51,7 @@
 //! | Idioma | [`language_combo`] | botón o `ComboBox` genérico |
 //! | Cubo isométrico con 12 aristas clicables (redondeo) | [`cube_edge_diagram`] | Diagrama pintado a mano en la vista |
 //! | Miniatura de textura seleccionable | [`texture_tile`] | `ImageButton` |
+//! | Línea de tiempo de keyframes por pieza (3D) | [`piece_timeline_sized`] + [`piece_timeline_height`] | painter de claves en la vista |
 //! | Tarjeta de biblioteca (modelos, texturas) | [`asset_card`] | tarjeta pintada en la vista |
 //! | Tarjeta que es solo una imagen con controles encima | [`image_card`] + [`image_card_action`] / [`image_card_row`] / [`overlay_icon_button`] / [`overlay_label`] / [`overlay_figure`] | controles pintados sobre una imagen en la vista |
 //! | Color | `crate::editor::theme::*` | `Color32::from_rgb` nuevo |

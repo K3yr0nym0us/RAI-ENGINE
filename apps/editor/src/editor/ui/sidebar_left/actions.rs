@@ -607,6 +607,16 @@ pub(super) fn begin_entity_placement_command(kind: EntityKind, asset: String) ->
 
 pub(crate) fn create_entity(app: &mut EditorApp, kind: EntityKind, asset: String) {
     if app.cli.context.is_3d() {
+        // A model pack is a single list entry that expands into all its parts.
+        if asset.starts_with("pack_") {
+            app.send_engine(json!({
+                "cmd": "spawn_model_pack",
+                "model_id": asset,
+                "position": [0.0, 0.0, 0.0],
+            }));
+            app.push_log("[Entidad] Colocando pack de modelos...".to_string(), false);
+            return;
+        }
         app.send_engine(begin_entity_placement_command(kind, asset));
         // El motor emitirá `quick_build_ghost_ready`, pero mostramos el hint
         // ya mismo para que no haya que adivinar qué hacer en el viewport.

@@ -27,7 +27,7 @@ Además, es un motor **potenciado por IA de forma técnica**: el editor integra 
 
 ## Características Principales
 
-* **Dos Motores Especializados:** Entornos independientes optimizados para cada dimensión (`rai_engine_2d` para trabajo en plano y física 2D; `rai_engine_3d` para escenas tridimensionales, carga de modelos `glTF/GLB/FBX`, iluminación y HUD en pantalla).
+* **Dos Motores Especializados:** Entornos independientes optimizados para cada dimensión (`rai_engine_2d` para trabajo en plano y física 2D; `rai_engine_3d` para escenas tridimensionales, carga de modelos `glTF/GLB`, iluminación y HUD en pantalla).
 * **Editor Nativo Integrado:** Interfaz fluida basada en `egui` y `winit` que ejecuta el motor directamente en la misma ventana y contexto gráfico.
 * **Gráficos Modernos con Vulkan:** Renderizado acelerado por hardware mediante `Ash` y shaders compilados a SPIR-V.
 * **Scripting Integrado:** Lógica de juego rápida y segura con **Rhai** y soporte para flujo visual por nodos.

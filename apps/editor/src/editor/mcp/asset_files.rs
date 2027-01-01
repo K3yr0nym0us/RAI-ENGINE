@@ -12,7 +12,6 @@ fn allowed_extension(ext: &str) -> bool {
         ext.to_ascii_lowercase().as_str(),
         "gltf"
             | "glb"
-            | "fbx"
             | "obj"
             | "png"
             | "jpg"
@@ -34,7 +33,7 @@ fn allowed_extension(ext: &str) -> bool {
 
 fn kind_for_extension(ext: &str) -> &'static str {
     match ext.to_ascii_lowercase().as_str() {
-        "gltf" | "glb" | "fbx" | "obj" => "model",
+        "gltf" | "glb" | "obj" => "model",
         "png" | "jpg" | "jpeg" | "webp" | "tga" | "bmp" | "ktx2" | "hdr" => "image",
         "wav" | "mp3" | "ogg" | "flac" => "sound",
         "ttf" | "otf" | "ttc" => "font",
@@ -138,6 +137,7 @@ mod tests {
         assert!(allowed_extension("PNG"));
         assert!(allowed_extension("wav"));
         assert!(allowed_extension("ttf"));
+        assert!(!allowed_extension("fbx"));
         assert!(!allowed_extension("rs"));
         assert!(!allowed_extension("exe"));
     }
@@ -148,5 +148,6 @@ mod tests {
         assert_eq!(kind_for_extension("jpg"), "image");
         assert_eq!(kind_for_extension("ogg"), "sound");
         assert_eq!(kind_for_extension("otf"), "font");
+        assert_eq!(kind_for_extension("fbx"), "other");
     }
 }

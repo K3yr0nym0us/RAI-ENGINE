@@ -3,6 +3,8 @@
 //! El editor es la fuente de verdad: al abrir un proyecto lee su `manifest.json`
 //! extraído y construye este estado en Rust.
 
+use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
 use std::{collections::BTreeMap, path::Path};
 
 use rai_engine_core::i18n::I18nConfig;
@@ -35,6 +37,8 @@ pub struct ProjectState {
     pub ui_selections: Vec<Value>,
     /// Tooltips de interacción creados en el SidebarLeft (`interactionTooltips`).
     pub interaction_tooltips: Vec<Value>,
+    /// 3D piece animation clips (`pieceAnimations`): doors, lids, drawers...
+    pub piece_animations: Vec<Value>,
     /// Overrides de textura por bioma del WorldGen (rutas locales, por indice de bioma).
     /// `None` = usar textura por defecto del plugin.
     pub worldgen_biome_textures: [Option<String>; 4],
@@ -49,6 +53,104 @@ pub struct ProjectState {
     pub worldgen_mud_footstep: Option<String>,
     /// Adjustable terrain footstep mix and detection.
     pub footsteps: rai_engine_core::footsteps::FootstepSettings,
+}
+
+/// Copy-on-write project state shared with an in-flight save. Cloning it only
+/// clones an `Arc`; editing the editor copy while a save holds the snapshot
+/// detaches once, off the save event.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SharedProjectState(Arc<ProjectState>);
+
+impl SharedProjectState {
+    pub fn new(state: ProjectState) -> Self {
+        Self(Arc::new(state))
+    }
+
+    /// Shares the current snapshot without copying the project state.
+    pub fn share_arc(&self) -> Arc<ProjectState> {
+        Arc::clone(&self.0)
+    }
+
+    /// Owned copy of the current project state.
+    pub fn clone_state(&self) -> ProjectState {
+        (*self.0).clone()
+    }
+}
+
+impl From<ProjectState> for SharedProjectState {
+    fn from(state: ProjectState) -> Self {
+        Self::new(state)
+    }
+}
+
+impl Deref for SharedProjectState {
+    type Target = ProjectState;
+
+    fn deref(&self) -> &ProjectState {
+        &self.0
+    }
+}
+
+impl DerefMut for SharedProjectState {
+    fn deref_mut(&mut self) -> &mut ProjectState {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+/// Snapshot mirror of the project-state part of `save_snapshot_ready`, cloned
+/// on the engine event thread so the main thread only moves the values.
+#[derive(Debug, Default)]
+pub struct SaveSnapshotMirror {
+    pub active: SceneSnapshotMirror,
+    pub other_scenes: Vec<CapturedSceneMirror>,
+}
+
+#[derive(Debug, Default)]
+pub struct SceneSnapshotMirror {
+    pub entities: Option<Vec<Value>>,
+    pub player: Option<Value>,
+}
+
+#[derive(Debug)]
+pub struct CapturedSceneMirror {
+    pub id: Option<u64>,
+    pub untouched: bool,
+    pub entities: Option<Value>,
+    pub player: Option<Value>,
+}
+
+impl SaveSnapshotMirror {
+    /// Extracts the scene/player values `apply_world_snapshot` mirrors into
+    /// `ProjectState`, keeping the rest of the snapshot off the mirror.
+    pub fn from_scene(scene: &Value) -> Self {
+        Self {
+            active: SceneSnapshotMirror {
+                entities: scene.get("entities").and_then(Value::as_array).cloned(),
+                player: scene
+                    .get("player")
+                    .filter(|player| !player.is_null())
+                    .cloned(),
+            },
+            other_scenes: scene
+                .get("other_scenes")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|captured| CapturedSceneMirror {
+                    id: captured.get("id").and_then(Value::as_u64),
+                    untouched: captured.get("untouched").and_then(Value::as_bool) == Some(true),
+                    entities: captured
+                        .get("entities")
+                        .filter(|value| !value.is_null())
+                        .cloned(),
+                    player: captured
+                        .get("player")
+                        .filter(|value| !value.is_null())
+                        .cloned(),
+                })
+                .collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -86,6 +188,7 @@ impl ProjectState {
             &mut self.life_ui_screens,
             &mut self.ui_selections,
             &mut self.interaction_tooltips,
+            &mut self.piece_animations,
         ]
         .into_iter()
         .flatten()
@@ -116,6 +219,7 @@ impl ProjectState {
             life_ui_screens: array_field(value, "lifeUiScreens"),
             ui_selections: array_field(value, "uiSelections"),
             interaction_tooltips: array_field(value, "interactionTooltips"),
+            piece_animations: array_field(value, "pieceAnimations"),
             worldgen_biome_textures: worldgen_biome_textures_field(value),
             worldgen_biome_scatter: worldgen_biome_scatter_field(value),
             worldgen_biome_footsteps: worldgen_biome_footsteps_field(value),

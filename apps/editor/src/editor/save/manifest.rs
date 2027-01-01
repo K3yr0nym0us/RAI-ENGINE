@@ -11,7 +11,6 @@ mod template;
 #[cfg(test)]
 mod tests;
 
-pub use build::supersedes_tab;
 pub use build::{ManifestInput, build_manifest};
 #[cfg(test)]
 pub(in crate::editor::save::manifest) use models::build_resources_models;

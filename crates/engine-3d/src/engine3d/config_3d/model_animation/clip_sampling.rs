@@ -210,7 +210,7 @@ pub(super) fn target_hierarchy_globals(
 /// Locks the joint's planar (world XZ) translation to its bind world XZ while
 /// preserving its world Y (vertical bob/jump). Done in world space through
 /// the target parent hierarchy so rigs under a rotated Armature/prefix
-/// (e.g. FBX `Su` X-90°) keep vertical motion vertical instead of locking the
+/// (e.g. an export axis rotated X-90°) keep vertical motion vertical instead of locking the
 /// wrong local axes. The mesh stays in place; root motion applies the XZ
 /// displacement to the entity transform.
 pub(super) fn lock_root_planar_translation(locals: &mut [Mat4], asset: &ModelAsset, joint: usize) {
@@ -351,7 +351,7 @@ pub(super) fn mapped_target_root_joint(
             .then_some(target_joint);
     }
     // A non-canonical root/armature joint animated above Hips (e.g. `Root`
-    // on FBX rigs) has no canonical counterpart; its motion is carried
+    // on some rigs) has no canonical counterpart; its motion is carried
     // through the retargeted Hips, so map it to the target Hips: the entity
     // receives the translation and the lock pins Hips instead of losing the
     // root motion entirely.

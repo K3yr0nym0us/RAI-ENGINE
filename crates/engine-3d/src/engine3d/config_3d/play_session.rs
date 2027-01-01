@@ -21,7 +21,8 @@ use super::reflection_graphics::{ReflectionMode, ReflectionTier};
 use super::shadow_graphics::ShadowTier;
 use super::texture_graphics::TextureGraphicsTier;
 use crate::engine3d::ecs::{EntityId, Hidden, Interactable, SuspendedEntity, Transform};
-use crate::engine3d::engine::{State, UndoAction};
+use crate::engine3d::engine::State;
+use crate::engine3d::engine::undo_history::UndoStack;
 use crate::engine3d::ipc::{ControlBindingsData, EngineCommand, EngineCommandCommon};
 use crate::engine3d::particles::EmitterConfig;
 
@@ -80,7 +81,7 @@ pub struct PlaySession {
     attachments: HashMap<EntityId, EntityAttachmentLocal>,
     projectiles: HashMap<EntityId, ProjectileConfig>,
     undo_len: usize,
-    redo_stack: Vec<UndoAction>,
+    redo_stack: UndoStack,
 }
 
 impl State {

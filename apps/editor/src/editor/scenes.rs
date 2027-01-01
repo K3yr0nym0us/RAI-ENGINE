@@ -88,8 +88,9 @@ impl SceneList {
             .find(|scene| scene.id == self.active_scene_id)
     }
 
-    /// `dirty` de la escena activa (espejo del `undo_stack` del motor): con
-    /// cambios sin guardar el cambio de escena se bloquea sin confirmar.
+    /// `dirty` de la escena activa (estado actual distinto del punto guardado en
+    /// el historial del motor): con cambios sin guardar el cambio de escena se
+    /// bloquea sin confirmar.
     pub fn active_is_dirty(&self) -> bool {
         self.scenes
             .iter()

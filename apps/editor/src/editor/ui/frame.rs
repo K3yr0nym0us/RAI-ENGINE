@@ -100,6 +100,18 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
             bottom_bar::show(ui, app);
         });
 
+    if app.timeline.open && app.cli.context.is_3d() {
+        egui::Panel::bottom("piece_timeline_panel")
+            .default_size(220.0)
+            .size_range(140.0..=420.0)
+            .resizable(true)
+            .show_separator_line(true)
+            .frame(panel_frame(crate::editor::theme::PANEL_BG))
+            .show(ui, |ui| {
+                super::piece_timeline_panel::show(ui, app);
+            });
+    }
+
     // El centro queda limpio: aquí se dibuja la escena del motor en el mismo swapchain.
     // Mientras arranca, solo se muestra un texto en esta área; el resto de la UI ya está vivo.
     egui::CentralPanel::default()

@@ -185,7 +185,7 @@ impl State {
                 }
                 .unwrap_or(local_bounds);
                 let half = physics_half_extents_for_model(t.scale.abs().to_array(), Some(bounds));
-                let body_pos = physics_body_world_center(&t, Some(bounds), path, half);
+                let body_pos = physics_body_world_center(&t, Some(bounds));
                 self.physics
                     .set_entity_physics(id, true, physics_type, body_pos, t.rotation, half);
             }
@@ -278,7 +278,6 @@ impl State {
             glam::Vec3::from_array(self.default_model_spawn_position()),
             glam::Quat::IDENTITY,
             glam::Vec3::ONE,
-            &key,
             bounds,
         )
         .to_array();

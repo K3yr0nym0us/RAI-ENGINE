@@ -1114,3 +1114,152 @@ fn export_reports_progress_up_to_total() {
     assert_eq!(progress.last().copied(), Some((1, 1)));
     assert!(path.exists());
 }
+
+#[test]
+fn export_glb_includes_piece_animation_and_round_trips() {
+    let dir = TempDir::new("piece_anim");
+    let mut world = World::new();
+    let mut registry = EntitySaveRegistry::new();
+    let figure = spawn_figure(
+        &mut world,
+        &mut registry,
+        "Door",
+        BoxShapeSnapshot::default(),
+        Transform::default(),
+    );
+    let clip = crate::engine3d::config_3d::piece_animation::PieceAnimationClip {
+        id: "anim_door".to_string(),
+        name: "Open door".to_string(),
+        duration: 1.0,
+        loop_: false,
+        reverse: false,
+        tracks: vec![crate::engine3d::config_3d::piece_animation::PieceTrack {
+            entity_id: figure,
+            pivot: [-0.5, 0.0, 0.0],
+            rest_position: [0.0, 0.0, 0.0],
+            rest_rotation: [0.0, 0.0, 0.0, 1.0],
+            rest_scale: [1.0, 1.0, 1.0],
+            keyframes: vec![
+                crate::engine3d::config_3d::piece_animation::PieceKeyframe {
+                    time: 0.0,
+                    position: [0.0, 0.0, 0.0],
+                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    scale: [1.0, 1.0, 1.0],
+                    interpolation:
+                        crate::engine3d::config_3d::piece_animation::PieceInterpolation::Linear,
+                },
+                crate::engine3d::config_3d::piece_animation::PieceKeyframe {
+                    time: 1.0,
+                    position: [0.0, 0.0, 0.0],
+                    rotation: [0.0, 0.0, 0.70710677, 0.70710677],
+                    scale: [1.0, 1.0, 1.0],
+                    interpolation:
+                        crate::engine3d::config_3d::piece_animation::PieceInterpolation::Linear,
+                },
+            ],
+        }],
+    };
+    let path = dir.path.join("door.glb");
+    let report = export_world_glb_with_clips_and_side(
+        &world,
+        &registry,
+        &[figure],
+        &path,
+        Some(&dir.path),
+        None,
+        &[clip],
+    )
+    .expect("export with clip");
+    assert_eq!(report.exported_entities, 1);
+
+    let bytes = std::fs::read(&path).expect("read glb");
+    let glb = gltf::Gltf::from_slice(&bytes).expect("parse glb");
+    let anim = glb.animations().next().expect("animation present");
+    assert_eq!(anim.name(), Some("anim_door"));
+    let channel_count = anim.channels().count();
+    assert!(
+        channel_count >= 3,
+        "expected TRS channels, got {channel_count}"
+    );
+    let mut targets_node = false;
+    for channel in anim.channels() {
+        if channel.target().node().index() == 0 {
+            targets_node = true;
+        }
+    }
+    assert!(targets_node, "animation should target exported node");
+}
+
+#[test]
+fn exported_piece_animation_glb_imports_as_model_clip() {
+    let dir = TempDir::new("piece_anim_import");
+    let mut world = World::new();
+    let mut registry = EntitySaveRegistry::new();
+    let figure = spawn_figure(
+        &mut world,
+        &mut registry,
+        "Door",
+        BoxShapeSnapshot::default(),
+        Transform::default(),
+    );
+    let clip = crate::engine3d::config_3d::piece_animation::PieceAnimationClip {
+        id: "anim_door".to_string(),
+        name: "Door".to_string(),
+        duration: 1.0,
+        loop_: false,
+        reverse: false,
+        tracks: vec![crate::engine3d::config_3d::piece_animation::PieceTrack {
+            entity_id: figure,
+            pivot: [-0.5, 0.0, 0.0],
+            rest_position: [0.0, 0.0, 0.0],
+            rest_rotation: [0.0, 0.0, 0.0, 1.0],
+            rest_scale: [1.0, 1.0, 1.0],
+            keyframes: vec![
+                crate::engine3d::config_3d::piece_animation::PieceKeyframe {
+                    time: 0.0,
+                    position: [0.0, 0.0, 0.0],
+                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    scale: [1.0, 1.0, 1.0],
+                    interpolation:
+                        crate::engine3d::config_3d::piece_animation::PieceInterpolation::Linear,
+                },
+                crate::engine3d::config_3d::piece_animation::PieceKeyframe {
+                    time: 1.0,
+                    position: [0.0, 0.0, 0.0],
+                    rotation: [0.0, 0.0, 0.70710677, 0.70710677],
+                    scale: [1.0, 1.0, 1.0],
+                    interpolation:
+                        crate::engine3d::config_3d::piece_animation::PieceInterpolation::Linear,
+                },
+            ],
+        }],
+    };
+    let path = dir.path.join("door.glb");
+    export_world_glb_with_clips_and_side(
+        &world,
+        &registry,
+        &[figure],
+        &path,
+        Some(&dir.path),
+        None,
+        &[clip],
+    )
+    .expect("export");
+
+    let file = import_gltf(&path).expect("import exported glb");
+    let asset =
+        crate::engine3d::config_3d::model_asset::load_gltf_asset_from_file(file.as_ref(), None)
+            .expect("load node-rig model asset");
+    assert!(
+        asset
+            .clips
+            .iter()
+            .any(|c| c.id == "anim_door" || c.name == "anim_door"),
+        "exported clip must be importable as a model clip; got {:?}",
+        asset
+            .clips
+            .iter()
+            .map(|c| (&c.id, &c.name))
+            .collect::<Vec<_>>()
+    );
+}

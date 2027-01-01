@@ -65,13 +65,13 @@ pub fn is_demo_entity_path(path: &str) -> bool {
     entity_path_marker(path).is_some_and(|marker| DEMO_ENTITY_MARKERS.contains(&marker))
 }
 
-/// `.glb` / `.gltf` / `.fbx` en disco (no marcadores `[Player]`).
+/// `.glb` / `.gltf` en disco (no marcadores `[Player]`).
 pub fn is_model_3d_asset_path(path: &str) -> bool {
     if entity_path_marker(path).is_some() {
         return false;
     }
     let lower = path.to_ascii_lowercase();
-    lower.ends_with(".glb") || lower.ends_with(".gltf") || lower.ends_with(".fbx")
+    lower.ends_with(".glb") || lower.ends_with(".gltf")
 }
 
 /// Jugador / NPC animado: cápsula de movimiento (no collider Rapier de malla).
@@ -79,7 +79,7 @@ pub fn entity_category_uses_character_capsule(category: Option<&str>) -> bool {
     matches!(category, Some("player") | Some("character"))
 }
 
-/// Jugador con mesh importado (`model_id` en biblioteca o archivo `.fbx`/`.glb`).
+/// Jugador con mesh importado (`model_id` en biblioteca o archivo `.glb`/`.gltf`).
 pub fn is_play_character_visual_model_path(path: &str) -> bool {
     if is_model_3d_asset_path(path) {
         return true;

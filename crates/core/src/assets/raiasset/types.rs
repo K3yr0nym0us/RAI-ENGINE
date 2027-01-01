@@ -48,8 +48,8 @@ impl AssetState {
 pub enum SourceExt {
     Glb = 0,
     Gltf = 1,
-    Fbx = 2,
     /// Origen desconocido o no procedente de un modelo 3D (p. ej. imagen importada como textura).
+    /// El valor 2 queda reservado para los antiguos assets FBX, que ya no se soportan.
     Unknown = 3,
 }
 

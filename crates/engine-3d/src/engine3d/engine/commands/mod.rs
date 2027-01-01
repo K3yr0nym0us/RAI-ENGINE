@@ -75,23 +75,25 @@ impl State {
         self.sync_editor_scenes_undo_dirty_to_renderer();
     }
 
-    /// Vacía historial undo/redo tras carga de escena o guardado (estado limpio del editor).
+    /// Vacía historial undo/redo tras carga de escena o descarte (estado limpio del editor).
     pub fn clear_editor_undo_redo(&mut self) {
         let had_history = !self.undo_stack.is_empty() || !self.redo_stack.is_empty();
+        let was_dirty = self.undo_stack.is_dirty();
         self.undo_stack.clear();
         self.redo_stack.clear();
         self.is_applying_undo = false;
-        if had_history {
+        if had_history || was_dirty {
             self.sync_editor_scenes_undo_dirty_to_renderer();
         }
     }
 
     pub fn apply_undo(&mut self) {
         self.sculpt_release();
-        let Some(action) = self.undo_stack.pop() else {
+        let Some((action, before, after)) = self.undo_stack.pop_with_boundary() else {
             return;
         };
         self.is_applying_undo = true;
+        self.redo_stack.set_replay(before, after);
         match action {
             UndoAction::RestoreTransform {
                 id,
@@ -287,17 +289,27 @@ impl State {
                 self.restore_terraform_snapshots(&before);
                 self.worldgen.terrain_edits.pop();
             }
+            UndoAction::RestorePieceAnimations { before, after } => {
+                self.redo_stack.push(UndoAction::RestorePieceAnimations {
+                    before: after,
+                    after: before.clone(),
+                });
+                self.apply_piece_animations_undo(before);
+            }
         }
+        self.redo_stack.clear_replay();
         self.is_applying_undo = false;
         self.sync_editor_scenes_undo_dirty_to_renderer();
     }
 
     pub fn apply_redo(&mut self) {
         self.sculpt_release();
-        let Some(action) = self.redo_stack.pop() else {
+        let Some((action, before, after)) = self.redo_stack.pop_with_boundary() else {
             return;
         };
         self.is_applying_undo = true;
+        self.undo_stack.set_current(after);
+        self.undo_stack.set_replay(before, after);
         match action {
             UndoAction::RestoreTransform {
                 id,
@@ -480,7 +492,15 @@ impl State {
                 self.replay_terraform_stroke_live(&stroke);
                 self.worldgen.terrain_edits.push(stroke);
             }
+            UndoAction::RestorePieceAnimations { before, after } => {
+                self.undo_stack.push(UndoAction::RestorePieceAnimations {
+                    before: after,
+                    after: before.clone(),
+                });
+                self.apply_piece_animations_undo(before);
+            }
         }
+        self.undo_stack.clear_replay();
         self.is_applying_undo = false;
         self.sync_editor_scenes_undo_dirty_to_renderer();
     }

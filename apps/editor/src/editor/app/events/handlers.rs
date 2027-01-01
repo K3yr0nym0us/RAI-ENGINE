@@ -132,6 +132,9 @@ impl EditorApp {
         self.world.apply_event(event);
         self.scenes.apply_event(event);
         match event.get("event").and_then(Value::as_str) {
+            Some("piece_animations_changed") => {
+                crate::editor::piece_animation::apply_clips_event(self, event);
+            }
             Some("editor_scene_switched") => {
                 // Each scene shows its own elements: stale lists must not linger.
                 self.hud_elements = Default::default();

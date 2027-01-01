@@ -93,7 +93,7 @@ pub fn is_model_variant_key(path: &str) -> bool {
         return false;
     }
     let lower = base.to_ascii_lowercase();
-    lower.ends_with(".glb") || lower.ends_with(".gltf") || lower.ends_with(".fbx")
+    lower.ends_with(".glb") || lower.ends_with(".gltf")
 }
 
 pub fn relative_raiasset_manifest_path(model_id: &str) -> String {

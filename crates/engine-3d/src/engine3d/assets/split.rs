@@ -21,7 +21,7 @@ pub struct ModelSplitAnalysis {
 }
 
 /// Analiza un GLB/GLTF sin decodificar texturas (solo nodos, mallas y AABBs).
-/// FBX y otros formatos devuelven `is_static = false`: la modal no se abre y el
+/// Otros formatos devuelven `is_static = false`: la modal no se abre y el
 /// archivo se importa entero, como hasta ahora.
 pub fn analyze_model_file(path: &Path) -> Result<ModelSplitAnalysis, String> {
     let extension = path

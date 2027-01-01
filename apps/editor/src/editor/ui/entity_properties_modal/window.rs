@@ -25,6 +25,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
 
     let locale = app.cli.locale;
     let mut commands: Vec<Value> = Vec::new();
+    let mut export_fused: Option<Vec<u64>> = None;
     // La modal debe usar la biblioteca viva del motor (`models_list` /
     // `model_asset_loaded`), no el snapshot del manifest: `project_state.models`
     // nunca se actualiza tras importar un modelo y guarda `category: object`.
@@ -45,7 +46,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     crate::editor::user_textures::list(&app.project_state);
                 let state = &mut app.entity_properties;
                 if state.multi_ids.len() > 1 {
-                    multi_selection(ui, state, locale, &mut commands);
+                    multi_selection(ui, state, locale, &mut commands, &mut export_fused);
                 } else if state.entity.is_some() || state.particle_draft.is_some() {
                     toolbar(ui, state, locale, &mut commands);
                     ui.add_space(6.0);
@@ -81,6 +82,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
 
     redirect_visual_script(app);
     dispatch_commands(app, commands);
+    if let Some(ids) = export_fused {
+        crate::editor::glb_export::export_fused_selection(app, &ids, &[]);
+    }
 }
 
 /// Refleja en el proyecto lo que el motor no guarda y le envía los comandos.
@@ -304,6 +308,7 @@ pub(super) fn multi_selection(
     state: &mut EntityPropertiesState,
     locale: Locale,
     commands: &mut Vec<Value>,
+    export_fused: &mut Option<Vec<u64>>,
 ) {
     let count = state.multi_ids.len();
     ui.label(body(
@@ -326,6 +331,26 @@ pub(super) fn multi_selection(
         ) {
             commands.push(json!({ "cmd": "fuse_entities", "ids": state.multi_ids }));
         }
+        ui.add_space(6.0);
+        let fused_label = t(locale, "Export fused as .glb");
+        if outline_button(
+            ui,
+            icons::DOWNLOAD_SIMPLE,
+            &fused_label,
+            theme::SUCCESS,
+            true,
+            Some(ui.available_width()),
+        ) {
+            *export_fused = Some(state.multi_ids.clone());
+        }
+        ui.add_space(4.0);
+        ui.label(muted(
+            &t(
+                locale,
+                "Fuses a temporary copy for the export only; the scene is not modified",
+            ),
+            12.0,
+        ));
     }
     ui.add_space(6.0);
     let label = format!("{} ({})", t(locale, "Delete"), count);

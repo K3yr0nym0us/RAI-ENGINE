@@ -2,31 +2,11 @@
 
 use super::*;
 
-pub fn is_fbx_model_path(path: &str) -> bool {
-    std::path::Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("fbx"))
-}
-
 pub fn is_gltf_model_path(path: &str) -> bool {
     std::path::Path::new(path)
         .extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("glb") || e.eq_ignore_ascii_case("gltf"))
-}
-
-/// Posición del cuerpo Rapier: pies en `transform.position` para FBX; centro en el resto.
-pub fn physics_body_position_for_model_path(
-    model_path: &str,
-    transform_position: [f32; 3],
-    half: [f32; 3],
-) -> [f32; 3] {
-    if is_fbx_model_path(model_path) {
-        physics_3d::physics_center_from_feet_position(transform_position, half)
-    } else {
-        transform_position
-    }
 }
 
 /// Centro del AABB local de la malla (espacio del mesh antes del transform de entidad).
@@ -39,37 +19,12 @@ pub fn physics_aabb_center_local(bounds: ([f32; 3], [f32; 3])) -> [f32; 3] {
     ]
 }
 
-/// Posición del collider en mundo: centro del AABB escalado/rotado (GLB/GLTF);
-/// FBX mantiene convención de pies en `transform.position`.
+/// Posición del collider en mundo: centro del AABB escalado/rotado.
 pub fn physics_body_world_center(
     transform: &Transform,
     local_bounds: Option<([f32; 3], [f32; 3])>,
-    model_path: &str,
-    half: [f32; 3],
-) -> [f32; 3] {
-    physics_body_world_center_with_kind(
-        transform,
-        local_bounds,
-        is_fbx_model_path(model_path),
-        half,
-    )
-}
-
-/// Same as [`physics_body_world_center`] with the model kind resolved once by the
-/// caller (avoids parsing the path extension per entity).
-pub(crate) fn physics_body_world_center_with_kind(
-    transform: &Transform,
-    local_bounds: Option<([f32; 3], [f32; 3])>,
-    is_fbx: bool,
-    half: [f32; 3],
 ) -> [f32; 3] {
     let Some(bounds) = local_bounds else {
-        if is_fbx {
-            return physics_3d::physics_center_from_feet_position(
-                transform.position.to_array(),
-                half,
-            );
-        }
         return transform.position.to_array();
     };
     let center_local = glam::Vec3::from_array(physics_aabb_center_local(bounds));
@@ -82,7 +37,6 @@ pub fn transform_position_for_visual_center(
     desired_center: glam::Vec3,
     rotation: glam::Quat,
     scale: glam::Vec3,
-    model_path: &str,
     local_bounds: Option<([f32; 3], [f32; 3])>,
 ) -> glam::Vec3 {
     let probe = Transform {
@@ -90,13 +44,7 @@ pub fn transform_position_for_visual_center(
         rotation,
         scale,
     };
-    let half = physics_half_extents_for_model(scale.abs().to_array(), local_bounds);
-    let visual = glam::Vec3::from_array(physics_body_world_center(
-        &probe,
-        local_bounds,
-        model_path,
-        half,
-    ));
+    let visual = glam::Vec3::from_array(physics_body_world_center(&probe, local_bounds));
     desired_center - visual
 }
 
@@ -107,7 +55,6 @@ pub fn rotate_entity_transform_about_visual_center(
     start_visual_center: glam::Vec3,
     group_pivot: glam::Vec3,
     delta_quat: glam::Quat,
-    model_path: &str,
     local_bounds: Option<([f32; 3], [f32; 3])>,
 ) -> (glam::Vec3, glam::Quat) {
     let new_visual = group_pivot + delta_quat * (start_visual_center - group_pivot);
@@ -116,7 +63,6 @@ pub fn rotate_entity_transform_about_visual_center(
         new_visual,
         new_rot,
         start_transform.scale,
-        model_path,
         local_bounds,
     );
     (new_pos, new_rot)
@@ -218,22 +164,21 @@ mod collision_shape_tests {
         assert!((half[0] - 0.5).abs() < 1e-5, "{half:?}");
         assert!((half[1] - 2.0).abs() < 1e-5, "{half:?}");
         assert!((half[2] - 0.5).abs() < 1e-5, "{half:?}");
-        let center = physics_body_world_center(&transform, Some(bounds), "tree.glb", half);
+        let center = physics_body_world_center(&transform, Some(bounds));
         assert!((center[0] - 10.0).abs() < 1e-5, "{center:?}");
         assert!((center[1] - 2.0).abs() < 1e-5, "{center:?}");
         assert!((center[2] + 2.0).abs() < 1e-5, "{center:?}");
     }
 
     #[test]
-    fn rotated_fbx_collider_center_follows_the_transform_rotation() {
+    fn rotated_collider_center_follows_the_transform_rotation() {
         let bounds = ([0.0, 0.0, -1.0], [1.0, 2.0, 1.0]);
         let transform = Transform {
             position: glam::Vec3::new(1.0, 0.0, 2.0),
             rotation: glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
             scale: glam::Vec3::ONE,
         };
-        let half = physics_half_extents_for_model(transform.scale.to_array(), Some(bounds));
-        let center = physics_body_world_center(&transform, Some(bounds), "model.fbx", half);
+        let center = physics_body_world_center(&transform, Some(bounds));
         assert!((center[0] - 0.0).abs() < 1e-5, "{center:?}");
         assert!((center[1] - 0.5).abs() < 1e-5, "{center:?}");
         assert!((center[2] - 2.0).abs() < 1e-5, "{center:?}");

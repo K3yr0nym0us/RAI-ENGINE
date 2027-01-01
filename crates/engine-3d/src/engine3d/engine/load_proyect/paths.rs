@@ -61,7 +61,32 @@ pub fn is_demo_trigger_wall_path(p: &str) -> bool {
 
 pub fn is_model_3d_path(p: &str) -> bool {
     let lower = p.to_ascii_lowercase();
-    lower.ends_with(".glb") || lower.ends_with(".gltf") || lower.ends_with(".fbx")
+    lower.ends_with(".glb") || lower.ends_with(".gltf")
+}
+
+/// Primera ruta `.fbx` referenciada por el proyecto (entidades, jugador o blueprints).
+pub fn project_fbx_reference(project: &ProjectSaveData) -> Option<String> {
+    let is_fbx = |p: &str| {
+        Path::new(p)
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("fbx"))
+    };
+    let entities = project
+        .scenes
+        .iter()
+        .flat_map(|scene| scene.entities.iter().chain(scene.player.iter()))
+        .map(|entity| &entity.model);
+    let scene_models = project
+        .scenes
+        .iter()
+        .flat_map(|scene| scene.models.iter().map(|model| &model.path));
+    let blueprints = project.blueprints.iter().map(|bp| &bp.model);
+    entities
+        .chain(scene_models)
+        .chain(blueprints)
+        .find(|path| is_fbx(path))
+        .cloned()
 }
 
 pub fn is_3d_model_file_entity(entity: &SavedEntity3D) -> bool {
@@ -432,6 +457,35 @@ mod tests {
         assert_eq!(
             restore_route(&loaded),
             crate::engine3d::merge::MERGED_MARKER
+        );
+    }
+
+    #[test]
+    fn only_gltf_paths_are_model_files_and_fbx_references_are_reported() {
+        assert!(is_model_3d_path("C:/models/hero.glb"));
+        assert!(is_model_3d_path("C:/models/hero.GLTF"));
+        assert!(!is_model_3d_path("C:/models/hero.fbx"));
+
+        let project: ProjectSaveData = serde_json::from_value(serde_json::json!({
+            "gameStyle": "first-person",
+            "scenes": [{
+                "id": 1,
+                "world": {
+                    "worldWidth": 10.0, "worldHeight": 10.0, "worldCenterX": 0.0,
+                    "worldCenterZ": 0.0, "gridVisible": false, "gridCellSize": 1.0,
+                    "targetFps": 60.0
+                },
+                "entities": [{
+                    "id": 1, "name": "Hero", "category": "object",
+                    "model": "C:/models/hero.fbx", "position": [0.0, 0.0, 0.0],
+                    "scale": [1.0, 1.0, 1.0]
+                }]
+            }]
+        }))
+        .expect("project");
+        assert_eq!(
+            project_fbx_reference(&project).as_deref(),
+            Some("C:/models/hero.fbx")
         );
     }
 }

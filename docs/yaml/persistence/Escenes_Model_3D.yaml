@@ -24,18 +24,28 @@ baseline_kinds:
 
 dirty_check:
   when: "Al ejecutar switch_editor_scene, antes de cambiar el mundo activo."
-  rule: "Bloquear solo si undo_stack no está vacía (cambios del usuario registrados en undo)."
-  redo_stack: "No se usa para bloquear; si el usuario deshizo todo, undo vacía y puede cambiar de escena."
+  rule: "Bloquear solo si undo_stack.is_dirty(): el estado actual no coincide con el punto guardado (marcador de estado, no profundidad de la pila)."
+  redo_stack: "Redo queda usable tras guardar; deshacer desde el punto guardado deja dirty=true y rehacer de vuelta lo deja false."
+  state_marker:
+    description: "Cada entrada undo/redo lleva los ids de estado antes/después. Guardar captura en export_save_snapshot el id del estado del snapshot; notify_project_saved solo marca limpio ese id cuando el guardado terminó bien."
+    rules:
+      - "Ediciones hechas mientras el hilo de escritura guarda quedan dirty (su id no es el del snapshot)."
+      - "Un guardado fallido no envía notify_project_saved y no marca limpio."
+      - "El payload intermedio de build captura snapshot pero no envía notify_project_saved: no marca limpio."
+      - "Deshacer y una acción nueva tras el guardado queda dirty aunque la profundidad coincida (id nuevo)."
+      - "Recortar/truncar la pila conserva los ids del punto guardado si sigue siendo alcanzable."
+      - "Una acción coalescida que se fusiona con la entrada superior recibe un id nuevo y queda dirty."
   blocked_reason: unsaved_changes
   motor_flag_dirty:
-    description: "En cada ítem de scenes[], dirty=true solo en la escena activa cuando undo_stack no está vacía."
+    description: "En cada ítem de scenes[], dirty=true solo en la escena activa cuando undo_stack.is_dirty()."
     sync_triggers:
       - "push_undo_transform / push_undo_transforms"
       - "push_remove_entity_undo"
       - "push_undo_player_ui_hud"
       - "clear_editor_undo_redo"
       - "apply_undo / apply_redo"
-    event: "editor_scenes_updated con update_reason: undo_state"
+      - "notify_project_saved (marca el snapshot guardado)"
+    event: "editor_scenes_updated con update_reason: undo_state (o project_saved)"
   editor_flag_dirty:
     description: "El editor copia `dirty` de cada ítem de scenes[] a su lista de escenas."
     uso_ui: "Antes de abrir la modal de confirmación de cambio de escena (no esperar al bloqueo del motor)."
@@ -44,24 +54,26 @@ clear_undo_redo:
   when:
     - "Tras cargar un proyecto (motor en load + clear_editor_undo_redo al final de project_load_3d_complete en 3D)."
     - "Tras plantilla boot 3D (editor_scenes_init_from_boot)."
-    - "Tras switch de escena limpio."
-    - "Tras notify_project_saved."
+    - "Tras switch de escena (incluido «No guardar» / descarte) o nueva escena."
     - "Comando explícito clear_editor_undo_redo desde el editor."
-  effect: "Vacía undo_stack y redo_stack; emite editor_scenes_updated (undo_state) con dirty=false en la activa."
+    - "Al purgar una textura de usuario referenciada, para que undo no la recupere."
+  never:
+    - "Al guardar el proyecto (notify_project_saved conserva undo y redo)."
+  effect: "Vacía undo_stack y redo_stack y reinicia el marcador guardado al nuevo estado base; emite editor_scenes_updated (undo_state) con dirty=false en la activa."
 
 commands_motor_in:
   create_editor_scene:
     params: { name: string }
     effect: "Nueva entrada en EditorSceneStore con baseline fp_placeholder; no cambia escena activa."
   switch_editor_scene:
-    params: { scene_id: number }
-    effect: "Si undo_stack no vacía → editor_scene_switch_blocked; si limpio → vacía mundo y aplica escena destino (committed o baseline)."
+    params: { scene_id: number, discard_changes?: bool }
+    effect: "Si !discard_changes y undo_stack.is_dirty() → editor_scene_switch_blocked; si limpio o discard → vacía mundo y aplica escena destino (committed o baseline), luego clear_editor_undo_redo."
   delete_editor_scene:
     params: { scene_id: number }
     effect: "Elimina del registro; si era la activa, cambia a otra sin validar undo."
   notify_project_saved:
     params: { extract_dir: string }
-    effect: "Relee manifest y actualiza baselines saved_manifest de todas las escenas."
+    effect: "Relee manifest, actualiza baselines saved_manifest de todas las escenas y marca como guardado el id capturado por export_save_snapshot, sin vaciar undo/redo; emite editor_scenes_updated (project_saved)."
   clear_editor_undo_redo:
     params: {}
     effect: "Vacía undo/redo y sincroniza dirty al editor."
@@ -100,7 +112,7 @@ ui_scenes_accordion:
     cuando: "switchingToSceneId != null"
     muestra: "Spinner en la fila destino (sin icono cargar); crear / editar / eliminar deshabilitados."
   overlay_viewport:
-    note: "SceneImportLoadingOverlay («Loading scene…») durante sceneImportLoading (apertura del proyecto y switch)."
+    note: "SceneImportLoadingOverlay («Loading scene.») durante sceneImportLoading (apertura del proyecto y switch)."
 
 modales_cambio_escena:
   registro: "editor/ui/dialogs/confirm.rs (ventana nativa de confirmación); el bloqueo por cambios sin guardar muestra la modal de guardar (ConfirmSource::SwitchBlocked) y no escribe en la consola (editor_scene_switch_blocked)"
@@ -110,8 +122,8 @@ modales_cambio_escena:
     - "Al confirmar: loadScene → switch_editor_scene + overlay de carga."
   con_cambios_dirty_true:
     - "Usuario pulsa cargar escena."
-    - "Modal «Escena sin guardar» (guardar proyecto / cancelar). No se muestra confirmación."
-    - "Tras guardar y limpiar undo, dirty=false; el usuario puede volver a intentar el cambio."
+    - "Modal «Escena sin guardar» (guardar proyecto / no guardar / cancelar). No se muestra confirmación."
+    - "Tras guardar, dirty=false (el estado coincide con el snapshot guardado) sin vaciar undo/redo; el usuario puede volver a intentar el cambio."
   respaldo_motor:
     - "Si se confirmó con dirty desfasado, switch_editor_scene → editor_scene_switch_blocked → misma modal de guardar."
 
@@ -119,12 +131,12 @@ flow_switch_scene:
   - "Usuario elige otra escena en el acordeón (icono cargar escena)."
   - "Editor: si la escena activa está dirty → modal guardar; si no → modal confirmación."
   - "Tras confirmar (solo si limpio): overlay de carga y switch_editor_scene."
-  - "Motor: si undo_stack no vacía → editor_scene_switch_blocked (sin cambiar mundo)."
-  - "Si limpio: guarda committed, apply_editor_scene_switch, project_loaded_3d + project_load_3d_complete, clear undo, editor_scene_switched."
+  - "Motor: si undo_stack.is_dirty() y no hay discard_changes → editor_scene_switch_blocked (sin cambiar mundo)."
+  - "Si limpio o descarte: guarda committed salvo descarte (usa el estado guardado), apply_editor_scene_switch, project_loaded_3d + project_load_3d_complete, clear undo, editor_scene_switched."
   - "Editor egui: lista vía editor_scene_*; project_loaded_3d solo hidrata el estado nativo en la primera apertura del proyecto (no en switches posteriores)."
 
 flow_open_save:
-  - "ready + engineLoads3dSave → sceneImportLoading; acordeón Scenes en modo «Cargando escenas…»."
+  - "ready + engineLoads3dSave → sceneImportLoading; acordeón Scenes en modo «Cargando escenas.»."
   - "project_loaded_3d: metadatos y tabs pendientes (sin pintar lista parcial de una sola escena)."
   - "editor_scenes_init_from_project en motor (sin emitir lista intermedia al editor)."
   - "project_load_3d_complete: sync entidades, endSceneImportLoading, clear_editor_undo_redo, lista visible."
@@ -136,14 +148,17 @@ flow_create_scene:
 
 flow_save:
   - "El editor nativo guarda el proyecto (editor/save: build_manifest + pack_and_write_project)."
-  - "El editor mantiene la carpeta de sesión extraída y envía notify_project_saved { extract_dir }."
-  - "Motor: actualiza baselines desde manifest; clear undo; editor_scenes_updated (project_saved)."
+  - "El snapshot del motor (export_save_snapshot) captura el id de estado del historial en ese momento."
+  - "El editor mantiene la carpeta de sesión extraída y, al terminar bien la escritura, envía notify_project_saved { extract_dir } (el build intermedio y el guardado fallido no lo envían)."
+  - "Motor: actualiza baselines desde manifest; marca como guardado el id del snapshot sin vaciar undo/redo; editor_scenes_updated (project_saved). Ediciones posteriores al snapshot siguen dirty."
 
 archivos_clave:
   motor:
     - "crates/engine-3d/src/engine3d/engine/editor_scenes.rs"
     - "crates/engine-3d/src/engine3d/engine/load_proyect/mod.rs"
     - "crates/engine-3d/src/engine3d/engine/commands/mod.rs (undo + clear_editor_undo_redo)"
+    - "crates/engine-3d/src/engine3d/engine/undo_history.rs (marcador de estado guardado)"
+    - "crates/engine-3d/src/engine3d/save_snapshot.rs (captura del marcador)"
   native:
     - "editor/scenes.rs"
     - "editor/ui/sidebar_left/scenes.rs"
@@ -151,4 +166,4 @@ archivos_clave:
 
 scope_v1:
   in: "Proyectos 3D (multi-escena en motor; manifest.gameStyle = modo de cámara, p. ej. first-person)"
-  out: "2D; modos de cámara 3D no implementados (third-person, top-down, …) — pendiente"
+  out: "2D; modos de cámara 3D no implementados (third-person, top-down, …) - pendiente"

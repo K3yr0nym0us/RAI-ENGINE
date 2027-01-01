@@ -20,7 +20,7 @@
 //! are produced from it, so replacing the embedded image + re-import is
 //! the real insertion path (a loose PNG file would be ignored by the
 //! engine). Only embedded-GLB images support Accept; external `.gltf`
-//! images and `.fbx` models are listed as unsupported.
+//! images and unsupported formats are listed as unsupported.
 
 mod glb;
 mod preview;

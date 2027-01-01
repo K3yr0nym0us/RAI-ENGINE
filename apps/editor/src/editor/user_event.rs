@@ -7,6 +7,11 @@ use serde_json::Value;
 pub enum UserEvent {
     /// Línea JSON emitida por el motor.
     EngineEvent(Value),
+    /// Snapshot de guardado tipado, ya convertido fuera del hilo principal.
+    SaveSnapshot {
+        scene: Box<Value>,
+        mirror: Box<crate::editor::app::SaveSnapshotMirror>,
+    },
     /// Mensaje JSON recibido por stdin.
     StdinMessage(Value),
     /// El hilo de escritura del proyecto terminó.

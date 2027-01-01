@@ -6,8 +6,9 @@ use std::collections::HashMap;
 use rai_engine_core::player_ui::PlayerLife;
 use rai_engine_core::scripting::GameState;
 
+use super::State;
 use super::load_proyect::{self, ProjectSaveData, SavedScene};
-use super::{State, UndoAction};
+use super::undo_history::UndoStack;
 use crate::engine3d::config_3d::footsteps::FootstepEntityConfigs;
 use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent, send_event};
 
@@ -50,8 +51,8 @@ impl PlayScenes {
 struct Origin {
     scene: SavedScene,
     project: ProjectSaveData,
-    undo: Vec<UndoAction>,
-    redo: Vec<UndoAction>,
+    undo: UndoStack,
+    redo: UndoStack,
     /// Edit-time footstep configuration, dropped by every scene mount.
     footsteps: FootstepEntityConfigs,
 }
@@ -191,8 +192,8 @@ impl State {
         Some(Origin {
             scene: load_proyect::saved_scene_from_snapshot_payload(&snapshot, id, &name),
             project,
-            undo: Vec::new(),
-            redo: Vec::new(),
+            undo: Default::default(),
+            redo: Default::default(),
             footsteps: self.footsteps.configs.clone(),
         })
     }

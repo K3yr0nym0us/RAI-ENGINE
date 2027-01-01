@@ -10,7 +10,7 @@ use super::PackReport;
 const AUDIO_EXTS: [&str; 6] = ["wav", "ogg", "mp3", "flac", "aac", "m4a"];
 const FONT_EXTS: [&str; 2] = ["ttf", "otf"];
 const HUD_IMAGE_EXTS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
-const MODEL_SOURCE_EXTS: [&str; 3] = ["glb", "gltf", "fbx"];
+const MODEL_SOURCE_EXTS: [&str; 2] = ["glb", "gltf"];
 const SCRIPT_FILE_PREFIX: &str = "@file:";
 const MAX_LOG_VALUE_CHARS: usize = 120;
 

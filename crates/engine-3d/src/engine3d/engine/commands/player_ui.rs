@@ -356,6 +356,7 @@ impl State {
                 self.game_menu.script_sounds.clear();
 
                 if playing {
+                    self.reset_piece_animations_for_play();
                     self.prepare_play_reset();
                     self.begin_play_session();
                 }
@@ -432,6 +433,7 @@ impl State {
                     self.apply_player_settings();
                 } else {
                     self.clear_active_projectiles();
+                    self.end_play_piece_animations();
                     self.script_engine.reset_scene_play_state();
                     for id in self.active_model_clips.keys().copied().collect::<Vec<_>>() {
                         self.stop_model_clip(id);

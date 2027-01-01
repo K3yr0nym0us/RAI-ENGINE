@@ -467,7 +467,6 @@ fn blueprint_item(app: &EditorApp, value: &Value, generated: bool) -> BlueprintI
                 let path = path.to_ascii_lowercase();
                 path.ends_with(".glb")
                 || path.ends_with(".gltf")
-                || path.ends_with(".fbx")
                 // Modelos importados (`model_*`) y variantes (`archivo#v...`)
                 // no terminan en extensión pero siguen siendo mallas 3D.
                 || path.starts_with("model_")

@@ -359,7 +359,7 @@ fn tier_bake_is_byte_deterministic_for_the_same_model_and_tier() {
 }
 
 /// Normal map plano lineal (128,128,255) tal cual lo deja el import de
-/// glTF/FBX (ya sin reescritura sRGB de los datos).
+/// glTF (ya sin reescritura sRGB de los datos).
 fn flat_normal_rgba(side: u32) -> Vec<u8> {
     [128u8, 128, 255, 255].repeat((side * side) as usize)
 }

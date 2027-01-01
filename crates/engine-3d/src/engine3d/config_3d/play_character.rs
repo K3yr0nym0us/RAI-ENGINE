@@ -1,14 +1,12 @@
-use std::path::Path;
-
 use glam::Vec3;
 
 use crate::engine3d::config_3d::character_anchor::{
     PLAY_CHARACTER_BODY_HEIGHT, PlayCharacterMeshExtents, center_from_feet, feet_from_transform,
 };
+use crate::engine3d::config_3d::is_gltf_model_path;
 use crate::engine3d::config_3d::model_asset;
 use crate::engine3d::config_3d::physics_3d::PhysicsWorld;
 use crate::engine3d::config_3d::static_model_cache::play_character_cache_key;
-use crate::engine3d::config_3d::{is_fbx_model_path, is_gltf_model_path};
 use crate::engine3d::ecs::{EntityId, MeshComponent, Transform};
 use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::EntitySaveMeta;
@@ -34,19 +32,13 @@ impl State {
     pub fn play_character_world_pick_aabb(&self) -> Option<(glam::Vec3, glam::Vec3)> {
         let id = self.play_character_entity?;
         let t = self.world.get::<Transform>(id)?;
-        let model_path = self.entity_asset_path_for_bounds(id).unwrap_or_default();
 
         if let Some(bounds) = self.resolve_entity_visual_local_bounds(id) {
             let half = crate::engine3d::config_3d::physics_half_extents_for_model(
                 t.scale.abs().to_array(),
                 Some(bounds),
             );
-            let center = crate::engine3d::config_3d::physics_body_world_center(
-                t,
-                Some(bounds),
-                model_path.as_str(),
-                half,
-            );
+            let center = crate::engine3d::config_3d::physics_body_world_center(t, Some(bounds));
             return Some((glam::Vec3::from_array(center), glam::Vec3::from_array(half)));
         }
 
@@ -119,7 +111,7 @@ impl State {
         out
     }
 
-    /// `true` tras reemplazar el mesh por un archivo 3D (`.glb`/`.fbx`); el cubo `[Player]` no cuenta.
+    /// `true` tras reemplazar el mesh por un archivo 3D (`.glb`/`.gltf`); el cubo `[Player]` no cuenta.
     pub fn play_character_uses_mesh_driven_capsule(&self) -> bool {
         self.play_character_mesh_extents.is_some()
     }
@@ -134,7 +126,7 @@ impl State {
             && crate::engine3d::entity_save_meta::is_play_character_visual_model_path(model_path)
     }
 
-    /// Origen de entidad en los pies (preview/FBX), no en el centro del AABB (glTF skinned centrado).
+    /// Origen de entidad en los pies (preview), no en el centro del AABB (glTF skinned centrado).
     pub fn play_character_mesh_origin_at_feet(&self) -> bool {
         self.play_character_mesh_extents
             .is_some_and(|e| e.origin_at_feet())
@@ -460,7 +452,7 @@ impl State {
         self.place_play_character_at_world_feet_with_bounds(id, bounds, world_feet_mesh, true);
     }
 
-    /// Solo FBX: AABB para cápsula de suelo y `Transform.position` en los pies.
+    /// AABB para cápsula de suelo y `Transform.position` en los pies.
     fn apply_play_character_mesh_ground_extents(
         &mut self,
         id: EntityId,
@@ -683,14 +675,6 @@ impl State {
 
         self.register_or_update_visual_model_meta(id, &library_path, true);
         self.play_character_mesh_forward_xz = part.forward_xz;
-        if is_fbx_model_path(&source_for_ext)
-            && let Some(skin_fwd) = model_asset::fbx_skinned_play_forward_xz(
-                Path::new(&source_for_ext),
-                crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_BODY_HEIGHT,
-            )
-        {
-            self.play_character_mesh_forward_xz = skin_fwd;
-        }
         self.physics.remove_entity_body(id);
 
         match animation {
@@ -721,14 +705,11 @@ impl State {
             placement_bounds.1,
         ));
         let play_asset_key = play_character_cache_key(&cache_key);
-        if let Some(asset) = self.model_assets.get(&play_asset_key) {
-            if is_fbx_model_path(&source_for_ext) {
-                self.play_character_mesh_forward_xz =
-                    model_asset::resolve_fbx_play_character_forward_xz(asset);
-            } else if is_gltf_model_path(&source_for_ext) {
-                self.play_character_mesh_forward_xz =
-                    model_asset::resolve_gltf_play_character_forward_xz(asset);
-            }
+        if let Some(asset) = self.model_assets.get(&play_asset_key)
+            && is_gltf_model_path(&source_for_ext)
+        {
+            self.play_character_mesh_forward_xz =
+                model_asset::resolve_gltf_play_character_forward_xz(asset);
         }
 
         Ok(cache_key)

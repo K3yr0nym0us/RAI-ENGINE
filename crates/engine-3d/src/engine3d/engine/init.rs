@@ -456,8 +456,8 @@ impl State {
             template_content: Default::default(),
             hud_image_store: HashMap::new(),
             background_store: HashMap::new(),
-            undo_stack: Vec::new(),
-            redo_stack: Vec::new(),
+            undo_stack: Default::default(),
+            redo_stack: Default::default(),
             is_applying_undo: false,
             process_metrics_sampler: rai_engine_core::process_metrics::ProcessMetricsSampler::new(),
             metrics_last_emit: Instant::now(),
@@ -468,6 +468,9 @@ impl State {
             autosave_enabled: false,
             autosave_last_tick: Instant::now(),
             save_registry: EntitySaveRegistry::new(),
+            piece_clips: Vec::new(),
+            piece_playbacks: std::collections::HashMap::new(),
+            piece_preview_snapshot: None,
             target_fps: 0,
             graphics_texture_tier: default_texture_tier,
             reflection_tier:
@@ -574,6 +577,7 @@ impl State {
         // `false` y la carga cae al GLB como siempre.
         let _ = crate::engine3d::assets::raptor_bake::ensure_demo_raptor_model(&mut state);
         crate::engine3d::assets::weapon_demo_models::ensure_weapon_demo_models(&mut state);
+        crate::engine3d::assets::bundled_environment_models::ensure_bundled_environment_models(&mut state);
         Ok(state)
     }
 }

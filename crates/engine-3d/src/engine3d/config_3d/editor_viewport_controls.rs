@@ -419,30 +419,23 @@ mod tests {
     #[test]
     fn rotate_about_pivot_preserves_mesh_visual_center() {
         use crate::engine3d::config_3d::{
-            physics_body_world_center, physics_half_extents_for_model,
-            rotate_entity_transform_about_visual_center, transform_position_for_visual_center,
+            physics_body_world_center, rotate_entity_transform_about_visual_center,
+            transform_position_for_visual_center,
         };
         use crate::engine3d::ecs::Transform;
 
         let bounds = ([-0.5, 0.0, -0.5], [0.5, 2.0, 0.5]);
         let scale = Vec3::ONE;
         let start_rot = glam::Quat::IDENTITY;
-        let path = "character.glb";
-        let half = physics_half_extents_for_model(scale.to_array(), Some(bounds));
         let pivot = Vec3::new(0.0, 1.0, 0.0);
-        let start_pos =
-            transform_position_for_visual_center(pivot, start_rot, scale, path, Some(bounds));
+        let start_pos = transform_position_for_visual_center(pivot, start_rot, scale, Some(bounds));
         let start_transform = Transform {
             position: start_pos,
             rotation: start_rot,
             scale,
         };
-        let start_visual = Vec3::from_array(physics_body_world_center(
-            &start_transform,
-            Some(bounds),
-            path,
-            half,
-        ));
+        let start_visual =
+            Vec3::from_array(physics_body_world_center(&start_transform, Some(bounds)));
         assert!((start_visual - pivot).length() < 1e-4);
 
         let delta = glam::Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
@@ -451,7 +444,6 @@ mod tests {
             start_visual,
             pivot,
             delta,
-            path,
             Some(bounds),
         );
         let new_transform = Transform {
@@ -459,12 +451,7 @@ mod tests {
             rotation: new_rot,
             scale,
         };
-        let new_visual = Vec3::from_array(physics_body_world_center(
-            &new_transform,
-            Some(bounds),
-            path,
-            half,
-        ));
+        let new_visual = Vec3::from_array(physics_body_world_center(&new_transform, Some(bounds)));
         assert!((new_visual - pivot).length() < 1e-4);
         assert!((start_pos - new_pos).length() > 1e-4);
     }

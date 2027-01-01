@@ -445,6 +445,14 @@ if ($engineFinal -eq "3D") {
             Write-Host "==> asset runtime incluido: assets/Models/$name"
         }
     }
+
+    foreach ($dirName in @("environment", "packs")) {
+        $srcDir = Join-Path $root "assets\Models\$dirName"
+        if (Test-Path $srcDir -PathType Container) {
+            Copy-Item $srcDir (Join-Path $modelsOut $dirName) -Recurse -Force
+            Write-Host "==> asset runtime incluido: assets/Models/$dirName"
+        }
+    }
     foreach ($name in @("Brick_Wall_BaseColor.jpg", "FootBall_BaseColor.jpg")) {
         $src = Join-Path $root "assets\$name"
         if (Test-Path $src -PathType Leaf) {

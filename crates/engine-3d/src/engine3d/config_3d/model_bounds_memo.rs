@@ -6,7 +6,6 @@ type LocalBounds = Option<([f32; 3], [f32; 3])>;
 #[derive(Clone, Copy)]
 pub(crate) struct CachedBounds {
     pub(crate) bounds: LocalBounds,
-    pub(crate) fbx: bool,
 }
 
 /// Local bounds by model path for one pass over the entities. It borrows the
@@ -38,10 +37,7 @@ impl<'a> ModelBoundsMemo<'a> {
         {
             return *cached;
         }
-        let cached = CachedBounds {
-            bounds: resolve(),
-            fbx: crate::engine3d::config_3d::is_fbx_model_path(path),
-        };
+        let cached = CachedBounds { bounds: resolve() };
         if self.len < self.entries.len() {
             self.entries[self.len] = Some((path, cached));
             self.len += 1;

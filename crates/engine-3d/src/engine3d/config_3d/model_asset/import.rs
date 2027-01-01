@@ -114,7 +114,7 @@ pub fn list_gltf_clip_infos_from_file(file: &GltfFile) -> Vec<ModelClipInfo> {
     out
 }
 
-/// Lista clips embebidos según extensión (FBX o glTF/GLB).
+/// Lista clips embebidos según extensión (glTF/GLB).
 pub fn list_model_clip_infos(path: &Path) -> Vec<ModelClipInfo> {
     let ext = path
         .extension()
@@ -122,7 +122,6 @@ pub fn list_model_clip_infos(path: &Path) -> Vec<ModelClipInfo> {
         .unwrap_or("")
         .to_ascii_lowercase();
     match ext.as_str() {
-        "fbx" => crate::engine3d::config_3d::model_asset_fbx::list_fbx_clip_infos(path),
         "glb" | "gltf" => list_gltf_clip_infos(path),
         _ => Vec::new(),
     }
@@ -138,9 +137,6 @@ pub fn load_model_asset(path: &Path, normalize_to_extent: Option<f32>) -> Option
         "glb" | "gltf" => import_gltf(path)
             .ok()
             .and_then(|file| load_gltf_asset_from_file(file.as_ref(), normalize_to_extent)),
-        "fbx" => {
-            crate::engine3d::config_3d::model_asset_fbx::load_fbx_asset(path, normalize_to_extent)
-        }
         _ => None,
     }
 }

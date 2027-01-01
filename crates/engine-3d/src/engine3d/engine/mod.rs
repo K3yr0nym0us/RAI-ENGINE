@@ -22,6 +22,7 @@ pub mod tick;
 pub mod types;
 pub mod undo_bone_physics;
 pub mod undo_entity;
+pub mod undo_history;
 pub mod undo_sockets;
 
 pub use audio::DecodedAudio;

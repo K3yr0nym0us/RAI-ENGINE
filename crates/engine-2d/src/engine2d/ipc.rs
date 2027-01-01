@@ -33,6 +33,7 @@ pub use snapshots::{
     SaveScriptSnapshot, SaveUiScreenSnapshot, SaveWorldSnapshot,
 };
 pub use transport::{
-    install_event_sink, parse_command, send_event, send_load_progress,
+    EngineEventSinkItem, install_event_sink, parse_command, send_event, send_load_progress,
     send_project_load_2d_complete_event, send_project_loaded_2d_event, start_ipc_thread,
+    try_send_save_snapshot,
 };

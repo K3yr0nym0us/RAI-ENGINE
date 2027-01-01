@@ -27,7 +27,7 @@ pub(super) fn optimize_part_gpu_order<T: bytemuck::Pod>(
         return;
     }
 
-    // El FBX llega sin indexar (un vértice por esquina) y el glTF puede repetir
+    // El glTF puede repetir
     // atributos idénticos: fusionarlos antes de optimizar deja el buffer del
     // tamaño real del modelo. `remap` vale `~0` en los vértices sin usar.
     let (unique, remap) = meshopt::generate_vertex_remap(vertices.as_slice(), Some(&*indices));

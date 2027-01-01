@@ -308,7 +308,7 @@ Implementación de UI: `apps/editor`.
 - El ghost se dibuja en el pase blend con `RENDER_KIND_GHOST` (`flag_pad.z = 5`): alpha uniforme de `GHOST_ALPHA`, sin Fresnel de cristal y sin descartes por el alpha de la textura. Así las tarjetas con máscara (pelo, vegetación) no desaparecen.
 - Las mallas del modelo se ordenan de cerca a lejos antes de dibujarse: el pase blend escribe profundidad y evita acumular capas (parches opacos) en modelos multiparte/skinned.
 - El array de albedo (estándar, principal del tier o intermedio de 2K) se decide por pieza con las marcas de capa (`HI_RES_LAYER_TAG`/`MID_RES_LAYER_TAG`), tanto en el ghost como en el pase skinned.
-- La entidad final NO hereda la transparencia del ghost. El caché GPU de importación conserva `roughness/metallic/ior` del glTF/FBX; `instance_visual_alpha` solo recupera opacidad perdida de vidrio/agua cuando `ior > 1.01 && roughness <= 0.05`. Un `ior` dieléctrico normal (1.5) no vuelve translúcida la entidad.
+- La entidad final NO hereda la transparencia del ghost. El caché GPU de importación conserva `roughness/metallic/ior` del glTF; `instance_visual_alpha` solo recupera opacidad perdida de vidrio/agua cuando `ior > 1.01 && roughness <= 0.05`. Un `ior` dieléctrico normal (1.5) no vuelve translúcida la entidad.
 - `replace_entity_model` no toca `SurfacePbr`, por eso reemplazar no mostraba el bug.
 
 ### Modelos estáticos multiparte
@@ -324,7 +324,7 @@ Implementación de UI: `apps/editor`.
 - `analyze_model_file` (GLB/GLTF estático) devuelve piezas con nombre, material, triángulos y AABB, y propone grupos: los nodos que parecen troncos/bases (apoyan en la base, ocupan ≥45 % de la altura y son más estrechos que el conjunto) actúan como anclas; el resto se asigna al ancla más cercana por centro. Sin anclas se agrupa por proximidad de AABB.
 - El editor muestra la modal `model_split_modal` solo si hay más de un grupo: nombre y categoría por variante, unir todo o una variante por pieza.
 - `load_model_asset` acepta `groups`; `start_split_import` lee el archivo una vez y hornea un `.raiasset` por grupo. Las variantes se registran con una clave sintética `<archivo>#v<hash>` (estable por conjunto de piezas) para poder reimportarlas y resolverlas como modelos normales.
-- GLB/GLTF skinned/animados y FBX se importan enteros: partir un esqueleto/clip no es seguro.
+- GLB/GLTF skinned/animados se importan enteros: partir un esqueleto/clip no es seguro.
 
 ### IPC
 

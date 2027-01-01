@@ -61,6 +61,7 @@ impl State {
         };
         self.undo_stack.push(UndoAction::RemoveEntity { snapshot });
         self.redo_stack.clear();
+        self.sync_editor_scenes_undo_dirty_to_renderer();
     }
 
     pub fn restore_entity_from_undo_snapshot(&mut self, snapshot: &EntityUndoSnapshot) -> bool {

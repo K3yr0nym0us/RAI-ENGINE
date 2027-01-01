@@ -85,7 +85,7 @@ pub(super) fn texture_to_rtex(
 
 /// Recorta la textura al lado del tier. Con cadena de mips (camino GLB) basta
 /// con descartar los niveles superiores: el primero que cabe pasa a ser mip 0.
-/// Una imagen suelta (FBX) se reescala una sola vez.
+/// Una imagen suelta se reescala una sola vez.
 pub(super) fn tier_capped_mips(
     tex: &MaterialTextureCpu,
     max_side: u32,

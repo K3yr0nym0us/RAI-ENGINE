@@ -115,8 +115,14 @@ impl State {
             EngineCommand::Only3d(EngineCommand3dOnly::Models(ModelsCommand::GlobalizeModel {
                 model_id,
             })) => {
-                // Globalizar también carga GPU on demand y reemite `models_list`.
+                // Globalizar tambi�n carga GPU on demand y reemite `models_list`.
                 self.globalize_model_asset(&model_id);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::Models(ModelsCommand::SpawnModelPack {
+                model_id,
+                position,
+            })) => {
+                self.spawn_model_pack(&model_id, position);
             }
             EngineCommand::Common(EngineCommandCommon::ReloadAsset { path }) => {
                 log::info!("[IPC] ReloadAsset: {}", path);
@@ -504,5 +510,128 @@ impl State {
             is_character,
         );
         self.send_models_list();
+    }
+
+    /// Spawns every part of a bundled model pack as a separate entity.
+    /// Parts are laid out in a grid so they don't overlap.
+    pub fn spawn_model_pack(&mut self, model_id: &str, origin: [f32; 3]) {
+        #[derive(serde::Deserialize)]
+        struct PackPart {
+            file: String,
+            #[serde(default)]
+            name: Option<String>,
+        }
+        #[derive(serde::Deserialize)]
+        struct PackManifest {
+            #[serde(default)]
+            parts: Vec<PackPart>,
+        }
+
+        let manifest_path = if let Some(path) =
+            crate::engine3d::assets::bundled_environment_models::pack_manifest_path(model_id)
+        {
+            path
+        } else if let Some(entry) = self.model_store.values().find(|e| e.model_id.as_deref() == Some(model_id)) {
+            entry
+                .raiasset_path
+                .as_ref()
+                .map(std::path::PathBuf::from)
+                .filter(|p| p.is_file())
+                .unwrap_or_default()
+        } else {
+            std::path::PathBuf::new()
+        };
+        if !manifest_path.is_file() {
+            let message = format!("Pack de modelos no encontrado: {model_id}");
+            log::warn!("[model-pack] {message}");
+            send_event(&EngineEvent::Error { message });
+            return;
+        }
+        let bytes = match std::fs::read(&manifest_path) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                let message = format!("No se pudo leer pack {model_id}: {err}");
+                log::error!("[model-pack] {message}");
+                send_event(&EngineEvent::Error { message });
+                return;
+            }
+        };
+        // Untrusted-ish data: cap size to avoid accidental huge reads.
+        if bytes.len() > 2 * 1024 * 1024 {
+            let message = format!("Manifest de pack demasiado grande: {model_id}");
+            log::error!("[model-pack] {message}");
+            send_event(&EngineEvent::Error { message });
+            return;
+        }
+        let manifest: PackManifest = match serde_json::from_slice(&bytes) {
+            Ok(manifest) => manifest,
+            Err(err) => {
+                let message = format!("Manifest de pack inválido {model_id}: {err}");
+                log::error!("[model-pack] {message}");
+                send_event(&EngineEvent::Error { message });
+                return;
+            }
+        };
+        if manifest.parts.is_empty() {
+            let message = format!("Pack vacío: {model_id}");
+            log::warn!("[model-pack] {message}");
+            send_event(&EngineEvent::Error { message });
+            return;
+        }
+        let base_dir = manifest_path.parent().unwrap_or_else(|| std::path::Path::new("."));
+        let count = manifest.parts.len();
+        let cols = ((count as f32).sqrt().ceil() as usize).max(1);
+        let spacing = 3.0_f32;
+        let mut spawned = 0usize;
+        let mut failed = 0usize;
+        for (index, part) in manifest.parts.iter().enumerate() {
+            // Treat file name as untrusted: reject path traversal / separators.
+            if part.file.is_empty()
+                || part.file.contains("..")
+                || part.file.contains('/')
+                || part.file.contains('\\')
+            {
+                failed += 1;
+                continue;
+            }
+            let path = base_dir.join(&part.file);
+            if !path.is_file() {
+                failed += 1;
+                continue;
+            }
+            let col = (index % cols) as f32;
+            let row = (index / cols) as f32;
+            let pos = [
+                origin[0] + col * spacing,
+                origin[1],
+                origin[2] + row * spacing,
+            ];
+            let name = part
+                .name
+                .clone()
+                .filter(|n| !n.trim().is_empty())
+                .unwrap_or_else(|| part.file.clone());
+            let path_str = path.to_string_lossy().into_owned();
+            match self.spawn_cached_model_from_save(
+                &path_str,
+                pos,
+                [0.0, 0.0, 0.0, 1.0],
+                [1.0, 1.0, 1.0],
+                Some(&name),
+                Some("environment".to_string()),
+                None,
+                false,
+                "static",
+                None,
+                true,
+            ) {
+                Ok(_) => spawned += 1,
+                Err(err) => {
+                    failed += 1;
+                    log::warn!("[model-pack] no se pudo crear '{}' ({model_id}): {err}", part.file);
+                }
+            }
+        }
+        log::info!("[model-pack] {model_id}: {spawned} creados, {failed} fallidos");
     }
 }

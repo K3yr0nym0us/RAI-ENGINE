@@ -95,7 +95,7 @@ impl EditorSceneStore {
 
 impl State {
     pub fn editor_scene_list_items(&self) -> Vec<EditorSceneListItem> {
-        self.editor_scenes.list_items(!self.undo_stack.is_empty())
+        self.editor_scenes.list_items(self.undo_stack.is_dirty())
     }
 
     pub fn emit_editor_scenes_updated(&self, update_reason: &str) {
@@ -128,7 +128,7 @@ impl State {
         (entities + self.particles.demo_showcase_count()) as u32
     }
 
-    /// Refresca `dirty` de la escena activa en el renderer (pila undo del mundo).
+    /// Refresca `dirty` de la escena activa en el renderer (marcador guardado del historial).
     pub fn sync_editor_scenes_undo_dirty_to_renderer(&self) {
         if self.editor_scenes.records.is_empty() {
             return;
@@ -296,7 +296,7 @@ impl State {
 
         let current_id = self.editor_scenes.active_scene_id;
 
-        if !discard_changes && !self.undo_stack.is_empty() {
+        if !discard_changes && self.undo_stack.is_dirty() {
             send_event(&EngineEvent::EditorSceneSwitchBlocked {
                 reason: "unsaved_changes".to_string(),
                 active_scene_id: current_id,
@@ -460,7 +460,8 @@ impl State {
                         },
                     );
                 }
-                self.clear_editor_undo_redo();
+                // Keep undo/redo usable: only the snapshot state becomes clean.
+                self.undo_stack.commit_pending_save();
                 self.emit_editor_scenes_updated("project_saved");
             }
             Err(e) => log::error!(

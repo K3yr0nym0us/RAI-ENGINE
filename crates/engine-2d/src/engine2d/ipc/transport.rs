@@ -8,6 +8,7 @@ use winit::event_loop::EventLoopProxy;
 
 use super::events::EngineEvent;
 use super::project_loaded::ProjectLoaded2dEvent;
+use super::snapshots::SaveSceneSnapshotPayload;
 use crate::engine2d::engine_command::EngineCommand;
 
 /// Escribe `project_loaded_2d` en stdout (claves camelCase = `ProjectLoaded2dPayload` en TS).
@@ -43,11 +44,33 @@ pub fn send_event(event: &EngineEvent) {
     }
 }
 
-static EVENT_SINK: OnceLock<mpsc::Sender<String>> = OnceLock::new();
+/// In-process event the editor's engine thread consumes in FIFO order.
+/// `SaveSnapshot` avoids serializing the huge save snapshot on the main thread.
+pub enum EngineEventSinkItem {
+    Json(String),
+    SaveSnapshot(Box<SaveSceneSnapshotPayload>),
+}
+
+static EVENT_SINK: OnceLock<mpsc::Sender<EngineEventSinkItem>> = OnceLock::new();
 
 /// Instala el sink de eventos del editor. Solo tiene efecto la primera vez.
-pub fn install_event_sink(tx: mpsc::Sender<String>) {
+pub fn install_event_sink(tx: mpsc::Sender<EngineEventSinkItem>) {
     let _ = EVENT_SINK.set(tx);
+}
+
+/// Envía el snapshot de guardado sin serializarlo en el hilo principal.
+/// `Err` devuelve el payload para el camino standalone.
+pub fn try_send_save_snapshot(
+    payload: Box<SaveSceneSnapshotPayload>,
+) -> Result<(), Box<SaveSceneSnapshotPayload>> {
+    let Some(sink) = EVENT_SINK.get() else {
+        return Err(payload);
+    };
+    match sink.send(EngineEventSinkItem::SaveSnapshot(payload)) {
+        Ok(()) => Ok(()),
+        Err(mpsc::SendError(EngineEventSinkItem::SaveSnapshot(payload))) => Err(payload),
+        Err(mpsc::SendError(EngineEventSinkItem::Json(_))) => Ok(()),
+    }
 }
 
 /// Parsea un comando IPC desde el JSON que construye el editor.
@@ -58,7 +81,7 @@ pub fn parse_command(value: &serde_json::Value) -> Option<EngineCommand> {
 /// Entrega una línea JSON al editor si hay sink; si no, la escribe en stdout.
 fn emit_json(json: &str) {
     if let Some(sink) = EVENT_SINK.get() {
-        let _ = sink.send(json.to_string());
+        let _ = sink.send(EngineEventSinkItem::Json(json.to_string()));
         return;
     }
     let stdout = io::stdout();

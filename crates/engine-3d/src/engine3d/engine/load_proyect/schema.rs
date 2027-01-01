@@ -74,6 +74,9 @@ pub struct ProjectSaveData {
     pub hud_images: Vec<NamedPath>,
     #[serde(default)]
     pub resources: Option<SavedResources>,
+    /// Scene piece animation clips (doors, lids, drawers...).
+    #[serde(default)]
+    pub pieceAnimations: Vec<crate::engine3d::config_3d::piece_animation::PieceAnimationClip>,
 }
 
 #[derive(Debug, Deserialize, Clone, Serialize)]
@@ -247,6 +250,9 @@ pub struct SavedScene {
     /// Written by the editor; read when a script loads the scene.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sceneScriptRhai: Option<String>,
+    /// Piece animation clips (doors, lids, drawers...).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pieceAnimations: Vec<crate::engine3d::config_3d::piece_animation::PieceAnimationClip>,
 }
 
 #[allow(non_snake_case)]
@@ -412,6 +418,7 @@ pub struct ActiveSaveView {
     pub config_editor_camera: Option<SavedConfigEditorCamera>,
     pub sceneId: u32,
     pub sceneName: String,
+    pub pieceAnimations: Vec<crate::engine3d::config_3d::piece_animation::PieceAnimationClip>,
 }
 
 #[derive(Clone)]

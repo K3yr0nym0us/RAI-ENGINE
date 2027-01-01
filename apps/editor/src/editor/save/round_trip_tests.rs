@@ -67,6 +67,7 @@ fn authored_state(project_type: &str, files: &Path) -> ProjectState {
             "scene_id": 1, "hud": "hud", "inventory": "menu", "belt": "belt", "life": "life"
         })],
         interaction_tooltips: vec![json!({ "id": "tip", "name": "Abrir" })],
+        piece_animations: Vec::new(),
         worldgen_biome_textures: std::array::from_fn(|index| {
             (index == 0).then(|| "textures/grass.png".to_string())
         }),
@@ -258,7 +259,7 @@ fn round_trip(project_type: &str) {
     let mut app = EditorApp::new(Cli::default());
     app.ui_screens = UiScreenLists::from_state(&authored);
     app.scene_scripts = BTreeMap::from([(1, "let a = 1;".to_string())]);
-    app.project_state = authored.clone();
+    app.project_state = authored.clone().into();
     save(
         &app,
         &engine_scene(project_type, &authored, false),

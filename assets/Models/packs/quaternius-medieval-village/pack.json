@@ -1,0 +1,711 @@
+{
+  "category": "environment",
+  "name": "Medieval Village MegaKit",
+  "parts": [
+    {
+      "file": "Balcony_Cross_Corner.gltf",
+      "name": "Balcony_Cross_Corner"
+    },
+    {
+      "file": "Balcony_Cross_Straight.gltf",
+      "name": "Balcony_Cross_Straight"
+    },
+    {
+      "file": "Balcony_Simple_Corner.gltf",
+      "name": "Balcony_Simple_Corner"
+    },
+    {
+      "file": "Balcony_Simple_Straight.gltf",
+      "name": "Balcony_Simple_Straight"
+    },
+    {
+      "file": "Corner_Exterior_Brick.gltf",
+      "name": "Corner_Exterior_Brick"
+    },
+    {
+      "file": "Corner_Exterior_TopDown.gltf",
+      "name": "Corner_Exterior_TopDown"
+    },
+    {
+      "file": "Corner_Exterior_TopOnly.gltf",
+      "name": "Corner_Exterior_TopOnly"
+    },
+    {
+      "file": "Corner_Exterior_Wood.gltf",
+      "name": "Corner_Exterior_Wood"
+    },
+    {
+      "file": "Corner_ExteriorWide_Brick.gltf",
+      "name": "Corner_ExteriorWide_Brick"
+    },
+    {
+      "file": "Corner_ExteriorWide_Wood.gltf",
+      "name": "Corner_ExteriorWide_Wood"
+    },
+    {
+      "file": "Corner_Interior_Big.gltf",
+      "name": "Corner_Interior_Big"
+    },
+    {
+      "file": "Corner_Interior_Small.gltf",
+      "name": "Corner_Interior_Small"
+    },
+    {
+      "file": "Door_1_Flat.gltf",
+      "name": "Door_1_Flat"
+    },
+    {
+      "file": "Door_1_Round.gltf",
+      "name": "Door_1_Round"
+    },
+    {
+      "file": "Door_2_Flat.gltf",
+      "name": "Door_2_Flat"
+    },
+    {
+      "file": "Door_2_Round.gltf",
+      "name": "Door_2_Round"
+    },
+    {
+      "file": "Door_4_Flat.gltf",
+      "name": "Door_4_Flat"
+    },
+    {
+      "file": "Door_4_Round.gltf",
+      "name": "Door_4_Round"
+    },
+    {
+      "file": "Door_8_Flat.gltf",
+      "name": "Door_8_Flat"
+    },
+    {
+      "file": "Door_8_Round.gltf",
+      "name": "Door_8_Round"
+    },
+    {
+      "file": "DoorFrame_Flat_Brick.gltf",
+      "name": "DoorFrame_Flat_Brick"
+    },
+    {
+      "file": "DoorFrame_Flat_WoodDark.gltf",
+      "name": "DoorFrame_Flat_WoodDark"
+    },
+    {
+      "file": "DoorFrame_Round_Brick.gltf",
+      "name": "DoorFrame_Round_Brick"
+    },
+    {
+      "file": "DoorFrame_Round_WoodDark.gltf",
+      "name": "DoorFrame_Round_WoodDark"
+    },
+    {
+      "file": "Floor_Brick.gltf",
+      "name": "Floor_Brick"
+    },
+    {
+      "file": "Floor_RedBrick.gltf",
+      "name": "Floor_RedBrick"
+    },
+    {
+      "file": "Floor_UnevenBrick.gltf",
+      "name": "Floor_UnevenBrick"
+    },
+    {
+      "file": "Floor_WoodDark_Half1.gltf",
+      "name": "Floor_WoodDark_Half1"
+    },
+    {
+      "file": "Floor_WoodDark_Half2.gltf",
+      "name": "Floor_WoodDark_Half2"
+    },
+    {
+      "file": "Floor_WoodDark_Half3.gltf",
+      "name": "Floor_WoodDark_Half3"
+    },
+    {
+      "file": "Floor_WoodDark_OverhangCorner.gltf",
+      "name": "Floor_WoodDark_OverhangCorner"
+    },
+    {
+      "file": "Floor_WoodDark_OverhangCorner2.gltf",
+      "name": "Floor_WoodDark_OverhangCorner2"
+    },
+    {
+      "file": "Floor_WoodDark.gltf",
+      "name": "Floor_WoodDark"
+    },
+    {
+      "file": "Floor_WoodLight_OverhangCorner.gltf",
+      "name": "Floor_WoodLight_OverhangCorner"
+    },
+    {
+      "file": "Floor_WoodLight_OverhangCorner2.gltf",
+      "name": "Floor_WoodLight_OverhangCorner2"
+    },
+    {
+      "file": "Floor_WoodLight.gltf",
+      "name": "Floor_WoodLight"
+    },
+    {
+      "file": "HoleCover_90Angle.gltf",
+      "name": "HoleCover_90Angle"
+    },
+    {
+      "file": "HoleCover_90Half.gltf",
+      "name": "HoleCover_90Half"
+    },
+    {
+      "file": "HoleCover_90Stairs.gltf",
+      "name": "HoleCover_90Stairs"
+    },
+    {
+      "file": "HoleCover_Straight.gltf",
+      "name": "HoleCover_Straight"
+    },
+    {
+      "file": "HoleCover_StraightHalf.gltf",
+      "name": "HoleCover_StraightHalf"
+    },
+    {
+      "file": "Overhang_Plaster_Corner_Front.gltf",
+      "name": "Overhang_Plaster_Corner_Front"
+    },
+    {
+      "file": "Overhang_Plaster_Corner.gltf",
+      "name": "Overhang_Plaster_Corner"
+    },
+    {
+      "file": "Overhang_Plaster_Long.gltf",
+      "name": "Overhang_Plaster_Long"
+    },
+    {
+      "file": "Overhang_Plaster_Short.gltf",
+      "name": "Overhang_Plaster_Short"
+    },
+    {
+      "file": "Overhang_Roof_Plaster.gltf",
+      "name": "Overhang_Roof_Plaster"
+    },
+    {
+      "file": "Overhang_Roof_UnevenBricks.gltf",
+      "name": "Overhang_Roof_UnevenBricks"
+    },
+    {
+      "file": "Overhang_RoofIncline_Plaster.gltf",
+      "name": "Overhang_RoofIncline_Plaster"
+    },
+    {
+      "file": "Overhang_RoofIncline_UnevenBricks.gltf",
+      "name": "Overhang_RoofIncline_UnevenBricks"
+    },
+    {
+      "file": "Overhang_Side_Plaster_Long_L.gltf",
+      "name": "Overhang_Side_Plaster_Long_L"
+    },
+    {
+      "file": "Overhang_Side_Plaster_Long_R.gltf",
+      "name": "Overhang_Side_Plaster_Long_R"
+    },
+    {
+      "file": "Overhang_Side_Plaster_Short_L.gltf",
+      "name": "Overhang_Side_Plaster_Short_L"
+    },
+    {
+      "file": "Overhang_Side_Plaster_Short_R.gltf",
+      "name": "Overhang_Side_Plaster_Short_R"
+    },
+    {
+      "file": "Overhang_Side_UnevenBrick_Long_L.gltf",
+      "name": "Overhang_Side_UnevenBrick_Long_L"
+    },
+    {
+      "file": "Overhang_Side_UnevenBrick_Long_R.gltf",
+      "name": "Overhang_Side_UnevenBrick_Long_R"
+    },
+    {
+      "file": "Overhang_Side_UnevenBrick_Short_L.gltf",
+      "name": "Overhang_Side_UnevenBrick_Short_L"
+    },
+    {
+      "file": "Overhang_Side_UnevenBrick_Short_R.gltf",
+      "name": "Overhang_Side_UnevenBrick_Short_R"
+    },
+    {
+      "file": "Overhang_UnevenBrick_Corner_Front.gltf",
+      "name": "Overhang_UnevenBrick_Corner_Front"
+    },
+    {
+      "file": "Overhang_UnevenBrick_Corner.gltf",
+      "name": "Overhang_UnevenBrick_Corner"
+    },
+    {
+      "file": "Overhang_UnevenBrick_Long.gltf",
+      "name": "Overhang_UnevenBrick_Long"
+    },
+    {
+      "file": "Overhang_UnevenBrick_Short.gltf",
+      "name": "Overhang_UnevenBrick_Short"
+    },
+    {
+      "file": "Prop_Brick1.gltf",
+      "name": "Prop_Brick1"
+    },
+    {
+      "file": "Prop_Brick2.gltf",
+      "name": "Prop_Brick2"
+    },
+    {
+      "file": "Prop_Brick3.gltf",
+      "name": "Prop_Brick3"
+    },
+    {
+      "file": "Prop_Brick4.gltf",
+      "name": "Prop_Brick4"
+    },
+    {
+      "file": "Prop_Chimney.gltf",
+      "name": "Prop_Chimney"
+    },
+    {
+      "file": "Prop_Chimney2.gltf",
+      "name": "Prop_Chimney2"
+    },
+    {
+      "file": "Prop_Crate.gltf",
+      "name": "Prop_Crate"
+    },
+    {
+      "file": "Prop_ExteriorBorder_Corner.gltf",
+      "name": "Prop_ExteriorBorder_Corner"
+    },
+    {
+      "file": "Prop_ExteriorBorder_Straight1.gltf",
+      "name": "Prop_ExteriorBorder_Straight1"
+    },
+    {
+      "file": "Prop_ExteriorBorder_Straight2.gltf",
+      "name": "Prop_ExteriorBorder_Straight2"
+    },
+    {
+      "file": "Prop_MetalFence_Ornament.gltf",
+      "name": "Prop_MetalFence_Ornament"
+    },
+    {
+      "file": "Prop_MetalFence_Simple.gltf",
+      "name": "Prop_MetalFence_Simple"
+    },
+    {
+      "file": "Prop_Support.gltf",
+      "name": "Prop_Support"
+    },
+    {
+      "file": "Prop_Vine1.gltf",
+      "name": "Prop_Vine1"
+    },
+    {
+      "file": "Prop_Vine2.gltf",
+      "name": "Prop_Vine2"
+    },
+    {
+      "file": "Prop_Vine4.gltf",
+      "name": "Prop_Vine4"
+    },
+    {
+      "file": "Prop_Vine5.gltf",
+      "name": "Prop_Vine5"
+    },
+    {
+      "file": "Prop_Vine6.gltf",
+      "name": "Prop_Vine6"
+    },
+    {
+      "file": "Prop_Vine9.gltf",
+      "name": "Prop_Vine9"
+    },
+    {
+      "file": "Prop_Wagon.gltf",
+      "name": "Prop_Wagon"
+    },
+    {
+      "file": "Prop_WoodenFence_Extension1.gltf",
+      "name": "Prop_WoodenFence_Extension1"
+    },
+    {
+      "file": "Prop_WoodenFence_Extension2.gltf",
+      "name": "Prop_WoodenFence_Extension2"
+    },
+    {
+      "file": "Prop_WoodenFence_Single.gltf",
+      "name": "Prop_WoodenFence_Single"
+    },
+    {
+      "file": "Roof_2x4_RoundTile.gltf",
+      "name": "Roof_2x4_RoundTile"
+    },
+    {
+      "file": "Roof_Dormer_RoundTile.gltf",
+      "name": "Roof_Dormer_RoundTile"
+    },
+    {
+      "file": "Roof_Front_Brick2.gltf",
+      "name": "Roof_Front_Brick2"
+    },
+    {
+      "file": "Roof_Front_Brick4_Half_L.gltf",
+      "name": "Roof_Front_Brick4_Half_L"
+    },
+    {
+      "file": "Roof_Front_Brick4_Half_R.gltf",
+      "name": "Roof_Front_Brick4_Half_R"
+    },
+    {
+      "file": "Roof_Front_Brick4.gltf",
+      "name": "Roof_Front_Brick4"
+    },
+    {
+      "file": "Roof_Front_Brick6_Half_L.gltf",
+      "name": "Roof_Front_Brick6_Half_L"
+    },
+    {
+      "file": "Roof_Front_Brick6_Half_R.gltf",
+      "name": "Roof_Front_Brick6_Half_R"
+    },
+    {
+      "file": "Roof_Front_Brick6.gltf",
+      "name": "Roof_Front_Brick6"
+    },
+    {
+      "file": "Roof_Front_Brick8_Half_L.gltf",
+      "name": "Roof_Front_Brick8_Half_L"
+    },
+    {
+      "file": "Roof_Front_Brick8_Half_R.gltf",
+      "name": "Roof_Front_Brick8_Half_R"
+    },
+    {
+      "file": "Roof_Front_Brick8.gltf",
+      "name": "Roof_Front_Brick8"
+    },
+    {
+      "file": "Roof_FrontSupports.gltf",
+      "name": "Roof_FrontSupports"
+    },
+    {
+      "file": "Roof_Log.gltf",
+      "name": "Roof_Log"
+    },
+    {
+      "file": "Roof_Modular_RoundTiles.gltf",
+      "name": "Roof_Modular_RoundTiles"
+    },
+    {
+      "file": "Roof_RoundTile_2x1_Long.gltf",
+      "name": "Roof_RoundTile_2x1_Long"
+    },
+    {
+      "file": "Roof_RoundTile_2x1.gltf",
+      "name": "Roof_RoundTile_2x1"
+    },
+    {
+      "file": "Roof_RoundTiles_4x4.gltf",
+      "name": "Roof_RoundTiles_4x4"
+    },
+    {
+      "file": "Roof_RoundTiles_4x6.gltf",
+      "name": "Roof_RoundTiles_4x6"
+    },
+    {
+      "file": "Roof_RoundTiles_4x8.gltf",
+      "name": "Roof_RoundTiles_4x8"
+    },
+    {
+      "file": "Roof_RoundTiles_6x10.gltf",
+      "name": "Roof_RoundTiles_6x10"
+    },
+    {
+      "file": "Roof_RoundTiles_6x12.gltf",
+      "name": "Roof_RoundTiles_6x12"
+    },
+    {
+      "file": "Roof_RoundTiles_6x14.gltf",
+      "name": "Roof_RoundTiles_6x14"
+    },
+    {
+      "file": "Roof_RoundTiles_6x4.gltf",
+      "name": "Roof_RoundTiles_6x4"
+    },
+    {
+      "file": "Roof_RoundTiles_6x6.gltf",
+      "name": "Roof_RoundTiles_6x6"
+    },
+    {
+      "file": "Roof_RoundTiles_6x8.gltf",
+      "name": "Roof_RoundTiles_6x8"
+    },
+    {
+      "file": "Roof_RoundTiles_8x10.gltf",
+      "name": "Roof_RoundTiles_8x10"
+    },
+    {
+      "file": "Roof_RoundTiles_8x12.gltf",
+      "name": "Roof_RoundTiles_8x12"
+    },
+    {
+      "file": "Roof_RoundTiles_8x14.gltf",
+      "name": "Roof_RoundTiles_8x14"
+    },
+    {
+      "file": "Roof_RoundTiles_8x8.gltf",
+      "name": "Roof_RoundTiles_8x8"
+    },
+    {
+      "file": "Roof_Support2.gltf",
+      "name": "Roof_Support2"
+    },
+    {
+      "file": "Roof_Tower_RoundTiles.gltf",
+      "name": "Roof_Tower_RoundTiles"
+    },
+    {
+      "file": "Roof_Wooden_2x1_Center_Mirror.gltf",
+      "name": "Roof_Wooden_2x1_Center_Mirror"
+    },
+    {
+      "file": "Roof_Wooden_2x1_Center.gltf",
+      "name": "Roof_Wooden_2x1_Center"
+    },
+    {
+      "file": "Roof_Wooden_2x1_Corner.gltf",
+      "name": "Roof_Wooden_2x1_Corner"
+    },
+    {
+      "file": "Roof_Wooden_2x1_L.gltf",
+      "name": "Roof_Wooden_2x1_L"
+    },
+    {
+      "file": "Roof_Wooden_2x1_Middle.gltf",
+      "name": "Roof_Wooden_2x1_Middle"
+    },
+    {
+      "file": "Roof_Wooden_2x1_R.gltf",
+      "name": "Roof_Wooden_2x1_R"
+    },
+    {
+      "file": "Roof_Wooden_2x1.gltf",
+      "name": "Roof_Wooden_2x1"
+    },
+    {
+      "file": "Stair_Interior_Rails.gltf",
+      "name": "Stair_Interior_Rails"
+    },
+    {
+      "file": "Stair_Interior_Simple.gltf",
+      "name": "Stair_Interior_Simple"
+    },
+    {
+      "file": "Stair_Interior_Solid.gltf",
+      "name": "Stair_Interior_Solid"
+    },
+    {
+      "file": "Stair_Interior_SolidExtended.gltf",
+      "name": "Stair_Interior_SolidExtended"
+    },
+    {
+      "file": "Stairs_Exterior_NoFirstStep.gltf",
+      "name": "Stairs_Exterior_NoFirstStep"
+    },
+    {
+      "file": "Stairs_Exterior_Platform.gltf",
+      "name": "Stairs_Exterior_Platform"
+    },
+    {
+      "file": "Stairs_Exterior_Platform45.gltf",
+      "name": "Stairs_Exterior_Platform45"
+    },
+    {
+      "file": "Stairs_Exterior_Platform45Clean.gltf",
+      "name": "Stairs_Exterior_Platform45Clean"
+    },
+    {
+      "file": "Stairs_Exterior_PlatformU.gltf",
+      "name": "Stairs_Exterior_PlatformU"
+    },
+    {
+      "file": "Stairs_Exterior_SidePlatform.gltf",
+      "name": "Stairs_Exterior_SidePlatform"
+    },
+    {
+      "file": "Stairs_Exterior_Sides.gltf",
+      "name": "Stairs_Exterior_Sides"
+    },
+    {
+      "file": "Stairs_Exterior_Sides45.gltf",
+      "name": "Stairs_Exterior_Sides45"
+    },
+    {
+      "file": "Stairs_Exterior_SidesU.gltf",
+      "name": "Stairs_Exterior_SidesU"
+    },
+    {
+      "file": "Stairs_Exterior_SingleSide.gltf",
+      "name": "Stairs_Exterior_SingleSide"
+    },
+    {
+      "file": "Stairs_Exterior_SingleSideThick.gltf",
+      "name": "Stairs_Exterior_SingleSideThick"
+    },
+    {
+      "file": "Stairs_Exterior_Straight_Center.gltf",
+      "name": "Stairs_Exterior_Straight_Center"
+    },
+    {
+      "file": "Stairs_Exterior_Straight_L.gltf",
+      "name": "Stairs_Exterior_Straight_L"
+    },
+    {
+      "file": "Stairs_Exterior_Straight_R.gltf",
+      "name": "Stairs_Exterior_Straight_R"
+    },
+    {
+      "file": "Stairs_Exterior_Straight.gltf",
+      "name": "Stairs_Exterior_Straight"
+    },
+    {
+      "file": "Wall_Arch.gltf",
+      "name": "Wall_Arch"
+    },
+    {
+      "file": "Wall_BottomCover.gltf",
+      "name": "Wall_BottomCover"
+    },
+    {
+      "file": "Wall_Plaster_Door_Flat.gltf",
+      "name": "Wall_Plaster_Door_Flat"
+    },
+    {
+      "file": "Wall_Plaster_Door_Round.gltf",
+      "name": "Wall_Plaster_Door_Round"
+    },
+    {
+      "file": "Wall_Plaster_Door_RoundInset.gltf",
+      "name": "Wall_Plaster_Door_RoundInset"
+    },
+    {
+      "file": "Wall_Plaster_Straight_Base.gltf",
+      "name": "Wall_Plaster_Straight_Base"
+    },
+    {
+      "file": "Wall_Plaster_Straight_L.gltf",
+      "name": "Wall_Plaster_Straight_L"
+    },
+    {
+      "file": "Wall_Plaster_Straight_R.gltf",
+      "name": "Wall_Plaster_Straight_R"
+    },
+    {
+      "file": "Wall_Plaster_Straight.gltf",
+      "name": "Wall_Plaster_Straight"
+    },
+    {
+      "file": "Wall_Plaster_Window_Thin_Round.gltf",
+      "name": "Wall_Plaster_Window_Thin_Round"
+    },
+    {
+      "file": "Wall_Plaster_Window_Wide_Flat.gltf",
+      "name": "Wall_Plaster_Window_Wide_Flat"
+    },
+    {
+      "file": "Wall_Plaster_Window_Wide_Flat2.gltf",
+      "name": "Wall_Plaster_Window_Wide_Flat2"
+    },
+    {
+      "file": "Wall_Plaster_Window_Wide_Round.gltf",
+      "name": "Wall_Plaster_Window_Wide_Round"
+    },
+    {
+      "file": "Wall_Plaster_WoodGrid.gltf",
+      "name": "Wall_Plaster_WoodGrid"
+    },
+    {
+      "file": "Wall_UnevenBrick_Door_Flat.gltf",
+      "name": "Wall_UnevenBrick_Door_Flat"
+    },
+    {
+      "file": "Wall_UnevenBrick_Door_Round.gltf",
+      "name": "Wall_UnevenBrick_Door_Round"
+    },
+    {
+      "file": "Wall_UnevenBrick_Straight.gltf",
+      "name": "Wall_UnevenBrick_Straight"
+    },
+    {
+      "file": "Wall_UnevenBrick_Window_Thin_Round.gltf",
+      "name": "Wall_UnevenBrick_Window_Thin_Round"
+    },
+    {
+      "file": "Wall_UnevenBrick_Window_Wide_Flat.gltf",
+      "name": "Wall_UnevenBrick_Window_Wide_Flat"
+    },
+    {
+      "file": "Wall_UnevenBrick_Window_Wide_Round.gltf",
+      "name": "Wall_UnevenBrick_Window_Wide_Round"
+    },
+    {
+      "file": "Window_Roof_Thin.gltf",
+      "name": "Window_Roof_Thin"
+    },
+    {
+      "file": "Window_Roof_Wide.gltf",
+      "name": "Window_Roof_Wide"
+    },
+    {
+      "file": "Window_Thin_Flat1.gltf",
+      "name": "Window_Thin_Flat1"
+    },
+    {
+      "file": "Window_Thin_Round1.gltf",
+      "name": "Window_Thin_Round1"
+    },
+    {
+      "file": "Window_Wide_Flat1.gltf",
+      "name": "Window_Wide_Flat1"
+    },
+    {
+      "file": "Window_Wide_Round1.gltf",
+      "name": "Window_Wide_Round1"
+    },
+    {
+      "file": "WindowShutters_Thin_Flat_Closed.gltf",
+      "name": "WindowShutters_Thin_Flat_Closed"
+    },
+    {
+      "file": "WindowShutters_Thin_Flat_Open.gltf",
+      "name": "WindowShutters_Thin_Flat_Open"
+    },
+    {
+      "file": "WindowShutters_Thin_Round_Closed.gltf",
+      "name": "WindowShutters_Thin_Round_Closed"
+    },
+    {
+      "file": "WindowShutters_Thin_Round_Open.gltf",
+      "name": "WindowShutters_Thin_Round_Open"
+    },
+    {
+      "file": "WindowShutters_Wide_Flat_Closed.gltf",
+      "name": "WindowShutters_Wide_Flat_Closed"
+    },
+    {
+      "file": "WindowShutters_Wide_Flat_Open.gltf",
+      "name": "WindowShutters_Wide_Flat_Open"
+    },
+    {
+      "file": "WindowShutters_Wide_Round_Closed.gltf",
+      "name": "WindowShutters_Wide_Round_Closed"
+    },
+    {
+      "file": "WindowShutters_Wide_Round_Open.gltf",
+      "name": "WindowShutters_Wide_Round_Open"
+    }
+  ],
+  "id": "pack_quaternius_medieval_village"
+}

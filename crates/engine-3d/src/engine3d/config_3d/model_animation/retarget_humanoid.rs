@@ -77,7 +77,7 @@ pub(super) fn retarget_uses_ibm_bind(asset: &ModelAsset, joint_count: usize) -> 
 ///   `compute_joint_globals`).
 ///
 /// Mixing `inv(IBM)` with hierarchy animation globals produces a non-null
-/// static delta on every frame (FBX/Sketchfab rigs keep node-rest in a posed
+/// static delta on every frame (Sketchfab rigs keep node-rest in a posed
 /// stance while their IBM lives in a different mesh/axis frame). Keeping bind
 /// and animation in one space makes an animation equal to the rest pose yield
 /// an exact identity delta on every mapped bone.

@@ -23,7 +23,30 @@ impl EditorApp {
     }
 
     /// Aplica `scene.world` de un `save_snapshot_ready`.
+    #[cfg(test)]
     pub fn apply_world_snapshot(&mut self, scene: &Value) {
+        let mirror = SaveSnapshotMirror::from_scene(scene);
+        self.apply_world_snapshot_parts(scene, mirror, false);
+    }
+
+    /// Applies a save snapshot whose project-state mirror was cloned on the
+    /// engine event thread. While a save is in flight the mirror is deferred
+    /// until the writer owns its copy of the shared project state.
+    pub(crate) fn apply_world_snapshot_event(
+        &mut self,
+        scene: &Value,
+        mirror: SaveSnapshotMirror,
+        defer_project: bool,
+    ) {
+        self.apply_world_snapshot_parts(scene, mirror, defer_project);
+    }
+
+    fn apply_world_snapshot_parts(
+        &mut self,
+        scene: &Value,
+        mirror: SaveSnapshotMirror,
+        defer_project: bool,
+    ) {
         // A snapshot taken during play describes the game, not the level.
         if self.preview_playing {
             return;
@@ -38,11 +61,35 @@ impl EditorApp {
             .get("background_path")
             .and_then(Value::as_str)
             .map(str::to_string);
-        self.adopt_player_scripts(scene);
         self.player_controls = scene
             .get("player")
             .filter(|player| player.is_object())
             .and_then(control_summary);
+        self.world_sync_pending = false;
+        if defer_project {
+            self.deferred_world_mirror = Some(mirror);
+        } else {
+            self.deferred_world_mirror = None;
+            self.apply_snapshot_mirror(mirror);
+        }
+        log::info!(
+            "[editor] mundo sincronizado (gravedad {:.2}, radio {:.1}, rejilla {}, tier sombras {:?})",
+            self.world.gravity,
+            self.world.world_radius,
+            self.world.grid_visible,
+            self.world.shadow_tier
+        );
+    }
+
+    /// Applies a project-state mirror deferred by an in-flight save snapshot.
+    pub(crate) fn flush_deferred_world_mirror(&mut self) {
+        if let Some(mirror) = self.deferred_world_mirror.take() {
+            self.apply_snapshot_mirror(mirror);
+        }
+    }
+
+    fn apply_snapshot_mirror(&mut self, mut mirror: SaveSnapshotMirror) {
+        self.adopt_player_scripts(mirror.active.player.as_ref());
         // Espeja las entidades del snapshot en la escena activa del estado
         // del proyecto: es la fuente que bloquea borrar assets en uso.
         let active_scene_id = if self.scenes.active_scene_id != 0 {
@@ -51,11 +98,8 @@ impl EditorApp {
             self.project_state.active_scene_id
         };
         if let Some(active_id) = active_scene_id {
-            let entities = scene.get("entities").and_then(Value::as_array).cloned();
-            let player = scene
-                .get("player")
-                .filter(|player| !player.is_null())
-                .cloned();
+            let entities = mirror.active.entities.take();
+            let player = mirror.active.player.take();
             if entities.is_some() || player.is_some() {
                 let known = self
                     .project_state
@@ -83,38 +127,27 @@ impl EditorApp {
             }
         }
         // The other scenes too, so their entity metadata is not pruned below.
-        for captured in scene
-            .get("other_scenes")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            let id = captured.get("id").and_then(Value::as_u64);
+        for captured in mirror.other_scenes {
+            let id = captured.id;
+            let untouched = captured.untouched;
             let Some(tab) = self
                 .project_state
                 .scenes
                 .iter_mut()
                 .find(|tab| tab.get("id").and_then(Value::as_u64) == id)
-                .filter(|tab| crate::editor::save::manifest::supersedes_tab(captured, tab))
+                .filter(|tab| !untouched || tab.get("world").is_none())
                 .and_then(Value::as_object_mut)
             else {
                 continue;
             };
-            for key in ["entities", "player"] {
-                if let Some(value) = captured.get(key).filter(|value| !value.is_null()) {
-                    tab.insert(key.into(), value.clone());
-                }
+            if let Some(entities) = captured.entities {
+                tab.insert("entities".into(), entities);
+            }
+            if let Some(player) = captured.player {
+                tab.insert("player".into(), player);
             }
         }
         self.prune_orphan_entity_meta();
-        self.world_sync_pending = false;
-        log::info!(
-            "[editor] mundo sincronizado (gravedad {:.2}, radio {:.1}, rejilla {}, tier sombras {:?})",
-            self.world.gravity,
-            self.world.world_radius,
-            self.world.grid_visible,
-            self.world.shadow_tier
-        );
     }
 
     /// Opens the properties window of `id`, or waits for its selection event.
@@ -208,8 +241,8 @@ impl EditorApp {
     /// A player the engine just created brings its controls and scripts:
     /// list them so the author can edit them. What the editor already holds
     /// wins, so a deleted script stays deleted.
-    fn adopt_player_scripts(&mut self, scene: &Value) {
-        let Some(player) = scene.get("player") else {
+    fn adopt_player_scripts(&mut self, player: Option<&Value>) {
+        let Some(player) = player else {
             return;
         };
         let Some(id) = player.get("id").and_then(Value::as_u64) else {

@@ -38,6 +38,7 @@ Entity scripts have a stable id (`load_script` takes the script id, display name
 ## Animation
 `set_animation`, `remove_animation`, `set_default_animation`, `play_animation`, `stop_animation`, `query_entity_animation_play_state`, `resend_all_model_clips`
 (3D) `set_animation_root_motion`, `set_retarget_source`, `remove_retarget_source`, `list_entity_bones`, `list_entity_sockets`, `upsert_entity_socket`, `remove_entity_socket`, `attach_to_socket`, `detach_from_socket`, `set_socket_bone_pick_mode`, `set_bone_physics_editor_entity`, `set_bone_physics_pick_mode`, `set_bone_physics`, `remove_bone_physics`, `list_entity_bone_physics`
+(3D) `set_piece_animation`, `remove_piece_animation`, `play_piece_animation`, `stop_piece_animation`, `scrub_piece_animation`
 
 ## Particles and water (3D)
 `add_particle_emitter`, `set_particle_emitter`, `remove_particle_emitter`, `clear_particle_emitters`, `list_particle_emitters`, `set_particle_environment`, `add_water_source`, `remove_water_source`, `add_mass_water`, `remove_mass_water`, `clear_water`, `query_water`

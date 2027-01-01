@@ -652,6 +652,8 @@ pub(super) struct EditorApplication {
     /// Tras guardar desde la modal de salida, cerrar el editor.
     /// Hay una confirmación de salida abierta.
     exit_request_pending: bool,
+    /// Deadline of an autosave deferred while the camera is flying.
+    deferred_autosave_deadline: Option<Instant>,
     /// Logs recibidos antes de que exista la ventana (arranque del editor).
     pending_logs: Vec<LogEvent>,
 }
@@ -823,6 +825,7 @@ pub fn run() {
         monitor_max_hz: 60,
         monitor_hz_checked_at: None,
         exit_request_pending: false,
+        deferred_autosave_deadline: None,
         pending_logs: Vec::new(),
     };
     event_loop

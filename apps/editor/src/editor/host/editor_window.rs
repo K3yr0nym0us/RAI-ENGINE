@@ -92,23 +92,47 @@ impl EditorWindow {
         );
 
         // El sink debe existir antes de construir el estado: la carga inicial ya emite eventos.
-        let (sink_tx, sink_rx) = mpsc::channel::<String>();
+        let (sink_tx, sink_rx) = mpsc::channel::<rai_engine_3d::ipc::EngineEventSinkItem>();
         rai_engine_3d::ipc::install_event_sink(sink_tx);
 
         let events_proxy = proxy.clone();
         std::thread::Builder::new()
             .name("engine-events".into())
             .spawn(move || {
-                for line in sink_rx {
-                    // In-process: el editor consume el JSON por UserEvent.
-                    // El launcher no interpreta eventos del motor; reenviarlos
-                    // a stdout saturaba la consola.
-                    if let Ok(value) = serde_json::from_str::<Value>(&line)
-                        && events_proxy
-                            .send_event(UserEvent::EngineEvent(value))
-                            .is_err()
-                    {
-                        break;
+                for item in sink_rx {
+                    match item {
+                        rai_engine_3d::ipc::EngineEventSinkItem::Json(line) => {
+                            // In-process: el editor consume el JSON por UserEvent.
+                            // El launcher no interpreta eventos del motor; reenviarlos
+                            // a stdout saturaba la consola.
+                            if let Ok(value) = serde_json::from_str::<Value>(&line)
+                                && events_proxy
+                                    .send_event(UserEvent::EngineEvent(value))
+                                    .is_err()
+                            {
+                                break;
+                            }
+                        }
+                        rai_engine_3d::ipc::EngineEventSinkItem::SaveSnapshot(payload) => {
+                            // Serialization, parsing and mirror extraction stay
+                            // off the main thread.
+                            let Ok(text) = serde_json::to_string(&*payload) else {
+                                continue;
+                            };
+                            let Ok(scene) = serde_json::from_str::<Value>(&text) else {
+                                continue;
+                            };
+                            let mirror = crate::editor::app::SaveSnapshotMirror::from_scene(&scene);
+                            if events_proxy
+                                .send_event(UserEvent::SaveSnapshot {
+                                    scene: Box::new(scene),
+                                    mirror: Box::new(mirror),
+                                })
+                                .is_err()
+                            {
+                                break;
+                            }
+                        }
                     }
                 }
             })
@@ -160,20 +184,42 @@ impl EditorWindow {
             },
         );
 
-        let (sink_tx, sink_rx) = mpsc::channel::<String>();
+        let (sink_tx, sink_rx) = mpsc::channel::<rai_engine_2d::ipc::EngineEventSinkItem>();
         rai_engine_2d::ipc::install_event_sink(sink_tx);
 
         let events_proxy = proxy.clone();
         std::thread::Builder::new()
             .name("engine2d-events".into())
             .spawn(move || {
-                for line in sink_rx {
-                    if let Ok(value) = serde_json::from_str::<Value>(&line)
-                        && events_proxy
-                            .send_event(UserEvent::EngineEvent(value))
-                            .is_err()
-                    {
-                        break;
+                for item in sink_rx {
+                    match item {
+                        rai_engine_2d::ipc::EngineEventSinkItem::Json(line) => {
+                            if let Ok(value) = serde_json::from_str::<Value>(&line)
+                                && events_proxy
+                                    .send_event(UserEvent::EngineEvent(value))
+                                    .is_err()
+                            {
+                                break;
+                            }
+                        }
+                        rai_engine_2d::ipc::EngineEventSinkItem::SaveSnapshot(payload) => {
+                            let Ok(text) = serde_json::to_string(&*payload) else {
+                                continue;
+                            };
+                            let Ok(scene) = serde_json::from_str::<Value>(&text) else {
+                                continue;
+                            };
+                            let mirror = crate::editor::app::SaveSnapshotMirror::from_scene(&scene);
+                            if events_proxy
+                                .send_event(UserEvent::SaveSnapshot {
+                                    scene: Box::new(scene),
+                                    mirror: Box::new(mirror),
+                                })
+                                .is_err()
+                            {
+                                break;
+                            }
+                        }
                     }
                 }
             })

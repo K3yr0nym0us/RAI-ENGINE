@@ -9,6 +9,7 @@ pub fn active_view_from_saved_scene(scene: &SavedScene) -> ActiveSaveView {
         config_editor_camera: scene.config_editor_camera.clone(),
         sceneId: scene.id,
         sceneName: scene.name.clone(),
+        pieceAnimations: scene.pieceAnimations.clone(),
     }
 }
 
@@ -25,6 +26,7 @@ pub fn saved_scene_from_active_view(view: &ActiveSaveView) -> SavedScene {
         config_editor_camera: None,
         sprites: Vec::new(),
         models: Vec::new(),
+        pieceAnimations: view.pieceAnimations.clone(),
     }
 }
 
@@ -248,6 +250,7 @@ pub fn saved_scene_from_snapshot_payload(
             })
             .collect(),
         models: Vec::new(),
+        pieceAnimations: p.piece_animations.clone(),
     }
 }
 
@@ -486,6 +489,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
         config_editor_camera: None,
         sprites: Vec::new(),
         models: Vec::new(),
+        pieceAnimations: Vec::new(),
     }
 }
 
@@ -503,6 +507,10 @@ pub fn build_minimal_project_from_store(
         backgrounds: Vec::new(),
         scenes: scenes.to_vec(),
         blueprints: Vec::new(),
+        pieceAnimations: scenes
+            .first()
+            .map(|scene| scene.pieceAnimations.clone())
+            .unwrap_or_default(),
         i18n: rai_engine_core::i18n::I18nConfig::default(),
         playerUiScreens: Vec::new(),
         menuUiScreens: Vec::new(),

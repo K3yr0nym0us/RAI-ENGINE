@@ -641,6 +641,9 @@ pub struct SaveSceneSnapshotPayload {
     /// Sección del plugin worldgen (config, reglas de scatter y colocaciones).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub world_gen_3d: Option<serde_json::Value>,
+    /// Scene piece animation clips (doors, lids, drawers...).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub piece_animations: Vec<crate::engine3d::config_3d::piece_animation::PieceAnimationClip>,
     /// Manifest-shaped content of the non-active editor scenes (export only).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub other_scenes: Vec<serde_json::Value>,

@@ -92,6 +92,10 @@ impl TaskProgress {
         }
     }
 
+    pub(crate) fn set_total(&mut self, total: u32) {
+        self.total = total.max(1);
+    }
+
     pub(crate) fn report(&mut self, done: u32) {
         let now = Instant::now();
         if !should_emit(

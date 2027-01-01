@@ -70,6 +70,11 @@ tools:
       Commands are validated against the active engine's typed IPC contract before dispatch.
       Supports the full 2D and 3D command surface exposed by the running engine.
       `wait_for` applies here (and to editor_action); on timeout the result sets timedOut/isError.
+      `export_glb` accepts `fused: true` to boolean-union the selected figures/merged entities in memory
+      for that export only (same file as fuse then export; scene, undo, dirty, ids, saves and physics stay
+      untouched; two or more pieces required; non-fusible pieces fail with a clear error).
+      Piece animation commands: set_piece_animation/remove_piece_animation/play_piece_animation/stop_piece_animation/scrub_piece_animation
+      (clip duration 0.05..600s, <=128 tracks/clip, <=512 keyframes/track, interpolation linear|ease).
   - name: engine_events
     purpose: Read-only snapshot of recent engine/editor events.
     input: optional `limit`, `after_seq`, `event`.

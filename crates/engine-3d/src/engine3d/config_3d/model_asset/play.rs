@@ -406,28 +406,6 @@ pub fn resolve_gltf_play_character_forward_xz(asset: &ModelAsset) -> glam::Vec2 
     crate::engine3d::config_3d::mesh_3d::resolve_mesh_forward_xz(meta, est)
 }
 
-/// Forward del jugador FP para asset skinned **FBX** (tras `try_bind`).
-pub fn resolve_fbx_play_character_forward_xz(asset: &ModelAsset) -> glam::Vec2 {
-    if needs_skinned_forward_correction(asset) {
-        return display_forward_xz(asset);
-    }
-    let meta = asset.facing_forward_xz;
-    let est_pos = {
-        let verts = skinned_forward_core_vertices(asset);
-        if verts.is_empty() {
-            meta
-        } else {
-            crate::engine3d::config_3d::mesh_3d::estimate_mesh_forward_xz(&verts)
-        }
-    };
-    let est_torso = estimate_skinned_forward_torso(asset);
-    if est_pos.dot(est_torso) < -0.5 {
-        return crate::engine3d::config_3d::fbx_facing::resolve_fbx_forward_xz(meta, est_torso);
-    }
-    let est = estimate_skinned_forward_from_vertices(asset);
-    crate::engine3d::config_3d::fbx_facing::resolve_fbx_forward_xz(meta, est)
-}
-
 #[cfg(test)]
 mod bind_pose_normalize_tests {
     use super::*;

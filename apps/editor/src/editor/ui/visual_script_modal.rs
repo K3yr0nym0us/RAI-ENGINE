@@ -334,6 +334,7 @@ fn persist(app: &mut EditorApp, graph: serde_json::Value, source: String) {
         if let Some(pending) = app.pending_save.as_mut()
             && let Some(state) = pending.state.as_mut()
         {
+            let state = std::sync::Arc::make_mut(state);
             update(&mut state.scenes);
         }
         if active {
@@ -365,6 +366,15 @@ fn persist(app: &mut EditorApp, graph: serde_json::Value, source: String) {
             "source": source,
         }));
         meta["scripts"] = json!(scripts);
+        let key = entity_id.to_string();
+        let snapshot_meta = app.project_state.entity_meta.get(&key).cloned();
+        if let Some(snapshot_meta) = snapshot_meta
+            && let Some(pending) = app.pending_save.as_mut()
+            && let Some(state) = pending.state.as_mut()
+        {
+            let state = std::sync::Arc::make_mut(state);
+            state.entity_meta.insert(key, snapshot_meta);
+        }
         app.send_engine(json!({
             "cmd": "load_script",
             "id": entity_id,

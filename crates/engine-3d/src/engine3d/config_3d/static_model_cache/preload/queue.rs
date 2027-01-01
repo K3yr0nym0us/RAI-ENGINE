@@ -211,7 +211,7 @@ impl State {
                 Ok(StaticModelCacheOutcome::Pending)
             }
             ModelCacheReadiness::Ready | ModelCacheReadiness::Unavailable => Err(format!(
-                "Modelo «{}» no importado (requiere .raiasset). Importa el GLB/GLTF/FBX en Recursos.",
+                "Modelo «{}» no importado (requiere .raiasset). Importa el GLB/GLTF en Recursos.",
                 self.model_display_label(path)
             )),
         }

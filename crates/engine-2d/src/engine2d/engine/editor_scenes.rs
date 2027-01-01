@@ -220,7 +220,7 @@ fn send_project_loaded_2d_for_store(
 
 impl State {
     pub fn editor_scene_list_items(&self) -> Vec<EditorSceneListItem> {
-        self.editor_scenes.list_items(!self.undo_stack.is_empty())
+        self.editor_scenes.list_items(self.undo_stack.is_dirty())
     }
 
     pub fn emit_editor_scenes_updated(&self, update_reason: &str) {
@@ -240,13 +240,14 @@ impl State {
     }
 
     pub fn clear_editor_undo_redo(&mut self) {
-        if self.undo_stack.is_empty() && self.redo_stack.is_empty() {
-            return;
-        }
+        let had_history = !self.undo_stack.is_empty() || !self.redo_stack.is_empty();
+        let was_dirty = self.undo_stack.is_dirty();
         self.undo_stack.clear();
         self.redo_stack.clear();
         self.is_applying_undo = false;
-        self.sync_editor_scenes_undo_dirty_to_renderer();
+        if had_history || was_dirty {
+            self.sync_editor_scenes_undo_dirty_to_renderer();
+        }
     }
 
     pub(in crate::engine2d::engine) fn editor_scenes_init_from_boot(&mut self, scene_name: &str) {
@@ -384,7 +385,7 @@ impl State {
         }
 
         let current_id = self.editor_scenes.active_scene_id;
-        if !skip_dirty_check && !self.undo_stack.is_empty() {
+        if !skip_dirty_check && self.undo_stack.is_dirty() {
             send_event(&EngineEvent::EditorSceneSwitchBlocked {
                 reason: "unsaved_changes".to_string(),
                 active_scene_id: current_id,
@@ -491,7 +492,8 @@ impl State {
                 if let Some(active) = project.activeSceneId {
                     self.editor_scenes.active_scene_id = active;
                 }
-                self.clear_editor_undo_redo();
+                // Keep undo/redo usable: only the snapshot state becomes clean.
+                self.undo_stack.commit_pending_save();
                 self.emit_editor_scenes_updated("project_saved");
             }
             Err(e) => log::error!(

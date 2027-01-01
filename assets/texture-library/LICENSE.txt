@@ -1,8 +1,8 @@
-Textures from ambientCG (https://ambientcg.com) and Poly Haven (https://polyhaven.com),
+Textures from ambientCG (https://ambientcg.com), Poly Haven (https://polyhaven.com), TextureCan (https://www.texturecan.com),
 released under CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
 Recompressed for RAI-ENGINE.
 
-ambientCG:
+ambientCG (https://ambientcg.com):
 oak_wood: https://ambientcg.com/view?id=Wood049
 wood_planks: https://ambientcg.com/view?id=Planks012
 rock: https://ambientcg.com/view?id=Rock051
@@ -16,15 +16,38 @@ metal: https://ambientcg.com/view?id=Metal009
 rusty_metal: https://ambientcg.com/view?id=Rust009
 dirt: https://ambientcg.com/view?id=Ground106
 clay: https://ambientcg.com/view?id=Ground100
+mud: https://polyhaven.com/a/brown_mud_03
+forest_floor: https://polyhaven.com/a/forest_leaves_03
 sand: https://ambientcg.com/view?id=Ground080
 grass: https://ambientcg.com/view?id=Grass004
 gravel: https://ambientcg.com/view?id=Gravel041
 asphalt: https://ambientcg.com/view?id=Asphalt031
+snow: https://polyhaven.com/a/snow_02
 bark: https://ambientcg.com/view?id=Bark012
 fabric: https://ambientcg.com/view?id=Fabric062
 leather: https://ambientcg.com/view?id=Leather030
+brown_soil: https://ambientcg.com/a/Ground048
+cliff_rock: https://ambientcg.com/a/Rock030
+dark_rock: https://ambientcg.com/a/Rock035
+desert_rock: https://ambientcg.com/a/Rock029
+rough_wood: https://ambientcg.com/a/Wood061
+wood_siding: https://ambientcg.com/a/WoodSiding008
+beige_brick: https://ambientcg.com/a/Bricks075A
+cobblestone: https://ambientcg.com/a/PavingStones070
+stone_paving: https://ambientcg.com/a/PavingStones128
+mossy_paving: https://ambientcg.com/a/PavingStones138
+dark_tiles: https://ambientcg.com/a/Tiles093
+diamond_plate: https://ambientcg.com/a/DiamondPlate008C
+painted_metal: https://ambientcg.com/a/PaintedMetal006
+metal_plates: https://ambientcg.com/a/MetalPlates013
+clay_roof_tiles: https://ambientcg.com/a/RoofingTiles013A
+wet_asphalt: https://ambientcg.com/a/Asphalt025C
 
-Poly Haven:
-mud: https://polyhaven.com/a/brown_mud_03
-forest_floor: https://polyhaven.com/a/forest_leaves_03
-snow: https://polyhaven.com/a/snow_02
+Poly Haven (https://polyhaven.com):
+corrugated_iron: https://polyhaven.com/a/corrugated_iron
+
+TextureCan (https://www.texturecan.com):
+vintage_glass: https://www.texturecan.com/details/157/
+broken_glass: https://www.texturecan.com/details/19/
+water_waves: https://www.texturecan.com/details/282/
+rain_ripples: https://www.texturecan.com/details/531/

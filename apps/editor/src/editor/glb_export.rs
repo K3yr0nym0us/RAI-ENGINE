@@ -75,14 +75,40 @@ pub(crate) fn export_command(ids: &[u64], path: &str) -> Value {
     })
 }
 
+pub(crate) fn export_fused_command(ids: &[u64], path: &str) -> Value {
+    json!({
+        "cmd": "export_glb",
+        "ids": ids,
+        "path": path,
+        "fused": true,
+    })
+}
+
 /// Opens the native save dialog and asks the engine to export `ids`.
 pub(crate) fn export_selection(app: &mut EditorApp, ids: &[u64], names: &[String]) {
+    open_export_dialog(app, ids, names, false);
+}
+
+/// Exports `ids` as one temporarily fused mesh; the scene is untouched.
+pub(crate) fn export_fused_selection(app: &mut EditorApp, ids: &[u64], names: &[String]) {
+    if ids.len() < 2 {
+        return;
+    }
+    open_export_dialog(app, ids, names, true);
+}
+
+fn open_export_dialog(app: &mut EditorApp, ids: &[u64], names: &[String], fused: bool) {
     if ids.is_empty() {
         return;
     }
     let locale = app.cli.locale;
+    let title_key = if fused {
+        "Export fused as .glb"
+    } else {
+        "Export as .glb"
+    };
     let Some(path) = rfd::FileDialog::new()
-        .set_title(tr(locale, "Export as .glb"))
+        .set_title(tr(locale, title_key))
         .add_filter(tr(locale, "glTF 2.0 (.glb)"), &["glb"])
         .set_file_name(glb_file_name(names))
         .save_file()
@@ -91,15 +117,22 @@ pub(crate) fn export_selection(app: &mut EditorApp, ids: &[u64], names: &[String
     };
     let path = with_glb_extension(path);
     let text = path.to_string_lossy().into_owned();
-    app.send_engine(export_command(ids, &text));
+    let command = if fused {
+        export_fused_command(ids, &text)
+    } else {
+        export_command(ids, &text)
+    };
+    app.send_engine(command);
     let file = path
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or(&text);
-    app.push_log(
-        format!("[3D] {} «{file}»", tr(locale, "Exporting .glb…")),
-        false,
-    );
+    let log_key = if fused {
+        "Exporting fused .glb…"
+    } else {
+        "Exporting .glb…"
+    };
+    app.push_log(format!("[3D] {} «{file}»", tr(locale, log_key)), false);
 }
 
 /// Handles the engine's `glb_exported` event.
@@ -215,6 +248,20 @@ mod tests {
         assert_eq!(command["cmd"], "export_glb");
         assert_eq!(command["ids"], json!([3, 7]));
         assert_eq!(command["path"], "C:/tmp/model.glb");
+    }
+
+    #[test]
+    fn fused_export_command_marks_the_selection_fused() {
+        let command = export_fused_command(&[4, 5], "C:/tmp/fused.glb");
+        assert_eq!(command["cmd"], "export_glb");
+        assert_eq!(command["ids"], json!([4, 5]));
+        assert_eq!(command["path"], "C:/tmp/fused.glb");
+        assert_eq!(command["fused"], json!(true));
+        assert!(
+            export_command(&[4, 5], "C:/tmp/fused.glb")
+                .get("fused")
+                .is_none()
+        );
     }
 
     #[test]

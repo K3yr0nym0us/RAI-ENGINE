@@ -1,6 +1,6 @@
 //! Bake y carga del raptor de la demo de interacción.
 //!
-//! El raptor es el único modelo con skinning real del repo (el FBX del jugador
+//! El raptor es el único modelo con skinning real del repo (el modelo del jugador
 //! no tiene `Deformer`/`Cluster`/`BindPose`): su `.raiasset` guarda las dos
 //! piezas skinned, el esqueleto y los clips. La carga de runtime usa el bake y
 //! deja el GLB como fuente de rehorneo.

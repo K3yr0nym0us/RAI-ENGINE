@@ -3,6 +3,7 @@
 pub mod bake;
 pub mod bcn;
 pub mod bundled;
+pub mod bundled_environment_models;
 pub mod image_decode;
 pub mod import;
 pub mod library_cook;

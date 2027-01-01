@@ -181,6 +181,18 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
         root.insert(key.into(), Value::Array(list.clone()));
     }
     root.insert("interactionTooltips".into(), Value::Array(tooltips));
+    let piece_animations = if !state.piece_animations.is_empty() {
+        state.piece_animations.clone()
+    } else {
+        engine_scene
+            .get("piece_animations")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    if !piece_animations.is_empty() {
+        root.insert("pieceAnimations".into(), Value::Array(piece_animations));
+    }
 
     copy_engine_list(
         &mut root,

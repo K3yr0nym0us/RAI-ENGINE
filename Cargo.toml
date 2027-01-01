@@ -50,7 +50,6 @@ icu_plurals = { version = "2.4", default-features = false, features = ["compiled
 fixed_decimal = { version = "0.7", default-features = false }
 log = "0.4"
 gltf = "1"
-ufbx = "0.11"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 # Tangentes MikkTSpace (convención de Blender/Substance/glTF). `corrected-edge-sorting`
 # arregla un bug del original C que dejaba caras vecinas sin agrupar.
@@ -112,6 +111,8 @@ egui_code_editor = "=0.4.2"
 rfd = "0.18"
 # Auto-actualización del launcher (Velopack).
 velopack = "=1.3.39-g8d2844f"
+# Embeds the Windows .ico resource (Explorer/taskbar/shortcut icon) in build.rs.
+winresource = "0.1"
 # Profiling opcional (puffin); rev fijada para compartir GlobalProfiler con egui 0.36.
 puffin = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5e3839f516f3e56fe2d9e9649b5bdea86" }
 puffin_egui = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5e3839f516f3e56fe2d9e9649b5bdea86" }

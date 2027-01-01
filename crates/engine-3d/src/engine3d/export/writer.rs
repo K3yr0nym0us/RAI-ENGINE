@@ -10,7 +10,38 @@ pub(crate) struct GlbNode {
     pub name: String,
     pub translation: [f32; 3],
     pub rotation: Option<[f32; 4]>,
+    pub scale: Option<[f32; 3]>,
     pub primitives: Vec<GlbPrimitive>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GlbAnimationPath {
+    Translation,
+    Rotation,
+    Scale,
+}
+
+impl GlbAnimationPath {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Translation => "translation",
+            Self::Rotation => "rotation",
+            Self::Scale => "scale",
+        }
+    }
+}
+
+pub(crate) struct GlbAnimationChannel {
+    pub node: usize,
+    pub path: GlbAnimationPath,
+    pub times: Vec<f32>,
+    /// Vec3 values use the first three components; rotation uses all four.
+    pub values: Vec<[f32; 4]>,
+}
+
+pub(crate) struct GlbAnimation {
+    pub name: String,
+    pub channels: Vec<GlbAnimationChannel>,
 }
 
 pub(crate) struct GlbPrimitive {
@@ -38,10 +69,11 @@ const ELEMENT_ARRAY_BUFFER: u32 = 34963;
 const COMPONENT_FLOAT: u32 = 5126;
 const COMPONENT_UNSIGNED_INT: u32 = 5125;
 
-pub(crate) fn encode_glb(
+pub(crate) fn encode_glb_with_animations(
     nodes: &[GlbNode],
     materials: &[GlbMaterial],
     images: &[GlbImage],
+    animations: &[GlbAnimation],
 ) -> Result<Vec<u8>, String> {
     if nodes.is_empty() {
         return Err("nothing to export".to_string());
@@ -97,6 +129,63 @@ pub(crate) fn encode_glb(
             mesh: node_index,
             translation: node.translation,
             rotation: node.rotation,
+            scale: node.scale,
+        });
+    }
+
+    let mut json_animations = Vec::with_capacity(animations.len());
+    for animation in animations {
+        let mut samplers = Vec::with_capacity(animation.channels.len());
+        let mut channels = Vec::with_capacity(animation.channels.len());
+        for channel in &animation.channels {
+            if channel.node >= json_nodes.len() {
+                return Err(format!(
+                    "animation \"{}\" targets an invalid node",
+                    animation.name
+                ));
+            }
+            if channel.times.is_empty() || channel.times.len() != channel.values.len() {
+                return Err(format!(
+                    "animation \"{}\" has inconsistent keyframe data",
+                    animation.name
+                ));
+            }
+            if channel.times.iter().any(|t| !t.is_finite())
+                || channel.values.iter().flatten().any(|v| !v.is_finite())
+            {
+                return Err(format!(
+                    "animation \"{}\" has non-finite keyframe values",
+                    animation.name
+                ));
+            }
+            let input = bin.scalar_accessor(&channel.times)?;
+            let output = match channel.path {
+                GlbAnimationPath::Rotation => bin.vec4_accessor(&channel.values)?,
+                GlbAnimationPath::Translation | GlbAnimationPath::Scale => {
+                    bin.vec3_values_accessor(&channel.values)?
+                }
+            };
+            let sampler_index = samplers.len() as u32;
+            samplers.push(AnimationSamplerJson {
+                input,
+                output,
+                interpolation: "LINEAR",
+            });
+            channels.push(AnimationChannelJson {
+                sampler: sampler_index,
+                target: AnimationTargetJson {
+                    node: channel.node as u32,
+                    path: channel.path.as_str(),
+                },
+            });
+        }
+        if channels.is_empty() {
+            continue;
+        }
+        json_animations.push(AnimationJson {
+            name: animation.name.clone(),
+            samplers,
+            channels,
         });
     }
 
@@ -169,6 +258,7 @@ pub(crate) fn encode_glb(
         buffers: vec![BufferJson {
             byte_length: buffer_length,
         }],
+        animations: json_animations,
     };
 
     let mut json = serde_json::to_vec(&doc).map_err(|error| error.to_string())?;
@@ -235,8 +325,18 @@ impl Bin {
         component_type: u32,
         spec: AccessorSpec,
     ) -> Result<u32, String> {
+        self.push_accessor_with_target(data, Some(target), component_type, spec)
+    }
+
+    fn push_accessor_with_target(
+        &mut self,
+        data: &[u8],
+        target: Option<u32>,
+        component_type: u32,
+        spec: AccessorSpec,
+    ) -> Result<u32, String> {
         let count = u32::try_from(spec.count).map_err(|_| "mesh is too large".to_string())?;
-        let buffer_view = self.view(data, Some(target));
+        let buffer_view = self.view(data, target);
         let index = self.accessors.len() as u32;
         self.accessors.push(AccessorJson {
             buffer_view,
@@ -303,6 +403,68 @@ impl Bin {
         )
     }
 
+    fn scalar_accessor(&mut self, values: &[f32]) -> Result<u32, String> {
+        let mut data = Vec::with_capacity(values.len() * 4);
+        let mut min = f32::INFINITY;
+        let mut max = f32::NEG_INFINITY;
+        for value in values {
+            min = min.min(*value);
+            max = max.max(*value);
+            data.extend_from_slice(&value.to_le_bytes());
+        }
+        self.push_accessor_with_target(
+            &data,
+            None,
+            COMPONENT_FLOAT,
+            AccessorSpec {
+                count: values.len(),
+                kind: "SCALAR",
+                min: Some(vec![min]),
+                max: Some(vec![max]),
+            },
+        )
+    }
+
+    fn vec4_accessor(&mut self, values: &[[f32; 4]]) -> Result<u32, String> {
+        let mut data = Vec::with_capacity(values.len() * 16);
+        for value in values {
+            for component in value {
+                data.extend_from_slice(&component.to_le_bytes());
+            }
+        }
+        self.push_accessor_with_target(
+            &data,
+            None,
+            COMPONENT_FLOAT,
+            AccessorSpec {
+                count: values.len(),
+                kind: "VEC4",
+                min: None,
+                max: None,
+            },
+        )
+    }
+
+    fn vec3_values_accessor(&mut self, values: &[[f32; 4]]) -> Result<u32, String> {
+        let mut data = Vec::with_capacity(values.len() * 12);
+        for value in values {
+            for component in &value[..3] {
+                data.extend_from_slice(&component.to_le_bytes());
+            }
+        }
+        self.push_accessor_with_target(
+            &data,
+            None,
+            COMPONENT_FLOAT,
+            AccessorSpec {
+                count: values.len(),
+                kind: "VEC3",
+                min: None,
+                max: None,
+            },
+        )
+    }
+
     fn indices_accessor(&mut self, values: &[u32]) -> Result<u32, String> {
         let mut data = Vec::with_capacity(values.len() * 4);
         for value in values {
@@ -347,6 +509,34 @@ struct Doc {
     #[serde(rename = "bufferViews")]
     buffer_views: Vec<BufferViewJson>,
     buffers: Vec<BufferJson>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    animations: Vec<AnimationJson>,
+}
+
+#[derive(Serialize)]
+struct AnimationJson {
+    name: String,
+    samplers: Vec<AnimationSamplerJson>,
+    channels: Vec<AnimationChannelJson>,
+}
+
+#[derive(Serialize)]
+struct AnimationSamplerJson {
+    input: u32,
+    output: u32,
+    interpolation: &'static str,
+}
+
+#[derive(Serialize)]
+struct AnimationChannelJson {
+    sampler: u32,
+    target: AnimationTargetJson,
+}
+
+#[derive(Serialize)]
+struct AnimationTargetJson {
+    node: u32,
+    path: &'static str,
 }
 
 #[derive(Serialize)]
@@ -367,6 +557,8 @@ struct NodeJson {
     translation: [f32; 3],
     #[serde(skip_serializing_if = "Option::is_none")]
     rotation: Option<[f32; 4]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scale: Option<[f32; 3]>,
 }
 
 #[derive(Serialize)]

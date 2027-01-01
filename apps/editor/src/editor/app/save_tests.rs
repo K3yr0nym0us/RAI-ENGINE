@@ -1,4 +1,5 @@
 use super::*;
+use crate::editor::project_state::ProjectState;
 use serde_json::json;
 
 fn ready_app() -> EditorApp {
@@ -229,6 +230,84 @@ fn a_timed_out_save_reports_the_timeout_in_the_task_toast() {
     let task = &app.background_tasks.tasks()[0];
     assert_eq!(task.status, TaskStatus::Failed);
     assert_eq!(task.message.as_deref(), Some(app.text().save_timeout));
+    cleanup(&app);
+}
+
+#[test]
+fn pending_save_keeps_a_copy_on_write_snapshot_of_project_state() {
+    let mut app = ready_app();
+    app.project_state.items.clear();
+    app.project_state
+        .items
+        .push(json!({ "id": "before", "name": "Before" }));
+    app.begin_save(true).unwrap();
+    app.project_state
+        .items
+        .push(json!({ "id": "after", "name": "After" }));
+
+    let pending = app
+        .pending_save
+        .as_ref()
+        .and_then(|pending| pending.state.as_ref())
+        .expect("pending state");
+    assert_eq!(pending.items.len(), 1);
+    assert_eq!(pending.items[0]["id"], "before");
+    assert_eq!(app.project_state.items.len(), 2);
+    cleanup(&app);
+}
+
+#[test]
+fn save_snapshot_mirror_is_deferred_until_flushed() {
+    let mut app = ready_app();
+    app.project_state.active_scene_id = Some(1);
+    app.project_state.scenes = vec![json!({ "id": 1, "name": "Scene-01" })];
+    let scene = json!({
+        "world": {},
+        "entities": [{ "id": 7, "name": "Box" }],
+        "player": { "id": 3, "controls": { "keyboard_mouse": { "CTRL": { "id": "scr" } } } }
+    });
+    let mirror = crate::editor::app::SaveSnapshotMirror::from_scene(&scene);
+    app.apply_world_snapshot_event(&scene, mirror, true);
+    assert!(app.deferred_world_mirror.is_some());
+    assert!(app.project_state.scenes[0].get("entities").is_none());
+    assert!(app.project_state.entity_meta_for(3).is_none());
+
+    app.flush_deferred_world_mirror();
+    assert_eq!(app.project_state.scenes[0]["entities"][0]["id"], 7);
+    assert!(app.project_state.entity_meta_for(3).is_some());
+    assert!(app.deferred_world_mirror.is_none());
+    cleanup(&app);
+}
+
+#[test]
+fn save_snapshot_ready_is_not_dumped_into_the_console_log() {
+    let mut app = ready_app();
+    let before = app.log_history.len();
+    app.log_engine_event(&json!({
+        "event": "save_snapshot_ready",
+        "scene": { "entities": [{ "id": 1, "name": "Box" }] }
+    }));
+    assert_eq!(app.log_history.len(), before);
+    cleanup(&app);
+}
+
+#[test]
+fn editor_overlay_merges_screens_and_scene_scripts() {
+    let mut app = ready_app();
+    app.scene_scripts.insert(1, "let a = 1;".to_string());
+    app.ui_screens
+        .player
+        .push(crate::editor::ui_screens::UiScreenEntry::default());
+    let expected_screens = app.ui_screens.player.len();
+    let mut state = ProjectState {
+        scenes: vec![json!({ "id": 1, "name": "Level" })],
+        blueprints: vec![json!({ "id": "bp" })],
+        ..ProjectState::default()
+    };
+    app.collect_editor_state(&mut state);
+    assert_eq!(state.player_ui_screens.len(), expected_screens);
+    assert_eq!(state.scenes[0]["sceneScriptRhai"], "let a = 1;");
+    assert_eq!(state.blueprints[0]["id"], "bp");
     cleanup(&app);
 }
 

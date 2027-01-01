@@ -40,6 +40,7 @@ state_EntityPropertiesState:
   projectType: 2D | 3D
   selectedEntity: transform + física + animaciones
   multiSelectedIds: number[]
+  multi_actions: [Fuse entities (permanent, undoable), Export fused as .glb (temporary virtual fusion for export only, scene untouched), Delete]
   flags:
     - isScenario / isCharacter / isEnvironment / isPlayer
     - isEditorCamera / isCollider / isExecutionArea / isProjectile

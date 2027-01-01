@@ -3,8 +3,8 @@
 use glam::{Vec3, Vec4};
 
 use crate::engine3d::config_3d::blueprint_geometry::BlueprintGeometry;
+use crate::engine3d::config_3d::is_gltf_model_path;
 use crate::engine3d::config_3d::placement_ghost::shape_local_bounds;
-use crate::engine3d::config_3d::{is_fbx_model_path, is_gltf_model_path};
 use crate::engine3d::config_compat::ActiveTool;
 use crate::engine3d::ecs::{EntityId, MeshComponent, NonSelectable, StaticModelParts, Transform};
 use crate::engine3d::engine::State;
@@ -122,7 +122,6 @@ fn is_model_file_path(path: &str) -> bool {
     // cargable: `try_ensure_static_model_cached` lo resuelve por registro.
     path.starts_with("model_")
         || is_gltf_model_path(path)
-        || is_fbx_model_path(path)
         || path.to_ascii_lowercase().ends_with(".raiasset")
         || crate::engine3d::assets::registry::is_model_variant_key(path)
 }
@@ -1212,7 +1211,6 @@ mod tests {
         for path in [
             "C:/proyecto/Models/hero.glb",
             "C:/proyecto/Models/hero.gltf",
-            "C:/proyecto/Models/hero.fbx",
             "model_male_base_mesh",
             "model_hero",
             "C:/proyecto/Models/hero.glb#v1a2b3c",
@@ -1240,6 +1238,7 @@ mod tests {
             "",
             "[Player]",
             "C:/proyecto/Textures/albedo.png",
+            "C:/proyecto/Models/hero.fbx",
             "C:/proyecto/readme.txt",
             "C:/proyecto/Models/sin_extension",
         ] {

@@ -7,6 +7,11 @@ pub fn pick_active_save_view(project: &ProjectSaveData) -> Result<ActiveSaveView
         .and_then(|id| project.scenes.iter().find(|s| s.id == id))
         .or_else(|| project.scenes.first())
         .ok_or_else(|| "escenas vacías en manifest".to_string())?;
+    let piece_animations = if active.pieceAnimations.is_empty() {
+        project.pieceAnimations.clone()
+    } else {
+        active.pieceAnimations.clone()
+    };
     Ok(ActiveSaveView {
         world: active.world.clone(),
         entities: active.entities.clone(),
@@ -15,6 +20,7 @@ pub fn pick_active_save_view(project: &ProjectSaveData) -> Result<ActiveSaveView
         config_editor_camera: active.config_editor_camera.clone(),
         sceneId: active.id,
         sceneName: active.name.clone(),
+        pieceAnimations: piece_animations,
     })
 }
 

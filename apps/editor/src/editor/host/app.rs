@@ -1,5 +1,8 @@
 use super::*;
 
+/// Upper bound for deferring an autosave while the camera is being flown.
+const AUTOSAVE_FLY_DEFER_MAX: Duration = Duration::from_millis(750);
+
 impl EditorApplication {
     pub(super) fn request_editor_redraw(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(editor) = self.editor.as_mut() {
@@ -204,21 +207,17 @@ impl EditorApplication {
         false
     }
 
-    /// Procesa eventos del motor que afectan al guardado y a los ajustes de mundo.
+    /// Processes engine events that affect saving and world settings.
     pub(super) fn handle_engine_save_event(&mut self, value: &Value) {
         match value.get("event").and_then(Value::as_str).unwrap_or("") {
-            "save_snapshot_ready" => {
-                let _save_apply =
-                    super::frame_timing::gap_detail_span(super::frame_timing::GapDetail::SaveApply);
-                let scene = value.get("scene").cloned().unwrap_or(Value::Null);
-                if let Some(editor) = self.editor.as_mut() {
-                    editor.app.apply_world_snapshot(&scene);
-                }
-                self.start_save_write(scene);
-            }
             "autosave_tick" => {
-                if let Some(editor) = self.editor.as_mut() {
-                    editor.app.on_autosave_tick();
+                if self.camera_flying() {
+                    // Do not start an autosave in the middle of a camera fly;
+                    // poll_deferred_autosave runs it briefly after the flight.
+                    self.deferred_autosave_deadline
+                        .get_or_insert_with(|| Instant::now() + AUTOSAVE_FLY_DEFER_MAX);
+                } else {
+                    self.start_autosave();
                 }
             }
             "ready" => self.schedule_world_sync(),
@@ -243,6 +242,60 @@ impl EditorApplication {
         }
     }
 
+    /// Applies a save snapshot and, if a save is pending, starts its writer.
+    pub(super) fn handle_save_snapshot(
+        &mut self,
+        scene: Value,
+        mirror: crate::editor::app::SaveSnapshotMirror,
+    ) {
+        let _save_apply =
+            super::frame_timing::gap_detail_span(super::frame_timing::GapDetail::SaveApply);
+        // Keep the MCP event stream informed without cloning the whole scene.
+        crate::editor::mcp::record_editor_event(json!({ "event": "save_snapshot_ready" }));
+        let saving = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .app
+                .pending_save
+                .as_ref()
+                .is_some_and(|pending| pending.state.is_some())
+        });
+        if let Some(editor) = self.editor.as_mut() {
+            editor
+                .app
+                .apply_world_snapshot_event(&scene, mirror, saving);
+        }
+        self.start_save_write(scene);
+    }
+
+    fn camera_flying(&self) -> bool {
+        self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .engine
+                .as_ref()
+                .is_some_and(InProcessEngine::is_editor_camera_flying)
+        })
+    }
+
+    fn start_autosave(&mut self) {
+        if let Some(editor) = self.editor.as_mut() {
+            editor.app.on_autosave_tick();
+        }
+    }
+
+    /// Runs an autosave deferred during camera flight once the camera stops or
+    /// the bounded deferral ends.
+    pub(super) fn poll_deferred_autosave(&mut self) {
+        let Some(deadline) = self.deferred_autosave_deadline else {
+            return;
+        };
+        let now = Instant::now();
+        if autosave_still_deferred(self.camera_flying(), deadline, now) {
+            return;
+        }
+        self.deferred_autosave_deadline = None;
+        self.start_autosave();
+    }
+
     /// Pide un snapshot de mundo tras `ready` (deja aplicar la escena de arranque).
     pub(super) fn schedule_world_sync(&self) {
         let proxy = self.proxy.clone();
@@ -260,13 +313,14 @@ impl EditorApplication {
         let Some(editor) = self.editor.as_mut() else {
             return;
         };
-        let Some((project_dir, mut state, build_target)) = editor.app.take_pending_save() else {
+        let Some((project_dir, state, build_target)) = editor.app.take_pending_save() else {
+            editor.app.flush_deferred_world_mirror();
             return;
         };
         if !build_target {
             editor.app.mark_save_writing();
         }
-        editor.app.collect_editor_state(&mut state);
+        let overlay: crate::editor::app::EditorSaveOverlay = editor.app.capture_save_overlay();
 
         let project_type = editor.app.project_type_string(&state);
         let game_style = editor.app.game_style_string(&state);
@@ -282,7 +336,13 @@ impl EditorApplication {
             .name("save-writer".into())
             .spawn(move || {
                 // A panic must still finish the save, or the editor could never close.
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+                    // Detach the shared snapshot on this worker, never on the UI thread.
+                    let mut state = match Arc::try_unwrap(state) {
+                        Ok(state) => state,
+                        Err(state) => (*state).clone(),
+                    };
+                    crate::editor::app::apply_save_overlay(&mut state, overlay);
                     let target = if build_target {
                         crate::editor::save::SaveTarget::BuildPayload(&project_dir)
                     } else {
@@ -302,9 +362,17 @@ impl EditorApplication {
             });
 
         if let Err(error) = spawned {
+            // The closure (and its state handle) was dropped; the mirror can
+            // apply now without detaching the editor state.
+            editor.app.flush_deferred_world_mirror();
             editor.app.complete_save(Err(format!(
                 "no se pudo crear el hilo de guardado: {error}"
             )));
         }
     }
+}
+
+/// Whether the deferred autosave must keep waiting for the camera flight.
+pub(super) fn autosave_still_deferred(flying: bool, deadline: Instant, now: Instant) -> bool {
+    flying && now < deadline
 }

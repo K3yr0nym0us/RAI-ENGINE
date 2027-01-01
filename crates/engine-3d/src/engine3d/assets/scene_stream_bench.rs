@@ -20,14 +20,14 @@ use crate::engine3d::engine::scene_stream::plan::{EntityFacts, is_essential};
 const SOURCES: &[&str] = &[
     "../../assets/Models/pbr_velociraptor_animated.glb",
     "../../assets/Models/player_demo_model.glb",
-    "../../plugins/worldgen/assets/models/boxwood_wfypfa3ha_high/Boxwood_wfypfa3ha_High_wfypfa3ha_VarA_LOD1.fbx",
-    "../../plugins/worldgen/assets/models/grass_clumps_rbdoo_high/Grass_Clumps_rbdoo_High_rbdoo_VarA_LOD1.fbx",
     "../../plugins/worldgen/assets/models/grass_vegitation_mix_gltf/scene.gltf",
-    "../../plugins/worldgen/assets/models/lady_fern_wdvlditia_high/Lady_Fern_wdvlditia_High_wdvlditia_VarA_LOD1.fbx",
-    "../../plugins/worldgen/assets/models/mossy_log_tjrtcibda_high/Mossy_Log_tjrtcibda_High.fbx",
-    "../../plugins/worldgen/assets/models/mossy_stump_ti3mdirda_high/Mossy_Stump_ti3mdirda_High.fbx",
-    "../../plugins/worldgen/assets/models/tundra_grass_wk2oaeyqx_high/Tundra_Grass_wk2oaeyqx_High_wk2oaeyqx_VarA_LOD1.fbx",
-    "../../plugins/worldgen/assets/models/violet_wood_sorrel_uchkajuia_high/Violet_Wood_Sorrel_uchkajuia_High_uchkajuia_VarA_LOD1.fbx",
+    "../../plugins/worldgen/assets/models/polyhaven/boulder_01/boulder_01.gltf",
+    "../../plugins/worldgen/assets/models/polyhaven/fern_02/fern_02.gltf",
+    "../../plugins/worldgen/assets/models/polyhaven/grass_medium_01/grass_medium_01.gltf",
+    "../../plugins/worldgen/assets/models/polyhaven/tree_stump_01/tree_stump_01.gltf",
+    "../../plugins/worldgen/assets/models/polyhaven/tree_stump_02/tree_stump_02.gltf",
+    "../../plugins/worldgen/assets/models/polyhaven/shrub_02/shrub_02.gltf",
+    "../../plugins/worldgen/assets/models/polyhaven/shrub_03/shrub_03.gltf",
 ];
 /// Models placed around the player; the others are spread into the distance.
 const NEAR_MODELS: usize = 2;

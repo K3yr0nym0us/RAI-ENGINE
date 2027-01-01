@@ -254,7 +254,7 @@ pub struct LayerMipChain {
 ///
 /// Permite llevar los bloques directos a la GPU: sin `bcdec_rs` a RGBA ni
 /// `intel_tex_2` de vuelta a bloques. Solo la usan los assets horneados; los
-/// importadores en caliente (glTF/FBX) siguen entregando RGBA y `layer_mips`.
+/// importadores en caliente (glTF) siguen entregando RGBA y `layer_mips`.
 #[derive(Clone, Debug)]
 pub struct EncodedMipChain {
     /// Lado del mip 0 (cuadrado, potencia de 2).

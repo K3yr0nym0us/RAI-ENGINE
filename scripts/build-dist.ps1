@@ -102,6 +102,7 @@ vpk pack `
     --channel $veloChannel `
     --packTitle "RAI-ENGINE" `
     --packAuthors "Kevin Martinez" `
+    --icon (Join-Path $root "assets\RAI-ENGINE.ico") `
     --outputDir $releases
 if ($LASTEXITCODE -ne 0) { throw "vpk pack fallo" }
 

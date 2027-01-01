@@ -1,6 +1,27 @@
 use super::*;
 
 #[cfg(test)]
+mod autosave_defer_tests {
+    use std::time::{Duration, Instant};
+
+    use super::super::app::autosave_still_deferred;
+
+    #[test]
+    fn autosave_deferral_waits_only_while_flying_and_is_bounded() {
+        let now = Instant::now();
+        let deadline = now + Duration::from_millis(750);
+        assert!(autosave_still_deferred(true, deadline, now));
+        assert!(!autosave_still_deferred(false, deadline, now));
+        assert!(!autosave_still_deferred(
+            true,
+            deadline,
+            deadline + Duration::from_millis(1)
+        ));
+        assert!(!autosave_still_deferred(true, deadline, deadline));
+    }
+}
+
+#[cfg(test)]
 mod window_size_tests {
     use super::window_size_from_monitor;
 

@@ -827,6 +827,41 @@ const RANGES: &[(&str, &str, &str)] = &[
         "max_texture_side",
         "512, 1024 (default), 2048 or 4096 px",
     ),
+    (
+        "export_glb",
+        "fused",
+        "true = temporary in-memory boolean union exported as one mesh (two or more fusible figures/merged entities; scene untouched; non-fusible pieces fail); false/omitted = separate nodes per piece",
+    ),
+    (
+        "set_piece_animation",
+        "clip.duration",
+        "0.05..600.0 seconds",
+    ),
+    (
+        "set_piece_animation",
+        "clip.tracks",
+        "max 128 tracks per clip",
+    ),
+    (
+        "set_piece_animation",
+        "clip.tracks[].keyframes",
+        "max 512 keyframes per track",
+    ),
+    (
+        "set_piece_animation",
+        "clip.tracks[].keyframes[].interpolation",
+        "linear|ease",
+    ),
+    (
+        "play_piece_animation",
+        "reverse",
+        "boolean; reverses playback direction",
+    ),
+    (
+        "scrub_piece_animation",
+        "time",
+        "seconds, clamped to 0..duration",
+    ),
 ];
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Field {

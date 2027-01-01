@@ -3,7 +3,7 @@
 Left sidebar = accordions; viewport = scene. Spanish UI names: scenes=Escenas, mundo=Ajustes del mundo, camera=Cámara, resources=Recursos, entities=Crear entidad, ui=Interfaz de usuario, herramientas=Herramientas, controles=Controles, git=Estado de GIT.
 
 ## Import a 3D model
-"Resources" accordion → "Models" → "Import models" → pick a category tab → "Import in this category" → choose a .glb/.gltf/.fbx file. If it holds several variants, group parts by variant name (category can be changed there) and press "Import variants". The card shows a loader while textures bake; do not delete it until the loader ends.
+"Resources" accordion → "Models" → "Import models" → pick a category tab → "Import in this category" → choose a .glb/.gltf file. If it holds several variants, group parts by variant name (category can be changed there) and press "Import variants". The card shows a loader while textures bake; do not delete it until the loader ends.
 
 ## Textures on figures
 Select the figure → properties window → "Shape" tab → "Texture library" → click a thumbnail; adjust size under "Tiling". CC0 materials shipped with the engine ("Preparing textures n/total" the first time). "Texture image (optional)" loads an own image. To keep own images listed by category: "Resources" → "Textures" → "Manage textures" → category tab → "Import in this category". The project keeps copies of the ones used.

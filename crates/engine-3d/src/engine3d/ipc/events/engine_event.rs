@@ -259,6 +259,10 @@ pub enum EngineEvent {
     TextureArrayExhausted {
         max_layers: u32,
     },
+    /// Scene piece animation clips after an editor edit, undo/redo or load.
+    PieceAnimationsChanged {
+        clips: Vec<crate::engine3d::config_3d::piece_animation::PieceAnimationClip>,
+    },
     /// Clips de animación embebidos en el modelo 3D de una entidad.
     ModelClipsReady {
         id: u32,

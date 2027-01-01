@@ -320,6 +320,7 @@ impl EditorApp {
                 | "scene_stream_progress"
                 | "player_ui_text_boxes_list"
                 | "cut_tool_changed"
+                | "save_snapshot_ready"
                 // Catálogo de clips del modelo: se refleja en el meta de la
                 // entidad, pero como log es un volcado JSON enorme e inútil.
                 | "model_clips_ready"

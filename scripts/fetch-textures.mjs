@@ -169,12 +169,25 @@ async function fetchOriginals(destDir) {
     const files = Object.entries(material)
       .filter(([, file]) => typeof file?.entry === 'string')
       .map(([key, file]) => {
-        const suffix = key === 'color' || key === 'thumb' ? '' : `_${key}`
-        const name = material.id + suffix + path.extname(file.entry).toLowerCase()
-        return { ...file, url: file.url ?? material.url, dest: path.join(destDir, name) }
+        const suffix = key === 'color' ? '' : `_\$\{key\}`
+        const ext = path.extname(file.entry).toLowerCase()
+        const name = material.id + suffix + ext
+        return { ...file, url: file.url ?? material.url, dest: path.join(destDir, name), key }
       })
       .filter((file) => statSync(file.dest, { throwIfNoEntry: false })?.size !== file.size)
     if (files.length > 0) pending.push({ material, files })
+  }
+  // A material with no thumb entry uses its colour map as the thumbnail source.
+  for (const { material, files } of pending) {
+    const hasThumb = files.some((f) => f.key === 'thumb') || existsSync(path.join(destDir, `${material.id}.png`)) || existsSync(path.join(destDir, `${material.id}.jpg`))
+    if (!hasThumb) {
+      const color = path.join(destDir, `${material.id}${path.extname(material.color?.entry ?? '.jpg').toLowerCase()}`)
+      const thumb = path.join(destDir, `${material.id}.png`)
+      if (existsSync(color) && !existsSync(thumb)) {
+        // texture-pack opens by content; keep a copy with .png name for classification.
+        writeFileSync(thumb, readFileSync(color))
+      }
+    }
   }
   if (pending.length === 0) {
     console.log('==> texture library already present, no download')
@@ -219,22 +232,24 @@ async function fetchOriginals(destDir) {
 function writeLicense(libraryDir) {
   const { materials, source, license } = JSON.parse(readFileSync(manifestPath, 'utf8'))
   const line = (m) => {
-    const page = m.download === 'direct' ? m.url : `${source}/view?id=${m.asset}`
+    const page = m.page ?? (m.download === 'direct' ? m.url : `${source}/view?id=${m.asset}`)
     return `${m.id}: ${page}${m.colorGain ? ' (colour darkened)' : ''}`
   }
-  const group = (direct) => materials.filter((m) => (m.download === 'direct') === direct).map(line)
+  const bySource = (name) => materials.filter((m) => (m.source ?? 'ambientCG') === name).map(line)
+  const sources = [...new Set(materials.map((m) => m.source ?? 'ambientCG'))]
+  const labels = {
+    ambientCG: `ambientCG (${source})`,
+    'Poly Haven': 'Poly Haven (https://polyhaven.com)',
+    TextureCan: 'TextureCan (https://www.texturecan.com)',
+  }
+  const blocks = sources.flatMap((name) => ['', `${labels[name] ?? name}:`, ...bySource(name)])
   writeFileSync(
     path.join(libraryDir, 'LICENSE.txt'),
     [
-      `Textures from ambientCG (${source}) and Poly Haven (https://polyhaven.com),`,
+      `Textures from ${sources.map((n) => labels[n] ?? n).join(', ')},`,
       `released under ${license} (https://creativecommons.org/publicdomain/zero/1.0/).`,
       'Recompressed for RAI-ENGINE.',
-      '',
-      'ambientCG:',
-      ...group(false),
-      '',
-      'Poly Haven:',
-      ...group(true),
+      ...blocks,
       '',
     ].join('\n'),
   )
@@ -257,3 +272,4 @@ const packed = spawnSync(
 )
 if (packed.status !== 0) process.exit(packed.status ?? 1)
 writeLicense(library)
+

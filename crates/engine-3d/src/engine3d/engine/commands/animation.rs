@@ -447,8 +447,39 @@ impl State {
             }) => {
                 self.emit_entity_animation_play_state(entity_id);
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+                AnimationCommand::SetPieceAnimation { clip, track_undo },
+            )) => {
+                self.set_piece_animation_clip(clip, track_undo.unwrap_or(true));
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+                AnimationCommand::RemovePieceAnimation { id, track_undo },
+            )) => {
+                self.remove_piece_animation_clip(&id, track_undo.unwrap_or(true));
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+                AnimationCommand::PlayPieceAnimation {
+                    clip_id,
+                    entity_id,
+                    reverse,
+                    preview,
+                },
+            )) => {
+                self.play_piece_animation_clip(&clip_id, reverse, preview, entity_id);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+                AnimationCommand::StopPieceAnimation { clip_id, preview },
+            )) => {
+                self.stop_piece_playbacks(clip_id.as_deref(), preview);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::Animation(
+                AnimationCommand::ScrubPieceAnimation { clip_id, time },
+            )) => {
+                self.scrub_piece_animation_clip(&clip_id, time);
+            }
             other => return Some(other),
         }
         None
     }
 }
+

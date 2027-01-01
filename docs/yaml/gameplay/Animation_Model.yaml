@@ -80,6 +80,26 @@ logical_size_resolution:
 # Clips GLTF 3D
 # ---------------------------------------------------------------------------
 
+piece_animations_3d:
+  description: "Keyframed TRS animation over separate scene pieces (doors, lids, drawers, levers, platforms). No skins. Authored in the editor timeline and played at runtime by stable clip id."
+  data:
+    clip: "{id,name,duration,loop,reverse,tracks[]}"
+    track: "{entity_id,pivot:[x,y,z] local hinge,rest_position,rest_rotation,rest_scale,keyframes[]}"
+    keyframe: "{time,position delta,rotation delta quat [x,y,z,w],scale multiplier,interpolation: linear|ease}"
+  limits:
+    duration_s: "0.05..600"
+    tracks_per_clip: 128
+    keyframes_per_track: 512
+    clips_per_project: 256
+  runtime:
+    commands: [set_piece_animation, remove_piece_animation, play_piece_animation, stop_piece_animation, scrub_piece_animation]
+    preview: "preview=true snapshots transforms and restores them on stop; play mode resets piece clips to rest."
+    rhai: "engine.play_piece_animation(entity_id, clip_id), engine.reverse_piece_animation(entity_id, clip_id), engine.stop_piece_animation(entity_id, clip_id)"
+  persistence:
+    manifest: "pieceAnimations[] in scene/manifest (stable clip ids)."
+  export:
+    glb: "Node TRS animations (no skins); animated pieces exported as separate nodes. Fused export merges static pieces only and keeps animated pieces separate."
+
 gltf_clips:
   discovery: list_gltf_clip_infos / load_model_asset con skinning
   event:
@@ -125,7 +145,7 @@ gltf_clips:
       Head, UpperArm/LowerArm L/R, UpperLeg/LowerLeg L/R); cuello, hombros, manos,
       pies, dedos del pie, `Spine`/`Spine1`/`Chest` y dedos son opcionales (si faltan
       quedan en bind pose). Alias reconocidos: prefijos Mixamo (`mixamorig:`,
-      `mixamorig1:`), FBX `Bip01`/`BN_` y nombres sin separador (p. ej. `Spine2` ->
+      `mixamorig1:`), `Bip01`/`BN_` y nombres sin separador (p. ej. `Spine2` ->
       `Chest`). `HumanoidMap` expone `resolved_count`, `resolved_bones`,
       `missing_bones` y `missing_required`; `RetargetDiagnostics` (gate_passed,
       rejection_reason, mapped_bones, height_ratio, mirrored, alignment,
@@ -410,3 +430,4 @@ do_not:
   - Olvidar set_default_animation tras editar lista de animaciones en UI
   - Reescribir un envío borrado desde el snapshot del motor (las claves del meta son autoritativas por presencia)
   - Ofrecer el botón Enviar en filas de clips recibidos por retarget
+

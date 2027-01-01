@@ -18,7 +18,7 @@ use rai_engine_core::texture_library::{self, Material, Sources};
 use super::shape_texture::{TIERS, downscale_rgba_to_max_side, tier_path};
 
 /// Bump when the cooked bytes change for the same source images.
-const COOK_VERSION: u32 = 2;
+const COOK_VERSION: u32 = 3;
 /// The renderer never samples material maps above this side.
 const MAX_MAP_SIDE: u32 = 2048;
 

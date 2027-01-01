@@ -194,7 +194,7 @@ fn texture_label(json: &Value, index: usize, labels: &HashMap<usize, Vec<String>
 /// Lists the textures of a model source (`.glb` embedded or `.gltf`).
 ///
 /// # Errors
-/// Unsupported containers (`.fbx`) and unreadable files return a readable
+/// Unsupported formats and unreadable files return a readable
 /// message for the window hint.
 pub fn list_model_textures(source_path: &Path) -> Result<Vec<ModelTextureInfo>, String> {
     let extension = source_path

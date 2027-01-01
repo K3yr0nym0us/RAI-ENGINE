@@ -48,7 +48,7 @@ pub struct CpuModelMeshPart {
     /// glTF `normalTexture.scale` (1.0 en rutas sin ese dato). Viaja al shader
     /// en `emissive_factor.w` del instance y se persiste en el chunk Material.
     pub normal_scale: f32,
-    /// glTF `alphaMode`/`alphaCutoff` (0/0.5 en FBX y rutas sin dato); viajan en
+    /// glTF `alphaMode`/`alphaCutoff` (0/0.5 en rutas sin dato); viajan en
     /// `alpha_params` del instance y se persisten en el chunk Material.
     pub alpha_mode: u8,
     pub alpha_cutoff: f32,

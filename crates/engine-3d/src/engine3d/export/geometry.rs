@@ -26,6 +26,8 @@ pub(crate) struct PrimitiveGeometry {
 }
 
 pub(crate) struct EntityGeometry {
+    /// Source entity id (`0` for virtual/fused geometry).
+    pub entity_id: EntityId,
     pub name: String,
     pub position: Vec3,
     pub rotation: Quat,
@@ -192,6 +194,7 @@ pub(crate) fn collect_scene(
             continue;
         }
         entities.push(EntityGeometry {
+            entity_id: id,
             name,
             position: frame.position,
             rotation: frame.rotation,
@@ -199,6 +202,65 @@ pub(crate) fn collect_scene(
         });
     }
 
+    CollectedScene {
+        entities,
+        bounds_min: bounds.min,
+        bounds_max: bounds.max,
+        warnings,
+    }
+}
+
+/// Collects one already-fused merged mesh exactly as [`collect_scene`] would
+/// after a real fusion, without touching any world or registry. The fused
+/// entity has identity rotation and unit scale, inherits `pbr` from the first
+/// source like fusion does, and the mesh is already centered on `position`.
+pub(crate) fn collect_virtual_merged_scene(
+    name: String,
+    mesh: &crate::engine3d::merge::data::MergedMesh,
+    position: Vec3,
+    pbr: Option<SurfacePbr>,
+) -> CollectedScene {
+    let mut entities = Vec::new();
+    let mut bounds = Bounds {
+        min: Vec3::MAX,
+        max: Vec3::MIN,
+    };
+    let mut warnings = Vec::new();
+    let frame = Frame {
+        position,
+        rotation: Quat::IDENTITY,
+        scale: Vec3::ONE,
+        inv_scale: Vec3::ONE,
+        mirrored: false,
+    };
+    let owner = format!("\"{name}\"");
+    let mut sink = EntitySink {
+        primitives: Vec::new(),
+        bounds: &mut bounds,
+        part_error: false,
+    };
+    for sub in &mesh.submeshes {
+        let raw = RawSubmesh {
+            color: sub.color,
+            texture_path: clean_texture_path(sub.texture_path.as_deref()),
+            positions: &sub.positions,
+            normals: &sub.normals,
+            uvs: &sub.uvs,
+            indices: &sub.indices,
+        };
+        collect_primitive(&raw, pbr, &frame, &mut sink, &mut warnings, &owner);
+    }
+    if !sink.primitives.is_empty() {
+        entities.push(EntityGeometry {
+            entity_id: 0,
+            name,
+            position: frame.position,
+            rotation: frame.rotation,
+            primitives: sink.primitives,
+        });
+    } else if !sink.part_error {
+        warnings.push(format!("Entity {owner} skipped: it has no geometry"));
+    }
     CollectedScene {
         entities,
         bounds_min: bounds.min,

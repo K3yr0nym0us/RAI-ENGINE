@@ -6,6 +6,7 @@ use super::defaults::*;
 
 pub(super) const COMMANDS: &[&str] = &[
     "spawn_cached_model",
+    "spawn_model_pack",
     "load_model_asset",
     "analyze_model_asset",
     "remove_model_asset",
@@ -73,5 +74,11 @@ pub enum ModelsCommand {
     /// atado a su escena y se mantiene disponible en todas.
     GlobalizeModel {
         model_id: String,
+    },
+    /// Spawns all parts of a bundled model pack as separate entities.
+    SpawnModelPack {
+        model_id: String,
+        #[serde(default)]
+        position: [f32; 3],
     },
 }

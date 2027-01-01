@@ -6,6 +6,11 @@ pub(super) const COMMANDS: &[&str] = &[
     "set_animation_root_motion",
     "set_retarget_source",
     "remove_retarget_source",
+    "set_piece_animation",
+    "remove_piece_animation",
+    "play_piece_animation",
+    "stop_piece_animation",
+    "scrub_piece_animation",
 ];
 
 #[derive(Debug, Deserialize)]
@@ -41,4 +46,41 @@ pub enum AnimationCommand {
         #[serde(default)]
         clip_id: Option<String>,
     },
+    /// Upsert a scene piece animation clip (door, lid, drawer...).
+    SetPieceAnimation {
+        clip: crate::engine3d::config_3d::piece_animation::PieceAnimationClip,
+        /// Record an undo step (editor timeline edits). Defaults to true.
+        #[serde(default)]
+        track_undo: Option<bool>,
+    },
+    /// Remove a piece animation clip by stable id.
+    RemovePieceAnimation {
+        id: String,
+        #[serde(default)]
+        track_undo: Option<bool>,
+    },
+    /// Play a piece clip forward or reverse (preview = true for the editor
+    /// timeline: transforms are restored on stop).
+    PlayPieceAnimation {
+        clip_id: String,
+        #[serde(default)]
+        entity_id: Option<u32>,
+        #[serde(default)]
+        reverse: bool,
+        #[serde(default)]
+        preview: bool,
+    },
+    /// Stop one piece clip (clip_id) or every active clip.
+    StopPieceAnimation {
+        #[serde(default)]
+        clip_id: Option<String>,
+        #[serde(default)]
+        preview: bool,
+    },
+    /// Hold a piece clip at 	ime seconds (scrub in the editor timeline).
+    ScrubPieceAnimation {
+        clip_id: String,
+        time: f32,
+    },
 }
+

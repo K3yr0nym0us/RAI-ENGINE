@@ -56,6 +56,7 @@ pub(crate) mod model_split_modal;
 mod number_draft;
 /// Modal flotante del editor de emisores de partículas (F5), dentro del viewport.
 pub(crate) mod particles_config_modal;
+pub(crate) mod piece_timeline_panel;
 pub(crate) mod plugin_ui_modal;
 /// Cuerpo de la ventana nativa del catálogo de plugins.
 pub(crate) mod plugins_modal;

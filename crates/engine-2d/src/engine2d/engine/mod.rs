@@ -25,6 +25,7 @@ mod texture_purge;
 pub mod tick;
 pub mod types;
 pub mod undo_entity;
+pub mod undo_history;
 pub mod vulkan_render;
 
 use audio::AudioSlot;
@@ -309,9 +310,9 @@ pub struct State {
     /// Almacén de fondos registrados para reutilización en el editor.
     pub background_store: rai_engine_core::resource_id::AssetStore,
     /// Historial simple para deshacer cambios del editor.
-    pub undo_stack: Vec<UndoAction>,
+    pub undo_stack: undo_history::UndoStack,
     /// Historial para rehacer (Ctrl+Y). Se limpia al registrar una acción nueva.
-    pub redo_stack: Vec<UndoAction>,
+    pub redo_stack: undo_history::UndoStack,
     /// Evita registrar nuevas entradas de undo mientras se está aplicando una.
     pub is_applying_undo: bool,
     // ── Debug metrics ────────────────────────────────────────────────────────
@@ -414,6 +415,7 @@ impl State {
             rotation,
             scale,
         });
+        self.sync_editor_scenes_undo_dirty_to_renderer();
     }
 
     pub fn push_undo_transforms(&mut self, items: Vec<EntityTransformSnapshot>) {
@@ -425,13 +427,15 @@ impl State {
         }
         self.undo_stack
             .push(UndoAction::RestoreTransforms { items });
+        self.sync_editor_scenes_undo_dirty_to_renderer();
     }
 
     pub fn apply_undo(&mut self) {
-        let Some(action) = self.undo_stack.pop() else {
+        let Some((action, before, after)) = self.undo_stack.pop_with_boundary() else {
             return;
         };
         self.is_applying_undo = true;
+        self.redo_stack.set_replay(before, after);
         match action {
             UndoAction::RestoreTransform {
                 id,
@@ -519,14 +523,18 @@ impl State {
                 self.restore_player_ui_hud_undo_snapshot(*snapshot);
             }
         }
+        self.redo_stack.clear_replay();
         self.is_applying_undo = false;
+        self.sync_editor_scenes_undo_dirty_to_renderer();
     }
 
     pub fn apply_redo(&mut self) {
-        let Some(action) = self.redo_stack.pop() else {
+        let Some((action, before, after)) = self.redo_stack.pop_with_boundary() else {
             return;
         };
         self.is_applying_undo = true;
+        self.undo_stack.set_current(after);
+        self.undo_stack.set_replay(before, after);
         match action {
             UndoAction::RestoreTransform {
                 id,
@@ -614,7 +622,9 @@ impl State {
                 self.restore_player_ui_hud_undo_snapshot(*snapshot);
             }
         }
+        self.undo_stack.clear_replay();
         self.is_applying_undo = false;
+        self.sync_editor_scenes_undo_dirty_to_renderer();
     }
 
     // ── Resize ───────────────────────────────────────────────────────────────

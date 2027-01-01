@@ -29,11 +29,23 @@ enum Kind {
 }
 
 /// Role and packed name of an original file; `None` for anything else.
+/// Role and packed name of an original file; `None` for anything else.
 fn classify(name: &str) -> Option<(Kind, String)> {
-    if let Some(id) = name.strip_suffix(".png") {
+    let (stem, ext) = name.rsplit_once('.')?;
+    let ext = ext.to_ascii_lowercase();
+    if !matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp") {
+        return None;
+    }
+    // Thumbnails: `<id>_thumb.<ext>` or legacy `<id>.png` with no role suffix.
+    if let Some(id) = stem.strip_suffix("_thumb") {
         return Some((Kind::Thumbnail, format!("{id}_thumb.webp")));
     }
-    let stem = name.strip_suffix(".jpg")?;
+    let is_role = ["_normal", "_roughness", "_metalness", "_color", "_diff"]
+        .iter()
+        .any(|s| stem.ends_with(s));
+    if !is_role && matches!(ext.as_str(), "png") {
+        return Some((Kind::Thumbnail, format!("{stem}_thumb.webp")));
+    }
     Some(if stem.ends_with("_normal") {
         (Kind::Normal, format!("{stem}.jpg"))
     } else if stem.ends_with("_roughness") {

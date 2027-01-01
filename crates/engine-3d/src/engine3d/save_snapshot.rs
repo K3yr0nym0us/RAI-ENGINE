@@ -4,7 +4,7 @@ use crate::engine3d::assets::registry::relative_manifest_path_for;
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::{
     EngineEvent, SaveAssetRefSnapshot, SavePlayerUiTextBoxSnapshot, SaveSceneSnapshotPayload,
-    SaveWorldSnapshot, send_event,
+    SaveWorldSnapshot, send_event, try_send_save_snapshot,
 };
 use crate::engine3d::save_entity_3d::{
     build_config_camera_snapshot, build_config_editor_camera_snapshot, build_entity_3d_snapshot,
@@ -19,10 +19,12 @@ impl State {
         scene
     }
 
-    pub fn export_save_snapshot(&self) {
-        send_event(&EngineEvent::SaveSnapshotReady {
-            scene: Box::new(self.save_snapshot_payload()),
-        });
+    pub fn export_save_snapshot(&mut self) {
+        self.undo_stack.capture_save_mark();
+        let scene = Box::new(self.save_snapshot_payload());
+        if let Err(scene) = try_send_save_snapshot(scene) {
+            send_event(&EngineEvent::SaveSnapshotReady { scene });
+        }
     }
 
     pub fn build_save_scene_snapshot(&self) -> SaveSceneSnapshotPayload {
@@ -102,6 +104,7 @@ impl State {
             config_editor_camera: build_config_editor_camera_snapshot(self),
             camera2d: None,
             sprites: Vec::new(),
+            piece_animations: self.piece_clips.clone(),
             other_scenes: Vec::new(),
             models: self
                 .model_store

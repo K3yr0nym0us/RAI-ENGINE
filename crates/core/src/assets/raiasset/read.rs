@@ -60,7 +60,12 @@ pub fn read_raiasset(bytes: Vec<u8>) -> std::io::Result<RaiassetFile> {
     let source_ext = match bytes[13] {
         0 => SourceExt::Glb,
         1 => SourceExt::Gltf,
-        2 => SourceExt::Fbx,
+        2 => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "assets FBX ya no soportados: reconvierte el modelo a .glb/.gltf",
+            ));
+        }
         3 => SourceExt::Unknown,
         other => {
             return Err(std::io::Error::new(

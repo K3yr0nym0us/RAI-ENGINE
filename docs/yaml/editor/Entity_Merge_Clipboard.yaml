@@ -4,7 +4,7 @@ scope: 3D editor only
 context_menu:
   trigger: right click without camera drag (emitters keep opening their properties)
   placement: # physical pixels of the click, clamped to the viewport
-    with_targets: cursor moves once to the viewport centre and the menu unfolds right/down from it; the engine recentres the camera on the selection (not for the sun)
+    with_targets: cursor moves once to the viewport centre and the menu unfolds right/down from it; clicking or right-clicking never moves the camera
     empty_space: at the click point
   style: flat rows from the ui_kit context menu (no filled buttons), dividers between groups
   target: # desktop convention; the engine shows the target as selected
@@ -14,6 +14,8 @@ context_menu:
   options_in_order:
     - fuse_entities: only with two or more; disabled unless all are figures or merged
     - properties: only with exactly one target
+    - export_glb: exports the selection as separate nodes
+    - export_glb_fused: only with two or more; exports as if fused without touching the scene; disabled unless all are figures or merged
     - copy: only if some target is copyable
     - paste: only with a non-empty clipboard
     - delete: last, separated, only if some target is deletable; own confirmation modal
@@ -28,6 +30,22 @@ fusion:
   placement_obstacle: one box per source part, so openings stay free
   failure: error message; the originals are left untouched
   command: fuse_entities
+
+fused_glb_export:
+  purpose: export several not-yet-fused pieces as if they had been fused, without fusing them in the scene
+  command: export_glb { ids, path, max_texture_side?, fused: true }
+  output: identical to fuse_entities followed by export_glb (same boolean union, hidden face removal, rounded/cut geometry, materials/textures per piece, transforms, shared pivot, one node named after the first piece)
+  virtual_only: the fused mesh is CPU data created on the background export worker and discarded when the export finishes (success, error or cancel)
+  scene: untouched # no entity created/removed/modified, no undo/redo entry, not dirty, no id consumed, never in save/autosave, lists, hierarchy, physics or MCP queries
+  fusible: [figures, merged entities] # rounded, sculpted and cut pieces included
+  excluded: [imported models, characters, NPC, player] # clear error naming the piece; never silently dropped
+  requirement: two or more pieces
+  failure: clear error (or glb_exported error) and no file written; scene stays untouched
+  background: export_glb task on the export worker thread (boolean union + texture/GLB encoding); cancels with the export job on scene change/shutdown
+  ui:
+    - 3D viewport context menu (two or more targets): «Export fused as .glb» (separate from permanent «Fuse entities»)
+    - Entity properties multi-selection panel: «Export fused as .glb» button with note that it only affects the export
+  mcp: export_glb field fused (see describe_command range)
 
 clipboard:
   copyable: [figures, merged entities, imported models]
@@ -59,9 +77,11 @@ manifest:
   limits: { vertices: 200000, indices: 600000, submeshes: 64, parts: 512 }
   validation: untrusted on load (finite values, matching lengths, index range)
 
-engine_commands: [fuse_entities, copy_entities, paste_entities, delete_entities, set_sun_hidden, capture_blueprint_geometry]
-engine_events: [viewport_context_menu, entities_copied, entities_pasted, sun_visibility, blueprint_geometry]
+engine_commands: [fuse_entities, copy_entities, paste_entities, delete_entities, set_sun_hidden, capture_blueprint_geometry, export_glb]
+engine_events: [viewport_context_menu, entities_copied, entities_pasted, sun_visibility, blueprint_geometry, glb_exported]
 sources:
   - crates/engine-3d/src/engine3d/merge/
+  - crates/engine-3d/src/engine3d/export/
   - apps/editor/src/editor/ui/viewport_menu.rs
   - apps/editor/src/editor/ui/entity_delete.rs
+  - apps/editor/src/editor/glb_export.rs

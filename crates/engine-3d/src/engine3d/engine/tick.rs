@@ -318,6 +318,7 @@ impl State {
             self.autosave_last_tick = now;
         }
         self.update_scripts();
+        self.update_piece_animations(self.delta_time);
         self.apply_plane_tool_held_rotation();
         // Terraforming: held-button sculpting at a constant rate.
         self.terraform_tick();

@@ -27,5 +27,3 @@ pub use self::material::*;
 pub use self::play::*;
 pub use self::skeleton::*;
 pub use self::types::*;
-
-pub use crate::engine3d::config_3d::model_asset_fbx::fbx_skinned_play_forward_xz;

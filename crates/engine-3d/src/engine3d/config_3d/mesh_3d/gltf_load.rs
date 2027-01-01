@@ -40,10 +40,7 @@ pub fn load_model_file(
                 load_gltf(gpu, path, normalize_to_extent)
             }
         }
-        "fbx" => super::super::mesh_3d_fbx::load_fbx(gpu, path, normalize_to_extent),
-        other => Err(format!(
-            "formato no soportado: .{other} (usa .glb, .gltf o .fbx)"
-        )),
+        other => Err(format!("formato no soportado: .{other} (usa .glb o .gltf)")),
     }
 }
 
@@ -105,22 +102,7 @@ pub fn preload_model_cpu_bundle(
             };
             Ok((parts, anim_asset, play_parts))
         }
-        "fbx" => {
-            let parts = super::super::mesh_3d_fbx::load_fbx_cpu(path, None)?;
-            let play_parts = if options.warm_play_character {
-                Some(super::super::mesh_3d_fbx::load_fbx_cpu(
-                    path,
-                    Some(crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_BODY_HEIGHT),
-                )?)
-            } else {
-                None
-            };
-            let anim_asset = model_asset::load_model_asset(path, None);
-            Ok((parts, anim_asset, play_parts))
-        }
-        other => Err(format!(
-            "formato no soportado: .{other} (usa .glb, .gltf o .fbx)"
-        )),
+        other => Err(format!("formato no soportado: .{other} (usa .glb o .gltf)")),
     }
 }
 
@@ -634,7 +616,7 @@ pub fn load_gltf_cpu_from_file(
 ) -> Result<Vec<CpuModelMeshPart>, String> {
     // GLB con skinning: el bind pose es la única colocación válida de las piezas.
     // Los nodos de malla pueden colgar fuera del esqueleto y no llevar la transform
-    // que las sitúa (p. ej. export FBXglTF de Sketchfab: pelo en el origen, arma
+    // que las sitúa (p. ej. export glTF de Sketchfab: pelo en el origen, arma
     // desplazada), así que se evalúa con la misma paleta que dibuja el skinning.
     let asset = if model_asset::gltf_needs_model_asset(file) {
         model_asset::load_model_asset_from_gltf(file, normalize_to_extent)

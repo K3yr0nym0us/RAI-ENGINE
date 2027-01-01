@@ -379,6 +379,11 @@ pub fn apply_loaded_proyect_3d_with_scene(
     project: &ProjectSaveData,
     forced_scene: Option<&SavedScene>,
 ) -> Result<ActiveSaveView, String> {
+    if let Some(fbx_path) = project_fbx_reference(project) {
+        return Err(format!(
+            "Modelo FBX no soportado: «{fbx_path}». Convierte el modelo a .glb o .gltf e impórtalo de nuevo."
+        ));
+    }
     let load_started_at = Instant::now();
     let mut step_started = Instant::now();
     state.cancel_scene_stream();
@@ -424,6 +429,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
     // que se vuelve a registrar aquí (idempotente; sin bake cae al GLB).
     let _ = crate::engine3d::assets::raptor_bake::ensure_demo_raptor_model(state);
     crate::engine3d::assets::weapon_demo_models::ensure_weapon_demo_models(state);
+    crate::engine3d::assets::bundled_environment_models::ensure_bundled_environment_models(state);
     let game_style = project.gameStyle.as_str();
     let blueprints = &project.blueprints;
     let burst_load = needs_scene_burst_load(game_style, &view);
@@ -1108,6 +1114,12 @@ pub fn apply_loaded_proyect_3d_with_scene(
             state.set_ui_screen_catalog(kind, &screens);
         }
     }
+    let clips = if view.pieceAnimations.is_empty() {
+        project.pieceAnimations.clone()
+    } else {
+        view.pieceAnimations.clone()
+    };
+    state.set_piece_clips_silent(clips);
     restore_entity_sockets_after_scene_load(state, &view);
     restore_entity_bone_physics_after_scene_load(state, &view);
     restore_entity_projectile_config_after_scene_load(state, &view);

@@ -223,13 +223,6 @@ impl RigReference {
 /// Skin bind globals, or `None` when the inverse bind matrices are missing or
 /// placeholders (they must reproduce the proportions of the skeleton).
 fn skin_bind_globals(asset: &ModelAsset, map: &HumanoidMap, rest: &[Mat4]) -> Option<Vec<Mat4>> {
-    let fbx = asset.joint_gltf_nodes.is_empty();
-    // FBX bakes `geometry_to_world` into the vertices and its inverse bind
-    // matrices start from geometry space.
-    let mesh_world = match asset.parts.first() {
-        Some(part) if fbx => part.mesh_bind_world,
-        _ => Mat4::IDENTITY,
-    };
     let skin: Vec<Mat4> = rest
         .iter()
         .enumerate()
@@ -238,7 +231,7 @@ fn skin_bind_globals(asset: &ModelAsset, map: &HumanoidMap, rest: &[Mat4]) -> Op
                 .inverse_bind
                 .get(joint)
                 .and_then(model_asset::mat4_from_ibm_inverse)
-                .map_or(*rest, |global| mesh_world * global)
+                .unwrap_or(*rest)
         })
         .collect();
     let torso_over_thigh = |globals: &[Mat4]| -> Option<f32> {

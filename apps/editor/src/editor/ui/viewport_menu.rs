@@ -203,10 +203,13 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     let mut delete = false;
     let mut properties = None;
     let mut export_glb = false;
+    let mut export_fused_glb = false;
+    let mut open_timeline = false;
     let mut convert_group: Option<(Vec<u64>, Vec<String>)> = None;
     let mut close = false;
     let can_copy = menu.targets.iter().any(|t| t.can_copy);
     let can_delete = menu.targets.iter().any(|t| t.entity.blocked.is_none());
+    let can_fuse = menu.targets.iter().all(|t| t.can_fuse);
 
     // Like an OS menu, it unfolds right and down from the cursor: at the click
     // over empty space, at the viewport centre (where the cursor went) otherwise.
@@ -243,7 +246,6 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                         ));
                     }
                     widgets::menu_divider(ui);
-                    let can_fuse = menu.targets.iter().all(|t| t.can_fuse);
                     let row = widgets::menu_row(
                         ui,
                         icons::LINK,
@@ -273,9 +275,8 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                 {
                     properties = Some(target.entity.id);
                 }
-                if app.cli.context.is_3d()
-                    && !menu.targets.is_empty()
-                    && widgets::menu_row(
+                if app.cli.context.is_3d() && !menu.targets.is_empty() {
+                    if widgets::menu_row(
                         ui,
                         icons::DOWNLOAD_SIMPLE,
                         tr(locale, "Export as .glb"),
@@ -283,9 +284,49 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                         true,
                     )
                     .clicked()
-                {
-                    export_glb = true;
-                    close = true;
+                    {
+                        export_glb = true;
+                        close = true;
+                    }
+                    if menu.targets.len() >= 2 {
+                        let row = widgets::menu_row(
+                            ui,
+                            icons::DOWNLOAD_SIMPLE,
+                            tr(locale, "Export fused as .glb"),
+                            theme::SUCCESS,
+                            can_fuse,
+                        );
+                        if row.clicked() {
+                            export_fused_glb = true;
+                            close = true;
+                        }
+                        if !can_fuse {
+                            row.on_hover_text(tr(
+                                locale,
+                                "Only figures and merged entities can be fused",
+                            ));
+                        } else {
+                            row.on_hover_text(tr(
+                                locale,
+                                "Fuses a temporary copy for the export only; the scene is not modified",
+                            ));
+                        }
+                    }
+                }
+                if app.cli.context.is_3d() {
+                    widgets::menu_divider(ui);
+                    if widgets::menu_row(
+                        ui,
+                        icons::FILM_STRIP,
+                        tr(locale, "Piece animation timeline"),
+                        theme::ACCENT,
+                        true,
+                    )
+                    .clicked()
+                    {
+                        open_timeline = true;
+                        close = true;
+                    }
                 }
                 if !menu.targets.is_empty() && (can_copy || menu.can_paste) {
                     widgets::menu_divider(ui);
@@ -332,7 +373,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         close = true;
     }
     if delete {
-        let targets: Vec<DeleteTarget> = menu.targets.into_iter().map(|t| t.entity).collect();
+        let targets: Vec<DeleteTarget> = menu.targets.iter().map(|t| t.entity.clone()).collect();
         app.viewport_menu.confirm = Some(group_dialog(locale, &targets));
         close = true;
     }
@@ -353,10 +394,29 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         app.send_engine(command);
         close = true;
     }
+    if open_timeline {
+        app.timeline.open = true;
+        if let Some(target) = menu.targets.first()
+            && let Some(clip) = crate::editor::piece_animation::load_clips(app)
+                .into_iter()
+                .find(|clip| {
+                    clip.tracks
+                        .iter()
+                        .any(|t| t.entity_id == target.entity.id as u32)
+                })
+        {
+            app.timeline.selected_clip = Some(clip.id);
+            app.timeline.selected_track = Some(target.entity.id as u32);
+        }
+        close = true;
+    }
     if close {
         app.viewport_menu.open = None;
     }
     if export_glb {
         crate::editor::glb_export::export_selection(app, &ids, &names);
+    }
+    if export_fused_glb {
+        crate::editor::glb_export::export_fused_selection(app, &ids, &names);
     }
 }

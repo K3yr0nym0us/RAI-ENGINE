@@ -1,0 +1,19 @@
+Bundled environment models (PolyHaven, CC0 1.0)
+=============================================
+These models were downloaded from PolyHaven and are licensed under CC0 1.0.
+License: https://polyhaven.com/license
+Textures are kept at 4K as provided.
+
+- Anthurium Botany 01 (Rob Tuytel, Rico Cilliers) - https://polyhaven.com/a/anthurium_botany_01
+- Calathea Orbifolia 01 (Rob Tuytel, Rico Cilliers) - https://polyhaven.com/a/calathea_orbifolia_01
+- Island Tree 02 (Rob Tuytel, Rico Cilliers) - https://polyhaven.com/a/island_tree_02
+- Modular Chainlink Fence (James Ray Cock, Amal Kumar) - https://polyhaven.com/a/modular_chainlink_fence
+- Modular Factory Facade (James Ray Cock) - https://polyhaven.com/a/modular_factory_facade
+- Modular Fire Escape (Juniix) - https://polyhaven.com/a/modular_fire_escape
+- Modular Fort 01 (Rico Cilliers) - https://polyhaven.com/a/modular_fort_01
+- Modular Urban Apartments Facade (James Ray Cock) - https://polyhaven.com/a/modular_urban_apartments_facade
+- Modular Wooden Pier (Rico Cilliers) - https://polyhaven.com/a/modular_wooden_pier
+- Namaqualand Boulder 03 (Jenelle van Heerden, Dario Barresi) - https://polyhaven.com/a/namaqualand_boulder_03
+- Nettle Plant (Rob Tuytel, Rico Cilliers) - https://polyhaven.com/a/nettle_plant
+- Rock 09 (Jenelle van Heerden) - https://polyhaven.com/a/rock_09
+- Shrub 04 (Rico Cilliers) - https://polyhaven.com/a/shrub_04

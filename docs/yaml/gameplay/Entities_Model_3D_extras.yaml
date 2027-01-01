@@ -110,7 +110,7 @@ player_pick_aabb:
   invariant: |
     El AABB de picking, el gizmo y el foco de cámara del jugador usan los bounds de
     la variante `::play_character` (normalizada a PLAY_CHARACTER_BODY_HEIGHT), nunca
-    los de la biblioteca base. Los bounds base están en las unidades del GLB/FBX
+    los de la biblioteca base. Los bounds base están en las unidades del GLB/GLTF
     original; al combinarlos con la escala ya ajustada al jugador la caja queda
     desplazada y el cursor deja de detectar el cuerpo visible.
   cached: |

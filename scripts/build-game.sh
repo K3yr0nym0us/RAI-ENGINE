@@ -458,6 +458,14 @@ if [ "$engine_final" = "3D" ]; then
             echo "==> asset runtime incluido: assets/Models/$name"
         fi
     done
+
+    for dir_name in environment packs; do
+        src_dir="$root/assets/Models/$dir_name"
+        if [ -d "$src_dir" ]; then
+            cp -R "$src_dir" "$out_abs/assets/Models/$dir_name"
+            echo "==> asset runtime incluido: assets/Models/$dir_name"
+        fi
+    done
     for name in Brick_Wall_BaseColor.jpg FootBall_BaseColor.jpg; do
         src="$root/assets/$name"
         if [ -f "$src" ]; then

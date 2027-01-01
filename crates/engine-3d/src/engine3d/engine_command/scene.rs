@@ -121,5 +121,11 @@ pub enum SceneCommand {
         /// Longest texture side in pixels: 512, 1024 (default), 2048 or 4096.
         #[serde(default)]
         max_texture_side: Option<u32>,
+        /// Boolean-union the selection in memory before exporting so the file
+        /// matches "fuse then export" while the scene stays untouched. Requires
+        /// two or more fusible figures/merged entities; non-fusible pieces fail
+        /// explicitly.
+        #[serde(default)]
+        fused: bool,
     },
 }

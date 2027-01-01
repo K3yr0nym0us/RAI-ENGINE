@@ -17,7 +17,7 @@ Relacionado con: `docs/yaml/assets/Raiasset_Format.yaml` (horneado por tier),
   con `lz4_flex::decompress_into` al tamaño exacto. Offsets/tamaños usan `usize::try_from` y
   `checked_add`; un rango inválido devuelve `InvalidData` sin wrap ni pánico.
 - **Imágenes:** `assets::image_decode` aplica `MAX_IMAGE_SIDE = 16_384` px por lado y
-  `MAX_IMAGE_ALLOC_BYTES = 512 MiB` de `max_alloc` en decodificadores FBX/glTF, HUD/UI,
+  `MAX_IMAGE_ALLOC_BYTES = 512 MiB` de `max_alloc` en decodificadores glTF, HUD/UI,
   sprites/fondos y terreno.
 - **Rhai:** `SCRIPT_MAX_OPERATIONS = 250_000`, `SCRIPT_MAX_STRING_BYTES = 1 MiB`,
   `SCRIPT_MAX_ARRAY_LEN = 100_000`, `SCRIPT_MAX_MAP_ENTRIES = 10_000` y

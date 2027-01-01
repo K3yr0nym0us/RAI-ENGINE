@@ -97,6 +97,11 @@ pub enum UndoAction {
         before: Vec<crate::engine3d::config_3d::terraform::TerraformMeshSnapshot>,
         stroke: Vec<rai_engine_core::terraform::TerraformSegment>,
     },
+    /// Scene piece animation clips before/after an editor edit.
+    RestorePieceAnimations {
+        before: Vec<crate::engine3d::config_3d::piece_animation::PieceAnimationClip>,
+        after: Vec<crate::engine3d::config_3d::piece_animation::PieceAnimationClip>,
+    },
 }
 
 #[derive(Clone)]

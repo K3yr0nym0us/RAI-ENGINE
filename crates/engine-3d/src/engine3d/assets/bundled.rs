@@ -147,7 +147,7 @@ pub(crate) fn bundled_bake_header_state(precocido: &Path, source: &Path) -> Bund
     bundled_bake_state_inner(precocido, source, false)
 }
 
-/// Hornea un modelo fuente (FBX/GLB) a un `.raiasset` en `out` con el pipeline
+/// Hornea un modelo fuente (GLB/GLTF) a un `.raiasset` en `out` con el pipeline
 /// de importación actual. La escritura es atómica (tmp + rename), así un
 /// precocido corrupto previo se reemplaza entero, nunca parcialmente.
 pub(crate) fn bake_model_source_to_raiasset(
@@ -371,7 +371,7 @@ pub mod bake_tests {
 #[cfg(test)]
 mod bake_load_tests {
     //! El `.raiasset` del jugador se sirve entero desde disco: cargarlo no puede
-    //! volver a importar el FBX/GLB de origen.
+    //! volver a importar el GLB/GLTF de origen.
 
     use super::*;
     use crate::engine3d::assets::bake::{bake_to_raiasset, build_bake_input};
@@ -544,7 +544,7 @@ mod bake_load_tests {
         };
         let input = BakeInput {
             category: 2,
-            source_ext: SourceExt::Fbx,
+            source_ext: SourceExt::Glb,
             source_size: size,
             source_mtime_secs: mtime,
             source_sha256: None,
@@ -575,7 +575,7 @@ mod bake_load_tests {
         let dir = std::env::temp_dir().join(format!("rai_bake_state_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("crear dir temporal");
-        let source = dir.join("fuente.fbx");
+        let source = dir.join("fuente.glb");
         std::fs::write(&source, b"fuente de prueba").expect("escribir fuente");
         let (size, mtime) = source_fingerprint(&source);
         let precocido = dir.join("model.raiasset");

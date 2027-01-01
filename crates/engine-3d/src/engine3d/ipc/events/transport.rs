@@ -41,13 +41,35 @@ pub fn send_load_progress(message: &str, step_ms: Option<u64>, total_ms: Option<
     });
 }
 
+/// In-process event the editor's engine thread consumes in FIFO order.
+/// `SaveSnapshot` avoids serializing the huge save snapshot on the main thread.
+pub enum EngineEventSinkItem {
+    Json(String),
+    SaveSnapshot(Box<SaveSceneSnapshotPayload>),
+}
+
 /// Sink en proceso: cuando el editor hospeda el motor, los eventos van por canal en vez
 /// de stdout/stderr y el editor los consume con el mismo JSON.
-static EVENT_SINK: OnceLock<mpsc::Sender<String>> = OnceLock::new();
+static EVENT_SINK: OnceLock<mpsc::Sender<EngineEventSinkItem>> = OnceLock::new();
 
 /// Instala el sink de eventos del editor. Solo tiene efecto la primera vez.
-pub fn install_event_sink(tx: mpsc::Sender<String>) {
+pub fn install_event_sink(tx: mpsc::Sender<EngineEventSinkItem>) {
     let _ = EVENT_SINK.set(tx);
+}
+
+/// Envía el snapshot de guardado sin serializarlo en el hilo principal.
+/// `Err` devuelve el payload para el camino standalone.
+pub fn try_send_save_snapshot(
+    payload: Box<SaveSceneSnapshotPayload>,
+) -> Result<(), Box<SaveSceneSnapshotPayload>> {
+    let Some(sink) = EVENT_SINK.get() else {
+        return Err(payload);
+    };
+    match sink.send(EngineEventSinkItem::SaveSnapshot(payload)) {
+        Ok(()) => Ok(()),
+        Err(mpsc::SendError(EngineEventSinkItem::SaveSnapshot(payload))) => Err(payload),
+        Err(mpsc::SendError(EngineEventSinkItem::Json(_))) => Ok(()),
+    }
 }
 
 /// Parsea un comando IPC desde JSON.
@@ -57,7 +79,7 @@ pub fn parse_command(value: &serde_json::Value) -> Option<EngineCommand> {
 
 fn emit(json: String, silent: bool) {
     if let Some(sink) = EVENT_SINK.get() {
-        let _ = sink.send(json);
+        let _ = sink.send(EngineEventSinkItem::Json(json));
         return;
     }
     if silent {

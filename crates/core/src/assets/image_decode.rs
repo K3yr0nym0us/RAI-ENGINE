@@ -1,4 +1,4 @@
-//! Limited image decoding for model/asset sources (FBX, glTF, HUD textures).
+//! Limited image decoding for model/asset sources (glTF, HUD textures).
 //!
 //! Every decode applies `image::Limits` so malformed or decompression-bomb
 //! images fail with `None` instead of allocating unbounded memory or aborting.

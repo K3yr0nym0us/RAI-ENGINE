@@ -5,7 +5,7 @@ use std::time::Instant;
 use glam::Vec3 as GlamVec3;
 use winit::{dpi::PhysicalSize, window::Window};
 
-use super::{ActiveAnimation, AnimationState, AudioSlot, UndoAction};
+use super::{ActiveAnimation, AnimationState, AudioSlot};
 use crate::engine3d::config_3d::model_animation::{
     ActiveModelClip, GpuSkinnedMeshEntry, ModelAnimationBinding,
 };
@@ -608,8 +608,8 @@ pub struct State {
     pub template_content: rai_engine_core::template_content::TemplateContent,
     pub hud_image_store: HashMap<String, crate::engine3d::hud_image_asset::HudImageAssetMeta>,
     pub background_store: rai_engine_core::resource_id::AssetStore,
-    pub undo_stack: Vec<UndoAction>,
-    pub redo_stack: Vec<UndoAction>,
+    pub undo_stack: crate::engine3d::engine::undo_history::UndoStack,
+    pub redo_stack: crate::engine3d::engine::undo_history::UndoStack,
     pub is_applying_undo: bool,
     pub process_metrics_sampler: rai_engine_core::process_metrics::ProcessMetricsSampler,
     pub metrics_last_emit: Instant,
@@ -790,6 +790,20 @@ pub struct State {
     /// Entidades con la pose bind ya subida a `skinned_gpu_meshes`. Evita recalcular
     /// toda la paleta de joints cada frame cuando no hay clip ni física de huesos.
     pub bind_pose_uploaded: std::collections::HashSet<u32>,
+    /// Scene piece animation clips (doors, lids, drawers...).
+    pub piece_clips: Vec<crate::engine3d::config_3d::piece_animation::PieceAnimationClip>,
+    /// Active piece clip playback (preview timeline or play mode).
+    pub piece_playbacks: std::collections::HashMap<
+        String,
+        crate::engine3d::config_3d::piece_animation::PieceClipPlayback,
+    >,
+    /// Transforms saved before an editor timeline preview so stopping restores them.
+    pub piece_preview_snapshot: Option<
+        std::collections::HashMap<
+            EntityId,
+            crate::engine3d::config_3d::piece_animation::SavedPieceTransform,
+        >,
+    >,
     /// Background `.glb` export (one at a time; joined on scene change/shutdown).
     pub(crate) glb_export: crate::engine3d::export::ExportJob,
     /// Background boolean fusion (one at a time; joined on scene/play/shutdown).

@@ -17,7 +17,7 @@ common: # FORMATO COMUN DE LAS ENTIDADES
   id: number # Generado por el motor
   category: string # Categoria de la entidad
   name: string # Generado por el motor (Editable)
-  model: string # Modelo 3D: model_id importado o ruta .glb|.gltf|.fbx (ver docs/yaml/gameplay/Blueprints_Model_3D.yaml)
+  model: string # Modelo 3D: model_id importado o ruta .glb|.gltf (ver docs/yaml/gameplay/Blueprints_Model_3D.yaml)
   model_id: optional string # Asset importado (model_*); clave canónica GPU / .raiasset
   position: [number, number, number] # Posición en el mundo
   rotation: [number, number, number, number] # Quaternion xyzw (mesh)

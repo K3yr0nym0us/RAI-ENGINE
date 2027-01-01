@@ -1,4 +1,4 @@
-//! Hilo de importación: GLB/FBX → bake `.raiasset` → precarga GPU.
+//! Hilo de importación: GLB/GLTF → bake `.raiasset` → precarga GPU.
 
 use crate::engine3d::config_3d::runtime_lod::prepare_model_lods;
 use std::collections::HashSet;

@@ -243,7 +243,7 @@ impl AssetKind {
 
     pub fn extensions(self) -> &'static [&'static str] {
         match self {
-            Self::Model => &["glb", "gltf", "fbx"],
+            Self::Model => &["glb", "gltf"],
             Self::Sprite | Self::HudImage | Self::Background => &["png", "jpg", "jpeg", "webp"],
             Self::Sound => &["wav", "ogg", "mp3", "flac", "aac", "m4a"],
             Self::Font => &["ttf", "otf"],
@@ -555,7 +555,7 @@ fn remove_id(list: &mut Vec<AssetEntry>, event: &Value) {
 
 /// Elimina un modelo por `path` o por `model_id`. El motor emite
 /// `model_asset_removed` con la clave canónica (`model_id`) mientras la fila
-/// puede estar listada con la ruta fuente del GLB/FBX: emparejar solo por
+/// puede estar listada con la ruta fuente del GLB/GLTF: emparejar solo por
 /// `path` dejaba el modelo borrado en Recursos y en el combo «Crear entidad».
 fn remove_model_entry(list: &mut Vec<AssetEntry>, event: &Value) {
     let Some(path) = event.get("path").and_then(Value::as_str) else {

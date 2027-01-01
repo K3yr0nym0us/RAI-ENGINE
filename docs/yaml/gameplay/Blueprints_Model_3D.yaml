@@ -36,7 +36,7 @@ schema:
     sourceEntityId: number        # Entidad padre que se convirtió; recibe los cambios del blueprint
     category: environment | object | character | weapon | projectile | animal | creature
     entity_category: string       # Categoría real usada al colocar (player, weapon, …)
-    model: string                 # Clave de asset: model_id o ruta GLB/GLTF/FBX
+    model: string                 # Clave de asset: model_id o ruta GLB/GLTF
     model_id: optional string     # Asset importado (`model_*`); clave canónica GPU / .raiasset
     physics_enabled: optional bool
     physics_type: optional dynamic | static | kinematic
@@ -270,7 +270,7 @@ persistence:
 differences_from_2d:
   reference: docs/yaml/gameplay/Blueprints_Model_2D.yaml
   summary:
-    - Modelo: GLB/GLTF/FBX + model_id (.raiasset), no sprite path
+    - Modelo: GLB/GLTF + model_id (.raiasset), no sprite path
     - register_blueprint IPC (solo 3D)
     - Física Rapier 3D + colisión por AABB de malla
     - Animaciones: clips embebidos GLTF (embedded_in_model)

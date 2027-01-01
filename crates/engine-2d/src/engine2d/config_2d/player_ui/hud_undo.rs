@@ -6,4 +6,5 @@ rai_engine_core::player_ui_hud_undo_impl!(
     crate::engine2d::engine::State,
     UndoAction,
     super::object::PlayerUiObjectDrawSession,
+    on_push = sync_editor_scenes_undo_dirty_to_renderer,
 );

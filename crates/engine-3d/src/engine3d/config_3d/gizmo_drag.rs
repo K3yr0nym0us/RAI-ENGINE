@@ -86,14 +86,12 @@ impl State {
                 scale: start_scale,
             };
             let start_visual = self.entity_world_pick_aabb(id, &start_transform).0;
-            let model_path = self.entity_asset_path_for_bounds(id).unwrap_or_default();
             let bounds = self.resolve_entity_visual_local_bounds(id);
             let (new_pos, new_rot) = rotate_entity_transform_about_visual_center(
                 &start_transform,
                 start_visual,
                 pivot,
                 delta_quat,
-                model_path.as_str(),
                 bounds,
             );
 

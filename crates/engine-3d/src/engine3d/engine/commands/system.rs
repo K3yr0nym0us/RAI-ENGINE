@@ -106,8 +106,13 @@ impl State {
                 ids,
                 path,
                 max_texture_side,
+                fused,
             })) => {
-                self.start_export_glb(&ids, &path, max_texture_side);
+                if fused {
+                    self.start_export_glb_fused(&ids, &path, max_texture_side);
+                } else {
+                    self.start_export_glb(&ids, &path, max_texture_side);
+                }
             }
             other => return Some(other),
         }

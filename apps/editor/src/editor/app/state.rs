@@ -94,6 +94,8 @@ pub struct EditorApp {
     pub socket_config: SocketConfigState,
     /// Estado de la ventana nativa de propiedades de entidad.
     pub entity_properties: crate::editor::entity_properties::EntityPropertiesState,
+    /// 3D piece animation timeline panel state.
+    pub timeline: crate::editor::piece_animation::TimelineState,
     /// Pending `remove_retarget_source` requests waiting for the engine result.
     pub pending_retarget_removals: Vec<crate::editor::retarget::PendingRetargetRemoval>,
     /// `entity_meta` archived on `entity_removed`, restored if the engine emits
@@ -133,7 +135,7 @@ pub struct EditorApp {
     pub assets: AssetLists,
     pub ui_screens: UiScreenLists,
     /// Último estado de proyecto del editor (blueprints, entidades, etc.).
-    pub project_state: ProjectState,
+    pub project_state: SharedProjectState,
     /// Scripts Rhai de escena editados en la ventana nativa (id de escena → código).
     pub scene_scripts: std::collections::BTreeMap<u64, String>,
     /// Estado de la ventana nativa del editor visual de lógica (nodos).
@@ -161,6 +163,9 @@ pub struct EditorApp {
     pub(crate) exit_blocked_reason: Option<String>,
     pub request_seq: u64,
     pub pending_save: Option<PendingSave>,
+    /// Project-state mirror of a save snapshot applied once the writer owns
+    /// its copy of the state, keeping the save event cheap.
+    pub(crate) deferred_world_mirror: Option<SaveSnapshotMirror>,
     /// Save again once the running one ends.
     pub(crate) save_queued: bool,
     /// An MCP `save_project` waiting for play mode or a running save to end.
@@ -410,6 +415,7 @@ impl EditorApp {
             scenes: SceneList::default(),
             socket_config: SocketConfigState::default(),
             entity_properties: crate::editor::entity_properties::EntityPropertiesState::default(),
+            timeline: crate::editor::piece_animation::TimelineState::default(),
             pending_retarget_removals: Vec::new(),
             removed_entity_meta: std::collections::HashMap::new(),
             viewport_menu: Default::default(),
@@ -429,7 +435,7 @@ impl EditorApp {
             tooltip_content_height: 0.0,
             assets: AssetLists::default(),
             ui_screens,
-            project_state,
+            project_state: project_state.into(),
             scene_scripts,
             visual_script: crate::editor::visual_script::VisualScriptState::default(),
             quick_build_active: None,
@@ -448,6 +454,7 @@ impl EditorApp {
             exit_blocked_reason: None,
             request_seq: 0,
             pending_save: None,
+            deferred_world_mirror: None,
             save_queued: false,
             agent_save_queued: false,
             agent_save_dir: None,

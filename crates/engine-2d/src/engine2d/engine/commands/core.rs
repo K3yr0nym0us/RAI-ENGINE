@@ -167,6 +167,7 @@ impl State {
                     self.undo_stack
                         .push(crate::engine2d::engine::UndoAction::RestoreEntity { snapshot });
                     self.redo_stack.clear();
+                    self.sync_editor_scenes_undo_dirty_to_renderer();
                 }
                 let removed_kind = if self.scenario_entities.contains(&id) {
                     "scenario"
