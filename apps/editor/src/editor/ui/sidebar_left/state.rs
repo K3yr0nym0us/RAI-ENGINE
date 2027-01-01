@@ -49,6 +49,8 @@ pub struct SidebarLeftState {
     pub(crate) life_max_draft: crate::editor::ui::components::NumberDraft,
     pub(super) open_section: Option<Section>,
     pub(super) open_sub: Option<&'static str>,
+    /// Open category sub-accordion inside Resources → Sounds.
+    pub(super) open_sound_category: Option<&'static str>,
     pub(super) cam_x: NumberDraft,
     pub(super) cam_y: NumberDraft,
     pub(super) cam_zoom: NumberDraft,
@@ -131,6 +133,8 @@ pub struct SidebarLeftState {
     pub(crate) create_entity_open: bool,
     /// Pestaña activa de «Crear entidad» (índice del catálogo, persiste).
     pub(crate) create_entity_tab: usize,
+    /// Pack abierto dentro de «Crear entidad» (vista interna drill-down).
+    pub(crate) create_entity_open_pack: Option<CreateEntityPackView>,
     /// Borrado de blueprint pendiente de confirmar en la ventana nativa.
     pub(crate) quick_build_delete: Option<QuickBuildDeleteDraft>,
     /// Script de blueprint abierto en su ventana nativa.
@@ -139,12 +143,6 @@ pub struct SidebarLeftState {
     /// Propiedades de un blueprint de worldgen abiertas en su ventana nativa.
     pub(crate) blueprint_properties:
         Option<crate::editor::ui::blueprint_properties_modal::BlueprintPropertiesDraft>,
-    /// Project items editor form: display name draft and edited item id.
-    pub(crate) item_form_open: bool,
-    pub(crate) item_name_draft: String,
-    pub(crate) item_edit_id: Option<String>,
-    /// Item awaiting delete confirmation: (id, display name).
-    pub(crate) pending_remove_item: Option<(String, String)>,
     /// Script de escena abierto en su ventana nativa (id de escena).
     pub(crate) scene_script_open: Option<u64>,
     /// Código del editor; `None` hasta que llega el `project_state` con el script.
@@ -246,6 +244,14 @@ pub(crate) enum EntityKind {
     Creature,
 }
 
+/// Pack abierto dentro de la ventana «Crear entidad» (vista interna).
+#[derive(Debug, Clone)]
+pub(crate) struct CreateEntityPackView {
+    pub model_id: String,
+    pub name: String,
+    pub kind: EntityKind,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct BoxShapeToolState {
     /// Selected shape kind; `None` means no figure selected yet.
@@ -297,6 +303,7 @@ impl SidebarLeftState {
         // botón del sidebar.
         if key == "entities" {
             self.create_entity_open = true;
+            self.create_entity_open_pack = None;
             return true;
         }
         let Some(section) = Section::from_key(key) else {
@@ -304,6 +311,7 @@ impl SidebarLeftState {
         };
         self.open_section = Some(section);
         self.open_sub = None;
+        self.open_sound_category = None;
         true
     }
 
@@ -313,6 +321,7 @@ impl SidebarLeftState {
         } else {
             self.open_section = Some(section);
             self.open_sub = None;
+            self.open_sound_category = None;
         }
     }
 
@@ -323,5 +332,22 @@ impl SidebarLeftState {
         } else {
             Some(id)
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switching_section_resets_open_sound_category() {
+        let mut state = SidebarLeftState::default();
+
+        state.toggle_section(Section::Resources);
+        state.open_sound_category = Some("weapons");
+        state.toggle_section(Section::Camera);
+
+        assert_eq!(state.open_section, Some(Section::Camera));
+        assert_eq!(state.open_sound_category, None);
     }
 }

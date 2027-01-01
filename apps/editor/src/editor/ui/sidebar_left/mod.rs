@@ -34,8 +34,8 @@ pub use self::state::SidebarLeftState;
 
 pub(crate) use self::actions::create_entity;
 pub(crate) use self::state::{
-    EntityKind, FontPreviewCache, GlobalizeModelDraft, QuickBuildDeleteDraft, RemoveAssetDraft,
-    SceneSwitchDraft, UiScreenScriptDraft,
+    CreateEntityPackView, EntityKind, FontPreviewCache, GlobalizeModelDraft, QuickBuildDeleteDraft,
+    RemoveAssetDraft, SceneSwitchDraft, UiScreenScriptDraft,
 };
 pub(crate) use interaction_tooltips::{
     DEMO_TOOLTIP_IDS, TooltipDraft, demo_tooltips, is_demo_tooltip, sync_command,

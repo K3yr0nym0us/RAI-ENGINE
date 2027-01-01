@@ -2,62 +2,96 @@
 //! Sounds accordion and played by id through the Rhai sound API.
 //!
 //! Menu tones are synthesized; the rest are embedded CC0 WAV or OGG files
-//! from `assets/audio/` (sources and license in its `LICENSE.txt`).
+//! from `assets/sounds/` (`weapons/`, `footsteps/`; sources and license in
+//! its `LICENSE.txt`).
 
 use crate::player_ui::game_menu::MenuSound;
 
-const PISTOL_SHOT: &[u8] = include_bytes!("../../../assets/audio/weapon_pistol_shot.wav");
-const RIFLE_SHOT: &[u8] = include_bytes!("../../../assets/audio/weapon_rifle_shot.wav");
-const SNIPER_SHOT: &[u8] = include_bytes!("../../../assets/audio/weapon_sniper_shot.wav");
-const WEAPON_EQUIP: &[u8] = include_bytes!("../../../assets/audio/weapon_equip.wav");
-const WEAPON_HOLSTER: &[u8] = include_bytes!("../../../assets/audio/weapon_holster.wav");
-const WEAPON_PICKUP: &[u8] = include_bytes!("../../../assets/audio/weapon_pickup.wav");
-const WEAPON_RELOAD: &[u8] = include_bytes!("../../../assets/audio/weapon_reload.wav");
-const WEAPON_EMPTY: &[u8] = include_bytes!("../../../assets/audio/weapon_empty.wav");
+const PISTOL_SHOT: &[u8] = include_bytes!("../../../assets/sounds/weapons/weapon_pistol_shot.wav");
+const RIFLE_SHOT: &[u8] = include_bytes!("../../../assets/sounds/weapons/weapon_rifle_shot.wav");
+const SNIPER_SHOT: &[u8] = include_bytes!("../../../assets/sounds/weapons/weapon_sniper_shot.wav");
+const WEAPON_EQUIP: &[u8] = include_bytes!("../../../assets/sounds/weapons/weapon_equip.wav");
+const WEAPON_HOLSTER: &[u8] = include_bytes!("../../../assets/sounds/weapons/weapon_holster.wav");
+const WEAPON_PICKUP: &[u8] = include_bytes!("../../../assets/sounds/weapons/weapon_pickup.wav");
+const WEAPON_RELOAD: &[u8] = include_bytes!("../../../assets/sounds/weapons/weapon_reload.wav");
+const WEAPON_EMPTY: &[u8] = include_bytes!("../../../assets/sounds/weapons/weapon_empty.wav");
 
-const FOOTSTEP_GRASS_1_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_grass_1.ogg");
-const FOOTSTEP_GRASS_2_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_grass_2.ogg");
-const FOOTSTEP_GRASS_3_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_grass_3.ogg");
-const FOOTSTEP_GRASS_4_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_grass_4.ogg");
-const FOOTSTEP_GRASS_5_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_grass_5.ogg");
-const FOOTSTEP_FOREST_1_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_forest_1.ogg");
-const FOOTSTEP_FOREST_2_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_forest_2.ogg");
-const FOOTSTEP_DIRT_1_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_dirt_1.ogg");
-const FOOTSTEP_DIRT_2_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_dirt_2.ogg");
-const FOOTSTEP_DIRT_3_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_dirt_3.ogg");
-const FOOTSTEP_MUD_1_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_mud_1.ogg");
-const FOOTSTEP_MUD_2_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_mud_2.ogg");
-const FOOTSTEP_MUD_3_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_mud_3.ogg");
-const FOOTSTEP_MUD_4_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_mud_4.ogg");
-const FOOTSTEP_CLAY_1_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_clay_1.ogg");
-const FOOTSTEP_CLAY_2_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_clay_2.ogg");
-const FOOTSTEP_CLAY_3_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_clay_3.ogg");
-const FOOTSTEP_SAND_1_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_sand_1.ogg");
-const FOOTSTEP_SAND_2_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_sand_2.ogg");
-const FOOTSTEP_SAND_3_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_sand_3.ogg");
-const FOOTSTEP_SAND_4_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_sand_4.ogg");
-const FOOTSTEP_ROCK_1_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_rock_1.ogg");
-const FOOTSTEP_ROCK_2_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_rock_2.ogg");
-const FOOTSTEP_ROCK_3_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_rock_3.ogg");
-const FOOTSTEP_ROCK_4_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_rock_4.ogg");
-const FOOTSTEP_SNOW_1_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_snow_1.ogg");
-const FOOTSTEP_SNOW_2_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_snow_2.ogg");
-const FOOTSTEP_SNOW_3_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_snow_3.ogg");
-const FOOTSTEP_SNOW_4_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_snow_4.ogg");
-const FOOTSTEP_SNOW_5_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_snow_5.ogg");
-const FOOTSTEP_WATER_1_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_water_1.ogg");
-const FOOTSTEP_WATER_2_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_water_2.ogg");
-const FOOTSTEP_WATER_3_OGG: &[u8] = include_bytes!("../../../assets/audio/footstep_water_3.ogg");
+const FOOTSTEP_GRASS_1_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_grass_1.ogg");
+const FOOTSTEP_GRASS_2_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_grass_2.ogg");
+const FOOTSTEP_GRASS_3_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_grass_3.ogg");
+const FOOTSTEP_GRASS_4_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_grass_4.ogg");
+const FOOTSTEP_GRASS_5_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_grass_5.ogg");
+const FOOTSTEP_FOREST_1_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_forest_1.ogg");
+const FOOTSTEP_FOREST_2_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_forest_2.ogg");
+const FOOTSTEP_DIRT_1_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_dirt_1.ogg");
+const FOOTSTEP_DIRT_2_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_dirt_2.ogg");
+const FOOTSTEP_DIRT_3_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_dirt_3.ogg");
+const FOOTSTEP_MUD_1_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_mud_1.ogg");
+const FOOTSTEP_MUD_2_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_mud_2.ogg");
+const FOOTSTEP_MUD_3_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_mud_3.ogg");
+const FOOTSTEP_MUD_4_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_mud_4.ogg");
+const FOOTSTEP_CLAY_1_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_clay_1.ogg");
+const FOOTSTEP_CLAY_2_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_clay_2.ogg");
+const FOOTSTEP_CLAY_3_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_clay_3.ogg");
+const FOOTSTEP_SAND_1_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_sand_1.ogg");
+const FOOTSTEP_SAND_2_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_sand_2.ogg");
+const FOOTSTEP_SAND_3_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_sand_3.ogg");
+const FOOTSTEP_SAND_4_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_sand_4.ogg");
+const FOOTSTEP_ROCK_1_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_rock_1.ogg");
+const FOOTSTEP_ROCK_2_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_rock_2.ogg");
+const FOOTSTEP_ROCK_3_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_rock_3.ogg");
+const FOOTSTEP_ROCK_4_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_rock_4.ogg");
+const FOOTSTEP_SNOW_1_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_snow_1.ogg");
+const FOOTSTEP_SNOW_2_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_snow_2.ogg");
+const FOOTSTEP_SNOW_3_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_snow_3.ogg");
+const FOOTSTEP_SNOW_4_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_snow_4.ogg");
+const FOOTSTEP_SNOW_5_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_snow_5.ogg");
+const FOOTSTEP_WATER_1_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_water_1.ogg");
+const FOOTSTEP_WATER_2_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_water_2.ogg");
+const FOOTSTEP_WATER_3_OGG: &[u8] =
+    include_bytes!("../../../assets/sounds/footsteps/footstep_water_3.ogg");
 const FOOTSTEP_DEFAULT_1_OGG: &[u8] =
-    include_bytes!("../../../assets/audio/footstep_default_1.ogg");
+    include_bytes!("../../../assets/sounds/footsteps/footstep_default_1.ogg");
 const FOOTSTEP_DEFAULT_2_OGG: &[u8] =
-    include_bytes!("../../../assets/audio/footstep_default_2.ogg");
+    include_bytes!("../../../assets/sounds/footsteps/footstep_default_2.ogg");
 const FOOTSTEP_DEFAULT_3_OGG: &[u8] =
-    include_bytes!("../../../assets/audio/footstep_default_3.ogg");
+    include_bytes!("../../../assets/sounds/footsteps/footstep_default_3.ogg");
 const FOOTSTEP_DEFAULT_4_OGG: &[u8] =
-    include_bytes!("../../../assets/audio/footstep_default_4.ogg");
+    include_bytes!("../../../assets/sounds/footsteps/footstep_default_4.ogg");
 const FOOTSTEP_DEFAULT_5_OGG: &[u8] =
-    include_bytes!("../../../assets/audio/footstep_default_5.ogg");
+    include_bytes!("../../../assets/sounds/footsteps/footstep_default_5.ogg");
 
 /// What a built-in sound plays: a synthesized menu tone or an embedded file.
 #[derive(Clone, Copy, Debug)]
@@ -65,6 +99,46 @@ pub enum BuiltInAudio {
     MenuTone(MenuSound),
     Wav(&'static [u8]),
     Ogg(&'static [u8]),
+}
+
+/// Logical category of a built-in sound, used to group them in the editor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuiltInSoundCategory {
+    Menu,
+    Weapons,
+    Footsteps,
+}
+
+impl BuiltInSoundCategory {
+    pub const ALL: &'static [Self] = &[Self::Menu, Self::Weapons, Self::Footsteps];
+
+    /// Stable id for UI state.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Menu => "menu",
+            Self::Weapons => "weapons",
+            Self::Footsteps => "footsteps",
+        }
+    }
+
+    /// English label, translated by the editor.
+    #[must_use]
+    pub const fn title_key(self) -> &'static str {
+        match self {
+            Self::Menu => "Menu",
+            Self::Weapons => "Weapons",
+            Self::Footsteps => "Footsteps",
+        }
+    }
+
+    /// Built-in sounds of this category, in `BuiltInSound::ALL` order.
+    pub fn sounds(self) -> impl Iterator<Item = BuiltInSound> {
+        BuiltInSound::ALL
+            .iter()
+            .copied()
+            .filter(move |sound| sound.category() == self)
+    }
 }
 
 /// One of the engine's built-in sounds. Its id is the value scripts and menu
@@ -296,6 +370,62 @@ impl BuiltInSound {
         }
     }
 
+    /// Logical category this sound belongs to.
+    #[must_use]
+    pub const fn category(self) -> BuiltInSoundCategory {
+        match self {
+            Self::MenuHover | Self::MenuSelect | Self::MenuOpen | Self::MenuBack => {
+                BuiltInSoundCategory::Menu
+            }
+            Self::WeaponPistolShot
+            | Self::WeaponRifleShot
+            | Self::WeaponSniperShot
+            | Self::WeaponEquip
+            | Self::WeaponHolster
+            | Self::WeaponPickup
+            | Self::WeaponReload
+            | Self::WeaponEmpty => BuiltInSoundCategory::Weapons,
+            Self::FootstepGrass1
+            | Self::FootstepGrass2
+            | Self::FootstepGrass3
+            | Self::FootstepGrass4
+            | Self::FootstepGrass5
+            | Self::FootstepForest1
+            | Self::FootstepForest2
+            | Self::FootstepDirt1
+            | Self::FootstepDirt2
+            | Self::FootstepDirt3
+            | Self::FootstepMud1
+            | Self::FootstepMud2
+            | Self::FootstepMud3
+            | Self::FootstepMud4
+            | Self::FootstepClay1
+            | Self::FootstepClay2
+            | Self::FootstepClay3
+            | Self::FootstepSand1
+            | Self::FootstepSand2
+            | Self::FootstepSand3
+            | Self::FootstepSand4
+            | Self::FootstepRock1
+            | Self::FootstepRock2
+            | Self::FootstepRock3
+            | Self::FootstepRock4
+            | Self::FootstepSnow1
+            | Self::FootstepSnow2
+            | Self::FootstepSnow3
+            | Self::FootstepSnow4
+            | Self::FootstepSnow5
+            | Self::FootstepWater1
+            | Self::FootstepWater2
+            | Self::FootstepWater3
+            | Self::FootstepDefault1
+            | Self::FootstepDefault2
+            | Self::FootstepDefault3
+            | Self::FootstepDefault4
+            | Self::FootstepDefault5 => BuiltInSoundCategory::Footsteps,
+        }
+    }
+
     /// Audio of the sound.
     #[must_use]
     pub const fn audio(self) -> BuiltInAudio {
@@ -368,6 +498,47 @@ mod tests {
             assert_eq!(BuiltInSound::from_id(sound.id()), Some(sound));
         }
         assert_eq!(BuiltInSound::from_id("nope"), None);
+    }
+
+    #[test]
+    fn categories_cover_all_sounds_once_and_match_their_kind() {
+        let mut ids = std::collections::HashSet::new();
+        let mut titles = std::collections::HashSet::new();
+        let mut total = 0;
+        for &category in BuiltInSoundCategory::ALL {
+            assert!(ids.insert(category.id()), "{}", category.id());
+            assert!(
+                titles.insert(category.title_key()),
+                "{}",
+                category.title_key()
+            );
+            for sound in category.sounds() {
+                assert_eq!(sound.category(), category, "{}", sound.id());
+                match category {
+                    BuiltInSoundCategory::Menu => {
+                        assert!(
+                            matches!(sound.audio(), BuiltInAudio::MenuTone(_)),
+                            "{}",
+                            sound.id()
+                        );
+                    }
+                    BuiltInSoundCategory::Weapons => {
+                        assert!(sound.id().starts_with("weapon_"), "{}", sound.id());
+                    }
+                    BuiltInSoundCategory::Footsteps => {
+                        assert!(sound.id().starts_with("footstep_"), "{}", sound.id());
+                    }
+                }
+                total += 1;
+            }
+        }
+        assert_eq!(total, BuiltInSound::ALL.len());
+        for &sound in BuiltInSound::ALL {
+            assert!(BuiltInSoundCategory::ALL.contains(&sound.category()));
+            if matches!(sound.audio(), BuiltInAudio::MenuTone(_)) {
+                assert_eq!(sound.category(), BuiltInSoundCategory::Menu);
+            }
+        }
     }
 
     #[test]

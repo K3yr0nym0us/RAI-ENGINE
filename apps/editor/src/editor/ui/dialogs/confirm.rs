@@ -95,8 +95,6 @@ pub(super) fn pending(app: &EditorApp) -> Option<ConfirmSource> {
             .is_some_and(|draft| draft.confirm_delete)
     {
         Some(ConfirmSource::BlueprintScript)
-    } else if sidebar.pending_remove_item.is_some() {
-        Some(ConfirmSource::RemoveItem)
     } else if sidebar.quick_build_open && sidebar.quick_build_delete.is_some() {
         Some(ConfirmSource::Blueprint)
     } else {
@@ -330,8 +328,11 @@ pub(super) fn content(app: &EditorApp, source: ConfirmSource) -> Option<Content>
                 .biome_scatter_entries
                 .get(biome)?
                 .get(index)?;
-            let name = crate::editor::worldgen::worldgen_env_model(&entry.model_id)
-                .map_or_else(|| entry.model_id.clone(), |model| t(model.name));
+            let name = crate::editor::worldgen::worldgen_model_display_name(
+                locale,
+                &entry.model_id,
+                &app.assets.models,
+            );
             content(
                 t("Remove model"),
                 vec![
@@ -368,20 +369,6 @@ pub(super) fn content(app: &EditorApp, source: ConfirmSource) -> Option<Content>
                     } else {
                         draft.name.clone()
                     }),
-                ],
-                vec![
-                    accept(icons::TRASH, "Delete", ModalButtonStyle::Danger),
-                    cancel(),
-                ],
-            )
-        }
-        ConfirmSource::RemoveItem => {
-            let (_, name) = app.left_sidebar.pending_remove_item.as_ref()?;
-            content(
-                t("Delete item"),
-                vec![
-                    Line::Body(t("Remove this item from the project?")),
-                    Line::Subject(name.clone()),
                 ],
                 vec![
                     accept(icons::TRASH, "Delete", ModalButtonStyle::Danger),
@@ -656,16 +643,6 @@ pub(super) fn apply(app: &mut EditorApp, source: ConfirmSource, choice: Choice) 
             }
             if accepted {
                 crate::editor::ui::blueprint_scripts_modal::delete(app);
-            }
-        }
-        ConfirmSource::RemoveItem => {
-            if let Some((id, _)) = app.left_sidebar.pending_remove_item.take()
-                && accepted
-            {
-                app.project_state.items.retain(|item| {
-                    item.get("id").and_then(serde_json::Value::as_str) != Some(id.as_str())
-                });
-                app.sync_item_catalog();
             }
         }
         ConfirmSource::Blueprint => {

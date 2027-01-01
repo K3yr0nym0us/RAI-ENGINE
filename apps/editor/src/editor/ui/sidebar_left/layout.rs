@@ -154,7 +154,6 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                                         state,
                                         assets,
                                         &entity_refs,
-                                        &project_state.items,
                                         context,
                                         locale,
                                         scenes.active_scene_id,

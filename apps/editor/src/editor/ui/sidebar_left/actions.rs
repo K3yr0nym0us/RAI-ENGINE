@@ -124,47 +124,12 @@ pub(crate) enum LeftAction {
     QuickBuild {
         active: bool,
     },
-    /// Creates or renames a project item (stable id + display name).
-    SaveItem {
-        id: Option<String>,
-        name: String,
-    },
-    /// Opens the delete confirmation for a project item.
-    RemoveItem {
-        id: String,
-        name: String,
-    },
     /// Opens the figures picker window (no figure selected until the user clicks one).
     OpenShapesTool,
 }
 
 pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
     match action {
-        LeftAction::SaveItem { id, name } => {
-            let name = name.trim().to_string();
-            if name.is_empty() {
-                return;
-            }
-            match id {
-                Some(id) => {
-                    for item in &mut app.project_state.items {
-                        if item.get("id").and_then(serde_json::Value::as_str) == Some(id.as_str()) {
-                            item["name"] = json!(name);
-                        }
-                    }
-                }
-                None => {
-                    let id = rai_engine_core::resource_id::new_resource_id("itm");
-                    app.project_state
-                        .items
-                        .push(json!({ "id": id, "name": name }));
-                }
-            }
-            app.sync_item_catalog();
-        }
-        LeftAction::RemoveItem { id, name } => {
-            app.left_sidebar.pending_remove_item = Some((id, name));
-        }
         LeftAction::OpenCreateScene => {
             // La ventana nativa pide el nombre; el motor asigna el id al crear.
             let next_id = app

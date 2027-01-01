@@ -103,7 +103,6 @@ pub(crate) enum ConfirmSource {
     CloseScript,
     BlueprintScript,
     ScatterModel,
-    RemoveItem,
 }
 
 /// Forms of the dialog slot.
