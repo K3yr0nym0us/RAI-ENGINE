@@ -288,7 +288,7 @@ fn dry_branches_without_their_model_are_not_drawn() {
 #[test]
 fn the_bundled_model_holds_the_three_branches() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../plugins/worldgen/assets")
+        .join("../../assets/models-library")
         .join(BRANCH_MODEL);
     let branches = load(&path).unwrap();
     for [near, far] in &branches.shapes {

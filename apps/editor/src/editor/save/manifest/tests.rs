@@ -768,7 +768,7 @@ fn player_entity_is_preserved_verbatim_in_the_manifest() {
         "id": 9,
         "name": "Player",
         "category": "player",
-        "model": "C:/engine/Models/player_demo_model.glb",
+        "model": "C:/engine/models-library/character/player_demo_model.glb",
         "model_id": bundled_id,
         "position": [-3.25, 0.0, 7.5],
         "rotation": [0.0, half_sqrt2, 0.0, half_sqrt2],

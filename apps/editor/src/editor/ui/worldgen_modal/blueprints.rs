@@ -18,14 +18,17 @@ const ROW_ACTIONS_WIDTH: f32 = 104.0;
 
 /// Adds an entry with the first model the biome does not use yet and returns
 /// its index.
-fn add_entry(app: &mut EditorApp, biome: usize, options: &[&str]) -> usize {
+fn add_entry(app: &mut EditorApp, biome: usize, options: &[String]) -> usize {
     let size = app.worldgen.panel.size;
     let entries = &mut app.worldgen.panel.biome_scatter_entries[biome];
     let model_id = options
         .iter()
-        .copied()
-        .find(|candidate| !entries.iter().any(|entry| entry.model_id == *candidate))
-        .unwrap_or(options[0]);
+        .find(|candidate| {
+            let candidate = candidate.as_str();
+            !entries.iter().any(|entry| entry.model_id == candidate)
+        })
+        .unwrap_or(&options[0])
+        .clone();
     // Ids feed the blueprint ids: unique even after removing entries.
     let next = (0..)
         .find(|n| {
@@ -35,8 +38,8 @@ fn add_entry(app: &mut EditorApp, biome: usize, options: &[&str]) -> usize {
         .unwrap_or(entries.len());
     entries.push(worldgen::BiomeScatterEntry {
         id: format!("wg-biome-{biome}-{next}"),
-        model_id: model_id.to_string(),
-        rules: worldgen::model_scatter_rules_at_size(model_id, biome, size),
+        model_id: model_id.clone(),
+        rules: worldgen::model_scatter_rules_at_size(&model_id, biome, size),
         customized: false,
     });
     entries.len() - 1
@@ -44,7 +47,7 @@ fn add_entry(app: &mut EditorApp, biome: usize, options: &[&str]) -> usize {
 
 fn biome_body(ui: &mut egui::Ui, app: &mut EditorApp, biome: usize) {
     let locale = app.cli.locale;
-    let options = worldgen::worldgen_env_models_for_biome(biome);
+    let options = worldgen::worldgen_model_ids_for_biome(biome, &app.assets);
     if options.is_empty() {
         widgets::note(
             ui,
@@ -62,7 +65,7 @@ fn biome_body(ui: &mut egui::Ui, app: &mut EditorApp, biome: usize) {
         tr(locale, "Add an environment model to this biome"),
         theme::SUCCESS,
     ) {
-        let index = add_entry(app, biome, options);
+        let index = add_entry(app, biome, &options);
         app.worldgen.edit_scatter(biome, index);
         sync_biome_scatter_to_project(app);
     }
@@ -75,7 +78,7 @@ fn biome_body(ui: &mut egui::Ui, app: &mut EditorApp, biome: usize) {
         .iter_mut()
         .enumerate()
     {
-        let name = model_label(locale, &entry.model_id);
+        let name = model_label(locale, &entry.model_id, &app.assets.models);
         widgets::list_row(ui, &name, ROW_ACTIONS_WIDTH, |ui| {
             if widgets::icon_action(
                 ui,

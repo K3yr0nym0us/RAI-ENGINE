@@ -22,8 +22,117 @@ pub fn invalidate_gltf_import_cache(path: &Path) {
     }
 }
 
+/// Extensiones en `extensionsRequired` que podemos ignorar sin romper la escena.
+const IGNORABLE_REQUIRED_EXTENSIONS: &[&str] = &["KHR_texture_transform"];
+const GLB_CHUNK_JSON: u32 = 0x4E4F_534A;
+
+fn strip_ignorable_required_extensions(value: &mut serde_json::Value) -> Vec<String> {
+    let Some(obj) = value.as_object_mut() else {
+        return Vec::new();
+    };
+    let Some(required) = obj
+        .get_mut("extensionsRequired")
+        .and_then(|v| v.as_array_mut())
+    else {
+        return Vec::new();
+    };
+    let mut removed = Vec::new();
+    required.retain(|entry| {
+        let Some(name) = entry.as_str() else {
+            return true;
+        };
+        if IGNORABLE_REQUIRED_EXTENSIONS.contains(&name) {
+            if !removed.iter().any(|r| r == name) {
+                removed.push(name.to_string());
+            }
+            false
+        } else {
+            true
+        }
+    });
+    if required.is_empty() {
+        obj.remove("extensionsRequired");
+    }
+    removed
+}
+
+fn sanitize_glb_bytes(bytes: Vec<u8>) -> Result<(Vec<u8>, Vec<String>), String> {
+    if bytes.len() < 20 {
+        return Ok((bytes, Vec::new()));
+    }
+    let version = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+    let declared_len = u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]) as usize;
+    let chunk_len = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]) as usize;
+    let chunk_type = u32::from_le_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+    if version != 2
+        || chunk_type != GLB_CHUNK_JSON
+        || declared_len < 20
+        || declared_len > bytes.len()
+    {
+        return Ok((bytes, Vec::new()));
+    }
+    let Some(json_end) = 20usize.checked_add(chunk_len) else {
+        return Ok((bytes, Vec::new()));
+    };
+    if json_end > declared_len {
+        return Ok((bytes, Vec::new()));
+    }
+    let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(&bytes[20..json_end]) else {
+        return Ok((bytes, Vec::new()));
+    };
+    let removed = strip_ignorable_required_extensions(&mut value);
+    if removed.is_empty() {
+        return Ok((bytes, removed));
+    }
+    let mut json = serde_json::to_vec(&value).map_err(|e| format!("gltf error: {e}"))?;
+    while !json.len().is_multiple_of(4) {
+        json.push(b' ');
+    }
+    let new_json_len = u32::try_from(json.len())
+        .map_err(|_| "gltf error: JSON GLB demasiado grande".to_string())?;
+    let rest = &bytes[json_end..declared_len];
+    let total_len = 12usize
+        .checked_add(8)
+        .and_then(|n| n.checked_add(json.len()))
+        .and_then(|n| n.checked_add(rest.len()))
+        .ok_or_else(|| "gltf error: GLB demasiado grande".to_string())?;
+    let total_len =
+        u32::try_from(total_len).map_err(|_| "gltf error: GLB demasiado grande".to_string())?;
+    let mut out = Vec::with_capacity(total_len as usize);
+    out.extend_from_slice(&bytes[..8]);
+    out.extend_from_slice(&total_len.to_le_bytes());
+    out.extend_from_slice(&new_json_len.to_le_bytes());
+    out.extend_from_slice(&GLB_CHUNK_JSON.to_le_bytes());
+    out.extend_from_slice(&json);
+    out.extend_from_slice(rest);
+    Ok((out, removed))
+}
+
+fn sanitized_gltf_bytes(path: &Path) -> Result<(Vec<u8>, Vec<String>), String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("gltf error: {e}"))?;
+    if bytes.starts_with(b"glTF") {
+        return sanitize_glb_bytes(bytes);
+    }
+    let mut value: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|e| format!("gltf error: {e}"))?;
+    let removed = strip_ignorable_required_extensions(&mut value);
+    if removed.is_empty() {
+        return Ok((bytes, removed));
+    }
+    let out = serde_json::to_vec(&value).map_err(|e| format!("gltf error: {e}"))?;
+    Ok((out, removed))
+}
+
 pub fn import_gltf_uncached(path: &Path) -> Result<GltfFile, String> {
-    let gltf = gltf::Gltf::open(path).map_err(|e| format!("gltf error: {e}"))?;
+    let (bytes, ignored_extensions) = sanitized_gltf_bytes(path)?;
+    if !ignored_extensions.is_empty() {
+        log::warn!(
+            "[model_asset] ignorando extensiones glTF requeridas no soportadas en {}: {}",
+            path.display(),
+            ignored_extensions.join(", ")
+        );
+    }
+    let gltf = gltf::Gltf::from_slice(&bytes).map_err(|e| format!("gltf error: {e}"))?;
     let base = path.parent();
     let doc = gltf.document;
     let blob = gltf.blob;
@@ -147,3 +256,6 @@ pub fn load_model_asset_from_gltf(
 ) -> Option<Arc<ModelAsset>> {
     load_gltf_asset_from_file(file, normalize_to_extent)
 }
+
+#[cfg(test)]
+mod tests;

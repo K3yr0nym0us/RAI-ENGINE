@@ -97,7 +97,7 @@ articulaciones base, `Spine1` y 30 articulaciones de dedos; más 13 marcadores d
 fin; los marcadores van en
 `skin.joints` sin pesos; bind pose = pose de la malla). El precocido
 (`player_demo_model.raiasset`) trae piezas skinned + esqueleto y 15 clips básicos de
-Quaternius (CC0; lista y origen en `assets/Models/player_demo_model.LICENSE.txt`),
+Quaternius (CC0; lista y origen en `assets/models-library/character/player_demo_model.LICENSE.txt`),
 así que el jugador por defecto los reproduce y los puede enviar o recibir por
 retarget. El motor no elige clips según el estado de movimiento: se reproducen
 desde el editor o desde un script (`engine.play_animation`). Se registra como

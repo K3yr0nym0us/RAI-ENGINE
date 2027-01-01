@@ -436,28 +436,30 @@ Copy-PayloadFiles $PayloadFull $payloadFiles $payloadDir
 # Copies go under <Out>/assets so the runtime finds them next to the executable.
 $runtimeAssetsDir = Join-Path $OutFull "assets"
 if ($engineFinal -eq "3D") {
-    $modelsOut = Join-Path $runtimeAssetsDir "Models"
+    $modelsOut = Join-Path $runtimeAssetsDir "models-library"
     New-Item -ItemType Directory -Path $modelsOut -Force | Out-Null
-    foreach ($name in @("player_demo_model.raiasset", "pbr_velociraptor_animated.raiasset", "demo_pistol.raiasset", "demo_rifle.raiasset", "demo_sniper.raiasset", "demo_ammo.raiasset")) {
-        $src = Join-Path $root "assets\Models\$name"
+    foreach ($rel in @("character/player_demo_model.raiasset", "animal/pbr_velociraptor_animated.raiasset", "weapon/demo_pistol.raiasset", "weapon/demo_rifle.raiasset", "weapon/demo_sniper.raiasset", "weapon/demo_ammo.raiasset")) {
+        $src = Join-Path $root ("assets\models-library\" + $rel.Replace('/', '\'))
         if (Test-Path $src -PathType Leaf) {
-            Copy-Item $src (Join-Path $modelsOut $name) -Force
-            Write-Host "==> asset runtime incluido: assets/Models/$name"
+            $dst = Join-Path $modelsOut $rel.Replace('/', '\')
+            New-Item -ItemType Directory -Path (Split-Path $dst -Parent) -Force | Out-Null
+            Copy-Item $src $dst -Force
+            Write-Host "==> asset runtime incluido: assets/models-library/$rel"
         }
     }
 
-    foreach ($dirName in @("environment", "packs")) {
-        $srcDir = Join-Path $root "assets\Models\$dirName"
-        if (Test-Path $srcDir -PathType Container) {
-            Copy-Item $srcDir (Join-Path $modelsOut $dirName) -Recurse -Force
-            Write-Host "==> asset runtime incluido: assets/Models/$dirName"
-        }
+    $srcDir = Join-Path $root "assets\models-library\environment"
+    if (Test-Path $srcDir -PathType Container) {
+        Copy-Item $srcDir (Join-Path $modelsOut "environment") -Recurse -Force
+        Write-Host "==> asset runtime incluido: assets/models-library/environment"
     }
-    foreach ($name in @("Brick_Wall_BaseColor.jpg", "FootBall_BaseColor.jpg")) {
-        $src = Join-Path $root "assets\$name"
+    foreach ($rel in @("masonry\Brick Wall-2.jpg", "organic\Football-1.jpg")) {
+        $src = Join-Path $root "assets\texture-library\$rel"
         if (Test-Path $src -PathType Leaf) {
-            Copy-Item $src (Join-Path $runtimeAssetsDir $name) -Force
-            Write-Host "==> asset runtime incluido: assets/$name"
+            $dst = Join-Path $runtimeAssetsDir "texture-library\$rel"
+            New-Item -ItemType Directory -Path (Split-Path $dst -Parent) -Force | Out-Null
+            Copy-Item $src $dst -Force
+            Write-Host "==> asset runtime incluido: assets/texture-library/$($rel.Replace('\', '/'))"
         }
     }
 }

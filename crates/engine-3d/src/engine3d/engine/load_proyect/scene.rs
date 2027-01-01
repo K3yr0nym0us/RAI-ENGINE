@@ -670,22 +670,38 @@ pub fn apply_loaded_proyect_3d_with_scene(
                 state.globalized_models.remove(&res.id);
             }
             let asset_rel = relative_raiasset_manifest_path(&res.id);
-            let key = if is_imported_model_id(&source_path) {
-                source_path.clone()
+            let category = crate::engine3d::ipc::normalize_model_library_category(Some(
+                res.model_type.as_str(),
+            ));
+            let existing_key = state
+                .model_store
+                .iter()
+                .find(|(_, entry)| entry.model_id.as_deref() == Some(res.id.as_str()))
+                .map(|(key, _)| key.clone());
+            let key = existing_key.unwrap_or_else(|| {
+                if is_imported_model_id(&source_path) {
+                    source_path.clone()
+                } else {
+                    state.model_path_key(&source_path)
+                }
+            });
+            if let Some(entry) = state.model_store.get_mut(&key) {
+                entry.name = res.name.clone();
+                entry.category = category;
+                entry.raiasset_path = Some(asset_rel);
+                entry.model_id = Some(res.id.clone());
             } else {
-                state.model_path_key(&source_path)
-            };
-            state.model_store.insert(
-                key,
-                crate::engine3d::ipc::ModelStoreEntry {
-                    name: res.name.clone(),
-                    category: crate::engine3d::ipc::normalize_model_library_category(Some(
-                        res.model_type.as_str(),
-                    )),
-                    model_id: Some(res.id.clone()),
-                    raiasset_path: Some(asset_rel),
-                },
-            );
+                state.model_store.insert(
+                    key,
+                    crate::engine3d::ipc::ModelStoreEntry {
+                        name: res.name.clone(),
+                        category,
+                        model_id: Some(res.id.clone()),
+                        raiasset_path: Some(asset_rel),
+                        ..Default::default()
+                    },
+                );
+            }
         }
         for entity in view.entities.iter().chain(view.player.iter()) {
             if let Ok(model_id) = entity_model_cache_lookup(state, entity) {

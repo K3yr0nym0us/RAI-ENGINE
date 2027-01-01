@@ -3,8 +3,18 @@
 //! El motor es la fuente de verdad: al arrancar/cargar proyecto se piden las
 //! listas y se mantienen al día con los eventos `*_loaded` / `*_removed`.
 
+use std::collections::HashMap;
+
 use rai_engine_core::texture_refs::owned_rel;
 use serde_json::{Value, json};
+
+/// Parte/grupo de un pack de modelos tal como la reporta `models_list`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PackPartEntry {
+    pub name: String,
+    pub model_id: String,
+    pub category: Option<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssetEntry {
@@ -60,6 +70,10 @@ pub struct AssetLists {
     pub texture_work_busy: bool,
     /// Trabajos pendientes en la cola global (sin el cambio de tier en vuelo).
     pub texture_work_pending: usize,
+    /// Partes de cada pack de modelo (`pack_model_id` → partes).
+    pub model_packs: HashMap<String, Vec<PackPartEntry>>,
+    /// `part_model_id` → `pack_model_id` para las variantes de un pack.
+    pub model_pack_parts: HashMap<String, String>,
 }
 
 impl AssetLists {
@@ -89,6 +103,66 @@ impl AssetLists {
             "backgrounds_list" => self.backgrounds = parse_list(event.get("backgrounds")),
             "models_list" => {
                 self.models = parse_list(event.get("models"));
+                self.model_packs.clear();
+                self.model_pack_parts.clear();
+                if let Some(models) = event.get("models").and_then(Value::as_array) {
+                    for model in models {
+                        let Some(model_id) = model
+                            .get("model_id")
+                            .and_then(Value::as_str)
+                            .filter(|id| !id.is_empty())
+                        else {
+                            continue;
+                        };
+                        let is_pack = model
+                            .get("is_pack")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false)
+                            || rai_engine_3d::assets::bundled_environment_models::is_model_pack_id(
+                                model_id,
+                            );
+                        if is_pack {
+                            let parts = model
+                                .get("pack_parts")
+                                .and_then(Value::as_array)
+                                .map(|parts| {
+                                    parts
+                                        .iter()
+                                        .filter_map(|part| {
+                                            let model_id = part
+                                                .get("model_id")
+                                                .and_then(Value::as_str)
+                                                .filter(|id| !id.is_empty())?
+                                                .to_string();
+                                            let name = part
+                                                .get("name")
+                                                .and_then(Value::as_str)
+                                                .unwrap_or(&model_id)
+                                                .to_string();
+                                            Some(PackPartEntry {
+                                                name,
+                                                model_id,
+                                                category: part
+                                                    .get("category")
+                                                    .and_then(Value::as_str)
+                                                    .map(str::to_string),
+                                            })
+                                        })
+                                        .collect::<Vec<_>>()
+                                })
+                                .unwrap_or_default();
+                            self.model_packs.insert(model_id.to_string(), parts);
+                        }
+                        if let Some(parent) = model
+                            .get("pack_model_id")
+                            .and_then(Value::as_str)
+                            .filter(|id| !id.is_empty())
+                        {
+                            self.model_pack_parts
+                                .insert(model_id.to_string(), parent.to_string());
+                        }
+                    }
+                }
                 // El flag global viaja en el mismo snapshot que la lista: es la
                 // única fuente de verdad del bloqueo del selector de tier.
                 self.texture_work_busy = event
@@ -128,12 +202,46 @@ impl AssetLists {
             "font_removed" => remove_id(&mut self.fonts, event),
             "hud_image_removed" => remove_id(&mut self.hud_images, event),
             "background_asset_removed" => remove_id(&mut self.backgrounds, event),
-            "model_asset_removed" => remove_model_entry(&mut self.models, event),
+            "model_asset_removed" => {
+                remove_model_entry(&mut self.models, event);
+                let live_ids: Vec<String> = self
+                    .models
+                    .iter()
+                    .filter_map(|model| model.model_id.clone())
+                    .collect();
+                let live = |id: &str| live_ids.iter().any(|live| live == id);
+                self.model_packs.retain(|id, _| live(id.as_str()));
+                self.model_pack_parts
+                    .retain(|part, parent| live(part.as_str()) && live(parent.as_str()));
+            }
             _ => {}
         }
         if name == "models_list" || name.starts_with("model_") {
             self.sort_models();
         }
+    }
+
+    /// `true` si el modelo es un pack (manifiesto o modelo con varios grupos).
+    pub fn is_model_pack(&self, model_id: &str) -> bool {
+        self.model_packs.contains_key(model_id)
+            || rai_engine_3d::assets::bundled_environment_models::is_model_pack_id(model_id)
+    }
+
+    /// Partes/grupos reportados por el motor para un pack de modelo.
+    pub fn pack_parts(&self, model_id: &str) -> &[PackPartEntry] {
+        self.model_packs
+            .get(model_id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    #[cfg(test)]
+    pub fn pack_parent(&self, model_id: &str) -> Option<&str> {
+        self.model_pack_parts.get(model_id).map(String::as_str)
+    }
+
+    pub fn is_pack_part(&self, model_id: &str) -> bool {
+        self.model_pack_parts.contains_key(model_id)
     }
 
     /// `true` mientras el motor importa algún modelo. El estado `importing`
@@ -1075,6 +1183,38 @@ mod tests {
             entities_using_asset(&refs, &hero),
             vec![("Placed".to_string(), "creature".to_string())]
         );
+    }
+
+    #[test]
+    fn models_list_reports_model_pack_parts_and_parent_links() {
+        let mut assets = AssetLists::default();
+        assets.apply_event(&json!({
+            "event": "models_list",
+            "models": [
+                {
+                    "path": "C:/models/trees.glb",
+                    "name": "Trees",
+                    "model_id": "model_trees",
+                    "is_pack": true,
+                    "pack_parts": [
+                        { "name": "Trunk A", "model_id": "model_part_a", "category": "environment" }
+                    ]
+                },
+                {
+                    "path": "C:/models/trees.glb#v1",
+                    "name": "Trunk A",
+                    "model_id": "model_part_a",
+                    "pack_model_id": "model_trees",
+                    "category": "environment"
+                }
+            ]
+        }));
+        assert!(assets.is_model_pack("model_trees"));
+        assert_eq!(assets.pack_parts("model_trees").len(), 1);
+        assert_eq!(assets.pack_parts("model_trees")[0].model_id, "model_part_a");
+        assert_eq!(assets.pack_parent("model_part_a"), Some("model_trees"));
+        assert!(assets.is_pack_part("model_part_a"));
+        assert!(!assets.is_model_pack("model_part_a"));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Regression tests for humanoid retargeting on engine-shipped GLB assets.
 //!
 //! Covers every ordered source/target pair declared in `common/retarget_models.rs`
-//! using only bundled assets (currently `assets/Models/player_demo_model.glb`).
+//! using only bundled assets (currently `assets/models-library/character/player_demo_model.glb`).
 //! The suite runs with the shipped player only and does not depend on dev fixtures.
 
 #[path = "common/retarget_models.rs"]

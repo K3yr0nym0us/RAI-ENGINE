@@ -1,5 +1,6 @@
 //! Pipeline de assets importados (.raiasset) en el motor 3D.
 
+pub mod asset_discovery;
 pub mod bake;
 pub mod bcn;
 pub mod bundled;
@@ -10,6 +11,7 @@ pub mod library_cook;
 pub mod load;
 pub mod model_asset_blob;
 pub mod model_radius;
+mod pack_import;
 pub mod raptor_bake;
 pub mod registry;
 #[cfg(test)]

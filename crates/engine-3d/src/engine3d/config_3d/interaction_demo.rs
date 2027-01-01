@@ -19,7 +19,7 @@ pub const INTERACTION_DEMO_Z0: f32 = -4.8;
 pub const INTERACTION_DEMO_Z_STEP: f32 = 2.4;
 
 /// Modelo animado de la demo (ruta relativa a la carpeta `Models` del motor,
-/// versionada en `assets/Models` y empaquetada en `resources/engine/Models`).
+/// versionada en `assets/models-library` y empaquetada en `resources/engine/models-library`).
 /// El `.glb` es la fuente de rehorneo; en runtime se sirve su `.raiasset`.
 pub const DEMO_RAPTOR_MODEL_REL: &str = crate::engine3d::assets::raptor_bake::DEMO_RAPTOR_GLB;
 pub fn demo_raptor_model_path() -> String {
@@ -29,7 +29,7 @@ pub fn demo_raptor_model_path() -> String {
     // se usa la ruta del workspace para que el archivo exista también en CI.
     let models_dir =
         crate::engine3d::assets::bundled::resolve_engine_models_dir().unwrap_or_else(|| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/Models")
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/models-library")
         });
     models_dir
         .join(DEMO_RAPTOR_MODEL_REL)

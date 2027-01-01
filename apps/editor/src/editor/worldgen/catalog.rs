@@ -1,23 +1,26 @@
-//! Environment models bundled with the worldgen plugin and how each biome uses them.
+//! Environment models used by worldgen and how each biome uses them.
 
 use super::panel::{ScatterRules, biome_scatter_rules_at_size, scatter_count_at_size};
+use crate::editor::assets::{AssetEntry, AssetLists};
+use crate::editor::cli::Locale;
+use crate::editor::i18n::tr;
 pub use rai_engine_core::ground_blend::model_ground_blend;
 
 #[derive(Debug, Clone, Copy)]
 pub struct WorldgenEnvModel {
     pub id: &'static str,
     pub name: &'static str,
-    /// Ruta relativa dentro de `plugins/worldgen/assets/models/`.
+    /// Ruta relativa dentro de `assets/models-library/`.
     pub relative_path: &'static str,
 }
 
-/// Poly Haven (CC0) models live in `polyhaven/<id>/<id>.gltf`, at real-world scale.
+/// Poly Haven (CC0) models live in `environment/<id>/<id>.gltf`, at real-world scale.
 macro_rules! polyhaven {
     ($id:literal, $name:literal) => {
         WorldgenEnvModel {
             id: $id,
             name: $name,
-            relative_path: concat!("polyhaven/", $id, "/", $id, ".gltf"),
+            relative_path: concat!("environment/", $id, "/", $id, ".gltf"),
         }
     };
 }
@@ -49,12 +52,118 @@ pub const WORLDGEN_ENV_MODELS: &[WorldgenEnvModel] = &[
     WorldgenEnvModel {
         id: "grass_vegitation_mix",
         name: "Grass Vegetation Mix",
-        relative_path: "grass_vegitation_mix_gltf/scene.gltf",
+        relative_path: "environment/grass_vegitation_mix/scene.gltf",
     },
 ];
 
 pub fn worldgen_env_model(id: &str) -> Option<&'static WorldgenEnvModel> {
     WORLDGEN_ENV_MODELS.iter().find(|model| model.id == id)
+}
+
+fn normalized_model_path(path: &str) -> String {
+    path.trim().replace('\\', "/").to_ascii_lowercase()
+}
+
+pub(super) fn engine_model_matches(entry: &AssetEntry, model_id: &str) -> bool {
+    let model_id = model_id.trim();
+    if model_id.is_empty() {
+        return false;
+    }
+    entry.model_id.as_deref() == Some(model_id)
+        || entry.id.as_deref() == Some(model_id)
+        || normalized_model_path(&entry.path) == normalized_model_path(model_id)
+        || entry
+            .asset
+            .as_deref()
+            .is_some_and(|asset| normalized_model_path(asset) == normalized_model_path(model_id))
+}
+
+pub(super) fn engine_model_for_id<'a>(
+    models: &'a [AssetEntry],
+    model_id: &str,
+) -> Option<&'a AssetEntry> {
+    models
+        .iter()
+        .find(|entry| engine_model_matches(entry, model_id))
+}
+
+fn default_model_matches_path(model: &WorldgenEnvModel, path: &str) -> bool {
+    let path = normalized_model_path(path);
+    if path.is_empty() {
+        return false;
+    }
+    let source = normalized_model_path(model.relative_path);
+    let raiasset = match source.rsplit_once('.') {
+        Some((stem, _)) => format!("{stem}.raiasset"),
+        None => format!("{source}.raiasset"),
+    };
+    path.ends_with(&source) || path.ends_with(&raiasset)
+}
+
+/// `true` for a discovered engine entry that is one of the catalog defaults
+/// (it is already offered by its stable default id).
+fn is_default_model_source(entry: &AssetEntry) -> bool {
+    WORLDGEN_ENV_MODELS
+        .iter()
+        .any(|model| default_model_matches_path(model, &entry.path))
+}
+
+/// Engine asset entry of a catalog default, if the engine registered it
+/// (source path or `.raiasset` left after installed cleanup).
+pub(super) fn default_model_engine_entry<'a>(
+    models: &'a [AssetEntry],
+    model: &WorldgenEnvModel,
+) -> Option<&'a AssetEntry> {
+    models
+        .iter()
+        .find(|entry| default_model_matches_path(model, &entry.path))
+}
+
+/// Models offered in a biome: its catalog defaults followed by every selectable
+/// engine model, including user models added under `models-library`.
+pub fn worldgen_model_ids_for_biome(biome_index: usize, assets: &AssetLists) -> Vec<String> {
+    let mut ids: Vec<String> = worldgen_env_models_for_biome(biome_index)
+        .iter()
+        .map(|id| (*id).to_string())
+        .collect();
+    for entry in &assets.models {
+        if !entry.is_selectable() || entry.path.trim().is_empty() {
+            continue;
+        }
+        let resource_id = entry.resource_id().trim();
+        let model_id = if resource_id.is_empty() {
+            entry.path.trim()
+        } else {
+            resource_id
+        };
+        if model_id.is_empty()
+            || assets.is_model_pack(model_id)
+            || assets.is_pack_part(model_id)
+            || assets.is_model_pack(entry.model_id.as_deref().unwrap_or_default())
+            || is_default_model_source(entry)
+            || ids.iter().any(|existing| existing == model_id)
+        {
+            continue;
+        }
+        ids.push(model_id.to_string());
+    }
+    ids
+}
+
+/// Visible name of a scatter model: catalog defaults are translated as before;
+/// engine models use the name reported by the engine and unknown ids stay raw.
+pub fn worldgen_model_display_name(
+    locale: Locale,
+    model_id: &str,
+    models: &[AssetEntry],
+) -> String {
+    let model_id = model_id.trim();
+    if let Some(model) = worldgen_env_model(model_id) {
+        return tr(locale, model.name).to_string();
+    }
+    engine_model_for_id(models, model_id)
+        .map(|entry| entry.name.clone())
+        .unwrap_or_else(|| model_id.to_string())
 }
 
 /// Models offered in each biome, in `BIOME_IDS` order.

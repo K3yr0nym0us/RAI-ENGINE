@@ -1,5 +1,6 @@
 //! Ramas secas de la cobertura del suelo: el modelo `dry_branches_medium_01`
-//! del plugin de worldgen trae tres ramas sueltas, y cada una es una forma.
+//! de la librería de modelos del motor trae tres ramas sueltas, y cada una es
+//! una forma.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -13,9 +14,9 @@ use crate::engine3d::mesh::Vertex;
 
 /// Ramas sueltas del modelo.
 pub(super) const BRANCH_SHAPES: usize = 3;
-/// Ruta del modelo desde la carpeta del plugin.
+/// Ruta del modelo dentro de `assets/models-library/`.
 pub(super) const BRANCH_MODEL: &str =
-    "models/polyhaven/dry_branches_medium_01/dry_branches_medium_01.gltf";
+    "environment/dry_branches_medium_01/dry_branches_medium_01.gltf";
 
 pub(super) type Geometry = (Vec<Vertex>, Vec<u32>);
 

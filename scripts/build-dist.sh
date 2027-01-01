@@ -67,14 +67,12 @@ release_build build --manifest-path "$manifest" --release -p rai-engine-mcp \
     --bin rai_engine_mcp
 
 rm -rf "$dist"
-mkdir -p "$dist/assets"
+mkdir -p "$dist"
 cp "$target/release/rai_engine_launcher" "$dist/"
 cp "$target/release/rai_engine_editor" "$dist/"
 # MCP bridge (stdio <-> editor loopback HTTP) shipped next to the editor.
 cp "$target/release/rai_engine_mcp" "$dist/"
-cp -R "assets/Models" "$dist/Models"
-cp "assets/Brick_Wall_BaseColor.jpg" "$dist/assets/"
-cp "assets/FootBall_BaseColor.jpg" "$dist/assets/"
+cp -R "assets/models-library" "$dist/models-library"
 
 # Built-in CC0 textures and their licence, read from next to the executables.
 cp -R "assets/texture-library" "$dist/texture-library"

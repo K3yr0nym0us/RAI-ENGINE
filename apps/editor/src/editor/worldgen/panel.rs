@@ -7,7 +7,7 @@ use super::biomes::{
     size_to_radius,
 };
 use super::catalog::{
-    default_worldgen_env_models_for_biome, model_scatter_rules_at_size,
+    default_worldgen_env_models_for_biome, model_scatter_rules_at_size, worldgen_env_model,
     worldgen_env_models_for_biome,
 };
 
@@ -386,7 +386,12 @@ pub fn normalize_biome_scatter_entries(
             .iter()
             .filter_map(|entry| {
                 let model_id = entry.model_id.trim();
-                if model_id.is_empty() || !allowed.contains(&model_id) {
+                if model_id.is_empty() {
+                    return None;
+                }
+                // Catalog defaults keep their per-biome list; any other id is
+                // an engine model (e.g. discovered user models) and is kept.
+                if worldgen_env_model(model_id).is_some() && !allowed.contains(&model_id) {
                     return None;
                 }
                 Some(BiomeScatterEntry {

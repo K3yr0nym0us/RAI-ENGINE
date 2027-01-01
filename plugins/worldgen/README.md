@@ -127,12 +127,17 @@ puede usarla.
 
 ## Modelos de entorno
 
-`assets/models/polyhaven/` contiene 23 modelos de Poly Haven (CC0, ver su
-`LICENSE.md`), a escala real y con la base en el origen. `grass_vegitation_mix_gltf/`
-(CC BY 4.0, ver `ATTRIBUTION.txt` y `THIRD_PARTY_NOTICES.md`) se ofrece en la
-pradera sin preseleccionar. El catálogo, el reparto por bioma, las entradas por
-defecto y las reglas de cada modelo están en
-`apps/editor/src/editor/worldgen/catalog.rs`; `max_instances` por defecto es una
+El plugin no trae modelos propios: los modelos por defecto viven en la
+librería del motor, en `assets/models-library/environment/` (y se empaquetan con
+el engine). Son 23 modelos de Poly Haven (CC0, ver
+`assets/models-library/environment/POLYHAVEN_WORLDGEN_LICENSE.md`), a escala
+real y con la base en el origen, más `grass_vegitation_mix/` (CC BY 4.0, ver
+`ATTRIBUTION.txt` y `THIRD_PARTY_NOTICES.md`), que se ofrece en la pradera sin
+preseleccionar. El catálogo, el reparto por bioma, las entradas por defecto y
+las reglas de cada modelo están en `apps/editor/src/editor/worldgen/catalog.rs`;
+el selector de modelos ofrece esos valores por defecto y además todos los
+modelos seleccionables del motor (`app.assets.models`, incluidos los añadidos
+por el usuario en `models-library`). `max_instances` por defecto es una
 densidad por área: el número definido a 256 m de lado y escalado con el área
 `(lado / 256)²`, con tope `model_instance_cap` y `MAX_SCATTER_INSTANCES`. Al
 cambiar el tamaño del mundo las entradas sin editar se recalculan; las editadas

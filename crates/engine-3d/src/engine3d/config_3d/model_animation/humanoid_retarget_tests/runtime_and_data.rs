@@ -128,7 +128,7 @@ fn blending_interpolates_rotation_with_slerp_and_translation_with_lerp() {
 #[test]
 fn spine1_and_fingers_retarget_onto_demo_player() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../assets/Models/player_demo_model.raiasset");
+        .join("../../assets/models-library/character/player_demo_model.raiasset");
     let loaded =
         crate::engine3d::assets::load::load_raiasset_cpu(&path).expect("demo raiasset loads");
     let target = loaded.anim_asset.expect("demo anim asset");
@@ -221,7 +221,7 @@ fn empty_restore_resets_binding_retarget_and_async_loader_reads_animation_asset(
     assert!(!reset_binding_retarget(&mut binding));
 
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../assets/Models/player_demo_model.raiasset");
+        .join("../../assets/models-library/character/player_demo_model.raiasset");
     let loaded = load_retarget_source_asset(&path).expect("demo raiasset anim asset");
     assert!(loaded.joint_names.len() > 10);
     assert!(!loaded.bind_local.is_empty());
@@ -390,7 +390,7 @@ fn swapped_side_names_keep_the_hips_travel_direction() {
 #[test]
 fn bundled_player_glb_self_retarget_is_stable() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let path = root.join("assets/Models/player_demo_model.glb");
+    let path = root.join("assets/models-library/character/player_demo_model.glb");
     let source = model_asset::load_model_asset(&path, None)
         .unwrap_or_else(|| panic!("failed to load {}", path.display()));
     let target = source.clone();

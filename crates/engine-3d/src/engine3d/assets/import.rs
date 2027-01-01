@@ -13,8 +13,8 @@ use crate::engine3d::ipc::{EngineEvent, send_event};
 
 use super::bake::{PreparedBake, bake_to_raiasset, current_importer_version};
 use super::registry::{
-    ImportedModelEntry, generate_model_id, imported_models_dir, missing_upper_tiers,
-    raiasset_path_for_tier, relative_manifest_path_for, source_fingerprint,
+    ImportedModelEntry, detect_model_pack, generate_model_id, imported_models_dir,
+    missing_upper_tiers, raiasset_path_for_tier, relative_manifest_path_for, source_fingerprint,
 };
 use super::tier_bake::{TierBakeMsg, TierBakeReport, TierBakeTx};
 
@@ -93,14 +93,37 @@ impl State {
             return;
         }
 
+        let bundled_env =
+            super::bundled_environment_models::bundled_environment_model_for_source(&key);
         let category = crate::engine3d::ipc::normalize_model_library_category(category)
-            .or_else(|| self.model_store.get(&key).and_then(|e| e.category.clone()));
+            .or_else(|| self.model_store.get(&key).and_then(|e| e.category.clone()))
+            .or_else(|| bundled_env.map(|model| model.category.to_string()));
         let is_character = category.as_deref() == Some("character");
 
         let (size, mtime) = source_fingerprint(&path_buf);
         let tier_side = u16::try_from(self.graphics_texture_tier.max_dimension()).unwrap_or(0);
         if let Some(groups) = groups.filter(|groups| !groups.is_empty()) {
             self.start_split_import(&key, name, category.as_deref(), groups, size, mtime);
+            return;
+        }
+        // Detección automática de pack: modelo estático cuyas piezas separadas
+        // forman más de un grupo. Aplica a bundled, demo y descubiertos.
+        let detected_pack = {
+            let anchored_id = super::registry::model_id_from_enhanced_glb_path(&path_buf);
+            let parent_model_id = anchored_id.unwrap_or_else(|| generate_model_id(&key));
+            detect_model_pack(&path_buf, &key, &parent_model_id, name, category.as_deref())
+        };
+        if let Some(record) = detected_pack {
+            self.start_pack_import(
+                &key,
+                name,
+                category.as_deref(),
+                bundled_env,
+                record,
+                size,
+                mtime,
+                tier_side,
+            );
             return;
         }
         // Copia mejorada de Texture Upscale (`<model_id>.enhanced.glb` en la
@@ -167,6 +190,7 @@ impl State {
                     category: category.clone(),
                     model_id: Some(existing.model_id.clone()),
                     raiasset_path: Some(raiasset_path.to_string_lossy().into_owned()),
+                    ..Default::default()
                 },
             );
             self.enqueue_gpu_from_raiasset_in_background(
@@ -181,12 +205,18 @@ impl State {
         let model_id = anchored_id
             .clone()
             .unwrap_or_else(|| generate_model_id(&key));
-        let raiasset_path = raiasset_path_for_tier(&model_id, u32::from(tier_side));
+        // Los modelos de entorno bundled hornean una cadena completa plana en
+        // la caché de importados (`<model_id>.raiasset` del bundled), no por tier.
+        let raiasset_path = match bundled_env {
+            Some(model) => imported_models_dir().join(model.raiasset),
+            None => raiasset_path_for_tier(&model_id, u32::from(tier_side)),
+        };
 
         // Recursos por escena: un modelo importado en la sesión pertenece a la
         // escena activa (docs/yaml/persistence/Save_Proyect_Model.yaml). Una
-        // copia anclada conserva el alcance que ya tenía el modelo.
-        if anchored_existing.is_none() {
+        // copia anclada conserva el alcance que ya tenía el modelo. Los modelos
+        // bundled de entorno son biblioteca global del motor.
+        if anchored_existing.is_none() && bundled_env.is_none() {
             self.model_scene_ids
                 .insert(model_id.clone(), self.editor_scenes.active_scene_id);
         }
@@ -218,6 +248,7 @@ impl State {
                 category: category.clone(),
                 model_id: Some(model_id.clone()),
                 raiasset_path: None,
+                ..Default::default()
             },
         );
 
@@ -252,6 +283,7 @@ impl State {
         let tx = self.model_preload_tx.clone();
         let tier_tx = self.tier_bake_tx.clone();
         let tiers_stale_thread = tiers_stale;
+        let bundled_env_thread = bundled_env.is_some();
         let model_id_thread = model_id.clone();
         let raiasset_path_thread = raiasset_path.clone();
         let key_thread = key.clone();
@@ -305,8 +337,18 @@ impl State {
 
                     let stage = std::time::Instant::now();
                     bake_to_raiasset(&raiasset_path_thread, &prepared.input_for_tier(tier_side))?;
-                    super::registry::track_session_artifact(&raiasset_path_thread);
+                    // El bake bundled de entorno se conserva entre sesiones:
+                    // no entra en los artefactos que se limpian al cerrar.
+                    if !bundled_env_thread {
+                        super::registry::track_session_artifact(&raiasset_path_thread);
+                    }
                     let _ = super::registry::mirror_source_file(&path_buf);
+                    // App instalada: conserva el bake junto a la fuente y borra
+                    // la fuente original; en dev es un no-op.
+                    super::asset_discovery::cleanup_installed_source_after_bake(
+                        &path_buf,
+                        &raiasset_path_thread,
+                    );
                     log::info!(
                         "[Import] {label}: .raiasset escrito en {} ms (total {} ms)",
                         stage.elapsed().as_millis(),
@@ -361,10 +403,15 @@ impl State {
                 // `Started` se envía antes de publicar el tier activo: el motor
                 // recoge los lotes antes de las precargas, así el modelo no
                 // puede quedar `ready` mientras el horneado sigue en marcha.
-                let upper_tiers = prepared
-                    .as_ref()
-                    .map(|_| upper_tiers_to_bake(&model_id_thread, u32::from(tier_side)))
-                    .unwrap_or_default();
+                let upper_tiers = if bundled_env_thread {
+                    // El bake plano bundled ya sirve a cualquier tier.
+                    Vec::new()
+                } else {
+                    prepared
+                        .as_ref()
+                        .map(|_| upper_tiers_to_bake(&model_id_thread, u32::from(tier_side)))
+                        .unwrap_or_default()
+                };
                 if !upper_tiers.is_empty() {
                     let _ = tier_tx.send(TierBakeMsg::Started {
                         model_id: model_id_thread.clone(),
@@ -557,262 +604,6 @@ impl State {
         });
     }
 
-    /// Hornea cada grupo de variantes como modelo independiente reutilizando
-    /// una sola lectura del archivo fuente.
-    fn start_split_import(
-        &mut self,
-        source_key: &str,
-        base_name: &str,
-        default_category: Option<&str>,
-        groups: Vec<crate::engine3d::ipc::ModelImportGroup>,
-        size: u64,
-        mtime: u64,
-    ) {
-        struct SplitJob {
-            model_id: String,
-            category: Option<String>,
-            parts: Vec<u32>,
-            raiasset_path: PathBuf,
-            // Misma invalidación de tiers obsoletos que la importación normal.
-            invalidate_tiers: bool,
-        }
-
-        let mut jobs: Vec<SplitJob> = Vec::new();
-        let tier_side = u16::try_from(self.graphics_texture_tier.max_dimension()).unwrap_or(0);
-        for (index, group) in groups.into_iter().enumerate() {
-            let parts = group.parts;
-            if parts.is_empty() {
-                continue;
-            }
-            let variant_key =
-                crate::engine3d::assets::registry::variant_source_key(source_key, &parts);
-            let requested_name = group.name.trim();
-            let name = if requested_name.is_empty() {
-                format!("{base_name} {}", index + 1)
-            } else {
-                requested_name.to_string()
-            };
-            // Las variantes no llevan pose jugador (`play_parts`): no se permite
-            // registrarlas como `character`.
-            let category =
-                crate::engine3d::ipc::normalize_model_library_category(group.category.as_deref())
-                    .or_else(|| default_category.map(str::to_string))
-                    .filter(|category| category != "character");
-
-            // Procedencia en disco (igual que la importación normal): sin
-            // entrada en el registro, los tiers de otra sesión solo se dan
-            // por buenos si su cabecera trae la huella de esta fuente.
-            let variant_model_id = generate_model_id(&variant_key);
-            let invalidate_tiers = self
-                .imported_model_registry
-                .get_by_source_path(&variant_key)
-                .is_some_and(|previous| {
-                    previous.source_size != size
-                        || previous.source_mtime_secs != mtime
-                        || previous.importer_version < current_importer_version()
-                })
-                || super::registry::tier_headers_stale(
-                    &imported_models_dir(),
-                    &variant_model_id,
-                    size,
-                    mtime,
-                    current_importer_version(),
-                );
-            let existing_entry = self
-                .imported_model_registry
-                .get_by_source_path(&variant_key)
-                .cloned()
-                .filter(|existing| {
-                    existing.state.is_usable()
-                        && existing.source_size == size
-                        && existing.source_mtime_secs == mtime
-                        && existing.importer_version >= current_importer_version()
-                });
-            if let Some(existing) = existing_entry
-                && let Some(raiasset_path) = self
-                    .retarget_model_tier_asset(&existing.model_id)
-                    .filter(|path| path.is_file())
-            {
-                self.model_store.insert(
-                    variant_key.clone(),
-                    crate::engine3d::ipc::ModelStoreEntry {
-                        name: existing.name.clone(),
-                        category: existing.category.clone(),
-                        model_id: Some(existing.model_id.clone()),
-                        raiasset_path: Some(raiasset_path.to_string_lossy().into_owned()),
-                    },
-                );
-                self.enqueue_gpu_from_raiasset(
-                    &existing.model_id,
-                    &raiasset_path,
-                    &existing.name,
-                    false,
-                );
-                continue;
-            }
-
-            let model_id = variant_model_id;
-            let raiasset_path = raiasset_path_for_tier(&model_id, u32::from(tier_side));
-            self.model_scene_ids
-                .insert(model_id.clone(), self.editor_scenes.active_scene_id);
-            self.imported_model_registry.insert(ImportedModelEntry {
-                model_id: model_id.clone(),
-                name: name.clone(),
-                category: category.clone(),
-                state: AssetState::Importing,
-                raiasset_path: raiasset_path.clone(),
-                source_path: variant_key.clone(),
-                source_size: size,
-                source_mtime_secs: mtime,
-                importer_version: 0,
-            });
-            self.model_store.insert(
-                variant_key.clone(),
-                crate::engine3d::ipc::ModelStoreEntry {
-                    name: name.clone(),
-                    category: category.clone(),
-                    model_id: Some(model_id.clone()),
-                    raiasset_path: None,
-                },
-            );
-            send_event(&EngineEvent::ModelAssetImporting {
-                model_id: model_id.clone(),
-                path: variant_key,
-                name: name.clone(),
-                category: category.clone(),
-            });
-            jobs.push(SplitJob {
-                model_id,
-                category,
-                parts,
-                raiasset_path,
-                invalidate_tiers,
-            });
-        }
-        if jobs.is_empty() {
-            return;
-        }
-        let active_bakes: Vec<super::texture_work::WorkKey> = jobs
-            .iter()
-            .map(|job| super::texture_work::WorkKey::active_bake(&job.model_id))
-            .collect();
-        self.begin_texture_work_batch(active_bakes);
-        for job in &jobs {
-            self.model_preload_inflight.insert(job.model_id.clone());
-        }
-
-        let path_buf = PathBuf::from(source_key);
-        let tx = self.model_preload_tx.clone();
-        let tier_tx = self.tier_bake_tx.clone();
-        type ThreadJob = (String, Option<String>, Vec<u32>, PathBuf, bool);
-        let thread_jobs: Vec<ThreadJob> = jobs
-            .iter()
-            .map(|job| {
-                (
-                    job.model_id.clone(),
-                    job.category.clone(),
-                    job.parts.clone(),
-                    job.raiasset_path.clone(),
-                    job.invalidate_tiers,
-                )
-            })
-            .collect();
-        let spawned = std::thread::Builder::new()
-            .name("model-split-import".to_string())
-            .spawn(move || {
-                // Mismo pool acotado que el import normal: las variantes no
-                // pueden ocupar todos los núcleos mientras la UI pinta.
-                super::bake::install_bake_pool(move || {
-                    let bundle =
-                        preload_model_cpu_bundle(&path_buf, ModelPreloadOptions::library(None));
-                    let (full_parts, anim_asset, _play_parts) = match bundle {
-                        Ok(bundle) => bundle,
-                        Err(message) => {
-                            for (model_id, _, _, _, _) in &thread_jobs {
-                                let _ = tx.send(Err((model_id.clone(), message.clone())));
-                            }
-                            return;
-                        }
-                    };
-                    if anim_asset.is_some() {
-                        for (model_id, _, _, _, _) in &thread_jobs {
-                            let _ = tx.send(Err((
-                                model_id.clone(),
-                                "El modelo está animado; no se puede dividir en variantes"
-                                    .to_string(),
-                            )));
-                        }
-                        return;
-                    }
-                    // Tiers superiores pendientes: se hornean después de publicar
-                    // todas las variantes, reutilizando el bake ya preparado.
-                    let mut upper: Vec<(String, PreparedBake, Vec<u16>)> = Vec::new();
-                    for (model_id, category, part_indices, raiasset_path, invalidate_tiers) in
-                        thread_jobs
-                    {
-                        let mut parts: Vec<_> = part_indices
-                            .iter()
-                            .filter_map(|&index| full_parts.get(index as usize).cloned())
-                            .collect();
-                        if parts.is_empty() {
-                            let _ = tx.send(Err((
-                                model_id,
-                                "La variante detectada no contiene geometría".to_string(),
-                            )));
-                            continue;
-                        }
-                        let prepared =
-                            PreparedBake::new(&path_buf, category.as_deref(), &parts, None, None);
-                        if let Err(error) =
-                            bake_to_raiasset(&raiasset_path, &prepared.input_for_tier(tier_side))
-                        {
-                            let _ = tx.send(Err((model_id, error)));
-                            continue;
-                        }
-                        super::registry::track_session_artifact(&raiasset_path);
-                        // Fuente cambiada: fuera los tiers del bake anterior
-                        // (salvo el activo recién horneado) antes de calcular.
-                        if invalidate_tiers {
-                            super::registry::remove_tier_assets_except(
-                                &imported_models_dir(),
-                                &model_id,
-                                u32::from(tier_side),
-                            );
-                        }
-                        // `Started` antes de publicar la variante: el motor no la
-                        // marca `ready` mientras sus tiers superiores se hornean.
-                        let upper_tiers = upper_tiers_to_bake(&model_id, u32::from(tier_side));
-                        if !upper_tiers.is_empty() {
-                            let _ = tier_tx.send(TierBakeMsg::Started {
-                                model_id: model_id.clone(),
-                                tiers: upper_tiers.clone(),
-                            });
-                        }
-                        prepare_model_lods(&mut parts);
-                        let _ = tx.send(Ok(ModelPreloadCpuResult {
-                            path: model_id.clone(),
-                            parts,
-                            anim_asset: None,
-                            warm_play_character: false,
-                            play_character_parts: None,
-                            play_only: false,
-                        }));
-                        upper.push((model_id, prepared, upper_tiers));
-                    }
-                    let _ = super::registry::mirror_source_file(&path_buf);
-                    for (model_id, prepared, tiers) in upper {
-                        bake_missing_upper_tiers(&prepared, &model_id, &tiers, &tier_tx);
-                    }
-                });
-            });
-        if let Err(error) = spawned {
-            let message = format!("No se pudo iniciar la importación de variantes: {error}");
-            for job in jobs {
-                self.emit_model_asset_load_failed(&job.model_id, message.clone());
-            }
-        }
-    }
-
     pub fn on_import_bake_finished(&mut self, model_id: &str, source_key: &str, name: &str) {
         // El bake del tier activo ya escribió su `.raiasset`: se cierra su item.
         // Los tiers superiores y la subida a GPU siguen contando por separado.
@@ -862,7 +653,7 @@ impl State {
 }
 
 /// Tiers superiores que faltan hornear para un modelo recién importado.
-fn upper_tiers_to_bake(model_id: &str, active_tier: u32) -> Vec<u16> {
+pub(super) fn upper_tiers_to_bake(model_id: &str, active_tier: u32) -> Vec<u16> {
     missing_upper_tiers(&imported_models_dir(), model_id, active_tier)
         .into_iter()
         .filter_map(|side| u16::try_from(side).ok())
@@ -876,7 +667,7 @@ fn upper_tiers_to_bake(model_id: &str, active_tier: u32) -> Vec<u16> {
 /// único recorrido paralelo sobre `(tier, textura)` —nada de un `rayon` por tier,
 /// que sobre-suscribiría la máquina— y sin volver a parsear el modelo. El
 /// `Started` lo envía el llamador antes de publicar el tier activo.
-fn bake_missing_upper_tiers(
+pub(super) fn bake_missing_upper_tiers(
     prepared: &PreparedBake,
     model_id: &str,
     tiers: &[u16],

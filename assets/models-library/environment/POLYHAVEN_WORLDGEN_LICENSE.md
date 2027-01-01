@@ -1,7 +1,8 @@
 # Poly Haven environment models
 
-Every model and texture in this folder derives from a [Poly Haven](https://polyhaven.com)
-asset released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+Every model and texture in the 23 environment folders listed below derives from a
+[Poly Haven](https://polyhaven.com) asset released under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 (https://polyhaven.com/license). Attribution is not required.
 
 Modifications: 1K source glTF; alpha maps merged into the base colour; meshes decimated

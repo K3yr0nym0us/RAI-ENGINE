@@ -20,6 +20,12 @@ pub struct ModelSplitAnalysis {
     pub groups: Vec<Vec<u32>>,
 }
 
+/// Un modelo estático con más de un grupo de piezas separadas es un pack.
+/// Piezas conectadas (un único grupo) siguen siendo un solo modelo.
+pub fn is_model_pack_analysis(analysis: &ModelSplitAnalysis) -> bool {
+    analysis.is_static && analysis.groups.len() > 1
+}
+
 /// Analiza un GLB/GLTF sin decodificar texturas (solo nodos, mallas y AABBs).
 /// Otros formatos devuelven `is_static = false`: la modal no se abre y el
 /// archivo se importa entero, como hasta ahora.

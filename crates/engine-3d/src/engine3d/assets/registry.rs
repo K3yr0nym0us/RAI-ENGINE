@@ -1,12 +1,19 @@
 //! Registro de modelos importados por `model_id`.
 
 mod entry;
+mod packs;
 mod paths;
 mod session_artifacts;
 #[cfg(test)]
 mod tests;
 
 pub use entry::{ImportedModelEntry, ImportedModelRegistry};
+pub use packs::{
+    MODEL_PACK_RECORD_VERSION, ModelPackPartRecord, ModelPackRecord, build_model_pack_record,
+    detect_model_pack, is_pack_sidecar, load_pack_record, pack_part_asset_name, pack_part_infos,
+    pack_sidecar_path, persist_pack_installed_assets, persist_pack_installed_assets_in,
+    save_pack_record,
+};
 pub use paths::{
     ENHANCED_GLB_SUFFIX, available_tier_assets, enhanced_glb_file_name, enhanced_glb_path_for_id,
     generate_model_id, imported_models_dir, is_model_variant_key, mirror_source_file,

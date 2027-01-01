@@ -2,7 +2,7 @@
 //! (props, markers, un-mapped target joints) on engine-shipped GLB assets plus
 //! synthetic rigs.
 //!
-//! Real-asset coverage uses `assets/Models/player_demo_model.glb` (bundled
+//! Real-asset coverage uses `assets/models-library/character/player_demo_model.glb` (bundled
 //! player rig): it validates that un-mapped markers keep following their mapped
 //! humanoid parents during retargeting. Standalone prop/accessory attachment is
 //! covered by the synthetic IBM-bind rig in `synthetic.rs`.

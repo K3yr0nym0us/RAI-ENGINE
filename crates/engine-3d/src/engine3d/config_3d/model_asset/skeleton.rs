@@ -79,7 +79,7 @@ mod tests {
     /// Un GLB del repo, sin empate de conteos: siempre debe salir igual.
     #[test]
     fn unified_skeleton_joint_order_is_stable_across_parses() {
-        assert_stable_across_parses("assets/Models/pbr_velociraptor_animated.glb");
+        assert_stable_across_parses("assets/models-library/animal/pbr_velociraptor_animated.glb");
     }
 
     #[test]

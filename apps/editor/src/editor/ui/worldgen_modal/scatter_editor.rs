@@ -27,17 +27,18 @@ pub(crate) fn scatter_editor_title(app: &EditorApp) -> String {
         .scatter_editor
         .as_ref()
         .and_then(|editor| app.worldgen.panel.biome_scatter_entries[editor.biome].get(editor.index))
-        .map(|entry| model_label(locale, &entry.model_id))
+        .map(|entry| model_label(locale, &entry.model_id, &app.assets.models))
         .unwrap_or_default();
     format!("{}: {name}", tr(locale, "Edit model"))
 }
 
-/// Translated name of a bundled model, or its id when it is unknown.
-pub(super) fn model_label(locale: Locale, model_id: &str) -> String {
-    worldgen::worldgen_env_model(model_id).map_or_else(
-        || model_id.to_string(),
-        |model| tr(locale, model.name).to_string(),
-    )
+/// Translated name of a catalog default or engine model, or its id when unknown.
+pub(super) fn model_label(
+    locale: Locale,
+    model_id: &str,
+    models: &[crate::editor::assets::AssetEntry],
+) -> String {
+    worldgen::worldgen_model_display_name(locale, model_id, models)
 }
 
 fn field(
@@ -59,6 +60,26 @@ fn field(
 /// Body of the window. Edits apply to the entry as they are confirmed.
 pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
+    let Some(editor_state) = app.worldgen.scatter_editor.as_ref() else {
+        return;
+    };
+    let (biome, entry_index) = (editor_state.biome, editor_state.index);
+    let current_model_id = app
+        .worldgen
+        .panel
+        .biome_scatter_entries
+        .get(biome)
+        .and_then(|entries| entries.get(entry_index))
+        .map(|entry| entry.model_id.clone())
+        .unwrap_or_default();
+    let mut ids = worldgen::worldgen_model_ids_for_biome(biome, &app.assets);
+    if !current_model_id.trim().is_empty() && !ids.iter().any(|id| id == &current_model_id) {
+        ids.push(current_model_id);
+    }
+    let names: Vec<String> = ids
+        .iter()
+        .map(|id| model_label(locale, id, &app.assets.models))
+        .collect();
     let worldgen::WorldGenState {
         panel,
         scatter_editor,
@@ -67,8 +88,6 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
     let Some(editor) = scatter_editor.as_mut() else {
         return;
     };
-    let biome = editor.biome;
-    let entry_index = editor.index;
     let size = panel.size;
     let Some(entry) = panel.biome_scatter_entries[biome].get_mut(entry_index) else {
         *scatter_editor = None;
@@ -81,20 +100,18 @@ pub(crate) fn show_scatter_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
     let mut collision_command = None;
 
     widgets::modal_panel(ui, |ui| {
-        let ids = worldgen::worldgen_env_models_for_biome(biome);
-        let names: Vec<String> = ids.iter().map(|id| model_label(locale, id)).collect();
         let mut selected = ids
             .iter()
-            .position(|id| *id == entry.model_id)
+            .position(|id| id == &entry.model_id)
             .unwrap_or_default();
         widgets::caption(ui, tr(locale, "Model"));
         ui.add_space(4.0);
         let width = ui.available_width();
         if widgets::select_index(ui, "worldgen_scatter_model", width, &names, &mut selected)
             && let Some(id) = ids.get(selected)
-            && *id != entry.model_id
+            && id != &entry.model_id
         {
-            entry.model_id = (*id).to_string();
+            entry.model_id = id.clone();
             entry.rules = worldgen::model_scatter_rules_at_size(id, biome, size);
             entry.customized = false;
             reset_defaults = true;

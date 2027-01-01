@@ -206,6 +206,7 @@ fn model_card(
     locale: Locale,
     thumbnails: &mut ModelThumbnailCache,
     usage: &[(String, String)],
+    is_pack: bool,
 ) -> bool {
     let model_id = model.model_id.as_deref().unwrap_or_default();
     let loading = card_is_loading(model.state.as_deref());
@@ -220,7 +221,8 @@ fn model_card(
     // clock icon on the card.
     let badge = state_badge(model.state.as_deref(), locale)
         .filter(|_| !loading)
-        .map(|(icon, color, _)| (icon, color));
+        .map(|(icon, color, _)| (icon, color))
+        .or_else(|| (is_pack && !loading).then_some((icons::PACKAGE, theme::ACCENT)));
     let (response, preview_rect) = widgets::asset_card(
         ui,
         widgets::AssetCard {
@@ -344,12 +346,22 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui.add_space(10.0);
 
             let category = MODEL_CATEGORIES[tab];
-            let filtered = models_in_category(&app.assets.models, category, active_scene_id);
+            let filtered: Vec<&AssetEntry> =
+                models_in_category(&app.assets.models, category, active_scene_id)
+                    .into_iter()
+                    .filter(|model| {
+                        !model
+                            .model_id
+                            .as_deref()
+                            .is_some_and(|id| app.assets.is_pack_part(id))
+                    })
+                    .collect();
             // Lazy previews: at most a small budget per frame, cached by model.
-            for command in app
-                .model_thumbnails
-                .pump(&app.assets.models, filtered.iter().copied())
-            {
+            let commands = {
+                let models = &app.assets.models;
+                app.model_thumbnails.pump(models, filtered.iter().copied())
+            };
+            for command in commands {
                 app.send_engine(command);
             }
             ui.horizontal(|ui| {
@@ -397,7 +409,18 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         }
                         for model in &filtered {
                             let usage = entities_using_asset(&entity_refs, model);
-                            if model_card(ui, model, locale, &mut app.model_thumbnails, &usage) {
+                            let is_pack = model
+                                .model_id
+                                .as_deref()
+                                .is_some_and(|id| app.assets.is_model_pack(id));
+                            if model_card(
+                                ui,
+                                model,
+                                locale,
+                                &mut app.model_thumbnails,
+                                &usage,
+                                is_pack,
+                            ) {
                                 remove_model =
                                     Some((model.resource_id().to_string(), model.name.clone()));
                             }

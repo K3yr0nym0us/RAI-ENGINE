@@ -118,6 +118,17 @@ impl State {
         &mut self,
         path: &str,
     ) -> Result<StaticModelCacheOutcome, String> {
+        // Un `model_id` estable de entorno bundled (`env_…`) se resuelve a su
+        // `model_id` de pipeline normal para reutilizar la misma caché/registro.
+        let env_request = if path.starts_with("env_") {
+            crate::engine3d::assets::bundled_environment_models::bundled_environment_import_for_request(
+                path,
+            )
+        } else {
+            None
+        };
+        let canonical_env_id = env_request.as_ref().map(|env| env.model_id.clone());
+        let path = canonical_env_id.as_deref().unwrap_or(path);
         let cache_key = self.model_cache_key(path);
         if self.static_model_cache.contains_key(&cache_key) {
             return Ok(StaticModelCacheOutcome::Ready);
@@ -210,10 +221,49 @@ impl State {
                 }
                 Ok(StaticModelCacheOutcome::Pending)
             }
-            ModelCacheReadiness::Ready | ModelCacheReadiness::Unavailable => Err(format!(
-                "Modelo «{}» no importado (requiere .raiasset). Importa el GLB/GLTF en Recursos.",
-                self.model_display_label(path)
-            )),
+            ModelCacheReadiness::Ready | ModelCacheReadiness::Unavailable => {
+                let env_request = env_request.or_else(|| {
+                    crate::engine3d::assets::bundled_environment_models::bundled_environment_import_for_request(
+                        path,
+                    )
+                });
+                if let Some(env) = env_request {
+                    // Modelo de entorno bundled sin `.raiasset` en caché: bake
+                    // asíncrono por el pipeline normal; la petición queda Pending.
+                    self.start_imported_model_pipeline(
+                        &env.source_path,
+                        env.name,
+                        Some(env.category),
+                    );
+                    if !self.model_preload_inflight.contains(&env.model_id) {
+                        return Err(format!(
+                            "No se pudo iniciar la importación del modelo «{}».",
+                            env.name
+                        ));
+                    }
+                    let display_name = self.model_display_label(path);
+                    let identity = self.model_queue_identity(path);
+                    log::debug!(
+                        "[model-preload] «{display_name}»: importación de entorno bundled iniciada en segundo plano -> {}",
+                        env.raiasset_path.display()
+                    );
+                    if self
+                        .imported_model_registry
+                        .mark_import_progress_notified(&identity)
+                    {
+                        send_load_progress(
+                            &format!("Importando «{display_name}»: aparecerá al terminar…"),
+                            None,
+                            None,
+                        );
+                    }
+                    return Ok(StaticModelCacheOutcome::Pending);
+                }
+                Err(format!(
+                    "Modelo «{}» no importado (requiere .raiasset). Importa el GLB/GLTF en Recursos.",
+                    self.model_display_label(path)
+                ))
+            }
         }
     }
 

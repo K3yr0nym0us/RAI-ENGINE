@@ -449,28 +449,28 @@ cp -R "$payload/." "$out_abs/game/"
 # precooked assets are shipped (no source .glb/fonts/i18n repo copies).
 # Copies go under <Out>/assets so the runtime finds them next to the executable.
 if [ "$engine_final" = "3D" ]; then
-    mkdir -p "$out_abs/assets/Models"
-    for name in player_demo_model.raiasset pbr_velociraptor_animated.raiasset \
-        demo_pistol.raiasset demo_rifle.raiasset demo_sniper.raiasset demo_ammo.raiasset; do
-        src="$root/assets/Models/$name"
+    mkdir -p "$out_abs/assets/models-library"
+    for rel in character/player_demo_model.raiasset animal/pbr_velociraptor_animated.raiasset \
+        weapon/demo_pistol.raiasset weapon/demo_rifle.raiasset weapon/demo_sniper.raiasset weapon/demo_ammo.raiasset; do
+        src="$root/assets/models-library/$rel"
         if [ -f "$src" ]; then
-            cp "$src" "$out_abs/assets/Models/$name"
-            echo "==> asset runtime incluido: assets/Models/$name"
+            mkdir -p "$(dirname "$out_abs/assets/models-library/$rel")"
+            cp "$src" "$out_abs/assets/models-library/$rel"
+            echo "==> asset runtime incluido: assets/models-library/$rel"
         fi
     done
 
-    for dir_name in environment packs; do
-        src_dir="$root/assets/Models/$dir_name"
-        if [ -d "$src_dir" ]; then
-            cp -R "$src_dir" "$out_abs/assets/Models/$dir_name"
-            echo "==> asset runtime incluido: assets/Models/$dir_name"
-        fi
-    done
-    for name in Brick_Wall_BaseColor.jpg FootBall_BaseColor.jpg; do
-        src="$root/assets/$name"
+    src_dir="$root/assets/models-library/environment"
+    if [ -d "$src_dir" ]; then
+        cp -R "$src_dir" "$out_abs/assets/models-library/environment"
+        echo "==> asset runtime incluido: assets/models-library/environment"
+    fi
+    for rel in "masonry/Brick Wall-2.jpg" "organic/Football-1.jpg"; do
+        src="$root/assets/texture-library/$rel"
         if [ -f "$src" ]; then
-            cp "$src" "$out_abs/assets/$name"
-            echo "==> asset runtime incluido: assets/$name"
+            mkdir -p "$(dirname "$out_abs/assets/texture-library/$rel")"
+            cp "$src" "$out_abs/assets/texture-library/$rel"
+            echo "==> asset runtime incluido: assets/texture-library/$rel"
         fi
     done
 fi

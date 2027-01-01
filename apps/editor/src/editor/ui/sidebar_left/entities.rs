@@ -131,6 +131,15 @@ pub(crate) fn assets_for_kind(
         .iter()
         .filter(|asset| asset.is_visible_in_scene(active_scene_id))
         .filter(|asset| !context.is_3d() || asset_matches_entity_kind(asset, kind))
+        // Las variantes de un pack se eligen dentro de la vista del pack, no
+        // como tarjetas sueltas en la categoría.
+        .filter(|asset| {
+            !context.is_3d()
+                || !asset
+                    .model_id
+                    .as_deref()
+                    .is_some_and(|id| assets.is_pack_part(id))
+        })
         .collect()
 }
 
@@ -175,6 +184,8 @@ pub(crate) struct CreateEntityCard {
     /// la tarjeta no responde, como el botón deshabilitado del acordeón.
     pub can_create: bool,
     pub thumbnail: ThumbnailSource,
+    /// Pack 3D: la tarjeta abre la vista interna del pack en vez de crear.
+    pub is_pack: bool,
 }
 
 /// Tarjetas de la categoría `entry`: un recurso por tarjeta, en el orden de
@@ -189,6 +200,13 @@ pub(crate) fn create_entity_cards(
         .into_iter()
         .map(|asset| {
             let load_state = asset_load_state(asset);
+            let is_pack = context.is_3d()
+                && asset.model_id.as_deref().is_some_and(|model_id| {
+                    assets.is_model_pack(model_id)
+                        || rai_engine_3d::assets::bundled_environment_models::is_model_pack_id(
+                            model_id,
+                        )
+                });
             CreateEntityCard {
                 kind: entry.kind,
                 asset: if context.is_3d() {
@@ -201,6 +219,7 @@ pub(crate) fn create_entity_cards(
                 is_loading: matches!(asset.state.as_deref(), Some("importing" | "baking_tiers")),
                 can_create: load_state == widgets::ResourceState::Ready,
                 thumbnail: thumbnail_source(context, entry.icon, asset),
+                is_pack,
             }
         })
         .collect()
@@ -502,6 +521,38 @@ mod tests {
             assert!(cards.iter().all(|card| card.can_create));
             assert!(cards.iter().all(|card| card.kind == entry.kind));
         }
+    }
+
+    #[test]
+    fn pack_card_stays_top_level_and_its_parts_are_offered_inside_the_pack() {
+        let mut pack = entry("pack_test", Some("ready"), Some("environment"), None);
+        pack.name = "Trees Pack".into();
+        let part = entry("model_part_a", Some("ready"), Some("environment"), None);
+        let mut assets = AssetLists {
+            models: vec![pack, part],
+            ..Default::default()
+        };
+        assets.model_packs.insert(
+            "pack_test".to_string(),
+            vec![crate::editor::assets::PackPartEntry {
+                name: "Trunk A".into(),
+                model_id: "model_part_a".into(),
+                category: Some("environment".into()),
+            }],
+        );
+        assets
+            .model_pack_parts
+            .insert("model_part_a".into(), "pack_test".into());
+        let catalog = entity_kind_catalog(context_3d());
+        let environment = catalog
+            .iter()
+            .find(|entry| entry.kind == EntityKind::Environment)
+            .expect("categoría entorno");
+        let cards = create_entity_cards(&assets, context_3d(), environment, 1);
+        assert_eq!(cards.len(), 1);
+        assert!(cards[0].is_pack);
+        assert_eq!(cards[0].asset, "pack_test");
+        assert_eq!(assets.pack_parts(&cards[0].asset).len(), 1);
     }
 
     #[test]

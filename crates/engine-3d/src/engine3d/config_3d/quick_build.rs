@@ -1209,11 +1209,11 @@ mod tests {
     #[test]
     fn ghost_predicate_accepts_source_models_ids_and_variants() {
         for path in [
-            "C:/proyecto/Models/hero.glb",
-            "C:/proyecto/Models/hero.gltf",
+            "C:/proyecto/models-library/character/hero.glb",
+            "C:/proyecto/models-library/character/hero.gltf",
             "model_male_base_mesh",
             "model_hero",
-            "C:/proyecto/Models/hero.glb#v1a2b3c",
+            "C:/proyecto/models-library/character/hero.glb#v1a2b3c",
         ] {
             assert!(is_model_file_path(path), "debe aceptar {path}");
         }
@@ -1224,9 +1224,9 @@ mod tests {
         // Ruta tal cual la almacena el blueprint del jugador base: la
         // registrada como `source_path` del modelo empaquetado.
         for path in [
-            "C:/Users/keyro/Documents/Proyectos/RAI-ENGINE/assets/Models/player_demo_model.raiasset",
+            "C:/Users/keyro/Documents/Proyectos/RAI-ENGINE/assets/models-library/character/player_demo_model.raiasset",
             "imported/models/model_hero.raiasset",
-            "C:/proyecto/Models/hero_t1024.RAIASSET",
+            "C:/proyecto/models-library/character/hero_t1024.RAIASSET",
         ] {
             assert!(is_model_file_path(path), "debe aceptar {path}");
         }
@@ -1238,9 +1238,9 @@ mod tests {
             "",
             "[Player]",
             "C:/proyecto/Textures/albedo.png",
-            "C:/proyecto/Models/hero.fbx",
+            "C:/proyecto/models-library/character/hero.fbx",
             "C:/proyecto/readme.txt",
-            "C:/proyecto/Models/sin_extension",
+            "C:/proyecto/models-library/character/sin_extension",
         ] {
             assert!(!is_model_file_path(path), "debe rechazar {path}");
         }

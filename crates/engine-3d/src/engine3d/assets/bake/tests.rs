@@ -370,12 +370,12 @@ fn flat_normal_rgba(side: u32) -> Vec<u8> {
 /// cargo test -p rai-engine-3d measure_bundled_player_tiers -- --ignored --nocapture
 /// ```
 #[test]
-#[ignore = "manual bake-per-tier measurement (assets/Models/player_demo_model.glb)"]
+#[ignore = "manual bake-per-tier measurement (assets/models-library/character/player_demo_model.glb)"]
 fn measure_bundled_player_tiers() {
     use crate::engine3d::config_3d::mesh_3d::{ModelPreloadOptions, preload_model_cpu_bundle};
 
-    let glb =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/Models/player_demo_model.glb");
+    let glb = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/models-library/character/player_demo_model.glb");
 
     let started = std::time::Instant::now();
     let (parts, anim_asset, play_parts) =

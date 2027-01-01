@@ -1,5 +1,5 @@
 //! Headless checks and a manual CPU benchmark of the worldgen models (no GPU,
-//! no editor).
+//! no editor). The models live in the engine's `assets/models-library/environment`.
 //!
 //! `cargo test --release -p rai-engine-3d --lib worldgen_bench -- --ignored --nocapture`
 //! `RAI_WG_BENCH_TIER` picks the baked tier side (default 2048) and
@@ -13,7 +13,7 @@ use super::load::load_raiasset_cpu;
 use crate::engine3d::config_3d::mesh_3d::{ModelPreloadOptions, preload_model_cpu_bundle};
 
 /// Mirror of the editor catalog (`apps/editor/src/editor/worldgen/biomes.rs`).
-const MODELS: &[&str] = &["grass_vegitation_mix_gltf/scene.gltf"];
+const MODELS: &[&str] = &["environment/grass_vegitation_mix/scene.gltf"];
 
 fn ms(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
@@ -23,8 +23,8 @@ fn ms(start: Instant) -> f64 {
 /// (import, bake, reload) keeping its metric size and a small texture set.
 #[test]
 fn worldgen_polyhaven_models_import_and_bake() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../plugins/worldgen/assets/models/polyhaven");
+    let root =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/models-library/environment");
     let out = std::env::temp_dir().join(format!("rai-wg-import-{}", std::process::id()));
     std::fs::create_dir_all(&out).expect("temp dir");
 
@@ -37,6 +37,9 @@ fn worldgen_polyhaven_models_import_and_bake() {
         };
         let id = id.to_string_lossy().into_owned();
         let source = folder.join(format!("{id}.gltf"));
+        if !source.is_file() {
+            continue;
+        }
         let (parts, anim, play) =
             preload_model_cpu_bundle(&source, ModelPreloadOptions::library(None))
                 .unwrap_or_else(|error| panic!("{id}: {error}"));
@@ -71,10 +74,9 @@ fn worldgen_polyhaven_models_import_and_bake() {
     assert!(layers <= 64, "{layers} textures");
 }
 #[test]
-#[ignore = "manual benchmark over the plugin model assets"]
+#[ignore = "manual benchmark over the engine environment model assets"]
 fn worldgen_default_models_cpu_cost() {
-    let root =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/worldgen/assets/models");
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/models-library");
     let tier: u16 = std::env::var("RAI_WG_BENCH_TIER")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -92,7 +94,7 @@ fn worldgen_default_models_cpu_cost() {
             continue;
         }
         let source = root.join(relative);
-        let name = relative.split('/').next().unwrap_or(relative);
+        let name = relative.rsplit('/').nth(1).unwrap_or(relative);
         let started = Instant::now();
         let imported = install_bake_pool(|| {
             preload_model_cpu_bundle(&source, ModelPreloadOptions::library(None))

@@ -76,6 +76,12 @@ impl State {
             EngineCommand::Only3d(EngineCommand3dOnly::Models(
                 ModelsCommand::RemoveModelAsset { model_id },
             )) => {
+                let variant_ids: Vec<String> = self
+                    .model_store
+                    .values()
+                    .filter(|entry| entry.pack_model_id.as_deref() == Some(model_id.as_str()))
+                    .filter_map(|entry| entry.model_id.clone())
+                    .collect();
                 let removed = self
                     .imported_model_registry
                     .get(&model_id)
@@ -83,6 +89,13 @@ impl State {
                     .then(|| self.remove_model_from_library(&model_id))
                     .flatten();
                 if let Some(removed) = removed {
+                    for variant_id in variant_ids {
+                        if let Some(removed_variant) = self.remove_model_from_library(&variant_id) {
+                            send_event(&EngineEvent::ModelAssetRemoved {
+                                path: removed_variant,
+                            });
+                        }
+                    }
                     send_event(&EngineEvent::ModelAssetRemoved {
                         path: removed.clone(),
                     });
@@ -459,6 +472,10 @@ impl State {
                     .model_id
                     .as_ref()
                     .and_then(|id| self.model_scene_ids.get(id).copied());
+                let is_pack = entry.is_pack
+                    || entry.model_id.as_deref().is_some_and(
+                        crate::engine3d::assets::bundled_environment_models::is_model_pack_id,
+                    );
                 crate::engine3d::ipc::ModelInfo {
                     path: path.clone(),
                     name: entry.name.clone(),
@@ -468,6 +485,9 @@ impl State {
                     state,
                     scene_id,
                     available_in_scene: scene_id.is_none_or(|id| id == active_scene_id),
+                    is_pack,
+                    pack_parts: entry.pack_parts.clone(),
+                    pack_model_id: entry.pack_model_id.clone(),
                 }
             })
             .collect();

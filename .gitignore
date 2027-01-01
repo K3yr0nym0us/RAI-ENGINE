@@ -2,6 +2,9 @@
 dev/
 .codegraph/
 
+# Bakes generados de modelos (se recrean automáticamente al arrancar el motor)
+*.raiasset
+
 # Rust (separación obligatoria de perfiles: debug / release / CI)
 target-debug/
 target-release/

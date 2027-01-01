@@ -35,16 +35,13 @@ if (-not (Test-Path $dllPath)) { throw "No se encontró la DLL: $dllPath" }
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 
-# El catálogo espera `rai_worldgen.dll` y `models/` dentro del ZIP. Las texturas
-# de terreno son las de la librería que ya incluye el engine.
-$modelsSrc = Join-Path $engineDir "plugins\worldgen\assets\models"
+# El catálogo espera `rai_worldgen.dll` dentro del ZIP. Los modelos de entorno
+# y las texturas de terreno viven en la librería del motor (`assets/models-library`
+# y `assets/texture-library`), no en el plugin.
 $stage = Join-Path $outDir "stage"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item $dllPath (Join-Path $stage "rai_worldgen.dll")
-if (Test-Path $modelsSrc) {
-    Copy-Item $modelsSrc (Join-Path $stage "models") -Recurse
-}
 
 $manifest = [ordered]@{
     id           = "world-gen"

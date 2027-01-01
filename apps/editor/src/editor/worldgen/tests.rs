@@ -169,14 +169,36 @@ fn mountain_defaults_follow_the_wide_proportions() {
 
 const MODEL: &str = "grass_vegitation_mix";
 
-/// Plugin install in a temp dir, optionally holding the bundled model file.
-struct PluginDir(std::path::PathBuf);
+static STARTUP_CONFIG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Temp engine layout (`<root>/assets/models-library`) with the plugin library
+/// path in `<root>`, optionally holding one catalog model file.
+struct PluginDir {
+    _lock: std::sync::MutexGuard<'static, ()>,
+    _config: rai_engine_core::startup_config::StartupConfigRestore,
+    dir: std::path::PathBuf,
+}
 
 impl PluginDir {
     fn new(tag: &str, with_model: bool) -> Self {
+        let lock = STARTUP_CONFIG_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let dir = std::env::temp_dir().join(format!("rai-wg-{tag}-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let plugin = Self(dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("assets/models-library/environment")).unwrap();
+        let config = rai_engine_core::startup_config::configure_scoped(
+            rai_engine_core::startup_config::StartupConfig {
+                extract_dir: None,
+                start_from_save: false,
+                build_dir: Some(dir.clone()),
+            },
+        );
+        let plugin = Self {
+            _lock: lock,
+            _config: config,
+            dir,
+        };
         if with_model {
             let model = plugin.model_path();
             std::fs::create_dir_all(std::path::Path::new(&model).parent().unwrap()).unwrap();
@@ -186,7 +208,7 @@ impl PluginDir {
     }
 
     fn library(&self) -> String {
-        self.0
+        self.dir
             .join("rai_worldgen.dll")
             .to_string_lossy()
             .into_owned()
@@ -212,7 +234,7 @@ impl PluginDir {
         }
     }
 
-    /// Grassland with one entry of the bundled model.
+    /// Grassland with one entry of the default catalog model.
     fn state(&self) -> WorldGenState {
         let mut state = WorldGenState {
             library_path: Some(self.library()),
@@ -232,7 +254,8 @@ impl PluginDir {
 
 impl Drop for PluginDir {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = (&self._lock, &self._config);
+        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -305,11 +328,11 @@ fn empty_saved_biome_lists_get_defaults_and_existing_entries_are_kept() {
 }
 
 #[test]
-fn every_catalog_model_ships_with_the_plugin() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../plugins/worldgen/assets/models");
+fn every_catalog_model_ships_with_the_engine_library() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/models-library");
     for model in WORLDGEN_ENV_MODELS {
         assert!(root.join(model.relative_path).is_file(), "{}", model.id);
+        assert!(model.relative_path.starts_with("environment/"));
     }
 }
 
@@ -334,9 +357,9 @@ fn saved_desert_lists_keep_the_succulent_and_lose_small_stones() {
 }
 
 #[test]
-fn removed_models_of_saved_projects_are_dropped() {
+fn disallowed_default_models_of_saved_projects_are_dropped_and_user_models_kept() {
     let mut entries: [Vec<BiomeScatterEntry>; 4] = std::array::from_fn(|_| Vec::new());
-    for model in ["boxwood", MODEL] {
+    for model in ["sand_rocks_small_01", "model_user_rock", MODEL] {
         entries[0].push(BiomeScatterEntry {
             id: model.to_string(),
             model_id: model.to_string(),
@@ -345,8 +368,89 @@ fn removed_models_of_saved_projects_are_dropped() {
         });
     }
     let normalized = normalize_biome_scatter_entries(&entries, &[true; 4]);
-    assert_eq!(normalized[0].len(), 1);
-    assert_eq!(normalized[0][0].model_id, MODEL);
+    let kept: Vec<&str> = normalized[0]
+        .iter()
+        .map(|entry| entry.model_id.as_str())
+        .collect();
+    assert_eq!(kept, ["model_user_rock", MODEL]);
+}
+
+#[test]
+fn engine_models_are_offered_and_named_from_the_asset_list() {
+    use crate::editor::assets::AssetLists;
+    let mut assets = AssetLists::default();
+    assets.models.push(AssetEntry {
+        id: None,
+        name: "User Rock".to_string(),
+        path: "C:/models-library/object/user_rock.glb".to_string(),
+        model_id: Some("model_user_rock".to_string()),
+        asset: None,
+        category: Some("object".to_string()),
+        state: Some("ready".to_string()),
+        scene_id: None,
+    });
+    assets.models.push(AssetEntry {
+        id: None,
+        name: "Broken".to_string(),
+        path: "C:/models-library/object/broken.glb".to_string(),
+        model_id: Some("model_broken".to_string()),
+        asset: None,
+        category: Some("object".to_string()),
+        state: Some("failed".to_string()),
+        scene_id: None,
+    });
+    let ids = worldgen_model_ids_for_biome(0, &assets);
+    assert_eq!(ids.first().map(String::as_str), Some("grass_medium_01"));
+    assert!(ids.iter().any(|id| id == "model_user_rock"));
+    assert!(!ids.iter().any(|id| id == "model_broken"));
+    let locale = crate::editor::cli::Locale::default();
+    assert_eq!(
+        worldgen_model_display_name(locale, "model_user_rock", &assets.models),
+        "User Rock"
+    );
+}
+
+#[test]
+fn scatter_distribution_resolves_ready_engine_model_by_id() {
+    let plugin = PluginDir::new("engine-ready", false);
+    let source = plugin
+        .dir
+        .join("assets/models-library/object/user_rock/user_rock.glb");
+    std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+    std::fs::write(&source, "{}").unwrap();
+    let source = source.to_string_lossy().into_owned();
+    let model = AssetEntry {
+        id: None,
+        name: "User Rock".to_string(),
+        path: source.clone(),
+        model_id: Some("model_user_rock".to_string()),
+        asset: None,
+        category: Some("object".to_string()),
+        state: Some("ready".to_string()),
+        scene_id: None,
+    };
+    let mut state = plugin.state();
+    state.panel.biome_scatter_entries[0] = vec![BiomeScatterEntry {
+        id: "wg-biome-0-user".to_string(),
+        model_id: "model_user_rock".to_string(),
+        rules: biome_scatter_rules(0),
+        customized: true,
+    }];
+    state.start_distribution(&[model]);
+    assert!(state.distributing);
+    assert_eq!(state.commands.len(), 2);
+    assert_eq!(state.commands[0]["cmd"], json!("register_blueprint"));
+    assert_eq!(state.commands[0]["blueprint"]["model"], json!(source));
+    assert_eq!(
+        state.commands[0]["blueprint"]["template_name"],
+        json!("User Rock")
+    );
+    assert_eq!(state.commands[0]["blueprint"]["category"], json!("object"));
+    assert_eq!(
+        state.commands[0]["blueprint"]["blueprint_id"],
+        json!("worldgen:biome:grassland:model_user_rock:wg-biome-0-user")
+    );
+    assert_eq!(state.commands[1]["cmd"], json!("world_gen_scatter"));
 }
 
 #[test]

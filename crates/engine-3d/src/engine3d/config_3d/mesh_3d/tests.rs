@@ -67,7 +67,7 @@ fn skinned_editor_parts_stay_upright_under_rotated_scene_root() {
     // Engine-bundled skinned GLB: editor static parts must remain in mesh
     // space (upright), not tipped over by accumulated scene/world transforms.
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../assets/Models/player_demo_model.glb");
+        .join("../../assets/models-library/character/player_demo_model.glb");
     let (parts, _anim, _play) = preload_model_cpu_bundle(&path, ModelPreloadOptions::library(None))
         .expect("bundled player_demo_model.glb preload");
     assert!(

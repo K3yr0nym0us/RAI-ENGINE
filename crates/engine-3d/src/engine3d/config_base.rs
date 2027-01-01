@@ -420,6 +420,9 @@ impl State {
         self.cancel_scene_stream();
         send_load_progress("Cargando plantilla 3D…", None, None);
         self.reset_runtime_scene_3d();
+        crate::engine3d::assets::bundled_environment_models::ensure_bundled_environment_models(
+            self,
+        );
         send_load_progress("Insertando elementos de demostración", None, None);
         self.ensure_ground_plane();
 

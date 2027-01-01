@@ -25,8 +25,13 @@ pub fn resolve_worldgen_env_model_path(
     model_id: &str,
 ) -> Option<std::path::PathBuf> {
     let model = worldgen_env_model(model_id)?;
+    let relative = std::path::Path::new(model.relative_path);
+    if let Some(models_dir) = rai_engine_3d::assets::bundled::resolve_engine_models_dir() {
+        return Some(models_dir.join(relative));
+    }
+    // Fallback for tests/custom layouts without a resolvable engine models dir.
     let base = std::path::Path::new(library_path).parent()?;
-    Some(base.join("models").join(model.relative_path))
+    Some(base.join("models").join(relative))
 }
 
 pub fn size_to_radius(size: u32) -> f64 {

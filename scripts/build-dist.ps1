@@ -62,16 +62,14 @@ Invoke-ReleaseBuild @(
 )
 
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
-New-Item -ItemType Directory -Path (Join-Path $dist "assets") -Force | Out-Null
+New-Item -ItemType Directory -Path $dist -Force | Out-Null
 
 $releaseDir = Join-Path $target "release"
 Copy-Item (Join-Path $releaseDir "rai_engine_launcher.exe") $dist
 Copy-Item (Join-Path $releaseDir "rai_engine_editor.exe") $dist
 # MCP bridge (stdio <-> editor loopback HTTP) shipped next to the editor.
 Copy-Item (Join-Path $releaseDir "rai_engine_mcp.exe") $dist
-Copy-Item (Join-Path $root "assets\Models") (Join-Path $dist "Models") -Recurse
-Copy-Item (Join-Path $root "assets\Brick_Wall_BaseColor.jpg") (Join-Path $dist "assets")
-Copy-Item (Join-Path $root "assets\FootBall_BaseColor.jpg") (Join-Path $dist "assets")
+Copy-Item (Join-Path $root "assets\models-library") (Join-Path $dist "models-library") -Recurse
 
 # Built-in CC0 textures and their licence, read from next to the executables.
 Copy-Item (Join-Path $root "assets\texture-library") (Join-Path $dist "texture-library") -Recurse

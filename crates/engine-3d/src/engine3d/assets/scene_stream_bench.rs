@@ -18,16 +18,16 @@ use crate::engine3d::engine::scene_stream::DECODES_IN_FLIGHT;
 use crate::engine3d::engine::scene_stream::plan::{EntityFacts, is_essential};
 
 const SOURCES: &[&str] = &[
-    "../../assets/Models/pbr_velociraptor_animated.glb",
-    "../../assets/Models/player_demo_model.glb",
-    "../../plugins/worldgen/assets/models/grass_vegitation_mix_gltf/scene.gltf",
-    "../../plugins/worldgen/assets/models/polyhaven/boulder_01/boulder_01.gltf",
-    "../../plugins/worldgen/assets/models/polyhaven/fern_02/fern_02.gltf",
-    "../../plugins/worldgen/assets/models/polyhaven/grass_medium_01/grass_medium_01.gltf",
-    "../../plugins/worldgen/assets/models/polyhaven/tree_stump_01/tree_stump_01.gltf",
-    "../../plugins/worldgen/assets/models/polyhaven/tree_stump_02/tree_stump_02.gltf",
-    "../../plugins/worldgen/assets/models/polyhaven/shrub_02/shrub_02.gltf",
-    "../../plugins/worldgen/assets/models/polyhaven/shrub_03/shrub_03.gltf",
+    "../../assets/models-library/animal/pbr_velociraptor_animated.glb",
+    "../../assets/models-library/character/player_demo_model.glb",
+    "../../assets/models-library/environment/grass_vegitation_mix/scene.gltf",
+    "../../assets/models-library/environment/boulder_01/boulder_01.gltf",
+    "../../assets/models-library/environment/fern_02/fern_02.gltf",
+    "../../assets/models-library/environment/grass_medium_01/grass_medium_01.gltf",
+    "../../assets/models-library/environment/tree_stump_01/tree_stump_01.gltf",
+    "../../assets/models-library/environment/tree_stump_02/tree_stump_02.gltf",
+    "../../assets/models-library/environment/shrub_02/shrub_02.gltf",
+    "../../assets/models-library/environment/shrub_03/shrub_03.gltf",
 ];
 /// Models placed around the player; the others are spread into the distance.
 const NEAR_MODELS: usize = 2;

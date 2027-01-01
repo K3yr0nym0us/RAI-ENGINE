@@ -25,7 +25,60 @@ pub fn is_bundled_demo_model_id(model_id: &str) -> bool {
         || super::weapon_demo_models::is_weapon_demo_model_id(model_id)
 }
 
-/// Carpeta `Models` junto al binario del motor (dev: `Engine/Models`, empaquetado: `resources/engine/Models`).
+/// Carpeta `models-library` del checkout de desarrollo, fijada al compilar.
+pub(crate) fn dev_checkout_models_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/models-library")
+}
+
+/// `true` solo para la copia empaquetada/instalada de `models-library`: junto
+/// al ejecutable (`<exe>/models-library` o `<exe>/assets/models-library`) o en
+/// `<build_dir>/assets/models-library`, y nunca el checkout de desarrollo
+/// (`CARGO_MANIFEST_DIR/../../assets/models-library`). Gobierna el borrado de
+/// fuentes tras un bake.
+pub(crate) fn is_installed_models_dir(models_dir: &Path) -> bool {
+    let build_dir = rai_engine_core::startup_config::build_dir();
+    let exe = std::env::current_exe().ok();
+    let exe_parent = exe.as_deref().and_then(Path::parent);
+    is_installed_models_dir_in(
+        models_dir,
+        &dev_checkout_models_dir(),
+        build_dir.as_deref(),
+        exe_parent,
+    )
+}
+
+fn compare_path(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+pub(crate) fn is_installed_models_dir_in(
+    models_dir: &Path,
+    dev_models_dir: &Path,
+    build_dir: Option<&Path>,
+    exe_parent: Option<&Path>,
+) -> bool {
+    let models = compare_path(models_dir);
+    let dev = compare_path(dev_models_dir);
+    // El checkout de desarrollo nunca se considera instalado, aunque el
+    // `build_dir` de pruebas/entorno apunte dentro del repo.
+    if models == dev || models.starts_with(dev.as_path()) {
+        return false;
+    }
+    let mut installed_roots = Vec::new();
+    if let Some(build_dir) = build_dir {
+        installed_roots.push(build_dir.join("assets").join("models-library"));
+    }
+    if let Some(parent) = exe_parent {
+        installed_roots.push(parent.join("assets").join("models-library"));
+        installed_roots.push(parent.join("models-library"));
+    }
+    installed_roots
+        .iter()
+        .any(|root| compare_path(root) == models)
+}
+
+/// Carpeta `models-library` junto al binario del motor (dev: `assets/models-library`,
+/// empaquetado: `resources/engine/models-library` o `assets/models-library` junto al ejecutable).
 pub fn resolve_engine_models_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok();
     let exe_parent = exe.as_deref().and_then(Path::parent);
@@ -37,6 +90,19 @@ pub fn resolve_engine_models_dir() -> Option<PathBuf> {
     )
 }
 
+fn is_engine_models_dir(path: &Path) -> bool {
+    if !path.is_dir() {
+        return false;
+    }
+    // Marcador robusto: la carpeta real de modelos del motor incluye assets de
+    // entorno. Evita aceptar un directorio ajeno que exista antes en
+    // el orden de búsqueda (el síntoma era "Environment" vacío en runtime).
+    path.join("environment").is_dir()
+        || path
+            .join("environment/anthurium_botany_01/anthurium_botany_01_4k.gltf")
+            .is_file()
+}
+
 fn resolve_engine_models_dir_in(
     build_dir: Option<&Path>,
     exe_parent: Option<&Path>,
@@ -44,33 +110,33 @@ fn resolve_engine_models_dir_in(
 ) -> Option<PathBuf> {
     // Build Android / build empaquetado: assets extraídos junto al build.
     if let Some(build_dir) = build_dir {
-        let from_build = build_dir.join("assets").join("Models");
-        if from_build.is_dir() {
+        let from_build = build_dir.join("assets").join("models-library");
+        if is_engine_models_dir(&from_build) {
             return Some(from_build);
         }
     }
     if let Some(parent) = exe_parent {
-        // Build de juego self-contained: <build>/assets/Models junto al ejecutable.
-        let next_to_exe = parent.join("assets").join("Models");
-        if next_to_exe.is_dir() {
+        // Build de juego self-contained: <build>/assets/models-library junto al ejecutable.
+        let next_to_exe = parent.join("assets").join("models-library");
+        if is_engine_models_dir(&next_to_exe) {
             return Some(next_to_exe);
         }
-        let packaged = parent.join("Models");
-        if packaged.is_dir() {
+        let packaged = parent.join("models-library");
+        if is_engine_models_dir(&packaged) {
             return Some(packaged);
         }
         let dev = parent
             .parent()
             .and_then(Path::parent)
-            .map(|p| p.join("assets/Models"));
-        if let Some(dev) = dev.filter(|p| p.is_dir()) {
+            .map(|p| p.join("assets/models-library"));
+        if let Some(dev) = dev.filter(|p| is_engine_models_dir(p)) {
             return Some(dev);
         }
     }
     // Android/internal storage fallback: some launchers set cwd near assets.
     if let Some(cwd) = cwd {
-        let p = cwd.join("assets").join("Models");
-        if p.is_dir() {
+        let p = cwd.join("assets").join("models-library");
+        if is_engine_models_dir(&p) {
             return Some(p);
         }
     }
@@ -79,8 +145,9 @@ fn resolve_engine_models_dir_in(
 
 #[cfg_attr(not(test), allow(dead_code))]
 fn engine_models_dir_for_bake() -> PathBuf {
-    resolve_engine_models_dir()
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/Models"))
+    resolve_engine_models_dir().unwrap_or_else(|| {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/models-library")
+    })
 }
 
 fn bundled_source_path() -> Option<PathBuf> {
@@ -177,10 +244,10 @@ pub(crate) fn bake_model_source_to_raiasset(
 
 /// Devuelve el precocido empaquetado y, si no sirve, lo genera en la caché.
 ///
-/// Se reutiliza el de `models_dir` (`assets/Models` en dev o `Models`
-/// empaquetada) o, en su defecto, el de `cache_dir`. Si ninguno sirve y la
-/// fuente existe, se hornea en `cache_dir`: `models_dir` está versionada y
-/// solo la reescriben las herramientas de mantenimiento.
+/// Se reutiliza el de `models_dir` (`assets/models-library` en dev o
+/// `models-library` empaquetada) o, en su defecto, el de `cache_dir`. Si
+/// ninguno sirve y la fuente existe, se hornea en `cache_dir`: `models_dir`
+/// está versionada y solo la reescriben las herramientas de mantenimiento.
 pub(crate) fn ensure_bundled_bake(
     models_dir: &Path,
     source_name: &str,
@@ -189,7 +256,9 @@ pub(crate) fn ensure_bundled_bake(
     cache_dir: &Path,
 ) -> Option<PathBuf> {
     let source = models_dir.join(source_name);
-    let bundled = models_dir.join(precocido_name);
+    // El precocido empaquetado vive junto a la fuente dentro de models-library;
+    // `precocido_name` es el nombre plano (también usado como nombre de caché).
+    let bundled = source.parent().unwrap_or(models_dir).join(precocido_name);
     let cached = cache_dir.join(precocido_name);
 
     for candidate in [&bundled, &cached] {
@@ -264,6 +333,7 @@ fn register_bundled_entry(state: &mut State, source: &Path, raiasset_path: PathB
             category,
             model_id: Some(model_id.clone()),
             raiasset_path: Some(raiasset_path.to_string_lossy().into_owned()),
+            ..Default::default()
         },
     );
 
@@ -296,6 +366,23 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
                     true,
                 );
             }
+            let pack_source = source_path.unwrap_or_else(|| {
+                engine_models_dir_for_bake().join(DEFAULT_PLAY_CHARACTER_SOURCE)
+            });
+            let source_key = normalize_source_key(
+                crate::engine3d::config_3d::static_model_cache::normalize_model_path(
+                    &pack_source.to_string_lossy(),
+                )
+                .as_str(),
+            );
+            let _ = state.ensure_model_pack(
+                &source_key,
+                &model_id,
+                DEFAULT_PLAY_CHARACTER_NAME,
+                Some("character"),
+                Some(&entry.raiasset_path),
+                None,
+            );
             return Some(model_id);
         }
         // Entrada obsoleta, corrupta o con el archivo borrado: fuera, y el
@@ -318,6 +405,20 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
         let source = models_dir.join(DEFAULT_PLAY_CHARACTER_SOURCE);
         let id = register_bundled_entry(state, &source, raiasset_path.clone());
         state.enqueue_gpu_from_raiasset(&id, &raiasset_path, DEFAULT_PLAY_CHARACTER_NAME, true);
+        let source_key = normalize_source_key(
+            crate::engine3d::config_3d::static_model_cache::normalize_model_path(
+                &source.to_string_lossy(),
+            )
+            .as_str(),
+        );
+        let _ = state.ensure_model_pack(
+            &source_key,
+            &id,
+            DEFAULT_PLAY_CHARACTER_NAME,
+            Some("character"),
+            Some(&raiasset_path),
+            None,
+        );
         return Some(id);
     }
 
@@ -345,7 +446,10 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
 pub fn bake_default_player_raiasset_to_disk() -> Result<(), String> {
     let models_dir = engine_models_dir_for_bake();
     let source = models_dir.join(DEFAULT_PLAY_CHARACTER_SOURCE);
-    let out = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+    let out = source
+        .parent()
+        .unwrap_or(&models_dir)
+        .join(DEFAULT_PLAY_CHARACTER_RAIASSET);
     bake_model_source_to_raiasset(&source, &out, "character")?;
     log::debug!(
         "Bake jugador base: {} ({} bytes)",
@@ -384,7 +488,18 @@ mod bake_load_tests {
         // Si sube `RAI_IMPORTER_VERSION` hay que rehornear el asset empaquetado
         // (`bake_default_player_raiasset`): un bake de otra versión no se regenera solo.
         let models_dir = engine_models_dir_for_bake();
-        let path = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        let source = models_dir.join(DEFAULT_PLAY_CHARACTER_SOURCE);
+        let path = source
+            .parent()
+            .unwrap_or(&models_dir)
+            .join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        if !path.is_file() {
+            eprintln!(
+                "skip shipped_player_bake_is_current: bake no versionado {}",
+                path.display()
+            );
+            return;
+        }
         let header = read_raiasset_header(&path).expect("cabecera del bake empaquetado");
         assert_eq!(
             header.importer_version,
@@ -406,7 +521,18 @@ mod bake_load_tests {
         use crate::engine3d::config_3d::model_asset::humanoid::HumanoidMap;
         use rai_engine_core::assets::AssetFlags;
 
-        let path = engine_models_dir_for_bake().join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        let source = engine_models_dir_for_bake().join(DEFAULT_PLAY_CHARACTER_SOURCE);
+        let path = source
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."))
+            .join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        if !path.is_file() {
+            eprintln!(
+                "skip shipped_player_bake_is_skinned_humanoid: bake no versionado {}",
+                path.display()
+            );
+            return;
+        }
         let header = read_raiasset_header(&path).expect("cabecera del bake empaquetado");
         assert!(
             header.flags.contains(AssetFlags::HAS_SKINNED),
@@ -457,7 +583,7 @@ mod bake_load_tests {
                 "Hit_Knockback",
                 "Idle_Loop",
             ],
-            "ver assets/Models/player_demo_model.LICENSE.txt"
+            "ver assets/models-library/character/player_demo_model.LICENSE.txt"
         );
     }
 
@@ -468,17 +594,22 @@ mod bake_load_tests {
         // `raiasset_path`, que no es una clave de búsqueda.
         let models_dir = engine_models_dir_for_bake();
         let source = models_dir.join(DEFAULT_PLAY_CHARACTER_SOURCE);
-        let precocido = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        let precocido = source
+            .parent()
+            .unwrap_or(&models_dir)
+            .join(DEFAULT_PLAY_CHARACTER_RAIASSET);
         assert!(
             source.is_file(),
             "falta el GLB del jugador: {}",
             source.display()
         );
-        assert!(
-            precocido.is_file(),
-            "falta el precocido del jugador: {}",
-            precocido.display()
-        );
+        if !precocido.is_file() {
+            eprintln!(
+                "skip bundled_player_entry_resolves_by_its_source_only: bake no versionado {}",
+                precocido.display()
+            );
+            return;
+        }
 
         let source_path = normalize_source_key(
             crate::engine3d::config_3d::static_model_cache::normalize_model_path(
@@ -638,13 +769,19 @@ mod bake_load_tests {
 
         let root = std::env::temp_dir().join(format!("rai_ensure_bake_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let models_dir = root.join("Models");
+        let models_dir = root.join("models-library");
         let fallback_dir = root.join("imported");
-        std::fs::create_dir_all(&models_dir).expect("crear Models temporal");
+        std::fs::create_dir_all(&models_dir).expect("crear models-library temporal");
         let source = models_dir.join(DEFAULT_PLAY_CHARACTER_SOURCE);
+        if let Some(parent) = source.parent() {
+            std::fs::create_dir_all(parent).expect("crear subcarpeta de fuente");
+        }
         std::fs::copy(&shipped_source, &source).expect("copiar GLB a temporal");
         let precocido = fallback_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
-        let beside_source = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        let beside_source = source
+            .parent()
+            .unwrap_or(&models_dir)
+            .join(DEFAULT_PLAY_CHARACTER_RAIASSET);
 
         // Sin precocido: se genera en la caché, nunca junto a la fuente.
         let generated = ensure_bundled_bake(
@@ -757,8 +894,8 @@ mod bake_load_tests {
         let root = std::env::temp_dir().join(format!("rai_models_resolve_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let exe_parent = root.join("build");
-        let models = exe_parent.join("assets").join("Models");
-        std::fs::create_dir_all(&models).expect("create models dir");
+        let models = exe_parent.join("assets").join("models-library");
+        std::fs::create_dir_all(models.join("environment")).expect("create models dir");
 
         let resolved = super::resolve_engine_models_dir_in(None, Some(&exe_parent), None);
         assert_eq!(resolved.as_deref(), Some(models.as_path()));
@@ -772,14 +909,57 @@ mod bake_load_tests {
         let _ = std::fs::remove_dir_all(&root);
         let build_dir = root.join("build-root");
         let exe_parent = root.join("bin");
-        let build_models = build_dir.join("assets").join("Models");
-        let exe_models = exe_parent.join("assets").join("Models");
-        std::fs::create_dir_all(&build_models).expect("create build models dir");
-        std::fs::create_dir_all(&exe_models).expect("create exe models dir");
+        let build_models = build_dir.join("assets").join("models-library");
+        let exe_models = exe_parent.join("assets").join("models-library");
+        std::fs::create_dir_all(build_models.join("environment")).expect("create build models dir");
+        std::fs::create_dir_all(exe_models.join("environment")).expect("create exe models dir");
 
         let resolved =
             super::resolve_engine_models_dir_in(Some(&build_dir), Some(&exe_parent), None);
         assert_eq!(resolved.as_deref(), Some(build_models.as_path()));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn resolve_engine_models_dir_skips_invalid_candidate_and_uses_valid_one() {
+        let root =
+            std::env::temp_dir().join(format!("rai_models_skip_invalid_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let build_dir = root.join("build-root");
+        let exe_parent = root.join("bin");
+        // Earlier candidate exists but is not a real engine models dir (no environment marker).
+        let invalid_models = build_dir.join("assets").join("models-library");
+        std::fs::create_dir_all(&invalid_models).expect("create invalid models dir");
+        std::fs::write(invalid_models.join("readme.txt"), b"not engine models")
+            .expect("write invalid marker");
+
+        // Later candidate is valid; empty environment/ dir is enough as marker.
+        let valid_models = exe_parent.join("assets").join("models-library");
+        std::fs::create_dir_all(valid_models.join("environment"))
+            .expect("create valid models dir with empty environment marker");
+
+        let resolved =
+            super::resolve_engine_models_dir_in(Some(&build_dir), Some(&exe_parent), None);
+        assert_eq!(resolved.as_deref(), Some(valid_models.as_path()));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn is_engine_models_dir_accepts_empty_environment_marker() {
+        let root =
+            std::env::temp_dir().join(format!("rai_models_empty_env_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let models = root.join("models-library");
+        std::fs::create_dir_all(models.join("environment")).expect("create empty environment dir");
+
+        assert!(super::is_engine_models_dir(&models));
+        assert!(!super::is_engine_models_dir(&root.join("missing")));
+
+        let no_marker = root.join("NoMarker");
+        std::fs::create_dir_all(&no_marker).expect("create dir without marker");
+        assert!(!super::is_engine_models_dir(&no_marker));
 
         let _ = std::fs::remove_dir_all(&root);
     }

@@ -13,9 +13,9 @@ use crate::engine3d::engine::State;
 
 use super::registry::{ImportedModelEntry, normalize_source_key, source_fingerprint};
 
-/// GLB de origen (fuente de rehorneo), versionado en `assets/Models`.
-pub const DEMO_RAPTOR_GLB: &str = "pbr_velociraptor_animated.glb";
-/// Bake empaquetado junto al GLB.
+/// GLB de origen (fuente de rehorneo), versionado en `assets/models-library`.
+pub const DEMO_RAPTOR_GLB: &str = "animal/pbr_velociraptor_animated.glb";
+/// Bake empaquetado junto al GLB (nombre plano de caché).
 pub const DEMO_RAPTOR_RAIASSET: &str = "pbr_velociraptor_animated.raiasset";
 /// `model_id` estable con el que queda registrado el raptor.
 pub const DEMO_RAPTOR_MODEL_ID: &str = "model_velociraptor_demo";
@@ -25,8 +25,9 @@ const DEMO_RAPTOR_NAME: &str = "Velociraptor";
 const DEMO_RAPTOR_CATEGORY: &str = "animal";
 
 fn engine_models_dir_for_bake() -> PathBuf {
-    super::bundled::resolve_engine_models_dir()
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/Models"))
+    super::bundled::resolve_engine_models_dir().unwrap_or_else(|| {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/models-library")
+    })
 }
 
 fn register_raptor_entry(state: &mut State, source: &Path, raiasset: &Path) -> String {
@@ -60,6 +61,7 @@ fn register_raptor_entry(state: &mut State, source: &Path, raiasset: &Path) -> S
             category,
             model_id: Some(DEMO_RAPTOR_MODEL_ID.to_string()),
             raiasset_path: Some(raiasset.to_string_lossy().into_owned()),
+            ..Default::default()
         },
     );
 
@@ -86,6 +88,20 @@ pub fn ensure_demo_raptor_model(state: &mut State) -> bool {
             && super::bundled::bundled_bake_header_state(&entry.raiasset_path, &source)
                 == super::bundled::BundledBakeState::Reuse
         {
+            let source_key = normalize_source_key(
+                crate::engine3d::config_3d::static_model_cache::normalize_model_path(
+                    &source.to_string_lossy(),
+                )
+                .as_str(),
+            );
+            let _ = state.ensure_model_pack(
+                &source_key,
+                DEMO_RAPTOR_MODEL_ID,
+                DEMO_RAPTOR_NAME,
+                Some(DEMO_RAPTOR_CATEGORY),
+                Some(&entry.raiasset_path),
+                None,
+            );
             return true;
         }
         state.imported_model_registry.remove(DEMO_RAPTOR_MODEL_ID);
@@ -102,6 +118,20 @@ pub fn ensure_demo_raptor_model(state: &mut State) -> bool {
     };
 
     register_raptor_entry(state, &source, &raiasset);
+    let source_key = normalize_source_key(
+        crate::engine3d::config_3d::static_model_cache::normalize_model_path(
+            &source.to_string_lossy(),
+        )
+        .as_str(),
+    );
+    let _ = state.ensure_model_pack(
+        &source_key,
+        DEMO_RAPTOR_MODEL_ID,
+        DEMO_RAPTOR_NAME,
+        Some(DEMO_RAPTOR_CATEGORY),
+        Some(&raiasset),
+        None,
+    );
     true
 }
 
@@ -113,7 +143,10 @@ pub fn ensure_demo_raptor_model(state: &mut State) -> bool {
 pub fn bake_demo_raptor_raiasset_to_disk() -> Result<(), String> {
     let models_dir = engine_models_dir_for_bake();
     let glb = models_dir.join(DEMO_RAPTOR_GLB);
-    let out = models_dir.join(DEMO_RAPTOR_RAIASSET);
+    let out = glb
+        .parent()
+        .unwrap_or(&models_dir)
+        .join(DEMO_RAPTOR_RAIASSET);
     super::bundled::bake_model_source_to_raiasset(&glb, &out, DEMO_RAPTOR_CATEGORY)
 }
 
@@ -143,7 +176,10 @@ mod tests {
 
         let models_dir = engine_models_dir_for_bake();
         let glb = models_dir.join(DEMO_RAPTOR_GLB);
-        let bake = models_dir.join(DEMO_RAPTOR_RAIASSET);
+        let bake = glb
+            .parent()
+            .unwrap_or(&models_dir)
+            .join(DEMO_RAPTOR_RAIASSET);
 
         let started = Instant::now();
         let (parts, anim_asset, _) = preload_model_cpu_bundle(
@@ -184,7 +220,10 @@ mod tests {
             name: DEMO_RAPTOR_NAME.to_string(),
             category: Some(DEMO_RAPTOR_CATEGORY.to_string()),
             state: AssetState::Ready,
-            raiasset_path: models_dir.join(DEMO_RAPTOR_RAIASSET),
+            raiasset_path: glb
+                .parent()
+                .unwrap_or(&models_dir)
+                .join(DEMO_RAPTOR_RAIASSET),
             source_path: normalize_source_key(
                 crate::engine3d::config_3d::static_model_cache::normalize_model_path(
                     &glb.to_string_lossy(),
@@ -221,7 +260,18 @@ mod tests {
         // Si sube `RAI_IMPORTER_VERSION` hay que rehornear el bake empaquetado
         // (`bake_demo_raptor_raiasset`): un asset de otra versión no se regenera solo.
         let models_dir = engine_models_dir_for_bake();
-        let path = models_dir.join(DEMO_RAPTOR_RAIASSET);
+        let source = models_dir.join(DEMO_RAPTOR_GLB);
+        let path = source
+            .parent()
+            .unwrap_or(&models_dir)
+            .join(DEMO_RAPTOR_RAIASSET);
+        if !path.is_file() {
+            eprintln!(
+                "skip shipped_raptor_bake_is_current: bake no versionado {}",
+                path.display()
+            );
+            return;
+        }
         let header = read_raiasset_header(&path).expect("cabecera del bake del raptor");
         assert_eq!(
             header.importer_version, RAI_IMPORTER_VERSION,
@@ -243,7 +293,19 @@ mod tests {
 
     #[test]
     fn shipped_raptor_bake_loads_without_gltf_import() {
-        let path = engine_models_dir_for_bake().join(DEMO_RAPTOR_RAIASSET);
+        let models_dir = engine_models_dir_for_bake();
+        let source = models_dir.join(DEMO_RAPTOR_GLB);
+        let path = source
+            .parent()
+            .unwrap_or(&models_dir)
+            .join(DEMO_RAPTOR_RAIASSET);
+        if !path.is_file() {
+            eprintln!(
+                "skip shipped_raptor_bake_loads_without_gltf_import: bake no versionado {}",
+                path.display()
+            );
+            return;
+        }
 
         start_capture();
         let loaded = load_raiasset_cpu(&path).expect("carga del bake del raptor");

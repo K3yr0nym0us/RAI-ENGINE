@@ -154,12 +154,13 @@ Las ecuaciones del solver de fluidos
 
 ## Poly Haven (modelos 3D de worldgen y texturas integradas)
 
-- **Uso en RAI-ENGINE:** `plugins/worldgen/assets/models/polyhaven/`, vegetación,
-  troncos y rocas de los biomas (p. ej. `sand_rocks_small_01`,
-  https://polyhaven.com/a/sand_rocks_small_01), y `assets/texture-library/`
-  (`snow_02`, `forest_leaves_03`, `brown_mud_03`, `corrugated_iron`). La lista de
-  assets y los cambios aplicados están en
-  `plugins/worldgen/assets/models/polyhaven/LICENSE.md` y
+- **Uso en RAI-ENGINE:** `assets/models-library/environment/` (los 23 modelos
+  de worldgen en sus carpetas por id), vegetación, troncos y rocas de los biomas
+  (p. ej. `sand_rocks_small_01`, https://polyhaven.com/a/sand_rocks_small_01), y
+  `assets/texture-library/` (`snow_02`, `forest_leaves_03`, `brown_mud_03`,
+  `corrugated_iron`). La lista de assets y los cambios aplicados están en
+  `assets/models-library/environment/POLYHAVEN_WORLDGEN_LICENSE.md`,
+  `assets/models-library/environment/LICENSES.txt` y
   `assets/texture-library/LICENSE.txt`.
 - **Origen:** https://polyhaven.com
 - **Licencia:** CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
@@ -182,7 +183,7 @@ Las ecuaciones del solver de fluidos
 
 ## Grass Vegitation Mix (modelo 3D de worldgen)
 
-- **Uso en RAI-ENGINE:** `plugins/worldgen/assets/models/grass_vegitation_mix_gltf/`,
+- **Uso en RAI-ENGINE:** `assets/models-library/environment/grass_vegitation_mix/`,
   opción de vegetación del bioma de pradera.
 - **Autor:** UJJWAL CHAUHAN.
 - **Origen:**
@@ -250,11 +251,11 @@ Las ecuaciones del solver de fluidos
 
 ## Sonidos de armas integrados (CC0)
 
-- **Uso en RAI-ENGINE:** `assets/audio/` contiene los WAV mono de 44.1 kHz
-  incrustados en el binario con `include_bytes!` para los sonidos integrados
-  (`crates/core/src/built_in_sounds.rs`). La lista completa de archivos, su
-  URL de origen, su autor y los cambios aplicados está en
-  `assets/audio/LICENSE.txt`.
+- **Uso en RAI-ENGINE:** `assets/sounds/weapons/` contiene los WAV mono de
+  44.1 kHz incrustados en el binario con `include_bytes!` para los sonidos
+  integrados (`crates/core/src/built_in_sounds.rs`). La lista completa de
+  archivos, su URL de origen, su autor y los cambios aplicados está en
+  `assets/sounds/LICENSE.txt`.
 - **Orígenes:**
   - `weapon_pistol_shot.wav`, `weapon_rifle_shot.wav`,
     `weapon_sniper_shot.wav`: "Gunshots" de kurt,
@@ -273,11 +274,11 @@ Las ecuaciones del solver de fluidos
 
 ## Sonidos de pasos integrados (CC0)
 
-- **Uso en RAI-ENGINE:** `assets/audio/footstep_*.ogg` contiene los OGG
-  originales incrustados en el binario con `include_bytes!` para los sonidos
-  integrados de pasos (`crates/core/src/built_in_sounds.rs`). La lista completa
-  de archivos, su URL de origen, su autor y el archivo original de cada uno
-  está en `assets/audio/LICENSE.txt`.
+- **Uso en RAI-ENGINE:** `assets/sounds/footsteps/footstep_*.ogg` contiene
+  los OGG originales incrustados en el binario con `include_bytes!` para los
+  sonidos integrados de pasos (`crates/core/src/built_in_sounds.rs`). La lista
+  completa de archivos, su URL de origen, su autor y el archivo original de
+  cada uno está en `assets/sounds/LICENSE.txt`.
 - **Orígenes:**
   - `footstep_grass_*.ogg`, `footstep_snow_*.ogg`, `footstep_default_*.ogg`:
     "Impact Sounds" de Kenney, https://kenney.nl/assets/impact-sounds
@@ -301,7 +302,7 @@ Las ecuaciones del solver de fluidos
 
 ## Emoji de saludo (Twemoji)
 
-- **Uso en RAI-ENGINE:** `assets/greeting-wave.png` es el glifo Twemoji
+- **Uso en RAI-ENGINE:** `assets/rai-agent/greeting-wave.png` es el glifo Twemoji
   `1f44b` (72x72), incrustado con `include_bytes!` para el saludo de RAI-AGENT.
 - **Autor:** Twitter, Inc. y contribuidores de Twemoji (repo `jdecked/twemoji`).
 - **Licencia:** CC-BY 4.0, https://creativecommons.org/licenses/by/4.0/

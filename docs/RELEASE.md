@@ -47,7 +47,7 @@ bash scripts/build-dist.sh 0.2.0 --channel beta
 bash scripts/build-dist.sh 0.2.0 --skip-pack        # solo preparar dist/
 ```
 
-**Built-in textures** (`assets/texture-library/`, CC0 from ambientCG and Poly Haven, about 150 MB) are committed to the repository with their `LICENSE.txt` and always copied into the package as `texture-library/`, next to the executables; a checkout reads them from `assets/`. Nothing is downloaded at build, install or run time. Colour is 4K WebP (quality 90); normal maps 2K JPEG 4:4:4 (quality 90); roughness/metalness 2K WebP. To add or regenerate materials, edit `assets/texture-library.json` and run `node scripts/fetch-textures.mjs` (maintainer only; downloads the pinned originals and runs `tools/texture-pack`), then bump `COOK_VERSION` if the encoder settings changed. The editor block-compresses materials in the background into `{userData}/texture-library/cooked` (about 55 MiB per material, safe to delete); a project keeps about 85 MiB per material used.
+**Built-in textures** (`assets/texture-library/`, CC0 from ambientCG and Poly Haven, about 150 MB) are committed to the repository with their `LICENSE.txt` and always copied into the package as `texture-library/`, next to the executables; a checkout reads them from `assets/`. Nothing is downloaded at build, install or run time. Colour is 4K WebP (quality 90); normal maps 2K JPEG 4:4:4 (quality 90); roughness/metalness 2K WebP. There is no manifest: each material's category is its folder and its visible name and tile size come from the file name (`<Name>-<tileMeters>` plus optional `_normal`, `_roughness`, `_metalness`, `_thumb` sidecars). To add a material, drop files named that way into `assets/texture-library/<category>/` (and record its attribution in `LICENSE.txt`) and bump `COOK_VERSION` if the encoder settings changed. To repack originals you supply, run `node scripts/fetch-textures.mjs <originals dir>` (maintainer only; no downloads, runs `tools/texture-pack`). The editor block-compresses materials in the background into `{userData}/texture-library/cooked` (about 55 MiB per material, safe to delete); a project keeps about 85 MiB per material used.
 
 Qué hacen, en orden:
 
@@ -57,7 +57,7 @@ Qué hacen, en orden:
    release una vez y reintentan con opt-level=2
    (`CARGO_PROFILE_RELEASE_OPT_LEVEL=2`).
 2. Preparan `dist/` (se borra y recrea en cada pasada): ambos ejecutables,
-   `assets/Models`, dos texturas base y `docs/ai/` junto al editor (el
+   `assets/models-library`, dos texturas base y `docs/ai/` junto al editor (el
    editor empaquetado lee `docs/ai` desde su propio directorio).
 3. No empaquetan OpenCode: RAI-AGENT usa el CLI de OpenCode instalado en
    el sistema del usuario.

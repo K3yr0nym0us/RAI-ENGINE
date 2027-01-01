@@ -385,7 +385,7 @@ fn every_grip_socket_puts_the_weapon_in_the_hand() {
     use crate::engine3d::config_3d::script_entities::view_tilt;
 
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../assets/Models/player_demo_model.glb");
+        .join("../../assets/models-library/character/player_demo_model.glb");
     let asset =
         crate::engine3d::config_3d::model_asset::load_model_asset(&path, Some(1.7)).unwrap();
     let clip = asset

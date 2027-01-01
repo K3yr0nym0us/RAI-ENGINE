@@ -5,7 +5,7 @@ use crate::editor::assets::AssetEntry;
 use crate::editor::ui::components::NumberDraft;
 
 use super::biomes::{BIOME_IDS, model_instance_cap, resolve_worldgen_env_model_path};
-use super::catalog::worldgen_env_model;
+use super::catalog::{default_model_engine_entry, engine_model_for_id, worldgen_env_model};
 use super::panel::{PanelState, ScatterRules};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +75,84 @@ fn model_failed_for_source(models: &[AssetEntry], source_path: &str) -> bool {
         && models.iter().any(|model| {
             model.state.as_deref() == Some("failed") && normalized_model_path(&model.path) == needle
         })
+}
+
+struct ResolvedScatterModel {
+    name: String,
+    category: String,
+    path: String,
+}
+
+/// Resolves a scatter entry to its model: catalog defaults come from the
+/// engine's `models-library`, other ids from the engine model list (by
+/// `model_id` or source path).
+fn resolve_scatter_model(
+    models: &[AssetEntry],
+    library_path: &str,
+    model_id: &str,
+) -> Option<ResolvedScatterModel> {
+    let model_id = model_id.trim();
+    if model_id.is_empty() {
+        return None;
+    }
+    if let Some(model) = worldgen_env_model(model_id) {
+        let path = default_model_engine_entry(models, model)
+            .and_then(|entry| {
+                if !entry.path.trim().is_empty() {
+                    Some(entry.path.clone())
+                } else {
+                    entry.asset.clone()
+                }
+            })
+            .or_else(|| {
+                resolve_worldgen_env_model_path(library_path, model.id)
+                    .map(|path| path.to_string_lossy().into_owned())
+            })?;
+        return Some(ResolvedScatterModel {
+            name: model.name.to_string(),
+            category: "environment".to_string(),
+            path,
+        });
+    }
+    if let Some(entry) = engine_model_for_id(models, model_id) {
+        let path = if !entry.path.trim().is_empty() {
+            entry.path.clone()
+        } else {
+            entry.asset.clone()?
+        };
+        let name = if entry.name.trim().is_empty() {
+            model_id.to_string()
+        } else {
+            entry.name.clone()
+        };
+        let category = entry
+            .category
+            .as_deref()
+            .and_then(|raw| rai_engine_3d::ipc::normalize_model_library_category(Some(raw)))
+            .unwrap_or_else(|| "environment".to_string())
+            .to_string();
+        return Some(ResolvedScatterModel {
+            name,
+            category,
+            path,
+        });
+    }
+    // Saved entry that stored a model source path instead of an engine id.
+    let path = std::path::Path::new(model_id);
+    if path.is_file() {
+        let name = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .filter(|stem| !stem.trim().is_empty())
+            .unwrap_or("Model")
+            .to_string();
+        return Some(ResolvedScatterModel {
+            name,
+            category: "environment".to_string(),
+            path: model_id.to_string(),
+        });
+    }
+    None
 }
 
 pub(super) fn scatter_commands(scatter: &PendingWorldgenScatter) -> [Value; 2] {
@@ -420,13 +498,11 @@ impl WorldGenState {
                 continue;
             }
             for entry in entries {
-                let Some(model) = worldgen_env_model(&entry.model_id) else {
+                let Some(model) = resolve_scatter_model(models, &library_path, &entry.model_id)
+                else {
                     continue;
                 };
-                let Some(path) = resolve_worldgen_env_model_path(&library_path, model.id) else {
-                    continue;
-                };
-                let path = path.to_string_lossy().into_owned();
+                let path = model.path;
                 let requested = self
                     .pending_import_paths
                     .iter()
@@ -442,17 +518,17 @@ impl WorldGenState {
                     "cmd": "load_model_asset",
                     "path": path,
                     "name": model.name,
-                    "category": "environment",
+                    "category": model.category,
                 }));
                 self.pending_import_paths.push(path);
             }
         }
     }
 
-    /// Encola los comandos de scatter: entradas por bioma activo (catálogo bundled del plugin).
-    /// Si el modelo fuente no está importado como `.raiasset`, dispara la importación
-    /// (comando `load_model_asset`, misma lógica que Recursos) y difiere el scatter
-    /// hasta que el modelo esté listo.
+    /// Encola los comandos de scatter: entradas por bioma activo (defaults del
+    /// catálogo y modelos del motor). Si el modelo fuente no está importado como
+    /// `.raiasset`, dispara la importación (comando `load_model_asset`, misma
+    /// lógica que Recursos) y difiere el scatter hasta que el modelo esté listo.
     pub fn start_distribution(&mut self, models: &[AssetEntry]) {
         self.generation = None;
         let Some(library_path) = self.library_path.clone() else {
@@ -475,14 +551,11 @@ impl WorldGenState {
             }
             let entries = &self.panel.biome_scatter_entries[index];
             for (entry_index, entry) in entries.iter().enumerate() {
-                let Some(model) = worldgen_env_model(&entry.model_id) else {
+                let model_id = entry.model_id.trim();
+                let Some(model) = resolve_scatter_model(models, &library_path, model_id) else {
                     continue;
                 };
-                let Some(model_path) = resolve_worldgen_env_model_path(&library_path, model.id)
-                else {
-                    continue;
-                };
-                let model_path = model_path.to_string_lossy().into_owned();
+                let model_path = model.path;
                 // A plugin install without this model would wait forever on its import.
                 if !model_ready_for_source(models, &model_path)
                     && !std::path::Path::new(&model_path).is_file()
@@ -494,11 +567,11 @@ impl WorldGenState {
                 } else {
                     entry.id.clone()
                 };
-                let blueprint_id = format!("worldgen:biome:{biome_id}:{}:{entry_key}", model.id);
+                let blueprint_id = format!("worldgen:biome:{biome_id}:{model_id}:{entry_key}");
                 let scatter = PendingWorldgenScatter {
                     source_path: model_path.clone(),
-                    model_name: model.name.to_string(),
-                    category: "environment".to_string(),
+                    model_name: model.name,
+                    category: model.category,
                     biome_id: (*biome_id).to_string(),
                     blueprint_id,
                     rules: entry.rules.clone(),
@@ -520,8 +593,8 @@ impl WorldGenState {
                         commands.push(json!({
                             "cmd": "load_model_asset",
                             "path": model_path,
-                            "name": model.name,
-                            "category": "environment",
+                            "name": scatter.model_name.clone(),
+                            "category": scatter.category.clone(),
                         }));
                         self.pending_import_paths.push(scatter.source_path.clone());
                     }

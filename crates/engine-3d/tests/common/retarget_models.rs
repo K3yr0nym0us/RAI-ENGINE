@@ -3,7 +3,7 @@ use std::sync::{Arc, OnceLock};
 
 use rai_engine_3d::engine3d::config_3d::model_asset::{ModelAsset, load_model_asset};
 
-const PLAYER_GLB: &str = "assets/Models/player_demo_model.glb";
+const PLAYER_GLB: &str = "assets/models-library/character/player_demo_model.glb";
 
 /// Ordered source/target retarget pairs exercised by real-asset tests.
 /// Uses only engine-shipped assets so tests run in CI without dev fixtures.

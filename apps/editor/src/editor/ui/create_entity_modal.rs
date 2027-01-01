@@ -20,7 +20,7 @@ use super::sidebar_left::entities::{
     CreateEntityCard, ThumbnailSource, assets_for_kind, create_entity_cards, create_label,
     create_tooltip, entity_kind_catalog,
 };
-use super::sidebar_left::{EntityKind, create_entity};
+use super::sidebar_left::{CreateEntityPackView, EntityKind, create_entity};
 use super::truncated_name;
 use super::widgets;
 
@@ -84,17 +84,24 @@ fn blocked_state(
 /// the blocking state if any, and the creation action the click performs.
 fn card_tooltip(card: &CreateEntityCard, context: ProjectContext, locale: Locale) -> String {
     let mut tooltip = card.asset_name.clone();
+    if card.is_pack {
+        tooltip.push('\n');
+        tooltip.push_str(tr(locale, "Pack"));
+    }
     if let Some((_, _, text)) = blocked_state(card, locale) {
         tooltip.push('\n');
         tooltip.push_str(text);
     }
-    if card.can_create {
+    if card.can_create && !card.is_pack {
         tooltip.push('\n');
         tooltip.push_str(&format!(
             "{} — {}",
             create_label(card.kind, context, locale),
             create_tooltip(card.kind, context, locale)
         ));
+    } else if card.is_pack {
+        tooltip.push('\n');
+        tooltip.push_str(tr(locale, "Open pack"));
     }
     tooltip
 }
@@ -204,10 +211,127 @@ fn entity_card(
         );
     }
 
+    if card.is_pack {
+        let badge = tr(locale, "Pack");
+        let font = egui::FontId::proportional(9.0);
+        let galley = painter.layout_no_wrap(badge.to_string(), font, theme::TEXT);
+        let pad = egui::vec2(5.0, 2.0);
+        let badge_rect = egui::Rect::from_min_size(
+            egui::pos2(
+                rect.max.x - galley.size().x - pad.x * 2.0 - 4.0,
+                rect.min.y + 4.0,
+            ),
+            galley.size() + pad * 2.0,
+        );
+        painter.rect(
+            badge_rect,
+            egui::CornerRadius::same(4),
+            theme::PANEL_BG,
+            egui::Stroke::new(1.0, theme::OUTLINE_SECONDARY),
+            egui::StrokeKind::Inside,
+        );
+        painter.galley(badge_rect.left_top() + pad, galley, theme::TEXT);
+    }
+
     let clicked = card.can_create && response.clicked();
     let _ = response.on_hover_text(card_tooltip(card, context, locale));
 
     clicked
+}
+
+fn load_pack_part_cards(
+    assets: &crate::editor::assets::AssetLists,
+    pack: &CreateEntityPackView,
+) -> Result<Vec<CreateEntityCard>, String> {
+    if let Some(manifest_path) =
+        rai_engine_3d::assets::bundled_environment_models::pack_manifest_path(&pack.model_id)
+    {
+        let text = std::fs::read_to_string(&manifest_path)
+            .map_err(|err| format!("Failed to read pack manifest: {err}"))?;
+        let value: serde_json::Value =
+            serde_json::from_str(&text).map_err(|err| format!("Invalid pack manifest: {err}"))?;
+        let parts = value
+            .get("parts")
+            .and_then(|part| part.as_array())
+            .ok_or_else(|| "Invalid pack manifest: missing parts".to_string())?;
+        let base_dir = manifest_path
+            .parent()
+            .ok_or_else(|| "Invalid pack manifest path".to_string())?;
+        let mut cards = Vec::new();
+        for part in parts {
+            let name = part
+                .get("name")
+                .and_then(|value| value.as_str())
+                .unwrap_or_default()
+                .trim();
+            let file = part
+                .get("file")
+                .and_then(|value| value.as_str())
+                .unwrap_or_default()
+                .trim();
+            if name.is_empty()
+                || file.is_empty()
+                || file.contains("..")
+                || file.contains('/')
+                || file.contains('\\')
+            {
+                continue;
+            }
+            let full_path = base_dir.join(file);
+            cards.push(CreateEntityCard {
+                kind: pack.kind,
+                asset: full_path.to_string_lossy().into_owned(),
+                asset_name: name.to_string(),
+                load_state: widgets::ResourceState::Ready,
+                is_loading: false,
+                can_create: true,
+                thumbnail: ThumbnailSource::Icon(icons::CUBE),
+                is_pack: false,
+            });
+        }
+        return Ok(cards);
+    }
+
+    let parts = assets.pack_parts(&pack.model_id);
+    if parts.is_empty() {
+        return Err("Pack parts not found".to_string());
+    }
+    Ok(parts
+        .iter()
+        .map(|part| {
+            let entry = assets
+                .models
+                .iter()
+                .find(|model| model.model_id.as_deref() == Some(part.model_id.as_str()));
+            let load_state = match entry.and_then(|model| model.state.as_deref()) {
+                Some("failed") => widgets::ResourceState::Failed,
+                Some("importing") => widgets::ResourceState::Loading,
+                _ if entry.is_some_and(|model| !model.is_selectable()) => {
+                    widgets::ResourceState::Loading
+                }
+                _ => widgets::ResourceState::Ready,
+            };
+            let asset_name = if part.name.trim().is_empty() {
+                entry
+                    .map(|model| model.name.clone())
+                    .unwrap_or_else(|| part.model_id.clone())
+            } else {
+                part.name.clone()
+            };
+            CreateEntityCard {
+                kind: pack.kind,
+                asset: part.model_id.clone(),
+                asset_name,
+                load_state,
+                is_loading: entry.is_some_and(|model| {
+                    matches!(model.state.as_deref(), Some("importing" | "baking_tiers"))
+                }),
+                can_create: load_state == widgets::ResourceState::Ready,
+                thumbnail: ThumbnailSource::Model(part.model_id.clone()),
+                is_pack: false,
+            }
+        })
+        .collect())
 }
 
 pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
@@ -217,6 +341,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let catalog = entity_kind_catalog(context);
     let mut tab = selected_tab(app.left_sidebar.create_entity_tab, catalog.len());
     let mut picked: Option<(EntityKind, String)> = None;
+    let mut open_pack: Option<CreateEntityPackView> = None;
+    let mut close_pack = false;
 
     egui::CentralPanel::default()
         .frame(
@@ -225,6 +351,100 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 .inner_margin(egui::Margin::same(16)),
         )
         .show(ui, |ui| {
+            if let Some(pack) = app.left_sidebar.create_entity_open_pack.clone() {
+                ui.horizontal(|ui| {
+                    if widgets::modal_button(
+                        ui,
+                        icons::ARROW_LEFT,
+                        tr(locale, "Back"),
+                        widgets::ModalButtonStyle::Secondary,
+                        100.0,
+                        true,
+                    ) {
+                        close_pack = true;
+                    }
+                    widgets::modal_title(ui, &format!("{} {}", icons::CUBE, pack.name));
+                });
+                ui.add_space(10.0);
+
+                let part_cards_result = load_pack_part_cards(&app.assets, &pack);
+                let part_cards = part_cards_result.as_ref().ok().cloned().unwrap_or_default();
+                if context.is_3d() {
+                    let visible_ids: Vec<String> = part_cards
+                        .iter()
+                        .filter_map(|card| match &card.thumbnail {
+                            ThumbnailSource::Model(model_id) => Some(model_id.clone()),
+                            ThumbnailSource::Icon(_) => None,
+                        })
+                        .collect();
+                    let commands = {
+                        let models = &app.assets.models;
+                        let visible: Vec<&crate::editor::assets::AssetEntry> = models
+                            .iter()
+                            .filter(|model| {
+                                model.model_id.as_deref().is_some_and(|model_id| {
+                                    visible_ids.iter().any(|wanted| wanted == model_id)
+                                })
+                            })
+                            .collect();
+                        app.model_thumbnails.pump(models, visible)
+                    };
+                    for command in commands {
+                        app.send_engine(command);
+                    }
+                }
+                let kind_color = catalog
+                    .iter()
+                    .find(|entry| entry.kind == pack.kind)
+                    .map(|entry| entry.color)
+                    .unwrap_or(theme::INFO);
+
+                egui::ScrollArea::vertical()
+                    .id_salt("create_entity_pack_cards")
+                    .max_height(ui.available_height())
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let (_cols, gap_x) =
+                            grid_gutters(ui.available_width(), CARD_SIZE, GRID_GAP);
+                        let margin_x = gap_x as i8;
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin {
+                                left: margin_x,
+                                right: margin_x,
+                                top: GRID_GAP as i8,
+                                bottom: GRID_GAP as i8,
+                            })
+                            .show(ui, |ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.spacing_mut().item_spacing = egui::vec2(gap_x, GRID_GAP);
+                                    for card in &part_cards {
+                                        if entity_card(
+                                            ui,
+                                            card,
+                                            kind_color,
+                                            context,
+                                            locale,
+                                            &mut app.model_thumbnails,
+                                        ) {
+                                            picked = Some((card.kind, card.asset.clone()));
+                                        }
+                                    }
+                                });
+                                if let Err(err) = &part_cards_result {
+                                    ui.add_space(6.0);
+                                    widgets::note(
+                                        ui,
+                                        &format!("{}: {err}", tr(locale, "Could not load pack")),
+                                    );
+                                } else if part_cards.is_empty() {
+                                    ui.add_space(6.0);
+                                    widgets::note(ui, tr(locale, "This pack has no usable parts."));
+                                }
+                            });
+                    });
+                return;
+            }
+
             let tab_count = catalog.len() as f32;
             let tab_width = ((ui.available_width()
                 - ui.spacing().item_spacing.x * (tab_count - 1.0))
@@ -301,7 +521,15 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                         locale,
                                         &mut app.model_thumbnails,
                                     ) {
-                                        picked = Some((card.kind, card.asset.clone()));
+                                        if card.is_pack && context.is_3d() {
+                                            open_pack = Some(CreateEntityPackView {
+                                                model_id: card.asset.clone(),
+                                                name: card.asset_name.clone(),
+                                                kind: card.kind,
+                                            });
+                                        } else {
+                                            picked = Some((card.kind, card.asset.clone()));
+                                        }
                                     }
                                 }
                             });
@@ -314,6 +542,12 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         });
 
     app.left_sidebar.create_entity_tab = tab;
+    if close_pack {
+        app.left_sidebar.create_entity_open_pack = None;
+    }
+    if let Some(pack) = open_pack {
+        app.left_sidebar.create_entity_open_pack = Some(pack);
+    }
 
     if let Some((kind, asset)) = picked {
         // En 3D arranca la colocación con ghost en el viewport; en 2D carga la
@@ -321,6 +555,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         // flag bajo).
         create_entity(app, kind, asset);
         app.left_sidebar.create_entity_open = false;
+        app.left_sidebar.create_entity_open_pack = None;
     }
 }
 
@@ -342,6 +577,7 @@ mod tests {
             is_loading: matches!(load_state, widgets::ResourceState::Loading),
             can_create: load_state == widgets::ResourceState::Ready,
             thumbnail,
+            is_pack: false,
         }
     }
 

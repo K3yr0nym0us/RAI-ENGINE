@@ -677,16 +677,15 @@ impl crate::engine3d::engine::State {
         true
     }
 
-    /// Pone las mallas y capas de las ramas secas, si el plugin trae el modelo.
+    /// Pone las mallas y capas de las ramas secas, si el modelo del motor existe.
     fn load_cover_branches(&mut self, geometry: &mut [(Vec<Vertex>, Vec<u32>); LOD_MESHES]) {
-        let loaded = self
-            .worldgen
-            .library_path
-            .as_deref()
-            .and_then(|path| std::path::Path::new(path).parent())
-            .ok_or_else(|| "sin carpeta del plugin".to_string())
-            .and_then(|dir| ground_cover_branches::load(&dir.join(BRANCH_MODEL)))
-            .and_then(|branches| {
+        let models_dir = crate::engine3d::assets::bundled::resolve_engine_models_dir()
+            .unwrap_or_else(|| {
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../assets/models-library")
+            });
+        let loaded =
+            ground_cover_branches::load(&models_dir.join(BRANCH_MODEL)).and_then(|branches| {
                 let mut layers = [0; 2];
                 for (layer, texture) in layers.iter_mut().zip([&branches.albedo, &branches.normal])
                 {

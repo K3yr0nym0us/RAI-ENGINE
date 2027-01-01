@@ -247,6 +247,15 @@ pub struct SpriteInfo {
     pub height: u32,
 }
 
+/// Parte/grupo de un pack de modelos (variante registrada con su `model_id`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ModelPackPartInfo {
+    pub name: String,
+    pub model_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+}
+
 /// Entrada en `State::model_store` (biblioteca Resources / precarga).
 #[derive(Debug, Clone, Default)]
 pub struct ModelStoreEntry {
@@ -254,6 +263,12 @@ pub struct ModelStoreEntry {
     pub category: Option<String>,
     pub model_id: Option<String>,
     pub raiasset_path: Option<String>,
+    /// El modelo es un pack (manifiesto o modelo estático con varios grupos).
+    pub is_pack: bool,
+    /// Partes/grupos del pack (variantes registradas como modelos propios).
+    pub pack_parts: Vec<ModelPackPartInfo>,
+    /// `Some(pack_model_id)` si esta fila es una parte/variante de un pack.
+    pub pack_model_id: Option<String>,
 }
 
 fn default_shape_color() -> [f32; 4] {
@@ -352,6 +367,19 @@ pub struct ModelInfo {
     /// `true` si el modelo es global o pertenece a la escena activa. Los selectores
     /// del editor solo ofrecen modelos disponibles en la escena actual.
     pub available_in_scene: bool,
+    /// `true` si el modelo es un pack (manifiesto o modelo con varios grupos).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_pack: bool,
+    /// Partes/grupos del pack, cada una con su `model_id` de variante.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pack_parts: Vec<ModelPackPartInfo>,
+    /// `Some(pack_model_id)` cuando esta fila es una parte de un pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pack_model_id: Option<String>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// Pieza de un modelo detectada para dividirlo en variantes independientes.

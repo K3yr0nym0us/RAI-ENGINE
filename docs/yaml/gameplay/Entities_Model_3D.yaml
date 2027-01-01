@@ -1,5 +1,5 @@
 # Entidades 3D (Accordion Entities)
-# Todos los modelos 3D se cargan desde Resources/Models/ y se cargan en memoria GPU o en una ruta temporal del proyecto abierto
+# Todos los modelos 3D se cargan desde Resources/models-library/ y se cargan en memoria GPU o en una ruta temporal del proyecto abierto
 
 #! TIPO DE ENTIDADES
 ENTITES_TYPES:
