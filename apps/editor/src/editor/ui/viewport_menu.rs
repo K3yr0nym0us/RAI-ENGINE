@@ -90,9 +90,6 @@ pub(crate) fn on_context_menu(app: &mut EditorApp, event: &Value) {
                 .collect()
         })
         .unwrap_or_default();
-    // Opening on an entity recentres the camera on it, so the cursor follows it
-    // to the middle of the viewport and the menu unfolds from there.
-    app.left_sidebar.viewport_cursor_warp |= !targets.is_empty();
     app.viewport_menu.open = Some(OpenMenu {
         point: [number("x"), number("y")],
         targets,
@@ -211,13 +208,8 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     let can_delete = menu.targets.iter().any(|t| t.entity.blocked.is_none());
     let can_fuse = menu.targets.iter().all(|t| t.can_fuse);
 
-    // Like an OS menu, it unfolds right and down from the cursor: at the click
-    // over empty space, at the viewport centre (where the cursor went) otherwise.
-    let position = if menu.targets.is_empty() {
-        viewport.min + egui::vec2(menu.point[0], menu.point[1]) / scale
-    } else {
-        viewport.center()
-    };
+    // Like an OS menu, it unfolds right and down from the cursor at the click point.
+    let position = viewport.min + egui::vec2(menu.point[0], menu.point[1]) / scale;
     let area = egui::Area::new(egui::Id::new("editor_viewport_menu"))
         .order(egui::Order::Foreground)
         .fixed_pos(position)
